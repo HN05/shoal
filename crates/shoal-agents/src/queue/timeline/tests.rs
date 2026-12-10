@@ -9,9 +9,11 @@ fn timeline(running: &[(u64, Option<Duration>)]) -> Timeline {
         running: (running.iter())
             .map(|(holds, ends_in)| Running {
                 holds: *holds * GIB,
+                margin: 0,
                 ends_in: *ends_in,
             })
             .collect(),
+        swap: 0,
     }
 }
 
@@ -23,14 +25,14 @@ fn a_build_is_booked_at_the_first_end_that_frees_what_it_needs() {
         timeline.booking(8 * GIB, (3 * GIB).into()),
         Booking::At {
             after: 5 * MINUTE,
-            spare: GIB
+            spare: GIB - 1
         }
     );
     assert_eq!(
         timeline.booking(12 * GIB, (3 * GIB).into()),
         Booking::At {
             after: 20 * MINUTE,
-            spare: GIB
+            spare: GIB - 1
         }
     );
 }
@@ -62,8 +64,8 @@ fn a_running_build_of_unknown_length_leaves_a_booking_past_it_unknown() {
 
 #[test]
 fn a_run_past_its_predicted_end_ends_at_an_unknown_time() {
-    let late = Running::of(GIB, 10 * MINUTE, Some(8 * MINUTE));
-    let due = Running::of(GIB, 6 * MINUTE, Some(8 * MINUTE));
+    let late = Running::of((GIB, 0), 10 * MINUTE, Some(8 * MINUTE));
+    let due = Running::of((GIB, 0), 6 * MINUTE, Some(8 * MINUTE));
 
     assert_eq!(late.ends_in, None);
     assert_eq!(due.ends_in, Some(2 * MINUTE));
@@ -101,4 +103,55 @@ fn a_build_that_fits_beside_the_booking_passes_whatever_its_length() {
         "1 GiB is left beside it"
     );
     assert_eq!(Booking::Unknown.passes(GIB, Some(MINUTE)), None);
+}
+
+#[test]
+fn a_booking_leaves_the_booked_build_more_than_it_needs() {
+    // 4 GiB free and 8 GiB at the end leave 12 GiB for a 10 GiB build:
+    // a build that takes all 2 GiB of the rest would leave it exactly what
+    // it needs, which no start fits in.
+    let timeline = timeline(&[(8, Some(5 * MINUTE))]);
+
+    let booking = timeline.booking(10 * GIB, (4 * GIB).into());
+
+    assert_eq!(booking.passes(2 * GIB, None), None);
+    assert_eq!(
+        booking.passes(2 * GIB - 1, None),
+        Some(Pass::Beside(2 * GIB - 1))
+    );
+}
+
+#[test]
+fn a_build_s_end_takes_back_the_swap_that_held_its_margin() {
+    // The 8 GiB build's 4 GiB margin sits in swap, which the 4 GiB free
+    // now counts: its end frees 8 GiB of RAM but takes that 4 GiB back.
+    let covered = |swap| Timeline {
+        running: vec![Running {
+            holds: 8 * GIB,
+            margin: 4 * GIB,
+            ends_in: Some(5 * MINUTE),
+        }],
+        swap,
+        ..timeline(&[])
+    };
+
+    let spare = |booking: Booking| match booking {
+        Booking::At { spare, .. } => spare,
+        Booking::Unknown => 0,
+    };
+    assert_eq!(
+        spare(covered(4 * GIB).booking(7 * GIB, (4 * GIB).into())),
+        GIB - 1
+    );
+    assert_eq!(
+        spare(covered(0).booking(7 * GIB, (4 * GIB).into())),
+        5 * GIB - 1
+    );
+}
+
+#[test]
+fn a_run_paused_past_its_prediction_has_no_end_left() {
+    assert_eq!(remaining(Some(8 * MINUTE), 10 * MINUTE), None);
+    assert_eq!(remaining(Some(8 * MINUTE), 6 * MINUTE), Some(2 * MINUTE));
+    assert_eq!(remaining(None, MINUTE), None);
 }

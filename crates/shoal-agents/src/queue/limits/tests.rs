@@ -610,7 +610,9 @@ fn lower_ranked_work_takes_memory_higher_ranked_work_leaves_beside_its_booking()
     let limits = Limits {
         timeline: Timeline {
             now: UnixTime::from_seconds(1_000),
+            swap: 0,
             running: vec![crate::queue::timeline::Running {
+                margin: 0,
                 holds: 4 * GIB,
                 ends_in: Some(10 * MINUTE),
             }],
@@ -1351,6 +1353,7 @@ fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
 fn beside_running(free: u64, running: &[(u64, Option<Duration>)]) -> Limits {
     let running = (running.iter())
         .map(|(holds, ends_in)| crate::queue::timeline::Running {
+            margin: 0,
             holds: *holds,
             ends_in: *ends_in,
         })
@@ -1358,6 +1361,7 @@ fn beside_running(free: u64, running: &[(u64, Option<Duration>)]) -> Limits {
     Limits {
         timeline: Timeline {
             now: UnixTime::from_seconds(1_000),
+            swap: 0,
             running,
         },
         ..dynamic(self::free(free))

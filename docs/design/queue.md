@@ -261,9 +261,10 @@ its own. So admission plans memory over time, as EASY backfilling plans a
 cluster's nodes.
 
 Each pass predicts when each running build ends: its start plus its expected
-duration, its pauses left out. Its end frees what it holds and has yet to use.
-An agent holds its memory without end, and memory outside Shoal holds what it
-reads now.
+duration, its pauses left out. Its end frees what it holds and has yet to use,
+less the part of its margin that swap on disk held, since [the
+reserve](#the-reserve) then needs that swap no more. An agent holds its memory
+without end, and memory outside Shoal holds what it reads now.
 
 The highest-ranked build that waits for memory, the head, books the earliest
 predicted end that frees what it needs. Where none does, it books the last
@@ -278,8 +279,9 @@ back in time:
 - it fits in the memory left beside the head at the booking, which it may
   then hold for as long as it runs.
 
-Only the head books, so the head's wait is bounded by its booking and the
-builds below it never push it back. A build without an expected duration
+A build that fits beside the head leaves it more than its estimate, as its
+start needs. Only the head books, so the head's wait is bounded by its booking
+and the builds below it never push it back. A build without an expected duration
 never passes by its end, and a booking that is unknown leaves nothing beside
 it, so no build passes it.
 

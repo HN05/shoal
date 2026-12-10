@@ -126,6 +126,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         runs_for: None,
         using,
         expected,
+        margin: 0,
         pause,
         backfilled: false,
     }

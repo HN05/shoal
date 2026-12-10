@@ -552,21 +552,27 @@ impl Agents {
             limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
         }
         let agent = limits.budget.map_or(0, |budget| budget.agent);
-        limits.timeline = self.timeline(&jobs, agent, now);
+        limits.timeline = self.timeline(daemon, &jobs, (agent, now));
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
     /// and the `jobs`, where a job without an estimate counts at an agent's
-    /// start, `agent`.
-    fn timeline(&self, jobs: &[crate::capacity::Activity], agent: u64, now: UnixTime) -> Timeline {
+    /// start, `agent`; with the swap on disk that holds their margins.
+    fn timeline(
+        &self,
+        daemon: &dyn Daemon,
+        jobs: &[crate::capacity::Activity],
+        (agent, now): (u64, UnixTime),
+    ) -> Timeline {
         let commands = self.agent_queue.running_measured();
         let commands = commands.iter().filter_map(Running::command);
         let jobs = jobs.iter().filter_map(|job| Running::job(job, agent));
         Timeline {
             now,
             running: commands.chain(jobs).collect(),
+            swap: self.reserve_swap(daemon),
         }
     }
 

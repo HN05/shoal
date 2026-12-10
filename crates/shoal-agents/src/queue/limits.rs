@@ -1017,9 +1017,17 @@ impl Agents {
     /// The bytes of the reserve for the running work's mispredictions,
     /// `margins`, that free swap on disk holds, where `load` lets it.
     fn covered_reserve(&self, daemon: &dyn Daemon, margins: u64) -> u64 {
-        let covers = self.config.current().machine.swap_covers_reserve();
-        match covers && margins > 0 {
-            true => margins.min(daemon.memory().disk_swap_free()),
+        match margins > 0 {
+            true => margins.min(self.reserve_swap(daemon)),
+            false => 0,
+        }
+    }
+
+    /// The free swap on disk that may hold the reserve for mispredictions,
+    /// none where `load` keeps the reserve in RAM.
+    pub(super) fn reserve_swap(&self, daemon: &dyn Daemon) -> u64 {
+        match self.config.current().machine.swap_covers_reserve() {
+            true => daemon.memory().disk_swap_free(),
             false => 0,
         }
     }

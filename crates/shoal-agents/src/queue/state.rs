@@ -195,13 +195,14 @@ impl OneShot {
     }
 
     /// How long a command or seed build is expected to take, none while
-    /// that is unknown; a paused one, what it has left of that.
+    /// that is unknown; a paused one, what it has left of that, none once
+    /// it ran past that.
     fn runs_for(&self) -> Option<Duration> {
         let OneShotWork::Measured(measured) = &self.work else {
             return None;
         };
-        let runs_for = measured.estimate?.runs_for()?;
-        Some(runs_for.saturating_sub(self.active().unwrap_or_default()))
+        let runs_for = measured.estimate?.runs_for();
+        super::timeline::remaining(runs_for, self.active().unwrap_or_default())
     }
 
     /// Whether higher-ranked work may pause it now: it runs on its
@@ -344,6 +345,8 @@ pub struct RunningMeasured {
     pub using: u64,
     /// The memory, in bytes, it is expected to use.
     pub expected: u64,
+    /// What its estimate adds for how far its predictions miss, in bytes.
+    pub margin: u64,
     /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
     /// Whether it passed the booking of a build ranked above it, as
@@ -803,6 +806,7 @@ impl AgentQueue {
                     runs_for: measured.estimate.and_then(|estimate| estimate.runs_for()),
                     using: run.using,
                     expected: measured.expected().unwrap_or(0),
+                    margin: measured.margin(),
                     pause: run.pause_state,
                     backfilled: run.backfilled,
                 })

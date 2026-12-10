@@ -156,6 +156,7 @@ impl Work {
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
         build.then(|| timeline::Running {
+            margin: 0,
             holds: self.estimate.unwrap_or(0).max(self.arrival.peak),
             ends_in: ends.map(|ends| ends.duration_since(now)),
         })
@@ -516,6 +517,7 @@ impl Machine {
                 running: (self.work.iter())
                     .filter_map(|work| work.running_build(self.now))
                     .collect(),
+                swap: 0,
             },
             ..Limits::new(room, capacity::measured_room(sample, counted(), &overload))
         }

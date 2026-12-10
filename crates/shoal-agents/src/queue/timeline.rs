@@ -16,6 +16,10 @@ pub struct Timeline {
     /// The time of the pass, from which bookings count.
     pub now: UnixTime,
     pub running: Vec<Running>,
+    /// The free swap on disk that holds the running builds' margins, which
+    /// the memory free now counts as RAM left; none where the reserve stays
+    /// in RAM.
+    pub swap: u64,
 }
 
 /// A running job, command or seed build as the timeline counts it.
@@ -23,6 +27,9 @@ pub struct Timeline {
 pub struct Running {
     /// What it holds and has yet to use, which its end frees.
     pub holds: u64,
+    /// What its estimate adds for how far its predictions miss, which swap
+    /// on disk may hold until it ends.
+    pub margin: u64,
     /// How long until it is predicted to end, its margin included; none
     /// while how long it takes is unknown, and once it ran past that.
     pub ends_in: Option<Duration>,
@@ -30,18 +37,20 @@ pub struct Running {
 
 impl Running {
     /// A run that has run for `active`, of its own time, and is predicted
-    /// to take `runs_for`, holding `holds`.
-    pub fn of(holds: u64, active: Duration, runs_for: Option<Duration>) -> Self {
+    /// to take `runs_for`, holding `holds`, `margin` of it for how far its
+    /// predictions miss.
+    pub fn of((holds, margin): (u64, u64), active: Duration, runs_for: Option<Duration>) -> Self {
         Self {
             holds,
-            ends_in: runs_for.and_then(|runs_for| runs_for.checked_sub(active)),
+            margin,
+            ends_in: remaining(runs_for, active),
         }
     }
 
     /// The admitted command or seed build `run`, none while it is paused:
     /// it then waits to resume as waiting work does.
     pub fn command(run: &RunningMeasured) -> Option<Self> {
-        let holds = run.expected.max(run.using);
+        let holds = (run.expected.max(run.using), run.margin);
         (run.pause == PauseState::Running).then(|| Self::of(holds, run.active, run.runs_for))
     }
 
@@ -54,8 +63,17 @@ impl Running {
         let expected = cost.memory().unwrap_or(agent);
         let holds = expected.max(memory.unwrap_or(0));
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
-        Some(Self::of(holds, age, runs_for))
+        let margin =
+            (cost.estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
+        Some(Self::of((holds, margin), age, runs_for))
     }
+}
+
+/// What a run predicted to take `runs_for` has left of that after running
+/// `active` of its own time: none while how long it takes is unknown, and
+/// once it ran past that, when its end is unknown too.
+pub fn remaining(runs_for: Option<Duration>, active: Duration) -> Option<Duration> {
+    runs_for.and_then(|runs_for| runs_for.checked_sub(active))
 }
 
 /// When the highest-ranked build that waits for memory starts, as the
@@ -81,31 +99,38 @@ pub enum Pass {
 impl Timeline {
     /// When a build that needs more than `needed` bytes starts, where
     /// `free` is left now and each running build's end frees what it
-    /// holds. Once no build runs, the first starts whatever it needs, so it
-    /// starts by the last predicted end. Nothing running predicts nothing.
+    /// holds, less the margin of it that swap on disk held. Once no build
+    /// runs, the first starts whatever it needs, so it starts by the last
+    /// predicted end. Nothing running predicts nothing. The memory left
+    /// beside it keeps it more than it needs, as its start does.
     pub fn booking(&self, needed: u64, free: i128) -> Booking {
-        let mut ends: Vec<(Duration, u64)> = (self.running.iter())
-            .filter_map(|run| Some((run.ends_in?, run.holds)))
+        let mut ends: Vec<&Running> = (self.running.iter())
+            .filter(|run| run.ends_in.is_some())
             .collect();
-        ends.sort_unstable();
+        ends.sort_unstable_by_key(|run| run.ends_in);
+        let mut margins = (self.running.iter()).fold(0, |sum, run| sum + u128::from(run.margin));
         let mut free = free;
-        for (after, holds) in &ends {
-            free += i128::from(*holds);
+        for run in &ends {
+            let covered = self.covered(margins);
+            margins -= u128::from(run.margin);
+            free += i128::from(run.holds) - (covered - self.covered(margins));
             if free > i128::from(needed) {
-                let spare = u64::try_from(free - i128::from(needed)).unwrap_or(u64::MAX);
+                let spare = free - i128::from(needed) - 1;
                 return Booking::At {
-                    after: *after,
-                    spare,
+                    after: run.ends_in.unwrap_or_default(),
+                    spare: u64::try_from(spare).unwrap_or(u64::MAX),
                 };
             }
         }
-        match ends.last() {
-            Some((after, _)) if ends.len() == self.running.len() => Booking::At {
-                after: *after,
-                spare: 0,
-            },
+        match ends.last().and_then(|run| run.ends_in) {
+            Some(after) if ends.len() == self.running.len() => Booking::At { after, spare: 0 },
             _ => Booking::Unknown,
         }
+    }
+
+    /// What swap on disk holds of running builds' `margins`.
+    fn covered(&self, margins: u128) -> i128 {
+        i128::try_from(margins.min(u128::from(self.swap))).unwrap_or(i128::MAX)
     }
 
     /// When `after` has passed since the pass.
