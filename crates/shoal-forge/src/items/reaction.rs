@@ -17,6 +17,7 @@ use crate::{
     },
     updates::Edited,
 };
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
     activity::view::Details,
@@ -165,9 +166,9 @@ impl ForgeRepo {
         let listed = self
             .listed_reactions(account, kind, number, subject)
             .await?;
-        let own = listed.iter().find(|reaction| {
-            reaction.content == content && reaction.login.eq_ignore_ascii_case(&login)
-        });
+        let own = listed
+            .iter()
+            .find(|reaction| reaction.content == content && same_user(&reaction.login, &login));
         let endpoint = self
             .kind()
             .reactions_endpoint(self, kind, number, subject)?;
@@ -226,7 +227,7 @@ fn place(details: &mut Details, reactions: Vec<Vec<Reaction>>) {
 fn tally(listed: &[Listed], login: Option<&str>) -> Vec<Reaction> {
     let mut reactions: Vec<Reaction> = Vec::new();
     for reaction in listed {
-        let own = login.is_some_and(|login| reaction.login.eq_ignore_ascii_case(login));
+        let own = login.is_some_and(|login| same_user(&reaction.login, login));
         match reactions
             .iter_mut()
             .find(|tallied| tallied.content == reaction.content)

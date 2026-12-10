@@ -19,6 +19,7 @@ use crate::{
     },
     updates::DISCUSSION,
 };
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
     items::{
@@ -85,7 +86,7 @@ impl Items for GitLab {
                 .find(|user| {
                     user["username"]
                         .as_str()
-                        .is_some_and(|username| username.eq_ignore_ascii_case(name))
+                        .is_some_and(|username| same_user(username, name))
                 })
                 .and_then(|user| user["id"].as_u64())
                 .with_context(|| format!("GitLab has no user {name}"))?;

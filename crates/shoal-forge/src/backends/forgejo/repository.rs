@@ -5,6 +5,7 @@ use crate::{
     repo::Repositories,
     transport::{account::Account, api::TransportRequests},
 };
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{ForgeRepo, backends::forgejo::Forgejo};
 
 impl Repositories for Forgejo {
@@ -25,7 +26,7 @@ async fn owned_fork(repo: &ForgeRepo, account: &Account) -> Result<Option<String
         .find(|fork| {
             fork["owner"]["login"]
                 .as_str()
-                .is_some_and(|owner| owner.eq_ignore_ascii_case(&login))
+                .is_some_and(|owner| same_user(owner, &login))
         })
         .map(github_rest::full_name)
         .transpose()

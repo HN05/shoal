@@ -7,6 +7,7 @@ use crate::{
     transport::account::Account,
     updates::Edited,
 };
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
     capability::Capability,
@@ -160,12 +161,12 @@ async fn edit_assignees(
 
 fn besides(assignees: Vec<String>, login: &str) -> Vec<String> {
     (assignees.into_iter())
-        .filter(|assignee| !assignee.eq_ignore_ascii_case(login))
+        .filter(|assignee| !same_user(assignee, login))
         .collect()
 }
 
 fn has_assignee(item: &Item, login: &str) -> bool {
-    (item.assignees.iter()).any(|assignee| assignee.eq_ignore_ascii_case(login))
+    (item.assignees.iter()).any(|assignee| same_user(assignee, login))
 }
 
 #[cfg(test)]
