@@ -109,7 +109,10 @@ pub(super) fn dirs(
 /// Whether agent `name` takes `directory` as another working directory:
 /// through its arguments, or, over ACP, in its session's setup.
 fn takes_dir(settings: &Effective, name: &Agent, directory: &Path) -> bool {
-    let over_acp = settings.integration(name) == crate::ai::IntegrationKind::Acp;
+    let over_acp = matches!(
+        super::agent_integration(settings, name).launch(),
+        super::Launch::Acp
+    );
     over_acp
         || !settings
             .launch(name)
