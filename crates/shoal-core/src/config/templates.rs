@@ -94,6 +94,8 @@ pub fn review_instructions(template: Option<&str>, fields: &ReviewFields) -> Str
 pub enum Delivery {
     /// Hooks deliver it during a turn and start the next turn with it.
     Pushed,
+    /// The wrapper sends it as the next prompt, once the running turn ends.
+    Prompted,
     Watched,
 }
 
@@ -104,6 +106,11 @@ impl Delivery {
                 "Shoal delivers the comments, reviews, CI results and merge conflicts of \
                  watched PRs to you as context after tool calls, and starts your next turn \
                  with them after you end one."
+            }
+            Self::Prompted => {
+                "Shoal sends you the comments, reviews, CI results and merge conflicts of \
+                 watched PRs as messages: at once while you are idle, and after your turn \
+                 ends while you work."
             }
             Self::Watched => {
                 "`shoal watch pr` waits for the comments, reviews, CI results and merge \

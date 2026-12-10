@@ -227,9 +227,9 @@ impl<'a> Launch<'a> {
 pub enum Wake {
     Never,
     Hook,
-    /// Its wrapper types a prompt into its session, for an agent without a
-    /// hook that can start its turn; only a session the wrapper can type
-    /// into wakes it.
+    /// Its wrapper sends a prompt into its session, for an agent without a
+    /// hook that can start its turn: over ACP, or typed into its terminal,
+    /// where only a session the wrapper can type into wakes it.
     Prompt,
 }
 
@@ -301,12 +301,13 @@ pub(crate) fn delivery(
     settings: &Effective,
     env: &crate::env::Environment,
 ) -> templates::Delivery {
-    match integration.wakes() {
-        Wake::Hook => templates::Delivery::Pushed,
-        Wake::Prompt if crate::terminal::agents_can_be_prompted(settings, env) => {
+    match (integration.wakes(), integration.launch()) {
+        (Wake::Hook, _) => templates::Delivery::Pushed,
+        (Wake::Prompt, Launch::Acp) => templates::Delivery::Prompted,
+        (Wake::Prompt, _) if crate::terminal::agents_can_be_prompted(settings, env) => {
             templates::Delivery::Pushed
         }
-        Wake::Prompt | Wake::Never => templates::Delivery::Watched,
+        (Wake::Prompt | Wake::Never, _) => templates::Delivery::Watched,
     }
 }
 

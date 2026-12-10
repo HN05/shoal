@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ffi::OsStr, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Integration, Launch};
+use super::{Integration, Launch, Wake};
 use crate::{config::Effective, fsutil::executables::find_executable};
 
 /// Every tool whose transport is the Agent Client Protocol, which runs
@@ -12,6 +12,10 @@ pub(super) struct Acp;
 impl Integration for Acp {
     fn launch(&self) -> Launch<'_> {
         Launch::Acp
+    }
+
+    fn wakes(&self) -> Wake {
+        Wake::Prompt
     }
 }
 

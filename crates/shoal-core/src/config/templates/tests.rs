@@ -33,7 +33,7 @@ fn worker(delivery: Delivery) -> Place<'static> {
 fn the_facts_tell_each_launch_how_it_receives_updates() {
     let settings = settings("");
     let repo = repository();
-    for delivery in [Delivery::Pushed, Delivery::Watched] {
+    for delivery in [Delivery::Pushed, Delivery::Prompted, Delivery::Watched] {
         let workspace = brief(&settings, &"worker".into(), worker(delivery), None).unwrap();
         let chat = brief(
             &settings,
