@@ -22,6 +22,10 @@ use shoal_protocol::{
     time::UnixTime,
 };
 use tokio::{
+    signal::{
+        self,
+        unix::{Signal, SignalKind},
+    },
     sync::{oneshot, watch},
     task::JoinHandle,
 };
@@ -125,9 +129,13 @@ impl Admission {
             now,
             admit_as,
         };
+        // Listen before the request reaches the daemon: a signal that comes
+        // before a listener subscribes is lost, since an earlier run of the
+        // command took over the signals' default action.
+        let mut interrupts = Interrupts::listen();
         let link = tokio::select! {
             link = request.admitted() => link?,
-            signal = interrupted() => bail!("{signal} while {} waited for memory", run.key),
+            signal = interrupts.received() => bail!("{signal} while {} waited for memory", run.key),
         };
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
@@ -382,24 +390,42 @@ struct Reads {
     registered: watch::Receiver<Option<ExecutionId>>,
 }
 
-/// Resolves with the signal's name once the user interrupts the wrapper or
-/// its session ends. Once a run of the command has listened for these, they
-/// no longer end the wrapper on their own.
-async fn interrupted() -> &'static str {
-    use tokio::signal::unix::SignalKind;
-    tokio::select! {
-        () = received(SignalKind::interrupt()) => "interrupted",
-        () = received(SignalKind::terminate()) => "terminated",
-        () = received(SignalKind::hangup()) => "hung up",
+/// The signals that end a waiting command: the user interrupts the wrapper
+/// or its session ends. Once a run of the command has listened for these,
+/// they no longer end the wrapper on their own.
+struct Interrupts {
+    interrupt: Option<Signal>,
+    terminate: Option<Signal>,
+    hangup: Option<Signal>,
+}
+
+impl Interrupts {
+    /// Listen for each signal the wrapper can listen for.
+    fn listen() -> Self {
+        let listen = |kind| signal::unix::signal(kind).ok();
+        Self {
+            interrupt: listen(SignalKind::interrupt()),
+            terminate: listen(SignalKind::terminate()),
+            hangup: listen(SignalKind::hangup()),
+        }
+    }
+
+    /// Resolves with the name of the first signal received since
+    /// [`Self::listen`].
+    async fn received(&mut self) -> &'static str {
+        tokio::select! {
+            () = received(&mut self.interrupt) => "interrupted",
+            () = received(&mut self.terminate) => "terminated",
+            () = received(&mut self.hangup) => "hung up",
+        }
     }
 }
 
-/// Resolves once the wrapper receives a signal of `kind`, never where it
-/// cannot listen for one.
-async fn received(kind: tokio::signal::unix::SignalKind) {
-    match tokio::signal::unix::signal(kind) {
-        Ok(mut signal) => drop(signal.recv().await),
-        Err(_) => std::future::pending().await,
+/// Resolves once `listener` receives its signal, never without a listener.
+async fn received(listener: &mut Option<Signal>) {
+    match listener {
+        Some(listener) => drop(listener.recv().await),
+        None => std::future::pending().await,
     }
 }
 

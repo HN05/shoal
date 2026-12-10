@@ -215,3 +215,11 @@ fn a_stopped_command_runs_again_however_often_unless_it_left_processes() {
     assert_eq!(AfterStop::after(true), AfterStop::RunsAgain);
     assert_eq!(AfterStop::after(false), AfterStop::LeftProcesses);
 }
+
+#[tokio::test]
+async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() {
+    let mut interrupts = Interrupts::listen();
+    rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
+        .unwrap();
+    assert_eq!(bounded(interrupts.received()).await, "terminated");
+}
