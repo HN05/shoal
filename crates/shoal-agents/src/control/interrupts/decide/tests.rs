@@ -61,11 +61,11 @@ fn the_key_goes_to_the_session_nested_in_the_place() {
     let agents = [running("codex", Some(AgentState::Working), Some(place))];
     let [turn] = turns(&agents, &settings("")).try_into().unwrap();
     assert_eq!(
-        turn.keys,
-        Ok(Keystrokes {
+        turn.interruption,
+        Ok(Interruption::Keys(Keystrokes {
             place: nested,
             key: "\x03".to_owned(),
-        })
+        }))
     );
 }
 
@@ -84,6 +84,13 @@ fn an_agent_without_a_known_interrupt_key_takes_no_keys() {
     let turns = turns(&agents, &settings);
     let error = refuse_any(&turns).unwrap_err().to_string();
     assert!(error.contains("no key that interrupts custom"), "{error}");
+}
+
+#[test]
+fn an_agent_over_acp_has_its_wrapper_cancel_the_turn_wherever_it_runs() {
+    let agents = [running("opencode", Some(AgentState::Waiting), None)];
+    let [turn] = turns(&agents, &settings("")).try_into().unwrap();
+    assert_eq!(turn.interruption, Ok(Interruption::Cancel));
 }
 
 #[test]

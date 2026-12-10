@@ -15,7 +15,16 @@ use crate::state::AgentState;
 pub(super) struct Turn {
     pub execution: ExecutionId,
     pub agent: Agent,
-    pub keys: Result<Keystrokes, String>,
+    pub interruption: Result<Interruption, String>,
+}
+
+/// How Shoal interrupts a turn.
+#[derive(Debug, PartialEq)]
+pub(super) enum Interruption {
+    /// Type the agent's interrupt key into its place.
+    Keys(Keystrokes),
+    /// Have the agent's wrapper, its ACP client, cancel the turn.
+    Cancel,
 }
 
 /// The key that interrupts an agent's turn, and the place it goes to.
@@ -27,8 +36,8 @@ pub(super) struct Keystrokes {
 }
 
 /// The turns of `agents`, those of the space `space`, that run, each with
-/// the key its integration under `settings` reads as an interrupt. An agent
-/// whose turn Shoal has not heard of since a daemon restart runs none.
+/// how its integration under `settings` takes an interrupt. An agent whose
+/// turn Shoal has not heard of since a daemon restart runs none.
 pub(super) fn running_turns(
     space: &SpaceName,
     agents: &[RunningAgent],
@@ -40,7 +49,7 @@ pub(super) fn running_turns(
             let agent = running.agent.clone()?;
             Some(Turn {
                 execution: running.execution.clone(),
-                keys: keystrokes(space, &agent, running.origin.as_ref(), settings),
+                interruption: interruption(space, &agent, running.origin.as_ref(), settings),
                 agent,
             })
         })
@@ -52,27 +61,31 @@ fn runs_turn(state: Option<AgentState>) -> bool {
     matches!(state, Some(AgentState::Working | AgentState::Waiting))
 }
 
-fn keystrokes(
+fn interruption(
     space: &SpaceName,
     agent: &Agent,
     place: Option<&Origin>,
     settings: &Effective,
-) -> Result<Keystrokes, String> {
+) -> Result<Interruption, String> {
+    let integration = crate::agents::agent_integration(settings, agent);
+    if let crate::agents::Launch::Acp = integration.launch() {
+        return Ok(Interruption::Cancel);
+    }
     let place = place.ok_or_else(|| {
         format!("{agent} in {space} runs in no terminal session Shoal can type into")
     })?;
-    let key = (crate::agents::agent_integration(settings, agent).interrupt_key())
+    let key = (integration.interrupt_key())
         .ok_or_else(|| format!("Shoal knows no key that interrupts {agent} in {space}"))?;
-    Ok(Keystrokes {
+    Ok(Interruption::Keys(Keystrokes {
         place: place.clone().into_typed(),
         key: key.to_owned(),
-    })
+    }))
 }
 
 /// Refuse, naming each, when Shoal cannot interrupt one of `turns`.
 pub(super) fn refuse_any(turns: &[Turn]) -> Result<()> {
     let refusals: Vec<&str> = (turns.iter())
-        .filter_map(|turn| turn.keys.as_ref().err())
+        .filter_map(|turn| turn.interruption.as_ref().err())
         .map(String::as_str)
         .collect();
     ensure!(refusals.is_empty(), "{}", refusals.join("; "));

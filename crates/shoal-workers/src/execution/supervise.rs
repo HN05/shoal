@@ -419,6 +419,14 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
+    /// Cancel the running turn of the agent the wrapper serves as client;
+    /// another command has no turn the wrapper can cancel.
+    fn cancel_turn(&self) {
+        if let Some(client) = self.client {
+            client.cancel_turn();
+        }
+    }
+
     /// Stop the command with `signal`, once its agent's session ended.
     async fn stop(&mut self, signal: Signal) -> Result<ExitStatus> {
         if let Some(client) = self.client {
@@ -438,6 +446,7 @@ async fn wait_for_child(
 ) -> Result<Outcome> {
     // While the daemon is away the link reattaches in the background and the
     // command keeps the terminal; nothing is written to it.
+    let mut cancels = link.turn_cancels();
     loop {
         tokio::select! {
             // A hangup reaches the command and this wrapper together, so the
@@ -451,6 +460,7 @@ async fn wait_for_child(
                 return interrupted(running, Signal::TERM).await;
             }
             () = memory_stop(&mut signals.stopped) => return interrupted(running, Signal::TERM).await,
+            Ok(()) = cancels.changed() => running.cancel_turn(),
             status = running.child.wait() => {
                 let status = status?;
                 let halt = (status.signal())

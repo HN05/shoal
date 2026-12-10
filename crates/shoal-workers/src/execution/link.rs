@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow, bail};
 use tokio::{
     io::BufReader,
     net::unix::{OwnedReadHalf, OwnedWriteHalf},
-    sync::mpsc,
+    sync::{mpsc, watch},
     task::JoinHandle,
     time::{Duration, Instant, sleep},
 };
@@ -26,7 +26,7 @@ use crate::{
 pub(super) struct Link {
     connection: Connection,
     reattach: Option<Reattachment>,
-    status: Reporter,
+    aside: Aside,
     /// The space's number, once the daemon renumbered it.
     renumbered: Option<SpaceNumber>,
 }
@@ -68,6 +68,15 @@ struct Reattachment {
     armed: Option<Instant>,
 }
 
+/// What the link passes on apart from its other controls, whatever else the
+/// wrapper waits for: the space's status, which goes to the terminal, and
+/// the cancels of the agent's turn, counted.
+#[derive(Clone)]
+struct Aside {
+    status: Reporter,
+    cancels: watch::Sender<u64>,
+}
+
 struct Attached {
     writer: OwnedWriteHalf,
     controls: mpsc::Receiver<Result<Control>>,
@@ -88,11 +97,14 @@ impl Link {
 
     /// Read controls from `reader`, including any already buffered.
     pub(super) fn new(reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf) -> Self {
-        let status = Reporter::default();
+        let aside = Aside {
+            status: Reporter::default(),
+            cancels: watch::Sender::new(0),
+        };
         Self {
-            connection: Connection::Attached(Attached::new(reader, writer, status.clone())),
+            connection: Connection::Attached(Attached::new(reader, writer, aside.clone())),
             reattach: None,
-            status,
+            aside,
             renumbered: None,
         }
     }
@@ -114,7 +126,13 @@ impl Link {
 
     /// What writes the space's status to the terminal.
     pub(super) fn status(&self) -> &Reporter {
-        &self.status
+        &self.aside.status
+    }
+
+    /// Changes each time the daemon asks the wrapper to cancel its agent's
+    /// turn.
+    pub(super) fn turn_cancels(&self) -> watch::Receiver<u64> {
+        self.aside.cancels.subscribe()
     }
 
     /// Let the execution reattach once its command is registered; the
@@ -134,7 +152,7 @@ impl Link {
             reattach.request.group_id = group_id;
             reattach.request.awaiting_restore = None;
             reattach.request.between_runs = false;
-            reattach.request.reports_status = self.status.reports();
+            reattach.request.reports_status = self.aside.status.reports();
             reattach.armed = Some(Instant::now());
         }
     }
@@ -284,7 +302,7 @@ impl Link {
             reattach
                 .armed
                 .expect("an armed link has started its command"),
-            self.status.clone(),
+            self.aside.clone(),
         ));
         self.connection = Connection::Reattaching(task);
     }
@@ -299,12 +317,12 @@ impl Drop for Link {
 }
 
 impl Attached {
-    fn new(reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf, status: Reporter) -> Self {
+    fn new(reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf, aside: Aside) -> Self {
         let (sender, controls) = mpsc::channel(4);
         Self {
             writer,
             controls,
-            reader: tokio::spawn(read_controls(reader, sender, status)),
+            reader: tokio::spawn(read_controls(reader, sender, aside)),
         }
     }
 }
@@ -315,16 +333,20 @@ impl Drop for Attached {
     }
 }
 
-/// Pass on each control but a status report, which goes to the terminal.
+/// Pass on each control but those that go `aside`.
 async fn read_controls(
     mut reader: BufReader<OwnedReadHalf>,
     controls: mpsc::Sender<Result<Control>>,
-    status: Reporter,
+    aside: Aside,
 ) {
     loop {
         let control = match protocol::read::<Control>(&mut reader).await {
             Ok(Control::ProgramStatus { status: report }) => {
-                status.report(report);
+                aside.status.report(report);
+                continue;
+            }
+            Ok(Control::CancelTurn) => {
+                aside.cancels.send_modify(|cancels| *cancels += 1);
                 continue;
             }
             control => control,
@@ -341,12 +363,12 @@ async fn reattach_with_backoff(
     paths: Paths,
     mut request: Reattach,
     started: Instant,
-    status: Reporter,
+    aside: Aside,
 ) -> Result<Attached, Refused> {
     let mut delay = timing::REATTACH_RETRY_INITIAL;
     loop {
         request.running_ms = started.elapsed().as_millis().try_into().unwrap_or(u64::MAX);
-        if let Some(attached) = attempt(&paths, &request, &status).await? {
+        if let Some(attached) = attempt(&paths, &request, &aside).await? {
             return Ok(attached);
         }
         sleep(delay).await;
@@ -358,11 +380,11 @@ async fn reattach_with_backoff(
 async fn attempt(
     paths: &Paths,
     request: &Reattach,
-    status: &Reporter,
+    aside: &Aside,
 ) -> Result<Option<Attached>, Refused> {
     match executions::reattach(paths, request).await {
         Reattached::Attached(reader, writer) => {
-            Ok(Some(Attached::new(reader, writer, status.clone())))
+            Ok(Some(Attached::new(reader, writer, aside.clone())))
         }
         Reattached::Unreachable => Ok(None),
         Reattached::Refused(reason) => Err(Refused(reason)),

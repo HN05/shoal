@@ -129,6 +129,8 @@ pub struct Agents {
     overload_recovery: overload_recovery::OverloadRecovery,
     /// The retry each proxied execution's proxy waits to make.
     proxy_retries: std::sync::Mutex<HashMap<ExecutionId, proxy_retries::ProxyRetry>>,
+    /// The connected executions whose agents' turns an interrupt cancels.
+    turn_cancels: execution_connection::turn_cancels::TurnCancels,
     /// The limits proxied executions' proxies found their upstreams under,
     /// which a turn retry's write reads.
     upstream_limits: Arc<std::sync::Mutex<upstream_limits::standing::Limits>>,
@@ -191,6 +193,7 @@ impl Agents {
             machine_sleep: Default::default(),
             overload_recovery: Default::default(),
             proxy_retries: Default::default(),
+            turn_cancels: Default::default(),
             upstream_limits: Default::default(),
             shared_limits,
             free_space: Default::default(),

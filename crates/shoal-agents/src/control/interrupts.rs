@@ -1,14 +1,15 @@
 //! Interrupted turns. The daemon of the machine an agent runs on types its
-//! interrupt key into its place. An interrupt ends the turn without the hook
-//! that ends its other turns, so the daemon records that turn's end and
-//! whether the agent idles after it.
+//! interrupt key into its place, or has the wrapper of an agent that speaks
+//! ACP cancel its turn. An interrupt ends the turn without the hook that
+//! ends its other turns, so the daemon records that turn's end and whether
+//! the agent idles after it.
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::model::{AgentStatus, InterruptedTurns, RunningAgent, TurnInterruption};
-use decide::{Keystrokes, Turn};
+use decide::{Interruption, Keystrokes, Turn};
 use shoal_protocol::space_names::SpaceSelector;
 
 mod decide;
@@ -40,8 +41,9 @@ impl Agents {
     }
 
     /// Cancel every running turn of the space `selector` names: type each
-    /// agent's interrupt key into its place, then record the interrupt. One
-    /// that fails does not keep the others from it.
+    /// agent's interrupt key into its place, or have its ACP client cancel
+    /// it, then record the interrupt. One that fails does not keep the
+    /// others from it.
     pub async fn interrupt_turns(
         &self,
         daemon: &dyn Daemon,
@@ -62,13 +64,16 @@ impl Agents {
         selector: &SpaceSelector,
         turn: Turn,
     ) -> TurnInterruption {
-        let typed = match turn.keys {
-            Ok(keys) => (self.type_interrupt(daemon, selector, turn.execution, &keys)).await,
+        let interrupted = match turn.interruption {
+            Ok(Interruption::Keys(keys)) => {
+                (self.type_interrupt(daemon, selector, turn.execution, &keys)).await
+            }
+            Ok(Interruption::Cancel) => (self.cancel_turn(daemon, selector, turn.execution)).await,
             Err(refusal) => Err(anyhow::anyhow!(refusal)),
         };
         TurnInterruption {
             agent: turn.agent,
-            error: typed.err().map(|error| format!("{error:#}")),
+            error: interrupted.err().map(|error| format!("{error:#}")),
         }
     }
 
@@ -101,6 +106,22 @@ impl Agents {
         (daemon.terminals())
             .send_keys(&keys.place, &keys.key)
             .await?;
+        self.interrupt_turn(daemon, selector, execution).await?;
+        Ok(())
+    }
+
+    /// Have the wrapper of `execution`, the ACP client of its agent, cancel
+    /// the agent's turn, then record the interrupt.
+    async fn cancel_turn(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        execution: ExecutionId,
+    ) -> Result<()> {
+        ensure!(
+            self.turn_cancels.cancel(&execution),
+            "the wrapper of execution {execution} is not connected"
+        );
         self.interrupt_turn(daemon, selector, execution).await?;
         Ok(())
     }

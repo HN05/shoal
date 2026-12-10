@@ -854,10 +854,12 @@ and the updates, permission requests and elicitations the agent sends:
 `at` is the Unix second the wrapper saw it, and `method` and `params` are the
 message's ACP method and parameters.
 
-### Stop
+### Stop and interrupt
 
 `shoal stop` sends `session/cancel`, waits up to 5 seconds for the turn to
 end, closes the agent's standard input, then stops it as any agent.
+`shoal stop --interrupt` sends `session/cancel` alone, which ends the turn and
+leaves the agent running.
 
 Shoal neither restores nor forks an ACP agent's session. `shoal resume` refuses
 a stopped one; start a new agent instead.

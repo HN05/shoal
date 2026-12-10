@@ -350,6 +350,8 @@ async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> R
         execution: execution.id.clone(),
         agent: execution.agent.as_ref().map(|agent| agent.name.clone()),
     };
+    let id = execution.id.clone();
+    let cancels = agents.turn_cancels.forward(&id, controls, ended.clone());
     let relayed = async {
         let relay = relay::Relay {
             agents,
@@ -364,9 +366,10 @@ async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> R
         ending.send_replace(true);
         result
     };
-    let (result, ()) = tokio::join!(
+    let (result, (), ()) = tokio::join!(
         relayed,
-        reports.run(agents, daemon, controls, wanted, ended)
+        reports.run(agents, daemon, controls, wanted, ended),
+        cancels
     );
     result
 }
@@ -458,6 +461,7 @@ mod records;
 pub mod registration;
 mod relay;
 mod start;
+pub mod turn_cancels;
 
 pub use controls::Controls;
 

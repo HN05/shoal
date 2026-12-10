@@ -266,4 +266,7 @@ pub enum Control {
     ProgramStatus {
         status: crate::program_status::ProgramStatus,
     },
+    /// Cancel the running turn of the agent the wrapper serves as its ACP
+    /// client, which keeps running. Only such wrappers receive it.
+    CancelTurn,
 }

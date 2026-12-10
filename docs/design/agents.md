@@ -307,7 +307,9 @@ state, which goes with the space. Shoal stores no conversation otherwise; the
 file is what a view of the session reads.
 
 A stop cancels the agent's turn and closes its input before it stops the
-process, so the agent ends its turn cleanly.
+process, so the agent ends its turn cleanly. An interrupt reaches the wrapper
+as a control over its daemon connection, since there is no terminal to type
+into.
 
 ## Happy sessions
 
