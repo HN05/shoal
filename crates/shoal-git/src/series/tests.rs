@@ -3,7 +3,7 @@ use std::path::Path;
 
 use shoal_refs::CommitId;
 
-use super::patch_ids;
+use super::{commits, patch_ids};
 use crate::test_support::{commit, git, git_with_identity, repository};
 
 fn rev(repo: &Path, revision: &str) -> CommitId {
@@ -78,4 +78,34 @@ async fn a_whitespace_or_binary_change_changes_a_series_patch_ids() {
     commit(&repo, "image.bin");
     let binary = patch_ids(&repo, &base, &rev(&repo, "HEAD")).await.unwrap();
     assert_ne!(binary, reviewed);
+}
+
+#[tokio::test]
+async fn a_series_lists_each_commit_with_its_parent_subject_and_patch_id() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let base = rev(&repo, "HEAD");
+    git(&repo, &["switch", "-q", "-c", "work"]);
+    change(&repo, "one", "one\n");
+    let first = rev(&repo, "HEAD");
+    git_with_identity(
+        &repo,
+        &["commit", "-q", "--allow-empty", "-m", "Change nothing"],
+    );
+    change(&repo, "two", "two\n");
+    let head = rev(&repo, "HEAD");
+    let commits = commits(&repo, &base, &head).await.unwrap().unwrap();
+    let parents: Vec<&CommitId> = commits.iter().map(|commit| &commit.parent).collect();
+    assert_eq!(parents[0], &base);
+    assert_eq!(parents[1], &first);
+    assert_eq!(commits[1].subject, "Change nothing");
+    assert_eq!(commits[1].patch_id, "", "{commits:?}");
+    assert_eq!(commits[2].commit, head);
+    let ids = patch_ids(&repo, &base, &head).await.unwrap().unwrap();
+    let listed: Vec<&str> = commits
+        .iter()
+        .map(|commit| commit.patch_id.as_str())
+        .collect();
+    assert_eq!(ids, listed);
+    assert!(ids[0] != ids[2] && !ids[2].is_empty(), "{ids:?}");
 }
