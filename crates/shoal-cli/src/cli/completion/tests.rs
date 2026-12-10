@@ -532,6 +532,7 @@ fn record_arguments_complete_their_records() {
         (&["edits"], "thread", Target::Threads),
         (&["edits", "claim"], "thread", Target::Threads),
         (&["diff"], "thread", Target::Threads),
+        (&["diff"], "target", Target::Workspaces),
         (&["thread", "resolve"], "of", Target::Threads),
         (&["create"], "parent", Target::Spaces),
         (&["absorb"], "into", Target::Spaces),

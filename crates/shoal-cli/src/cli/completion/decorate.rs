@@ -212,8 +212,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("space", _, "restore") => Some(Target::RemovedSpaces),
         // Attaching reaches chats' sessions too.
         ("workspace", _, "attach") => Some(Target::Spaces),
-        // A space reads the worktree of a workspace.
+        // A space reads the worktree of a workspace, and diff a PR's too.
         ("workspace", _, _)
+        | ("target", "", "diff")
         | ("in_workspace", _, "start")
         | ("copy", "", "start" | "create")
         | ("reads", _, "start" | "create" | "read" | "unread") => Some(Target::Workspaces),

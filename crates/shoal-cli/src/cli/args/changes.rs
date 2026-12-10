@@ -167,8 +167,9 @@ pub enum ChangesCommand {
         #[command(subcommand)]
         command: BranchCommand,
     },
-    /// Show changes since the branch's fork point, or with --thread the
-    /// changes agents made for a thread.
+    /// Show a space's changes since its branch's fork point, a PR's diff as
+    /// its forge serves it, or with --thread the changes agents made for a
+    /// thread.
     Diff(DiffArgs),
     /// Check whether the branch merges cleanly into another branch.
     ///
@@ -208,11 +209,16 @@ pub enum ChangesCommand {
 
 #[derive(Debug, Args)]
 pub struct DiffArgs {
-    pub workspace: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
+    /// A space, such as s3, or its ID; or a PR, such as pr12, or its URL,
+    /// whose diff its forge serves, and pr alone for the space's linked PR.
+    #[arg(value_name = "SPACE|PR")]
+    pub target: Option<crate::cli::args::diff_target::DiffTarget>,
+    /// Show the changes of the space this issue, by number or URL, is
+    /// assigned to or was opened by.
+    #[arg(short = 'i', long, value_name = "NUMBER_OR_URL", value_parser = issue_input, conflicts_with = "target")]
+    pub issue: Option<crate::forge::items::reference::ItemInput>,
     /// Show the changes made for this thread instead, such as s3/t4.
-    #[arg(long, conflicts_with_all = ["workspace", "ItemSpace"])]
+    #[arg(long, conflicts_with_all = ["target", "issue"])]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Only those made since this post of the thread, numbered as shoal
     /// view thread shows them.

@@ -1,7 +1,11 @@
 use anyhow::Result;
 
 use crate::cli::{
-    args::changes::{BranchCommand, ChangesCommand},
+    args::{
+        changes::{BranchCommand, ChangesCommand},
+        diff_target::DiffTarget,
+        space_arg::ItemSpace,
+    },
     commands::{
         base, branch_create, branch_rename, ci, conflicts, diff, edits, forge_branches, items,
         merge, review, unmerge,
@@ -18,10 +22,21 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand)
         ChangesCommand::Branch { command } => branch(ctx, command).await,
         ChangesCommand::Diff(args) => {
             let ctx = ctx.typed(&args);
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
-            match args.thread {
-                Some(thread) => edits::thread_diff(&ctx, thread, args.since).await,
-                None => diff::diff(&ctx, workspace).await,
+            match (args.thread, args.target) {
+                (Some(thread), _) => edits::thread_diff(&ctx, thread, args.since).await,
+                (None, Some(DiffTarget::Pr(item))) => diff::pull_diff(&ctx, item).await,
+                (None, Some(DiffTarget::Space(space))) => {
+                    let workspace = ui::given_space(&ctx, Some(space), ItemSpace::default());
+                    diff::diff(&ctx, workspace.await?).await
+                }
+                (None, None) => {
+                    let by_issue = ItemSpace {
+                        pr: None,
+                        issue: args.issue,
+                    };
+                    let workspace = ui::given_space(&ctx, None, by_issue).await?;
+                    diff::diff(&ctx, workspace).await
+                }
             }
         }
         ChangesCommand::Conflicts(args) => {

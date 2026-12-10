@@ -487,6 +487,9 @@ template headings. `repo labels` lists each label with its meaning.
 The body shows an image or video where it references the file as
 `![alt](FILE)`, and links any other file there.
 
+`shoal diff pr12`, a PR's URL, or `pr` for the linked PR prints the PR's diff
+as its forge serves it, which `git apply` accepts, in a workspace or a chat.
+
 `shoal view` shows each review comment's ID. `reply` answers in that
 comment's thread, and `resolve` replies and then resolves the thread.
 `view --json` lists reactions.

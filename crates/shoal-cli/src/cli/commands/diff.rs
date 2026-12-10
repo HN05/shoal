@@ -8,10 +8,12 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     cli::{
+        commands::items,
         context::Context,
         ui::{self, Acting, Fallback},
     },
     execution,
+    forge::items::reference::ItemInput,
 };
 use shoal_git as git;
 use shoal_protocol::model::DiffRun;
@@ -44,6 +46,23 @@ pub(in crate::cli::commands) async fn diff(
         }
         DiffRun::Read => diff_untracked(&base.path, &command),
     }
+}
+
+/// Print the diff of the PR `item` names, or of the space's linked PR, as
+/// its forge serves it.
+pub(in crate::cli::commands) async fn pull_diff(
+    ctx: &Context,
+    item: Option<ItemInput>,
+) -> Result<i32> {
+    let reading = {
+        let item = item.clone();
+        items::in_context(move |target| crate::client::diffs::pull_diff(target, item.clone()))
+    };
+    let target = items::select_item_target(ctx, None, None, item.as_ref(), &reading).await?;
+    let here = std::env::current_dir().context("read the current directory")?;
+    let diff = crate::client::diffs::pull_diff(target, item);
+    let diff = diff.open(&ctx.paths).await?;
+    output::write(ctx, &here, output::to_terminal(ctx), diff).await
 }
 
 /// Read a workspace's diff without running anything there as the

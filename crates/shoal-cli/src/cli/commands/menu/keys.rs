@@ -306,8 +306,8 @@ async fn workspace_command(
             resume: None,
         })),
         Action::Diff => Command::Changes(ChangesCommand::Diff(DiffArgs {
-            workspace: workspace.map(SpaceArg::from),
-            by_item: ItemSpace::default(),
+            target: workspace.map(|workspace| SpaceArg::from(workspace).into()),
+            issue: None,
             thread: None,
             since: None,
         })),

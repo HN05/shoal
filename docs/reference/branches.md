@@ -306,6 +306,8 @@ refresh a copy only from a source their scope reaches, as they copy.
 
 ```sh
 shoal diff                 # The current workspace, otherwise a picker
+shoal diff s3              # Another workspace; --issue 42 for the issue's
+shoal diff pr12            # A PR's diff as its forge serves it; pr for the linked one
 shoal diff --thread s3/t4 # The edits agents made for a thread
 ```
 
@@ -341,6 +343,22 @@ This machine's Git decides how the diff shows:
 
 An external diff tool that checks for a terminal itself sees a pipe, as under
 `git diff | less`.
+
+### A PR
+
+`shoal diff pr12`, a PR's URL, or `pr` for the space's linked PR prints the
+PR's diff as its forge serves it: its head against its merge base with the base
+branch, in Git's format, which `git apply` accepts. It reads no worktree, so it
+works in a chat, for a PR no workspace has, and for a PR of another repository
+by its URL. The daemon of this machine reads the forge with the space's
+account.
+
+On a terminal the diff goes through Git's pager, as a workspace's on another
+machine does, without colour. Piped, or under `SHOAL_OUTPUT=json`, the bytes go
+out unchanged. A forge's refusal exits non-zero with its error.
+
+[The forge's design](../design/forge.md#a-prs-diff) says how an older GitLab
+instance's diff is read.
 
 ## Conflicts
 

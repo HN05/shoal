@@ -1,5 +1,5 @@
 use crate::cli::args::changes::BranchBaseArgs;
-use crate::cli::args::changes::DiffArgs;
+use crate::cli::args::{changes::DiffArgs, diff_target::DiffTarget};
 use crate::cli::{
     args::{
         changes::{BranchCommand, ChangesCommand, IssueCommand, PrCommand},
@@ -14,9 +14,16 @@ use crate::cli::{
 pub(super) fn acting(command: &ChangesCommand) -> Option<Acting> {
     match command {
         ChangesCommand::Branch { command } => branch(command),
-        ChangesCommand::Diff(DiffArgs {
-            thread: Some(_), ..
-        }) => None,
+        // A PR's diff is read in a space's context, as its other reads are.
+        ChangesCommand::Diff(
+            DiffArgs {
+                thread: Some(_), ..
+            }
+            | DiffArgs {
+                target: Some(DiffTarget::Pr(_)),
+                ..
+            },
+        ) => None,
         ChangesCommand::Diff(_) => Some(diff::reading()),
         ChangesCommand::Conflicts(_) => Some(conflicts::checking()),
         ChangesCommand::Review { command } => Some(review::acting(command)),
