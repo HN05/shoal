@@ -880,6 +880,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     let mut running = chat_record.clone();
     running["space_state"]["agent"] = serde_json::json!({"state": "running"});
     running["space_state"]["retention"] = serde_json::json!([{"claim": "agent_running"}]);
+    running["controls"] = serde_json::json!(true);
     assert_eq!(
         fixture.ok(&["list", "--chats"]),
         serde_json::json!([running])

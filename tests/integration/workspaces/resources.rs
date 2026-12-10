@@ -286,7 +286,11 @@ fn resource_overviews_preserve_results_after_workspace_errors() {
     // A config file that cannot be read fails its workspace's reads.
     fs::create_dir(Path::new(broken["path"].as_str().unwrap()).join(".shoal.toml")).unwrap();
     // The daemon lists by name, so a failure must not short-circuit the query.
-    let workspaces = fixture.ok(&["list"]);
+    let mut workspaces = fixture.ok(&["list"]);
+    // An overview names the workspace without the list's mark of control.
+    for workspace in workspaces.as_array_mut().unwrap() {
+        workspace.as_object_mut().unwrap().remove("controls");
+    }
     assert_eq!(workspaces[0]["name"], "broken");
     assert_eq!(workspaces[1]["name"], "healthy");
     // Port reservations read no configuration, so only resources can fail here.

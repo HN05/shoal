@@ -293,6 +293,7 @@
           }
         }
       ],
+      "controls": true,
       "hidden": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "items": [
@@ -1030,6 +1031,7 @@
         "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
         "integrated": false
       },
+      "controls": false,
       "coordinator_state": "working",
       "disposable": false,
       "hidden": true,
@@ -1163,6 +1165,7 @@
     {
       "agent": true,
       "awaits_activity": true,
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "machine": "Plan",
       "name": "Plan",
@@ -1218,6 +1221,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": false,
       "coordinator_state": "idle",
       "copied_from": {
         "checkpoint": 6,
@@ -1560,6 +1564,7 @@
           "target": "issue_open"
         }
       ],
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -1696,6 +1701,7 @@
           "until": 1795900000
         }
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -1910,6 +1916,7 @@
           "target": "action/admin"
         }
       ],
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -1959,6 +1966,7 @@
         ],
         "summary": "summary 7"
       },
+      "controls": false,
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -2298,6 +2306,7 @@
           }
         }
       ],
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "machine": "fix-login",
       "mode": "mode 0",
@@ -2930,6 +2939,7 @@
         "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
         "integrated": false
       },
+      "controls": false,
       "disposable": false,
       "holds": [
         {
@@ -3048,6 +3058,7 @@
     },
     {
       "agent": true,
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "machine": "Plan",
       "name": "Plan",
@@ -3092,6 +3103,7 @@
         "git_dir": "/home/user/src/repo-3/git_dir",
         "state": "created"
       },
+      "controls": false,
       "coordinator_state": "idle",
       "copied_from": {
         "checkpoint": 6,
@@ -3423,6 +3435,7 @@
           "target": "issue_open"
         }
       ],
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -3559,6 +3572,7 @@
         ],
         "summary": "summary 9"
       },
+      "controls": false,
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -3767,6 +3781,7 @@
           "target": "action/admin"
         }
       ],
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -3820,6 +3835,7 @@
         ],
         "summary": "summary 7"
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "links": {
@@ -3886,6 +3902,7 @@
         },
         "state": "pending"
       },
+      "controls": true,
       "disposable": false,
       "error": "error 1",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
@@ -3947,6 +3964,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "machine": "Plan",
       "name": "Plan",
@@ -4010,6 +4028,7 @@
         ],
         "summary": "summary 9"
       },
+      "controls": true,
       "coordinator_state": "working",
       "copied_from": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
@@ -4101,6 +4120,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -4155,6 +4175,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": true,
       "disposable": false,
       "error": "error 5",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -4230,6 +4251,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -4284,6 +4306,7 @@
         "git_dir": "/home/user/src/repo-7/git_dir",
         "state": "created"
       },
+      "controls": true,
       "disposable": false,
       "error": "error 7",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -4394,6 +4417,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -4480,6 +4504,7 @@
   ],
   [
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "machine": "Plan",
       "name": "Plan",
@@ -4534,6 +4559,7 @@
         ],
         "summary": "summary 9"
       },
+      "controls": false,
       "coordinator_state": "working",
       "disposable": false,
       "error": "error 3",
@@ -4582,6 +4608,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -4637,6 +4664,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": false,
       "disposable": false,
       "error": "error 5",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -4688,6 +4716,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -4736,6 +4765,7 @@
         "git_dir": "/home/user/src/repo-7/git_dir",
         "state": "created"
       },
+      "controls": false,
       "disposable": false,
       "error": "error 7",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -4776,6 +4806,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -4831,6 +4862,7 @@
         ],
         "summary": "summary 9"
       },
+      "controls": false,
       "coordinator_state": "working",
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
@@ -4890,6 +4922,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": true,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "links": {
@@ -4931,6 +4964,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -4972,6 +5006,7 @@
         },
         "readings": true
       },
+      "controls": true,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -5008,6 +5043,7 @@
       }
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -5034,6 +5070,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "machine": "laptop",
       "name": "laptop",
@@ -5054,6 +5091,7 @@
       "status": "queued"
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -5079,6 +5117,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "machine": "fix-login",
       "name": "fix-login",
@@ -5103,6 +5142,7 @@
       "status": "waiting"
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
       "machine": "laptop",
       "name": "laptop",
@@ -5142,6 +5182,7 @@
         },
         "readings": true
       },
+      "controls": true,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -5191,6 +5232,7 @@
         },
         "readings": true
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -5229,6 +5271,7 @@
   ],
   [
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5258,6 +5301,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5287,6 +5331,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5316,6 +5361,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5345,6 +5391,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5374,6 +5421,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5403,6 +5451,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5434,6 +5483,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5465,6 +5515,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5496,6 +5547,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5525,6 +5577,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5555,6 +5608,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5584,6 +5638,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5614,6 +5669,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5643,6 +5699,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5672,6 +5729,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5701,6 +5759,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5731,6 +5790,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5760,6 +5820,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5789,6 +5850,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5821,6 +5883,7 @@
       "worktree": {}
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -5850,6 +5913,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "machine": "Plan",
       "name": "Plan",
@@ -5933,6 +5997,7 @@
       "status": "finished"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "machine": "Plan",
       "name": "Plan",
@@ -6032,6 +6097,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "links": {
@@ -6073,6 +6139,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -6114,6 +6181,7 @@
         },
         "readings": true
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -6150,6 +6218,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6176,6 +6245,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "machine": "laptop",
       "name": "laptop",
@@ -6196,6 +6266,7 @@
       "status": "queued"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -6221,6 +6292,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6245,6 +6317,7 @@
       "status": "waiting"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
       "machine": "laptop",
       "name": "laptop",
@@ -6287,6 +6360,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "links": {
@@ -6328,6 +6402,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -6369,6 +6444,7 @@
         },
         "readings": true
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -6405,6 +6481,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6431,6 +6508,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "machine": "laptop",
       "name": "laptop",
@@ -6451,6 +6529,7 @@
       "status": "queued"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -6476,6 +6555,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6500,6 +6580,7 @@
       "status": "waiting"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
       "machine": "laptop",
       "name": "laptop",
@@ -6542,6 +6623,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "links": {
@@ -6583,6 +6665,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "machine": "laptop",
       "name": "laptop",
@@ -6624,6 +6707,7 @@
         },
         "readings": true
       },
+      "controls": false,
       "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "links": {
@@ -6660,6 +6744,7 @@
       }
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6686,6 +6771,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "machine": "laptop",
       "name": "laptop",
@@ -6706,6 +6792,7 @@
       "status": "queued"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "machine": "Plan",
       "name": "Plan",
@@ -6731,6 +6818,7 @@
       "worktree": {}
     },
     {
+      "controls": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "machine": "fix-login",
       "name": "fix-login",
@@ -6755,6 +6843,7 @@
       "status": "waiting"
     },
     {
+      "controls": true,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
       "machine": "laptop",
       "name": "laptop",

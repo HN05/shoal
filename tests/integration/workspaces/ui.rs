@@ -646,7 +646,11 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     assert!(own.status.success());
     let own: Value = serde_json::from_slice(&own.stdout).unwrap();
     assert_eq!(own[0]["name"], "summary");
-    assert!(!scoped("waiter").status.success());
+    // Another workspace finds the holder among the spaces it reads.
+    let other = scoped("waiter");
+    assert!(other.status.success(), "{}", printed(&other));
+    let other: Value = serde_json::from_slice(&other.stdout).unwrap();
+    assert_eq!(other[0]["name"], "summary");
 
     fs::write(finish, "done").unwrap();
     assert!(execution.wait().unwrap().success());

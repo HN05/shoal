@@ -33,8 +33,15 @@ fn execution_scope_limits_management_and_expires() {
     let output = scoped(&["--json", "list"]);
     assert!(output.status.success());
     let list: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(list.as_array().unwrap().len(), 1);
+    // It lists every space it reads, its own first, controlling only its own.
     assert_eq!(list[0]["name"], "worker");
+    assert_eq!(list[0]["controls"], true);
+    let others = &list.as_array().unwrap()[1..];
+    assert!(!others.is_empty(), "{list}");
+    assert!(
+        others.iter().all(|space| space["controls"] == false),
+        "{list}"
+    );
     let output = scoped(&["--json", "config", "show"]);
     assert!(output.status.success(), "{}", printed(&output));
     let config: Value = serde_json::from_slice(&output.stdout).unwrap();

@@ -2815,7 +2815,16 @@
         {
           "$ref": "#/$defs/Space"
         }
-      ]
+      ],
+      "properties": {
+        "controls": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "controls"
+      ],
+      "type": "object"
     },
     "Load": {
       "enum": [

@@ -499,7 +499,7 @@ async fn a_session_an_agent_reports_reaches_a_subscription() {
 }
 
 #[tokio::test]
-async fn a_scoped_subscription_covers_its_tree_without_notifications() {
+async fn a_scoped_subscription_covers_the_spaces_it_reads_without_their_threads() {
     let daemon = TestDaemon::start().await;
     let own = daemon.workspace("own").await;
     let other = daemon.workspace("other").await;
@@ -523,7 +523,11 @@ async fn a_scoped_subscription_covers_its_tree_without_notifications() {
             .map(|key| key.id.as_str())
             .collect::<Vec<_>>()
     };
-    assert_eq!(ids(RecordKind::Space), [own.id.as_str()]);
+    let mut spaces = ids(RecordKind::Space);
+    spaces.sort_unstable();
+    let mut read = [own.id.as_str(), other.id.as_str()];
+    read.sort_unstable();
+    assert_eq!(spaces, read);
     assert_eq!(ids(RecordKind::Repository), [daemon.repository.id.as_str()]);
     assert!(
         keys.iter()
@@ -533,7 +537,7 @@ async fn a_scoped_subscription_covers_its_tree_without_notifications() {
 }
 
 #[tokio::test]
-async fn a_log_subscription_follows_one_space_within_its_scope() {
+async fn a_log_subscription_follows_one_space_it_reads() {
     use shoal_protocol::log::{LogEntry, LogFilter, LogTopic};
     let daemon = TestDaemon::start().await;
     let own = daemon.workspace("own").await;
@@ -543,8 +547,8 @@ async fn a_log_subscription_follows_one_space_within_its_scope() {
         filter: LogFilter::Entries,
         limit: 50,
     };
-    let refused = Subscription::follow_log(daemon.scoped(&own).await, topic(&other.id)).await;
-    assert!(refused.is_err());
+    let read = Subscription::follow_log(daemon.scoped(&own).await, topic(&other.id)).await;
+    assert!(read.is_ok());
     let mut subscription = Subscription::follow_log(daemon.scoped(&own).await, topic(&own.id))
         .await
         .unwrap();
