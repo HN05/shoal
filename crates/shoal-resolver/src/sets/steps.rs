@@ -2,6 +2,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use anyhow::{Result, bail};
+use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::{
     item::Item,
@@ -39,6 +40,13 @@ impl Stepping<'_> {
 
     fn names_checks(&self) -> bool {
         self.names(&[Filter::Passing, Filter::Failing, Filter::Pending])
+    }
+
+    /// Whether a filter names an item's or a run's own state, which the
+    /// forge reports of each.
+    fn names_state(&self) -> bool {
+        let mut named = self.filters.iter().flat_map(Filters::named);
+        named.any(|filter| !matches!(filter, Filter::Passing | Filter::Failing | Filter::Pending))
     }
 
     /// The states a forge listing reads: open only where every member the
@@ -309,26 +317,27 @@ async fn from_thread(
     number: ItemNumber,
 ) -> Result<Vec<Candidate>> {
     match relation {
-        Relation::ThreadSpaces => {
-            let Some(owner) = at.graph.numbered_space(number.space) else {
-                return Ok(Vec::new());
-            };
-            let threads = (at.daemon.numbered_items())
-                .threads(at.caller, &owner.id)
-                .await?;
-            let Some(thread) = threads.iter().find(|thread| thread.number == number) else {
-                return Ok(Vec::new());
-            };
-            let opener = thread.opener_id();
-            let holder = thread.holder.space().map(|space| &space.id);
-            let parties = [opener, holder].into_iter().flatten();
-            Ok(graph::spaces(
-                parties.filter_map(|id| at.graph.space(id)).collect(),
-            ))
-        }
+        Relation::ThreadSpaces => thread_spaces(at, number).await,
         Relation::ThreadAlerts => bail!(unrecorded_subjects(Kind::Thread)),
         other => bail!("no step {other:?} from a thread"),
     }
+}
+
+/// The spaces numbering the thread `number`: its opener and its holder.
+async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Candidate>> {
+    let Some(owner) = at.graph.numbered_space(number.space) else {
+        return Ok(Vec::new());
+    };
+    let threads = at.daemon.numbered_items().threads(at.caller, &owner.id);
+    let threads = threads.await?;
+    let Some(thread) = threads.iter().find(|thread| thread.number == number) else {
+        return Ok(Vec::new());
+    };
+    let holder = thread.holder.space().map(|space| &space.id);
+    let parties = [thread.opener_id(), holder].into_iter().flatten();
+    Ok(graph::spaces(
+        parties.filter_map(|id| at.graph.space(id)).collect(),
+    ))
 }
 
 /// The spaces owning the PR `url`'s branch: those that link it as their
@@ -448,23 +457,35 @@ async fn checks(
     Ok(states::checks_by_pull(&runs))
 }
 
+/// How many forge reads of linked items run at once.
+const CONCURRENT_READS: usize = 8;
+
 /// The items `urls` of registered repositories, with the states the named
-/// filters read from the forge, a repository's checks read once.
+/// filters read from the forge: each item's own, read a few at once, and
+/// a repository's checks read once.
 async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candidate>> {
-    let mut checked: HashMap<RepositoryNumber, HashMap<u64, Filter>> = HashMap::new();
-    let mut found = Vec::new();
+    let mut linked = Vec::new();
     for url in urls {
         let Some(number) = at.graph.repository_of(&url) else {
             continue;
         };
-        let registered = at
-            .graph
-            .repository(number)
-            .ok_or_else(|| unregistered(&url))?;
-        let mut holds = match at.filters.is_some() {
-            true => linked_states(at, registered, &url).await?,
-            false => Vec::new(),
-        };
+        let registered = (at.graph.repository(number)).ok_or_else(|| unregistered(&url))?;
+        linked.push((registered, url));
+    }
+    let states = stream::iter(&linked)
+        .map(|(registered, url)| async move {
+            match at.names_state() {
+                true => linked_states(at, registered, url).await,
+                false => Ok(Vec::new()),
+            }
+        })
+        .buffered(CONCURRENT_READS)
+        .try_collect::<Vec<_>>()
+        .await?;
+    let mut checked: HashMap<RepositoryNumber, HashMap<u64, Filter>> = HashMap::new();
+    let mut found = Vec::new();
+    for ((registered, url), mut holds) in linked.into_iter().zip(states) {
+        let number = registered.repository.number;
         if url.kind() == LinkKind::Pr && at.names_checks() {
             let checks = match checked.entry(number) {
                 Entry::Occupied(known) => known.into_mut(),
