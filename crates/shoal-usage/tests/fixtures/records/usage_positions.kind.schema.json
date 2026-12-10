@@ -1,0 +1,34 @@
+{
+  "$defs": {
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "files": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space",
+    "session",
+    "files"
+  ],
+  "title": "Position",
+  "type": "object"
+}

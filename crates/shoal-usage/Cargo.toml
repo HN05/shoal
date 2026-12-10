@@ -10,19 +10,34 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The `Absent` stand-in of each interface, which `#[interface]` implements
+# under this feature for tests outside the crate.
+test-support = []
+
 [dependencies]
 agent-sessions.workspace = true
 anyhow.workspace = true
+futures-util.workspace = true
+rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true
 serde.workspace = true
 sha2 = "0.11"
+shoal-daemon-base.workspace = true
 shoal-ids.workspace = true
+shoal-interface-derive.workspace = true
+shoal-protocol.workspace = true
 shoal-store.workspace = true
 shoal-time.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 proptest.workspace = true
 serde_json.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
+shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
+shoal-protocol = { workspace = true, features = ["test-support"] }
 shoal-store = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

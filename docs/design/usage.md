@@ -51,6 +51,38 @@ execution, the tool and the account.
 - **Independent of reads.** The records do not depend on how the files' bytes
   are split into reads, or the order in which the files are read.
 
+## When sessions are read
+
+The daemon reads the sessions of every space's agents, whether or not an app
+follows them. It reads a space's sessions when its agent's turn ends, when
+its agent ends, and as it starts. Each reading takes the bytes the tool
+appended since the last one, one space after another, on the blocking pool.
+
+- **A turn's end** completes the responses its agent's session left open.
+- **An agent's end** completes the rest of its sessions, those of subagents
+  whose start it never told included.
+- **A start** reads each session whose files hold bytes no reading read, as
+  after a crash. It completes only the sessions of agents that no longer
+  run.
+
+A reading records its responses and where it ended in one write. A record of
+each session, which goes with its space, keeps where the whole records it
+read of each file end. What a reading keeps between turns, such as the turn
+of each subagent's call, stays in memory. A daemon that lost it reads a
+session again from its start, and a report without an ID counts again only
+past where the last reading ended. A reading that fails to record forgets
+what it kept in memory, since it may have counted responses it did not
+record.
+
+A response counts once among the spaces this machine reads, so a fork in
+another space, as `shoal start --fork` makes, counts the copies of its
+parent's responses no more. A copy read before its original counts for the
+space that read it first.
+
+Shoal reads the sessions of Claude Code and Codex agents that it launched.
+An agent's session started outside Shoal has no execution and makes no
+record. A record leaves the tool's version and the account empty for now.
+
 ## Where records are kept
 
 The records are the `usage` class of the store's

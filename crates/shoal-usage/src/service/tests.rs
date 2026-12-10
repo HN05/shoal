@@ -1,0 +1,222 @@
+use std::{fs::OpenOptions, io::Write as _};
+
+use serde_json::{Value, json};
+use shoal_store::log::{self, EntryClass, Query, Sequence};
+
+use super::*;
+use crate::{
+    record::{Agent, Usage},
+    stand_in::Fixture,
+};
+
+fn line(record: &Value) -> String {
+    format!("{record}\n")
+}
+
+fn prompt() -> String {
+    line(&json!({"type": "user", "message": {"role": "user", "content": "go"}}))
+}
+
+/// The `block`th report of the response `id`.
+fn block(id: &str, block: u64) -> String {
+    let usage = json!({"input_tokens": 5, "output_tokens": block * 10 + 1});
+    let message = json!({
+        "id": id,
+        "model": "claude-opus-5-5",
+        "content": [{"type": "text", "text": "working"}],
+        "usage": usage,
+    });
+    line(&json!({"type": "assistant", "message": message}))
+}
+
+fn append(path: &std::path::Path, text: &str) {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    file.write_all(text.as_bytes()).unwrap();
+}
+
+/// Each usage record's space and body, in the order they were appended.
+async fn recorded(fixture: &Fixture) -> Vec<(SpaceId, Usage)> {
+    let query = Query {
+        class: Some(EntryClass::Usage),
+        ..Query::after(Sequence::START, 1_000)
+    };
+    let entries = (fixture.store)
+        .read_log(move |db| log::entries(db, &query))
+        .await
+        .unwrap();
+    (entries.into_iter())
+        .map(|entry| {
+            let space = entry.header.space.unwrap();
+            (space, entry.body.unwrap().decode().unwrap())
+        })
+        .collect()
+}
+
+/// Each record's space, response, turn and output.
+async fn told(fixture: &Fixture) -> Vec<(String, String, Option<u32>, u64)> {
+    (recorded(fixture).await.into_iter())
+        .map(|(space, usage)| {
+            let response = usage.response.unwrap_or_default();
+            (space.to_string(), response, usage.turn, usage.tokens.output)
+        })
+        .collect()
+}
+
+fn told_as(
+    space: &str,
+    response: &str,
+    turn: u32,
+    output: u64,
+) -> (String, String, Option<u32>, u64) {
+    (space.to_owned(), response.to_owned(), Some(turn), output)
+}
+
+#[tokio::test]
+async fn a_turn_end_records_each_response_of_the_agents_session() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    let transcript = fixture.transcript("c1");
+    append(&transcript, &(prompt() + &block("m1", 1) + &block("m1", 2)));
+    let mut readings = Readings::default();
+    fixture
+        .meter
+        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    let records = recorded(&fixture).await;
+    let expected = Usage {
+        machine: Some("m-desk".into()),
+        execution: ExecutionId::from("e1"),
+        session: AgentSessionId::from("c1"),
+        agent: Agent::Main,
+        turn: Some(1),
+        response: Some("m1".to_owned()),
+        tool: crate::record::Tool {
+            name: "claude".to_owned(),
+            version: None,
+        },
+        model: Some("claude-opus-5-5".to_owned()),
+        service_tier: None,
+        mode: "worker".to_owned(),
+        origin: Some(fixture.root.path().join("app").display().to_string()),
+        account: None,
+        tokens: crate::record::Tokens {
+            uncached: 5,
+            output: 21,
+            ..Default::default()
+        },
+    };
+    assert_eq!(records, [(space, expected)]);
+}
+
+#[tokio::test]
+async fn a_later_turn_records_only_the_responses_it_added() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    let transcript = fixture.transcript("c1");
+    let mut readings = Readings::default();
+    append(&transcript, &(prompt() + &block("m1", 1)));
+    fixture
+        .meter
+        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    append(&transcript, &(prompt() + &block("m2", 1)));
+    fixture
+        .meter
+        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    assert_eq!(
+        told(&fixture).await,
+        [told_as("s1", "m1", 1, 11), told_as("s1", "m2", 2, 11)]
+    );
+}
+
+#[tokio::test]
+async fn a_start_leaves_a_session_read_to_its_end() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    fixture
+        .meter
+        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    let mut readings = Readings::default();
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    let restarted = fixture.restarted();
+    restarted.ask(space.clone(), Cause::Started);
+    restarted
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    let position = positions::of(&fixture.store.state(), &space, &AgentSessionId::from("c1"));
+    assert!(
+        position.is_some(),
+        "the first reading recorded its position"
+    );
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
+
+#[tokio::test]
+async fn a_forks_copies_of_another_spaces_responses_count_once() {
+    let fixture = Fixture::new().await;
+    let parent = fixture.space("parent", "worker").await;
+    let child = fixture.space("child", "worker").await;
+    fixture.session(&parent, "e1", "c1", true);
+    fixture.session(&child, "e2", "c2", true);
+    let copied = prompt() + &block("m1", 1);
+    append(&fixture.transcript("c1"), &copied);
+    append(
+        &fixture.transcript("c2"),
+        &(copied + &prompt() + &block("m2", 1)),
+    );
+    let mut readings = Readings::default();
+    fixture
+        .meter
+        .turn_ended(parent.clone(), Some(ExecutionId::from("e1")));
+    fixture
+        .meter
+        .turn_ended(child.clone(), Some(ExecutionId::from("e2")));
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    assert_eq!(
+        told(&fixture).await,
+        [
+            told_as("parent", "m1", 1, 11),
+            told_as("child", "m2", 2, 11)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_exit_records_the_response_its_turn_left_open() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", false);
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    fixture.meter.exited(space.clone(), ExecutionId::from("e1"));
+    let mut readings = Readings::default();
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+    assert!(readings.sessions.is_empty(), "a finished reading is kept");
+}

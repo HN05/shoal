@@ -449,7 +449,10 @@ dependencies = []
 [shoal-usage]
 dependencies = [
     "agent-sessions",
+    "shoal-daemon-base",
     "shoal-ids",
+    "shoal-interface-derive",
+    "shoal-protocol",
     "shoal-store",
     "shoal-time",
 ]
