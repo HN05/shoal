@@ -193,7 +193,7 @@ impl Reviews {
             self.drop_request(id).await?;
             return Err(error);
         }
-        let task = task::message(id, subject, space, &earlier, check_after);
+        let task = message(id, subject, space, &earlier, check_after);
         let start = match starts {
             true => Some(ReviewerStart {
                 task,
@@ -228,7 +228,7 @@ impl Reviews {
     ) -> Result<Option<ReviewerStart>> {
         let space = daemon.spaces().workspace_by_id(&row.reviewer).await?;
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let task = task::message(id, subject, &space, &earlier, check_after);
+        let task = message(id, subject, &space, &earlier, check_after);
         if space.agent.is_none() {
             return Ok(Some(ReviewerStart {
                 task,
@@ -295,7 +295,7 @@ impl Reviews {
             .record_request(subject, target, (reviewed, &space), (agent, false))
             .await?;
         let start = ReviewerStart {
-            task: task::message(id, subject, &space, &earlier, check_after),
+            task: message(id, subject, &space, &earlier, check_after),
             space: space.id,
             agent: agent.clone(),
             model: model.clone(),
@@ -365,6 +365,25 @@ impl Reviews {
             })
             .await
     }
+}
+
+/// What the reviewer of `subject` in `reviewer` is told of review `id`,
+/// with the findings of the `earlier` reviews, asking about the design
+/// from round `check_after`.
+fn message(
+    id: ReviewId,
+    subject: &Subject,
+    reviewer: &Workspace,
+    earlier: &[Review],
+    check_after: Option<NonZeroU32>,
+) -> String {
+    let asked = task::Asked {
+        id,
+        subject,
+        reviewer,
+        parts: &[],
+    };
+    task::message(&asked, earlier, check_after)
 }
 
 /// The settings that decide `subject`'s review: its workspace's, or its

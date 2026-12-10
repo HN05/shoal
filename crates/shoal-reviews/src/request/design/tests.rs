@@ -105,3 +105,21 @@ fn findings_without_code_ask_without_places() {
     assert!(!asked.contains("files most"), "{asked}");
     assert!(asked.contains("symptoms of the design"), "{asked}");
 }
+
+#[test]
+fn the_reviews_of_one_series_commit_by_commit_share_its_round() {
+    let part = |commit: &str, series: &str| {
+        let mut review = review(commit, vec![on(1, "src/a.rs")]);
+        review.part = Some(crate::reviews::CommitPart {
+            series: series.into(),
+            lead: crate::reviews::ReviewId(4),
+            position: 1,
+            count: 3,
+            subject: commit.to_owned(),
+            patch_id: commit.to_owned(),
+        });
+        review
+    };
+    let earlier = [part("a1", "s1"), part("a2", "s1"), part("a3", "s1")];
+    assert_eq!(ask(&earlier, "s2", THIRD), None);
+}

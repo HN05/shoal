@@ -37,11 +37,12 @@ pub(super) fn question(
 }
 
 /// The round of a review of `head`: the number of commits it and the
-/// `earlier` reviews cover, so reviewers of other agents that review the
-/// same commit share its round.
+/// `earlier` reviews were asked for, so reviewers of other agents that
+/// review the same commit share its round, and the reviews of a series'
+/// commits share one.
 fn round(earlier: &[Review], head: &CommitId) -> usize {
     let heads: BTreeSet<&CommitId> = (earlier.iter())
-        .filter_map(|review| review.head.as_ref())
+        .filter_map(Review::asked_head)
         .chain([head])
         .collect();
     heads.len()
