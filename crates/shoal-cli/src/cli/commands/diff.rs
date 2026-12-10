@@ -1,4 +1,5 @@
 mod elsewhere;
+mod output;
 
 use crate::cli::{args::changes::DiffArgs, leaf::LeafCommand};
 use std::{ffi::OsString, path::Path};
