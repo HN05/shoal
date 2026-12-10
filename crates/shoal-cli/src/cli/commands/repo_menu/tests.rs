@@ -18,3 +18,12 @@ fn register_entry_accepts_only_registration() {
         assert_eq!(resolve_action(action, "repo-id").unwrap(), action);
     }
 }
+
+#[test]
+fn configure_starts_its_chat_on_this_machine() {
+    let Command::Create(CreateCommand::Start(start)) = configure("repo-id") else {
+        panic!("configure starts no agent");
+    };
+    assert_eq!(start.mode, Some(crate::config::modes::ModeName::CONFIGURE));
+    assert_eq!(start.machine, Some(MachineSelector::This));
+}

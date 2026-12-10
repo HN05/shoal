@@ -15,6 +15,7 @@ use crate::cli::{
     ui::{self, Key, KeyBindings},
 };
 use crate::client::output::Text;
+use shoal_protocol::hub::MachineSelector;
 use shoal_protocol::launches::StartTarget;
 
 /// The menu runs the command it picks, which prints its own output.
@@ -99,10 +100,12 @@ fn resolve_action(action: RepoMenuAction, id: &str) -> Result<RepoMenuAction> {
 }
 
 /// A chat in the `configure` mode, told to configure the repository `id`.
+/// It starts on this machine, which alone knows `id`.
 fn configure(id: &str) -> Command {
     Command::Create(CreateCommand::Start(Box::new(StartArgs {
         mode: Some(crate::config::modes::ModeName::CONFIGURE),
         args: vec![format!("Configure the repository {id}.").into()],
+        machine: Some(MachineSelector::This),
         ..Default::default()
     })))
 }
