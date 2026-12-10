@@ -9,6 +9,9 @@ use crate::env::Environment;
 pub const DEFAULT_STATE: &str = ".local/state/shoal";
 
 pub const SESSION_LOG: &str = "log";
+/// The extension of the file that holds an ACP agent's conversation, one
+/// JSON line per message, beside its log.
+pub const ACP_SESSION: &str = "jsonl";
 
 /// macOS limits `sun_path`; it is the more restrictive supported platform.
 const MAX_SOCKET_PATH_LEN: usize = 104;

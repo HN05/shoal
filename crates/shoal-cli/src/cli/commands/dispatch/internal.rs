@@ -130,6 +130,7 @@ pub(in crate::cli::commands) async fn run(
             new_session,
             job,
             restores,
+            acp,
             command,
         }) => {
             let agent = agent.map(|name| TrackedAgent {
@@ -145,7 +146,7 @@ pub(in crate::cli::commands) async fn run(
                 log,
                 command,
                 agent,
-                (job, restores),
+                (job, restores, acp),
             )
             .await
         }

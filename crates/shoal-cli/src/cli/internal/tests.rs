@@ -288,8 +288,14 @@ fn detached_round_trips_literal_arguments_and_globals() {
     // An app's restore takes what the stopped execution saved as it starts.
     let restores = vec![shoal_ids::execution_ids::ExecutionId::from("stopped")];
     for json in [false, true] {
-        // A CI job's runner runs no agent.
-        for (agent, job) in [(None, true), (Some(&happy), false)] {
+        // A CI job's runner runs no agent; an ACP agent's wrapper starts its
+        // session from a file.
+        let opening = Path::new("/state/agent opening.json");
+        for (agent, job, acp) in [
+            (None, true, None),
+            (Some(&happy), false, None),
+            (Some(&happy), false, Some(opening)),
+        ] {
             let InternalCommand::Detached(DetachedArgs {
                 workspace,
                 log: parsed_log,
@@ -300,6 +306,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 new_session,
                 job: parsed_job,
                 restores: parsed_restores,
+                acp: parsed_acp,
                 command: parsed_command,
             }) = parse(
                 Worker::Detached {
@@ -308,6 +315,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                     agent,
                     job,
                     restores: &restores,
+                    acp,
                     command: &command,
                 },
                 json,
@@ -319,6 +327,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             assert_eq!(parsed_log, log);
             assert_eq!(parsed_job, job);
             assert_eq!(parsed_restores, restores);
+            assert_eq!(parsed_acp.as_deref(), acp);
             assert_eq!(
                 parsed_agent.as_ref().map(|agent| agent.name()),
                 agent.map(|agent| agent.name.name())

@@ -72,6 +72,9 @@ pub enum Worker<'a> {
         agent: Option<&'a TrackedAgent>,
         job: bool,
         restores: &'a [ExecutionId],
+        /// The file that says how the wrapper starts the session of the
+        /// agent it serves as ACP client, for an agent that speaks ACP.
+        acp: Option<&'a Path>,
         command: &'a [OsString],
     },
     /// The launcher appends the tool's arguments.
@@ -311,6 +314,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             agent,
             job,
             restores,
+            acp,
             command,
         } => {
             args.extend([
@@ -331,6 +335,9 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
             for restored in restores {
                 args.extend(["--restores".into(), restored.as_str().into()]);
+            }
+            if let Some(opening) = acp {
+                args.extend(["--acp".into(), opening.as_os_str().to_owned()]);
             }
             args.push("--".into());
             args.extend_from_slice(command);

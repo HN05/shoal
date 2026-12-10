@@ -25,11 +25,14 @@ pub(super) enum Mode {
     /// to `log`, and the launch reported on stdout for the spawning CLI.
     /// `job` says it runs a CI job the daemon's runner claimed. An app that
     /// restores an agent takes the saved agents and commands of the
-    /// executions it `restores` once it starts.
+    /// executions it `restores` once it starts. An agent that speaks ACP
+    /// runs with the wrapper as its client, which starts its session as
+    /// `acp` says.
     Detached {
         log: PathBuf,
         job: bool,
         restores: Vec<shoal_ids::execution_ids::ExecutionId>,
+        acp: Option<Box<super::acp::Opening>>,
     },
     /// Merging, whose worker writes what it merged, or why it could not,
     /// to `result`; `options` say how it runs.
@@ -118,6 +121,15 @@ impl Mode {
             | Self::Recovery { .. }
             | Self::Setup => OwnPushGate::WhenScoped,
             Self::Publish | Self::Merge { .. } | Self::Unmerge { .. } => OwnPushGate::Never,
+        }
+    }
+
+    /// How the wrapper starts the session of the agent it serves as ACP
+    /// client, when it does.
+    pub(super) fn acp(&self) -> Option<&super::acp::Opening> {
+        match self {
+            Self::Detached { acp, .. } => acp.as_deref(),
+            _ => None,
         }
     }
 

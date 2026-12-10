@@ -203,17 +203,22 @@ pub(super) async fn for_launch(
     let resolved = resolve_in(caller, workspace, restored, Ending::default()).await;
     resolved.unwrap_or_else(|error| {
         eprintln!("warning: automatic agent recovery unavailable: {error:#}");
-        Recovery {
-            agent: agent.name.normalized(),
-            model: agent.model.clone(),
-            mode: agent.mode.clone(),
-            narrowing: agent.narrowing,
-            command: vec![],
-            automatic: false,
-            handoff_delivered: false,
-            proxy: None,
-        }
+        unrecoverable(agent)
     })
+}
+
+/// The recovery of `agent` that restores nothing.
+pub(super) fn unrecoverable(agent: &TrackedAgent) -> Recovery {
+    Recovery {
+        agent: agent.name.normalized(),
+        model: agent.model.clone(),
+        mode: agent.mode.clone(),
+        narrowing: agent.narrowing,
+        command: vec![],
+        automatic: false,
+        handoff_delivered: false,
+        proxy: None,
+    }
 }
 
 /// [`resolve`] in the space `space` as the daemon records it now.

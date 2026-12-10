@@ -104,6 +104,7 @@ pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) 
             log,
             job: false,
             restores: Vec::new(),
+            acp: None,
         },
         None => Mode::Command { record: false },
     };
@@ -489,7 +490,7 @@ pub(super) async fn prepare_tracked_launch(
     let place = terminal_place(caller, mode).await;
     let mut auth = prepare_agent_launch(caller, &workspace, mode, agent.as_ref()).await?;
     let recovery = if let Some(agent) = &agent {
-        Some(super::restore::for_launch(caller, &workspace, agent).await)
+        Some(launch_recovery(caller, &workspace, mode, agent).await)
     } else {
         None
     };
@@ -601,6 +602,20 @@ async fn prepare_taken_over_launch(
         ends_session: caller.launch.ends_session,
         keeps_place: false,
     })
+}
+
+/// How `agent`, launched in `workspace` by `mode`, recovers. The wrapper
+/// restores no session it serves as an ACP client.
+async fn launch_recovery(
+    caller: Caller<'_>,
+    workspace: &SpaceSelector,
+    mode: &Mode,
+    agent: &super::TrackedAgent,
+) -> recovery::Recovery {
+    match mode.acp() {
+        Some(_) => super::restore::unrecoverable(agent),
+        None => super::restore::for_launch(caller, workspace, agent).await,
+    }
 }
 
 /// Prepare the agent of `workspace` that a taken-over wrapper restores, with

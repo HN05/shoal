@@ -1,0 +1,178 @@
+//! The wrapper as the Agent Client Protocol client of the agent it runs: it
+//! starts the agent's session, sends its first prompt, reports its turns
+//! and plan, and cancels its turn. See `docs/design/agents.md`.
+mod conversation;
+mod decide;
+mod opening;
+mod reports;
+
+use std::{sync::Arc, time::Duration};
+
+use anyhow::{Context as _, Result};
+use futures_util::io::{AsyncRead, AsyncWrite};
+use shoal_core::execution::recovery;
+use shoal_protocol::space_names::SpaceSelector;
+use tokio::{process::Child, sync::watch, task::JoinHandle};
+use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
+
+use crate::{caller::Caller, model::ExecutionPlan, state::AgentState};
+use conversation::Conversation;
+use decide::Ended;
+pub(crate) use opening::Opening;
+use reports::{Report, Reports};
+
+/// How long a stop waits for the agent to end the turn it cancels before
+/// it closes the agent's input.
+const CANCEL_GRACE: Duration = Duration::from_secs(5);
+
+/// The client of a running agent, which serves it until the agent exits or
+/// the client ends.
+pub(super) struct Client {
+    task: JoinHandle<()>,
+    session: watch::Receiver<Option<shoal_acp::Session>>,
+    turn: watch::Receiver<bool>,
+}
+
+impl Client {
+    /// Serve `child`, the agent `plan` runs, over its standard streams,
+    /// starting its session as `opening` says. Its reports go to the daemon
+    /// as the agent's execution's.
+    pub(super) fn start(
+        caller: Caller<'_>,
+        plan: &ExecutionPlan,
+        opening: &Opening,
+        child: &mut Child,
+    ) -> Result<Self> {
+        let to_agent = (child.stdin.take()).context("the agent's input is no pipe")?;
+        let from_agent = (child.stdout.take()).context("the agent's output is no pipe")?;
+        let paths = caller.paths.in_space_scope(plan.scope_token.clone());
+        let reports = Reports::start(paths, SpaceSelector::id(&plan.space.id));
+        let (sessions, session) = watch::channel(None);
+        let (turns, turn) = watch::channel(false);
+        let serving = Serving {
+            conversation: Arc::new(Conversation::new(&opening.session_file, reports.clone())),
+            reports,
+            sessions,
+            turns,
+            setup: opening.setup(&plan.space.path),
+            opening: opening.clone(),
+        };
+        let io = (to_agent.compat_write(), from_agent.compat());
+        Ok(Self {
+            task: tokio::spawn(serving.run(io)),
+            session,
+            turn,
+        })
+    }
+
+    /// Ask the agent to end its running turn, if it runs one.
+    pub(super) fn cancel_turn(&self) {
+        if !*self.turn.borrow() {
+            return;
+        }
+        if let Some(session) = &*self.session.borrow()
+            && let Err(error) = session.cancel()
+        {
+            eprintln!("shoal: {error:#}");
+        }
+    }
+
+    /// End the agent's session before its process stops: cancel its turn,
+    /// wait up to [`CANCEL_GRACE`] for the turn to end, then close the
+    /// agent's input.
+    pub(super) async fn end(&self) {
+        self.cancel_turn();
+        let mut turn = self.turn.clone();
+        let _ = tokio::time::timeout(CANCEL_GRACE, turn.wait_for(|running| !running)).await;
+        self.task.abort();
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// What serves the agent, and what it tells about the session.
+struct Serving {
+    conversation: Arc<Conversation>,
+    reports: Reports,
+    sessions: watch::Sender<Option<shoal_acp::Session>>,
+    turns: watch::Sender<bool>,
+    setup: shoal_acp::Setup,
+    opening: Opening,
+}
+
+impl Serving {
+    /// Serve the agent over `io` until it exits.
+    async fn run(
+        self,
+        io: (
+            impl AsyncWrite + Send + 'static,
+            impl AsyncRead + Send + 'static,
+        ),
+    ) {
+        let handler: Arc<dyn shoal_acp::Handler> = self.conversation.clone();
+        let served = shoal_acp::connect(io, handler, async |agent| self.converse(agent).await);
+        if let Err(error) = served.await {
+            eprintln!("shoal: {error:#}");
+        }
+    }
+
+    /// Start the agent's session with its first prompt, then go on serving
+    /// it. An agent that starts no session gets its input closed, which
+    /// ends it.
+    async fn converse(&self, agent: shoal_acp::Agent) {
+        let started = match agent.start(self.setup.clone()).await {
+            Ok(started) => started,
+            Err(error) => {
+                eprintln!("shoal: {error:#}");
+                return;
+            }
+        };
+        let session = started.session;
+        if recovery::valid_session(session.id()) {
+            self.reports
+                .send(Report::Session(session.id().to_owned().into()));
+        }
+        self.sessions.send_replace(Some(session.clone()));
+        let opening = &self.opening;
+        let prompt = decide::first_prompt(
+            &opening.instructions,
+            opening.prompt.as_deref(),
+            started.took_instructions,
+        );
+        if let Some(prompt) = prompt {
+            self.turn(&session, prompt).await;
+        }
+        std::future::pending::<()>().await;
+    }
+
+    /// Prompt `session` with `prompt` and report the turn until it ends.
+    async fn turn(&self, session: &shoal_acp::Session, prompt: String) {
+        self.turns.send_replace(true);
+        self.reports.send(Report::State(AgentState::Working));
+        let result = session.prompt(prompt).await;
+        self.report_end(&result);
+        self.turns.send_replace(false);
+    }
+
+    /// Report the end of the turn whose prompt `result` answered.
+    fn report_end(&self, result: &Result<shoal_acp::StopReason, shoal_acp::TurnError>) {
+        let final_message = decide::final_message(&self.conversation.take_message());
+        match decide::ended(result) {
+            Ended::Idle => self.reports.send(Report::TurnEnded(final_message)),
+            Ended::Refused => {
+                self.reports.send(Report::TurnEnded(final_message));
+                let refused = "The agent refused to continue its turn.".to_owned();
+                self.reports.send(Report::Alert(refused));
+            }
+            Ended::Failed(error) => {
+                eprintln!("shoal: the agent's turn failed: {error}");
+                self.reports.send(Report::TurnFailed);
+            }
+            Ended::Disconnected => {}
+        }
+    }
+}

@@ -31,7 +31,7 @@ pub async fn report(
 /// `change` with each step name a valid line, leaving out the steps that
 /// have none, so a plan tool's long or multi-line step is shown, not
 /// refused; none for a created step without a name.
-fn single_lines(change: ProgressChange) -> Option<ProgressChange> {
+pub(crate) fn single_lines(change: ProgressChange) -> Option<ProgressChange> {
     let step = |step: PlanStep| {
         Some(PlanStep {
             name: shoal_protocol::progress::step_name(&step.name)?,

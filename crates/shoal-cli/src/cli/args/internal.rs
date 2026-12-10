@@ -359,6 +359,10 @@ pub struct DetachedArgs {
     /// it starts.
     #[arg(long)]
     pub restores: Vec<shoal_ids::execution_ids::ExecutionId>,
+    /// The file that says how to start the session of the agent the wrapper
+    /// serves as its ACP client.
+    #[arg(long)]
+    pub acp: Option<PathBuf>,
     #[arg(last = true, required = true)]
     pub command: Vec<OsString>,
 }

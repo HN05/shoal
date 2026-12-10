@@ -389,14 +389,21 @@ pub(super) fn spawn(
         process.env_remove(env::OUTPUT).envs(&launch.environment);
     }
     let (stdin, stdout, stderr) = match mode {
-        Mode::Detached { log, .. } => {
+        Mode::Detached { log, acp, .. } => {
             let file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(log)
                 .with_context(|| format!("open {}", log.display()))?;
-            let copy = file.try_clone()?;
-            (Stdio::null(), Stdio::from(file), Stdio::from(copy))
+            match acp {
+                // The agent talks to the wrapper, its client, on its standard
+                // streams.
+                Some(_) => (Stdio::piped(), Stdio::piped(), Stdio::from(file)),
+                None => {
+                    let copy = file.try_clone()?;
+                    (Stdio::null(), Stdio::from(file), Stdio::from(copy))
+                }
+            }
         }
         Mode::Publish => (
             Stdio::inherit(),

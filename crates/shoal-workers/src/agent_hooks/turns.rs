@@ -148,15 +148,21 @@ fn print(printer: &impl Printing<AgentStatus>, status: AgentStatus) -> Result<i3
 }
 
 /// The final message of the turn a `Stop` hook event ends, as Claude Code
-/// and Codex pass it. It is cut just past the longest question the daemon
-/// keeps, so the report stays small and the daemon still sees the cut.
+/// and Codex pass it, cut as [`reported_message`] cuts it.
 fn final_message(event: &serde_json::Value) -> Option<String> {
     let message = event["last_assistant_message"].as_str()?;
+    Some(reported_message(message).to_owned())
+}
+
+/// `message` cut just past the longest question the daemon keeps, so the
+/// report of the turn it ends stays small and the daemon still sees the
+/// cut.
+pub(crate) fn reported_message(message: &str) -> &str {
     let mut end = message.len().min(validate::MAX_AGENT_MESSAGE_LEN + 1);
     while !message.is_char_boundary(end) {
         end += 1;
     }
-    Some(message[..end].to_owned())
+    &message[..end]
 }
 
 /// The agent session a hook event names.

@@ -1,3 +1,4 @@
+pub mod acp;
 mod args;
 mod checks;
 mod claude;

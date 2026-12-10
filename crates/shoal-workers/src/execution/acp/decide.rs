@@ -1,0 +1,88 @@
+//! What the wrapper does with what an ACP agent's session sends: pure
+//! decisions over its messages.
+use shoal_acp::{
+    Permission, PermissionAnswer, PermissionKind, PlanStep, StepStatus, StopReason, TurnError,
+};
+use shoal_protocol::progress::{self, ProgressChange, StepState};
+
+/// The first prompt of a session: the task, after the instructions when the
+/// agent did not take them as its system prompt; none when there is
+/// neither.
+pub(super) fn first_prompt(
+    instructions: &str,
+    prompt: Option<&str>,
+    took_instructions: bool,
+) -> Option<String> {
+    let instructions = (!took_instructions).then_some(instructions);
+    let parts: Vec<&str> = [instructions, prompt]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
+/// The final message of a turn in which the agent said `message`, as the
+/// hooks of other agents report it; none when it said nothing.
+pub(super) fn final_message(message: &str) -> Option<String> {
+    let reported = crate::agent_hooks::turns::reported_message(message);
+    (!reported.is_empty()).then(|| reported.to_owned())
+}
+
+/// How a prompt's turn ended, for the reports that follow it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// The agent ended the turn, which leaves it idle.
+    Idle,
+    /// The agent refused to continue, which leaves it idle and tells the
+    /// coordinator.
+    Refused,
+    /// The agent answered with an error Shoal cannot classify.
+    Failed(String),
+    /// The connection ended first, as when the agent exits.
+    Disconnected,
+}
+
+pub(super) fn ended(result: &Result<StopReason, TurnError>) -> Ended {
+    match result {
+        Ok(StopReason::Refusal) => Ended::Refused,
+        Ok(
+            StopReason::EndTurn
+            | StopReason::MaxTokens
+            | StopReason::MaxTurnRequests
+            | StopReason::Cancelled,
+        ) => Ended::Idle,
+        Err(error @ TurnError::Agent { .. }) => Ended::Failed(error.to_string()),
+        Err(TurnError::Disconnected(_)) => Ended::Disconnected,
+    }
+}
+
+/// The space's progress steps for the agent's plan, as the plan hooks of
+/// other agents set them; none when no step has a name a step can take.
+pub(super) fn steps(plan: Vec<PlanStep>) -> Option<ProgressChange> {
+    let steps = plan
+        .into_iter()
+        .map(|step| progress::PlanStep {
+            name: step.content,
+            state: match step.status {
+                StepStatus::Pending => StepState::Pending,
+                StepStatus::InProgress => StepState::Active,
+                StepStatus::Completed => StepState::Done,
+            },
+            key: None,
+        })
+        .collect();
+    crate::agent_hooks::plan::single_lines(ProgressChange::Steps(steps))
+}
+
+/// The answer to a permission request: its option that allows the call
+/// once, or none, which cancels the call.
+pub(super) fn permission(request: &Permission) -> PermissionAnswer {
+    match request.option(PermissionKind::AllowOnce) {
+        Some(option) => PermissionAnswer::Selected(option.to_owned()),
+        None => PermissionAnswer::Cancelled,
+    }
+}
+
+#[cfg(test)]
+mod tests;

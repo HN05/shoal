@@ -1,5 +1,6 @@
 //! The tracked execution wrapper, which runs a command in its space and
 //! reports it to the daemon. See `docs/design/execution.md`.
+pub(crate) mod acp;
 mod admission;
 mod agent_git;
 mod cancellation;
@@ -153,18 +154,26 @@ async fn release_unstarted(
 }
 
 /// The background half of a detached launch: an ordinary tracked wrapper whose
-/// child reads `/dev/null` and writes `log`. It stays alive as the execution's
-/// wrapper, so stop requests, removal, and recovery see a connected command.
+/// child reads `/dev/null` and writes `log`, or, for an agent that speaks
+/// ACP, talks to the wrapper, which starts its session as the file `acp`
+/// says. It stays alive as the execution's wrapper, so stop requests,
+/// removal, and recovery see a connected command.
 pub async fn run_detached_wrapper(
     caller: Caller<'_>,
     workspace: SpaceSelector,
     log: PathBuf,
     command: Vec<OsString>,
     agent: Option<TrackedAgent>,
-    (job, restores): (bool, Vec<ExecutionId>),
+    (job, restores, acp): (bool, Vec<ExecutionId>, Option<PathBuf>),
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
-    let mode = Mode::Detached { log, job, restores };
+    let acp = acp.as_deref().map(acp::Opening::take).transpose()?;
+    let mode = Mode::Detached {
+        log,
+        job,
+        restores,
+        acp: acp.map(Box::new),
+    };
     run_tracked(caller, workspace, command, mode, agent).await
 }
 

@@ -414,6 +414,7 @@ dependencies = []
 
 [shoal-workers]
 dependencies = [
+    "shoal-acp",
     "shoal-client",
     "shoal-core",
     "shoal-forge-types",

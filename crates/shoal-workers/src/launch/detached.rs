@@ -129,6 +129,7 @@ async fn launch_session(
         queue_entry: caller.launch.queue_entry.as_ref(),
         job: false,
         restores,
+        acp: None,
     };
     let launched = execution::launch_detached(
         caller.paths,

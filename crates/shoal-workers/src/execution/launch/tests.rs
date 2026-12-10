@@ -13,6 +13,7 @@ fn a_job_and_a_scoped_process_s_command_push_through_their_space_s_gate() {
         log: PathBuf::from("log"),
         job: true,
         restores: Vec::new(),
+        acp: None,
     };
     // A job's wrapper acts for its workspace whoever started it.
     assert!(gates_own_pushes(&job, &scoped(false)));

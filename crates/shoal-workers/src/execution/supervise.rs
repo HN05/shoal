@@ -12,7 +12,7 @@ use tokio::{
 };
 
 use super::{
-    Mode, admission,
+    Mode, acp, admission,
     link::{Link, Received, Refused},
     pause::Halt,
     program_status::Reporter,
@@ -176,8 +176,14 @@ pub(super) async fn supervise(
     )?;
     let watch = MemoryWatch::start(baseline, mode, group.pid(), terminal.is_some());
     register_child(link, plan, mode, &group, saving.restored_from).await?;
+    let client = serve_acp_agent(caller, plan, mode, &mut child)?;
+    let mut running = Running {
+        child: &mut child,
+        group: &group,
+        client: client.as_ref(),
+    };
     let report = SignalReport { paths, plan };
-    let outcome = wait_for_child(link, &mut child, &group, signals, report).await?;
+    let outcome = wait_for_child(link, &mut running, signals, report).await?;
     if let (Outcome::Exited(_), Some(admission)) = (&outcome, mode.admission()) {
         admission.exited();
     }
@@ -391,12 +397,42 @@ fn restored_executions(mode: &Mode, resumed: Option<&ExecutionId>) -> Vec<Execut
     restores.iter().chain(resumed).cloned().collect()
 }
 
+/// The client the wrapper serves `child`, the agent of `plan`, as, when
+/// `mode` runs an agent that speaks ACP.
+fn serve_acp_agent(
+    caller: Caller<'_>,
+    plan: &ExecutionPlan,
+    mode: &Mode,
+    child: &mut Child,
+) -> Result<Option<acp::Client>> {
+    (mode.acp())
+        .map(|opening| acp::Client::start(caller, plan, opening, child))
+        .transpose()
+}
+
+/// A command that runs, with the client of its agent when the wrapper
+/// serves it as one.
+struct Running<'a> {
+    child: &'a mut Child,
+    group: &'a ProcessGroup,
+    client: Option<&'a acp::Client>,
+}
+
+impl Running<'_> {
+    /// Stop the command with `signal`, once its agent's session ended.
+    async fn stop(&mut self, signal: Signal) -> Result<ExitStatus> {
+        if let Some(client) = self.client {
+            client.end().await;
+        }
+        stop(self.child, self.group, signal).await
+    }
+}
+
 /// Wait for the child, daemon controls, or a signal and classify the stop;
 /// `report` tells the daemon of a signal ending the session.
 async fn wait_for_child(
     link: &mut Link,
-    child: &mut Child,
-    group: &ProcessGroup,
+    running: &mut Running<'_>,
     mut signals: ExecutionSignals,
     report: SignalReport<'_>,
 ) -> Result<Outcome> {
@@ -407,15 +443,15 @@ async fn wait_for_child(
             // A hangup reaches the command and this wrapper together, so the
             // wrapper's signal goes first when both are ready.
             biased;
-            _ = signals.hangup.recv() => return end_session(child, group, Signal::HUP, &report).await,
-            _ = signals.terminate.recv() => return end_session(child, group, Signal::TERM, &report).await,
-            _ = signals.interrupt.recv() => return interrupted(child, group, Signal::INT).await,
-            _ = signals.quit.recv() => return interrupted(child, group, Signal::QUIT).await,
+            _ = signals.hangup.recv() => return end_session(running, Signal::HUP, &report).await,
+            _ = signals.terminate.recv() => return end_session(running, Signal::TERM, &report).await,
+            _ = signals.interrupt.recv() => return interrupted(running, Signal::INT).await,
+            _ = signals.quit.recv() => return interrupted(running, Signal::QUIT).await,
             _ = signals.cancelled.wait_for(|cancelled| *cancelled) => {
-                return interrupted(child, group, Signal::TERM).await;
+                return interrupted(running, Signal::TERM).await;
             }
-            () = memory_stop(&mut signals.stopped) => return interrupted(child, group, Signal::TERM).await,
-            status = child.wait() => {
+            () = memory_stop(&mut signals.stopped) => return interrupted(running, Signal::TERM).await,
+            status = running.child.wait() => {
                 let status = status?;
                 let halt = (status.signal())
                     .and_then(Signal::from_named_raw)
@@ -431,7 +467,7 @@ async fn wait_for_child(
                 if let Ok(Control::OverloadStop { protection, .. }) = &control {
                     eprintln!("shoal: stopping agent: {}; workspace and resource leases retained", protection.cause);
                 }
-                let status = stop(child, group, Signal::TERM).await?;
+                let status = running.stop(Signal::TERM).await?;
                 return Outcome::stopped_by(control, exit_code(status));
             }
         }
@@ -441,22 +477,19 @@ async fn wait_for_child(
 /// Stop the command whose session `signal` ended, once `report` told the
 /// daemon.
 async fn end_session(
-    child: &mut Child,
-    group: &ProcessGroup,
+    running: &mut Running<'_>,
     signal: Signal,
     report: &SignalReport<'_>,
 ) -> Result<Outcome> {
     let halt = Halt::ended_by(signal, SignalTarget::Wrapper);
     report.send(signal).await;
-    let status = stop(child, group, signal).await?;
+    let status = running.stop(signal).await?;
     Ok(Outcome::ended(status, halt))
 }
 
 /// Stop the command with `signal` as the wrapper's own choice.
-async fn interrupted(child: &mut Child, group: &ProcessGroup, signal: Signal) -> Result<Outcome> {
-    Ok(Outcome::Interrupted(exit_code(
-        stop(child, group, signal).await?,
-    )))
+async fn interrupted(running: &mut Running<'_>, signal: Signal) -> Result<Outcome> {
+    Ok(Outcome::Interrupted(exit_code(running.stop(signal).await?)))
 }
 
 struct ExecutionSignals {
