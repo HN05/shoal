@@ -1,4 +1,5 @@
 use shoal_daemon_base::callers::Caller;
+use shoal_protocol::priority::Priority;
 use shoal_protocol::protocol::RetryStart;
 
 use super::*;
@@ -78,6 +79,43 @@ async fn a_failed_launch_takes_a_permission_change() {
     dispatch(&fixture).await;
     let start = fixture.agents.queued_plan(&retried.id).await.unwrap().start;
     assert_eq!(start.launch.narrowing, change.set);
+}
+
+/// The launch a space's removal record kept waits, once its resume queues
+/// it, at its priority for the PRs and CI runs it waited for.
+#[tokio::test]
+async fn a_kept_launch_resumes_at_its_priority_waiting_for_its_blockers() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let workspace = fixture.workspace("work").await;
+    let pr = "https://forge.example/team/repo/pulls/4";
+    let run = "https://forge.example/team/repo/actions/runs/6";
+    let kept = crate::model::KeptLaunch {
+        blockers: vec![pr.parse().unwrap(), run.parse().unwrap()],
+        priority: Some(Priority::URGENT),
+        ..crate::model::KeptLaunch::waiting(QueuedStart {
+            launch: claude(),
+            pr: None,
+        })
+    };
+    (fixture.agents.keep_carried_launch(&workspace.id, kept))
+        .await
+        .unwrap();
+    let failed = fixture.agents.failed_launch_of(&workspace.id).await;
+    let failed = failed
+        .unwrap()
+        .expect("the kept launch waits for its resume");
+
+    let retried = (fixture.agents)
+        .retry_failed_launch(daemon, &failed.id, RetryStart::Queued)
+        .await
+        .unwrap();
+
+    assert_eq!(retried.state, QueueState::Queued);
+    let blockers: HashSet<&str> = retried.blockers.iter().map(String::as_str).collect();
+    assert_eq!(blockers, HashSet::from([pr, run]));
+    let rank = retried.rank.expect("a waiting entry is ranked");
+    assert_eq!(rank.priority, Priority::URGENT);
 }
 
 /// A failed launch restored now starts in the same request, past a full

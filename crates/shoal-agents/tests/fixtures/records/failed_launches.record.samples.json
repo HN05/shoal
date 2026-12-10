@@ -19,6 +19,9 @@
   },
   {
     "agent": "claude",
+    "blockers": [
+      "https://forge.example/team/repo/pulls/4"
+    ],
     "created_at": 1795721037,
     "error": "it waits for the resume of its restored space's agents",
     "failed_at": 1795721040,

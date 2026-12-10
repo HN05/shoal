@@ -97,8 +97,8 @@ fn a_kept_failed_launch_stays_failed() {
         .unwrap();
     let _wakes = set_waiting_aside(&db, &chat).unwrap();
     let kept = KeptLaunch {
-        start,
         failed: Some("never".to_owned()),
+        ..KeptLaunch::waiting(start)
     };
 
     keep_carried(&db, &chat, &kept, Default::default()).unwrap();

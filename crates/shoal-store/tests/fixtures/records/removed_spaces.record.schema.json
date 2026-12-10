@@ -694,6 +694,12 @@
     },
     "KeptLaunch": {
       "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": "array"
+        },
         "failed": {
           "type": [
             "string",
@@ -707,6 +713,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Priority"
             },
             {
               "type": "null"

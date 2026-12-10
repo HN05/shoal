@@ -131,7 +131,8 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "parent": {"id": "chat", "name": "talk"},
             "links": links(), "cause": "idle", "removed_at": 41,
             "launch": {"launch": {"agent": "claude", "prompt": "Fix the login",
-                "mode": "worker", "model": {"model": "opus"}}},
+                "mode": "worker", "model": {"model": "opus"}},
+                "blockers": ["https://forge.example/team/repo/issues/3"], "priority": 75},
             "worktree": {
                 "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
                     "expires_at": 201, "name": "before", "cause": "manual", "branch": null,

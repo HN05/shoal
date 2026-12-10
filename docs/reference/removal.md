@@ -216,6 +216,9 @@ stopped agent and last session, and the launch of its agent that had yet to
 start. The record lasts `retention_days` after the removal, as the chat's
 attached files do.
 
+A kept launch keeps its priority and the issues, PRs and CI runs it waits
+for, which it waits for again once restored.
+
 Links cannot change once removal starts. The record therefore holds the final
 ones.
 
@@ -244,8 +247,8 @@ cannot resume is reported and stays saved, and the space stays open.
 from idle cleanup as stopped work does.
 
 A kept launch that failed stays a `failed` entry, with its error. So does one
-that waited for what the record cannot keep: another blocker, its caller's
-terminal or a session to fork. The restore queues neither. The space's
+that waited for what the record cannot keep: a space or a queued agent, its
+caller's terminal or a session to fork. The restore queues neither. The space's
 coordinator hears of it as of any [failed start](../design/spaces.md#warnings-and-failed-starts),
 and `shoal resume` queues it.
 

@@ -96,6 +96,12 @@ pub struct RemovedSpace {
 pub struct KeptLaunch {
     #[serde(flatten)]
     pub start: super::QueuedStart,
+    /// The URLs of the issues, PRs and CI runs it waited for, which its
+    /// restore waits for again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<crate::forge::items::reference::ItemRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<crate::priority::Priority>,
     /// Why it did not start: its start failed, or it waited for what the
     /// record cannot keep. The restore keeps such a launch failed until
     /// `shoal resume` and tells the space's coordinator. Without it, the
@@ -108,6 +114,8 @@ impl KeptLaunch {
     pub fn waiting(start: super::QueuedStart) -> Self {
         Self {
             start,
+            blockers: Vec::new(),
+            priority: None,
             failed: None,
         }
     }

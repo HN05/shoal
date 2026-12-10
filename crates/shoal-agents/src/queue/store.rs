@@ -451,33 +451,55 @@ pub fn carried_launches(db: &rusqlite::Connection) -> Result<HashMap<SpaceId, Qu
     Ok(launches)
 }
 
-/// The launch waiting in the queue to start the agent of `space`, and
-/// whether a blocker other than its space's preparation holds it.
+/// The launch waiting in the queue to start the agent of `space`, with its
+/// priority and what it waits for besides its space's preparation.
 pub fn waiting_launch(
     db: &rusqlite::Connection,
     space: &SpaceId,
 ) -> Result<Option<super::kept_launches::Waiting>> {
     let found = db
         .query_row(
-            "SELECT e.record, EXISTS (SELECT 1 FROM agent_queue_blockers b
-                WHERE b.entry_id=q.id AND b.kind!=?4) AS held
-             FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
+            "SELECT q.id, e.record FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
              WHERE q.space_id=?1 AND q.kind=?2 AND q.state=?3",
-            params![
-                space,
-                QueueKind::Launch,
-                QueueState::Queued,
-                BlockerKind::Setup
-            ],
+            params![space, QueueKind::Launch, QueueState::Queued],
             |row| {
-                Ok(super::kept_launches::Waiting {
-                    start: queued_start(row)?,
-                    held: row.get("held")?,
-                })
+                let priority = record::queued(row)?.priority();
+                Ok((
+                    row.get::<_, QueueEntryId>("id")?,
+                    queued_start(row)?,
+                    priority,
+                ))
             },
         )
         .optional()?;
-    Ok(found)
+    let Some((entry, start, priority)) = found else {
+        return Ok(None);
+    };
+    Ok(Some(super::kept_launches::Waiting {
+        start,
+        blockers: waited_for(db, &entry)?,
+        priority,
+    }))
+}
+
+/// The blockers of the waiting launch `entry` besides its space's
+/// preparation, in the order they were recorded.
+fn waited_for(
+    db: &rusqlite::Connection,
+    entry: &QueueEntryId,
+) -> Result<Vec<super::kept_launches::Waited>> {
+    Ok(db
+        .prepare(
+            "SELECT kind,target FROM agent_queue_blockers WHERE entry_id=?1 AND kind!=?2
+             ORDER BY rowid",
+        )?
+        .query_map(params![entry, BlockerKind::Setup], |row| {
+            Ok(super::kept_launches::Waited {
+                kind: row.get(0)?,
+                target: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The spaces whose launch waits in the queue though another machine

@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use anyhow::{Context as _, Result};
 use rusqlite::{OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -25,6 +26,7 @@ use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::follow_ups::FollowUps;
+use crate::forge::items::reference::ItemRef;
 use crate::model::KeptLaunch;
 use crate::model::QueueEntry;
 use crate::model::QueuedStart;
@@ -126,6 +128,7 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) ->
         created_at: launch.entry.created_at,
         env: launch.env.clone(),
         priority: launch.priority,
+        blockers: Vec::new(),
         ended,
     };
     insert(tx, failure, launch.planned())
@@ -158,7 +161,8 @@ pub fn keep_carried(
         name: facts.name.into(),
         created_at: UnixTime::now(),
         env,
-        priority: None,
+        priority: kept.priority,
+        blockers: kept.blockers.clone(),
         ended,
     };
     insert(tx, failure, Planned::of(&kept.start))?;
@@ -222,6 +226,7 @@ struct Failure<'a> {
     created_at: UnixTime,
     env: std::collections::BTreeMap<String, String>,
     priority: Option<shoal_protocol::priority::Priority>,
+    blockers: Vec<ItemRef>,
     ended: Ended<'a>,
 }
 
@@ -244,6 +249,7 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool
         scope: failure.scope,
         error: failure.ended.error().to_owned(),
         set_aside: failure.ended.set_aside(),
+        blockers: failure.blockers,
         failed_at: UnixTime::now(),
     };
     let kept = tx.execute(
@@ -322,6 +328,7 @@ shoal_store::stored_record! {
             scope: Some("coordinator".into()),
             error: SetAside::Left.error().into(),
             set_aside: Some(SetAside::Left),
+            blockers: Vec::new(),
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
         StoredFailure {
@@ -333,6 +340,7 @@ shoal_store::stored_record! {
             scope: None,
             error: "setup failed".into(),
             set_aside: None,
+            blockers: Vec::new(),
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
         StoredFailure {
@@ -344,6 +352,7 @@ shoal_store::stored_record! {
             scope: None,
             error: SetAside::Restored.error().into(),
             set_aside: Some(SetAside::Restored),
+            blockers: vec!["https://forge.example/team/repo/pulls/4".parse().unwrap()],
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
     ];
@@ -379,6 +388,10 @@ pub struct StoredFailure {
     /// failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     set_aside: Option<SetAside>,
+    /// The URLs of the issues, PRs and CI runs a launch that never failed
+    /// waited for, which its resume waits for again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blockers: Vec<ItemRef>,
     failed_at: UnixTime,
 }
 
@@ -480,7 +493,7 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
         start,
         name: failure.name,
         env: row.get::<_, Json<FailedEnv>>("env")?.into_inner(),
-        blockers: Vec::new(),
+        blockers: failure.blockers.into_iter().map(Blocker::from).collect(),
         priority: row.get("priority")?,
     };
     Ok(Launch {
@@ -500,12 +513,20 @@ pub fn failed_launch_of_space(
     space: &SpaceId,
 ) -> Result<Option<super::kept_launches::Failed>> {
     let mut statement = db.prepare("SELECT * FROM failed_launches WHERE space_id=?1")?;
-    let found = statement.query_row([space], failed_start).optional()?;
-    Ok(found.map(|(failure, start)| super::kept_launches::Failed {
-        start,
-        error: failure.error,
-        set_aside: failure.set_aside.is_some(),
-    }))
+    let found = statement
+        .query_row([space], |row| {
+            Ok((failed_start(row)?, row.get("priority")?))
+        })
+        .optional()?;
+    Ok(found.map(
+        |((failure, start), priority)| super::kept_launches::Failed {
+            start,
+            error: failure.error,
+            set_aside: failure.set_aside.is_some(),
+            blockers: failure.blockers,
+            priority,
+        },
+    ))
 }
 
 /// What the failed launch `row` records, with the start it plans.

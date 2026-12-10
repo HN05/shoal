@@ -3,6 +3,9 @@
     "Agent": {
       "type": "string"
     },
+    "ItemRef": {
+      "type": "string"
+    },
     "SetAside": {
       "oneOf": [
         {
@@ -30,6 +33,12 @@
   "properties": {
     "agent": {
       "$ref": "#/$defs/Agent"
+    },
+    "blockers": {
+      "items": {
+        "$ref": "#/$defs/ItemRef"
+      },
+      "type": "array"
     },
     "created_at": {
       "$ref": "#/$defs/UnixTime"

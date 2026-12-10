@@ -236,6 +236,9 @@
   {
     "cause": "idle",
     "launch": {
+      "blockers": [
+        "https://forge.example/team/repo/issues/3"
+      ],
       "launch": {
         "agent": "claude",
         "mode": "worker",
@@ -243,7 +246,8 @@
           "model": "opus"
         },
         "prompt": "Fix the login"
-      }
+      },
+      "priority": 75
     },
     "links": {
       "issues": [],
