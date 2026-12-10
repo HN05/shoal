@@ -51,7 +51,9 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
             show(&ctx, report)
         }
         Some(CleanupKind::Spaces(spaces)) => {
-            let ctx = ctx.typed(&spaces);
+            // A dry run removes nothing, so it asks nothing either.
+            let answer = Some(args.yes || args.dry_run);
+            let ctx = ctx.answering(answer).typed(&spaces);
             // An unknown repository is refused before a picker asks for a space.
             if let Some(repo) = &args.repo {
                 super::items::named_repository(&ctx, repo).await?;

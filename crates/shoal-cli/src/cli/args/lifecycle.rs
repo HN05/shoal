@@ -120,7 +120,7 @@ pub struct CleanupArgs {
     /// Only this repository's spaces, kept branches and caches, by number, name or ID.
     #[arg(short = 'r', long, global = true)]
     pub repo: Option<String>,
-    /// Delete kept branches without asking.
+    /// Delete kept branches, and act on each member of a set, without asking.
     #[arg(short = 'y', long, global = true)]
     pub yes: bool,
 }

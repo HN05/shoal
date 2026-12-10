@@ -22,11 +22,21 @@ impl Context {
     pub(in crate::cli) fn typed<C: LeafCommand>(mut self, args: &C) -> CommandContext<C> {
         self.command = C::PATH.iter().map(ToString::to_string).collect();
         self.effect = C::EFFECT;
-        self.answered = args.answer();
+        self.answered = args.answer().or(self.answered);
         CommandContext {
             context: self,
             command: PhantomData,
         }
+    }
+}
+
+impl Context {
+    /// This context, whose confirmations `answer` answers where the command
+    /// it is typed by has no `--yes` of its own, such as a subcommand under
+    /// a group's `--yes`.
+    pub(in crate::cli) fn answering(mut self, answer: Option<bool>) -> Self {
+        self.answered = answer;
+        self
     }
 }
 
