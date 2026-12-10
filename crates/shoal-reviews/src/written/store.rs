@@ -35,7 +35,7 @@ pub fn start(
         Writer::Space(id) => Opener::Space(id),
     };
     let target = &ReviewTarget::Workspace;
-    crate::store::insert(db, workspace, target, &opener, None, now)
+    crate::store::insert(db, workspace, target, &opener, (None, None), now)
 }
 
 /// `writer`'s pending review of the space `workspace`, which a thread it

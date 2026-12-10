@@ -11,10 +11,13 @@ use crate::{
 
 /// A reviewer's review as the choice of a reviewer to wake reads it: the
 /// reviewer's space and agent, what the review is of, how it stands, and
-/// whether anyone but the user influenced the reviewer.
+/// whether anyone but the user influenced the reviewer. `lead` is the
+/// first review of its series, itself for a review of a whole change, and
+/// `head` the commit its request asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReviewerRow {
     pub id: ReviewId,
+    pub lead: ReviewId,
     pub reviewer: SpaceId,
     pub agent: Agent,
     pub target: ReviewTarget,
@@ -24,15 +27,17 @@ pub(crate) struct ReviewerRow {
 }
 
 /// The pending review among `rows`, refused when several reviewers write
-/// one.
+/// one; of a series a reviewer reviews commit by commit,
+/// the first it has yet to submit.
 pub(crate) fn pending(rows: &[ReviewerRow]) -> anyhow::Result<Option<ReviewId>> {
-    let pending: Vec<ReviewId> = (rows.iter())
+    let pending: Vec<&ReviewerRow> = (rows.iter())
         .filter(|row| row.state == ReviewState::Pending)
-        .map(|row| row.id)
         .collect();
-    match pending.as_slice() {
-        [] => Ok(None),
-        [id] => Ok(Some(*id)),
+    let mut requests: Vec<ReviewId> = pending.iter().map(|row| row.lead).collect();
+    requests.sort();
+    requests.dedup();
+    match requests.len() {
+        0 | 1 => Ok(pending.iter().map(|row| row.id).min()),
         _ => anyhow::bail!("several reviewers are writing a review of it; name the one to cancel"),
     }
 }

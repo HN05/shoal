@@ -6,6 +6,43 @@
     "SpaceId": {
       "type": "string"
     },
+    "StoredPart": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lead": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "patch_id": {
+          "type": "string"
+        },
+        "position": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "series": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "series",
+        "lead",
+        "position",
+        "count",
+        "subject",
+        "patch_id"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -51,6 +88,16 @@
       "anyOf": [
         {
           "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "part": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredPart"
         },
         {
           "type": "null"

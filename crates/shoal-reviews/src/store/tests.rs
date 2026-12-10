@@ -283,3 +283,66 @@ async fn a_review_a_reviewer_writes_holds_back_its_spaces_until_told_and_ended()
         .await
         .unwrap();
 }
+
+/// Request a review of each of the commits `commits` of the series of
+/// `work` that ends at `series`; the first.
+fn requested_series(tx: &Write<'_>, series: &str, commits: &[&str]) -> Result<ReviewId> {
+    let commits: Vec<SeriesCommit> = (commits.iter())
+        .map(|commit| SeriesCommit {
+            commit: (*commit).into(),
+            parent: format!("{commit}-parent").as_str().into(),
+            subject: format!("Commit {commit}"),
+            patch_id: format!("patch-{commit}"),
+        })
+        .collect();
+    let (space, agent) = (SpaceId::from("reviewer"), Agent::from("claude"));
+    let series = CommitId::from(series);
+    let now = UnixTime::from_seconds(1);
+    let target = ReviewTarget::Workspace;
+    let work = SpaceId::from("work");
+    request_series(
+        tx,
+        &work,
+        &target,
+        (&space, &agent),
+        (&series, &commits),
+        now,
+    )
+}
+
+#[tokio::test]
+async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled_as_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let records = records();
+            let reviewer = SpaceId::from("reviewer");
+            let lead = requested_series(tx, "s", &["one", "two", "three"])?;
+            let pending = all_reviewing(tx, &reviewer)?;
+            assert_eq!(pending.len(), 3);
+            assert_eq!(reviewing(tx, &reviewer)?, Some(lead));
+            let second = load(&tx.read(), &records, pending[1])?.unwrap();
+            let part = second.part.clone().unwrap();
+            assert_eq!((part.lead, part.position, part.count), (lead, 2, 3));
+            assert_eq!(second.head, Some("two".into()));
+            assert_eq!(second.base, Some("two-parent".into()));
+            assert_eq!(second.asked_head(), Some(&"s".into()));
+            // The reviewer writes the first, then the next.
+            let submitted = submit_with(tx, &records, lead, (0, Vec::new()))?;
+            assert_eq!(submitted, Transition::Moved);
+            assert_eq!(reviewing(tx, &reviewer)?, Some(pending[1]));
+            // A request while the series is written is refused.
+            let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
+            assert!(refused.to_string().contains("still writing"), "{refused}");
+            // A cancel of one cancels the rest of the series.
+            let cancelled = cancel(tx, &records, pending[1], None, UnixTime::from_seconds(4))?;
+            assert_eq!(cancelled, Transition::Moved);
+            assert_eq!(state(tx, pending[2])?, Some(ReviewState::Cancelled));
+            assert_eq!(state(tx, lead)?, Some(ReviewState::Finished));
+            assert_eq!(reviewing(tx, &reviewer)?, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}

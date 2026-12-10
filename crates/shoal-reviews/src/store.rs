@@ -1,5 +1,5 @@
 //! Review rows, each operation in the caller's connection or transaction.
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
@@ -7,15 +7,16 @@ use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
 
-use records::{ReviewRecord, StoredReview};
+use records::{ReviewRecord, StoredPart, StoredReview};
 
 use crate::{
     agent::Agent,
     daemon::Records,
+    git::series::SeriesCommit,
     influences,
     reviews::{
-        Author, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget,
-        Verdict,
+        Author, CommitPart, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus,
+        ReviewTarget, Verdict,
     },
 };
 use shoal_protocol::threads::ThreadSpace;
@@ -64,18 +65,20 @@ pub struct Commits<'a> {
 }
 
 /// Record a new pending review of `target` of the workspace `workspace_id`,
-/// which `opener` writes; a reviewer's records the `commits` it reviews.
+/// which `opener` writes; a reviewer's records the `commits` it reviews,
+/// and the `part` of a series they are.
 pub(crate) fn insert(
     db: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     opener: &Opener<'_>,
-    commits: Option<Commits<'_>>,
+    (commits, part): (Option<Commits<'_>>, Option<StoredPart>),
     now: UnixTime,
 ) -> Result<ReviewId> {
     let record = StoredReview {
         head: commits.as_ref().map(|commits| commits.head.clone()),
         base: commits.as_ref().map(|commits| commits.base.clone()),
+        part,
         ..StoredReview::new(now)
     };
     db.execute(
@@ -105,19 +108,86 @@ pub fn request(
     commits: Commits<'_>,
     now: UnixTime,
 ) -> Result<ReviewId> {
-    // Checked in the write that records it, so of two requests at once
-    // the second is refused before its reviewer's checkout moves.
+    ensure_free(db, reviewer)?;
+    let opener = Opener::Reviewer {
+        space: reviewer,
+        agent,
+    };
+    insert(
+        db,
+        workspace_id,
+        target,
+        &opener,
+        (Some(commits), None),
+        now,
+    )
+}
+
+/// Record the reviews of `target` of the workspace `workspace_id` that a
+/// request asks of the reviewer in the space `reviewer`, which runs
+/// `agent`: one of each of `commits`, on its own against its parent, of
+/// the series that ends at `series`, each pending until the reviewer
+/// submits it. The first names the series, and is returned.
+pub fn request_series(
+    db: &Write<'_>,
+    workspace_id: &SpaceId,
+    target: &ReviewTarget,
+    (reviewer, agent): (&SpaceId, &Agent),
+    (series, commits): (&CommitId, &[SeriesCommit]),
+    now: UnixTime,
+) -> Result<ReviewId> {
+    ensure_free(db, reviewer)?;
+    let opener = Opener::Reviewer {
+        space: reviewer,
+        agent,
+    };
+    let count = u32::try_from(commits.len())?;
+    let mut lead = None;
+    for (position, commit) in (1..).zip(commits) {
+        let part = StoredPart {
+            series: series.clone(),
+            lead: lead.unwrap_or(ReviewId(0)),
+            position,
+            count,
+            subject: commit.subject.clone(),
+            patch_id: commit.patch_id.clone(),
+        };
+        let reviewed = Commits {
+            head: &commit.commit,
+            base: &commit.parent,
+        };
+        let id = insert(
+            db,
+            workspace_id,
+            target,
+            &opener,
+            (Some(reviewed), Some(part)),
+            now,
+        )?;
+        if lead.is_none() {
+            lead = Some(id);
+            change_record(db, id, |record| {
+                if let Some(part) = &mut record.part {
+                    part.lead = id;
+                }
+            })?;
+        }
+    }
+    lead.context("a series to review has commits")
+}
+
+/// Refuse a request of the reviewer in the space `reviewer` while it
+/// writes another review. Checked in the write that records the request,
+/// so of two requests at once the second is refused before its reviewer's
+/// checkout moves.
+fn ensure_free(db: &Connection, reviewer: &SpaceId) -> Result<()> {
     if let Some(review) = reviewing(db, reviewer)? {
         anyhow::bail!(
             "its reviewer is still writing review {review}; wait for it, or cancel it with \
              shoal review cancel {review}"
         );
     }
-    let opener = Opener::Reviewer {
-        space: reviewer,
-        agent,
-    };
-    insert(db, workspace_id, target, &opener, Some(commits), now)
+    Ok(())
 }
 
 /// A pending review that a reviewer writes of one of `spaces`, or that one
@@ -180,15 +250,25 @@ pub(crate) fn finished_by(
         .collect()
 }
 
-/// The pending review the reviewer in the space `reviewer` writes.
+/// The pending review the reviewer in the space `reviewer` writes: of a
+/// series it reviews commit by commit, the first it has yet to submit.
 pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>> {
+    Ok(all_reviewing(db, reviewer)?.into_iter().next())
+}
+
+/// Every pending review the reviewer in the space `reviewer` writes,
+/// oldest first: one, or the reviews of a series' commits it has yet to
+/// submit.
+pub(crate) fn all_reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Vec<ReviewId>> {
     Ok(db
-        .query_row(
-            "SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3",
+        .prepare(
+            "SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3 ORDER BY id",
+        )?
+        .query_map(
             params![OpenerKind::Reviewer, reviewer, ReviewState::Pending],
             |row| row.get(0),
-        )
-        .optional()?)
+        )?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The reviews reviewers wrote of the workspace `workspace_id`, newest
@@ -226,14 +306,18 @@ fn reviewer_rows(
         ))?
         .query_map(params, |row| {
             let reviewer: SpaceId = row.get(1)?;
+            let id = row.get(0)?;
+            let record = row.get::<_, Json<ReviewRecord>>(5)?.into_inner();
+            let lead = record.part.as_ref().map_or(id, |part| part.lead);
             Ok(select::ReviewerRow {
-                id: row.get(0)?,
+                id,
+                lead,
                 influenced: influences::influenced(db.state(), &reviewer),
                 reviewer,
                 agent: row.get(2)?,
                 target: target::read(row.get(3)?),
                 state: row.get(4)?,
-                head: row.get::<_, Json<ReviewRecord>>(5)?.into_inner().head,
+                head: record.part.map_or(record.head, |part| Some(part.series)),
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
@@ -354,8 +438,31 @@ pub fn submit(
 }
 
 /// End pending review `id` as cancelled, for a process of the space `by`
-/// when one asked, dropping its threads and the reopens it held.
+/// when one asked, dropping its threads and the reopens it held; for a
+/// review of one commit of a series, with the series' other pending
+/// reviews, since its reviewer writes them as one request.
 pub fn cancel(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: ReviewId,
+    by: Option<&SpaceId>,
+    now: UnixTime,
+) -> Result<Transition<ReviewState>> {
+    let moved = cancel_one(tx, records, id, by, now)?;
+    let in_series = record(tx, id)?.is_some_and(|record| record.part.is_some());
+    if moved == Transition::Moved
+        && in_series
+        && let Some(reviewer) = reviewer(tx, id)?
+    {
+        for rest in all_reviewing(tx, &reviewer)? {
+            let _moved = cancel_one(tx, records, rest, by, now)?;
+        }
+    }
+    Ok(moved)
+}
+
+/// End pending review `id` alone as cancelled, as [`cancel`] does.
+fn cancel_one(
     tx: &Write<'_>,
     records: &dyn Records,
     id: ReviewId,
@@ -529,6 +636,7 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
         // Read from the influences' records by [`with_details`].
         influences: Vec::new(),
         outdated: None,
+        part: record.part.map(CommitPart::from),
     })
 }
 

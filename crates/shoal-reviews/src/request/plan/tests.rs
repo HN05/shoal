@@ -4,6 +4,7 @@ use crate::reviews::ReviewTarget;
 fn found(state: ReviewState, head: &str) -> ReviewerRow {
     ReviewerRow {
         id: ReviewId(4),
+        lead: ReviewId(4),
         reviewer: "reviewer".into(),
         agent: crate::agent::Agent::unchecked("claude".into()),
         target: ReviewTarget::Workspace,

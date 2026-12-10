@@ -10,7 +10,7 @@ use crate::influences::InfluencesKind;
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 7,
+    version: 8,
     floor: 4,
     migrations: MIGRATIONS,
     rebuilds: &[5, 6],
@@ -34,6 +34,7 @@ const MIGRATIONS: &[Migration] = &[
         ])),
     ),
     (7, include_str!("migrations/0007_gate_schema.sql"), None),
+    (8, include_str!("migrations/0008_series_reviews.sql"), None),
 ];
 
 #[cfg(test)]

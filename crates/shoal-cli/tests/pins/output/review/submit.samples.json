@@ -45,6 +45,14 @@
         "kind": "permissions"
       }
     ],
+    "part": {
+      "count": 3,
+      "lead": 3,
+      "patch_id": "9f8e7d6c5b4a",
+      "position": 2,
+      "series": "4083579493ce993013b9bfcee66789b25d020efb",
+      "subject": "Read the series"
+    },
     "posted": {
       "posted": "posted",
       "url": "https://git.example.com/owner/repo/pulls/14"

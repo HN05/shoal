@@ -46,10 +46,15 @@ fn finished(id: i64, resolved: bool) -> Review {
 fn an_influence_touches_the_pending_review_and_those_with_open_findings() {
     let finished = [finished(1, true), finished(2, false)];
     assert_eq!(
-        touched(Some(ReviewId(3)), &finished),
+        touched(vec![ReviewId(3)], &finished),
         [ReviewId(3), ReviewId(2)]
     );
-    assert_eq!(touched(None, &finished[..1]), []);
+    assert_eq!(touched(Vec::new(), &finished[..1]), []);
+    // Each review of a series its reviewer has yet to submit.
+    assert_eq!(
+        touched(vec![ReviewId(3), ReviewId(4)], &finished[..1]),
+        [ReviewId(3), ReviewId(4)]
+    );
 }
 
 #[test]

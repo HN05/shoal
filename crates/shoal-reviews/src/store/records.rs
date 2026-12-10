@@ -7,7 +7,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
 use shoal_store::records::Json;
 
-use crate::reviews::Posted;
+use crate::reviews::{CommitPart, Posted, ReviewId};
 
 shoal_store::stored_record! {
     /// A review's commits, times, summary and canceller, beside its
@@ -52,6 +52,48 @@ pub(crate) struct StoredReview {
     /// the user vouched for.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub vouched: usize,
+    /// The commit of a series it reviews on its own; none for a review of
+    /// a whole change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<StoredPart>,
+}
+
+/// What a review's record keeps of a [`CommitPart`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StoredPart {
+    pub series: CommitId,
+    pub lead: ReviewId,
+    pub position: u32,
+    pub count: u32,
+    pub subject: String,
+    pub patch_id: String,
+}
+
+impl From<StoredPart> for CommitPart {
+    fn from(part: StoredPart) -> Self {
+        Self {
+            series: part.series,
+            lead: part.lead,
+            position: part.position,
+            count: part.count,
+            subject: part.subject,
+            patch_id: part.patch_id,
+        }
+    }
+}
+
+impl From<CommitPart> for StoredPart {
+    fn from(part: CommitPart) -> Self {
+        Self {
+            series: part.series,
+            lead: part.lead,
+            position: part.position,
+            count: part.count,
+            subject: part.subject,
+            patch_id: part.patch_id,
+        }
+    }
 }
 
 fn is_zero(count: &usize) -> bool {
@@ -70,6 +112,7 @@ impl StoredReview {
             cancelled_by: None,
             untold: false,
             vouched: 0,
+            part: None,
         }
     }
 }

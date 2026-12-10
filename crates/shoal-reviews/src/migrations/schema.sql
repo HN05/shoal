@@ -31,4 +31,4 @@ CREATE TABLE "reviews" (
 CREATE INDEX reviews_workspace ON reviews(workspace_id, id);
 
 CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, opener_id)
-    WHERE state='pending';
+    WHERE state='pending' AND opener<>'reviewer';

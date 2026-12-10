@@ -79,7 +79,7 @@ impl Reviews {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                let pending = store::reviewing(tx, &reviewer)?;
+                let pending = store::all_reviewing(tx, &reviewer)?;
                 let finished = store::finished_by(&tx.read(), &*records, &reviewer)?;
                 let influence = StoredInfluence {
                     kind,
@@ -195,10 +195,11 @@ pub(crate) struct StoredInfluence {
     pub reviews: Vec<ReviewId>,
 }
 
-/// The reviews an influence on a reviewer touches: the one it writes,
-/// `pending`, and each of its `finished` reviews with findings still open,
-/// whose settling the reviewer may yet agree to.
-pub(crate) fn touched(pending: Option<ReviewId>, finished: &[Review]) -> Vec<ReviewId> {
+/// The reviews an influence on a reviewer touches: those it writes,
+/// `pending`, one or each of a series' it has yet to submit, and each of
+/// its `finished` reviews with findings still open, whose settling the
+/// reviewer may yet agree to.
+pub(crate) fn touched(pending: Vec<ReviewId>, finished: &[Review]) -> Vec<ReviewId> {
     let open = (finished.iter())
         .filter(|review| review.unresolved().next().is_some())
         .map(|review| review.id);

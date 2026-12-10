@@ -297,6 +297,43 @@
     "CommitId": {
       "type": "string"
     },
+    "CommitPart": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lead": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "patch_id": {
+          "type": "string"
+        },
+        "position": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "series": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "series",
+        "lead",
+        "position",
+        "count",
+        "subject",
+        "patch_id"
+      ],
+      "type": "object"
+    },
     "DependentItem": {
       "properties": {
         "open": {
@@ -1278,6 +1315,16 @@
             "null"
           ]
         },
+        "part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitPart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "posted": {
           "anyOf": [
             {
@@ -1904,6 +1951,16 @@
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitPart"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "posted": {

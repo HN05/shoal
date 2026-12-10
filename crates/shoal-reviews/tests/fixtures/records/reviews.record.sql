@@ -28,3 +28,8 @@ INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
 INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
     VALUES ('work','{"kind":"workspace"}','reviewer','reviewer','claude','finished',
         '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","ended_at":3,"vouched":2}');
+-- At reviews migration 8, after which a reviewer reviews a series commit by
+-- commit:
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','series','claude','pending',
+        '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","part":{"series":"c3d4e5f","lead":4,"position":2,"count":3,"subject":"Read the series","patch_id":"9f8e7d"}}');

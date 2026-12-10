@@ -24,5 +24,18 @@
     "ended_at": 3,
     "head": "a1b2c3d",
     "vouched": 2
+  },
+  {
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "head": "a1b2c3d",
+    "part": {
+      "count": 3,
+      "lead": 4,
+      "patch_id": "9f8e7d",
+      "position": 2,
+      "series": "c3d4e5f",
+      "subject": "Read the series"
+    }
   }
 ]

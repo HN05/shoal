@@ -17,7 +17,8 @@ pub(crate) enum Plan {
     /// Wake the reviewer in the space `reviewer` for a new review.
     Wake { reviewer: SpaceId },
     /// Answer with review `review`, which the reviewer already writes of
-    /// the requested commit.
+    /// the requested commit, or the first of the series it reviews
+    /// commit by commit.
     Reviewing { review: ReviewId },
 }
 
@@ -38,7 +39,7 @@ pub(crate) fn plan(
     };
     match (found.state, &found.head) {
         (ReviewState::Pending, Some(reviewed)) if reviewed == head => {
-            Ok(Plan::Reviewing { review: found.id })
+            Ok(Plan::Reviewing { review: found.lead })
         }
         (ReviewState::Pending, reviewed) => {
             let reviewed = reviewed.as_ref().map_or("another commit", CommitId::short);

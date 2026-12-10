@@ -33,6 +33,7 @@ fn review(threads: Vec<Thread>) -> Review {
         posted: None,
         influences: Vec::new(),
         outdated: None,
+        part: None,
     }
 }
 

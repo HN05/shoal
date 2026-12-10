@@ -285,6 +285,14 @@
         }
       ],
       "kind": "kind 2",
+      "part": {
+        "count": 3,
+        "lead": 3,
+        "patch_id": "9f8e7d6c5b4a",
+        "position": 2,
+        "series": "4083579493ce993013b9bfcee66789b25d020efb",
+        "subject": "Read the series"
+      },
       "posted": {
         "posted": "posted",
         "url": "https://git.example.com/owner/repo/pulls/16"
@@ -1072,6 +1080,14 @@
         }
       ],
       "kind": "kind 7",
+      "part": {
+        "count": 3,
+        "lead": 3,
+        "patch_id": "9f8e7d6c5b4a",
+        "position": 2,
+        "series": "4083579493ce993013b9bfcee66789b25d020efb",
+        "subject": "Read the series"
+      },
       "state": "finished",
       "target": {
         "base": "base 7",
@@ -1196,6 +1212,14 @@
         }
       ],
       "kind": "kind 12",
+      "part": {
+        "count": 3,
+        "lead": 3,
+        "patch_id": "9f8e7d6c5b4a",
+        "position": 2,
+        "series": "4083579493ce993013b9bfcee66789b25d020efb",
+        "subject": "Read the series"
+      },
       "state": "pending",
       "target": {
         "kind": "workspace"
@@ -1241,6 +1265,14 @@
       }
     ],
     "outdated": true,
+    "part": {
+      "count": 3,
+      "lead": 3,
+      "patch_id": "9f8e7d6c5b4a",
+      "position": 2,
+      "series": "4083579493ce993013b9bfcee66789b25d020efb",
+      "subject": "Read the series"
+    },
     "reopened": [
       {
         "created_at": 1795900420,

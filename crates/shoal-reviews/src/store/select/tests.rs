@@ -36,6 +36,7 @@ fn agent(name: &str) -> Agent {
 fn reviewer_row(id: i64, reviewer: &str, by: &str, subject: u32) -> ReviewerRow {
     ReviewerRow {
         id: ReviewId(id),
+        lead: ReviewId(id),
         reviewer: reviewer.into(),
         agent: agent(by),
         target: match subject {
@@ -133,6 +134,14 @@ fn the_only_pending_review_of_reviewers_is_cancelled_and_several_are_refused() {
         state(2, ReviewState::Pending),
     ];
     assert!(pending(&two).is_err());
+    // A series reviewed commit by commit is one request, whose first
+    // pending review is cancelled.
+    let part = |id| ReviewerRow {
+        lead: ReviewId(4),
+        ..state(id, ReviewState::Pending)
+    };
+    let series = [part(6), part(5), state(4, ReviewState::Finished)];
+    assert_eq!(pending(&series).unwrap(), Some(ReviewId(5)));
 }
 
 #[test]

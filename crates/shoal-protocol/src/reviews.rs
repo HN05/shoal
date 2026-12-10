@@ -207,6 +207,29 @@ pub struct Review {
     /// absent when HEAD was not read. Never stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outdated: Option<bool>,
+    /// The commit of a series it reviews on its own, under `[review] unit =
+    /// "commit"`; none for a review of a whole change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<CommitPart>,
+}
+
+/// What a review of one commit of a series records of it, beside the
+/// commit and its parent, which are the review's head and base.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommitPart {
+    /// The commit the series ends at, which the request asked to review.
+    pub series: CommitId,
+    /// The first review of the request's series, which names the series.
+    pub lead: ReviewId,
+    /// Where the commit is among those the request sent to review, from 1.
+    pub position: u32,
+    /// How many commits the request sent to review.
+    pub count: u32,
+    pub subject: String,
+    /// The ID of the commit's changes, which a later version of the series
+    /// keeps where the commit is unchanged.
+    pub patch_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -221,6 +244,15 @@ impl Review {
         match &self.author {
             Author::Reviewer { space, .. } => Some(space),
             Author::User | Author::Space { .. } => None,
+        }
+    }
+
+    /// The commit its request asked to review: its own, or the last of the
+    /// series for a review of one commit of it.
+    pub fn asked_head(&self) -> Option<&CommitId> {
+        match &self.part {
+            Some(part) => Some(&part.series),
+            None => self.head.as_ref(),
         }
     }
 

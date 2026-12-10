@@ -31,6 +31,7 @@ fn review(id: i64, author: Author, state: ReviewState, (findings, resolved): (u3
         posted: None,
         influences: Vec::new(),
         outdated: None,
+        part: None,
     }
 }
 
