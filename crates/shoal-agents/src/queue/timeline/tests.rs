@@ -184,3 +184,32 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
         "{booking:?}"
     );
 }
+
+#[test]
+fn builds_that_end_together_free_their_memory_together() {
+    // Two builds end at once: one frees 8 GiB, the other 1 GiB but takes
+    // back the 4 GiB of swap that held its margin. Beside 8 GiB free, a
+    // 12 GiB build has 13 GiB then, not the 16 GiB the first end alone
+    // would show.
+    let ending = |holds, margin| Running {
+        holds,
+        margin,
+        ends_in: Some(5 * MINUTE),
+    };
+    let timeline = Timeline {
+        running: vec![ending(8 * GIB, 0), ending(GIB, 4 * GIB)],
+        swap: 4 * GIB,
+        ..timeline(&[])
+    };
+
+    let booking = timeline.booking(12 * GIB, (8 * GIB).into());
+
+    assert_eq!(
+        booking,
+        Booking::At {
+            after: 5 * MINUTE,
+            spare: GIB - 1
+        }
+    );
+    assert_eq!(booking.passes(3 * GIB, None), None);
+}

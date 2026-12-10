@@ -114,8 +114,9 @@ impl Timeline {
     /// `free` is left now and each running build's end frees what it
     /// holds, less the margin of it that swap on disk held. Once no build
     /// runs, the first starts whatever it needs, so it starts by the last
-    /// predicted end. Nothing running predicts nothing. The memory left
-    /// beside it keeps it more than it needs, as its start does.
+    /// predicted end. Nothing running predicts nothing. Builds that end
+    /// together free their memory together. The memory left beside it
+    /// keeps it more than it needs, as its start does.
     pub fn booking(&self, needed: u64, free: i128) -> Booking {
         let mut ends: Vec<&Running> = (self.running.iter())
             .filter(|run| run.ends_in.is_some())
@@ -123,14 +124,15 @@ impl Timeline {
         ends.sort_unstable_by_key(|run| run.ends_in);
         let mut margins = (self.running.iter()).fold(0, |sum, run| sum + u128::from(run.margin));
         let mut free = free;
-        for run in &ends {
+        for ending in ends.chunk_by(|one, other| one.ends_in == other.ends_in) {
             let covered = self.covered(margins);
-            margins -= u128::from(run.margin);
-            free += i128::from(run.holds) - (covered - self.covered(margins));
+            margins -= (ending.iter()).fold(0, |sum, run| sum + u128::from(run.margin));
+            let frees = (ending.iter()).fold(0, |sum, run| sum + i128::from(run.holds));
+            free += frees - (covered - self.covered(margins));
             if free > i128::from(needed) {
                 let spare = free - i128::from(needed) - 1;
                 return Booking::At {
-                    after: run.ends_in.unwrap_or_default(),
+                    after: ending[0].ends_in.unwrap_or_default(),
                     spare: u64::try_from(spare).unwrap_or(u64::MAX),
                 };
             }
