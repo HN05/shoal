@@ -124,6 +124,7 @@
     },
     "priority": 75,
     "source": {
+      "firing": "nightly",
       "kind": "trigger",
       "name": "nightly"
     }

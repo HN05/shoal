@@ -34,6 +34,7 @@ fn everything() -> QueuedStart {
         here: true,
         source: Some(LaunchSource::Trigger {
             name: "nightly".into(),
+            firing: "nightly".into(),
         }),
         ..claude()
     };

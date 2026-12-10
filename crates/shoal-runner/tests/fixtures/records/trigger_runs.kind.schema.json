@@ -94,6 +94,9 @@
     "CommitId": {
       "type": "string"
     },
+    "FiringId": {
+      "type": "string"
+    },
     "ItemChoice": {
       "oneOf": [
         {
@@ -437,6 +440,9 @@
         },
         {
           "properties": {
+            "firing": {
+              "$ref": "#/$defs/FiringId"
+            },
             "kind": {
               "const": "trigger",
               "type": "string"
@@ -447,7 +453,8 @@
           },
           "required": [
             "kind",
-            "name"
+            "name",
+            "firing"
           ],
           "type": "object"
         }

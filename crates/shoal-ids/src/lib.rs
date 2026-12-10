@@ -6,6 +6,7 @@ pub mod checkpoint_numbers;
 pub mod delivery_ids;
 pub mod device_ids;
 pub mod execution_ids;
+pub mod firing_ids;
 mod macros;
 pub mod member_ids;
 pub mod move_tickets;

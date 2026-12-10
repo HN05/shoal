@@ -1212,6 +1212,9 @@
       ],
       "type": "string"
     },
+    "FiringId": {
+      "type": "string"
+    },
     "GateEvent": {
       "properties": {
         "agent": {
@@ -2340,6 +2343,9 @@
         },
         {
           "properties": {
+            "firing": {
+              "$ref": "#/$defs/FiringId"
+            },
             "kind": {
               "const": "trigger",
               "type": "string"
@@ -2350,7 +2356,8 @@
           },
           "required": [
             "kind",
-            "name"
+            "name",
+            "firing"
           ],
           "type": "object"
         }

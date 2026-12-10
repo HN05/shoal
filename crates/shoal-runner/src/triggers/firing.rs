@@ -4,6 +4,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{Overlap, filter, input::Input};
 use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::firing_ids::FiringId;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun};
 
@@ -268,6 +269,7 @@ impl Runner {
         let Waiting { launch, key } = waiting;
         let source = LaunchSource::Trigger {
             name: trigger.name.clone(),
+            firing: FiringId::generate(),
         };
         let launches = daemon.clone().launches();
         let launched = match launches.launch(launch.clone(), source).await {

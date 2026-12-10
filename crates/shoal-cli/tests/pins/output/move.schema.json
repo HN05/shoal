@@ -1513,6 +1513,9 @@
       ],
       "type": "object"
     },
+    "FiringId": {
+      "type": "string"
+    },
     "HandedBack": {
       "properties": {
         "id": {
@@ -2252,6 +2255,9 @@
         },
         {
           "properties": {
+            "firing": {
+              "$ref": "#/$defs/FiringId"
+            },
             "kind": {
               "const": "trigger",
               "type": "string"
@@ -2262,7 +2268,8 @@
           },
           "required": [
             "kind",
-            "name"
+            "name",
+            "firing"
           ],
           "type": "object"
         }

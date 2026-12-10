@@ -110,6 +110,7 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
     };
     let trigger = LaunchSource::Trigger {
         name: "nightly".into(),
+        firing: "nightly-firing".into(),
     };
 
     let triggered = manager

@@ -166,7 +166,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         serde_json::json!({"permissions": narrowings[4]}),
         serde_json::json!({}),
         serde_json::json!({"pooled": {"id": "space-7", "number": 7}}),
-        serde_json::json!({"forwarded": {"source": {"kind": "trigger", "name": "nightly"}}}),
+        serde_json::json!({"forwarded": {"source": {"kind": "trigger", "name": "nightly", "firing": "nightly"}}}),
         serde_json::json!({"forwarded": {"source": {"kind": "manual"}}}),
     ];
     (launches.into_iter())

@@ -128,6 +128,7 @@ fn a_client_s_start_passed_on_names_no_source_of_its_own() {
     };
     let named = Some(LaunchSource::Trigger {
         name: "nightly".into(),
+        firing: "nightly-firing".into(),
     });
     let refused = without_caller_machine(start(named)).unwrap_err();
     assert!(

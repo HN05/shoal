@@ -88,6 +88,9 @@
     "ExecutionId": {
       "type": "string"
     },
+    "FiringId": {
+      "type": "string"
+    },
     "Grant": {
       "properties": {
         "control": {
@@ -170,6 +173,9 @@
         },
         {
           "properties": {
+            "firing": {
+              "$ref": "#/$defs/FiringId"
+            },
             "kind": {
               "const": "trigger",
               "type": "string"
@@ -180,7 +186,8 @@
           },
           "required": [
             "kind",
-            "name"
+            "name",
+            "firing"
           ],
           "type": "object"
         }

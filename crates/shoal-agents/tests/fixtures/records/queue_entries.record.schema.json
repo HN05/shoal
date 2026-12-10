@@ -509,6 +509,9 @@
       ],
       "type": "string"
     },
+    "FiringId": {
+      "type": "string"
+    },
     "ItemInput": {
       "type": "string"
     },
@@ -802,6 +805,9 @@
         },
         {
           "properties": {
+            "firing": {
+              "$ref": "#/$defs/FiringId"
+            },
             "kind": {
               "const": "trigger",
               "type": "string"
@@ -812,7 +818,8 @@
           },
           "required": [
             "kind",
-            "name"
+            "name",
+            "firing"
           ],
           "type": "object"
         }

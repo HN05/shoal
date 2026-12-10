@@ -290,6 +290,7 @@
       "launch": {
         "forwarded": {
           "source": {
+            "firing": "nightly",
             "kind": "trigger",
             "name": "nightly"
           }

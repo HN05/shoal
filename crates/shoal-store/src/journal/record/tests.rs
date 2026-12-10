@@ -156,7 +156,7 @@ fn space_events() -> Vec<Value> {
         ),
         workspace(json!({"kind": "agent_started", "agent": {"name": "claude",
             "execution_id": "run-1", "exit_code": null, "mode": "worker",
-            "source": {"kind": "trigger", "name": "nightly"}}})),
+            "source": {"kind": "trigger", "name": "nightly", "firing": "nightly"}}})),
         chat(
             json!({"kind": "agent_exited", "agent": {"name": "codex", "execution_id": null,
             "exit_code": 1, "mode": null, "oom_kills": 2, "cause": null,

@@ -397,6 +397,7 @@
         },
         "prompt": null,
         "source": {
+          "firing": "nightly",
           "kind": "trigger",
           "name": "nightly"
         }

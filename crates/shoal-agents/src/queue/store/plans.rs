@@ -8,6 +8,7 @@ use anyhow::Context as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::firing_ids::FiringId;
 use shoal_protocol::launches::LaunchSource;
 
 use crate::agent::{Agent, ModelChoice};
@@ -212,7 +213,7 @@ struct StoredLaunch {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StoredSource {
     Manual,
-    Trigger { name: String },
+    Trigger { name: String, firing: FiringId },
 }
 
 /// The source of the launch whose queue record's JSON text is `record`, as
@@ -232,14 +233,14 @@ impl StoredSource {
     pub fn of(source: &LaunchSource) -> Self {
         match source.clone() {
             LaunchSource::Manual => Self::Manual,
-            LaunchSource::Trigger { name } => Self::Trigger { name },
+            LaunchSource::Trigger { name, firing } => Self::Trigger { name, firing },
         }
     }
 
     fn source(self) -> LaunchSource {
         match self {
             Self::Manual => LaunchSource::Manual,
-            Self::Trigger { name } => LaunchSource::Trigger { name },
+            Self::Trigger { name, firing } => LaunchSource::Trigger { name, firing },
         }
     }
 }

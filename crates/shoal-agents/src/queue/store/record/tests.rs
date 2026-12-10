@@ -48,6 +48,7 @@ pub(super) fn queued() -> Vec<StoredQueued> {
         issue_labels: vec!["bug".into()],
         source: Some(StoredSource::Trigger {
             name: "nightly".into(),
+            firing: "nightly".into(),
         }),
         priority: Some(Priority::URGENT),
     })));

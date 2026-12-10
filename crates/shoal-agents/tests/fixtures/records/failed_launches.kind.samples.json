@@ -46,6 +46,7 @@
     "scope": "coordinator",
     "set_aside": "left",
     "source": {
+      "firing": "nightly",
       "kind": "trigger",
       "name": "nightly"
     },

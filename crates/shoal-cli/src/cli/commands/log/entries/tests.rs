@@ -53,7 +53,7 @@ fn details_name_what_each_entry_is_about() {
     assert_eq!(
         details(serde_json::json!({"kind": "agent_started",
             "agent": {"name": "claude", "execution_id": "e", "exit_code": null,
-            "source": {"kind": "trigger", "name": "nightly"}}})),
+            "source": {"kind": "trigger", "name": "nightly", "firing": "nightly"}}})),
         "claude, trigger nightly"
     );
     assert_eq!(

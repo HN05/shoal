@@ -25,7 +25,7 @@ fn steps() -> serde_json::Value {
                     "labels": ["bug"]},
                 "run": "https://forge.example/team/repo/actions/runs/6",
                 "env": {"CI": "1"}, "now": true, "here": true, "replace": true,
-                "source": {"kind": "trigger", "name": "nightly"},
+                "source": {"kind": "trigger", "name": "nightly", "firing": "nightly"},
             },
         },
         {

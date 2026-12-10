@@ -7,6 +7,7 @@ use crate::priority::Priority;
 use shoal_ids::{
     agent_session_ids::AgentSessionId,
     checkpoint_numbers::CheckpointNumber,
+    firing_ids::FiringId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_refs::CommitId;
@@ -190,14 +191,24 @@ pub enum Setup {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LaunchSource {
     Manual,
-    Trigger { name: String },
+    Trigger { name: String, firing: FiringId },
+}
+
+impl LaunchSource {
+    /// The firing a trigger's launch came from.
+    pub fn firing(&self) -> Option<&FiringId> {
+        match self {
+            Self::Manual => None,
+            Self::Trigger { firing, .. } => Some(firing),
+        }
+    }
 }
 
 impl std::fmt::Display for LaunchSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Manual => f.write_str("manual"),
-            Self::Trigger { name } => write!(f, "trigger {name}"),
+            Self::Trigger { name, .. } => write!(f, "trigger {name}"),
         }
     }
 }

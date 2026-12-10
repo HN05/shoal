@@ -2,7 +2,7 @@
 //! that only it and the daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so that
 //! two changes that each add a migration conflict here.
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::jobs::claimed::records::ClaimKind;
 use crate::jobs::passed_over::PassedJobKind;
@@ -17,7 +17,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 16,
+    version: 17,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -117,6 +117,15 @@ const MIGRATIONS: &[Migration] = &[
         16,
         include_str!("migrations/0016_claims_in_records.sql"),
         Some(Step::Before(records::move_claims)),
+    ),
+    (
+        17,
+        include_str!("migrations/0017_trigger_firings.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "trigger_runs",
+            path: &["launch", "launch", "forwarded", "source", "firing"],
+            change: FieldChange::Copy("name"),
+        }])),
     ),
 ];
 

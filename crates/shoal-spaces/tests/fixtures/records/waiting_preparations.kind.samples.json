@@ -53,6 +53,7 @@
         "replace": true,
         "run": "https://forge.example/team/repo/actions/runs/6",
         "source": {
+          "firing": "nightly",
           "kind": "trigger",
           "name": "nightly"
         }

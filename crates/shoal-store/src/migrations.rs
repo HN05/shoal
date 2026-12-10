@@ -43,7 +43,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 467;
+pub const SCHEMA_VERSION: i64 = 468;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -184,6 +184,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0467_execution_records.sql"),
         Some(Step::Before(records::move_executions)),
     ),
+    (
+        468,
+        include_str!("migrations/0468_trigger_firings.sql"),
+        Some(Step::Fields(TRIGGER_FIRING_FIELDS)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -198,6 +203,18 @@ const TABLE_REFERENCES: &[TableReference] = &[
     table_reference("removed_spaces", "repository_id", Cascade),
     table_reference("space_number_holds", "repository_id", Cascade),
     table_reference("spaces", "repository_id", Cascade),
+];
+
+/// The firing a trigger's launch names, which a launch kept before then
+/// takes from its trigger's name.
+const TRIGGER_FIRING_FIELDS: &[FieldEdit] = &[
+    FieldEdit::copy(
+        "removed_spaces",
+        "record",
+        &["launch", "launch", "source", "firing"],
+        "name",
+    ),
+    FieldEdit::copy(LOG, "journal", &["agent", "source", "firing"], "name"),
 ];
 
 /// The `limits` permission, named `skip_queue`, in each core record that

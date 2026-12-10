@@ -1725,6 +1725,7 @@
                     },
                     "prompt": null,
                     "source": {
+                      "firing": "nightly",
                       "kind": "trigger",
                       "name": "nightly"
                     }
@@ -3733,6 +3734,7 @@
                     },
                     "prompt": null,
                     "source": {
+                      "firing": "nightly",
                       "kind": "trigger",
                       "name": "nightly"
                     }
@@ -10630,6 +10632,7 @@
                     },
                     "prompt": null,
                     "source": {
+                      "firing": "nightly",
                       "kind": "trigger",
                       "name": "nightly"
                     }

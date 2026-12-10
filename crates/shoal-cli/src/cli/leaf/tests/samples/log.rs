@@ -236,7 +236,7 @@ fn agents(log: &mut Log) {
     });
     for source in [
         json!({"kind": "manual"}),
-        json!({"kind": "trigger", "name": "nightly"}),
+        json!({"kind": "trigger", "name": "nightly", "firing": "nightly"}),
     ] {
         let agent = with(agent.clone(), json!({"source": source}));
         log.event(json!({"kind": "agent_started", "agent": agent}));

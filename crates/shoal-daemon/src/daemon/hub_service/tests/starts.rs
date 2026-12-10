@@ -11,6 +11,7 @@ use crate::daemon::test_support::global_config;
 fn nightly() -> LaunchSource {
     LaunchSource::Trigger {
         name: "nightly".into(),
+        firing: "nightly-firing".into(),
     }
 }
 

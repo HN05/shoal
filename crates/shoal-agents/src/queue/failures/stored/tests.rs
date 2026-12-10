@@ -44,7 +44,8 @@ pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
             "priority": 80,
             "source": {
                 "kind": "trigger",
-                "name": "nightly"
+                "name": "nightly",
+                "firing": "nightly"
             },
             "agent": "claude",
             "created_at": 1795721037,

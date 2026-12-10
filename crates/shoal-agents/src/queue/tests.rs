@@ -889,6 +889,7 @@ async fn the_agent_that_takes_a_launchs_entry_learns_what_made_the_launch() {
     let daemon = &*fixture.daemon;
     let source = LaunchSource::Trigger {
         name: "nightly".into(),
+        firing: "nightly-firing".into(),
     };
     let workspace = fixture.workspace("launch").await;
     let source_launch = QueuedLaunch {

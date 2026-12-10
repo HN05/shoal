@@ -2,7 +2,7 @@
 //! only it and the daemon use, with the migrations that bring an older
 //! database to this build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::agent_operations::AgentOperations;
 use crate::caffeine::CaffeineKind;
@@ -35,7 +35,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 27,
+    version: 29,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -189,6 +189,25 @@ const MIGRATIONS: &[Migration] = &[
         27,
         include_str!("migrations/0027_saved_records.sql"),
         Some(Step::Before(records::saved::move_into_records)),
+    ),
+    (
+        28,
+        include_str!("migrations/0028_trigger_firings.sql"),
+        Some(Step::Fields(&[FieldEdit::copy(
+            "queue_entries",
+            "record",
+            &["source", "firing"],
+            "name",
+        )])),
+    ),
+    (
+        29,
+        include_str!("migrations/0029_failed_trigger_firings.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "failed_launches",
+            path: &["source", "firing"],
+            change: FieldChange::Copy("name"),
+        }])),
     ),
 ];
 

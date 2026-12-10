@@ -15,6 +15,7 @@ fn carrying(source: Option<LaunchSource>) -> Launch {
 fn nightly() -> LaunchSource {
     LaunchSource::Trigger {
         name: "nightly".into(),
+        firing: "nightly-firing".into(),
     }
 }
 
