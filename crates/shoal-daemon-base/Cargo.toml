@@ -20,6 +20,7 @@ anyhow.workspace = true
 backon.workspace = true
 futures-util.workspace = true
 hex.workspace = true
+rmpv.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 rustix = { workspace = true, features = ["fs"] }
 schemars.workspace = true
@@ -27,6 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 shoal-core.workspace = true
+shoal-curves.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }
 shoal-git.workspace = true

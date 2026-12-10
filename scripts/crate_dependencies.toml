@@ -171,6 +171,7 @@ dev-dependencies = ["agent-sessions"]
 [shoal-daemon-base]
 dependencies = [
     "shoal-core",
+    "shoal-curves",
     "shoal-forge",
     "shoal-forge-types",
     "shoal-git",

@@ -10,6 +10,7 @@ use crate::jobs::JobStop;
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_curves::Curve;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
@@ -100,7 +101,9 @@ pub(crate) struct StoredRuns {
 /// What a run used and how it ended: the most memory it held, and how long
 /// it ran, which a run recorded before Shoal measured that lacks; with what
 /// admission counted it at, the seconds of each of its pauses and what
-/// Shoal stopped it for, which a run recorded before Shoal kept them lacks.
+/// Shoal stopped it for, which a run recorded before Shoal kept them lacks;
+/// and its memory and CPU over time, empty for a run recorded before Shoal
+/// kept that.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -111,6 +114,7 @@ struct StoredRun {
     estimate: Option<u64>,
     pauses: Vec<u64>,
     stop: Option<RunStop>,
+    curve: Curve,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -249,6 +253,8 @@ pub struct RunUsage {
     pub pauses: Vec<Duration>,
     /// What Shoal stopped it for, where Shoal cut it short.
     pub stop: Option<RunStop>,
+    /// Its memory and CPU over time.
+    pub curve: Curve,
 }
 
 /// What Shoal stopped a run for.
@@ -295,6 +301,7 @@ impl RunUsage {
             estimate: self.estimate,
             pauses: self.pauses.iter().map(Duration::as_secs).collect(),
             stop: self.stop,
+            curve: self.curve.clone(),
         }
     }
 
@@ -315,6 +322,7 @@ impl RunUsage {
                 .map(Duration::from_secs)
                 .collect(),
             stop: stored.stop,
+            curve: stored.curve.clone(),
         }
     }
 }

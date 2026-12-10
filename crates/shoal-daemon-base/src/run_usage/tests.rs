@@ -1,5 +1,6 @@
 use super::*;
 use rusqlite::Connection;
+use shoal_curves::{CpuCounter, READ_STEP, Reading, Recording};
 use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration, Margin};
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
@@ -37,6 +38,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         estimate: None,
         pauses: Vec::new(),
         stop: None,
+        curve: Curve::default(),
     }
 }
 
@@ -374,30 +376,30 @@ pub(super) fn runs() -> Vec<StoredRuns> {
         {
             "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust"],
             "runs": [
-                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null},
+                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}},
             ],
         },
         {
             "repository_id": "repo", "kind": "command", "key": {"named": "test"},
             "runs": [
-                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other"},
-                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause"},
-                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced"},
-                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection"},
-                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null},
+                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other", "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause", "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced", "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection", "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null, "curve": {"step_seconds": 0, "steps": []}},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}},
             ],
         },
         {
             "repository_id": "repo", "kind": "command",
             "key": {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
             "family": ["cargo", "nextest", "run"],
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}}],
         },
         {
             "repository_id": "repo", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}}],
         },
     ]);
     serde_json::from_value(runs).unwrap()
@@ -416,7 +418,39 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         estimate: Some(GIB),
         pauses: Vec::new(),
         stop: None,
+        curve: Curve::default(),
     }
+}
+
+/// A curve of three steps, the second without a reading.
+fn curve() -> Curve {
+    let mut recording = Recording::new(READ_STEP);
+    let mut counter = CpuCounter::default();
+    for (second, memory) in [(1, 60), (2, 100), (11, 80)] {
+        let cpu = counter.used(Duration::from_secs(second));
+        recording.record(Reading {
+            at: Duration::from_secs(second),
+            memory,
+            cpu: Some(cpu),
+        });
+    }
+    recording.curve()
+}
+
+#[test]
+fn a_run_keeps_its_curve() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let run = RunUsage {
+        curve: curve(),
+        ..run(1, GIB)
+    };
+    record(db, [run.clone()]);
+    let kept = runs_since(&db.state(), UnixTime::EPOCH).unwrap();
+    assert_eq!(
+        kept.iter().map(|run| &run.usage).collect::<Vec<_>>(),
+        [&run]
+    );
 }
 
 #[test]

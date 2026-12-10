@@ -385,6 +385,7 @@ impl Agents {
             estimate: kept.estimate,
             pauses: kept.pauses,
             stop: kept.stop,
+            curve: Default::default(),
         };
         let event = CommandRanEvent {
             command: command.clone(),

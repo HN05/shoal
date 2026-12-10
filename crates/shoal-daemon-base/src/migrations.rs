@@ -3,7 +3,7 @@
 //! migrations that bring an older database to this build's version. They
 //! live apart from the rest of the crate so that two changes that each add
 //! a migration conflict here.
-use shoal_store::schema::{Migration, Schema, Step};
+use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::alerts::deliveries::DeliveryKind;
 use crate::alerts::numbering::{NumberingKind, UnconfirmedKind};
@@ -13,13 +13,14 @@ use crate::events::started::StartedKind;
 use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
 
+mod kinds;
 mod records;
 
 /// The daemon base's schema.
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 13,
+    version: 14,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[8],
@@ -89,6 +90,14 @@ const MIGRATIONS: &[Migration] = &[
         13,
         include_str!("migrations/0013_claims_in_records.sql"),
         Some(Step::Before(records::move_claims)),
+    ),
+    (
+        14,
+        include_str!("migrations/0014_run_curves.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "run_usage",
+            rewrite: kinds::add_empty_curves,
+        }])),
     ),
 ];
 

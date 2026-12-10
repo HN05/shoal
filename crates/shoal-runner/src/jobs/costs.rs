@@ -130,6 +130,7 @@ fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunU
         // A job never pauses.
         pauses: Vec::new(),
         stop: claim.stop,
+        curve: Default::default(),
     })
 }
 

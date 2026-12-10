@@ -1,0 +1,2 @@
+-- Each run keeps its memory and CPU over time, which the migration's record
+-- edit sets to an empty curve for the runs kept before it.

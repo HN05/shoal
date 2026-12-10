@@ -67,6 +67,7 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
             Ended::Cut => Some(RunStop::Other),
             Ended::Whole | Ended::OomKilled => None,
         },
+        curve: Default::default(),
     }
 }
 

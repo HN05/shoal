@@ -61,6 +61,7 @@ impl Estimator {
                 Ended::Whole => None,
                 Ended::Protection => Some(RunStop::Protection),
             },
+            curve: Default::default(),
         };
         (self.history.entry(run.repository.clone()))
             .or_default()

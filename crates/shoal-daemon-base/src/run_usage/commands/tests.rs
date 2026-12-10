@@ -41,6 +41,7 @@ fn record(db: &shoal_store::Write<'_>, command: &CommandKey, ended_at: i64, peak
         estimate: None,
         pauses: Vec::new(),
         stop: None,
+        curve: Default::default(),
     };
     let key = RunKey::Command(command.clone());
     record_run(db, &repository(), &key, &run);

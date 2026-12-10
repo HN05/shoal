@@ -129,6 +129,7 @@ fn reported_run(report: &str, peak: u64) -> RunReport {
         end: RunEnd::Finished,
         succeeded: true,
         oom_killed: false,
+        curve: Default::default(),
     }
 }
 

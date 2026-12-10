@@ -459,6 +459,7 @@ fn whole(seconds: i64, peak: u64) -> RunUsage {
         estimate: None,
         pauses: Vec::new(),
         stop: None,
+        curve: Default::default(),
     }
 }
 

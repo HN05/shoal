@@ -56,6 +56,7 @@ fn run(start: i64, seconds: u64, gib: u64) -> RecordedRun {
             estimate: Some(2 * GIB),
             pauses: Vec::new(),
             stop: None,
+            curve: Default::default(),
         },
     }
 }
