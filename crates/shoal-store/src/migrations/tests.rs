@@ -185,10 +185,10 @@ fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
     Ok(())
 }
 
-mod configure_mode;
 mod repository_numbers;
 mod run_ends;
 mod schema;
+mod setup_mode;
 mod step_numbers;
 mod system_space;
 mod worktree_numbers;

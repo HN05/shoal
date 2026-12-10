@@ -34,7 +34,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 34,
+    version: 35,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -195,7 +195,54 @@ const MIGRATIONS: &[Migration] = &[
             },
         }])),
     ),
+    (
+        35,
+        include_str!("migrations/0035_setup_mode.sql"),
+        Some(Step::Records(SETUP_MODE_RECORDS)),
+    ),
 ];
+
+/// The `setup` mode, as `worker` for an agent that starts in a workspace,
+/// where `repo setup` started it, and as `configure` for one in a chat,
+/// where `config setup` did. A preparation readies a workspace, and the
+/// modes it carries of the tree of a chat that asked for it from another
+/// machine are those of chats without a repository. A conversion to a
+/// workspace keeps the chat it was. A hand-over records no kind of space,
+/// and keeps `configure`.
+const SETUP_MODE_RECORDS: &[RecordEdit] = &[
+    setup_as(
+        "waiting_preparations",
+        &["steps", "agent", "mode"],
+        "worker",
+    ),
+    setup_as(
+        "waiting_preparations",
+        &["vouched", "chat_modes", EACH, "mode"],
+        "configure",
+    ),
+    setup_as("space_operations", &["record", "mode"], "worker"),
+    setup_as(
+        "space_operations",
+        &["record", "carrying", "taking", "mode"],
+        "worker",
+    ),
+    setup_as("space_operations", &["record", "chat", "mode"], "configure"),
+    setup_as(
+        "space_operations",
+        &["record", "taking", "mode"],
+        "configure",
+    ),
+];
+
+/// The `setup` mode at `path` of `kind`'s records, renamed `to`.
+const fn setup_as(
+    kind: &'static str,
+    path: &'static [&'static str],
+    to: &'static str,
+) -> RecordEdit {
+    let change = FieldChange::Value { from: "setup", to };
+    RecordEdit::Field { kind, path, change }
+}
 
 #[cfg(test)]
 mod tests;

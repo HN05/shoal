@@ -10,7 +10,9 @@ use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::parent_records::ParentKind;
 use crate::repositories::{RepositoryKind, table_reference};
-use crate::schema::{EACH, FieldEdit, LOG, Migration, Schema, Step, TableReference};
+use crate::schema::{
+    EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step, TableReference,
+};
 use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
@@ -46,7 +48,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 472;
+pub const SCHEMA_VERSION: i64 = 473;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -205,8 +207,13 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     ),
     (
         472,
-        include_str!("migrations/0472_configure_mode.sql"),
-        Some(Step::Fields(CONFIGURE_MODE_FIELDS)),
+        include_str!("migrations/0472_setup_mode.sql"),
+        Some(Step::Fields(SETUP_MODE_FIELDS)),
+    ),
+    (
+        473,
+        include_str!("migrations/0473_setup_mode_records.sql"),
+        Some(Step::Records(SETUP_MODE_RECORDS)),
     ),
 ];
 
@@ -236,34 +243,71 @@ const TRIGGER_FIRING_FIELDS: &[FieldEdit] = &[
     FieldEdit::copy(LOG, "journal", &["agent", "source", "firing"], "name"),
 ];
 
-/// The `setup` mode, named `configure`, in each core record that names a
-/// space's mode.
-const CONFIGURE_MODE_FIELDS: &[FieldEdit] = &[
+/// The `setup` mode, as `worker` in the records of a workspace with a
+/// repository, where `repo setup` started it, and as `configure` in the
+/// others, the chats without one that `config setup` started.
+const SETUP_MODE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::value("spaces", "record", &["mode"], "setup", "worker").only(HAS_REPOSITORY),
     FieldEdit::value("spaces", "record", &["mode"], "setup", "configure"),
-    FieldEdit::value("executions", "record", &["mode"], "setup", "configure"),
+    FieldEdit::value("workspaces", "pending_plan", &["mode"], "setup", "worker"),
+    FieldEdit::value("removed_spaces", "record", &["mode"], "setup", "worker").only(HAS_REPOSITORY),
     FieldEdit::value("removed_spaces", "record", &["mode"], "setup", "configure"),
+    FieldEdit::value("removed_spaces", "record", REMOVED_AGENT, "setup", "worker")
+        .only(HAS_REPOSITORY),
     FieldEdit::value(
         "removed_spaces",
         "record",
-        &["agents", EACH, "record", "mode"],
+        REMOVED_AGENT,
         "setup",
         "configure",
     ),
     FieldEdit::value(
         "removed_spaces",
         "record",
-        &["last_sessions", EACH, "mode"],
+        REMOVED_SESSION,
+        "setup",
+        "worker",
+    )
+    .only(HAS_REPOSITORY),
+    FieldEdit::value(
+        "removed_spaces",
+        "record",
+        REMOVED_SESSION,
         "setup",
         "configure",
     ),
     FieldEdit::value(
         "removed_spaces",
         "record",
-        &["launch", "launch", "mode"],
+        REMOVED_LAUNCH,
+        "setup",
+        "worker",
+    )
+    .only(HAS_REPOSITORY),
+    FieldEdit::value(
+        "removed_spaces",
+        "record",
+        REMOVED_LAUNCH,
         "setup",
         "configure",
     ),
 ];
+
+/// The `setup` mode in the records of executions, which keep no trace of
+/// whether their space has a worktree, as `configure`.
+const SETUP_MODE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
+    kind: "executions",
+    path: &["mode"],
+    change: FieldChange::Value {
+        from: "setup",
+        to: "configure",
+    },
+}];
+
+const HAS_REPOSITORY: &str = "repository_id IS NOT NULL";
+const REMOVED_AGENT: &[&str] = &["agents", EACH, "record", "mode"];
+const REMOVED_SESSION: &[&str] = &["last_sessions", EACH, "mode"];
+const REMOVED_LAUNCH: &[&str] = &["launch", "launch", "mode"];
 
 /// The `limits` permission, named `skip_queue`, in each core record that
 /// holds permissions.

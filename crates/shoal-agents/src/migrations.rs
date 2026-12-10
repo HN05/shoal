@@ -31,12 +31,13 @@ use crate::turn_state::store::{StateKind, TurnKind};
 use crate::wake_timers::TimerKind;
 
 mod records;
+mod setup_mode;
 
 /// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 29,
+    version: 31,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -211,6 +212,57 @@ const MIGRATIONS: &[Migration] = &[
             change: FieldChange::Copy("name"),
         }])),
     ),
+    (
+        30,
+        include_str!("migrations/0030_setup_mode.sql"),
+        Some(Step::Fields(SETUP_MODE_FIELDS)),
+    ),
+    (
+        31,
+        include_str!("migrations/0031_setup_mode_records.sql"),
+        Some(Step::Records(SETUP_MODE_RECORDS)),
+    ),
+];
+
+/// The `setup` mode, as `worker` in the records of an agent of a
+/// workspace with a repository, where `repo setup` started it, and as
+/// `configure` in the others, the chats without one that `config setup`
+/// started.
+const SETUP_MODE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::value(
+        "queue_entries",
+        "record",
+        &["entry", "mode"],
+        "setup",
+        "worker",
+    )
+    .only("entry_id IN (SELECT id FROM agent_queue WHERE repository_id IS NOT NULL)"),
+    FieldEdit::value(
+        "queue_entries",
+        "record",
+        &["entry", "mode"],
+        "setup",
+        "configure",
+    ),
+];
+
+/// The `setup` mode in the records the agents schema moved out of its
+/// tables: a failed launch's by the repository it keeps, and saved work's as
+/// `configure`, since it keeps no trace of whether its space has a
+/// worktree.
+const SETUP_MODE_RECORDS: &[RecordEdit] = &[
+    RecordEdit::Rewrite {
+        kind: "failed_launches",
+        rewrite: setup_mode::failed_launch,
+    },
+    RecordEdit::Field {
+        kind: "saved_work",
+        path: &["mode"],
+        change: FieldChange::Value {
+            from: "setup",
+            to: "configure",
+        },
+    },
 ];
 
 #[cfg(test)]

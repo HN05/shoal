@@ -20,6 +20,7 @@ test-support = ["dep:rustix", "shoal-store/test-support"]
 anyhow.workspace = true
 backon.workspace = true
 futures-util.workspace = true
+rmpv.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 # The test executions end their process groups.
 rustix = { workspace = true, features = ["process"], optional = true }

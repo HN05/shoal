@@ -4798,6 +4798,7 @@ dependencies = [
  "backon",
  "futures-util",
  "proptest",
+ "rmpv",
  "rusqlite",
  "rustix",
  "schemars 1.2.3",
