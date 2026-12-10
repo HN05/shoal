@@ -15,12 +15,14 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
+use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
+use shoal_retry::Delays;
 use tokio::{
     signal::{
         self,
@@ -40,11 +42,15 @@ use crate::protocol::timing;
 /// How often the wrapper tells the daemon what its command holds.
 const USING_INTERVAL: Duration = Duration::from_secs(5);
 
-/// The first and the longest wait before the wrapper asks again for the
-/// admission a daemon lost, or sends again the end the daemon did not
-/// acknowledge.
-const RETRY_FIRST: Duration = Duration::from_secs(1);
-const RETRY_LAST: Duration = Duration::from_secs(30);
+/// The waits before the wrapper asks again for the admission a daemon lost,
+/// or sends again the end the daemon did not acknowledge. They are spread,
+/// so the wrappers of a restarted daemon do not all ask at once.
+fn retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30))
+        .with_jitter()
+}
 
 /// A `shoal run` command the daemon admits by its memory.
 #[derive(Debug, Clone)]
@@ -445,19 +451,19 @@ impl Request<'_> {
     /// waits behind the work queued since. Only a daemon that keeps hanging
     /// up before it says what holds the command back is asked ever later.
     async fn admitted(&self) -> Result<CommandAdmission> {
-        let mut backoff = Backoff::new();
+        let mut delays = Delays::new(retries());
         loop {
             let mut link = self.send().await?;
             match admitted(&mut link, Some(self.key)).await? {
                 Waited::HungUp { waited } => {
                     if waited {
-                        backoff = Backoff::new();
+                        delays.reset();
                     }
                     eprintln!(
                         "shoal: the daemon hung up while {} waited; asking again",
                         self.key
                     );
-                    backoff.wait().await;
+                    tokio::time::sleep(delays.take()).await;
                 }
                 waited => {
                     waited.admission()?;
@@ -538,20 +544,6 @@ async fn recorded(link: &mut CommandAdmission) -> bool {
             Ok(_) => {}
             Err(_) => return false,
         }
-    }
-}
-
-/// The waits between a wrapper's attempts, each longer than the one before.
-struct Backoff(Duration);
-
-impl Backoff {
-    fn new() -> Self {
-        Self(RETRY_FIRST)
-    }
-
-    async fn wait(&mut self) {
-        tokio::time::sleep(self.0).await;
-        self.0 = (self.0 * 2).min(RETRY_LAST);
     }
 }
 
@@ -720,19 +712,18 @@ impl Holding {
     /// again on the admission asked for again, for as long as the run's
     /// completion waits for a restarting daemon.
     async fn deliver(&self, mut link: Option<CommandAdmission>, ran: RunReport) {
-        let delivered = async {
-            let mut backoff = Backoff::new();
-            loop {
-                let mut current = match link.take() {
+        let attempt = || {
+            let (link, ran) = (link.take(), ran.clone());
+            async move {
+                let mut current = match link {
                     Some(link) => link,
                     None => self.reconnect().await,
                 };
-                if current.report(ran.clone()).await.is_ok() && recorded(&mut current).await {
-                    return;
-                }
-                backoff.wait().await;
+                let delivered = current.report(ran).await.is_ok() && recorded(&mut current).await;
+                delivered.then_some(()).ok_or(())
             }
         };
+        let delivered = shoal_retry::until_ok(retries(), attempt);
         let _ = tokio::time::timeout(timing::REATTACH_EXIT_TIMEOUT, delivered).await;
     }
 
@@ -740,18 +731,12 @@ impl Holding {
     /// daemon gives it. Each failure, such as a daemon still restarting or
     /// a scope not yet reattached, is tried again after a longer wait.
     async fn reconnect(&self) -> CommandAdmission {
-        let mut backoff = Backoff::new();
-        loop {
-            let attempt = async {
-                let mut link = self.request_again().await?;
-                admitted(&mut link, None).await?.admission()?;
-                anyhow::Ok(link)
-            };
-            if let Ok(link) = attempt.await {
-                return link;
-            }
-            backoff.wait().await;
-        }
+        let attempt = || async {
+            let mut link = self.request_again().await?;
+            admitted(&mut link, None).await?.admission()?;
+            anyhow::Ok(link)
+        };
+        shoal_retry::until_ok(retries(), attempt).await
     }
 
     /// Ask for the running command's admission again, as its execution's

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 libc.workspace = true
@@ -28,6 +29,7 @@ shoal-ids.workspace = true
 shoal-protocol.workspace = true
 shoal-proxy.workspace = true
 shoal-refs.workspace = true
+shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-text.workspace = true
 tempfile.workspace = true

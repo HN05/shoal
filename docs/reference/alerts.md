@@ -342,8 +342,9 @@ unread for its restore instead.
 
 The wait outlasts a daemon restart, including its handover to the installed
 release after an upgrade, until the agent's wrapper reattaches. The hook tries
-a wait that fails otherwise again, after a delay that doubles up to a minute.
-It prints only the first failure. The daemon's diagnostics record why a wake
+a wait that fails otherwise again, after a delay that doubles up to a minute
+and is spread at random, so the hooks of a restarted daemon do not all ask at
+once. It prints only the first failure. The daemon's diagnostics record why a wake
 hook ends without starting a turn.
 
 The hook's command passes Claude Code's process ID as `--agent "$PPID"`, and

@@ -1,6 +1,8 @@
 //! A demo's runs: its wrapper runs the command again whenever it exits.
 use anyhow::{Context, Result, bail};
+use backon::ExponentialBuilder;
 use shoal_protocol::demos::{Launch, Preset};
+use shoal_retry::Delays;
 use tokio::{
     signal::unix::{SignalKind, signal},
     time::{Duration, sleep, timeout},
@@ -11,8 +13,6 @@ use crate::protocol::{Control, ExecutionEvent};
 
 /// A run at least this long counts as having started properly.
 const SETTLED: Duration = Duration::from_secs(10);
-const FIRST_DELAY: Duration = Duration::from_secs(1);
-const MAX_DELAY: Duration = Duration::from_secs(30);
 /// A hang guard for the daemon's answer, which waits for proof that the
 /// exited run's processes stopped.
 const RELEASE_LIMIT: Duration = Duration::from_secs(60);
@@ -36,24 +36,36 @@ fn announcement(launch: &Launch) -> Option<String> {
     Some(format!("shoal: demo {} serves at {location}", launch.name))
 }
 
+/// The delays before restarting a command that exits quickly.
+fn restart_delays() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30))
+}
+
 /// The delay before the next restart.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Restarts {
-    delay: Option<Duration>,
+    delays: Delays,
+}
+
+impl Default for Restarts {
+    fn default() -> Self {
+        Self {
+            delays: Delays::new(restart_delays()),
+        }
+    }
 }
 
 impl Restarts {
     /// The wait before restarting a command that ran for `ran`: none after a
-    /// settled run, otherwise one that doubles with each quick exit.
+    /// settled run, otherwise one that grows with each quick exit.
     pub(super) fn after(&mut self, ran: Duration) -> Duration {
-        let delay = if ran >= SETTLED {
-            Duration::ZERO
-        } else {
-            self.delay
-                .map_or(FIRST_DELAY, |delay| (delay * 2).min(MAX_DELAY))
-        };
-        self.delay = (!delay.is_zero()).then_some(delay);
-        delay
+        if ran >= SETTLED {
+            self.delays.reset();
+            return Duration::ZERO;
+        }
+        self.delays.take()
     }
 }
 

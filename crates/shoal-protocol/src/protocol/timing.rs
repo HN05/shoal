@@ -77,7 +77,8 @@ pub const PROCESS_PROOF_TIMEOUT: Duration = Duration::from_secs(10);
 pub const WORKSPACE_STOP_TIMEOUT: Duration = Duration::from_secs(95);
 /// Notice completed execution records promptly while workspace stopping waits.
 pub const WORKSPACE_STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
-/// First retry of a detached wrapper; the delay doubles up to the cap.
+/// First retry of a detached wrapper; the delay doubles up to the cap, and
+/// its spread makes each wait at most twice as long.
 pub const REATTACH_RETRY_INITIAL: Duration = Duration::from_millis(100);
 /// Keep a detached wrapper's scope gap short once the daemon returns.
 pub const REATTACH_RETRY_MAX: Duration = Duration::from_secs(1);
@@ -112,6 +113,6 @@ const _: () = {
     );
     assert!(
         DAEMON_RESTART_TIMEOUT.as_millis()
-            > DAEMON_WAIT_TIMEOUT.as_millis() + REATTACH_RETRY_MAX.as_millis()
+            > DAEMON_WAIT_TIMEOUT.as_millis() + 2 * REATTACH_RETRY_MAX.as_millis()
     );
 };

@@ -68,7 +68,8 @@ itself, even when output is redirected, and ignores a failure.
 A lost connection does not prove that an execution stopped or that its
 resources are free. Wrappers therefore outlive the daemon. When the connection
 drops, or a shutdown tells them to detach, they keep the command and its
-terminal. They retry the socket with a capped backoff.
+terminal. They retry the socket with a capped backoff, spread at random so
+the wrappers of a restarted daemon do not all reattach at once.
 
 A wrapper reattaches with what identifies its execution: the execution ID, the
 wrapper's and child's identities, the process group and the execution's scope

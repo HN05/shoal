@@ -1,8 +1,9 @@
 //! Claude Code's wake hook, which starts an idle agent's next turn with its
 //! next update.
-use std::ffi::OsString;
+use std::{cell::Cell, ffi::OsString, time::Duration};
 
 use anyhow::{Context as _, Result};
+use backon::ExponentialBuilder;
 
 use super::Inbox;
 use crate::{
@@ -123,7 +124,7 @@ async fn ending_signal() -> WakeEnd {
 }
 
 /// How often the wake hook checks that its agent still runs.
-const AGENT_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const AGENT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Resolves once process `agent` has exited, with how the hook saw it.
 /// Claude Code runs hooks in their own process group, so stopping the
@@ -146,10 +147,14 @@ async fn agent_exit(agent: u32) -> WakeEnd {
     }
 }
 
-/// The first retry of a failed wake wait; the delay doubles up to the cap.
-const WAKE_RETRY_INITIAL: std::time::Duration = std::time::Duration::from_secs(1);
-/// A lasting failure is tried again this often.
-const WAKE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// The waits before a failed wake wait is tried again. They are spread, so
+/// the hooks a restarted daemon cut off do not all ask at once.
+fn wake_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(60))
+        .with_jitter()
+}
 
 /// [`WakeWait::next`], tried again after each failure, such as a daemon that
 /// has not come back or does not yet know the agent's scope. After an upgrade
@@ -157,25 +162,25 @@ const WAKE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 /// the first failure is reported: whatever the hook prints reaches the agent
 /// with the updates that wake it, and a lasting failure would repeat there
 /// once per retry.
-async fn retry_next_updates(caller: Caller<'_>, wait: &mut WakeWait) -> Option<(Inbox, Updates)> {
-    let executable = Executable::current();
-    let mut delay = WAKE_RETRY_INITIAL;
-    let mut reported = false;
-    loop {
-        match wait.next(caller).await {
-            Ok(next) => return next,
-            Err(error) => {
-                let error = executable.resume_or(error, || wait.resume_arguments(arguments()));
-                if !std::mem::replace(&mut reported, true) {
-                    eprintln!(
-                        "shoal: waiting for agent updates failed; trying again until it succeeds: {error:#}"
-                    );
-                }
-                tokio::time::sleep(delay).await;
-                delay = (delay * 2).min(WAKE_RETRY_MAX);
+async fn retry_next_updates<'w>(
+    caller: Caller<'_>,
+    wait: &'w mut WakeWait,
+) -> Option<(Inbox, Updates)> {
+    let executable = &Executable::current();
+    let reported = &Cell::new(false);
+    let attempt = move |wait: &'w mut WakeWait| async move {
+        let next = wait.next(caller).await.map_err(|error| {
+            let error = executable.resume_or(error, || wait.resume_arguments(arguments()));
+            if !reported.replace(true) {
+                eprintln!(
+                    "shoal: waiting for agent updates failed; trying again until it succeeds: {error:#}"
+                );
             }
-        }
-    }
+        });
+        (wait, next)
+    };
+    let (_, next) = shoal_retry::until_ok_with(wake_retries(), wait, attempt).await;
+    next
 }
 
 /// The wake hook's wait: the space it was named, and its inbox once found.

@@ -1,12 +1,13 @@
 //! The wrapper's daemon connection. A reader task owns the receive half, so
 //! waiting for a control is cancel-safe and adjacent frames are never lost.
 use anyhow::{Result, anyhow, bail};
+use backon::ExponentialBuilder;
 use tokio::{
     io::BufReader,
     net::unix::{OwnedReadHalf, OwnedWriteHalf},
     sync::{mpsc, watch},
     task::JoinHandle,
-    time::{Duration, Instant, sleep},
+    time::{Duration, Instant},
 };
 
 use shoal_ids::space_ids::SpaceNumber;
@@ -365,16 +366,30 @@ async fn reattach_with_backoff(
     started: Instant,
     aside: Aside,
 ) -> Result<Attached, Refused> {
-    let mut delay = timing::REATTACH_RETRY_INITIAL;
-    loop {
+    let (paths, aside) = (&paths, &aside);
+    let reattach = || {
         request.running_ms = started.elapsed().as_millis().try_into().unwrap_or(u64::MAX);
-        if let Some(attached) = attempt(&paths, &request, &aside).await? {
-            return Ok(attached);
+        let request = request.clone();
+        async move {
+            let answered = attempt(paths, &request, aside).await.transpose();
+            answered.ok_or(Unreachable)
         }
-        sleep(delay).await;
-        delay = (delay * 2).min(timing::REATTACH_RETRY_MAX);
-    }
+    };
+    shoal_retry::until_ok(reattach_retries(), reattach).await
 }
+
+/// The waits of a detached wrapper before it asks for a daemon again. They
+/// are spread, so the wrappers of a restarted daemon do not all reattach at
+/// once.
+fn reattach_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(timing::REATTACH_RETRY_INITIAL)
+        .with_max_delay(timing::REATTACH_RETRY_MAX)
+        .with_jitter()
+}
+
+/// No daemon accepts the request yet.
+struct Unreachable;
 
 /// `None` while no daemon is accepting the request.
 async fn attempt(

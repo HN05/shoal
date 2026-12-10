@@ -438,6 +438,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-proxy",
     "shoal-refs",
+    "shoal-retry",
     "shoal-selectors",
     "shoal-text",
 ]
