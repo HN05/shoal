@@ -393,7 +393,7 @@ const COLUMNS: &str = "id,workspace_id,target,agent,state,verdict,posted,opener,
 /// Review `id` with its threads.
 pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
     load_record(db, records, id)?
-        .map(|review| with_threads(db, records, review))
+        .map(|review| with_details(db, records, review))
         .transpose()
 }
 
@@ -434,7 +434,7 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
     let mut listed = Vec::new();
     for review in reviews {
         if let Some(review) = named(db, records, review)? {
-            listed.push(with_threads(db, records, review)?);
+            listed.push(with_details(db, records, review)?);
         }
     }
     Ok(listed)
@@ -526,7 +526,7 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
         threads: Vec::new(),
         reopened: Vec::new(),
         posted: row.get::<_, Option<_>>("posted")?.map(records::read_posted),
-        // Read from the influences' records by [`with_threads`].
+        // Read from the influences' records by [`with_details`].
         influences: Vec::new(),
         outdated: None,
     })
@@ -549,18 +549,25 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
 
 /// `review` with the threads it opened and those it reopened, and the
 /// influences that touched it.
-fn with_threads(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
+fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
     let reopened = reopens::threads(db, review.id)?;
     review.reopened = records.threads().threads(db, &reopened)?;
-    if let Some(reviewer) = review.reviewer() {
-        let influences = influences::of_reviewer(db.state(), &reviewer.id);
-        let vouched = record(db, review.id)?.map_or(0, |record| record.vouched);
-        review.influences = (influences::during(influences, review.id).enumerate())
-            .map(|(at, influence)| influence_named(db, records, influence, at < vouched))
-            .collect::<Result<_>>()?;
-    }
+    review.influences = influences_of(db, records, &review)?;
     Ok(review)
+}
+
+/// The influences that touched `review`, each vouched for when it lies
+/// within the user's vouch; none for a review the user or a space wrote.
+fn influences_of(db: &Read<'_>, records: &dyn Records, review: &Review) -> Result<Vec<Influence>> {
+    let Some(reviewer) = review.reviewer() else {
+        return Ok(Vec::new());
+    };
+    let influences = influences::of_reviewer(db.state(), &reviewer.id);
+    let vouched = record(db, review.id)?.map_or(0, |record| record.vouched);
+    (influences::during(influences, review.id).enumerate())
+        .map(|(at, influence)| influence_named(db, records, influence, at < vouched))
+        .collect()
 }
 
 /// `influence` with the space that made it, by its number and name, and
