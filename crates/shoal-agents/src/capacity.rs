@@ -217,6 +217,16 @@ impl Room {
         self.fits(cost.memory())
     }
 
+    /// What holds back every start, whatever memory it needs: a critical or
+    /// missing reading, low disk, or the stagger.
+    pub fn holds_every_start(&self) -> Result<(), Unfit> {
+        match self {
+            Self::Staggered => Err(None),
+            Self::Held(held) => Err(Some(held.clone())),
+            Self::Idle | Self::Free { .. } => Ok(()),
+        }
+    }
+
     /// Whether a command or seed build expected to use `expected`, or an
     /// agent's start while its estimate is unknown, fits.
     pub fn fits_measured(&self, expected: Option<u64>) -> Result<(), Unfit> {

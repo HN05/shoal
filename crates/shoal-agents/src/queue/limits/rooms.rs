@@ -40,6 +40,15 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
+    /// What holds back the bid for a job that fits only by displacing
+    /// running work: what holds back every start. Memory does not, since no
+    /// reading shows the memory the running work gives back once the job
+    /// wins, which the target set counts.
+    pub(super) fn fits_displacing_bid(&self) -> Result<(), Unfit> {
+        self.beside_starts()?;
+        self.measured.holds_every_start()
+    }
+
     pub(super) fn fits_command(&self, expected: Option<u64>) -> Result<(), Unfit> {
         if self.paced && self.unmeasured {
             return Err(None);

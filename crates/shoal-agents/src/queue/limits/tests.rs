@@ -1478,6 +1478,37 @@ fn a_won_job_its_machine_has_no_room_for_waits_there() {
 }
 
 #[test]
+fn a_pooled_job_bids_for_memory_only_its_win_frees() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        measured: free(2 * GIB),
+        ..jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None))
+    };
+    let urgent = |entry| ranked(entry, Priority::URGENT, Tier::New);
+    let pass = super::admit(
+        &[],
+        &[urgent(pooled_job("pooled", 4 * GIB))],
+        &limits,
+        false,
+    );
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert_eq!(pass.displacing, ["pooled".into()].into());
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    // A local job waits for the memory its claim makes running work give
+    // back.
+    let pass = super::admit(&[], &[urgent(job("local", 4 * GIB))], &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert!(!pass.displaced.is_empty(), "the claim displaces the build");
+    // A critical reading holds the bid back all the same.
+    let held = Limits {
+        measured: capacity::Room::Held(HeldBy::Reading),
+        ..limits
+    };
+    let pass = super::admit(&[], &[urgent(pooled_job("pooled", 4 * GIB))], &held, false);
+    assert_eq!(pass.held.get("pooled"), Some(&HeldBy::Reading));
+}
+
+#[test]
 fn a_won_job_its_bid_took_the_idle_machine_s_exception_for_starts_whatever_its_estimate() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {

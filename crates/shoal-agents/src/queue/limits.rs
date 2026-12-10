@@ -832,7 +832,8 @@ fn measured_fit(
 /// machine is `won`, with what held back the claim of its memory before
 /// the pass, if anything: its claim counted it under `machine.max_jobs` and
 /// the CPU rule already, and it waited its turn as an offer, so only room
-/// holds it back. An offer's bid displaces nothing.
+/// holds it back. An offer's bid displaces nothing, so one that fits only
+/// by displacing waits for no memory that only its win frees.
 fn job_fits(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     (limits, running): (&JobLimits, u32),
@@ -853,7 +854,11 @@ fn job_fits(
             (pass, claim_job(target, entry, cost)?)
         }
     };
-    (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;
+    let fits = match (entry.work, displaces) {
+        (Work::PooledJob { .. }, true) => rooms.fits_displacing_bid(),
+        _ => rooms.fits_job(cost),
+    };
+    fits.map_err(|unfit| target.held_after_claim(unfit))?;
     Ok((pass, displaces))
 }
 

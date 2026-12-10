@@ -257,7 +257,9 @@ admission weighs it.
 Admission weighs an offered job as a job, under `machine.max_jobs`, the CPU
 rule and the [memory budget](queue.md#ci-jobs). Its claim holds a job's room:
 it counts as one job under `machine.max_jobs` and keeps the job's expected
-memory, and it displaces nothing until it wins. The hub grants a job as it
+memory, and it displaces nothing until it wins. A bid that fits only by
+displacing lower-ranked work waits for no free memory, since that memory frees
+only once the job wins. The hub grants a job as it
 grants a start, by the [bids](hub.md#bids) it collects over a short window.
 It grants at once only where one joined machine takes the job, or once every
 machine that takes it has bid. Otherwise it waits out the window, then
