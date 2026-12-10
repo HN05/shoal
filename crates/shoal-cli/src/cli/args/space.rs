@@ -132,6 +132,10 @@ pub struct ListArgs {
     /// Also list hidden spaces, such as space 0 and seed builds' task spaces.
     #[arg(long)]
     pub hidden: bool,
+    /// List only the spaces and queued agents of this joined machine, by the number, name or ID
+    /// shoal network ls shows; without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
 }
 
 #[derive(Debug, Args)]

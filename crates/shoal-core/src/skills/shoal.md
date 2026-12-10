@@ -333,8 +333,9 @@ watched PRs, each with its state, merge conflicts, CI results, review state
 and lookup errors. `cleanup_reason` says why cleanup keeps the workspace.
 `list` and `status` show the `agent_state` that agents' hooks report:
 `working`, `waiting` or `idle`. `list` leaves out hidden spaces, such as a
-waiting seed build's task space, which `--hidden` adds. Outside a space,
-`status` shows the daemon.
+waiting seed build's task space, which `--hidden` adds. `list --machine <m>`
+lists only one machine's spaces, and without a value this machine's. Outside
+a space, `status` shows the daemon.
 
 `log` lists what happened to a space, oldest first, such as its agent starts
 and exits, links, PR changes, threads, approvals, completion and removal.

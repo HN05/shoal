@@ -412,6 +412,10 @@ new one, with its place in the queue and what it starts.
 - `--status <status>`, repeated or comma-separated, lists only the rows with
   one of those statuses, spelled in kebab case, such as `needs-input`,
   `process-running` or `queued`.
+- `--machine <machine>` lists only the spaces and queued agents of that
+  joined machine, named by the number, name or ID `shoal network ls` shows.
+  Without a value, it lists this machine's. A start that waits in the hub's
+  pool runs on no machine, so it lists only without `--machine`.
 - `--hidden` also lists the hidden spaces as far as you read: space 0,
   which stands for you, the system space, which holds the machine's own work,
   and the task spaces of waiting seed builds. Other lists, the inbox and

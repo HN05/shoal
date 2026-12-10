@@ -22,7 +22,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
             let ctx = ctx.typed(&args);
             let filter = listing::ListFilter::resolve(&ctx, args.repository, args.status).await?;
             let hidden = HiddenSpaces::shown_if(args.hidden);
-            spaces::list(&ctx, &filter, args.chats, hidden).await
+            spaces::list(&ctx, &filter, args.machine.as_ref(), args.chats, hidden).await
         }
         SpaceCommand::Status(args) => {
             spaces::status(&ctx.typed(&args), args.space, args.item).await

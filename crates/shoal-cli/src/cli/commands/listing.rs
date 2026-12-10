@@ -150,5 +150,9 @@ impl ListFilter {
     }
 }
 
+mod machine;
+
+pub(super) use machine::MachineFilter;
+
 #[cfg(test)]
 mod tests;

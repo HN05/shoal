@@ -1,6 +1,9 @@
 use crate::cli::{args::space::ListArgs, context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
-use shoal_protocol::hub::directory::{HubView, Listed};
+use shoal_protocol::hub::{
+    MachineSelector,
+    directory::{HubView, Listed},
+};
 use shoal_protocol::reach::Question;
 
 use crate::cli::{
@@ -22,19 +25,22 @@ impl LeafCommand for ListArgs {
 pub(in crate::cli::commands) async fn list(
     ctx: &CommandContext<ListArgs>,
     filter: &listing::ListFilter,
+    machine: Option<&MachineSelector>,
     chats: bool,
     hidden: HiddenSpaces,
 ) -> Result<i32> {
     // Hidden spaces too, whose numbers the rows of the tasks queued in them
     // lead with; the list leaves them out below.
     let everywhere = everywhere::spaces(ctx, HiddenSpaces::Shown, Question::Read).await?;
+    let machine = listing::MachineFilter::resolve(machine, everywhere.elsewhere.as_ref())?;
     let numbers = queued_agents::numbers_anywhere(&everywhere);
     let controlled = everywhere.controlled;
     let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);
     let queued = queued_agents::entries(ctx).await?;
+    let (here, queued) = on_this_machine(here, queued, &machine);
     let (workspaces, kept_chats, mut statuses) = kept_here(here, queued, filter, chats);
     statuses.numbers = numbers;
-    let elsewhere = kept_elsewhere(view.as_ref(), filter, chats, hidden);
+    let elsewhere = kept_elsewhere(view.as_ref(), (filter, &machine), chats, hidden);
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let listing = ui::Listing {
         workspaces: &workspaces,
@@ -78,6 +84,19 @@ fn shown_here(spaces: Spaces, hidden: HiddenSpaces) -> (Vec<Workspace>, Vec<Spac
     (spaces.into_workspaces(), without_worktree)
 }
 
+/// This machine's spaces and `queued` entries, none where `machine` names
+/// another.
+fn on_this_machine(
+    here: (Vec<Workspace>, Vec<Space>),
+    queued: Vec<QueueEntry>,
+    machine: &listing::MachineFilter,
+) -> ((Vec<Workspace>, Vec<Space>), Vec<QueueEntry>) {
+    match machine.keeps_here() {
+        true => (here, queued),
+        false => Default::default(),
+    }
+}
+
 /// The spaces of `here` and the `queued` entries the filters keep, each
 /// space by every status its row shows, an entry queued in it among them.
 /// Under `--chats`, only the spaces without a worktree and the entries in
@@ -111,7 +130,7 @@ fn kept_here(
 
 fn kept_elsewhere<'a>(
     view: Option<&'a HubView>,
-    filter: &listing::ListFilter,
+    (filter, machine): (&listing::ListFilter, &listing::MachineFilter),
     chats: bool,
     hidden: HiddenSpaces,
 ) -> Vec<&'a Listed> {
@@ -120,7 +139,7 @@ fn kept_elsewhere<'a>(
         .flat_map(|view| view.directory.shown_spaces(hidden));
     spaces
         .filter(|remote| !chats || remote.space.worktree.is_none())
-        .filter(|remote| filter.keeps_remote(remote))
+        .filter(|remote| machine.keeps_remote(remote) && filter.keeps_remote(remote))
         .collect()
 }
 
