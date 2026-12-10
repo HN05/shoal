@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "FileCheck": {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "valid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "invalid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "unchecked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "layer": {
+          "$ref": "#/$defs/FileLayer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FileLayer": {
+      "enum": [
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "local_config"
+      ],
+      "type": "string"
+    },
+    "Outcome": {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "valid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "invalid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "unchecked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "combined": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Outcome"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileCheck"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "files"
+  ],
+  "title": "ConfigCheck",
+  "type": "object"
+}

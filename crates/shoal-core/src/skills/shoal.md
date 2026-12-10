@@ -1371,6 +1371,10 @@ restart, and fail after a stop. Agents' other `shoal` commands fail while the
 daemon restarts.
 `shoal config reload` applies the config on disk without stopping anything.
 An invalid file leaves the previous settings in place.
+`shoal config check` reports each error of the global and shared config and
+of the space's repository config, or `--repo`'s, and applies nothing.
+`shoal config check FILE` checks one file where it sits, such as a
+`.shoal.toml` before it goes into a PR. Either exits 1 on an error.
 
 `shoal daemon slow` lists the daemon's work that took longer than 100ms, such
 as requests and background passes, the newest first, with where the time went:

@@ -1,0 +1,47 @@
+[
+  {
+    "files": [
+      {
+        "error": "unknown field `x`",
+        "layer": "shared_config",
+        "outcome": "invalid",
+        "path": "/home/user/.config/shoal/shared.toml"
+      },
+      {
+        "layer": "global_config",
+        "outcome": "unchecked",
+        "path": "/home/user/.config/shoal/config.toml"
+      }
+    ]
+  },
+  {
+    "combined": {
+      "error": "ports.start/end must specify a nonempty range",
+      "outcome": "invalid"
+    },
+    "files": [
+      {
+        "layer": "worktree_file",
+        "outcome": "valid",
+        "path": "/home/user/shoal/repo/main/.shoal.toml"
+      },
+      {
+        "layer": "local_config",
+        "outcome": "valid",
+        "path": "/home/user/shoal/repo/.shoal/config.toml"
+      }
+    ]
+  },
+  {
+    "combined": {
+      "outcome": "valid"
+    },
+    "files": []
+  },
+  {
+    "combined": {
+      "outcome": "unchecked"
+    },
+    "files": []
+  }
+]

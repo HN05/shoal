@@ -27,7 +27,7 @@ RULE = ("the CLI decides nothing a daemon request can decide; AGENTS.md, under C
 READS = {
     "config resolution": re.compile(
         r"\b(Effective|ConfigLayers|config_layers|Config\s*::\s*load\w*|resolve\s*::\s*Stack"
-        r"|config\s*::\s*configuration"
+        r"|config\s*::\s*configuration|config\s*::\s*check\s*::\s*(?:check|files_at)"
         r"|settings\s*::\s*(?:of|configuration|configured_environment))\b"),
     "the store": re.compile(r"\b(shoal_store|rusqlite)\b"),
     "`shoal-git`": re.compile(

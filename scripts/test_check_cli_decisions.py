@@ -33,8 +33,12 @@ class CheckCliDecisionsTests(unittest.TestCase):
                    "use crate::config::{Effective, modes::ModeName};\n")
         self.write("crates/cli/src/context.rs",
                    "fn load(paths: &Paths) {\n    crate::config::Config::load_tools(paths);\n}\n")
+        self.write("crates/cli/src/check.rs",
+                   "use shoal_protocol::config::check::ConfigCheck;\n\n"
+                   "fn run(paths: &Paths) {\n    crate::config::check::check(paths, &files);\n}\n")
         self.assertEqual(self.found(), [
             ("crates/cli/src/agents.rs", 1, "names config resolution: ask the daemon instead"),
+            ("crates/cli/src/check.rs", 4, "names config resolution: ask the daemon instead"),
             ("crates/cli/src/context.rs", 2, "names config resolution: ask the daemon instead"),
             ("crates/cli/src/start.rs", 4, "names config resolution: ask the daemon instead"),
         ])

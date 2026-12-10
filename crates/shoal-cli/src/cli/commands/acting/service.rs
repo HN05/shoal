@@ -21,6 +21,7 @@ pub(super) fn acting(command: &Service) -> Option<Acting> {
                 | Config::Install(_)
                 | Config::Reset(_)
                 | Config::Reload(_)
+                | Config::Check(_)
                 | Config::Setup(_),
         } => None,
         Service::Update(_)

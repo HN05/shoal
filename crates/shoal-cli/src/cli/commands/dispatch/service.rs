@@ -31,6 +31,10 @@ pub(in crate::cli::commands) async fn run(
                 let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
                 configuration::show(&ctx, workspace, args.repository).await
             }
+            ConfigCommand::Check(args) => {
+                let ctx = ctx.typed(&args);
+                configuration::check(&ctx, args.file, args.repository).await
+            }
             ConfigCommand::Reference(args) => configuration::reference(&ctx.typed(&args)),
             ConfigCommand::Reload(args) => configuration::reload(&ctx.typed(&args)).await,
             ConfigCommand::Reset(args) => service::install_config(&ctx.typed(&args), None).await,

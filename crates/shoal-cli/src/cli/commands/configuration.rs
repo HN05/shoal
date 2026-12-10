@@ -10,7 +10,8 @@ use crate::client::output::{
 use crate::{
     cli::{
         args::service::{
-            ConfigReferenceArgs, ConfigReloadArgs, ConfigSetArgs, ConfigShowArgs, ConfigUnsetArgs,
+            ConfigCheckArgs, ConfigReferenceArgs, ConfigReloadArgs, ConfigSetArgs, ConfigShowArgs,
+            ConfigUnsetArgs,
         },
         client,
         context::{CommandContext, Context},
@@ -24,12 +25,16 @@ use crate::{
     scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
-use shoal_protocol::model::LocalConfigEdit;
+use shoal_protocol::config::check::ConfigCheck;
+use shoal_protocol::model::{LocalConfigEdit, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The configuration reference bundled with this release, readable without
 /// network access.
 const REFERENCE: &str = include_str!("configuration/reference.md");
+
+mod check;
+pub(super) use check::check;
 
 impl LeafCommand for ConfigSetArgs {
     const PATH: &'static [&'static str] = &["config", "set"];
@@ -49,6 +54,11 @@ impl LeafCommand for ConfigShowArgs {
 impl LeafCommand for ConfigReferenceArgs {
     const PATH: &'static [&'static str] = &["config", "reference"];
     type Output = Reference;
+}
+
+impl LeafCommand for ConfigCheckArgs {
+    const PATH: &'static [&'static str] = &["config", "check"];
+    type Output = ConfigCheck;
 }
 
 impl LeafCommand for ConfigReloadArgs {
@@ -232,14 +242,24 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
     let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
+    if let Some(target) = current_target(ctx, &workspaces).await? {
+        return Ok(target);
+    }
+    let picked = ui::pick_workspace(ctx, workspaces, "workspace", &reading()).await?;
+    Ok(ConfigTarget::Space(SpaceSelector::id(&picked)))
+}
+
+/// The space the process acts in, else the registered checkout of its
+/// directory, among `workspaces`.
+async fn current_target(ctx: &Context, workspaces: &[Workspace]) -> Result<Option<ConfigTarget>> {
     let scoping = ctx.workspace_scoping();
     let cwd = match scoping {
         Scoping::Scoped => None,
         Scoping::Unscoped => Some(std::fs::canonicalize(std::env::current_dir()?)?),
     };
-    let context = WorkspaceContext::from_directory(&workspaces, cwd.as_deref());
+    let context = WorkspaceContext::from_directory(workspaces, cwd.as_deref());
     if let Some(workspace) = context.resolve(None, scoping, ScopeOrder::BeforeDirectory) {
-        return Ok(ConfigTarget::Space(SpaceSelector::id(&workspace.id)));
+        return Ok(Some(ConfigTarget::Space(SpaceSelector::id(&workspace.id))));
     }
     let cwd = cwd.context("scoped workspace is unavailable")?;
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
@@ -249,13 +269,7 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
             std::fs::canonicalize(&repository.path).is_ok_and(|path| cwd.starts_with(path))
         })
         .max_by_key(|repository| repository.path.components().count());
-    Ok(match repository {
-        Some(repository) => ConfigTarget::Repository(repository.id.clone().into()),
-        None => {
-            let picked = ui::pick_workspace(ctx, workspaces, "workspace", &reading()).await?;
-            ConfigTarget::Space(SpaceSelector::id(&picked))
-        }
-    })
+    Ok(repository.map(|repository| ConfigTarget::Repository(repository.id.clone().into())))
 }
 
 pub(super) fn reading() -> Acting {

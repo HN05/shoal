@@ -53,6 +53,11 @@ pub enum ConfigCommand {
     Unset(ConfigUnsetArgs),
     /// Show effective repository settings and the layer each value came from.
     Show(ConfigShowArgs),
+    /// Check config files without applying them; exit 1 when one has an error.
+    ///
+    /// Checks the global and shared config, and the current space's repository config, or
+    /// --repo's. A FILE is checked in the place it sits, over the global and shared config.
+    Check(ConfigCheckArgs),
     /// Print the configuration reference for this release.
     Reference(ConfigReferenceArgs),
     /// Install a packaged global config, keeping the old file as config.toml.backup.
@@ -98,6 +103,16 @@ pub struct ConfigShowArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show this repository's settings in its registered checkout instead of a workspace's.
     #[arg(short = 'r', long = "repo", conflicts_with_all = ["workspace", "ItemSpace"])]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigCheckArgs {
+    /// A config file to check: the global or shared config, a worktree's .shoal.toml or
+    /// .shoal/config.toml, or a repository's local config.
+    pub file: Option<PathBuf>,
+    /// Check this repository's local config and its checkout's committed file.
+    #[arg(short = 'r', long = "repo", conflicts_with = "file")]
     pub repository: Option<String>,
 }
 

@@ -1,6 +1,6 @@
 # Configuration
 
-This file says what the commands that set up, show and edit Shoal's config do.
+This file says what the commands that set up, show, edit and check Shoal's config do.
 The [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md)
 describes the files, their layers and every option.
 
@@ -85,6 +85,42 @@ repository's settings in its registered checkout, from any directory.
 
 `--json` returns `key`, `value` and `layer` for each entry, and `file` for a
 template read from a file.
+
+## Check config files
+
+```sh
+shoal config check                  # The global and shared config, and this space's repository config
+shoal config check --repo my-project
+shoal config check .shoal.toml
+```
+
+`config check` reads config files as Shoal would load them and reports every
+file's error, naming the file and the key or line. It changes no file and
+applies nothing. It exits 1 when a file or the combination has an error.
+
+It checks the shared config alone and the global file over it. It checks
+each repository file on its own, then the repository files over the global
+files, which finds what only their combination breaks, such as a port range
+that ends before the start another file sets. A file whose lower layer has an
+error stays unchecked.
+
+Without arguments, it checks the repository files of the current space, or
+of the registered checkout you are in: the committed file of the worktree or
+checkout, and the repository's local config. `--repo NAME` checks a
+repository's local config and its checkout's committed file.
+
+`config check FILE` checks one file in the place it sits: the global or
+shared config, a worktree's `.shoal.toml` or `.shoal/config.toml`, or a
+repository's local config. The mode and rule files beside it count, as they
+would when Shoal loads it. A repository's CI can thus check its committed
+file.
+
+Only `--repo` needs a daemon. Without one, `config check` checks no
+repository's files unless you name one.
+
+`--json` returns `files`, each with its `layer`, `path`, `outcome` and, for an
+invalid file, its `error`, and `combined`, the outcome of the combination,
+while there are repository files.
 
 ## Read the configuration reference
 

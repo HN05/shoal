@@ -65,6 +65,12 @@ file is absent. A key edit keeps unrelated settings and comments. It validates
 the result once per command, so keys that depend on each other change
 together. Every write keeps the previous file as a backup.
 
+A check of the config files parses them as loading and key edits do, so
+they refuse the same files. It reads each file on its own and reports each
+error, then the files' combination once each reads. It writes nothing, so a
+file in an older format stays as it is. The CLI runs it without a daemon,
+which says only where a target's repository files live.
+
 The daemon reads the global files at startup and on reload. A CLI write asks a
 running daemon to reload. The daemon replaces its snapshot only with a valid
 file, so running agents and leases stay as they are. An operation that combines

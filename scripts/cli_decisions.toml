@@ -10,6 +10,7 @@
 "crates/shoal-cli/src/cli/entry.rs" = "clears the Git repository variables its own process inherited"
 "crates/shoal-cli/src/cli/completion/candidates/repository.rs" = "completes the arguments the shell is typing from the current directory's branches"
 "crates/shoal-cli/src/cli/completion/settings.rs" = "completes the arguments the shell is typing from this machine's config"
+"crates/shoal-cli/src/cli/commands/configuration/check.rs" = "reads the config files on this machine to report their errors, without a daemon, and decides nothing a command does"
 "crates/shoal-cli/src/cli/commands/diff.rs" = "runs `git diff` in its terminal, through the user's own pager"
 "crates/shoal-cli/src/cli/commands/diff/elsewhere.rs" = "shows another machine's diff with this terminal's Git pager and colors"
 "crates/shoal-cli/src/cli/commands/service/install/notes.rs" = "reports what this machine lacks before the daemon it installs runs"
