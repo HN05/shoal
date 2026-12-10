@@ -4443,6 +4443,8 @@ dependencies = [
 name = "shoal-schedule"
 version = "0.1.0"
 dependencies = [
+ "proptest",
+ "shoal-core",
  "shoal-ids",
  "shoal-protocol",
  "shoal-time",

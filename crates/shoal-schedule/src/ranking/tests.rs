@@ -862,3 +862,156 @@ fn equal_scarcity_leaves_the_usual_order() {
     entry(&mut snapshot, "worked", restore("worked"));
     assert_eq!(order(&snapshot), ["worked", "new"]);
 }
+
+/// Waiting work a property generates, in a repository `repository` of two.
+#[derive(Debug, Clone)]
+enum Waiting {
+    Seed {
+        repository: bool,
+    },
+    Job {
+        repository: bool,
+        tier: Tier,
+    },
+    /// A workspace's launch, whose worktree is yet to be made from the seed
+    /// where `awaits_seed`.
+    Launch {
+        repository: bool,
+        awaits_seed: bool,
+        priority: Priority,
+    },
+    Chat {
+        repository: bool,
+    },
+    Restore {
+        repository: bool,
+        priority: Priority,
+    },
+}
+
+impl Waiting {
+    fn repository(&self) -> &'static str {
+        let (Self::Seed { repository }
+        | Self::Job { repository, .. }
+        | Self::Launch { repository, .. }
+        | Self::Chat { repository }
+        | Self::Restore { repository, .. }) = self;
+        if *repository { "a" } else { "b" }
+    }
+
+    /// Whether it starts from the seed of `repository`'s seed build.
+    fn needs_seed_of(&self, repository: &str) -> bool {
+        let starts = matches!(
+            self,
+            Self::Job { .. }
+                | Self::Launch {
+                    awaits_seed: true,
+                    ..
+                }
+        );
+        starts && self.repository() == repository
+    }
+}
+
+fn waiting_work() -> impl proptest::strategy::Strategy<Value = Waiting> {
+    use proptest::{prelude::*, sample::select};
+    let tiers = select(vec![Tier::Conflicting, Tier::New, Tier::Checking]);
+    let priorities = select(vec![Priority::LOW, Priority::NORMAL, Priority::URGENT]);
+    prop_oneof![
+        any::<bool>().prop_map(|repository| Waiting::Seed { repository }),
+        (any::<bool>(), tiers).prop_map(|(repository, tier)| Waiting::Job { repository, tier }),
+        (any::<bool>(), any::<bool>(), priorities.clone()).prop_map(
+            |(repository, awaits_seed, priority)| Waiting::Launch {
+                repository,
+                awaits_seed,
+                priority,
+            }
+        ),
+        any::<bool>().prop_map(|repository| Waiting::Chat { repository }),
+        (any::<bool>(), priorities).prop_map(|(repository, priority)| Waiting::Restore {
+            repository,
+            priority
+        }),
+    ]
+}
+
+/// The snapshot of the `waiting` work, each named by its place in it, with
+/// the seed builds left out unless `seeds`.
+fn generated(waiting: &[(usize, Waiting)], seeds: bool) -> Snapshot {
+    let mut snapshot = snapshot();
+    for (at, work) in waiting {
+        let id = format!("e{at}");
+        let spaced = |snapshot: &mut Snapshot, tier, priority, awaits_seed| {
+            space(snapshot, &id, tier, *at as i64);
+            let space = snapshot
+                .spaces
+                .get_mut(&SpaceId::from(id.as_str()))
+                .unwrap();
+            (space.priority, space.awaits_seed) = (Some(priority), awaits_seed);
+        };
+        match work {
+            Waiting::Seed { .. } if !seeds => continue,
+            Waiting::Seed { .. } => entry(&mut snapshot, &id, Work::SeedBuild),
+            Waiting::Job { tier, .. } => entry(&mut snapshot, &id, spaceless_job(*tier)),
+            Waiting::Launch {
+                awaits_seed,
+                priority,
+                ..
+            } => {
+                spaced(&mut snapshot, Tier::New, *priority, *awaits_seed);
+                entry(&mut snapshot, &id, launch(Some(&id)));
+            }
+            Waiting::Chat { .. } => entry(&mut snapshot, &id, launch(None)),
+            Waiting::Restore { priority, .. } => {
+                spaced(&mut snapshot, Tier::Started, *priority, false);
+                entry(&mut snapshot, &id, restore(&id));
+            }
+        }
+        in_repository(&mut snapshot, &id, work.repository());
+    }
+    snapshot
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// Seed builds leave every other entry in its order, and each goes just
+    /// ahead of the first entry that starts from its seed, or after every
+    /// entry where none does, in the order the seed builds arrived.
+    #[test]
+    fn each_seed_build_goes_just_ahead_of_its_first_consumer_or_last(
+        work in proptest::collection::vec(waiting_work(), 0..10),
+    ) {
+        let waiting: Vec<(usize, Waiting)> = work.into_iter().enumerate().collect();
+        let ranked = order(&generated(&waiting, true));
+        let without = order(&generated(&waiting, false));
+        let of = |id: &str| &waiting[id[1..].parse::<usize>().unwrap()].1;
+        let is_seed = |id: &&String| matches!(of(id), Waiting::Seed { .. });
+
+        let mut all = ranked.clone();
+        all.sort();
+        let mut expected: Vec<String> = (0..waiting.len()).map(|at| format!("e{at}")).collect();
+        expected.sort();
+        proptest::prop_assert_eq!(all, expected);
+        let others: Vec<String> = ranked.iter().filter(|id| !is_seed(id)).cloned().collect();
+        proptest::prop_assert_eq!(&others, &without);
+
+        let mut last_seed_before: Option<(Option<&String>, usize)> = None;
+        for (at, id) in ranked.iter().enumerate() {
+            if !is_seed(&id) {
+                continue;
+            }
+            let next = ranked[at..].iter().find(|id| !is_seed(id));
+            let repository = of(id).repository();
+            let consumer = without.iter().find(|other| of(other).needs_seed_of(repository));
+            proptest::prop_assert_eq!(next, consumer, "{} in {:?}", id, ranked);
+            let arrival: usize = id[1..].parse().unwrap();
+            if let Some((previous_next, previous)) = last_seed_before
+                && previous_next == next
+            {
+                proptest::prop_assert!(previous < arrival, "{:?}", ranked);
+            }
+            last_seed_before = Some((next, arrival));
+        }
+    }
+}
