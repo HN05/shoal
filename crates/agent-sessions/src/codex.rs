@@ -21,7 +21,6 @@ const QUIET_RECORDS: &[&str] = &[
     "compacted",
     "inter_agent_communication_metadata",
     "session_meta",
-    "token_usage_record",
     "world_state",
 ];
 
@@ -36,8 +35,9 @@ const QUIET_ITEMS: &[&str] = &[
     "context_compaction",
 ];
 
-/// Reports that carry nothing the events tell, or that repeat a response
-/// item, as an agent's message does.
+/// Reports that carry nothing the events tell, or that repeat a record, as
+/// an agent's message repeats a response item and a token count the latest
+/// usage record.
 const QUIET_REPORTS: &[&str] = &[
     "agent_message",
     "agent_reasoning",
@@ -52,6 +52,7 @@ const QUIET_REPORTS: &[&str] = &[
     "task_complete",
     "task_started",
     "thread_goal_updated",
+    "token_count",
     "turn_aborted",
     "turn_complete",
     "turn_started",
@@ -80,18 +81,16 @@ const REPEATED_ITEMS: &[&str] = &[
 /// Codex's format.
 #[derive(Debug, Default)]
 pub struct Codex {
-    /// The session's total usage each rollout told last. Codex reports
-    /// usage again when only its rate limits changed.
-    totals: HashMap<PathBuf, Value>,
     /// What each rollout last said of the requests it makes, which its
-    /// usage reports leave out.
+    /// usage records may leave out.
     settings: HashMap<PathBuf, Settings>,
 }
 
 /// The settings of a rollout's model requests.
 #[derive(Debug, Default)]
 struct Settings {
-    /// The model, which each turn's context names.
+    /// The model each turn's context names, for usage records that leave
+    /// it out.
     model: Option<String>,
     /// The service tier, which the thread's settings name.
     service_tier: Option<String>,
@@ -115,6 +114,9 @@ impl Tool for Codex {
         let events = match (record.string("type").unwrap_or_default().as_str(), payload) {
             ("response_item", Some(payload)) => response_item(&payload),
             ("event_msg", Some(payload)) => self.report(file, &payload),
+            ("token_usage_record", Some(payload)) => {
+                Some(self.usage(file, &payload).into_iter().collect())
+            }
             ("turn_context", Some(context)) => {
                 self.turn_context(file, &context);
                 Some(Vec::new())
@@ -131,7 +133,6 @@ impl Tool for Codex {
     }
 
     fn reset(&mut self, file: &Path) {
-        self.totals.remove(file);
         self.settings.remove(file);
     }
 }
@@ -162,7 +163,6 @@ impl Codex {
             "item_completed" => completed(&report.get("item")?)?,
             // Rollouts of Codex's legacy history report a subagent this way.
             "sub_agent_activity" => started(report, None).into_iter().collect(),
-            "token_count" => self.usage(file, report).into_iter().collect(),
             "thread_settings_applied" => {
                 self.thread_settings(file, report);
                 Vec::new()
@@ -173,26 +173,20 @@ impl Codex {
         Some(events)
     }
 
-    /// The tokens the last response used, once the session's total moved.
-    fn usage(&mut self, file: &Path, report: &Json) -> Option<EventKind> {
-        let info = report.get("info").filter(Json::is_object)?;
-        let total = info.get("total_token_usage")?.value();
-        if self.totals.get(file) == Some(&total) {
-            return None;
-        }
-        self.totals.insert(file.to_owned(), total);
-        let last = info.get("last_token_usage")?;
+    /// The tokens the response a usage record names used.
+    fn usage(&mut self, file: &Path, record: &Json) -> Option<EventKind> {
+        let usage = record.get("usage").filter(Json::is_object)?;
         let settings = self.settings(file);
         Some(EventKind::Usage(TokenUsage {
-            response: None,
-            model: settings.model.clone(),
+            response: record.string("response_id"),
+            model: record.string("model").or_else(|| settings.model.clone()),
             service_tier: settings.service_tier.clone(),
-            input: last.count("input_tokens"),
-            cache_read: last.count("cached_input_tokens"),
-            cache_write: last.count("cache_write_input_tokens"),
+            input: usage.count("input_tokens"),
+            cache_read: usage.count("cached_input_tokens"),
+            cache_write: usage.count("cache_write_input_tokens"),
             cache_write_1h: 0,
-            output: last.count("output_tokens"),
-            reasoning: last.count("reasoning_output_tokens"),
+            output: usage.count("output_tokens"),
+            reasoning: usage.count("reasoning_output_tokens"),
         }))
     }
 }

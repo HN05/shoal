@@ -97,23 +97,45 @@ call's ID.
 
 ## Usage
 
-A tool may report one response's usage more than once. Claude Code repeats a
+Each usage names the response it counts, by the ID the model's API gave it. A
+tool may report one response's usage more than once. Claude Code repeats a
 response's usage on each content block: the parser keeps the latest in file
-order, by response ID, reading forwards or a page at a time. Codex reports its
-session's total again when only its rate limits changed: the parser skips a
-total its neighbour reported. A reader that starts at a page, as a page
-request, a catch-up and a feed do, first reads the page before for what it
-leaves, so a repeat across the page's start is not told again. A repeat more
-than a page after the report it repeats, past a large tool output, is told
-again there.
+order, by response ID, reading forwards or a page at a time. A reader that
+starts at a page, as a page request, a catch-up and a feed do, first reads the
+page before for what it leaves, so a repeat across the page's start is not
+told again. A repeat more than a page after the report it repeats, past a
+large tool output, is told again there.
+
+Codex writes each response's usage once, in a `token_usage_record` that names
+the response. Its `token_count` report repeats the latest usage, and repeats
+it again when only the rate limits changed, so the parser reads the records
+alone.
+
+A fork's session holds records of its parent's responses, which keep the
+parent's response IDs, so a reader that counts each response once counts
+them once. Claude Code's fork copies the parent's messages with their IDs.
+Codex forks a thread by its history mode:
+
+- A `paginated` thread, Codex's default, forks by reference. The fork's
+  rollout holds none of the parent's records. Its `session_meta` names the
+  parent's rollout and the ordinal where the fork's own records continue.
+- A `legacy` thread's fork copies the parent's records into its rollout. Each
+  copy gets a new timestamp and loses its ordinal, and its payload, the
+  response ID included, stays as it was.
+- A subagent that inherits its parent's context copies the parent's records
+  without its usage records, but with its `token_count` reports, which name no
+  response.
+
+`shoal move` copies a session's files byte for byte.
 
 A usage names the model and the service tier as the tool records them, and
 splits the cache writes by lifetime where the tool does. Claude Code states
-all three on each response. Codex names the model in each turn's context and
-the tier in the thread's settings, apart from its usage reports. The parser
-gives a report the latest of each that the rollout stated before it, so a
-reader that starts past them leaves them empty until the next. Codex records
-no cache lifetime, so its 1-hour part stays 0.
+all three on each response. Codex names the tier in the thread's settings. Its
+usage record names the model in later versions, and each turn's context names
+it in all. The parser gives a record the latest of each that the rollout
+stated before it, where the record leaves it out, so a reader that starts past
+them leaves them empty until the next. Codex records no cache lifetime, so its
+1-hour part stays 0.
 
 ## The daemon's reading
 
