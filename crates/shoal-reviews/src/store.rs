@@ -413,42 +413,18 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
     Ok(listed)
 }
 
-/// The finished reviews of commit `head`, oldest first: until each
-/// resolves its threads, no other review of the commit opens a gate.
-pub fn finished_all_at(
+/// The reviews of commit `head` of the workspace `workspace_id`, oldest
+/// first, whatever their state.
+pub fn at_commit(
     db: &Read<'_>,
     records: &dyn Records,
     workspace_id: &SpaceId,
     head: &CommitId,
 ) -> Result<Vec<Review>> {
-    let finished = records_where(
-        db,
-        "workspace_id=?1 AND state=?2 ORDER BY id",
-        params![workspace_id, ReviewState::Finished],
-    )?;
-    (select::at_head(finished, head).into_iter())
+    let all = records_where(db, "workspace_id=?1 ORDER BY id", params![workspace_id])?;
+    (select::at_head(all, head).into_iter())
         .filter_map(|id| load(db, records, id).transpose())
         .collect()
-}
-
-/// The workspace's newest finished review of commit `head` that judges it:
-/// any reviewer's, or one its writer submitted with comments or approving
-/// the work, so a review that only comments never decides a gate.
-pub fn finished_at(
-    db: &Read<'_>,
-    records: &dyn Records,
-    workspace_id: &SpaceId,
-    head: &CommitId,
-) -> Result<Option<Review>> {
-    let judging = records_where(
-        db,
-        "workspace_id=?1 AND state=?2 AND (opener=?3 OR verdict IS NOT 'comment') ORDER BY id",
-        params![workspace_id, ReviewState::Finished, OpenerKind::Reviewer],
-    )?;
-    match select::at_head(judging, head).last().copied() {
-        Some(id) => load(db, records, id),
-        None => Ok(None),
-    }
 }
 
 /// The ID and record of each review `condition` names, in its order.

@@ -1,0 +1,146 @@
+use std::fs;
+
+use super::*;
+use crate::reviews::{InfluenceKind, ReviewId, ReviewTarget};
+use crate::stand_in::Fixture;
+use crate::store::{Commits, Submitted};
+use crate::test_support::{commit, git};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::time::UnixTime;
+use shoal_store::test_support::seeds;
+
+const REVIEWER: &str = "reviewer";
+
+async fn fixture() -> Fixture {
+    let fixture = Fixture::new(tempfile::tempdir().unwrap(), "").await;
+    (fixture.reviews.store)
+        .write(|tx| {
+            let mut reviewer = shoal_protocol::test_support::workspace(
+                REVIEWER,
+                "repo",
+                REVIEWER,
+                "/reviewer".as_ref(),
+            );
+            reviewer.number = 2.into();
+            seeds::workspace(tx, &reviewer)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    fixture
+}
+
+impl Fixture {
+    /// Commit `file` to the workspace's branch; its new HEAD.
+    fn commit_file(&self, file: &str) -> CommitId {
+        fs::write(self.workspace.path.join(file), format!("{file}\n")).unwrap();
+        commit(&self.workspace.path, file);
+        git(&self.workspace.path, &["rev-parse", "HEAD"])
+            .trim()
+            .into()
+    }
+
+    /// The commit the workspace's branch starts from.
+    async fn base(&self) -> CommitId {
+        let worktrees = crate::daemon::Daemon::worktrees(&*self.daemon);
+        worktrees.diff_base(&self.workspace.id).await.unwrap()
+    }
+
+    /// A review of `head` by the reviewer, requested and not yet
+    /// submitted.
+    async fn requested(&self, head: &CommitId) -> ReviewId {
+        let base = self.base().await;
+        let (workspace, head) = (self.workspace.id.clone(), head.clone());
+        (self.reviews.store)
+            .write(move |tx| {
+                let reviewer = (&SpaceId::from(REVIEWER), &"claude".into());
+                let commits = Commits {
+                    head: &head,
+                    base: &base,
+                };
+                let target = ReviewTarget::Workspace;
+                store::request(
+                    tx,
+                    &workspace,
+                    &target,
+                    reviewer,
+                    commits,
+                    UnixTime::from_seconds(1),
+                )
+            })
+            .await
+            .unwrap()
+    }
+
+    /// Submit review `id` without findings.
+    async fn submit_review(&self, id: ReviewId) {
+        let (records, workspace) = (self.records.clone(), self.workspace.id.clone());
+        let moved = (self.reviews.store)
+            .write(move |tx| {
+                let submitted = Submitted {
+                    commits: None,
+                    summary: Some("No findings."),
+                    approve: false,
+                };
+                store::submit(
+                    tx,
+                    &*records,
+                    id,
+                    &workspace,
+                    &submitted,
+                    UnixTime::from_seconds(2),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(moved, shoal_store::transitions::Transition::Moved);
+    }
+
+    /// What the ready gate says of `head`: none when it lets it through,
+    /// else its refusal.
+    async fn refusal(&self, head: &CommitId) -> Option<String> {
+        let checked = (self.reviews).check_reviewed(&self.workspace, Gate::Ready, head);
+        checked.await.err().map(|error| error.to_string())
+    }
+}
+
+#[tokio::test]
+async fn a_review_the_reviewed_agent_messaged_leaves_its_commit_unattested() {
+    let fixture = fixture().await;
+    let head = fixture.commit_file("login");
+    let review = fixture.requested(&head).await;
+    let (agent, reviewer) = (
+        Caller::of_space(fixture.workspace.id.clone()),
+        REVIEWER.into(),
+    );
+    let influenced =
+        (fixture.reviews).record_influence_on(&agent, &reviewer, InfluenceKind::Message);
+    influenced.await.unwrap();
+    fixture.submit_review(review).await;
+
+    let refusal = fixture
+        .refusal(&head)
+        .await
+        .expect("an influenced review attests nothing");
+    assert!(refusal.contains("shoal review request"), "{refusal}");
+    assert!(refusal.contains("message by"), "{refusal}");
+    let shown = fixture
+        .reviews
+        .review(&*fixture.daemon, review)
+        .await
+        .unwrap();
+    assert_eq!(shown.influences.len(), 1, "{shown:?}");
+}
+
+#[tokio::test]
+async fn what_the_user_tells_a_reviewer_leaves_its_review_attesting() {
+    let fixture = fixture().await;
+    let head = fixture.commit_file("login");
+    let review = fixture.requested(&head).await;
+    let reviewer = REVIEWER.into();
+    let told =
+        (fixture.reviews).record_influence_on(Caller::root(), &reviewer, InfluenceKind::Message);
+    told.await.unwrap();
+    fixture.submit_review(review).await;
+    assert_eq!(fixture.refusal(&head).await, None);
+}

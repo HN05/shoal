@@ -31,12 +31,11 @@ A request finds the newest review of the same work by the same agent. When
 that reviewer's space still exists, the request moves its workspace to the new
 head and wakes it with a message, so a later round keeps what the reviewer
 understood. A request for another agent, or a start in the `review` mode,
-starts a new reviewer, and so does a request whose reviewer anyone but the
-user influenced: messaged it, started it with a task, converted it or changed
-its permissions. While a reviewer still writes a review of another commit, a
-request is refused, naming the review to wait for or cancel. One pure
-decision, over the reviewer found, whether its space lives and whether it was
-influenced, chooses among these.
+starts a new reviewer, and so does a request whose reviewer was
+[influenced](#influence). While a reviewer still writes a review of another
+commit, a request is refused, naming the review to wait for or cancel. One
+pure decision, over the reviewer found, whether its space lives and whether it
+was influenced, chooses among these.
 
 ### A request finishes a handoff a failure cut short
 
@@ -221,10 +220,19 @@ written review covers its commit once its comments are resolved. One without
 comments covers it only when it approves. So a summary alone neither opens a
 gate nor closes one that a covering review opened.
 
-Any review of the commit with unresolved threads decides the gate over the
-others, since a later review settles none of them. An approval thus leaves the
-reviewer's findings to be resolved, and a reviewer's review the writer's
-comments. A refused gate starts no review; it names `shoal review request`.
+### One decision attests a commit
+
+One pure decision gives a commit's attestation from its reviews. Any review of
+the commit with unresolved threads gives failure, since a later review
+settles none of them. Else a review a reviewer still writes gives pending.
+Else a covering review whose reviewer nobody but the user influenced gives
+success. An approval thus leaves the reviewer's findings to be resolved, and
+a reviewer's review the writer's comments.
+
+Each gate that `[review] require_for_pr`, `require_for_ready` or
+`require_for_merge` turns on refuses a commit without success. The refusal
+names `shoal review request`, which starts a new reviewer after an influenced
+one, and starts no review itself.
 
 ## Reviews across machines
 

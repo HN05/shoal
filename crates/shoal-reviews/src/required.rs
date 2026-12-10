@@ -1,6 +1,5 @@
 //! The review gates that `[review] require_for_pr`, `require_for_ready` and
 //! `require_for_merge` set, as `docs/design/permissions.md` describes them.
-use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use std::fmt::Write as _;
 
@@ -8,8 +7,9 @@ use anyhow::{Result, bail};
 
 use crate::{
     Reviews,
+    attestation::{Attestation, attest},
     config::Effective,
-    daemon::{Daemon, Records},
+    daemon::Daemon,
     forge::items::reference::ItemRef,
     model::Workspace,
     reviews::{Author, Review},
@@ -36,10 +36,7 @@ impl Reviews {
         daemon: &dyn Daemon,
         url: &ItemRef,
     ) -> Result<Option<Workspace>> {
-        let rows = self
-            .store
-            .read(store::by_top_level_reviewers)
-            .await?;
+        let rows = self.store.read(store::by_top_level_reviewers).await?;
         let Some(row) = store::select::of_pull(&rows, url) else {
             return Ok(None);
         };
@@ -63,28 +60,23 @@ impl Reviews {
         self.check_reviewed(workspace, gate, head).await
     }
 
-    /// Refuse unless the review that [`deciding`] picks for `head`, the
-    /// commit a command acts on, covers it, saying what is missing.
+    /// Refuse unless the reviews of `head`, the commit a command acts on,
+    /// attest it, saying what is missing.
     pub async fn check_reviewed(
         &self,
         workspace: &Workspace,
         gate: Gate,
         head: &CommitId,
     ) -> Result<()> {
-        let (id, covering) = (workspace.id.clone(), head.to_owned());
+        let (id, at) = (workspace.id.clone(), head.to_owned());
         let records = self.records.clone();
-        let reviewed = self
+        let reviews = self
             .store
-            .read(move |tx| deciding(tx, &*records, &id, &covering))
+            .read(move |db| store::at_commit(db, &*records, &id, &at))
             .await?;
-        match &reviewed {
-            Some(review) if review.covers() => Ok(()),
-            Some(review) => bail!(unresolved(review, head)),
-            None => bail!(
-                "{} needs a finished review of {} first; ask for one with shoal review request",
-                gate.command(),
-                head.short()
-            ),
+        match attest(&reviews) {
+            Attestation::Success(_) => Ok(()),
+            refused => bail!(refusal(refused, gate, head)),
         }
     }
 }
@@ -128,21 +120,38 @@ async fn gate_settings(
     }
 }
 
-/// The review of the workspace `id` that decides a gate for `head`: one of
-/// the commit whose threads are not all resolved, since a later review
-/// settles none of them, else the newest that judges the commit.
-fn deciding(
-    db: &shoal_store::Read<'_>,
-    records: &dyn Records,
-    id: &SpaceId,
-    head: &CommitId,
-) -> Result<Option<Review>> {
-    let finished = store::finished_all_at(db, records, id, head)?;
-    let outstanding = (finished.into_iter()).find(|review| review.unresolved().next().is_some());
-    match outstanding {
-        Some(review) => Ok(Some(review)),
-        None => store::finished_at(db, records, id, head),
+/// Why `gate` refuses `head`, which `attestation` leaves unattested, naming
+/// what to do.
+fn refusal(attestation: Attestation<'_>, gate: Gate, head: &CommitId) -> String {
+    let command = gate.command();
+    match attestation {
+        Attestation::Failure(review) => unresolved(review, head),
+        Attestation::Pending(review) => format!(
+            "{command} waits for review {} of {}, which its reviewer still writes; wait for it \
+             with shoal watch review {}",
+            review.id,
+            head.short(),
+            review.id
+        ),
+        Attestation::Unattested {
+            influenced: Some(review),
+        } => format!(
+            "{command} needs a review of {} that nobody but the user influenced: {}; ask a new \
+             reviewer for one with shoal review request",
+            head.short(),
+            influence(review)
+        ),
+        Attestation::Success(_) | Attestation::Unattested { influenced: None } => format!(
+            "{command} needs a finished review of {} first; ask for one with shoal review request",
+            head.short()
+        ),
     }
+}
+
+/// How the reviewer of `review` was influenced, naming the review.
+fn influence(review: &Review) -> String {
+    let influenced = review.influenced().unwrap_or_default();
+    format!("review {} had {influenced}", review.id)
 }
 
 /// The refusal for a review of `head` whose threads are not all resolved,
@@ -160,3 +169,6 @@ fn unresolved(review: &Review, head: &CommitId) -> String {
     }
     text
 }
+
+#[cfg(test)]
+mod tests;

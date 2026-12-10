@@ -17,6 +17,7 @@ use shoal_store::Store;
 #[cfg(test)]
 use shoal_core::test_support;
 
+pub mod attestation;
 mod code;
 pub mod daemon;
 mod delivery;

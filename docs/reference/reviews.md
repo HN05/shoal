@@ -206,7 +206,14 @@ when it was submitted. One without comments passes the gate only when it
 approves, and one that neither comments nor approves never decides a gate.
 
 Any review of the commit with unresolved threads decides over the others, so
-no other review of that commit opens the gate.
+no other review of that commit opens the gate. Else a review a reviewer still
+writes of the commit keeps the gate closed until it is submitted.
+
+A reviewer's review opens no gate when a space's agent influenced the
+reviewer while it wrote it: messaged it, opened or posted in a thread with it
+other than a finding, started it with a task, converted it or changed its
+permissions. What you do never influences it. A request then starts a new
+reviewer instead of waking the influenced one.
 
 Otherwise the command is refused. The refusal names what is missing and lists
 the unresolved threads. It starts no review: request one with

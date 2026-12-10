@@ -774,7 +774,10 @@ When the problem remains, it reopens the thread with a post saying why.
 A repository can require a review. Then `pr open` of a new PR, `ready` and
 `merge`, of a PR or a branch, are refused until a finished review covers the
 commit they act on. Every thread that review opened or reopened must also be
-resolved. A refusal starts no review; it names `shoal review request`.
+resolved. A review whose reviewer an agent influenced, by a message, a thread
+outside its findings, a start with a task, a conversion or a permission
+change, covers nothing, and a request starts a new reviewer instead. A
+refusal starts no review; it names `shoal review request`.
 
 ### Your own review of a space below
 
