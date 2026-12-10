@@ -1,3 +1,5 @@
+use anyhow::Result;
+
 use super::*;
 
 #[test]
@@ -15,11 +17,11 @@ fn a_finished_diff_is_its_bytes_in_frames_that_fit_then_exit_code_zero() -> Resu
             panic!("{frame:?} is not output");
         };
         assert!(
-            data.len() < crate::protocol::MAX_FRAME,
+            data.as_str().len() < crate::protocol::MAX_FRAME,
             "{} bytes",
-            data.len()
+            data.as_str().len()
         );
-        joined.extend(decode(data)?);
+        joined.extend(data.decode()?);
     }
     assert_eq!(joined, bytes);
     Ok(())

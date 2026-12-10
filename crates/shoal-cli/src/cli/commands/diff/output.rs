@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use shoal_protocol::diffs::{self, DiffOutput};
+use shoal_protocol::diffs::DiffOutput;
 use tokio::{
     io::AsyncWriteExt as _,
     process::{Child, ChildStdin, Command},
@@ -38,12 +38,12 @@ pub(super) async fn write(
     loop {
         match diff.next().await? {
             DiffOutput::Stdout(data) => {
-                if !output.write(&diffs::decode(&data)?).await? {
+                if !output.write(&data.decode()?).await? {
                     // The pager quit, as Git's does when its user is done.
                     return output.close().await.map(|()| 0);
                 }
             }
-            DiffOutput::Stderr(data) => std::io::stderr().write_all(&diffs::decode(&data)?)?,
+            DiffOutput::Stderr(data) => std::io::stderr().write_all(&data.decode()?)?,
             DiffOutput::Exited(code) => return output.close().await.map(|()| code),
         }
     }

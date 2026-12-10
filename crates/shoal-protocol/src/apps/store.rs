@@ -5,12 +5,11 @@
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::{states, text_key};
 
-use crate::{protocol::MAX_FRAME, time::UnixTime};
+use crate::{base64_bytes::Base64, protocol::MAX_FRAME, time::UnixTime};
 
 states! {
     AppScope {
@@ -178,18 +177,18 @@ pub struct Write {
 const PIECE_BYTES: usize = MAX_FRAME / 4 * 3 / 2;
 
 /// A piece of an entry as a read sends it, in order: the entry, then its
-/// bytes in base64 pieces that each fit a frame.
+/// bytes in pieces that each fit a frame.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryPiece {
     Entry(Entry),
-    Bytes(String),
+    Bytes(Base64),
 }
 
 impl EntryPiece {
     pub fn split(stored: Stored) -> Vec<Self> {
         let bytes =
-            (stored.bytes.chunks(PIECE_BYTES)).map(|chunk| Self::Bytes(BASE64.encode(chunk)));
+            (stored.bytes.chunks(PIECE_BYTES)).map(|chunk| Self::Bytes(Base64::encode(chunk)));
         std::iter::once(Self::Entry(stored.entry))
             .chain(bytes)
             .collect()
@@ -208,11 +207,7 @@ impl EntryPiece {
             let Self::Bytes(piece) = piece else {
                 anyhow::bail!("an entry's pieces hold one entry");
             };
-            (bytes.extend(
-                BASE64
-                    .decode(piece)
-                    .context("an invalid piece of an entry")?,
-            ));
+            bytes.extend(piece.decode().context("an invalid piece of an entry")?);
         }
         ensure!(
             bytes.len() as u64 == entry.size,
@@ -226,22 +221,20 @@ impl EntryPiece {
 }
 
 /// A piece of the bytes a write sends after the daemon took its request,
-/// in base64, at most [`AppData::BYTES`] bytes each.
+/// at most [`AppData::BYTES`] bytes each.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
-pub struct AppData(pub String);
+pub struct AppData(Base64);
 
 impl AppData {
     pub const BYTES: usize = PIECE_BYTES;
 
     pub fn split(bytes: &[u8]) -> impl Iterator<Item = Self> + '_ {
-        (bytes.chunks(Self::BYTES)).map(|chunk| Self(BASE64.encode(chunk)))
+        (bytes.chunks(Self::BYTES)).map(|chunk| Self(Base64::encode(chunk)))
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>> {
-        let bytes = BASE64
-            .decode(&self.0)
-            .context("an invalid piece of a write")?;
+        let bytes = self.0.decode().context("an invalid piece of a write")?;
         ensure!(
             bytes.len() <= Self::BYTES,
             "a piece of a write holds at most {} bytes",

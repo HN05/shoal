@@ -4,7 +4,7 @@ use shoal_client::{connection::Connector, demos, diffs, files};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     demos::{DemoUse, Running},
-    diffs::{DiffDisplay, DiffOutput, decode},
+    diffs::{DiffDisplay, DiffOutput},
     files::AttachedFile,
     space_names::SpaceSelector,
 };
@@ -29,8 +29,8 @@ async fn read_diff(connector: &Connector, space: &SpaceId) -> Result<String> {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     loop {
         match diff.next().await? {
-            DiffOutput::Stdout(data) => stdout.extend(decode(&data)?),
-            DiffOutput::Stderr(data) => stderr.extend(decode(&data)?),
+            DiffOutput::Stdout(data) => stdout.extend(data.decode()?),
+            DiffOutput::Stderr(data) => stderr.extend(data.decode()?),
             DiffOutput::Exited(0) => return Ok(String::from_utf8_lossy(&stdout).into_owned()),
             DiffOutput::Exited(code) => {
                 bail!(

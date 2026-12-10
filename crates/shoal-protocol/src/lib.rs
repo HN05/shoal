@@ -10,6 +10,7 @@ pub mod approvals;
 pub mod apps;
 pub mod assignments;
 pub mod attaching;
+pub mod base64_bytes;
 pub mod branches;
 pub mod caffeine;
 pub mod change_log;

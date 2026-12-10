@@ -1,3 +1,4 @@
+use crate::base64_bytes::Base64;
 use crate::space_names::SpaceName;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -134,24 +135,19 @@ impl NewFile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileBytes {
-    /// The next bytes, in standard base64.
-    Data(String),
+    Data(Base64),
     /// The copy's end, the answer's last frame.
     End,
 }
 
 impl FileBytes {
     pub fn data(bytes: &[u8]) -> Self {
-        use base64::Engine as _;
-        Self::Data(base64::engine::general_purpose::STANDARD.encode(bytes))
+        Self::Data(Base64::encode(bytes))
     }
 
     pub fn bytes(&self) -> Result<Option<Vec<u8>>> {
-        use base64::Engine as _;
         match self {
-            Self::Data(data) => Ok(Some(
-                base64::engine::general_purpose::STANDARD.decode(data)?,
-            )),
+            Self::Data(data) => Ok(Some(data.decode()?)),
             Self::End => Ok(None),
         }
     }

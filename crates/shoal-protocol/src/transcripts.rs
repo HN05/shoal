@@ -14,7 +14,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{env::Environment, integrations::IntegrationKind, paths::Paths};
+use crate::{base64_bytes::Base64, env::Environment, integrations::IntegrationKind, paths::Paths};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -131,25 +131,22 @@ pub struct SessionBytes {
     pub size: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reset: bool,
-    /// The bytes, in standard base64.
-    pub data: String,
+    pub data: Base64,
 }
 
 impl SessionBytes {
     pub fn new(file: PathBuf, offset: u64, size: u64, bytes: &[u8]) -> Self {
-        use base64::Engine as _;
         Self {
             file,
             offset,
             size,
             reset: false,
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            data: Base64::encode(bytes),
         }
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>> {
-        use base64::Engine as _;
-        Ok(base64::engine::general_purpose::STANDARD.decode(&self.data)?)
+        self.data.decode()
     }
 }
 

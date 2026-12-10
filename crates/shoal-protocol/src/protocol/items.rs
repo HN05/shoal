@@ -1,10 +1,10 @@
 use anyhow::{Context, Result};
-use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 
 use super::{Forwarding, Lifetime, Target};
+use crate::base64_bytes::Base64;
 use crate::forge::download::Download;
 use crate::forge::numbers::CommentId;
 use crate::space_names::SpaceSelector;
@@ -206,12 +206,12 @@ pub enum ItemMethod {
 }
 
 /// A piece of a downloaded file, sent in order: its content type, if the
-/// forge named one, then its bytes in base64 pieces that each fit a frame.
+/// forge named one, then its bytes in pieces that each fit a frame.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadPiece {
     ContentType(String),
-    Bytes(String),
+    Bytes(Base64),
 }
 
 impl DownloadPiece {
@@ -221,7 +221,7 @@ impl DownloadPiece {
         let bytes = download
             .bytes
             .chunks(PIECE_BYTES)
-            .map(|chunk| Self::Bytes(BASE64.encode(chunk)));
+            .map(|chunk| Self::Bytes(Base64::encode(chunk)));
         content_type.into_iter().chain(bytes).collect()
     }
 
@@ -234,8 +234,8 @@ impl DownloadPiece {
             match piece {
                 Self::ContentType(content_type) => download.content_type = Some(content_type),
                 Self::Bytes(bytes) => download.bytes.extend(
-                    BASE64
-                        .decode(bytes)
+                    bytes
+                        .decode()
                         .context("the daemon sent an invalid file piece")?,
                 ),
             }
