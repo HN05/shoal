@@ -12,6 +12,7 @@ use crate::{
     holds::{Admission, Holds, Unreachable},
     proxies::{Broken, Proxies},
     resolver::{Lookup, LookupFailed, Resolver, Shared, SystemLookup},
+    tail::Tail,
 };
 
 /// Bounds connecting and the TLS handshake, so a host that drops
@@ -203,6 +204,20 @@ pub async fn read_body(mut response: Response, bound: usize) -> Result<Vec<u8>, 
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+/// The last `bound` bytes of the body of `response`, and how many bytes
+/// before them it left out.
+pub async fn read_body_tail(
+    mut response: Response,
+    bound: usize,
+) -> Result<(Vec<u8>, u64), Failure> {
+    let mut tail = Tail::new(bound);
+    let interrupted = |error: reqwest::Error| Failure::Interrupted(described(&error));
+    while let Some(chunk) = response.chunk().await.map_err(interrupted)? {
+        tail.push(&chunk);
+    }
+    Ok(tail.into_parts())
 }
 
 /// TLS that checks certificates against the operating system's trust
