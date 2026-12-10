@@ -1758,19 +1758,19 @@
           },
           "type": "array"
         },
-        "built_directly": {
+        "leftovers": {
+          "items": {
+            "$ref": "#/$defs/Leftover"
+          },
+          "type": "array"
+        },
+        "own_memory_rise": {
           "format": "uint64",
           "minimum": 0,
           "type": [
             "integer",
             "null"
           ]
-        },
-        "leftovers": {
-          "items": {
-            "$ref": "#/$defs/Leftover"
-          },
-          "type": "array"
         },
         "superseded": {
           "default": false,

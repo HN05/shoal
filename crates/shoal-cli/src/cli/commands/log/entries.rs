@@ -467,7 +467,7 @@ fn command(ran: &CommandRanEvent) -> String {
     let mut text = format!(
         "{}: peak {} in {}",
         ran.command,
-        crate::cli::ui::size_label(ran.peak),
+        crate::cli::ui::size_label(ran.peak.0),
         crate::cli::ui::duration_label(took)
     );
     if ran.oom_killed {

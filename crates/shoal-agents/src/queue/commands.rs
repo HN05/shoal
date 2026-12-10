@@ -185,11 +185,11 @@ impl Link {
                 }
                 report = self.reports.recv() => match report {
                     Some(Ok(RunReport::Using { memory, swapped, cached })) => {
-                        admission.using(memory, swapped);
-                        admission.caching(cached);
+                        admission.using(memory.0, swapped.0);
+                        admission.caching(cached.0);
                     }
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
-                        admission.reclaimed(memory, swapped);
+                        admission.reclaimed(memory.0, swapped.0);
                     }
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
@@ -378,7 +378,7 @@ impl Agents {
         };
         let run = RunUsage {
             ended_at: UnixTime::now(),
-            peak_memory: peak,
+            peak_memory: peak.0,
             duration: Duration::from_millis(duration_ms),
             whole,
             oom_killed,

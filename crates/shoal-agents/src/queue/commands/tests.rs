@@ -6,6 +6,7 @@ use shoal_daemon_base::{
     run_usage::{RunKey, RunStop, expected_memory},
 };
 use shoal_protocol::{
+    byte_counts::ByteCount,
     events::{CommandRanEvent, EventItem, SpaceEvent},
     model::Workspace,
     protocol::{Body, Response},
@@ -123,7 +124,7 @@ fn whole_run(peak: u64) -> RunReport {
 fn reported_run(report: &str, peak: u64) -> RunReport {
     RunReport::Ran {
         report: report.into(),
-        peak,
+        peak: ByteCount(peak),
         duration_ms: 60_000,
         whole: true,
         succeeded: true,

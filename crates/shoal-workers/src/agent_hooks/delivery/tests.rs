@@ -22,7 +22,7 @@ fn attached_files_follow_the_message_text() {
         updates: Vec::new(),
         alerts: vec![message("See the crash"), message("")],
         leftovers: Vec::new(),
-        built_directly: None,
+        own_memory_rise: None,
         timed_out: false,
         superseded: false,
     };
@@ -55,7 +55,7 @@ fn hook_context_lists_alerts_and_item_activity() {
         }],
         alerts: vec![alert("Stop the dev server")],
         leftovers: Vec::new(),
-        built_directly: None,
+        own_memory_rise: None,
         timed_out: false,
         superseded: false,
     };
@@ -136,7 +136,7 @@ fn hook_context_tells_an_agent_that_built_directly_how_far_its_memory_rose() {
         updates: Vec::new(),
         alerts: Vec::new(),
         leftovers: Vec::new(),
-        built_directly: Some(3 << 30),
+        own_memory_rise: Some(ByteCount(3 << 30)),
         timed_out: false,
         superseded: false,
     };

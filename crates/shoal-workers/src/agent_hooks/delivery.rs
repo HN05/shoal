@@ -3,7 +3,9 @@
 use crate::caller::Caller;
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
-use shoal_protocol::{alerts::MarkedAlert, links::Updates, space_names::SpaceSelector};
+use shoal_protocol::{
+    alerts::MarkedAlert, byte_counts::ByteCount, links::Updates, space_names::SpaceSelector,
+};
 
 use crate::client::{
     agent_updates,
@@ -84,7 +86,7 @@ async fn deliver_to_hook(
     if updates.updates.is_empty()
         && updates.alerts.is_empty()
         && updates.leftovers.is_empty()
-        && updates.built_directly.is_none()
+        && updates.own_memory_rise.is_none()
     {
         return Ok(());
     }
@@ -234,7 +236,7 @@ impl Inbox {
             let now = crate::time::UnixTime::now();
             parts.push(leftovers::notice(self.kind, &updates.leftovers, now));
         }
-        parts.extend(updates.built_directly.map(built_directly));
+        parts.extend(updates.own_memory_rise.map(memory_rise_notice));
         parts.retain(|part| !part.is_empty());
         parts.join("\n")
     }
@@ -269,12 +271,12 @@ fn hook_context(heading: &str, space: &str, updates: &Updates) -> String {
     lines.join("\n")
 }
 
-/// What the hook tells an agent whose own memory rose by `rise` bytes during
+/// What the hook tells an agent whose own memory rose by `rise` during
 /// its last tool call, as a build or test it ran directly makes it.
-fn built_directly(rise: u64) -> String {
+fn memory_rise_notice(rise: ByteCount) -> String {
     format!(
         "Your own processes held {} more memory during your last tool call, as a build or test run directly does. Run builds and tests through `shoal run <name>` (`shoal run` lists the configured ones) or `shoal run -- <command>`: those wait until their memory is free, so the builds on this machine take turns.",
-        crate::client::output::queue::size_label(rise)
+        crate::client::output::queue::size_label(rise.0)
     )
 }
 

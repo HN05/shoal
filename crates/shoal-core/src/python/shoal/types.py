@@ -7129,7 +7129,7 @@ class Updates:
     updates: List[Update2]
     alerts: Optional[List[Alert]] = _runtime.field(absent=None)
     leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
-    built_directly: Optional[int] = _runtime.field(absent=None)
+    own_memory_rise: Optional[int] = _runtime.field(absent=None)
     timed_out: bool
     superseded: bool
 

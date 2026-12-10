@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::model::HeldBy;
+use crate::{byte_counts::ByteCount, model::HeldBy};
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
 /// What a run of a configured command runs: the command's definition as
@@ -162,29 +162,29 @@ pub enum RunReport {
     Registered {
         execution: ExecutionId,
     },
-    /// The memory, in bytes, the running command holds now, what of it is
-    /// in swap, and what of it is active page cache, which outlasts the
-    /// command. A paused command's `memory` leaves its swap out.
+    /// The memory the running command holds now, what of it is in swap,
+    /// and what of it is active page cache, which outlasts the command. A
+    /// paused command's `memory` leaves its swap out.
     Using {
-        memory: u64,
+        memory: ByteCount,
         #[serde(default, skip_serializing_if = "is_zero")]
-        swapped: u64,
+        swapped: ByteCount,
         #[serde(default, skip_serializing_if = "is_zero")]
-        cached: u64,
+        cached: ByteCount,
     },
     /// The paused command's memory went to swap, so its pause freed what
-    /// it could: it holds `memory` bytes in RAM and `swapped` in swap now.
+    /// it could: it holds `memory` in RAM and `swapped` in swap now.
     Reclaimed {
-        memory: u64,
-        swapped: u64,
+        memory: ByteCount,
+        swapped: ByteCount,
     },
-    /// `peak` is in bytes, and `whole` says the run ended on its own rather
-    /// than being stopped or interrupted, `succeeded` that it exited with
-    /// status 0. `report` names this report, which the daemon records once
-    /// however often the wrapper sends it.
+    /// `whole` says the run ended on its own rather than being stopped or
+    /// interrupted, `succeeded` that it exited with status 0. `report`
+    /// names this report, which the daemon records once however often the
+    /// wrapper sends it.
     Ran {
         report: ReportId,
-        peak: u64,
+        peak: ByteCount,
         duration_ms: u64,
         whole: bool,
         #[serde(default)]
@@ -206,8 +206,8 @@ impl RunReport {
     }
 }
 
-fn is_zero(bytes: &u64) -> bool {
-    *bytes == 0
+fn is_zero(bytes: &ByteCount) -> bool {
+    *bytes == ByteCount(0)
 }
 
 #[cfg(test)]

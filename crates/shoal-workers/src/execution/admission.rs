@@ -18,6 +18,7 @@ use anyhow::{Context as _, Result, bail};
 use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
+    byte_counts::ByteCount,
     runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
@@ -637,7 +638,11 @@ impl Holding {
                         let memory = *reads.using.borrow_and_update();
                         let swapped = *reads.swapped.borrow_and_update();
                         let cached = *reads.cached.borrow_and_update();
-                        let report = RunReport::Using { memory, swapped, cached };
+                        let report = RunReport::Using {
+                            memory: ByteCount(memory),
+                            swapped: ByteCount(swapped),
+                            cached: ByteCount(cached),
+                        };
                         let _ = link.report(report).await;
                     }
                 }
@@ -645,7 +650,11 @@ impl Holding {
                     let report = reads.reported.borrow_and_update().clone();
                     match current_outcome(report, self.current_pause()) {
                         Some(PauseOutcome::Reclaimed { memory, swapped }) => {
-                            let _ = link.report(RunReport::Reclaimed { memory, swapped }).await;
+                            let reclaimed = RunReport::Reclaimed {
+                                memory: ByteCount(memory),
+                                swapped: ByteCount(swapped),
+                            };
+                            let _ = link.report(reclaimed).await;
                         }
                         Some(PauseOutcome::Stops { reason }) => self.stop(reason),
                         None => {}

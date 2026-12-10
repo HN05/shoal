@@ -7,6 +7,7 @@ use shoal_forge_types::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Alert,
+    byte_counts::ByteCount,
     links::Updates,
     model::{Space, SpaceRef},
     space_names::SpaceSelector,
@@ -170,7 +171,7 @@ impl Links {
             alerts: messages,
             updates,
             leftovers,
-            built_directly: daemon.usage().rise_after_call(&id),
+            own_memory_rise: daemon.usage().rise_after_call(&id).map(ByteCount),
             timed_out: false,
             superseded: false,
         })

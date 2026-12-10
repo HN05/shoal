@@ -110,7 +110,7 @@ pub async fn await_updates(
                 updates: Vec::new(),
                 alerts: Vec::new(),
                 leftovers: Vec::new(),
-                built_directly: None,
+                own_memory_rise: None,
                 timed_out: true,
                 superseded: false,
             }),

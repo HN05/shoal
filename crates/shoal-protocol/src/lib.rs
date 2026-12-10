@@ -12,6 +12,7 @@ pub mod assignments;
 pub mod attaching;
 pub mod base64_bytes;
 pub mod branches;
+pub mod byte_counts;
 pub mod caffeine;
 pub mod change_log;
 pub mod chat_marks;

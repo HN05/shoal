@@ -38,6 +38,7 @@ use crate::{
 use shoal_ids::{queue_entry_ids::QueueEntryId, report_ids::ReportId};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::approvals::Undecided;
+use shoal_protocol::byte_counts::ByteCount;
 use shoal_protocol::protocol::ScopeMemory;
 use shoal_protocol::runs::RunReport;
 use shoal_protocol::space_names::SpaceSelector;
@@ -90,7 +91,7 @@ fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunRep
     let memory = memory.unwrap_or_default();
     RunReport::Ran {
         report: ReportId::generate(),
-        peak: memory.peak,
+        peak: ByteCount(memory.peak),
         duration_ms: took.as_millis().try_into().unwrap_or(u64::MAX),
         whole: matches!(outcome, Outcome::Exited(_)),
         succeeded: matches!(outcome, Outcome::Exited(0)),

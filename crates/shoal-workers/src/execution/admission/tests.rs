@@ -44,7 +44,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
         let admission = Admission::wait(&paths, &space, &run, AdmitAs::New).await?;
         let ran = RunReport::Ran {
             report: "run".into(),
-            peak: 1,
+            peak: ByteCount(1),
             duration_ms: 1,
             whole: true,
             succeeded: true,

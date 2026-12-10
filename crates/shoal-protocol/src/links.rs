@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     alerts::Alert,
     approvals::ApprovalRequest,
+    byte_counts::ByteCount,
     forge::{items::item::Opened, updates::Update},
     processes::Leftover,
 };
@@ -62,10 +63,8 @@ pub struct Updates {
     pub alerts: Vec<Alert>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leftovers: Vec<Leftover>,
-    /// How far, in bytes, the agent's own memory rose during its latest
-    /// tool call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub built_directly: Option<u64>,
+    pub own_memory_rise: Option<ByteCount>,
     pub timed_out: bool,
     #[serde(default)]
     pub superseded: bool,

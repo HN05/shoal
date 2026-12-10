@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
-use crate::time::UnixTime;
+use crate::{byte_counts::ByteCount, time::UnixTime};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -535,8 +535,7 @@ pub struct JobEndedEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommandRanEvent {
     pub command: crate::runs::CommandKey,
-    /// In bytes.
-    pub peak: u64,
+    pub peak: ByteCount,
     pub duration_ms: u64,
     /// Whether it ran to its own end, rather than being stopped or
     /// interrupted.
