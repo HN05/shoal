@@ -16,6 +16,7 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_store::State;
 
+mod backend;
 mod cancels;
 pub(crate) mod claimed;
 mod claims;
@@ -310,13 +311,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests;
 
 /// The `runs-on` labels the runner registers for `configured` on this machine,
-/// whose architecture takes the name runners use, such as `arm64`.
-fn host_labels(configured: &[String]) -> Vec<String> {
+/// whose architecture takes the name runners use, such as `arm64`, and
+/// which runs `containers` or not.
+fn host_labels(configured: &[String], containers: bool) -> Vec<String> {
     let arch = match std::env::consts::ARCH {
         "aarch64" => "arm64",
         arch => arch,
     };
-    runner_labels(configured, std::env::consts::OS, arch)
+    runner_labels(configured, std::env::consts::OS, arch, containers)
 }
 
 /// Whether the job `entry` is being claimed, read in its reader's

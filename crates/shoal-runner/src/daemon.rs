@@ -56,6 +56,7 @@ pub trait Daemon: Send + Sync {
     fn stops(&self) -> &dyn Stops;
     fn workspaces(&self) -> &dyn Workspaces;
     fn leases(&self) -> &dyn Leases;
+    fn job_containers(&self) -> &dyn JobContainers;
     fn hub(&self) -> &dyn Hub;
     fn coordinators(&self) -> &dyn Coordinators;
 }
@@ -334,6 +335,14 @@ pub trait Leases: Send + Sync {
         pool: &'a str,
         name: &'a str,
     ) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// The container runtime that runs the containers of CI jobs.
+#[interface]
+pub trait JobContainers: Send + Sync {
+    /// The `DOCKER_HOST` of the runtime, none where no runtime serves its
+    /// API on this machine.
+    fn container_host(&self) -> BoxFuture<'_, Option<String>>;
 }
 
 /// The hub, which pools and reruns the CI jobs of its machines.

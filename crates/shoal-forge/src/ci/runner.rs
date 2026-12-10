@@ -30,6 +30,10 @@ pub(crate) trait Runners: JobShapes {
         Err(capability::unsupported(self, Capability::RunJobs))
     }
 
+    fn runs_container_jobs(&self) -> bool {
+        false
+    }
+
     fn runner_label(&self, label: &str) -> String {
         label.to_owned()
     }
@@ -135,7 +139,29 @@ pub struct JobLaunch<'a> {
     pub workspace: &'a Path,
     pub labels: &'a [String],
     pub job: &'a WaitingJob,
-    pub env: &'a [(String, String)],
+    pub backend: JobBackend<'a>,
+}
+
+/// Where a job's steps run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobBackend<'a> {
+    /// On the host, in the job's workspace, each step and the workflow's
+    /// `env` context with `env`.
+    Host { env: &'a [(String, String)] },
+    /// In containers, which get nothing of Shoal's but their labels.
+    Container(&'a JobContainers),
+}
+
+/// The containers of a job that runs in them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobContainers {
+    /// The image of a job that names none of its own.
+    pub image: String,
+    /// The runtime's API, as `DOCKER_HOST` names it, which no container
+    /// reaches.
+    pub docker_host: String,
+    /// The labels every container of the job carries.
+    pub labels: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -165,6 +191,10 @@ pub struct Installation {
 impl ForgeRepo {
     pub fn runner_program(&self) -> Result<&'static str> {
         self.kind().runner_program()
+    }
+
+    pub fn runs_container_jobs(&self) -> bool {
+        self.kind().runs_container_jobs()
     }
 
     pub async fn require_runner(&self, account: &Account) -> Result<()> {

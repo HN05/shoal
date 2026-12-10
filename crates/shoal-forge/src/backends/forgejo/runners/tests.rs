@@ -146,7 +146,9 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
         workspace: Path::new("/work/ci rust"),
         labels: &labels,
         job: &job,
-        env: &[("SHOAL_WORKSPACE_PATH".into(), "/work/ci rust".into())],
+        backend: JobBackend::Host {
+            env: &[("SHOAL_WORKSPACE_PATH".into(), "/work/ci rust".into())],
+        },
     };
     let command = job_command(&repo(), &launch).unwrap();
     let argv: Vec<_> = command
@@ -199,4 +201,61 @@ fn one_job_claims_the_handle_on_the_host_backend_with_its_files_in_the_work_dire
         (None, None),
         "Forgejo's runner runs from where it is installed, as the repository's"
     );
+}
+
+#[test]
+fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_the_socket() {
+    let runner = RegisteredRunner {
+        id: RunnerId::new(4),
+        uuid: "u".into(),
+        token: "t".into(),
+    };
+    let labels = ["docker", "linux"].map(str::to_owned);
+    let job = job();
+    let containers = JobContainers {
+        image: "node:lts".into(),
+        docker_host: "unix:///run/docker.sock".into(),
+        labels: vec![
+            ("shoal.space".into(), "s1".into()),
+            ("shoal.daemon".into(), "/state dir".into()),
+        ],
+    };
+    let launch = JobLaunch {
+        runner: Some(&runner),
+        program: Path::new("/bin/forgejo-runner"),
+        name: "shoal-host-1",
+        work_dir: Path::new("/work"),
+        workspace: Path::new("/work/ci rust"),
+        labels: &labels,
+        job: &job,
+        backend: JobBackend::Container(&containers),
+    };
+    let command = job_command(&repo(), &launch).unwrap();
+    let labels: Vec<_> = (command.argv.iter())
+        .skip_while(|arg| *arg != "--label")
+        .map(|arg| arg.to_str().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "--label",
+            "docker:docker://node:lts",
+            "--label",
+            "linux:docker://node:lts"
+        ]
+    );
+    assert_eq!(
+        command.env,
+        [("DOCKER_HOST".into(), "unix:///run/docker.sock".into())]
+    );
+    let config = &command.files[1].1;
+    assert!(config.contains("  envs:\nhost:"), "{config}");
+    assert!(
+        config.contains(
+            "  options: \"--label 'shoal.space=s1' --label 'shoal.daemon=/state dir'\"\n"
+        ),
+        "{config}"
+    );
+    assert!(config.contains("  valid_volumes: []\n"), "{config}");
+    assert!(config.contains("  docker_host: \"-\"\n"), "{config}");
 }

@@ -487,7 +487,8 @@ runtime = "docker"      # Or "podman"; default: the first of them on PATH
 ```
 
 `runtime` is the engine whose `compose` runs every workspace's
-[containers](#containers).
+[containers](#containers), and the engine that runs the runner's
+[`docker` jobs](../../../../../../docs/reference/ci.md#container-jobs).
 
 ### Daemon log
 
@@ -1600,8 +1601,9 @@ On a forge that cannot cancel runs, Shoal logs the skipped cancel. See
 ```toml
 [runner]
 enabled = false       # Run the repository's CI jobs on this machine
-labels = ["shoal", "{os}", "{os}-{arch}"]
+labels = ["shoal", "{os}", "{os}-{arch}", "docker"]
 permit = "builds"     # Optional: a resource pool each job holds one permit from
+default_image = "data.forgejo.org/oci/node:lts"
 ```
 
 - `labels` names the `runs-on` labels the runner registers, which decide the
@@ -1609,7 +1611,10 @@ permit = "builds"     # Optional: a resource pool each job holds one permit from
   `{arch}` for its architecture, such as `x86_64` or `arm64`. The default
   registers the [host labels](../../../../../../docs/reference/ci.md#labels).
   A list replaces it: drop a label to stop taking its jobs, or add one, such
-  as for hardware the host has.
+  as for hardware the host has. The runner registers `docker` only where a
+  [container runtime](#container-runtime) serves its API on this machine.
+- `default_image` is the image a `docker` job without a `container:` key
+  runs in. JavaScript actions, such as `actions/checkout`, need its Node.
 - `permit` names a [resource pool](#resource-pools). Each job waits for a free
   permit and holds one while it runs.
 

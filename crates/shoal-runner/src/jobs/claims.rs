@@ -9,7 +9,10 @@ use shoal_core::{
     process::machine::hostname,
 };
 use shoal_daemon_base::alerts::{About, NewAlert};
-use shoal_forge::ci::runner::{Installation, JobCommand, JobLaunch, RunnerRequests};
+use shoal_daemon_base::containers::ContainerOwner;
+use shoal_forge::ci::runner::{
+    Installation, JobBackend, JobCommand, JobContainers, JobLaunch, RunnerRequests,
+};
 use shoal_forge_types::ForgeRepo;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -19,6 +22,7 @@ use shoal_protocol::{
     state::{QueueKind, QueueState},
 };
 
+use super::backend::{Backend, job_backend};
 use super::claimed::records;
 use super::{ClaimedJob, Registration, host_labels};
 use crate::{
@@ -273,23 +277,62 @@ impl Runner {
             .await
     }
 
-    /// The command that runs `claim`'s job, with its files in the job's
-    /// directory and the variables its workspace's presets give jobs.
+    /// The command that runs `claim`'s job on its backend, with its files in
+    /// the job's directory.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
     ) -> Result<JobCommand> {
-        let mut command = self.forge_job_command(claim, job).await?;
+        let host = self.container_host(daemon, claim.forge).await;
+        let labels = host_labels(&claim.runner.labels, host.is_some());
+        match job_backend(&job.job.labels, host)? {
+            Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
+            Backend::Container { docker_host } => {
+                let containers = self.job_containers(claim, docker_host);
+                let backend = JobBackend::Container(&containers);
+                self.forge_job_command(claim, job, &labels, backend).await
+            }
+        }
+    }
+
+    /// The command that runs `claim`'s job on the host, with the variables
+    /// of its workspace and those its workspace's presets give jobs.
+    async fn host_job_command(
+        &self,
+        daemon: &dyn Daemon,
+        claim: &Claimed<'_>,
+        job: &QueuedJob,
+        labels: &[String],
+    ) -> Result<JobCommand> {
+        let env = job_env(claim.workspace);
+        let backend = JobBackend::Host { env: &env };
+        let mut command = self.forge_job_command(claim, job, labels, backend).await?;
         let environment = preset_job_environment(daemon, claim.workspace).await?;
         command.env.extend(environment);
         Ok(command)
     }
 
-    async fn forge_job_command(&self, claim: &Claimed<'_>, job: &QueuedJob) -> Result<JobCommand> {
+    /// The containers of `claim`'s job on the runtime at `docker_host`,
+    /// labelled with the job's space as this daemon's.
+    fn job_containers(&self, claim: &Claimed<'_>, docker_host: String) -> JobContainers {
+        let owner = ContainerOwner::of_state(&self.paths.state);
+        JobContainers {
+            image: claim.runner.default_image.clone(),
+            docker_host,
+            labels: owner.job_labels(&claim.workspace.id),
+        }
+    }
+
+    async fn forge_job_command(
+        &self,
+        claim: &Claimed<'_>,
+        job: &QueuedJob,
+        labels: &[String],
+        backend: JobBackend<'_>,
+    ) -> Result<JobCommand> {
         let program = self.runner_program(claim.forge)?;
-        let labels = host_labels(&claim.runner.labels);
         // Named for the claim: a job claimed again, after an earlier runner
         // took another job, may find that runner still registered.
         let claim_id: String = claim.entry.id.as_str().chars().take(8).collect();
@@ -300,9 +343,9 @@ impl Runner {
             name: &name,
             work_dir: &self.job_directory(&claim.entry.id),
             workspace: &claim.workspace.path,
-            labels: &labels,
+            labels,
             job: &job.job,
-            env: &job_env(claim.workspace),
+            backend,
         };
         claim
             .forge

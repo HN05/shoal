@@ -488,7 +488,9 @@
 # [runner]
 # enabled = false
 # The runs-on labels, with {os} and {arch} for the host's system and
-# architecture.
-# labels = ["shoal", "{os}", "{os}-{arch}"]
+# architecture. `docker` counts only where a container runtime serves its API.
+# labels = ["shoal", "{os}", "{os}-{arch}", "docker"]
 # One permit from this resource pool for each running job (no default).
 # permit = "builds"
+# The image of a `docker` job without a `container:` key.
+# default_image = "data.forgejo.org/oci/node:lts"

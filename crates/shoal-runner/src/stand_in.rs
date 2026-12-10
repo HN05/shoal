@@ -33,13 +33,14 @@ use shoal_store::test_support::seeds;
 use crate::{
     Runner,
     daemon::{
-        Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases,
-        Messages, Permissions, Queue, QueueRecords, Records, Repositories, Settings, SpaceRecords,
-        Spaces, Stops, Usage, Workspaces,
+        Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, JobContainers,
+        Launches, Leases, Messages, Permissions, Queue, QueueRecords, Records, Repositories,
+        Settings, SpaceRecords, Spaces, Stops, Usage, Workspaces,
     },
 };
 
 mod agents;
+mod containers;
 mod coordinators;
 mod execution_records;
 mod hub;
@@ -350,6 +351,7 @@ pub(crate) struct Supplied {
     stops: Box<dyn Stops>,
     workspaces: Box<dyn Workspaces>,
     leases: Box<dyn Leases>,
+    pub(crate) job_containers: Box<dyn JobContainers>,
     hub: Box<dyn Hub>,
     coordinators: Box<dyn Coordinators>,
 }
@@ -358,8 +360,8 @@ impl Supplied {
     /// The fixture's records for the repository, its settings, the agent
     /// queue, the agents, their messages and launches, the spaces, their
     /// issues and the hub; the user as every caller; space 0, whose alerts are
-    /// `notifications`, as every space's coordinator; and `Absent` for the
-    /// rest.
+    /// `notifications`, as every space's coordinator; no container runtime;
+    /// and `Absent` for the rest.
     fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
         Self {
             repositories: Box::new(recorded.clone()),
@@ -377,6 +379,7 @@ impl Supplied {
             stops: Box::new(Absent),
             workspaces: Box::new(Absent),
             leases: Box::new(Absent),
+            job_containers: Box::new(containers::NoRuntime),
             hub: Box::new(recorded.clone()),
             coordinators: Box::new(coordinators::Uncoordinated(notifications)),
         }
@@ -447,6 +450,10 @@ impl Daemon for Supplied {
 
     fn leases(&self) -> &dyn Leases {
         &*self.leases
+    }
+
+    fn job_containers(&self) -> &dyn JobContainers {
+        &*self.job_containers
     }
 
     fn hub(&self) -> &dyn Hub {

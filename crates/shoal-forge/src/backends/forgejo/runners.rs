@@ -4,7 +4,7 @@ use shoal_forge_types::{
     items::{link::LinkKind, reference::ItemRef},
     numbers::{JobId, RunId, RunnerId},
 };
-use std::ffi::OsString;
+use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -12,7 +12,8 @@ use serde_json::Value;
 use super::Forgejo;
 use crate::{
     ci::runner::{
-        JobCommand, JobLaunch, JobTaker, RegisteredRunner, Runners, file_url, registration,
+        JobBackend, JobCommand, JobContainers, JobLaunch, JobTaker, RegisteredRunner, Runners,
+        file_url, registration,
     },
     transport::{
         account::Account,
@@ -23,6 +24,10 @@ use crate::{
 impl Runners for Forgejo {
     fn runner_program(&self) -> Result<&'static str> {
         Ok(PROGRAM)
+    }
+
+    fn runs_container_jobs(&self) -> bool {
+        true
     }
 
     async fn waiting_jobs(
@@ -181,28 +186,10 @@ fn registered(value: &Value) -> Result<RegisteredRunner> {
     })
 }
 
-/// The configuration's `runner.envs` puts the launch's variables in every
-/// step's environment and the `env` context.
 fn job_command(repo: &ForgeRepo, launch: &JobLaunch<'_>) -> Result<JobCommand> {
     let runner = launch
         .runner
         .context("Forgejo runs a job only on the repository's runner")?;
-    let work = launch
-        .work_dir
-        .to_str()
-        .context("the job's work directory is not UTF-8")?;
-    // JSON strings are YAML scalars, quoted however the path is spelt.
-    let quoted = |path: String| serde_json::to_string(&path).expect("a string serializes");
-    let envs: String = launch
-        .env
-        .iter()
-        .map(|(name, value)| format!("    {}: {}\n", quoted(name.clone()), quoted(value.clone())))
-        .collect();
-    let config = format!(
-        "log:\n  level: info\nrunner:\n  file: {}\n  capacity: 1\n  envs:\n{envs}host:\n  workdir_parent: {}\n",
-        quoted(format!("{work}/.runner")),
-        quoted(format!("{work}/host")),
-    );
     let token_file = launch.work_dir.join("token");
     let config_file = launch.work_dir.join("config.yaml");
     let mut argv: Vec<OsString> = vec![
@@ -219,14 +206,87 @@ fn job_command(repo: &ForgeRepo, launch: &JobLaunch<'_>) -> Result<JobCommand> {
         "--handle".into(),
         launch.job.handle.clone().into(),
     ];
-    for label in launch.labels {
-        argv.extend(["--label".into(), format!("{label}:host").into()]);
+    for label in backend_labels(launch.labels, &launch.backend) {
+        argv.extend(["--label".into(), label.into()]);
     }
+    let config = runner_config(launch.work_dir, &launch.backend)?;
     Ok(JobCommand {
         argv,
+        env: backend_env(&launch.backend),
         files: vec![(token_file, runner.token.clone()), (config_file, config)],
         ..JobCommand::default()
     })
+}
+
+/// Each of `labels` on `backend`, as `forgejo-runner` takes a label: the
+/// runner picks a job's backend by the labels it runs on, so every label
+/// names the one Shoal chose.
+fn backend_labels(labels: &[String], backend: &JobBackend<'_>) -> Vec<String> {
+    let scheme = match backend {
+        JobBackend::Host { .. } => "host".to_owned(),
+        JobBackend::Container(containers) => format!("docker://{}", containers.image),
+    };
+    (labels.iter())
+        .map(|label| format!("{label}:{scheme}"))
+        .collect()
+}
+
+/// The variables the runner itself runs with: for containers, the
+/// runtime's API it starts them through.
+fn backend_env(backend: &JobBackend<'_>) -> Vec<(String, String)> {
+    match backend {
+        JobBackend::Host { .. } => Vec::new(),
+        JobBackend::Container(containers) => {
+            vec![("DOCKER_HOST".into(), containers.docker_host.clone())]
+        }
+    }
+}
+
+/// The runner's configuration: its files in `work`, and what `backend`
+/// gives the job. A host job's steps and `env` context get its variables
+/// through `runner.envs`. A container job gets none, and its containers
+/// carry its labels, mount no volume of the host and reach no runtime.
+fn runner_config(work: &Path, backend: &JobBackend<'_>) -> Result<String> {
+    let work = work
+        .to_str()
+        .context("the job's work directory is not UTF-8")?;
+    let envs: String = match backend {
+        JobBackend::Host { env } => (env.iter())
+            .map(|(name, value)| format!("    {}: {}\n", yaml_scalar(name), yaml_scalar(value)))
+            .collect(),
+        JobBackend::Container(_) => String::new(),
+    };
+    let mut config = format!(
+        "log:\n  level: info\nrunner:\n  file: {}\n  capacity: 1\n  envs:\n{envs}host:\n  workdir_parent: {}\n",
+        yaml_scalar(&format!("{work}/.runner")),
+        yaml_scalar(&format!("{work}/host")),
+    );
+    if let JobBackend::Container(containers) = backend {
+        config.push_str(&container_section(containers)?);
+    }
+    Ok(config)
+}
+
+/// The `container` section for `containers`: a network of the job's own,
+/// its labels on every container, no volume of the host, and `-` for the
+/// host, which mounts the runtime's socket in no container.
+fn container_section(containers: &JobContainers) -> Result<String> {
+    let options: Vec<String> = (containers.labels.iter())
+        .map(|(name, value)| {
+            let label = format!("{name}={value}");
+            Ok(format!("--label {}", shlex::try_quote(&label)?))
+        })
+        .collect::<Result<_>>()?;
+    Ok(format!(
+        "container:\n  network: \"\"\n  privileged: false\n  options: {}\n  valid_volumes: []\n  docker_host: \"-\"\n",
+        yaml_scalar(&options.join(" ")),
+    ))
+}
+
+/// `text` as a YAML scalar: JSON strings are YAML scalars, quoted however
+/// the text is spelt.
+fn yaml_scalar(text: &str) -> String {
+    serde_json::to_string(text).expect("a string serializes")
 }
 
 fn field(value: &Value, name: &str) -> Result<String> {

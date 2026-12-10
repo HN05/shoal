@@ -9,16 +9,31 @@ use serde::{Deserialize, Serialize};
 pub struct RunnerConfig {
     #[option(default = false)]
     pub enabled: Option<bool>,
-    #[option(default = vec!["shoal".into(), OS.into(), format!("{OS}-{ARCH}")])]
+    #[option(default = vec!["shoal".into(), OS.into(), format!("{OS}-{ARCH}"), CONTAINER_LABEL.into()])]
     pub labels: Option<Vec<String>>,
     pub permit: Option<String>,
+    #[option(default = DEFAULT_IMAGE.to_owned())]
+    pub default_image: Option<String>,
 }
 
 const OS: &str = "{os}";
 const ARCH: &str = "{arch}";
 
+/// The label of the jobs that run in containers.
+pub const CONTAINER_LABEL: &str = "docker";
+
+/// The image forgejo-runner's own default label runs a job in, whose Node
+/// the JavaScript actions need.
+const DEFAULT_IMAGE: &str = "data.forgejo.org/oci/node:lts";
+
 impl RunnerConfig {
     pub(super) fn validate(&self) -> Result<()> {
+        if let Some(image) = &self.default_image {
+            ensure!(
+                !image.is_empty() && !image.chars().any(char::is_whitespace),
+                "runner.default_image must name an image, without spaces: {image:?}"
+            );
+        }
         let Some(labels) = &self.labels else {
             return Ok(());
         };
@@ -41,9 +56,12 @@ impl RunnerConfig {
     }
 }
 
-pub fn runner_labels(configured: &[String], os: &str, arch: &str) -> Vec<String> {
+/// The labels `configured` names on a host of `os` and `arch`, without
+/// [`CONTAINER_LABEL`] where the host runs no containers.
+pub fn runner_labels(configured: &[String], os: &str, arch: &str, containers: bool) -> Vec<String> {
     let mut labels = Vec::new();
-    for label in configured {
+    let taken = |label: &&String| containers || label.as_str() != CONTAINER_LABEL;
+    for label in configured.iter().filter(taken) {
         let label = label.replace(OS, os).replace(ARCH, arch);
         if !labels.contains(&label) {
             labels.push(label);

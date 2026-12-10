@@ -62,7 +62,9 @@ impl Runner {
         };
         // Compared as the forge matches them, as the reports keep them.
         let forge = self.forges.forge(&registration.forge_repository).await?;
-        let labels = labels_as_matched(&forge, &host_labels(&settings.runner.labels));
+        let containers = self.container_host(daemon, &forge).await.is_some();
+        let labels = host_labels(&settings.runner.labels, containers);
+        let labels = labels_as_matched(&forge, &labels);
         let wanted = labels_as_matched(&forge, &job.job.labels);
         if !wanted.iter().all(|label| labels.contains(label)) {
             return Ok(false);

@@ -41,6 +41,7 @@ impl Runner {
     pub async fn refresh_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         self.jobs.read_waiting_jobs();
         let config = self.config();
+        let container_host = daemon.job_containers().container_host().await;
         for repository in daemon.repositories().repositories().await? {
             let settings = daemon
                 .settings()
@@ -54,9 +55,14 @@ impl Runner {
             let Some(registration) = self.runner_registration(&repository.id).await? else {
                 continue;
             };
-            let labels = host_labels(&settings.runner.labels);
+            let containers = container_host.is_some();
             if let Err(error) = self
-                .refresh_repository_jobs(daemon, &repository, &registration, &labels)
+                .refresh_repository_jobs(
+                    daemon,
+                    &repository,
+                    &registration,
+                    (settings.runner.labels.as_slice(), containers),
+                )
                 .await
             {
                 let name = repository.display_name();
@@ -71,9 +77,10 @@ impl Runner {
         daemon: &dyn Daemon,
         repository: &Repository,
         registration: &Registration,
-        labels: &[String],
+        (configured, containers): (&[String], bool),
     ) -> Result<()> {
         let forge = self.forges.forge(&registration.forge_repository).await?;
+        let labels = &host_labels(configured, containers && forge.runs_container_jobs());
         let account = self.forges.user_account();
         let heard = daemon.hub().pool_revision_heard();
         let waiting = forge.waiting_jobs(&account, labels).await?;

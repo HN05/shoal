@@ -7,13 +7,14 @@ use shoal_forge_types::{
 };
 use std::{ffi::OsString, path::Path};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::GitHub;
 use crate::{
     ci::runner::{
-        Installation, JobCommand, JobLaunch, RegisteredRunner, RunnerState, Runners, took_run_hook,
+        Installation, JobBackend, JobCommand, JobLaunch, RegisteredRunner, RunnerState, Runners,
+        took_run_hook,
     },
     items::item::text,
     transport::{
@@ -260,9 +261,12 @@ async fn job_command(
     account: &Account,
     launch: &JobLaunch<'_>,
 ) -> Result<JobCommand> {
+    let JobBackend::Host { env } = launch.backend else {
+        bail!("Shoal runs GitHub's jobs only on the host");
+    };
     let installation = installation(launch)?;
     let hook = launch.work_dir.join("job-started.sh");
-    let script = took_run_hook(launch.work_dir, launch.job.run, &job_env_lines(launch.env)?)?;
+    let script = took_run_hook(launch.work_dir, launch.job.run, &job_env_lines(env)?)?;
     let (runner, config) = register_for_job(repo, account, launch).await?;
     let name = repo
         .path
