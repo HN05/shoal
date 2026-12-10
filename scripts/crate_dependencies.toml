@@ -25,6 +25,9 @@ dev-dependencies = [
     "shoal-store",
 ]
 
+[shoal-acp]
+dependencies = []
+
 [shoal-agents]
 dependencies = [
     "shoal-core",

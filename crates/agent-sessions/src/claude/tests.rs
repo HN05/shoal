@@ -29,7 +29,7 @@ fn transcript_makes_its_events() {
         "usage Some(\"msg_011CgiehkVpbCoaaGpmWVh36\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 56963 read 56195 written 766 for 1h 0 out 279 reasoning 0",
         "result toolu_01L3ugB86skjBLwoLkJ5JeY2 failed: scrubbed content 146",
         "user: scrubbed content 178",
-        "call toolu_0177nBnMJvDiFaGae8c3Umxi Agent: {\"description\":\"scrubbed description 183\",\"prompt\":\"scrubbed prompt 185\",\"subagent_type\":\"scrubbed subagent_type 184\"}",
+        "call toolu_0177nBnMJvDiFaGae8c3Umxi Agent: {\"description\":\"scrubbed description 183\",\"subagent_type\":\"scrubbed subagent_type 184\",\"prompt\":\"scrubbed prompt 185\"}",
         "usage Some(\"msg_011Cgif6mF7NctWQ21yw6XQj\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 82243 read 81263 written 976 for 1h 0 out 805 reasoning 249",
         "call toolu_01N8Jz7tVaiteKUAXdLaqHnb Bash: {\"command\":\"scrubbed command 197\",\"description\":\"scrubbed description 198\"}",
         "result toolu_0177nBnMJvDiFaGae8c3Umxi: scrubbed text 209",

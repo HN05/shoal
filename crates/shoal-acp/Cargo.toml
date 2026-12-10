@@ -1,0 +1,22 @@
+[package]
+name = "shoal-acp"
+version = "0.1.0"
+description = "The client side of the Agent Client Protocol: start, prompt and cancel an agent's session over its standard streams"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agent-client-protocol = "5.7.0"
+anyhow.workspace = true
+futures-util = { workspace = true, features = ["io"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "rt"] }
+tokio-util = { workspace = true, features = ["compat"] }

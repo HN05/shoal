@@ -84,7 +84,7 @@ fn github_errors_name_each_validation_failure() {
     let gitlab = r#"{"message":{"title":["can't be blank","is too short"],"base":"bad"}}"#;
     assert_eq!(
         error_message(gitlab).unwrap(),
-        "base: \"bad\"; title can't be blank, is too short"
+        "title can't be blank, is too short; base: \"bad\""
     );
     assert_eq!(
         error_message(r#"{"error":"insufficient_scope"}"#).unwrap(),

@@ -23,7 +23,7 @@ fn rollout_makes_its_events() {
         "result call_hW0sCeB9yhJsIMtH7SooPtOJ: scrubbed text 37\nscrubbed text 38",
         "thinking: ",
         "assistant: scrubbed text 41",
-        "call call_wA0bSeUQUOx9BfPpJIgQAvC8 spawn_agent: {\"message\":\"scrubbed message\",\"task_name\":\"scrubbed task_name\"}",
+        "call call_wA0bSeUQUOx9BfPpJIgQAvC8 spawn_agent: {\"task_name\":\"scrubbed task_name\",\"message\":\"scrubbed message\"}",
         "subagent 01a0e35d-c777-72b2-a9a0-8cb81effbd96 by Some(\"call_wA0bSeUQUOx9BfPpJIgQAvC8\") named Some(\"/root/domain_docs\") in None",
         "result call_wA0bSeUQUOx9BfPpJIgQAvC8: scrubbed output 46",
         "thinking: scrubbed text 51",
