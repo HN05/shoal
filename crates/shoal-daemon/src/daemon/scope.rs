@@ -135,13 +135,14 @@ pub(in crate::daemon) async fn confine_target(
     Ok(())
 }
 
-/// Refuse a `target` whose worktree a space comes to read unless `caller`
-/// reads that worktree, as it does every worktree a space it reads has
-/// access to, and name the target by ID. A target without a worktree
-/// takes the read question of the space itself, which refuses it later.
+/// Refuse `caller` giving the space `reader` read access to the worktree
+/// of the space `target` unless it may, as the decision of giving access
+/// says, and name the target by ID. A target without a worktree takes the
+/// read question of the space itself, which refuses it later.
 pub(in crate::daemon) async fn confine_read(
     manager: &Manager,
     caller: &Caller,
+    reader: &SpaceSelector,
     target: &mut SpaceSelector,
 ) -> Result<()> {
     if caller.names_vouched_own(target) {
@@ -151,9 +152,12 @@ pub(in crate::daemon) async fn confine_read(
     let coordination = &manager.coordination;
     match space.worktree() {
         Some(worktree) => {
+            let reader = manager.spaces.space(reader).await?.id;
+            let giving = (&reader, shoal_protocol::model::Access::Read, false);
             let message = shoal_coordination::scope::unreached_worktree(&space.label());
-            (coordination.ensure_worktree(manager, caller, &worktree.id, Question::Read, message))
-                .await?
+            let gives =
+                coordination.ensure_gives_access(manager, caller, &worktree.id, giving, message);
+            gives.await?
         }
         None => (coordination.ensure_reaches(manager, caller, &space, Question::Read)).await?,
     }

@@ -3,10 +3,11 @@
 //! vouches for its own callers' answers.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::worktrees::{AccessedWorktree, Decision};
+use shoal_daemon_base::callers::reach::worktrees::{AccessedWorktree, Decision, Giving};
 use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::model::Access;
 
 use super::{Caller, Requester};
 use crate::config::permissions::Acting;
@@ -150,14 +151,33 @@ impl Coordination {
         question: Question,
         message: String,
     ) -> Result<()> {
-        match self
-            .worktree_decision(daemon, caller, worktree, question)
-            .await?
-        {
-            Decision::Yes => Ok(()),
-            Decision::Ask(asking) => Err(OutsideReach::asked(asking, &message).into()),
-            Decision::No => Err(anyhow::Error::msg(message)),
-        }
+        let decision = self.worktree_decision(daemon, caller, worktree, question);
+        enforced(decision.await?, message)
+    }
+
+    /// Refuse `caller` giving the space `to` an `access` to `worktree`,
+    /// holding it when `hold`, saying `message`, unless it controls that
+    /// space and has what it gives: as one its command may ask to take
+    /// where its permissions propose.
+    pub async fn ensure_gives_access(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+        (to, access, hold): (&SpaceId, Access, bool),
+        message: String,
+    ) -> Result<()> {
+        let accessed = self.accessed_worktree(daemon, caller, worktree).await?;
+        let here = self.placement_here(caller, to).await?;
+        let elsewhere = self.placement_elsewhere(daemon, caller, to).await;
+        let giving = Giving {
+            to: to.clone(),
+            placement: here.or(elsewhere),
+            access,
+            hold,
+        };
+        let stances = self.stances(daemon, caller).await?;
+        enforced(stances.gives_access(&accessed, &giving), message)
     }
 
     /// `worktree`, with where each space with access to it lies for
@@ -359,6 +379,16 @@ impl Coordination {
             }
         }
         Ok(Some(reached))
+    }
+}
+
+/// What `decision` lets a request do: go on, or be refused saying
+/// `message`, as one its command may ask to take for what the decision asks.
+fn enforced(decision: Decision, message: String) -> Result<()> {
+    match decision {
+        Decision::Yes => Ok(()),
+        Decision::Ask(asking) => Err(OutsideReach::asked(asking, &message).into()),
+        Decision::No => Err(anyhow::Error::msg(message)),
     }
 }
 

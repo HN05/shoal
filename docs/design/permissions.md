@@ -336,9 +336,12 @@ A caller gives a space access to a worktree when it controls that space and
 reads the worktree for read access without a hold, or controls the
 worktree for write access or a hold. A space with write access thus passes
 it to any space it controls without asking the worktree's other spaces, and
-access passed on is never wider than the caller's own. Removing a worktree
-for every space needs control of each space that holds it, and is
-otherwise refused naming the others.
+access passed on is never wider than the caller's own. `shoal read` gives
+read access by this rule.
+
+Proposed, for `shoal worktree rm` (#4377): removing a worktree for every
+space needs control of each space that holds it, and is otherwise refused
+naming the others.
 
 Under `"propose"`, an approval to read or control a worktree binds the
 worktree's ID, and one to remove it binds each holder's. One pure decision

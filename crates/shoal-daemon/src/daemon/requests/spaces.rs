@@ -326,7 +326,7 @@ impl Scoped for SpaceMethod {
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
-                    confine_read(manager, caller, read).await?;
+                    confine_read(manager, caller, space, read).await?;
                 }
                 Some(space)
             }
