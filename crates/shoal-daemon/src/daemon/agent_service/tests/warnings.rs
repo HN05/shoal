@@ -71,6 +71,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
     warnings
         .warn(
             &manager.agents,
+            &*manager,
             start,
             Signal::Memory,
             &memory(&settings, false),
@@ -96,6 +97,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
     warnings
         .warn(
             &manager.agents,
+            &*manager,
             later,
             Signal::Memory,
             &memory(&settings, false),
@@ -104,6 +106,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
     warnings
         .warn(
             &manager.agents,
+            &*manager,
             later,
             Signal::Disk,
             &disk(&settings, "1.0 GiB available at /"),
@@ -117,6 +120,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
     warnings
         .warn(
             &manager.agents,
+            &*manager,
             start + repeat,
             Signal::Memory,
             &memory(&settings, false),

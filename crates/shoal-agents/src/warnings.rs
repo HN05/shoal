@@ -1,10 +1,20 @@
 //! Message running agents when machine load nears a protection's stop
 //! threshold, so they know of it before Shoal stops or cleans anything.
-use shoal_ids::space_ids::SpaceId;
-use std::{collections::HashMap, time::Duration};
+pub mod recipients;
+
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_schedule::stopping::{Stop, Work};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 use tokio::time::Instant;
 
-use crate::{Agents, config::overload::Overload, log, messages::Delivery, shoal_dirs::Contents};
+use crate::{
+    Agents, config::overload::Overload, control::stop_order::agent_memory, daemon::Daemon, log,
+    messages::Delivery, shoal_dirs::Contents,
+};
+use recipients::Candidate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -41,11 +51,18 @@ pub struct Warnings {
 }
 
 impl Warnings {
-    /// Queue `warning` for each space with a running agent that has not
+    /// Queue `warning` for each space a warning of `signal` goes to that has not
     /// been warned about `signal` within the repeat interval, including agents
     /// started since the last warning, as [`Warning::for_space`] gives it for
     /// the space.
-    pub async fn warn(&mut self, agents: &Agents, now: Instant, signal: Signal, warning: &Warning) {
+    pub async fn warn(
+        &mut self,
+        agents: &Agents,
+        daemon: &dyn Daemon,
+        now: Instant,
+        signal: Signal,
+        warning: &Warning,
+    ) {
         let repeat = Duration::from_secs(
             agents
                 .config
@@ -58,7 +75,7 @@ impl Warnings {
         );
         self.sent
             .retain(|_, sent| now.duration_since(*sent) < repeat);
-        for (space_id, worktree) in running_agent_spaces(agents).await {
+        for (space_id, worktree) in warned_spaces(agents, daemon, signal).await {
             let key = (space_id, signal);
             if self.sent.contains_key(&key) {
                 continue;
@@ -78,6 +95,68 @@ impl Warnings {
             self.sent.insert(key, now);
         }
     }
+}
+
+/// The spaces with a running agent that a warning of `signal` goes to, each
+/// with whether it has a worktree: for memory the heaviest of those whose
+/// agent protection could stop, for CPU and disk every one.
+async fn warned_spaces(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    signal: Signal,
+) -> Vec<(SpaceId, bool)> {
+    let spaces = running_agent_spaces(agents).await;
+    match signal {
+        Signal::Memory => {
+            let candidates = memory_candidates(agents, daemon).await;
+            let heaviest: HashSet<&SpaceId> =
+                recipients::heaviest(&candidates).into_iter().collect();
+            (spaces.into_iter())
+                .filter(|(space, _)| heaviest.contains(space))
+                .collect()
+        }
+        Signal::Cpu | Signal::Disk => spaces,
+    }
+}
+
+/// Each space with a running agent, as a memory warning weighs it; without
+/// the modes every agent counts as heavy, as in the stop order.
+async fn memory_candidates(agents: &Agents, daemon: &dyn Daemon) -> Vec<Candidate> {
+    let light = agents.light(daemon).await.unwrap_or_else(|error| {
+        log!("agent weights unavailable to memory warnings: {error:#}");
+        Default::default()
+    });
+    let mut stoppable: HashMap<SpaceId, bool> = HashMap::new();
+    for (execution, space) in running_agents(agents).await {
+        let stop = Stop {
+            space: Some(space.clone()),
+            work: Work::Agent {
+                light: light.execution(&execution),
+                execution,
+            },
+            band: None,
+        };
+        *stoppable.entry(space).or_default() |= agents.frees(daemon, &stop);
+    }
+    (stoppable.into_iter())
+        .map(|(space, stoppable)| Candidate {
+            memory_bytes: agent_memory(daemon, &space),
+            space,
+            stoppable,
+        })
+        .collect()
+}
+
+/// Each running agent with its space.
+async fn running_agents(agents: &Agents) -> Vec<(ExecutionId, SpaceId)> {
+    (agents.executions)
+        .with_agents(|running| {
+            (running.iter())
+                .filter(|(_, agent)| agent.running())
+                .map(|(id, agent)| (id.clone(), agent.workspace_id.clone()))
+                .collect()
+        })
+        .await
 }
 
 /// Each space with a running agent, with whether it has a worktree, while

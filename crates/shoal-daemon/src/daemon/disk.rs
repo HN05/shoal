@@ -119,7 +119,7 @@ impl Monitor {
         {
             let warning = warnings::disk(&config.machine.overload, &lowest.describe());
             self.warnings
-                .warn(&manager.agents, now, Signal::Disk, &warning)
+                .warn(&manager.agents, manager, now, Signal::Disk, &warning)
                 .await;
         }
         low.retain(|filesystem| filesystem.free < settings.cleanup_free_bytes());

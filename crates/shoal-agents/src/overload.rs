@@ -212,7 +212,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
             handoff.pressing,
             handoff.outcomes
         ),
-        warn_agents(&agents, handoff.warnings),
+        warn_agents(&agents, &*daemon, handoff.warnings),
     );
     // The handoff ends only once the thread has, which it does only by
     // panicking while this task runs; the panic restarts the monitor.
@@ -254,14 +254,18 @@ async fn stop_work(
 }
 
 /// Queue the warnings the sampling thread hands over.
-async fn warn_agents(agents: &Agents, mut warnings: mpsc::Receiver<sampler::Warned>) {
+async fn warn_agents(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    mut warnings: mpsc::Receiver<sampler::Warned>,
+) {
     // Outlives monitor resets, so a stop does not repeat earlier warnings.
     let mut warned = Warnings::default();
     while let Some((now, signals)) = warnings.recv().await {
         let _operation = agents.gates.operation().await;
         let warning = async {
             for (signal, warning) in signals {
-                warned.warn(agents, now, signal, &warning).await;
+                warned.warn(agents, daemon, now, signal, &warning).await;
             }
         };
         agents.slow_record.pass("overload warnings", warning).await;

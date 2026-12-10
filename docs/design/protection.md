@@ -388,8 +388,9 @@ admission, on the usage Shoal samples.
 
 The daemon samples what each workspace's processes use, found by the workspace
 identity in their environment. The user can then see which workspace loads the
-machine. Admission learns a settled agent's memory from these samples, and
-load protection reads them to pass over a space that frees too little.
+machine. Admission learns a settled agent's memory from these samples. Load
+protection reads them to pass over a space that frees too little, to stop the
+heaviest agent first and to warn the heaviest spaces.
 
 The samples count apart what a space's commands, such as its `shoal run`
 commands and demos, and what they started hold. Admission thus learns a
@@ -428,9 +429,18 @@ without a scope, counts no page cache, since cache belongs to no process.
 ## Warnings
 
 Warnings come before stops. Below each enabled protection's stop threshold,
-the daemon queues an alert for every space with a running agent. Agents thus
+the daemon queues an alert for the agents that protection may stop. They thus
 know of the load before anything stops. A CPU warning comes before no stop,
 since nothing stops for CPU, and tells the agent why its work runs slower.
+
+A memory warning goes to the spaces whose agent protection could stop, as
+[What each stop must free](#what-each-stop-must-free) says, and whose memory is
+at least the average of those spaces. A space's memory is its own reading, as
+the [stop order](#agents) takes it, without the agents below it. An agent that
+uses little thus reads no warning about load it does not cause. When none of
+those spaces has a reading, every space with a running agent is warned. CPU
+and disk warnings go to every space with a running agent: a busy CPU slows
+every agent's work, and disk protection stops every agent.
 
 A memory or CPU warning is a heads-up that asks for no action, so agents keep
 to their work. It never wakes an idle agent: it gives the agent nothing to do,

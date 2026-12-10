@@ -177,14 +177,22 @@ kills one process of a CI job's scope, the whole job ends.
 
 Shoal warns agents before it stops anything, and of a busy CPU. While memory,
 CPU or free disk space is past its `[machine.overload.warning]` threshold, and
-its signal is on, the daemon queues an [alert](alerts.md) for each space with
-a running agent. The alert names the threshold.
+its signal is on, the daemon queues an [alert](alerts.md) for the spaces
+named below. The alert names the threshold.
 
 - On Linux, memory warns when RAM in use passes `memory_used_percent`, or
   when every task has stalled waiting for memory for `memory_stall_percent` of
   the last ten seconds.
 - CPU warns once it stays above its threshold for `cpu_sustained_seconds`,
   where `[machine.overload.cpu] enabled` turns CPU warnings on.
+
+Whom a warning reaches depends on its signal:
+
+- A memory warning goes to each space whose agent protection could stop, as
+  [What a stop must free](#what-a-stop-must-free) says, and whose own memory,
+  as the stop order counts it, is at least the average of those spaces. When
+  none of them has a usage sample, it goes to each space with a running agent.
+- A CPU or disk warning goes to each space with a running agent.
 
 What a warning asks depends on its signal:
 

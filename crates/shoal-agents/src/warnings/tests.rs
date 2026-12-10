@@ -68,13 +68,20 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
     warnings
         .warn(
             &fixture.agents,
+            &*fixture.daemon,
             now,
             Signal::Memory,
             &memory(&settings, false),
         )
         .await;
     warnings
-        .warn(&fixture.agents, now, Signal::Cpu, &cpu(&settings))
+        .warn(
+            &fixture.agents,
+            &*fixture.daemon,
+            now,
+            Signal::Cpu,
+            &cpu(&settings),
+        )
         .await;
     assert_eq!(
         fixture
@@ -91,6 +98,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
     warnings
         .warn(
             &fixture.agents,
+            &*fixture.daemon,
             now,
             Signal::Disk,
             &disk(&settings, "1.0 GiB available at /"),
@@ -160,6 +168,7 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
     warnings
         .warn(
             &fixture.agents,
+            &*fixture.daemon,
             now,
             Signal::Memory,
             &memory(&settings, false),
