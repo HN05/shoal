@@ -1926,8 +1926,14 @@
         "control": [
           "work-1"
         ],
+        "control_worktrees": [
+          "tree-1"
+        ],
         "read": [
           "work-0"
+        ],
+        "read_worktrees": [
+          "tree-0"
         ]
       },
       "permissions": {

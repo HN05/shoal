@@ -97,7 +97,8 @@ fn vouched() -> impl Iterator<Item = serde_json::Value> {
     let grants = (PermissionKey::ALL.iter())
         .map(|key| Some(json!({"key": key})))
         .chain([
-            Some(json!({"read": ["work-0"], "control": ["work-1"]})),
+            Some(json!({"read": ["work-0"], "control": ["work-1"],
+                "read_worktrees": ["tree-0"], "control_worktrees": ["tree-1"]})),
             None,
         ]);
     let agents = [

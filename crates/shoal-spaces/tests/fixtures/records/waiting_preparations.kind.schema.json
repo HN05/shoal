@@ -96,6 +96,12 @@
           },
           "type": "array"
         },
+        "control_worktrees": {
+          "items": {
+            "$ref": "#/$defs/WorktreeId"
+          },
+          "type": "array"
+        },
         "key": {
           "anyOf": [
             {
@@ -109,6 +115,12 @@
         "read": {
           "items": {
             "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        },
+        "read_worktrees": {
+          "items": {
+            "$ref": "#/$defs/WorktreeId"
           },
           "type": "array"
         }
@@ -840,6 +852,9 @@
         "priority"
       ],
       "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
