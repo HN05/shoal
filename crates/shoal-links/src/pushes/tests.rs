@@ -129,3 +129,27 @@ async fn a_push_of_the_branch_is_outdated_once_the_workspace_takes_another() -> 
     assert!(!push_current(&workspace, &request).await?);
     Ok(())
 }
+
+#[test]
+fn only_a_push_of_the_workspaces_branch_publishes_its_head() {
+    let push = PushSpecification {
+        remote: "origin".into(),
+        url: None,
+        destination: "refs/heads/fix".into(),
+        commit: Some("a".repeat(40).into()),
+        replaces: None,
+        source: Some("fix".into()),
+        agent: None,
+    };
+    assert_eq!(published_head(&push), push.commit.as_ref());
+    let elsewhere = PushSpecification {
+        source: None,
+        ..push.clone()
+    };
+    assert_eq!(published_head(&elsewhere), None);
+    let deletion = PushSpecification {
+        commit: None,
+        ..push
+    };
+    assert_eq!(published_head(&deletion), None);
+}

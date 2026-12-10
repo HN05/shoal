@@ -349,6 +349,10 @@ impl Links {
             .context("the workspace that asked for the push is gone")?;
         if let Some(push) = request.pending_push() {
             track_pushed_branch(&workspace, push).await;
+            if let Some(head) = published_head(push) {
+                self.post_pushed_review_status(daemon, &workspace, head)
+                    .await;
+            }
         }
         let workspace = LinkSpace::from(workspace);
         let (request, message) = match request.target {
@@ -459,6 +463,11 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
         }
         _ => Ok(true),
     }
+}
+
+/// The commit `push` published as the workspace's branch, if it did.
+fn published_head(push: &PushSpecification) -> Option<&CommitId> {
+    push.commit.as_ref().filter(|_| push.source.is_some())
 }
 
 /// Make the remote branch the approved push created the workspace branch's

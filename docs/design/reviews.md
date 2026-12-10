@@ -364,6 +364,10 @@ the head's reviews stay the same. The forge's checks carry no description, so
 the daemon remembers what it posted on recent commits, in memory: a restart
 posts each status once more.
 
+Shoal also posts right after its own pushes, by `shoal pr open` and by an
+approved push, so a rebase that keeps its attestation shows success without
+waiting for a poll.
+
 ### The machine with the reviews posts
 
 A PR's reviews are those of the workspace a review request of it finds: the

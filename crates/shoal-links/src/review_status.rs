@@ -129,6 +129,27 @@ impl Links {
         }
     }
 
+    /// Post the review status of `head`, which Shoal just pushed from
+    /// `workspace`, before the next poll reads it.
+    pub(crate) async fn post_pushed_review_status(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        head: &CommitId,
+    ) {
+        let posted = async {
+            let forge = self.forges.origin_forge(&workspace.path).await?;
+            (self.post_review_status(daemon, workspace, &forge, head, &[])).await
+        };
+        if let Err(error) = posted.await {
+            log!(
+                "could not post the review status of {} at {}: {error:#}",
+                workspace.name,
+                head.short()
+            );
+        }
+    }
+
     async fn post_polled_review_status(
         &self,
         daemon: &dyn Daemon,
