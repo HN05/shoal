@@ -1,5 +1,3 @@
-//! Chats: their sessions and places, renames, the spaces below them and
-//! their agents' scope.
 use super::forge::{forge_origin, github_issue, script_api};
 use super::herdr::{
     herdr_call, herdr_calls, herdr_worker, herdr_worker_command, install_fake_herdr,
@@ -9,14 +7,10 @@ use super::zmx::{wait_zmx_sessions_ended, zmx_calls};
 use super::*;
 use rustix::process::{Pid, Signal};
 
-/// A fixture whose Claude chat agent reports its session as Claude Code's
-/// hook does, writes to its temporary directory, then talks until a signal
-/// ends it; resumed, it only records how it ran.
 pub(crate) fn chat_session_fixture() -> Fixture {
     chat_session_fixture_with("")
 }
 
-/// A [`chat_session_fixture`] with the repository `config` added.
 fn chat_session_fixture_with(config: &str) -> Fixture {
     let fixture = Fixture::with_config(Some(&format!(
         "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n{config}"
@@ -39,9 +33,6 @@ fn chat_session_fixture_with(config: &str) -> Fixture {
     fixture
 }
 
-/// Run the chat `talk` of a [`chat_session_fixture`] here until `stop`,
-/// given the fixture, ends the daemon, which saves and stops it. Returns the
-/// chat as listed while it ran.
 pub(crate) fn save_running_chat(fixture: &Fixture, stop: impl FnOnce(&Fixture)) -> Value {
     let home = fixture.root.path();
     let chat = std::thread::scope(|scope| {
@@ -113,7 +104,6 @@ fn a_saved_chats_waiting_thread_stays_in_the_inbox() {
 fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
     let mut fixture = chat_session_fixture();
     let home = fixture.root.path().to_owned();
-    // `shoal daemon stop` saves the chat for `shoal resume`.
     let chat = save_running_chat(&fixture, |fixture| {
         let output = fixture.run(&["daemon", "stop"]);
         assert!(output.status.success(), "{}", printed(&output));
@@ -123,8 +113,6 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
     let id = chat["id"].as_str().unwrap();
     let tmp_dir = PathBuf::from(fs::read_to_string(home.join("chat-tmpdir")).unwrap().trim());
 
-    // A workspace process neither restores nor discards it, even with its
-    // scope token cleared.
     fixture.add("worker");
     let output = fixture
         .command()
@@ -160,14 +148,12 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
     );
     let args = fs::read_to_string(home.join("chat-args")).unwrap();
     assert!(args.contains("--resume\nchat-session\n"), "{args}");
-    // Nothing waits for it, so it starts no turn of its own.
     assert!(!args.contains("Shoal: new messages"), "{args}");
     assert_eq!(fs::read_to_string(home.join("chat-id")).unwrap().trim(), id);
     assert_eq!(
         fs::read_to_string(home.join("chat-tmpdir")).unwrap().trim(),
         tmp_dir.to_str().unwrap()
     );
-    // The resumed agent exited, which stops the chat again.
     assert!(!support::runs(&fixture.ok(&["list", "--chats"])[0]));
     assert!(tmp_dir.exists());
     assert_eq!(chat_kinds(&fixture), ["created"]);
@@ -194,8 +180,6 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
             r#"{"agent":"claude","mode":"worker"}"#,
         );
     };
-    // The chat stays, its stopped agent discarded, so the next round
-    // removes it before it starts another.
     let discarded_both = |fixture: &Fixture, chat: &str, discarded: &Value| {
         let discarded = discarded["discarded"].as_array().unwrap();
         assert_eq!(discarded.len(), 2, "{discarded:?}");
@@ -207,10 +191,8 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
     let chat = save_chat(&mut fixture);
     let worker = fixture.add("worker");
     stop_agent(&fixture, &worker);
-    // A list naming a chat and a workspace acts on both.
     let discarded = fixture.ok(&["restore", &chat, &fixture.id("worker"), "--discard-agent"]);
     discarded_both(&fixture, &chat, &discarded);
-    // `--all` takes the stopped chats too.
     let chat = save_chat(&mut fixture);
     stop_agent(&fixture, &worker);
     discarded_both(
@@ -218,8 +200,6 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
         &chat,
         &fixture.ok(&["restore", "--all", "--discard-agent"]),
     );
-    // The picker offers the spaces whose agent can resume, the workspaces
-    // before the chats, and no removed space.
     let chat = save_chat(&mut fixture);
     stop_agent(&fixture, &worker);
     let both = format!("{chat} {}", worker["id"].as_str().unwrap());
@@ -231,10 +211,6 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
     assert!(rows[1].contains("talk"), "{rows:?}");
 }
 
-/// `shoal daemon stop` names the spaces whose work it stopped, here a done
-/// chat, and no other; `shoal resume --all` leaves out that chat's
-/// stopped agent, which only naming the chat restores, and restores the
-/// stopped agents beside it.
 #[test]
 fn restore_all_skips_a_done_chat_beside_a_stopped_workspace() {
     let mut fixture = chat_session_fixture_with("[cleanup.done]\nenabled = false\n");
@@ -270,7 +246,6 @@ fn restore_all_skips_a_done_chat_beside_a_stopped_workspace() {
 fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     let mut fixture = chat_session_fixture();
     let home = fixture.root.path().to_owned();
-    // A signal, as a shutdown or a logout sends, saves the chat to come back.
     let chat = save_running_chat(&fixture, |fixture| {
         rustix::process::kill_process(Pid::from_child(&fixture.daemon.child), Signal::TERM)
             .unwrap();
@@ -294,7 +269,6 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     });
     fixture.ok(&["queue", "start", id]);
 
-    // The resumed agent records its arguments, then its chat, then exits.
     wait_until("chat restored", || {
         fs::read_to_string(home.join("chat-args"))
             .is_ok_and(|args| args.contains("--resume\nchat-session\n"))
@@ -311,8 +285,6 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     assert_eq!(chat_kinds(&fixture), ["created"]);
 }
 
-/// The kinds of the journal's chat creations, renames and removals, in
-/// order.
 fn chat_kinds(fixture: &Fixture) -> Vec<String> {
     journal(fixture)
         .into_iter()
@@ -322,7 +294,6 @@ fn chat_kinds(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// The journal's first record of a chat's creation.
 fn chat_created(fixture: &Fixture) -> Value {
     journal(fixture)
         .into_iter()
@@ -330,9 +301,6 @@ fn chat_created(fixture: &Fixture) -> Value {
         .unwrap()
 }
 
-/// A chat's agent that changes into a workspace below the chat acts on that
-/// workspace, as a workspace's agent acts on its child, and on the chat
-/// anywhere else.
 #[test]
 fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() {
     let fixture = Fixture::new();
@@ -352,7 +320,6 @@ fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() 
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     let opened: Value = serde_json::from_slice(&output.stdout).unwrap();
-    // A workspace that a chat below the chat opened is below it too.
     let (mut nested_agent, nested) = fixture.run_chat("nested", &["--parent", &chat]);
     let output = fixture
         .command()
@@ -386,7 +353,6 @@ fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() 
     assert_eq!(renamed, opened["id"]);
     let renamed = rename_in(&deeper["path"], "Nested work");
     assert_eq!(renamed, deeper["id"]);
-    // A workspace not below the chat leaves the command to the chat.
     let renamed = rename_in(&other["path"], "replanning");
     assert_eq!(renamed, chat.as_str());
     assert_eq!(
@@ -399,9 +365,6 @@ fn a_chats_commands_act_on_the_workspace_below_it_whose_directory_they_run_in() 
     }
 }
 
-/// Start each chat `(checkout, name, session)` names in that checkout, its
-/// agent running in the zmx session `session`, if any, of a zmx that labels
-/// it, and return their agents and IDs.
 fn running_chats(
     fixture: &Fixture,
     chats: &[(&Path, &str, Option<&str>)],
@@ -426,14 +389,10 @@ fn running_chats(
         .unzip()
 }
 
-/// Start the chat `name` in the fixture's repository, its agent running.
 pub(crate) fn start_test_chat(fixture: &Fixture, name: &str) -> (std::process::Child, String) {
     fixture.run_chat(name, &[])
 }
 
-/// Status names a chat in the namespace it shares with workspaces and
-/// leaves out what needs a worktree; workspace processes see neither the
-/// chat nor another workspace.
 #[test]
 fn status_shows_a_chat_without_the_parts_a_worktree_has() {
     let fixture = Fixture::new();
@@ -447,7 +406,6 @@ fn status_shows_a_chat_without_the_parts_a_worktree_has() {
     for worktree in ["workspace", "executions", "ports", "diff"] {
         assert_eq!(status.get(worktree), None, "{worktree}: {status}");
     }
-    // Its running agent keeps it from cleanup, as it would a workspace.
     assert_eq!(
         status["cleanup_reason"]["reason"], "agent_running",
         "{status}"
@@ -494,21 +452,18 @@ awk -F '\t' -v pick="$PICK" 'index($1, pick) == 1 { print; exit }' "$HOME/picker
         command.arg("inbox").env("PICK", "ready:").env("KEY", key);
         fixture.terminal_command(&mut command, "", true)
     };
-    // Keys that act only on workspaces say so instead of failing to find one.
     let (output, transcript) = press("ctrl-o");
     assert!(!output.status.success(), "{transcript}");
     assert!(
         transcript.contains("this action acts only on workspaces"),
         "{transcript}"
     );
-    // Viewing reads the chat's own links.
     let (output, transcript) = press("ctrl-v");
     assert!(!output.status.success(), "{transcript}");
     assert!(
         transcript.contains("the chat links no issue or PR"),
         "{transcript}"
     );
-    // Enter attaches to the chat, whose agent says what is ready.
     let (_, transcript) = press("");
     assert!(!transcript.contains("unknown workspace"), "{transcript}");
     assert!(!transcript.contains("no workspace"), "{transcript}");
@@ -518,15 +473,12 @@ awk -F '\t' -v pick="$PICK" 'index($1, pick) == 1 { print; exit }' "$HOME/picker
 
 #[test]
 fn a_chat_records_its_work_done_and_withdraws_it() {
-    // Kept, so the chat stays to show its completion.
     let fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let report = fixture.root.path().join("report.md");
     fs::write(&report, "plan\n").unwrap();
-    // The branch option is a workspace's.
     let output = fixture.run(&["done", &fixture.id("planning"), "--integrated"]);
     assert!(!output.status.success(), "{}", printed(&output));
-    // Done again at the same HEAD with nothing new changes nothing.
     fixture.ok(&["done", &fixture.id("planning")]);
     let output = fixture.run(&["done", &fixture.id("planning")]);
     assert!(!output.status.success(), "{}", printed(&output));
@@ -541,7 +493,6 @@ fn a_chat_records_its_work_done_and_withdraws_it() {
         completion["results"][0]["name"], "report.md",
         "{completion}"
     );
-    // The chat keeps running, finished, and the user hears of it.
     let finished = fixture.ok(&["list", "--chats", "--status", "finished"]);
     assert!(finished.to_string().contains("planning"), "{finished}");
     let inbox = fixture.ok(&["inbox"]);
@@ -555,7 +506,6 @@ fn a_chat_records_its_work_done_and_withdraws_it() {
             .any(|alert| { alert["kind"] == "workspace_done" && alert["space"] == "planning" }),
         "{alerts}"
     );
-    // The user attached the report; the chat's agent attaches its own.
     let files = fixture.ok(&["files", &fixture.id("planning")]);
     assert_eq!(files[0]["name"], "report.md", "{files}");
     assert_eq!(files[0]["attached_by"]["kind"], "user", "{files}");
@@ -605,7 +555,6 @@ fn completion_cleanup_removes_a_done_chat_with_the_workspaces_below_it() {
 
     let completion = fixture.ok(&["done", &fixture.id("planning")]);
     assert_eq!(completion["cleanup"], true, "{completion}");
-    // The user hears once the removal finished.
     wait_until("completion cleanup to remove the chat", || {
         let alerts = fixture.ok(&["alert", "list"]);
         alerts
@@ -615,14 +564,10 @@ fn completion_cleanup_removes_a_done_chat_with_the_workspaces_below_it() {
             .any(|alert| alert["kind"] == "workspace_removed" && alert["space"] == "planning")
     });
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
-    // The workspace below it went first, and its agent stopped.
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
-    // Its wrapper ends once it stopped the agent.
     agent.wait().unwrap();
 }
 
-/// A hold keeps a chat from cleanup, as it keeps a workspace, until it is
-/// released; what needs a worktree refuses a chat.
 #[test]
 fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
     let fixture = Fixture::new();
@@ -639,7 +584,6 @@ fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
         "quay-thread",
     ]);
     assert_eq!(held["space_id"], chat.as_str(), "{held}");
-    // Without --space, a command run in the chat lists the chat's own.
     let listed = fixture
         .command()
         .args(["--json", "leases", "hold"])
@@ -666,7 +610,6 @@ fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
     assert_eq!(report["removed"], serde_json::json!([]), "{report}");
     let port = fixture.run(&["acquire", "port", "web", "--space", &space]);
     assert!(!port.status.success(), "{}", printed(&port));
-    // Removing it names the hold it releases before asking.
     let (no, prompt) = fixture.interactive(&["rm", &space], "n\n");
     assert!(!no.status.success());
     assert!(prompt.contains("quay-thread"), "{prompt}");
@@ -691,10 +634,8 @@ pub(crate) fn install_recording_agent(fixture: &Fixture, agent: &str) {
     );
 }
 
-/// The default name of a chat about the fixture's repository.
 pub(crate) const CHAT_NAME: &str = "repo with ' quotes & $literal chat";
 
-/// Every retained journal event.
 pub(crate) fn journal(fixture: &Fixture) -> Vec<Value> {
     let output = fixture
         .command()
@@ -717,8 +658,6 @@ pub(crate) fn chat_args(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// `args` after the leading arguments that give an agent the agent
-/// directories, once they are checked to name `/tmp`, the default one.
 pub(crate) fn after_temp_dirs<S: AsRef<str>>(args: &[S]) -> &[S] {
     let mut directories = Vec::new();
     let mut rest = args;
@@ -743,10 +682,6 @@ pub(crate) fn after_temp_dirs<S: AsRef<str>>(args: &[S]) -> &[S] {
     rest
 }
 
-/// A heavy chat started from the user's terminal on a task while no slot is
-/// free is recorded at once with its agent's entry, and its start names its
-/// number; one the user waits for would start at once, as a workspace's
-/// agent does.
 #[test]
 fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
     let fixture = Fixture::with_config(Some(
@@ -796,8 +731,6 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
     first.wait().unwrap();
 }
 
-/// Detaching from a new chat's zmx session names the chat, which its start
-/// recorded before the session opened, by its number.
 #[test]
 fn detaching_from_a_new_chats_session_names_its_number() {
     let fixture = Fixture::new();
@@ -829,7 +762,6 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     let id = repository["id"].as_str().unwrap();
     let checkout = fs::canonicalize(&fixture.repo).unwrap();
 
-    // The chat starts under its default name without asking.
     let launch = |command: &mut Command| fixture.terminal_command(command, "", true);
     // A person in a JSON-default environment chats with `--text`, which the
     // session's Shoal uses too, since a chat needs text on a terminal.
@@ -870,7 +802,6 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     );
     let session = &attach[3];
     assert_eq!(*session, format!("chat-{}", &chat_id[..8]));
-    // The session's Shoal runs the chat's agent as its execution.
     let worker = attach.iter().position(|arg| arg == "internal").unwrap();
     assert_eq!(attach[worker + 1..worker + 3], ["session", chat_id]);
     assert_eq!(
@@ -888,8 +819,6 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     let args = chat_args(&fixture);
     assert_eq!(args[0], "--append-system-prompt");
     assert!(args[1].contains(checkout.to_str().unwrap()), "{}", args[1]);
-    // The chat's hooks deliver its messages, report its turn state and
-    // wake it, without the hooks that need a worktree.
     assert_eq!(args[2], "--settings");
     let hooks: Value = serde_json::from_str(&args[3]).unwrap();
     let commands = |event: &str| -> Vec<String> {
@@ -905,14 +834,12 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     assert!(runs("Stop", " internal wake "));
     assert!(hooks["hooks"].get("WorktreeCreate").is_none(), "{hooks}");
     assert_eq!(after_temp_dirs(&args[4..]), ["--model", "fast"]);
-    // The checkout is trusted as workspace launches trust theirs.
     let claude: Value =
         serde_json::from_str(&fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
     assert_eq!(
         claude["projects"][checkout.to_str().unwrap()]["hasTrustDialogAccepted"],
         true
     );
-    // Chats are not workspace executions: the list has the chat alone.
     let listed = fixture.ok(&["list"]);
     let owners: Vec<_> = listed
         .as_array()
@@ -922,8 +849,6 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
         .collect();
     assert_eq!(owners, [false], "{listed}");
 
-    // Inside a session the agent runs in place, labelling that session, and
-    // a later chat starts another one instead of reusing it.
     let before = zmx_calls(&fixture).len();
     let (output, transcript) = launch(
         fixture
@@ -1009,7 +934,6 @@ fn a_chat_replaces_workspace_ownership_in_a_reused_zmx_session() -> anyhow::Resu
 fn workspaces_belong_to_the_chat_that_opened_them() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
-    // The chat's agent opens a workspace while the chat runs.
     install_test_script(
         home.join("bin/claude"),
         format!(
@@ -1017,7 +941,6 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
             support::shoal_binary()
         ),
     );
-    // The agent's commands reach the daemon of an explicit state directory.
     let state = home.join("state");
     let (output, transcript) = fixture.terminal_command(
         fixture
@@ -1042,14 +965,12 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
         serde_json::from_str(&fs::read_to_string(home.join("chat-add")).unwrap()).unwrap();
     assert_eq!(added["parent"]["id"], *chat, "{added}");
     assert_eq!(added["parent"].get("worktree"), None, "{added}");
-    // Its creation names the chat as its parent.
     let created = journal(&fixture)
         .into_iter()
         .find(|event| event["kind"] == "created" && event["name"] == added["name"])
         .unwrap();
     assert_eq!(created["parent"]["id"], *chat, "{created}");
 
-    // While it runs, `list` shows the chat with its workspaces under it.
     let chats: Value =
         serde_json::from_str(&fs::read_to_string(home.join("chat-chats")).unwrap()).unwrap();
     assert_eq!(chats.as_array().map(Vec::len), Some(1), "{chats}");
@@ -1058,7 +979,6 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
         [&listed["id"], &listed["name"], &listed["agent"]],
         [chat, &started["name"], &Value::from("claude")]
     );
-    // The agent ran with its own temporary directory, which the listing names.
     let tmp_dir = fs::read_to_string(home.join("chat-tmpdir")).unwrap();
     assert!(
         tmp_dir.ends_with(&format!("/.tmp/{}", chat.as_str().unwrap())),
@@ -1074,14 +994,12 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
             "worktree": {"branch": added["branch"]},
         }])
     );
-    // `list` shows the workspace under its chat.
     let rows = fs::read_to_string(home.join("chat-work")).unwrap();
     let rows: Vec<&str> = rows.lines().collect();
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows[0].contains(CHAT_NAME), "{rows:?}");
     assert!(rows[1].contains("└ chat-worker"), "{rows:?}");
 
-    // Once its agent exits the chat stops, keeping its workspace.
     let chats = fixture.ok(&["list", "--chats"]);
     assert!(!support::runs(&chats[0]), "{chats}");
     assert_eq!(fixture.ok(&["list"])[0]["parent"]["id"], chats[0]["id"]);
@@ -1091,7 +1009,6 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
 fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
     let fixture = Fixture::new();
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
-    // The chat's agent opens a workspace, and creates a child below it.
     let output = fixture
         .command()
         .args([
@@ -1113,7 +1030,6 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
         "--parent",
         &fixture.id("opened"),
     ]);
-    // Removing the chat asks first, naming what it takes.
     let (output, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("planning")], "n\n");
     assert!(!output.status.success(), "{prompt}");
     for name in ["opened", "below"] {
@@ -1129,7 +1045,6 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
     );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
-    // Its wrapper ends once it stopped its agent.
     agent.wait().unwrap();
 }
 
@@ -1162,7 +1077,6 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         &fixture.id("opened"),
     ]);
 
-    // One parent link names the chat or the workspace above, of either kind.
     let opened = fixture.ok(&["status", &fixture.id("opened")]);
     assert_eq!(opened["workspace"]["parent"]["id"], chat.as_str());
     assert_eq!(opened["workspace"]["parent"].get("worktree"), None);
@@ -1175,12 +1089,10 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         .find(|row| row["id"] == chat.as_str());
     assert_eq!(listed.unwrap()["children"][0]["name"], "opened", "{chats}");
 
-    // A child is in its parent's repository.
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     let output = add(&other, "foreign");
     assert!(!output.status.success(), "{}", printed(&output));
-    // Refused before an agent's launch is planned or queued.
     let output = fixture
         .command()
         .args([
@@ -1200,7 +1112,6 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         support::queued_entries(fixture.ok(&["queue"])),
         serde_json::json!([])
     );
-    // Nor is registering another repository offered there.
     let unregistered = repository_with(fixture.root.path(), "third", &[("tracked", "third\n")]);
     let (output, transcript) = fixture.terminal_command(
         fixture
@@ -1228,8 +1139,6 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
     agent.wait().unwrap();
 }
 
-/// Run `shoal create` with `args` as the agent of the chat `chat` would, in
-/// `dir`, and return the child it created.
 fn create_in_chat(fixture: &Fixture, chat: &str, dir: &Path, args: &[&str]) -> Value {
     let output = fixture
         .command()
@@ -1252,12 +1161,10 @@ fn a_chat_creates_child_workspaces_below_itself() {
     let child = create_in_chat(&fixture, &chat, &fixture.repo, &["--branch", "child"]);
     assert_eq!(child["parent"]["id"], chat.as_str(), "{child}");
     assert_eq!(child["branch"], "child", "{child}");
-    // The user names the chat for a workspace at a commit.
     let planning = fixture.id("planning");
     let at_commit = fixture.ok(&["create", "--no-branch", "--parent", &planning]);
     assert_eq!(at_commit["parent"]["id"], chat.as_str(), "{at_commit}");
     assert_eq!(at_commit["branch"], Value::Null, "{at_commit}");
-    // Neither queues an agent of its own.
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"])),
         serde_json::json!([])
@@ -1282,8 +1189,6 @@ fn a_reader_creates_below_itself_from_a_worktree_it_reads() {
 fn a_chat_receives_the_events_of_the_workers_it_coordinates() {
     let fixture = Fixture::new();
     let home = fixture.root.path();
-    // The chat's agent opens a workspace, whose agent then reports. The
-    // chat's own scope does not reach that agent's reports.
     install_test_script(
         home.join("bin/claude"),
         format!(
@@ -1304,7 +1209,6 @@ fn a_chat_receives_the_events_of_the_workers_it_coordinates() {
             )
         });
         wait_until("worker opened", || home.join("worker-opened").exists());
-        // The worker's agent reports, as its own scope would.
         fixture.ok(&[
             "internal",
             "agent-state",
@@ -1331,7 +1235,6 @@ fn a_chat_receives_the_events_of_the_workers_it_coordinates() {
         context.is_some_and(|context| context.contains("chat-worker: Tests pass")),
         "{hook}"
     );
-    // A delivered message does not come back, and never reached the user.
     assert_eq!(
         fs::read_to_string(home.join("chat-hook-again")).unwrap(),
         ""
@@ -1391,8 +1294,6 @@ run remove rm "$below" --yes --wait
         let error = fs::read_to_string(home.join(format!("{name}.err"))).unwrap();
         (code.trim().to_owned(), error)
     };
-    // It opens, stops and removes the workspaces below it, exports their
-    // environment and its own, and renames itself.
     for allowed in ["start", "stop", "env", "ownenv", "rename", "remove"] {
         let (code, error) = status(allowed);
         assert_eq!(code, "0", "{allowed}: {error}");
@@ -1405,7 +1306,6 @@ run remove rm "$below" --yes --wait
     assert!(below["SHOAL_WORKSPACE_PATH"].is_string(), "{below}");
     assert!(own["SHOAL_SCOPE_TOKEN"].is_string(), "{own}");
     assert!(own["SHOAL_WORKSPACE_PATH"].is_null(), "{own}");
-    // It is refused what a workspace's agent is, and what lies outside it.
     for refused in ["alerts", "repo", "outside", "takeover"] {
         let (code, error) = status(refused);
         assert_ne!(code, "0", "{refused}: {error}");
@@ -1420,8 +1320,6 @@ run remove rm "$below" --yes --wait
     assert!(fixture.ok(&["status", &fixture.id("outside")])["workspace"]["parent"].is_null());
 }
 
-/// A chat's agent adds a workspace with an agent, which the daemon starts
-/// there with the workspace's own scope once the workspace exists.
 #[test]
 fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
@@ -1454,7 +1352,6 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // It reports the workspace, then the agent queued there.
     let added = fs::read_to_string(home.join("add.json")).unwrap();
     let error = fs::read_to_string(home.join("add.err")).unwrap();
     let reports: Vec<Value> = (added.lines())
@@ -1474,8 +1371,6 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
     let lines: Vec<_> = started.lines().collect();
     assert_eq!(lines[0], worker["workspace"]["path"], "{started}");
     assert_eq!(lines.last(), Some(&"Take the part"), "{started}");
-    // A blocked agent's workspace is the chat's at once, its agent queued
-    // there until its blockers clear.
     let error = fs::read_to_string(home.join("later.err")).unwrap();
     let code = fs::read_to_string(home.join("later")).unwrap();
     assert_eq!(code.trim(), "0", "{error}");
@@ -1490,8 +1385,6 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
         workspace["workspace"]["parent"]["id"], chat["id"],
         "{workspace} {chat}"
     );
-    // One that would start at once, ignoring the queue, waits for its
-    // `skip_queue` approval before its workspace exists.
     let error = fs::read_to_string(home.join("now.err")).unwrap();
     let code = fs::read_to_string(home.join("now")).unwrap();
     assert_eq!(code.trim(), "2", "{error}");
@@ -1501,7 +1394,6 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
             .status
             .success()
     );
-    // The chat's own session is not relabelled as the worker's.
     let id = worker["workspace"]["id"].as_str().unwrap();
     let relabelled = zmx_calls(&fixture).into_iter().find(|call| {
         call.first().is_some_and(|command| command == "set")
@@ -1518,8 +1410,6 @@ fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
-    // The chat's scope reads the issue and its blockers only in the chat,
-    // never in the repository's registered checkout.
     install_test_script(
         home.join("bin/claude"),
         format!(
@@ -1566,8 +1456,6 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
     install_test_script(fixture.root.path().join("bin/zmx"), terminal_zmx());
     fixture.add("parent");
-    // The workspace's scope reads the issue and its blockers only in its
-    // workspace, never in the repository's registered checkout.
     let repo = fixture.repo.to_str().unwrap();
     let added = scoped_command(
         &fixture,
@@ -1579,7 +1467,6 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     assert!(added.status.success(), "{}", printed(&added));
     let worker = fixture.ok(&["status", &fixture.id("Clarify retries")]);
     assert_eq!(worker["workspace"]["parent"]["name"], "parent", "{worker}");
-    // Planning the issue reads it there too, beside the worker on it.
     let planned = scoped_command(
         &fixture,
         "parent",
@@ -1590,9 +1477,6 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     assert!(planned.status.success(), "{}", printed(&planned));
 }
 
-/// A chat's agent plans an issue in a chat below its own: both the chat's
-/// start and the background place that starts the new chat's agent read the
-/// issue.
 #[test]
 fn a_chats_agent_plans_an_issue_in_a_chat_below_it() {
     let fixture = Fixture::with_config(Some(
@@ -1644,9 +1528,6 @@ fn a_chats_agent_plans_an_issue_in_a_chat_below_it() {
     assert_eq!(plan["parent"]["name"], "planning", "{chats}");
 }
 
-/// `shoal config setup` without a terminal has the daemon start its agent
-/// in a chat without a repository, in the setup mode, on the global config,
-/// whose directory the agent gets to work in.
 #[test]
 fn config_setup_without_a_terminal_launches_its_agent_through_the_daemon() {
     let fixture = Fixture::new();
@@ -1681,8 +1562,6 @@ fn config_setup_without_a_terminal_launches_its_agent_through_the_daemon() {
     wait_zmx_sessions_ended(fixture.root.path());
 }
 
-/// A scoped caller's `start --here` runs a chat below its space in its own
-/// terminal, as the chat's agent with the chat's scope.
 #[test]
 fn a_scoped_start_runs_a_chat_here_as_its_own() {
     let fixture = Fixture::with_config(Some(
@@ -1729,8 +1608,6 @@ fn control_any_space_opens_any_kind_of_child() {
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin").join("zmx"), terminal_zmx());
-    // The first chat's agent starts a chat below its own; each records its
-    // chat and keeps running.
     fs::write(
         fixture.repo.join("chat-agent.sh"),
         format!(
@@ -1748,14 +1625,12 @@ fn control_any_space_opens_any_kind_of_child() {
     )
     .unwrap();
     fixture.add("parent");
-    // A workspace's agent opens a workspace below its own...
     let repo = fixture.repo.to_str().unwrap();
     let below = scoped_command(&fixture, "parent", &["create", repo, "--branch", "below"]);
     assert!(below.status.success(), "{}", printed(&below));
     let parent = |space: &Value| space["parent"]["name"].as_str().map(str::to_owned);
     let status = fixture.ok(&["status", &fixture.id("below")]);
     assert_eq!(parent(&status["workspace"]).as_deref(), Some("parent"));
-    // ...but not a chat in the worktree of a workspace outside its tree...
     fixture.add("other");
     let args = ["start", "--in", &fixture.id("other"), "--agent", "claude"];
     let outside = scoped_command(&fixture, "parent", &args);
@@ -1796,7 +1671,6 @@ fn control_any_space_opens_any_kind_of_child() {
     assert!(chat("sub")["parent"]["worktree"].is_object());
     assert_eq!(parent(&chat("nested")).as_deref(), Some("sub"), "{chats}");
     assert_eq!(chat("nested")["parent"].get("worktree"), None);
-    // Removing the workspace takes every space below it, deepest first.
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("parent"), "--yes"]);
     let children: Vec<_> = (removed["children"].as_array().unwrap().iter())
         .map(|name| name.as_str().unwrap().to_owned())
@@ -1815,8 +1689,6 @@ fn control_any_space_opens_any_kind_of_child() {
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
 }
 
-/// A workspace's agent starts a chat that reads its own worktree, which the
-/// daemon starts below that workspace in a background place.
 #[test]
 fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     let fixture = Fixture::with_config(Some(
@@ -1838,9 +1710,6 @@ fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     assert_eq!(chats[0]["workdir"]["kind"], "checkout", "{chats}");
 }
 
-/// A chat between two workspaces decides for and coordinates the workspace
-/// below it, whose process reaches nothing above, and goes with the
-/// workspace above it.
 #[test]
 fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     let fixture = Fixture::with_config(Some(
@@ -1849,8 +1718,6 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     set_repository_toml(&fixture, "[ports.web]\nrequires_approval=true\n");
     let home = fixture.root.path();
     install_test_script(home.join("bin").join("zmx"), terminal_zmx());
-    // The chat's agent opens a workspace below its chat and keeps running;
-    // that workspace's agent asks for a port that needs approval.
     fs::write(
         home.join("agent.sh"),
         format!(
@@ -1885,8 +1752,6 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     let middle = chats[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(chats[0]["parent"]["name"], "top", "{chats}");
 
-    // The running chat, not the agentless workspace above it, decides what
-    // the agent of the workspace below asks for.
     let mut worker = fixture
         .command()
         .args([
@@ -1906,13 +1771,10 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
         serde_json::from_str(&fs::read_to_string(home.join("asked")).unwrap()).unwrap();
     let request = fixture.ok(&["approvals", asked["request"]["selector"].as_str().unwrap()]);
     assert_eq!(request["decider"], middle.as_str(), "{request}");
-    // The chat coordinates it: the workspace's activity reaches the chat.
     let sent = scoped_command(&fixture, "deep", &["send", "Tests pass"]);
     assert!(sent.status.success(), "{}", printed(&sent));
     let messages = fixture.ok(&["alert", "list", "--unread", "--space", &middle]);
     assert!(messages.to_string().contains("Tests pass"), "{messages}");
-    // The workspace's process reaches neither the chat nor the workspace
-    // above it.
     for space in ["middle", "top"] {
         let refused = scoped_command(
             &fixture,
@@ -1923,7 +1785,6 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     }
     fs::write(home.join("release"), "").unwrap();
     assert!(worker.wait().unwrap().success());
-    // Removing the top workspace takes the chat and the workspace below it.
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("top"), "--yes"]);
     assert_eq!(
         removed["children"],
@@ -1982,7 +1843,6 @@ fn chat_instructions_append_the_chat_rules_to_shoals_description() {
         "{}",
         args[1]
     );
-    // Without additions, Shoal's facts, space rules and `work` rule stand alone.
     fs::write(config_dir.join("rules/chat.md"), "").unwrap();
     fs::write(fixture.repo.join(".shoal/rules/chat.md"), "").unwrap();
     let args = chat();
@@ -1995,10 +1855,6 @@ fn chat_instructions_append_the_chat_rules_to_shoals_description() {
     );
 }
 
-/// A chat that reads a workspace runs its agent in the checkout, which gets
-/// the worktree as a readable directory and is told where it is. Its
-/// commands read the workspace with `--space` and change nothing there, and
-/// removing the workspace ends the reading but keeps the chat.
 #[test]
 fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     let fixture = Fixture::new();
@@ -2048,7 +1904,6 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     let status = fixture.ok(&["status", &worker]);
     assert_eq!(status["readers"][0]["id"], id.as_str(), "{status}");
 
-    // Its commands read the workspace, which its scope does not change.
     let scope = fs::read_to_string(home.join("chat-scope")).unwrap();
     let in_chat = |args: &[&str]| {
         fixture
@@ -2075,7 +1930,6 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     let change = in_chat(&["branch", "base", "clear", "-w", &worker]);
     assert!(!change.status.success(), "{}", printed(&change));
 
-    // Removing the workspace keeps the chat, which reads nothing then.
     let removed = fixture.run(&["rm", "--wait", &worker, "--yes"]);
     assert!(removed.status.success(), "{}", printed(&removed));
     let chats = fixture.ok(&["list", "--chats"]);
@@ -2119,7 +1973,6 @@ fn chat_starts_from_the_checkout_without_syncing() {
             format!("{}{transcript}", String::from_utf8_lossy(&output.stderr)),
         )
     };
-    // An agent that cannot run is refused before the chat starts.
     let (output, transcript) = fixture.interactive_command(
         fixture.command().current_dir(&fixture.repo).args([
             "start",
@@ -2131,8 +1984,6 @@ fn chat_starts_from_the_checkout_without_syncing() {
         "",
     );
     assert!(!output.status.success(), "{transcript}");
-    // The chat starts from the checkout as the sync left it, and the
-    // instructions come from that checkout.
     fixture.ok(&["repo", "sync", fixture.repo.to_str().unwrap()]);
     let upstream = git(&author, &["rev-parse", "HEAD"]);
     let (head, output) = chat();
@@ -2143,7 +1994,6 @@ fn chat_starts_from_the_checkout_without_syncing() {
         instructions.contains("Upstream chat guidance"),
         "{instructions}"
     );
-    // A default branch no sync can fast-forward does not hold the chat back.
     commit_file(&fixture.repo, "local", "local\n");
     let local = git(&fixture.repo, &["rev-parse", "main"]);
     commit_file(&author, "remote", "remote\n");
@@ -2152,9 +2002,6 @@ fn chat_starts_from_the_checkout_without_syncing() {
     assert_eq!(head, local);
 }
 
-/// A fixture whose chat's focused Herdr tab has opened, its chat recorded
-/// without a launch entry, since no limit applies, and the command that
-/// runs the tab's own call.
 fn chat_with_an_open_tab() -> (Fixture, Command) {
     let fixture = Fixture::with_config(Some(
         "terminal.focus = false\nmachine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n",
@@ -2176,9 +2023,6 @@ fn chat_with_an_open_tab() -> (Fixture, Command) {
     (fixture, tab)
 }
 
-/// A chat whose focused tab opens, but whose start there fails before its
-/// agent runs, stays with its failed launch, as a workspace's would, for
-/// `shoal resume` to start again.
 #[test]
 fn a_chat_whose_tab_fails_to_start_its_agent_stays_with_its_failed_launch() {
     let fixture = failed_chat_launch();
@@ -2186,8 +2030,6 @@ fn a_chat_whose_tab_fails_to_start_its_agent_stays_with_its_failed_launch() {
     assert_failed_launch_kept(&fixture, "after the tab's start");
 }
 
-/// A fixture whose chat's tab failed to start its agent, whose program is
-/// gone, leaving the chat with its failed launch.
 fn failed_chat_launch() -> Fixture {
     let (fixture, mut tab) = chat_with_an_open_tab();
     fs::remove_file(fixture.root.path().join("bin/codex")).unwrap();
@@ -2196,8 +2038,6 @@ fn failed_chat_launch() -> Fixture {
     fixture
 }
 
-/// Check that `fixture`'s one chat stays with its failed launch in the
-/// queue, which `context` explains.
 fn assert_failed_launch_kept(fixture: &Fixture, context: &str) {
     let chats = fixture.ok(&["list", "--chats"]);
     let [chat] = chats.as_array().unwrap().as_slice() else {
@@ -2242,9 +2082,6 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
     assert_eq!(Path::new(&option("--cwd")), fixture.repo);
     assert_eq!(option("--label"), CHAT_NAME);
     assert!(create.iter().any(|arg| arg == "--focus"));
-    // The start recorded the chat before the tab opened, whose place worker
-    // runs that chat's agent, and records it for `attach -` once it shows
-    // the tab.
     let chats = fixture.ok(&["list", "--chats"]);
     let chat_id = chats[0]["id"].as_str().unwrap();
     let worker = herdr_worker(&fixture);
@@ -2256,8 +2093,6 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
     let plan: Value = serde_json::from_str(plan).unwrap();
     assert_eq!(plan["space"], chat_id, "{plan}");
 
-    // The tab's own call runs the agent in its pane, which it records for
-    // `attach -` as the focused tab's.
     let (output, transcript) = fixture.interactive_command(
         herdr_worker_command(&fixture)
             .current_dir(&fixture.repo)
@@ -2282,12 +2117,10 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
         "{}",
         args[1]
     );
-    // Its sandbox lets it reach the daemon, after its hooks.
     let sandbox = (args.iter())
         .position(|arg| arg == "sandbox_workspace_write.network_access=true")
         .unwrap();
     assert_eq!(args[sandbox - 1], "-c");
-    // It runs a workspace agent's hooks without the subagent brief.
     let hooks = args[2..sandbox - 1].chunks(2).map(|flag| {
         assert_eq!(flag[0], "-c");
         flag[1].split_once('=').unwrap().0
@@ -2340,12 +2173,10 @@ fn chat_agents_without_an_instructions_template_get_them_as_their_first_message(
         );
         chat_args(&fixture)
     };
-    // The message leads the arguments, and asks the agent to wait for the user.
     let args = chat("pi");
     assert_eq!(args.len(), 2, "{args:?}");
     assert!(args[0].contains(checkout.to_str().unwrap()), "{}", args[0]);
     assert_eq!(args[1], "--fast");
-    // A launcher with `{prompt}` takes it there.
     assert_eq!(chat("droid"), ["--prompt", &args[0], "--fast"]);
 }
 
@@ -2353,7 +2184,6 @@ fn chat_agents_without_an_instructions_template_get_them_as_their_first_message(
 fn a_chat_on_an_issue_is_assigned_the_issue() {
     let fixture = Fixture::new();
     forge_origin(&fixture);
-    // The agents' directory is on the terminal's PATH.
     let url = "https://forge.example/team/project/issues/12";
     script_api(
         fixture.root.path(),
@@ -2361,7 +2191,6 @@ fn a_chat_on_an_issue_is_assigned_the_issue() {
         &serde_json::json!({"number": 12, "title": "Clarify retries", "state": "open",
             "body": "Body.", "labels": [], "html_url": url, "pull_request": null}),
     );
-    // The chat's agent reads what its chat links.
     install_test_script(
         fixture.root.path().join("bin").join("pi"),
         format!(
@@ -2397,7 +2226,6 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
     // would put the runner's own agents first on its PATH.
     install_test_script(fixture.root.path().join("bin/zmx"), terminal_zmx());
     let repo = fixture.repo.to_str().unwrap();
-    // Without a default agent a picker offers the installed agents that can run.
     let (output, rows) = fixture.pick(&["start", repo, "--mode", "chat"], "0", "\n");
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
@@ -2406,17 +2234,14 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
             .collect::<Vec<_>>(),
         ["claude"]
     );
-    // An agent that cannot run a chat is refused before the mode picker.
     let args = ["start", "--mode", "chat", repo, "--agent", "happy-claude"];
     let (output, rows) = fixture.pick(&args, "chat", "");
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(rows.is_empty(), "a picker opened: {rows}");
-    // Without a terminal, the daemon starts the chat in a background place.
     let output = fixture.run(&["start", "--mode", "chat", repo, "--agent", "claude"]);
     assert!(output.status.success(), "{}", printed(&output));
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["agent"], "claude", "{chats}");
-    // The checkout has no value for a workspace's placeholders.
     fs::write(
         fixture.repo.join(".shoal.toml"),
         "[agents.claude]\ncommand = ['claude', '--name', '{workspace}']\n",
@@ -2438,7 +2263,6 @@ fn attach_returns_to_chats_by_name() {
     let home = fixture.root.path();
     let other = repository_with(home, "other", &[("tracked", "committed\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
-    // Sessions are found where the chat was recorded, whatever their name.
     let (_agents, ids) = running_chats(
         &fixture,
         &[
@@ -2470,10 +2294,6 @@ fn attach_returns_to_chats_by_name() {
     );
     assert_eq!(attached(), ["attach", "first"]);
 
-    // In a checkout with two chats running, the picker offers the chats with
-    // sessions by name: every running one, since a chat started here runs
-    // in a session of its own where the host keeps agents in sessions, as a
-    // workspace's agent does.
     let (output, rows) = fixture.pick_in(&fixture.repo, &["attach"], talk, "");
     assert!(output.status.success(), "{}", printed(&output));
     let rows = rows.lines().collect::<Vec<_>>();
@@ -2513,7 +2333,6 @@ fn chat_rename_renames_the_named_current_or_picked_chat() {
             .collect()
     };
 
-    // By ID; the zmx session keeps its name, and attach finds the chat.
     let renamed = fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
     assert_eq!(renamed["id"], talk.as_str());
     assert_eq!(renamed["name"], "topic");
@@ -2524,7 +2343,6 @@ fn chat_rename_renames_the_named_current_or_picked_chat() {
         printed(&output)
     );
 
-    // The chat this runs in, as its agent would.
     let output = fixture
         .command()
         .env("SHOAL_SPACE", &plan)
@@ -2533,7 +2351,6 @@ fn chat_rename_renames_the_named_current_or_picked_chat() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    // The checkout's only chat, else one from a picker.
     let output = fixture
         .command()
         .current_dir(&other)
@@ -2541,7 +2358,6 @@ fn chat_rename_renames_the_named_current_or_picked_chat() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    // A name is one line.
     let output = fixture
         .command()
         .current_dir(&fixture.repo)
@@ -2561,8 +2377,6 @@ fn a_name_request_reaches_the_chats_agent() {
     let (_agent, chat) = fixture.run_chat("talk", &[]);
     let output = fixture.run(&["rename", "--request", &chat]);
     assert!(output.status.success(), "{}", printed(&output));
-    // The chat's agent reads it as a message from the user, about no
-    // workspace.
     let output = fixture
         .command()
         .env("SHOAL_SPACE", &chat)
@@ -2572,7 +2386,6 @@ fn a_name_request_reaches_the_chats_agent() {
     assert!(output.status.success(), "{}", printed(&output));
     let messages: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(messages.as_array().map(Vec::len), Some(1), "{messages}");
-    // Workspace processes do not reach chats.
     fixture.add("worker");
     let output = scoped_command(&fixture, "worker", &["rename", "--request", "talk"]);
     assert!(!output.status.success(), "{}", printed(&output));
@@ -2599,12 +2412,10 @@ fn a_restored_chat_continues_its_session_with_its_messages_waiting() {
     );
     let args = fs::read_to_string(home.join("chat-args")).unwrap();
     assert!(args.contains("--resume\nchat-session\n"), "{args}");
-    // They wait for its hook or its wrapper's wake.
     let messages = chat_messages(&fixture, &talk);
     assert!(messages.contains("What blocked you cleared"), "{messages}");
 }
 
-/// The messages waiting for the agent of the chat `id`, as it reads them.
 fn chat_messages(fixture: &Fixture, id: &str) -> String {
     let output = fixture
         .command()
@@ -2624,7 +2435,6 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
     agent.wait().unwrap();
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
 
-    // Without a terminal, restore lists it among the removed spaces.
     let listed = fixture.ok(&["restore"]);
     let removed = listed["removed"].as_array().unwrap();
     assert_eq!(removed.len(), 1, "{listed}");
@@ -2641,9 +2451,6 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
     assert_eq!(fixture.ok(&["restore"])["removed"], serde_json::json!([]));
 }
 
-/// A chat's failed launch is its agent's to resume: `shoal restore`
-/// refuses the live chat, naming `shoal resume`, which queues the launch
-/// again and reports it.
 #[test]
 fn a_chats_failed_launch_resumes_with_shoal_resume() {
     let fixture = failed_chat_launch();
@@ -2667,8 +2474,6 @@ fn a_chats_failed_launch_resumes_with_shoal_resume() {
     assert_eq!(queued, [chat.as_str()], "{restored}");
 }
 
-/// `--discard-agent` drops a chat's failed launch from the queue, with the
-/// records it saved beside it, and keeps the chat.
 #[test]
 fn discarding_a_chats_agent_drops_its_failed_launch() {
     let fixture = failed_chat_launch();
@@ -2690,14 +2495,10 @@ fn discarding_a_chats_agent_drops_its_failed_launch() {
     assert_eq!(fixture.ok(&["list", "--chats"])[0]["id"], chat.as_str());
 }
 
-/// A failed chat launch the resume picker chooses queues again, as one
-/// the command line names does.
 #[test]
 fn a_failed_chat_launch_picked_to_resume_queues_again() {
     let fixture = failed_chat_launch();
 
-    // The picker takes the first space whose agent can resume, the failed
-    // chat.
     let fzf = fixture.root.path().join("bin/fzf");
     install_test_script(fzf, "#!/bin/sh\nhead -n 1\n");
     let mut resume = fixture.command();
