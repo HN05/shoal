@@ -1,5 +1,3 @@
-//! Herdr as a terminal host: the tabs Shoal opens, their labels and focus,
-//! and closing them.
 use super::forge::github_issue;
 use super::start::strip_shoal_arguments;
 use super::*;
@@ -118,7 +116,6 @@ pub(crate) fn herdr_worker(fixture: &Fixture) -> Vec<String> {
     serde_json::from_slice(&worker).unwrap()
 }
 
-/// The worker Herdr runs in the created tab, with that tab's environment.
 pub(crate) fn herdr_worker_command(fixture: &Fixture) -> Command {
     let mut command = fixture.command();
     command
@@ -140,7 +137,6 @@ pub(crate) fn herdr_worker_command(fixture: &Fixture) -> Command {
     command
 }
 
-/// The file the tab's shell follows to enter the workspace its worker added.
 fn herdr_tab_directive(fixture: &Fixture) -> PathBuf {
     herdr_calls(fixture)[0]
         .iter()
@@ -158,7 +154,6 @@ pub(crate) fn herdr_changes(fixture: &Fixture) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// How many tabs Shoal opened so far.
 pub(crate) fn herdr_tabs(fixture: &Fixture) -> usize {
     let calls = fs::read_to_string(fixture.root.path().join("herdr-calls")).unwrap_or_default();
     (calls.lines())
@@ -166,8 +161,6 @@ pub(crate) fn herdr_tabs(fixture: &Fixture) -> usize {
         .count()
 }
 
-/// Wait until Shoal opened a tab beyond the `before` it had opened, as the
-/// queue does for a start whose agent it starts in the background.
 pub(crate) fn wait_for_tab(fixture: &Fixture, before: usize) {
     support::wait::wait_until("a new herdr tab", || herdr_tabs(fixture) > before);
 }
@@ -218,7 +211,6 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
         "",
     );
     assert!(caller.status.success(), "{}", printed(&caller));
-    // The workspace is recorded at once, and the queue opens its agent's tab.
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
     assert_eq!(fs::read_to_string(directive).unwrap(), "unchanged");
     let calls = support::wait::wait_for("the tab running its worker", || {
@@ -227,7 +219,6 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
     });
     assert_eq!(&calls[0][..3], ["tab", "create", "--workspace"]);
     assert!(calls[0].iter().any(|arg| arg == "--no-focus"));
-    // The tab gets the caller's output setting, not the Herdr server's.
     assert!(calls[0].iter().any(|arg| arg == "SHOAL_OUTPUT=text"));
     assert_eq!(&calls[1][..3], ["pane", "run", "w1:p9"]);
     let state = fixture.root.path().join("state");
@@ -251,7 +242,6 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
         "{} {transcript}",
         printed(&agent)
     );
-    // The tab's shell, not the caller's, enters the workspace after the agent.
     let tab_directive = herdr_tab_directive(&fixture);
     let workspace = fixture.ok(&["status", &fixture.id("herdr-agent")]);
     assert_eq!(
@@ -278,7 +268,6 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
 fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
     let fixture = Fixture::with_config(Some("[terminal.herdr]\ntab_name = 'resumed {branch}'\n"));
     install_fake_herdr(&fixture);
-    // The first agent's pane is back at its prompt; the second's is busy.
     fs::write(fixture.root.path().join("idle-panes"), "w1:p5\n").unwrap();
     let mut expected = Vec::new();
     for (name, pane) in [("first", "w1:p5"), ("second", "w1:p6")] {
@@ -320,13 +309,9 @@ fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
         assert!(run[3].contains(&resume), "{run:?}");
         assert!(run[3].ends_with(close), "{run:?}");
     };
-    // The idle pane the first agent stopped in runs its restore again; the
-    // busy one of the second does not.
     let reused = run_in(&calls, "w1:p5").unwrap();
     resumed(&reused, &expected[0], "");
     assert!(run_in(&calls, "w1:p6").is_none(), "{calls:?}");
-    // The reused pane's shell gets the caller's output setting for the agent,
-    // and the resume there shows text to the person at that pane.
     assert!(reused[3].starts_with("env SHOAL_OUTPUT=text "), "{calls:?}");
     assert!(reused[3].contains(" --text resume "), "{calls:?}");
     let create = calls
@@ -338,15 +323,11 @@ fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
     let label = create.iter().position(|arg| arg == "--label").unwrap();
     assert_eq!(create[label + 1], "resumed second");
     assert!(create.iter().any(|arg| arg == "--no-focus"));
-    // The new tab closes with its workspace.
     let opened = run_in(&calls, "w1:p9").unwrap();
     let close = "--opened-in herdr --close-in herdr";
     resumed(&opened, &expected[1], close);
 }
 
-/// Save stopped agents of new workspaces `first` and `second` that ran in
-/// Herdr panes `w1:p5` and `w1:p6`, of which only the first is back at its
-/// prompt, and record the zmx sessions restores open.
 fn herdr_stopped_agents(fixture: &Fixture) {
     install_fake_herdr(fixture);
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -357,8 +338,6 @@ fn herdr_stopped_agents(fixture: &Fixture) {
     }
 }
 
-/// Wait until a restore sent its command into the zmx session of each of
-/// the workspaces `names`.
 fn wait_for_zmx_restores(fixture: &Fixture, names: &[&str]) {
     wait_until("the restores' zmx sessions", || {
         let calls = super::zmx::zmx_calls(fixture);
@@ -369,8 +348,6 @@ fn wait_for_zmx_restores(fixture: &Fixture, names: &[&str]) {
     });
 }
 
-/// Without new tabs, an idle recorded pane is still reused, and an agent
-/// whose pane is busy starts in the default host's background session.
 #[test]
 fn herdr_resume_without_new_tabs_reuses_idle_panes() {
     let fixture = Fixture::with_config(Some("[terminal.herdr]\nnew_tab = false\n"));
@@ -390,8 +367,6 @@ fn herdr_resume_without_new_tabs_reuses_idle_panes() {
     assert!(calls.iter().all(|call| call[..2] != ["tab", "create"]));
 }
 
-/// Turned off, Herdr is never called: every agent starts in the default
-/// host's background session.
 #[test]
 fn herdr_resume_turned_off_starts_in_the_default_host() {
     let fixture = Fixture::with_config(Some("[terminal.herdr]\nenabled = false\n"));
@@ -424,7 +399,6 @@ fn herdr_reports_issue_lookup_errors_before_the_agent_picker() {
         "{} {transcript}",
         printed(&caller)
     );
-    // Its only repository is taken without a picker.
     assert!(transcript.contains("lookup-failed"), "{transcript}");
     assert!(!transcript.contains("Agent>"), "{transcript}");
     assert!(!fixture.root.path().join("herdr-calls").exists());
@@ -474,7 +448,6 @@ fn herdr_tabs_take_the_name_of_their_space() {
                 "fix/short",
                 "--issue",
                 url,
-                // Beside the workspace the first start opened on it.
                 "--yes",
                 "--agent",
                 "pi",
@@ -492,7 +465,6 @@ fn herdr_tabs_take_the_name_of_their_space() {
                 "--agent",
                 "pi",
             ],
-            // The branch's workspace takes the start under its name.
             "Fix API timeout",
             "Fix API timeout",
             false,
@@ -555,14 +527,12 @@ fn herdr_tab_name_templates_survive_handoff() {
             "project topic #34: Literal {branch} $(touch injected)",
             "project topic #34: Literal {branch} $(touch injected)",
         ),
-        // A focused start's place, opened from here, takes the issue too.
         (
             Some("https://github.com/team/project/issues/34"),
             true,
             "project topic #34: Literal {branch} $(touch injected)",
             "project topic #34: Literal {branch} $(touch injected)",
         ),
-        // Removal deleted the earlier topics, which had no commits.
         (None, false, "project topic #: ", "project topic #: "),
     ] {
         fixture.ok(&[
@@ -619,8 +589,6 @@ fn herdr_tab_name_templates_survive_handoff() {
     }
 }
 
-/// A start of an existing workspace's agent names the place it opens after
-/// the workspace's issue even once that issue is closed.
 #[test]
 fn a_reopened_workspaces_tab_takes_its_closed_issue() {
     let fixture = Fixture::with_config(Some(
@@ -649,7 +617,6 @@ fn a_reopened_workspaces_tab_takes_its_closed_issue() {
     assert_eq!(create[label + 1], "#34: Fix the timeout");
 }
 
-/// `shoal rename` run in the tab Shoal opened for `workspace`.
 fn rename_in_herdr(fixture: &Fixture, workspace: &str, name: &str) -> Output {
     fixture
         .command()
@@ -698,7 +665,6 @@ fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
         "Agent tab names"
     );
 
-    // A tab the user renamed keeps its name.
     fs::write(
         fixture.root.path().join("herdr-tab-labels"),
         serde_json::json!({"w1:t9": "notes"}).to_string(),
@@ -709,8 +675,6 @@ fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
     assert!(renamed.status.success(), "{}", printed(&renamed));
     assert_eq!(herdr_changes(&fixture).len(), before);
 
-    // A tab the user closed keeps the name on the record only, though it
-    // showed the label Shoal gave it.
     fs::write(
         fixture.root.path().join("herdr-tab-labels"),
         serde_json::json!({"w1:t9": "Tab names"}).to_string(),
@@ -729,7 +693,6 @@ fn a_rename_renames_the_herdr_tab_shoal_opened_for_it() {
 
     let refused = rename_in_herdr(&fixture, &topic, "two\nlines");
     assert!(!refused.status.success());
-    // Without a space, the name is refused before a picker asks for one.
     let (refused, transcript) =
         fixture.interactive_command(fixture.command().args(["rename", "   "]), "");
     assert!(!refused.status.success());
@@ -759,11 +722,9 @@ fn herdr_plans_name_the_launch_instead_of_its_issue() {
         .iter()
         .find_map(|arg| arg.strip_prefix("SHOAL_PLACE_PLAN="))
         .unwrap();
-    // The place reads the launch, issue included, from its queue entry.
     assert!(!plan.contains("xxxx"), "{plan}");
     let plan: Value = serde_json::from_str(plan).unwrap();
     assert!(plan["queue_entry"].is_string(), "{plan}");
-    // The issue prompt lets the agent start without the user.
     assert!(calls[0].iter().any(|arg| arg == "--no-focus"));
 }
 
@@ -780,7 +741,6 @@ fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
         config.push_str("[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n");
         let fixture = Fixture::with_config(Some(&config));
         install_fake_herdr(&fixture);
-        // A workspace without an agent comes from create.
         let command = if agent.is_some() { "start" } else { "create" };
         let mut args = vec![command, fixture.repo.to_str().unwrap(), "--branch", "focus"];
         if let Some(agent) = agent {
@@ -797,7 +757,6 @@ fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
     let fixture = Fixture::new();
     fixture.add_github_origin();
     install_fake_herdr(&fixture);
-    // A workspace on an issue without an agent waits for the user.
     fixture.script_github(&github_issue(34, "Focus", ""));
     let (caller, transcript) = herdr_call(
         &fixture,
@@ -835,8 +794,6 @@ fn a_json_start_opens_its_tab_only_from_a_terminal() {
         "{started}"
     );
     assert!(herdr_calls(&fixture)[0].iter().any(|arg| arg == "--focus"));
-    // An unattended agent's tab stays in the background: the queue opens
-    // it once the agent starts, and JSON reports the recorded workspace.
     let background = [
         "--json",
         "start",
@@ -884,7 +841,6 @@ fn attach_previous_returns_to_the_herdr_tab_a_focused_add_opened() {
             fixture.interactive_command(&mut herdr_worker_command(&fixture), "");
         assert!(worker.status.success(), "{} {transcript}", printed(&worker));
     };
-    // A tab opened in the background shows nothing to return to.
     add("hidden", false);
     let (output, _) = herdr_call(&fixture, &["attach", "-"], "");
     assert!(!output.status.success());
@@ -1004,7 +960,6 @@ fn herdr_retains_setup_failures_and_can_disable_completion_closure() {
     assert_eq!(herdr_changes(&fixture).len(), 3);
     fixture.ok(&["done", &fixture.id("retain")]);
     assert_eq!(herdr_changes(&fixture).len(), 3);
-    // Enable closure, then fail setup before the agent can start.
     fs::write(
         fixture.repo.join(".shoal.toml"),
         "setup.command = 'fail-setup'\n[terminal.herdr]\nclose_when_done = true\n",
@@ -1149,7 +1104,6 @@ fn herdr_tab_watchers_end_with_their_tab_whatever_the_daemon_reports() {
         let mut watcher = watch(&fixture, &active, tab);
         wait_until("Herdr tab polling", || tab_gets(&fixture, tab) >= 2);
         assert!(watcher.try_wait().unwrap().is_none());
-        // A failed tab query is not a closed tab.
         let unreachable = fixture.root.path().join("herdr-unreachable");
         fs::write(&unreachable, "").unwrap();
         let seen = tab_gets(&fixture, tab);
@@ -1165,12 +1119,9 @@ fn herdr_tab_watchers_end_with_their_tab_whatever_the_daemon_reports() {
         let status = wait_for("tab watcher exit", || watcher.try_wait().unwrap());
         assert!(status.success());
     }
-    // Only reads: a gone tab leaves nothing to close.
     assert!(!fixture.root.path().join("herdr-calls").exists());
 }
 
-/// Wait for Shoal to close the pane it opened the tab with, which closes
-/// the tab.
 fn wait_for_herdr_close(fixture: &Fixture) {
     wait_until("Herdr pane closure", || herdr_closed(fixture));
 }
@@ -1218,7 +1169,6 @@ fn herdr_removal_and_cleanup_close_the_pane_shoal_opened_without_a_watcher() {
             .any(|place| place["origin"]["place"] == "w1:p9")
     };
     assert!(recorded(&fixture));
-    // A server Shoal cannot reach keeps the record for the next sweep.
     let unreachable = fixture.root.path().join("herdr-unreachable");
     fs::write(&unreachable, "").unwrap();
     fixture.ok(&["rm", "--wait", &fixture.id("tabbed"), "--yes"]);
@@ -1236,7 +1186,6 @@ fn herdr_removal_and_cleanup_close_the_pane_shoal_opened_without_a_watcher() {
     fs::remove_file(unreachable).unwrap();
     fixture.ok(&["cleanup", "spaces"]);
     assert!(!recorded(&fixture));
-    // The pane is closed and forgotten; a later sweep leaves it alone.
     let closed = closes(&fixture);
     fixture.ok(&["cleanup", "spaces"]);
     assert_eq!(closes(&fixture), closed);
@@ -1247,7 +1196,6 @@ fn chat_rename_relabels_a_herdr_tab_that_still_shows_the_old_name() {
     let fixture = Fixture::new();
     install_fake_herdr(&fixture);
     let repository = fixture.ok(&["repo", "ls"])[0].clone();
-    // The chats last while this test's process runs.
     let start = |name: &str, pane: &str, owned: bool| {
         fixture.chat_at(
             &repository,
@@ -1255,8 +1203,6 @@ fn chat_rename_relabels_a_herdr_tab_that_still_shows_the_old_name() {
             serde_json::json!({"host": "herdr", "place": pane, "owned": owned}),
         );
     };
-    // Shoal opened `talk`'s tab under its name; `mine` runs in a tab the
-    // user named.
     start("talk", "w1:p3", true);
     start("mine", "w1:p4", false);
     fs::write(
@@ -1280,7 +1226,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
     install_fake_herdr(&fixture);
     let home = fixture.root.path();
     let socket = "/herdr/work/herdr.sock";
-    // The chat's agent runs in a Herdr pane.
     let (_agent, _) = fixture.run_chat_with("talk", &[], |command| {
         command
             .env("HERDR_ENV", "1")
@@ -1290,7 +1235,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
     });
     let calls_since = |count: usize| herdr_calls(&fixture)[count..].to_vec();
 
-    // Outside Herdr, the tab is focused and a client attaches its session.
     let started = match home.join("herdr-calls").exists() {
         true => herdr_calls(&fixture).len(),
         false => 0,
@@ -1310,7 +1254,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
         ]
     );
 
-    // In a pane of the same server, focusing the tab shows it.
     let before = herdr_calls(&fixture).len();
     let mut same = fixture.command();
     same.args(["attach", &fixture.id("talk")])
@@ -1328,7 +1271,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
         &["tab", "focus", "w1:t4"]
     );
 
-    // A pane of another Herdr server cannot show it.
     let before = herdr_calls(&fixture).len();
     let mut other = fixture.command();
     other
@@ -1345,7 +1287,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
         "{transcript}"
     );
 
-    // Disabled, Herdr is never called and the pane is no session.
     fs::remove_file(home.join("herdr-calls")).unwrap();
     let config = home.join(".config/shoal/config.toml");
     fs::write(&config, "[terminal.herdr]\nenabled = false\n").unwrap();
@@ -1354,7 +1295,6 @@ fn attach_shows_a_herdr_tab_and_attaches_its_session_from_outside_herdr() {
     assert!(!home.join("herdr-calls").exists());
     fs::remove_file(&config).unwrap();
 
-    // A closed pane leaves nothing to attach.
     fs::write(home.join("closed-panes"), "w1:p4\n").unwrap();
     let (output, _) = fixture.interactive(&["attach", &fixture.id("talk")], "");
     assert!(!output.status.success());
@@ -1397,7 +1337,6 @@ fn attach_previous_returns_to_a_herdr_tab_an_agent_launch_left_open() {
             .clone()
     };
     assert_eq!(previous(), "w1:t4");
-    // Outside Herdr, an agent launch opens a tab and attaches its session.
     let mut launch = fixture.command();
     launch.args([
         "start",
@@ -1460,8 +1399,6 @@ fn attach_previous_returns_to_a_herdr_tab_after_its_client_detaches() {
     assert_eq!(attached(), 2);
 }
 
-/// A focused start of an existing workspace's agent opens its tab here, and
-/// the agent there starts with the task the start gave it.
 #[test]
 fn a_focused_worker_start_keeps_its_task_in_the_tab_it_opens() {
     let fixture = Fixture::with_config(Some(
@@ -1481,8 +1418,6 @@ fn a_focused_worker_start_keeps_its_task_in_the_tab_it_opens() {
     assert!(told.split('\0').any(|arg| arg == "do it"), "{told:?}");
 }
 
-/// An agent started in a mode whose `focus` is off opens its tab in the
-/// background, whatever `terminal.focus` says.
 #[test]
 fn an_agent_started_in_a_background_mode_opens_its_tab_unfocused() {
     let fixture = Fixture::with_config(Some(
