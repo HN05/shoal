@@ -216,6 +216,18 @@ impl Repositories for Manager {
         Box::pin(self.found_repository(selector))
     }
 
+    fn item_at<'a>(
+        &'a self,
+        origin: &'a str,
+        kind: LinkKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<ItemRef>> {
+        Box::pin(async move {
+            let forge = self.forges.forge(origin).await?;
+            ItemRef::numbered(&forge, kind, number)
+        })
+    }
+
     fn item<'a>(
         &'a self,
         id: &'a RepositoryId,

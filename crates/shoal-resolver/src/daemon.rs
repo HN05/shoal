@@ -157,6 +157,15 @@ pub trait Repositories: Send + Sync {
     ) -> BoxFuture<'a, Result<Option<FoundRepository>>>;
 
     /// The `kind` item numbered `number` on the forge of the repository
+    /// cloned from `origin`, which only another machine registers.
+    fn item_at<'a>(
+        &'a self,
+        origin: &'a str,
+        kind: LinkKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<ItemRef>>;
+
+    /// The `kind` item numbered `number` on the forge of the repository
     /// `id`.
     fn item<'a>(
         &'a self,

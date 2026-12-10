@@ -66,7 +66,7 @@ async fn a_pr_holds_the_prs_stacked_on_it_and_its_runs() {
 #[tokio::test]
 async fn machines_reach_what_their_spaces_link() {
     assert_eq!(named(&["m1/pr"]).await, "r12/pr42");
-    assert_eq!(named(&["m2/i"]).await, "r12/i7");
+    assert_eq!(named(&["m2/i"]).await, "r9/i7 r12/i7");
     assert_eq!(named(&["m1/pr:failing"]).await, "r12/pr42");
     assert_eq!(named(&["m1/pr:-failing"]).await, "");
     assert_eq!(named(&["m1/pr:open:-draft"]).await, "r12/pr42");
@@ -98,14 +98,14 @@ async fn a_page_starts_after_the_member_its_cursor_names() {
         after: None,
     };
     let members = members_in(None, &["s"], first).await.unwrap();
-    assert_eq!((shown(&members), members.total), ("s6 s5".into(), 3));
+    assert_eq!((shown(&members), members.total), ("s7 s6".into(), 4));
     let next = members.next.expect("a page follows");
     let rest = Page {
         limit: Some(2),
         after: Some(next),
     };
     let members = members_in(None, &["s"], rest).await.unwrap();
-    assert_eq!(shown(&members), "s3");
+    assert_eq!(shown(&members), "s5 s3");
     assert_eq!(members.next, None);
 }
 
@@ -171,4 +171,9 @@ async fn a_repository_only_another_machine_registers_steps_from_the_hub() {
 async fn a_machine_holds_the_alerts_recorded_on_it() {
     assert_eq!(named(&["m1/a"]).await, "a8 a7");
     assert_eq!(named(&["m2/a"]).await, "");
+}
+
+#[tokio::test]
+async fn an_item_of_a_repository_only_another_machine_registers_steps_on() {
+    assert_eq!(named(&["r9/i7/s"]).await, "s7");
 }

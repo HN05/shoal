@@ -143,10 +143,10 @@ async fn forge_item(
 ) -> Result<(Entity, Selector)> {
     let named = kind.item_selector(item);
     let repository = match item.repository {
-        Some(number) => {
-            let found = daemon.repositories().numbered(number).await?;
-            found.ok_or_else(|| absent(Selector::Repository(number)))?
-        }
+        Some(number) => match daemon.repositories().numbered(number).await? {
+            Some(found) => found,
+            None => return remote_item(daemon, kind, number, item).await,
+        },
         None => {
             let id = context.and_then(|space| space.repository.clone());
             let found = match id {
@@ -164,6 +164,30 @@ async fn forge_item(
         ..item
     };
     Ok((Entity::Item { url }, kind.item_selector(whole)))
+}
+
+/// The issue, PR or CI run `item` of the repository numbered `number`,
+/// which only another machine of the hub registers, named on the forge it
+/// is cloned from.
+async fn remote_item(
+    daemon: &dyn Daemon,
+    kind: LinkKind,
+    number: RepositoryNumber,
+    item: RepositoryItem,
+) -> Result<(Entity, Selector)> {
+    let registered = daemon.repositories().registered().await?;
+    let found = (registered.into_iter()).find(|found| found.repository.number == number);
+    let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
+    let origin = found.origin.ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} has no origin to name its items by",
+            Selector::Repository(number)
+        )
+    })?;
+    let url = (daemon.repositories())
+        .item_at(&origin, kind, item.number)
+        .await?;
+    Ok((Entity::Item { url }, kind.item_selector(item)))
 }
 
 /// The thread or approval request `item` names, in its own space or else

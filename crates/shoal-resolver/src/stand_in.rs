@@ -53,6 +53,12 @@ pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
     ItemRef::parse_kind(kind, &format!("{FORGE}/{route}/{number}")).unwrap()
 }
 
+/// Issue `number` of repository 9, which only machine m2 registers.
+fn site_issue(number: u64) -> ItemRef {
+    let url = format!("https://forge.example/team/site/issues/{number}");
+    ItemRef::parse_kind(LinkKind::Issue, &url).unwrap()
+}
+
 fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts {
     SpaceFacts {
         id: SpaceId::from(id.to_owned()),
@@ -183,6 +189,15 @@ pub(crate) fn stand_in() -> StandIn {
         }),
         ..space("five", 5, "m-two", ListStatus::Finished)
     };
+    let seven = SpaceFacts {
+        repository: Some(RepositoryNumber::new(9)),
+        links: vec![(Relation::Assigned, site_issue(7))],
+        reported: Some(Reported {
+            threads: Vec::new(),
+            approvals: Vec::new(),
+        }),
+        ..space("seven", 7, "m-two", ListStatus::Working)
+    };
     let six = SpaceFacts {
         parent: Some(three.id.clone()),
         ..space("six", 6, "m-one", ListStatus::Blocked)
@@ -199,7 +214,7 @@ pub(crate) fn stand_in() -> StandIn {
         ],
     )]);
     StandIn {
-        spaces: vec![three, five, six],
+        spaces: vec![three, five, six, seven],
         threads,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
@@ -363,6 +378,25 @@ impl Repositories for StandIn {
         number: u64,
     ) -> BoxFuture<'a, Result<ItemRef>> {
         ready(url(kind, number))
+    }
+
+    fn item_at<'a>(
+        &'a self,
+        origin: &'a str,
+        kind: LinkKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<ItemRef>> {
+        let forge = origin.trim_end_matches(".git");
+        let route = match kind {
+            LinkKind::Issue => "issues",
+            LinkKind::Pr => "pulls",
+            LinkKind::Ci => "actions/runs",
+        };
+        std::future::ready(ItemRef::parse_kind(
+            kind,
+            &format!("{forge}/{route}/{number}"),
+        ))
+        .boxed()
     }
 }
 
