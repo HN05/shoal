@@ -1,5 +1,3 @@
-//! `shoal move --machine`: moving a space to another machine joined to the
-//! same hub, whose claim of the space at the hub commits the move.
 use std::fs;
 
 use serde_json::{Value, json};
@@ -14,12 +12,8 @@ use super::support::{
     wait::{try_wait_for, wait_for},
 };
 
-/// A picker that records its rows and picks those whose IDs
-/// `SHOAL_TEST_PICK_ID` lists, separated by spaces.
 const PICKER: &str = "#!/bin/sh\ncat > \"$SHOAL_TEST_PICK_INPUT\"\nawk -F '\\t' -v ids=\" $SHOAL_TEST_PICK_ID \" 'index(ids, \" \" $1 \" \") { print }' \"$SHOAL_TEST_PICK_INPUT\"\n";
 
-/// A hub with the joined machines `laptop` and `desk`, whose global config
-/// is `desk_config`, with their IDs at the hub.
 fn machines(desk_config: &str) -> (Base, Base, Base, String, String) {
     let hub = machine(true, "app");
     let laptop = machine(false, "app");
@@ -29,7 +23,6 @@ fn machines(desk_config: &str) -> (Base, Base, Base, String, String) {
     (hub, laptop, desk, laptop_id, desk_id)
 }
 
-/// The spaces `machine` runs itself.
 fn own_spaces(machine: &Base) -> Vec<Value> {
     let listed = machine.ok(&["list"]);
     (listed.as_array().unwrap().iter())
@@ -65,7 +58,6 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
         "{notes:?}"
     );
     assert!(own_spaces(&laptop).iter().all(|space| space["id"] != work));
-    // Its agent hears where it is now.
     let told = message_with(&desk, &work, "moved here from machine laptop");
     assert_eq!(told["kind"], "space_moved", "{told}");
 }
@@ -117,7 +109,6 @@ fn a_move_to_an_offline_machine_fails_at_once_naming_it() {
 #[test]
 fn a_space_the_destination_cannot_take_stays_on_its_machine() {
     let (_hub, laptop, desk, _laptop_id, _desk_id) = machines("");
-    // Without an origin, the desk has nothing to clone the repository from.
     let work = workspace(&laptop, "work");
 
     let moved = laptop.run(&["move", &work, "--machine", "desk", "--json"]);
@@ -138,7 +129,6 @@ fn a_move_whose_import_fails_after_the_claim_ends_the_space_where_it_was() {
     let moved = laptop.run(&["move", &work, "--machine", "desk", "--json"]);
 
     assert!(moved.status.success(), "{}", printed(&moved));
-    // The hub, not the failed import, says the desk took it.
     let warning = String::from_utf8_lossy(&moved.stderr);
     assert!(
         warning.contains("the hub says machine desk took"),
@@ -162,7 +152,6 @@ fn a_space_left_behind_keeps_the_moved_space_as_its_parent() {
 
     assert_eq!(moved["failed"], json!([]), "{moved}");
     listed(&hub, &work, &desk_id);
-    // The hub lists it on the laptop still, below the space on the desk.
     wait_for("the child below the moved space", || {
         let child = listed(&hub, &child, &laptop_id);
         (child["parent"] == work.as_str()).then_some(())
@@ -181,7 +170,6 @@ fn a_space_moved_without_its_parent_stays_below_it() {
     let moved = laptop.ok(&["move", &child, "--machine", "desk"]);
 
     assert_eq!(moved["failed"], json!([]), "{moved}");
-    // The desk keeps the parent as it imports the space.
     let arrived = &moved["moved"][0]["arrived"]["space"];
     assert_eq!(arrived["parent"]["id"], work.as_str(), "{moved}");
     // The hub's listing settles after the move returns; a lost parent still
@@ -197,7 +185,6 @@ fn a_space_moved_without_its_parent_stays_below_it() {
             "the hub never listed the moved space below its parent: {last}\non the desk: {status}"
         );
     }
-    // Each machine reads the link to the other one's space.
     let status = desk.ok(&["status", &child]);
     assert_eq!(
         status["workspace"]["parent"]["id"],
@@ -220,7 +207,6 @@ fn a_move_on_a_terminal_offers_a_joined_machine_first_then_picks_it() {
     install_test_script(laptop.root.path().join("bin/fzf"), PICKER);
     let rows = laptop.root.path().join("picker-rows");
     let mut command = laptop.command();
-    // The kind picker's first row, then the desk among the machines.
     let picked = format!("0 {desk_id}");
     command
         .env("SHOAL_TEST_PICK_INPUT", &rows)
@@ -236,8 +222,6 @@ fn a_move_on_a_terminal_offers_a_joined_machine_first_then_picks_it() {
 
     assert!(moved.status.success(), "{}", printed(&moved));
     listed(&hub, &work, &desk_id);
-    // The machine picker offers the other machines by number and name,
-    // never this one.
     let machines = fs::read_to_string(&rows).unwrap();
     let names: Vec<&str> = (machines.lines())
         .filter_map(|row| row.split_once('\t')?.1.split_once(' '))
@@ -294,7 +278,6 @@ fn a_space_s_own_move_waits_for_its_agent_s_turn_then_goes() {
     assert!(output.status.success(), "{}", printed(&output));
     let deferred: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(deferred["space"], work.as_str(), "{deferred}");
-    // No agent runs there, so its turn has ended and the move goes.
     listed(&hub, &work, &desk_id);
 }
 
@@ -310,7 +293,6 @@ fn a_copy_s_agent_is_not_told_that_its_space_moved() {
     let copy = copied["moved"][0]["arrived"]["space"]["id"]
         .as_str()
         .unwrap();
-    // The import answered after it told the agents of what moved.
     let to = json!({"space": {"space": copy}});
     let alerts = desk.request(json!({"list_alerts": {"to": to, "unread_only": true, "limit": 50}}));
     let told =
@@ -319,9 +301,6 @@ fn a_copy_s_agent_is_not_told_that_its_space_moved() {
     assert!(own_spaces(&laptop).iter().any(|space| space["id"] == work));
 }
 
-/// A workspace of the laptop, whose ID is `laptop_id` at `hub`, with work
-/// of its own, which the desk can clone the repository of, by its ID, once
-/// the hub lists it.
 fn laptop_work(hub: &Base, laptop: &Base, laptop_id: &str) -> String {
     give_origin(laptop);
     let work = workspace(laptop, "work");
@@ -334,7 +313,6 @@ fn laptop_work(hub: &Base, laptop: &Base, laptop_id: &str) -> String {
     work
 }
 
-/// Restore on `machine` the package in `file`, which must hold `work`'s.
 fn restores(machine: &Base, file: &std::path::Path, work: &str) {
     let file = file.to_str().unwrap();
     let restored = machine.ok(&["restore", "--from", file, "--no-resume"]);
@@ -377,7 +355,6 @@ fn a_file_the_command_cannot_create_refuses_another_machine_s_move_before_it_sta
     let refused = hub.run(&["move", &work, "-o", missing.to_str().unwrap()]);
 
     assert!(!refused.status.success(), "{}", printed(&refused));
-    // No move of it is left recorded there, which another would wait for.
     let file = hub.root.path().join("work.shoal");
     let moved = hub.ok(&["move", &work, "-o", file.to_str().unwrap()]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
@@ -400,8 +377,6 @@ fn a_copy_of_another_machine_s_space_goes_to_a_file_and_leaves_no_package_there(
     assert_ne!(restored["space"]["id"], work, "{restored}");
 }
 
-/// A workspace `laptop`, joined as `laptop_id`, created and removed, once
-/// `hub` listed it and then no longer does.
 fn laptop_removed_work(hub: &Base, laptop: &Base, laptop_id: &str) -> String {
     give_origin(laptop);
     let work = workspace(laptop, "work");
@@ -551,7 +526,6 @@ fn a_space_another_machine_refuses_ends_none_here_even_with_yes() {
     assert_eq!(packages_in(&directory), Vec::<String>::new());
 }
 
-/// Whether `machine` keeps a removal record of the space `id`.
 fn keeps_removed(machine: &Base, id: &str) -> bool {
     let removed = machine.ok(&["restore"])["removed"].clone();
     (removed.as_array().unwrap().iter()).any(|record| record["workspace_id"] == id)
@@ -576,7 +550,6 @@ fn a_removed_space_s_record_moves_to_a_joined_machine_where_its_restore_opens_it
 #[test]
 fn a_removed_space_s_record_the_destination_cannot_take_stays_on_its_machine() {
     let (_hub, laptop, desk, _laptop_id, _desk_id) = machines("");
-    // Without an origin, the desk has nothing to clone the repository from.
     let work = workspace(&laptop, "work");
     laptop.ok(&["rm", &work, "--wait", "--yes"]);
 
@@ -587,8 +560,6 @@ fn a_removed_space_s_record_the_destination_cannot_take_stays_on_its_machine() {
     assert!(!keeps_removed(&desk, &work));
 }
 
-/// A hub with room for agents and a laptop joined to it that admits one,
-/// each running an agent that runs until stopped.
 fn queueing_machines() -> (Base, Base) {
     let agent = "machine.overload.disk.enabled = false\n\
         [agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
@@ -603,7 +574,6 @@ fn queueing_machines() -> (Base, Base) {
     (hub, laptop)
 }
 
-/// The entry `machine`'s own queue holds for the space `id`.
 fn queued_here(machine: &Base, id: &str) -> Option<Value> {
     let queue = machine.ok(&["queue"]);
     (queue["entries"].as_array().unwrap().iter())
@@ -635,7 +605,6 @@ fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
     let started = laptop.run(&args);
     assert!(started.status.success(), "{}", printed(&started));
     let queued = laptop.id("queued");
-    // It waits for a slot once its workspace is set up.
     wait_for("the launch waiting for a slot", || {
         let entry = queued_here(&laptop, &queued)?;
         (entry["state"] == "queued" && entry["blockers"].is_null()).then_some(())

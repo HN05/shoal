@@ -1,6 +1,3 @@
-//! The pool: a heavy start that no machine starts now waits unplaced at the
-//! hub, whose pool keeps its only record, and the first machine with room
-//! claims it.
 use std::fs;
 
 use serde_json::Value;
@@ -16,22 +13,12 @@ use super::{
     },
 };
 
-/// An agent that runs until its space stops it.
 const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// No disk reading holds a start back; the base config already turns memory
-/// readings off.
 const NO_DISK: &str = "machine.overload.disk.enabled = false\n";
 
-/// A trigger of the repository, which fires only when run, whose agent works
-/// on the branch `nightly`.
 const NIGHTLY: &str = "[triggers.nightly]\non = 'webhook'\nagent = 'pi'\nbranch = 'nightly'\n";
 
-/// A hub that runs no heavy agents, with a coordinator workspace in a
-/// repository with an origin and the trigger [`NIGHTLY`], and an
-/// `always_on` server joined to it that
-/// registered a clone of that repository and runs one heavy agent at a time
-/// in sessions of its zmx.
 struct Machines {
     hub: Base,
     server: Base,
@@ -43,8 +30,6 @@ fn machines() -> Machines {
     machines_with(None)
 }
 
-/// The [`machines`], whose repository sets workspaces up with `setup`, a
-/// shell script, if any.
 fn machines_with(setup: Option<&str>) -> Machines {
     let hub = Base::start(
         home(),
@@ -89,8 +74,6 @@ fn machines_with(setup: Option<&str>) -> Machines {
     machines
 }
 
-/// Wait until the hub has the server's report that its admission would
-/// start `free` heavy agents.
 fn heavy_free(machines: &Machines, free: u64) {
     wait_for("the server's room", || {
         let members = machines.hub.ok(&["network", "ls"])["members"].clone();
@@ -104,8 +87,6 @@ fn heavy_free(machines: &Machines, free: u64) {
     });
 }
 
-/// The documents the start that `args` make in the coordinator print,
-/// under its scope.
 fn started(machines: &Machines, args: &[&str]) -> Vec<Value> {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
@@ -120,8 +101,6 @@ fn started(machines: &Machines, args: &[&str]) -> Vec<Value> {
     shown.map(Result::unwrap).collect()
 }
 
-/// The placement a start printed: a chat's start carries it, and a
-/// workspace's start prints it last.
 fn placement(shown: &[Value]) -> Value {
     match &shown[0]["placement"] {
         Value::Null => shown.last().unwrap().clone(),
@@ -129,8 +108,6 @@ fn placement(shown: &[Value]) -> Value {
     }
 }
 
-/// The space `name` as the hub lists it, once `machine` has it; the hub
-/// lists its own spaces without a machine.
 fn listed_on(machines: &Machines, name: &str, machine: &str) -> Value {
     let own = hub_machine(&machines.hub) == machine;
     wait_for("the space on its machine", || {
@@ -147,8 +124,6 @@ fn listed_on(machines: &Machines, name: &str, machine: &str) -> Value {
     })
 }
 
-/// The space `name` as the hub lists it while it waits in the pool, which
-/// no machine records.
 fn listed_pooled(machines: &Machines, name: &str) -> Value {
     wait_for("the space in the pool", || {
         let listed = machines.hub.ok(&["list"]);
@@ -158,7 +133,6 @@ fn listed_pooled(machines: &Machines, name: &str) -> Value {
     })
 }
 
-/// The ID of the agent's space `name`, once its agent runs on the server.
 fn running_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the agent running on the server", || {
         let listed = machines.server.ok(&["list"]);
@@ -170,7 +144,6 @@ fn running_on_server(machines: &Machines, name: &str) -> String {
     })
 }
 
-/// The server, full with the agent of its space `held`.
 fn full(machines: &Machines) -> String {
     let shown = started(machines, &["--branch", "held"]);
     let placed = placement(&shown);
@@ -180,7 +153,6 @@ fn full(machines: &Machines) -> String {
     held
 }
 
-/// Fire the trigger `nightly` on the hub, whose failed run exits 1.
 fn run_nightly(machines: &Machines) {
     let repo = machines.hub.repo.to_str().unwrap();
     machines
@@ -188,8 +160,6 @@ fn run_nightly(machines: &Machines) {
         .ok(&["trigger", "run", "nightly", "--repo", repo]);
 }
 
-/// What made the start of the agent of the server's space `id`, as the
-/// server's log records it.
 fn start_source(machines: &Machines, id: &str) -> Value {
     wait_for("the agent's start in the server's log", || {
         let log = machines.server.run(&["--json", "log", id]);
@@ -201,7 +171,6 @@ fn start_source(machines: &Machines, id: &str) -> Value {
     })
 }
 
-/// The pooled tasks the hub's store keeps.
 fn pooled(machines: &Machines) -> usize {
     let database = machines.hub.root.path().join("state/state.db");
     let database = shoal_store::test_support::open_database(&database).unwrap();
@@ -227,7 +196,6 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     let held = full(&machines);
     let shown = started(&machines, &["--branch", "child"]);
     assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
-    // No machine records it while it waits: the pool keeps its only record.
     let waiting = listed_pooled(&machines, "child");
     assert_eq!(pooled(&machines), 1);
     machines.server.ok(&["stop", &held]);
@@ -237,7 +205,6 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     wait_for("the start out of the pool", || {
         (pooled(&machines) == 0).then_some(())
     });
-    // The hub's machine, full all along, keeps no record of it.
     let listed = machines.hub.ok(&["list"]);
     let children = (listed.as_array().unwrap().iter()).filter(|space| space["name"] == "child");
     assert_eq!(children.count(), 1, "{listed}");

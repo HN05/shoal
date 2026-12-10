@@ -1,6 +1,3 @@
-//! Following an agent's session on another machine: its machine streams the
-//! bytes of the session's files through the hub as the agent's tool writes
-//! them.
 use std::{fs, io::Write as _, path::PathBuf, process::Stdio};
 
 use shoal_client::{
@@ -19,9 +16,6 @@ use super::{
     },
 };
 
-/// A laptop's workspace whose agent reported the session `followed`, as
-/// Claude Code's hooks do, with the path the laptop keeps its transcript
-/// at.
 struct Session {
     laptop: Base,
     laptop_id: String,
@@ -29,8 +23,6 @@ struct Session {
     transcript: PathBuf,
 }
 
-/// A laptop whose `claude` agent reports its session as Claude Code's
-/// hooks do.
 fn start_laptop() -> Base {
     Base::start(
         home(),
@@ -40,8 +32,6 @@ fn start_laptop() -> Base {
     )
 }
 
-/// A new workspace on `laptop` whose agent reported the session
-/// `followed`, by ID, with the path of its transcript.
 fn session_on(laptop: &Base) -> (String, PathBuf) {
     let space = workspace(laptop, "followed");
     let path = PathBuf::from(
@@ -73,8 +63,6 @@ fn session_on(laptop: &Base) -> (String, PathBuf) {
     (space, transcript)
 }
 
-/// The hub and a laptop joined to it, with [`Session`] there that the hub
-/// lists.
 fn laptop_session(hub: &Base) -> Session {
     let laptop = start_laptop();
     let laptop_id = join(&laptop, hub, "laptop");
@@ -94,7 +82,6 @@ fn first_turn() -> Vec<u8> {
     format!("{{\"turn\":1,\"text\":\"{}\"}}\n", "x".repeat(100_000)).into_bytes()
 }
 
-/// Append the transcript's second line, as the agent's tool writes it.
 fn second_turn(session: &Session) -> &'static [u8] {
     let line = b"{\"turn\":2}\n";
     let mut transcript = fs::OpenOptions::new()
@@ -105,7 +92,6 @@ fn second_turn(session: &Session) -> &'static [u8] {
     line
 }
 
-/// `machine`'s daemon as an app reaches it, as the user.
 pub(super) fn app(machine: &Base) -> Connector {
     let state = machine.root.path().join("state");
     Connector {
@@ -119,8 +105,6 @@ pub(super) fn app(machine: &Base) -> Connector {
     }
 }
 
-/// Add the transcript's bytes `follow` brings to `transcript`, until it
-/// ends with `expected`.
 async fn bytes_until<D: Daemon>(
     follow: &mut SessionFollow<D>,
     transcript: &mut Vec<u8>,
@@ -142,13 +126,10 @@ async fn bytes_until<D: Daemon>(
     }
 }
 
-/// The session's ID as a request selects its space.
 fn selected(session: &Session) -> SpaceSelector {
     SpaceSelector::id(&session.space.as_str().into())
 }
 
-/// Read the session `follow` brings first, which must be the one the agent
-/// reported.
 async fn followed_session<D: Daemon>(follow: &mut SessionFollow<D>) {
     let Followed::Session(followed) = follow.next().await.unwrap() else {
         panic!("expected the session first");
@@ -222,20 +203,15 @@ fn a_machine_follows_a_session_on_a_third_machine_from_its_end_and_reads_what_ca
     });
 }
 
-/// A follow of [`Session`] that read the transcript's first line, which a
-/// test then restarts a daemon below.
 struct Reading {
     runtime: tokio::runtime::Runtime,
     follow: SessionFollow<Connector>,
 }
 
-/// Follow `session` from `follower` until it read the transcript so far.
 fn reading(session: &Session, follower: Connector) -> Reading {
     reading_space(selected(session), follower)
 }
 
-/// Follow the space `space` from `follower` until it read the transcript
-/// so far.
 fn reading_space(space: SpaceSelector, follower: Connector) -> Reading {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let follow = runtime.block_on(async {
@@ -250,8 +226,6 @@ fn reading_space(space: SpaceSelector, follower: Connector) -> Reading {
 }
 
 impl Reading {
-    /// Check that the follow goes on with only what `session`'s transcript
-    /// gains from now on.
     fn goes_on(mut self, session: &Session) {
         let second = second_turn(session);
         let next = self.runtime.block_on(self.follow.next()).unwrap();
@@ -274,8 +248,6 @@ fn a_follow_goes_on_from_where_it_read_after_a_daemon_restart() {
     reading.goes_on(&session);
 }
 
-/// The hub and a laptop with [`Session`], and a desk that follows it
-/// through the hub until it read the transcript so far.
 fn followed_from_the_desk() -> (Base, Session, Base, Reading) {
     let hub = machine(true, "app");
     let session = laptop_session(&hub);
@@ -304,7 +276,6 @@ fn a_follow_by_number_goes_on_in_its_space_after_joining_renumbered_it() {
     wait_for("the renumbered space", || {
         (number(&laptop) != first).then_some(())
     });
-    // Followed again, the number names the hub's space now.
     laptop.restart();
     let session = Session {
         laptop,
@@ -329,7 +300,6 @@ fn a_follow_through_the_hub_goes_on_once_the_hub_is_back() {
     reading.goes_on(&session);
 }
 
-/// A token of the laptop's space, as its process holds one.
 fn issued_token(session: &Session) -> String {
     let issued = session
         .laptop
@@ -337,7 +307,6 @@ fn issued_token(session: &Session) -> String {
     issued["data"].as_str().unwrap().to_owned()
 }
 
-/// Revoke `token`, which `session`'s space issued.
 fn revoke(session: &Session, token: &str) {
     let revoke = serde_json::json!({"revoke_scope": {"space": session.space, "token": token}});
     let revoked = session.laptop.request(revoke);

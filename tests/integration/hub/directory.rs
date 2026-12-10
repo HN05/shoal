@@ -1,6 +1,3 @@
-//! The hub's directory of every joined machine's spaces: what `shoal list`
-//! and `shoal status` show of the other machines, one owner per space ID,
-//! and restores of a space another machine runs.
 use std::{fs, path::Path};
 
 use serde_json::Value;
@@ -13,12 +10,10 @@ use super::support::{
     wait::wait_for,
 };
 
-/// A machine with a registered repository, which the hub when `hub`.
 pub(super) fn machine(hub: bool, repository: &str) -> Base {
     start(home(), hub, repository)
 }
 
-/// [`machine`] in `root`, which may hold a state directory already.
 fn start(root: Home, hub: bool, repository: &str) -> Base {
     let config = match hub {
         true => "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n",
@@ -27,9 +22,6 @@ fn start(root: Home, hub: bool, repository: &str) -> Base {
     Base::start(root, config, repository, &[])
 }
 
-/// Join `machine` to `hub` as `name` through the command transport, and
-/// return its ID at the hub once its link is open and it numbers new
-/// spaces from the hub's sequence.
 pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
     let connect = format!(
         "{} --state-dir {} daemon connect",
@@ -49,7 +41,6 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
     membership["member"].as_str().unwrap().to_owned()
 }
 
-/// Whether `machine` keeps spare numbers the hub gave it.
 fn numbers_from_hub(machine: &Base) -> bool {
     let database =
         shoal_store::test_support::open_database(machine.root.path().join("state/state.db"))
@@ -64,14 +55,12 @@ pub(super) fn hub_machine(hub: &Base) -> String {
     own.unwrap()["id"].as_str().unwrap().to_owned()
 }
 
-/// Start a workspace on the new branch `name` and return its ID.
 pub(super) fn workspace(machine: &Base, name: &str) -> String {
     let repo = machine.repo.to_str().unwrap();
     machine.ok(&["create", repo, "--branch", name]);
     machine.id(name)
 }
 
-/// The listed space `id` of the machine `of`, once `machine` lists it.
 pub(super) fn listed(machine: &Base, id: &str, of: &str) -> Value {
     wait_for("the other machine's space", || {
         let listed = machine.ok(&["list"]);
@@ -81,8 +70,6 @@ pub(super) fn listed(machine: &Base, id: &str, of: &str) -> Value {
     })
 }
 
-/// A copy of `machine`'s state in a new home, without its membership of
-/// the hub, as on another machine that joins it of its own.
 fn copied(machine: &Base) -> Home {
     let copy = home();
     fs::create_dir_all(copy.path().join("state")).unwrap();
@@ -98,8 +85,6 @@ fn copied(machine: &Base) -> Home {
     copy
 }
 
-/// Give `machine`'s repository an origin with its `main`, and return the
-/// origin's URL.
 pub(super) fn give_origin(machine: &Base) -> String {
     let root = machine.root.path();
     git(root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -113,9 +98,6 @@ pub(super) fn give_origin(machine: &Base) -> String {
     origin
 }
 
-/// A repository of `machine`'s named `name`, with an origin of its own,
-/// which it registers with that origin, so the hub lists it. Returns the
-/// origin's URL.
 pub(super) fn registered_with_origin(machine: &Base, name: &str) -> String {
     let root = machine.root.path();
     git(root, &["init", "-q", "-b", "main", name]);
@@ -133,9 +115,6 @@ pub(super) fn registered_with_origin(machine: &Base, name: &str) -> String {
     origin
 }
 
-/// Give `machine`'s repository an origin that `other` registers a clone
-/// of, which a move matches, and an `ssh` that runs its commands in
-/// `other`'s home and state, as on another machine.
 pub(super) fn reach(machine: &Base, other: &Base) {
     let root = machine.root.path();
     let origin = give_origin(machine);
@@ -169,13 +148,11 @@ fn joined_machines_list_each_others_spaces_and_keep_an_offline_ones() {
     assert_eq!(elsewhere["name"], "on-laptop");
     assert_eq!(elsewhere["repository"]["name"], "app");
     listed(&laptop, &here, &hub_id);
-    // A machine's own spaces list as its full records.
     let own = laptop.ok(&["list"]);
     let own = (own.as_array().unwrap().iter()).find(|space| space["id"] == there);
     assert!(own.is_some_and(|space| space["machine"].is_null() && space["path"].is_string()));
     let status = hub.ok(&["status", &there]);
     assert_eq!(status["machine"]["id"], laptop_id.as_str());
-    // An offline machine's spaces stay, with when the hub last saw it.
     laptop.daemon.kill();
     let row = wait_for("the offline machine's row", || {
         let output = hub.run(&["list"]);
@@ -185,7 +162,6 @@ fn joined_machines_list_each_others_spaces_and_keep_an_offline_ones() {
             .map(str::to_owned)
     });
     assert!(row.contains("on-laptop"), "{row}");
-    // Its status is what it last reported.
     let reported = hub.ok(&["status", &there]);
     assert_eq!(reported["space"]["id"], there.as_str(), "{reported}");
     assert_eq!(reported["machine"]["name"], "laptop", "{reported}");
@@ -269,7 +245,6 @@ fn a_move_between_joined_machines_hands_the_space_over_with_its_number() {
     let number = listed(&hub, &work, &laptop_id)["number"].clone();
     let moved = laptop.ok(&["move", "--ssh", "desk", &work, "--shoal", shoal_binary()]);
     assert_eq!(moved["failed"], serde_json::json!([]), "{moved}");
-    // It keeps its number.
     assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
     let alerts = hub.ok(&["alert", "list", "--unread"]);
     let conflict =
@@ -284,7 +259,6 @@ fn a_move_from_another_machine_runs_on_the_machine_of_the_space() {
     let desk = machine(false, "desk-app");
     let laptop_id = join(&laptop, &hub, "laptop");
     let desk_id = join(&desk, &hub, "desk");
-    // Only the laptop's ssh reaches the desk.
     reach(&laptop, &desk);
     let work = workspace(&laptop, "work");
     listed(&hub, &work, &laptop_id);
