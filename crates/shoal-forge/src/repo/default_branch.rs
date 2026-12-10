@@ -6,10 +6,8 @@ use crate::{
 };
 use shoal_forge_types::ForgeRepo;
 
-/// Reading the repository's default branch.
 #[shoal_forge_derive::extension(pub DefaultBranchRequests)]
 impl ForgeRepo {
-    /// The repository's default branch.
     pub async fn default_branch(&self, account: &Account) -> Result<String> {
         let value = self.read_repository(account).await?;
         let branch = self.kind().default_branch(&value);

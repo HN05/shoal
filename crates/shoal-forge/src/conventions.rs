@@ -1,5 +1,3 @@
-//! What a repository asks of its issues and PRs: the labels its
-//! configuration requires, its label scheme and its description templates.
 pub(crate) mod draft;
 pub mod labels;
 
@@ -18,47 +16,34 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
 };
 
-/// The forge's labels and milestones.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Conventions {
-    /// Every label the repository's items can take, as the forge lists them.
     async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {
         repo.pages(account, &repo.repo_endpoint("labels")).await
     }
 
-    /// Whether the label `name`, as the forge lists it in `label`, allows an
-    /// item at most one label of its scope.
     fn exclusive_label(&self, _name: &str, _label: &Value) -> bool {
         false
     }
 
-    /// Whether label names differing only in case name the same label.
     fn label_names_fold_case(&self) -> bool {
         false
     }
 
-    /// The paginated list of the repository's milestones, open and closed.
     fn milestones_endpoint(&self, repo: &ForgeRepo) -> String {
         repo.repo_endpoint("milestones?state=all")
     }
 
-    /// The title of a listed milestone and the ID edits take for it.
     fn milestone(&self, listed: &Value) -> Option<(String, u64)> {
         Some((listed["title"].as_str()?.to_owned(), listed["id"].as_u64()?))
     }
 }
 
-/// Where the forge looks for description templates.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Templates {
-    /// Where the forge looks for the description templates of a new item
-    /// of `kind`, in its lookup order.
     fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)>;
 }
 
-/// A new PR's description: a supplied `body` verbatim, otherwise a line
-/// naming the PR it `builds_on`, then a line for each of the linked
-/// `issues` that closes it when the PR merges.
 pub fn pull_description(
     body: Option<String>,
     builds_on: Option<PullNumber>,
@@ -75,8 +60,6 @@ pub fn pull_description(
     })
 }
 
-/// Refuse a new item of `kind` whose labels leave a required entry unmet,
-/// naming the repository's labels that would meet it.
 pub async fn require(
     forge: &ForgeRepo,
     account: &Account,
@@ -93,10 +76,8 @@ pub async fn require(
     bail!(refusal(kind, &missing, &available))
 }
 
-/// What `item` leaves out of the repository's conventions: required labels,
-/// or any label where the repository has some, and with its `body`, the
-/// headings of the forge's templates in `worktree`. A failed lookup leaves
-/// its warning out rather than failing the change that already happened.
+/// A failed lookup leaves its warning out rather than failing the change
+/// that already happened.
 pub async fn warnings(
     forge: &ForgeRepo,
     account: &Account,
@@ -122,9 +103,6 @@ pub async fn warnings(
     labels.into_iter().chain(template).collect()
 }
 
-/// What a proposed item of `kind` with `labels` and `body` leaves out of
-/// the repository's conventions, before it exists: required labels and the
-/// headings of the forge's templates in `worktree`.
 pub fn proposal_warnings(
     forge: &ForgeRepo,
     worktree: &Path,
@@ -142,8 +120,6 @@ pub fn proposal_warnings(
     labels.into_iter().chain(template).collect()
 }
 
-/// The required entries none of `labels` satisfies; a label satisfies an
-/// entry it starts with, so `area/` takes any area label.
 fn missing<'a>(required: &'a [String], labels: &[String]) -> Vec<&'a str> {
     required
         .iter()
@@ -152,8 +128,6 @@ fn missing<'a>(required: &'a [String], labels: &[String]) -> Vec<&'a str> {
         .collect()
 }
 
-/// Why a new item of `kind` is refused, with the repository's labels that
-/// would satisfy each missing entry.
 fn refusal(kind: ItemKind, missing: &[&str], available: &[Label]) -> String {
     let mut message = format!(
         "a new {} needs a label starting with {} ([{kind}] required_labels); pass --label",
@@ -173,7 +147,6 @@ fn refusal(kind: ItemKind, missing: &[&str], available: &[Label]) -> String {
     message
 }
 
-/// The warning for an existing item that lacks required labels.
 fn missing_warning(item: &Item, missing: &[&str]) -> String {
     format!(
         "{} has no label starting with {}; shoal repo labels lists them and {} adds one",
@@ -183,7 +156,6 @@ fn missing_warning(item: &Item, missing: &[&str]) -> String {
     )
 }
 
-/// The warning for an item without labels in a repository that has some.
 fn unlabeled_warning(item: &Item) -> String {
     format!(
         "{} has no labels; shoal repo labels lists the repository's labels and {} adds them",
@@ -192,20 +164,14 @@ fn unlabeled_warning(item: &Item) -> String {
     )
 }
 
-/// The warning for a description that leaves out the headings of the
-/// forge's template for its kind, or of every issue template; none when the
-/// repository has no template or the description follows one.
 fn template_warning(forge: &ForgeRepo, worktree: &Path, item: &Item, body: &str) -> Option<String> {
     let templates = templates(forge.kind(), item.kind, worktree);
     let unmet = unmet(&templates, &headings(body))?;
     Some(unmet_warning(item, &unmet))
 }
 
-/// A template and the headings a description leaves out of it.
 type Unmet<'a> = (&'a Template, Vec<&'a str>);
 
-/// Each template with the headings `written` leaves out of it; none when
-/// there is no template or one has all its headings written.
 fn unmet<'a>(templates: &'a [Template], written: &[String]) -> Option<Vec<Unmet<'a>>> {
     let unmet: Vec<Unmet> = templates
         .iter()
@@ -215,8 +181,6 @@ fn unmet<'a>(templates: &'a [Template], written: &[String]) -> Option<Vec<Unmet<
     (!unmet.is_empty() && !followed).then_some(unmet)
 }
 
-/// Name the missing headings of a single template, or every template the
-/// description could have followed.
 fn unmet_warning(item: &Item, unmet: &[Unmet]) -> String {
     let fix = edit(item, "--body-file");
     format!(
@@ -226,8 +190,6 @@ fn unmet_warning(item: &Item, unmet: &[Unmet]) -> String {
     )
 }
 
-/// What a description leaves out of the one template it could follow, or
-/// that it follows none of several.
 fn unmet_gap(unmet: &[Unmet]) -> String {
     match unmet {
         [(template, missing)] => format!(
@@ -246,9 +208,7 @@ fn unmet_gap(unmet: &[Unmet]) -> String {
     }
 }
 
-/// A description template the forge offers, with the headings it asks for.
 struct Template {
-    /// Relative to the worktree, with `/` separators.
     path: String,
     headings: Vec<String>,
 }
@@ -267,9 +227,6 @@ impl Template {
     }
 }
 
-/// The templates the forge reads for a new item of `kind`: the first
-/// directory that has one, in the forge's lookup order. Unreadable files are
-/// left out; a template without headings asks for nothing.
 fn templates(forge: ForgeKind, kind: ItemKind, worktree: &Path) -> Vec<Template> {
     let candidates = forge.template_lookups(kind);
     candidates
@@ -279,8 +236,7 @@ fn templates(forge: ForgeKind, kind: ItemKind, worktree: &Path) -> Vec<Template>
         .unwrap_or_default()
 }
 
-/// A template file, or a directory of templates, named case-insensitively
-/// as forges match them.
+/// Forges match template names case-insensitively.
 pub(crate) enum Lookup {
     File(&'static str),
     Directory(&'static str),
@@ -314,7 +270,6 @@ impl Lookup {
     }
 }
 
-/// The entry of `dir` whose name matches `name` ignoring case.
 fn entry_named(dir: &Path, name: &str) -> Option<String> {
     std::fs::read_dir(dir)
         .ok()?
@@ -322,8 +277,7 @@ fn entry_named(dir: &Path, name: &str) -> Option<String> {
         .find(|entry| entry.eq_ignore_ascii_case(name))
 }
 
-/// The Markdown files of `dir` in name order; issue forms in YAML have no
-/// headings to check.
+/// Issue forms in YAML have no headings to check.
 fn markdown_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
@@ -343,8 +297,6 @@ fn template(path: &Path, relative: String) -> Option<Template> {
     })
 }
 
-/// The text after a YAML front matter block, which issue templates use for
-/// their name and default labels.
 fn without_front_matter(text: &str) -> &str {
     let mut lines = text.split_inclusive('\n');
     if lines.next().map(str::trim_end) != Some("---") {
@@ -360,7 +312,6 @@ fn without_front_matter(text: &str) -> &str {
     text
 }
 
-/// The text of each Markdown ATX heading outside code fences.
 fn headings(text: &str) -> Vec<String> {
     let mut fenced = false;
     let mut found = Vec::new();

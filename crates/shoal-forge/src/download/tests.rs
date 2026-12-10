@@ -2,8 +2,6 @@ use super::*;
 use crate::test_support::{Reply, Server, agent_on, repo_on};
 use shoal_forge_types::backends::ForgeKind;
 
-/// A GitHub on a loopback port that answers every request with `reply`,
-/// one of its repositories, and the URL of a file it serves.
 fn github_replying(reply: Reply) -> (Server, ForgeRepo, String) {
     let server = Server::start(move |_| reply.clone());
     let repo = repo_on(&server, ForgeKind::GitHub, "team/project");
@@ -34,7 +32,6 @@ fn only_urls_on_the_forge_are_downloaded() {
         assert!(check_url(url).is_err(), "{url}");
     }
     check_url("http://example.com/shot.png").unwrap();
-    // A forge served over HTTP links its files over HTTP too.
     let local = ForgeRepo::parse("http://git.local:3000/team/project.git").unwrap();
     local
         .check_download("http://git.local:3000/attachments/abc")
@@ -115,8 +112,6 @@ async fn downloads_keep_to_the_forges_rate_limit() {
     let limited = vec!["Retry-After: 30".to_owned()];
     let (server, repo, url) = github_replying((429, limited, Vec::new()));
     let memory = crate::transport::memory::Memory::default();
-    // A refusal records the limit, and the next download waits it out
-    // without asking the forge again.
     for asked in [1, 1] {
         let account = agent_on(&server, "agent").remembering(memory.clone());
         let error = repo.download(&account, &url).await.unwrap_err();

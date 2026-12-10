@@ -16,7 +16,6 @@ async fn a_run_whose_jobs_were_cancelled_reports_it_and_keeps_their_logs() -> Re
                 {"id": 30, "index_in_repo": 7, "status": "cancelled", "prettyref": "main",
                     "workflow_id": "ci.yml", "commit_sha": "abc"}
             ]}),
-            // `rust` was cancelled while it ran, `musl` before a runner took it.
             "GET /api/v1/repos/team/repo/actions/runs/30/jobs" => json!([
                 {"id": 1, "name": "gate", "status": "success", "run_id": 30, "task_id": 5},
                 {"id": 2, "name": "rust", "status": "cancelled", "run_id": 30, "task_id": 6},
@@ -123,7 +122,6 @@ async fn a_failed_run_read_again_at_the_same_finish_keeps_its_known_failure() ->
     assert_eq!(job_reads(), read);
     assert_eq!(again.state(), Some(SnapshotState::Failed));
     assert_eq!(again.failed_jobs, first.failed_jobs);
-    // A rerun's finish reads its own jobs.
     *stopped.lock().unwrap() = "23:28";
     forgejo.run_activity(&account, &run, Some(&first)).await?;
     assert!(job_reads() > read);

@@ -41,7 +41,6 @@ async fn forgejo_reruns_jobs_from_release_17_and_runs_them_from_release_15() -> 
             .require_on_server(&account, Capability::RerunJobs)
             .await;
         assert_eq!(required.is_ok(), reruns, "{version}");
-        // Only the version is read, once for each question.
         let lines: Vec<_> = server.received().into_iter().map(|r| r.line).collect();
         assert_eq!(lines, ["GET /api/v1/version"; 3]);
     }

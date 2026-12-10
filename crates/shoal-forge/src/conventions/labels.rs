@@ -1,4 +1,3 @@
-//! A repository's labels as its forge lists them.
 use anyhow::Result;
 use serde_json::Value;
 
@@ -8,10 +7,8 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, capability::Capability};
 
-/// Listing the repository's labels.
 #[shoal_forge_derive::extension(pub LabelRequests, pub(crate) LabelSteps)]
 impl ForgeRepo {
-    /// Every label of the repository, in the forge's order; Bitbucket has none.
     pub async fn labels(&self, account: &Account) -> Result<Vec<Label>> {
         if !self.supports(Capability::Labels) {
             return Ok(Vec::new());

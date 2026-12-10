@@ -1,4 +1,3 @@
-//! A PR's current state, CI checks and reviews.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
@@ -12,10 +11,8 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 
-/// How the forge reads a PR's status.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Statuses {
-    /// A PR's state, mergeability, checks and review state.
     async fn pr_status(
         &self,
         repo: &ForgeRepo,
@@ -25,11 +22,8 @@ pub(crate) trait Statuses {
     ) -> Result<PrStatus>;
 }
 
-/// Recording what a PR's status lookups found.
 #[shoal_forge_derive::extension(pub(crate) StatusRecords)]
 impl PrStatus {
-    /// An open PR's mergeability and checks as `snapshot` observed them,
-    /// with the lookups that failed.
     pub(crate) fn record_snapshot(&mut self, snapshot: Snapshot) {
         self.errors.extend(
             snapshot
@@ -37,7 +31,6 @@ impl PrStatus {
                 .iter()
                 .map(|(source, error)| format!("{source} lookup failed: {error}")),
         );
-        // A status reports the checks it could not read, whatever stopped it.
         if let Some(limit) = &snapshot.limited {
             self.errors.push(format!("CI lookup failed: {limit}"));
         }
@@ -46,7 +39,6 @@ impl PrStatus {
         self.head = snapshot.head;
     }
 
-    /// The review state, or why it could not be read.
     pub(crate) fn record_reviews(&mut self, reviews: Result<Vec<(String, Verdict)>>) {
         match reviews {
             Ok(reviews) => self.review = Some(summarize(reviews)),
@@ -57,10 +49,8 @@ impl PrStatus {
     }
 }
 
-/// Reading a PR's status.
 #[shoal_forge_derive::extension(pub StatusRequests, pub(crate) StatusSteps)]
 impl ForgeRepo {
-    /// Each failed lookup is recorded on the result instead of failing it.
     pub async fn pr_status(
         &self,
         account: &Account,
@@ -77,8 +67,6 @@ impl ForgeRepo {
         status
     }
 
-    /// The runs on the open PR's head that wait for approval, or why they
-    /// could not be read.
     async fn record_waiting_runs(&self, account: &Account, status: &mut PrStatus) {
         let Some(head) = &status.head else {
             return;
@@ -92,7 +80,6 @@ impl ForgeRepo {
     }
 }
 
-/// One submitted review; pending drafts are not reviews yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Approved,
@@ -100,8 +87,6 @@ pub(crate) enum Verdict {
     Commented,
 }
 
-/// Each reviewer's latest approval or change request counts; a later comment
-/// does not withdraw it. Any change request outweighs approvals.
 pub(crate) fn summarize(reviews: impl IntoIterator<Item = (String, Verdict)>) -> ReviewState {
     let mut latest = BTreeMap::new();
     for (reviewer, verdict) in reviews {
@@ -122,8 +107,7 @@ pub(crate) fn summarize(reviews: impl IntoIterator<Item = (String, Verdict)>) ->
     }
 }
 
-/// Reviewers and verdicts from Forgejo's reviews, leaving out stale and
-/// dismissed ones, which no longer describe the PR.
+/// Stale and dismissed reviews no longer describe the PR.
 pub(crate) fn forgejo_reviews(reviews: &[serde_json::Value]) -> Result<Vec<(String, Verdict)>> {
     let mut verdicts = Vec::new();
     for review in reviews {
@@ -143,7 +127,6 @@ pub(crate) fn forgejo_reviews(reviews: &[serde_json::Value]) -> Result<Vec<(Stri
     Ok(verdicts)
 }
 
-/// Reviewers and verdicts from GitHub's reviews.
 pub(crate) fn github_reviews(reviews: &[serde_json::Value]) -> Result<Vec<(String, Verdict)>> {
     let mut verdicts = Vec::new();
     for review in reviews {
