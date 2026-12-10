@@ -301,7 +301,8 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
 /// The spaces of `machine` in `directory` that go to another machine:
 /// those with something to do, by its last report, its notice or an update
 /// `held` for one, whose packages, as `kept`, are current enough, which
-/// have a start and which the hub did not try to take over.
+/// have a start and which the hub did not try to take over. A space its
+/// machine reported moved away runs elsewhere and stays.
 pub(super) fn movable(
     directory: &Directory,
     machine: &DarkMachine,
@@ -309,7 +310,7 @@ pub(super) fn movable(
     held: &HashSet<SpaceId>,
 ) -> Vec<Takeover> {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
-        .filter(|listed| listed.machine == machine.member)
+        .filter(|listed| listed.machine == machine.member && !listed.space.moved_away())
         .map(|listed| (&listed.space.id, listed))
         .collect();
     let mut takeovers = Vec::new();

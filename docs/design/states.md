@@ -163,6 +163,7 @@ Its invariants are these:
   whose retirement failed, which its user hears of.
 - A space that has not ended is on a machine, live or as a record
   `shoal restore` reopens, or in a package the hub keeps.
+- A space that ended stays ended: no machine holds it again.
 - The hub records no machine as gone dark while its link is open.
 
 `crates/shoal-reviews/specs/requests.qnt` models the handoff of a

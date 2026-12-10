@@ -1114,6 +1114,10 @@ A space continues on another machine from its package, as after a
 package under the space's ID. The import's claim makes the space that
 machine's.
 
+A machine that last reported the space moved away runs it no longer, though
+the hub lists the space there until that machine reports its end. So no
+machine takes the space over from that machine's package.
+
 The machine it was taken from retires its copy through the removal path once
 its link opens. It alerts the user when its copy changed after the package.
 

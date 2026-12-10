@@ -132,3 +132,45 @@ async fn the_hub_writes_an_offline_machine_s_package_to_the_machine_that_takes_i
     let (_, answering) = crate::streams::exchange();
     assert!(hub.serve_fetch(&desk, &none, answering).await.is_err());
 }
+
+/// Record `member`'s report that it moved its space `id` away, which keeps
+/// it listed there until its end.
+async fn report_moved_away(hub: &Hub, member: &str, id: &str) {
+    use shoal_protocol::hub::directory::{Report, SpaceSummary};
+    let space: SpaceSummary = serde_json::from_value(serde_json::json!({
+        "id": id, "number": 1, "name": id, "status": "working",
+        "space_state": {
+            "presence": {"state": "moving", "phase": "delivered"},
+            "agent": {"state": "running", "turn": "idle"}, "work": {"blocked": false}, "retention": [],
+        },
+    }))
+    .unwrap();
+    let member = MemberId::from(member.to_owned());
+    (hub.record_report(
+        &crate::stand_in::StandIn::default(),
+        (&member, Report::Whole(vec![space])),
+        (crate::directory::Held::default(), None),
+        None,
+    ))
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_space_its_offline_machine_reported_moved_away_is_not_taken_over() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    send(&hub, "laptop", "plan", b"plan").await.unwrap();
+    report_moved_away(&hub, "laptop", "plan").await;
+    let (desk, laptop, plan) = (
+        MemberId::from("desk".to_owned()),
+        MemberId::from("laptop".to_owned()),
+        SpaceId::from("plan".to_owned()),
+    );
+    let kept = crate::packages::built_at_of(&hub.store.state(), &plan, &laptop).unwrap();
+    assert!(kept.is_some());
+    let claimed = hub.record_space_claim(&desk, &plan, (None, true)).await;
+    assert!(claimed.is_err());
+    assert!(takeovers(&hub).await.is_empty());
+}

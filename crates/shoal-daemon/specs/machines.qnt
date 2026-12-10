@@ -750,12 +750,14 @@ module machines {
   // `d` takes the space over from the package the hub keeps of its listed
   // machine, whose recorded link the write reads (`decide_claim`), and
   // which uploads nothing of it, unless a hand-over takes the space to
-  // another machine.
+  // another machine. A machine that reported the space moved away has
+  // none to take over (`owners_package`).
   action takesOver(d: str): bool = all {
     val owner = hub.listed
     val x = at(d)
     all {
       owner != NONE,
+      not(listedMovedAway),
       d != owner,
       receives(x),
       serving(x),
@@ -1038,6 +1040,9 @@ module machines {
   // The machine the directory lists the space under has it.
   val theListedMachineHasTheSpace = hub.listed != NONE implies at(hub.listed).here != Gone
 
+  // A space that ended stays so: no machine holds it again.
+  val anEndedSpaceStaysEnded = ended implies MACHINES.forall(m => not(holds(m)))
+
   // The hub records no machine as gone dark while its link is open.
   val noLinkedMachineIsDark = MACHINES.forall(m => at(m).link implies not(hub.dark.contains(m)))
 
@@ -1052,6 +1057,7 @@ module machines {
     hubNamesOneOwner,
     oneMachineRunsTheAgent,
     neverLost,
+    anEndedSpaceStaysEnded,
     theListedMachineHasTheSpace,
   }
 
@@ -1706,6 +1712,27 @@ module machines {
       .expect(ended and invariants)
       .then(sourceEnds("laptop"))
       .expect(hub.listed == NONE and hub.keptBy == NONE and invariants)
+
+  // #4957: the desk takes nothing over from the package the laptop sent
+  // after its late report, though the laptop went dark, so the space the
+  // desk removed stays removed.
+  run aMovedAwayListingIsNotTakenOverTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
+      .then(removes("desk"))
+      .then(sourceReportsLate("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .expect(hub.keptBy == "laptop" and invariants)
+      .then(takesOver("desk"))
+      .fail()
 
   // #4957: after the laptop's late report, the desk moves the record of
   // the space it removed, and the move's answer is lost. The laptop's

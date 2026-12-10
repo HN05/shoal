@@ -155,6 +155,25 @@ fn a_space_without_a_start_or_a_package_stays() {
     assert_eq!(moved(takeovers), ["started"]);
 }
 
+#[test]
+fn a_space_its_machine_moved_away_stays() {
+    let moved_away = json!({"space_state": {
+        "presence": {"state": "moving", "phase": "delivered"},
+        "agent": {"state": "running", "turn": "working"},
+        "work": {"blocked": false}, "retention": [],
+    }});
+    let directory = Directory {
+        spaces: vec![
+            listed("laptop", "working", turn("working")),
+            listed("laptop", "moved", moved_away),
+        ],
+        ..Directory::default()
+    };
+    let kept = kept(&["working", "moved"]);
+    let takeovers = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
+    assert_eq!(moved(takeovers), ["working"]);
+}
+
 #[tokio::test]
 async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let root = tempfile::tempdir().unwrap();
