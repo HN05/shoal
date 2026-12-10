@@ -312,11 +312,28 @@ above the entry's priority.
 It never takes an agent the user is engaged with, since nothing overrides an
 engaged user. Nor does it take a light one, which frees too little.
 
-## Timers and `shoal sleep`
+## Tools Shoal refuses
 
-Timers an agent keeps itself would end with its stop. A hook refuses Claude
-Code's timer tools, reading only the tool's name, and names `shoal sleep`'s
-timer. The model uses the timer Shoal keeps, also in a `/loop` the user types.
+Shoal refuses the Claude Code tools that wait in, or keep state in, the
+agent's own process, and names its own replacement. Shoal's stop ends what
+such a tool keeps, and only someone attached to the agent's terminal sees what
+it waits on. A hook refuses each before it runs, reading only the tool's name.
+The tool stays in the model's list, so the refusal names the replacement just
+when the model reaches for it.
+
+- Claude Code's timer tools keep timers that end with the agent's stop. Their
+  refusal names `shoal sleep`'s timer, which the model then uses, also in a
+  `/loop` the user types.
+- `AskUserQuestion` waits for an answer in a dialog inside its tool call. No
+  turn ends while it waits, so alerts, idle stops and wakes wait too, and Quay
+  cannot show it. Its refusal names a thread to the coordinator and
+  `shoal ready`, and has the agent end its turn. The question then reaches the
+  coordinator, the inbox and Quay as a thread.
+
+Shoal refuses neither plan mode tool. It starts no agent in plan mode, and
+`ExitPlanMode` is the only way out of a plan mode the user chose.
+
+## Timers and `shoal sleep`
 
 `shoal sleep` is the agent saying it has nothing to do until something arrives,
 so it ends the agent's idle wakes. It also takes the agent's timer, since a

@@ -881,7 +881,9 @@ A thread is a conversation between its opener and its holder, the side asked
 now. Both sides post in it. A `question` asks for an answer. A `request` asks
 the holder to do something, such as implement the code it points at.
 
-`thread open` opens a thread with your coordinator. With
+`thread open` opens a thread with your coordinator. Ask there rather than in
+a dialog of your agent tool, which nobody but your terminal sees: Shoal
+refuses Claude Code's `AskUserQuestion`. With
 `--space`, it opens one with a space below you. From the user's terminal, it
 opens one with a space. With `--body` or `--code`, it posts at once: the
 opening post is the body, else the thread's name, with the references.

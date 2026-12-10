@@ -158,8 +158,8 @@ impl Integration for Claude {
 
 /// One `--settings` carries every hook; Claude Code merges it with the user's
 /// own settings, and a later `--settings` would replace it. Every agent
-/// reports its turn's state and its subagents, is refused the timer tools
-/// whose timers its stops would end, hears why auto mode refused a call
+/// reports its turn's state and its subagents, is refused the tools that
+/// wait in its own process, hears why auto mode refused a call
 /// that combines a `shoal` command with others, and may run the commands
 /// that finish its assignment; a workspace's agent also gets the worktree
 /// and subagent hooks and tells auto mode that its branch is its own. For a
@@ -181,7 +181,7 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         .chain(subagents)
         .chain(edits)
         .chain(wake_hooks(&shoal))
-        .chain([timers::refused()])
+        .chain(refused_tools::hooks())
         .chain(refusals::hooks(&shoal));
     let mut settings = json!({
         "hooks": hooks::by_event(groups),
@@ -361,9 +361,9 @@ mod edits;
 mod plan;
 mod prompt_cache;
 mod refusals;
+mod refused_tools;
 mod reset;
 mod settings;
-mod timers;
 
 #[cfg(test)]
 mod tests;

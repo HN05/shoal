@@ -94,31 +94,52 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
     assert!(chat.get("autoMode").is_none(), "{chat}");
 }
 
+/// The reason the refusing `PreToolUse` group of `settings` gives for `tool`,
+/// from running its hook as Claude Code would.
+fn refusal_reason(settings: &Value, tool: &str) -> String {
+    let groups = settings["hooks"]["PreToolUse"].as_array().unwrap();
+    let refusing: Vec<&Value> = (groups.iter())
+        .filter(|group| {
+            let matcher = group["matcher"].as_str().unwrap_or_default();
+            matcher.split('|').any(|name| name == tool)
+        })
+        .collect();
+    let [group] = refusing.as_slice() else {
+        panic!("{tool}: {groups:?}");
+    };
+    let command = group["hooks"][0]["command"].as_str().unwrap();
+    let output = std::process::Command::new("sh")
+        .args(["-c", command])
+        .output()
+        .unwrap();
+    let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let decision = &printed["hookSpecificOutput"];
+    assert_eq!(decision["permissionDecision"], "deny", "{tool}: {printed}");
+    decision["permissionDecisionReason"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 #[test]
 fn claude_codes_own_timer_tools_are_refused_with_shoals_timer() {
     for space in [AgentSpace::Chat, WORKSPACE.into()] {
         let settings = settings_of(&Claude.hook_args(space, false).unwrap());
-        let groups = settings["hooks"]["PreToolUse"].as_array().unwrap();
-        let refusals: Vec<&Value> = (groups.iter())
-            .filter(|group| !group.to_string().contains("internal edit"))
-            .collect();
-        let [group] = refusals.as_slice() else {
-            panic!("{groups:?}");
-        };
-        let matcher = group["matcher"].as_str().unwrap();
         for tool in ["ScheduleWakeup", "CronCreate", "CronDelete"] {
-            assert!(matcher.split('|').any(|name| name == tool), "{matcher}");
+            let reason = refusal_reason(&settings, tool);
+            assert!(reason.contains("shoal sleep --for"), "{tool}: {reason}");
         }
-        let command = group["hooks"][0]["command"].as_str().unwrap();
-        let output = std::process::Command::new("sh")
-            .args(["-c", command])
-            .output()
-            .unwrap();
-        let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
-        let decision = &printed["hookSpecificOutput"];
-        assert_eq!(decision["permissionDecision"], "deny", "{printed}");
-        let reason = decision["permissionDecisionReason"].as_str().unwrap();
-        assert!(reason.contains("shoal sleep --for"), "{reason}");
+    }
+}
+
+#[test]
+fn claude_codes_question_dialog_is_refused_with_a_shoal_thread() {
+    for space in [AgentSpace::Chat, WORKSPACE.into()] {
+        let settings = settings_of(&Claude.hook_args(space, false).unwrap());
+        let reason = refusal_reason(&settings, "AskUserQuestion");
+        for command in ["shoal thread open", "shoal send", "shoal ready"] {
+            assert!(reason.contains(command), "{command}: {reason}");
+        }
     }
 }
 

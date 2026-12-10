@@ -60,6 +60,10 @@ A new thread is empty unless something gives it an opening post:
 An empty thread notifies no one, keeps nothing from cleanup and stays out of
 the inbox.
 
+Shoal refuses `AskUserQuestion` to the Claude Code agents it launches, since
+its dialog waits in the agent's terminal. The refusal tells the agent to ask
+in a thread instead.
+
 ## Post
 
 `shoal send` with a thread's number first posts in that thread. Without a
