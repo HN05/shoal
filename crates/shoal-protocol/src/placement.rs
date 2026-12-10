@@ -95,5 +95,6 @@ states! {
         Undescribed => "undescribed",
         Away => "away",
         Paused => "paused",
+        NoHeavyAgents => "no_heavy_agents",
     }
 }

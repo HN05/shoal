@@ -304,3 +304,18 @@ fn the_repositorys_definition_decides_the_space_before_the_global_one_its_weight
     assert_eq!(start(true).weight_on(&server), Err(SkippedBy::NoMode));
     assert_eq!(start(false).weight_on(&server), Ok(Weight::Light));
 }
+
+#[test]
+fn a_machine_that_runs_no_heavy_agents_fits_only_light_starts() {
+    let modes = vec![worker(), mode("review", false, Weight::Light, None)];
+    let mut idle = machine("idle", modes);
+    idle.capacity.as_mut().unwrap().max_heavy_agents = Some(0);
+    let heavy = request(AgentStart::default());
+    let light = request(AgentStart {
+        mode: Some("review".into()),
+        ..AgentStart::default()
+    });
+    assert_eq!(heavy.weight_on(&idle), Err(SkippedBy::NoHeavyAgents));
+    assert!(!heavy.fits_registered(&idle));
+    assert_eq!(light.weight_on(&idle), Ok(Weight::Light));
+}

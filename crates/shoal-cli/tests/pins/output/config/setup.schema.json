@@ -3101,7 +3101,8 @@
         "no_agent",
         "undescribed",
         "away",
-        "paused"
+        "paused",
+        "no_heavy_agents"
       ],
       "type": "string"
     },

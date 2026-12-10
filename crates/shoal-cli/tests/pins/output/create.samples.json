@@ -1173,6 +1173,10 @@
       {
         "name": "fix-login",
         "why": "paused"
+      },
+      {
+        "name": "Plan",
+        "why": "no_heavy_agents"
       }
     ],
     "unanswered": "no_placer"
@@ -4793,6 +4797,10 @@
         {
           "name": "laptop",
           "why": "paused"
+        },
+        {
+          "name": "fix-login",
+          "why": "no_heavy_agents"
         }
       ]
     },
@@ -4837,6 +4845,10 @@
         {
           "name": "laptop",
           "why": "paused"
+        },
+        {
+          "name": "fix-login",
+          "why": "no_heavy_agents"
         }
       ]
     },
@@ -4879,6 +4891,10 @@
         {
           "name": "laptop",
           "why": "paused"
+        },
+        {
+          "name": "fix-login",
+          "why": "no_heavy_agents"
         }
       ]
     },

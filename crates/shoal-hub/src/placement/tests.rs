@@ -66,6 +66,26 @@ fn on_machine(placing: Option<Placing>) -> Decision {
 /// Where a hub whose `config` sets its placement places a heavy start its
 /// own machine, which has room, makes, by whether it is `poolable`.
 async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
+    let room = Capacity {
+        heavy_free: 2,
+        ..own_capacity()
+    };
+    placed_heavy_with(config, room, poolable).await
+}
+
+/// What the hub's own machine reports in these tests, without heavy room.
+fn own_capacity() -> Capacity {
+    Capacity {
+        launches: crate::stand_in::launching(&["claude"]),
+        light_free: true,
+        ..Capacity::default()
+    }
+}
+
+/// Where a hub whose `config` sets its placement places a heavy start its
+/// own machine, which reports `capacity`, makes, by whether it is
+/// `poolable`.
+async fn placed_heavy_with(config: &str, capacity: Capacity, poolable: bool) -> Option<Placing> {
     use shoal_core::config::Config;
 
     use crate::stand_in::{self, StandIn};
@@ -73,12 +93,6 @@ async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::from_toml(config).unwrap()).await;
     let own = hub.own_member().await.unwrap();
-    let capacity = Capacity {
-        launches: crate::stand_in::launching(&["claude"]),
-        heavy_free: 2,
-        light_free: true,
-        ..Capacity::default()
-    };
     let link = (&own, hub.links.token(&own));
     (hub.capacities).keep(link, &Report::Whole(Vec::new()), Some(capacity), None);
     let request = Request {
@@ -99,6 +113,17 @@ async fn a_poolable_heavy_start_waits_in_the_pool_while_a_machine_has_room() {
 #[tokio::test]
 async fn a_start_that_cannot_pool_goes_to_a_machine() {
     on_machine(placed_heavy("", false).await);
+}
+
+#[tokio::test]
+async fn a_heavy_start_goes_to_no_machine_that_runs_no_heavy_agents() {
+    let none = Capacity {
+        max_heavy_agents: Some(0),
+        ..own_capacity()
+    };
+    // A handed-over space places so, and the hub keeps it.
+    let placing = placed_heavy_with("", none, false).await;
+    assert_eq!(placing, None);
 }
 
 #[tokio::test]

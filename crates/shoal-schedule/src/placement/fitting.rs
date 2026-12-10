@@ -123,7 +123,8 @@ fn registered_fitting<'a>(
 /// repository goes by the global config. A start in a repository goes only
 /// where that repository is, whatever its mode: a launch sent to a machine
 /// without it carries the repository's tracked config, which may define the
-/// mode otherwise, and placement never clones.
+/// mode otherwise, and placement never clones. A heavy start never goes
+/// to a machine that runs no heavy agents, where it would wait for good.
 fn agent_fitting<'a>(
     request: &'a Request,
     start: &AgentStart,
@@ -143,8 +144,12 @@ fn agent_fitting<'a>(
     if !launches.agents.iter().any(|launched| launched == agent) {
         return Err(SkippedBy::NoAgent);
     }
+    let weight = chosen.weight();
+    if weight == Weight::Heavy && capacity.max_heavy_agents == Some(0) {
+        return Err(SkippedBy::NoHeavyAgents);
+    }
     Ok(Fitting {
-        weight: chosen.weight(),
+        weight,
         origin: origin.filter(|_| in_repository),
     })
 }

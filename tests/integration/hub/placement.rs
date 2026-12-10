@@ -316,10 +316,12 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
 }
 
 #[test]
-fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_waits_in_the_pool() {
+fn a_light_start_goes_to_a_machine_without_heavy_agents_which_a_heavy_one_skips() {
     let machines = machines("machine.max_heavy_agents = 0\n");
     let heavy = placed(&machines, &["--branch", "child"]);
-    assert!(heavy["machine"].is_null(), "{heavy}");
+    let skipped = heavy["skipped"].as_array().unwrap();
+    let server = serde_json::json!({"name": "server", "why": "no_heavy_agents"});
+    assert!(skipped.contains(&server), "{heavy}");
     let light = placed(&machines, &["--mode", "chat", "--name", "notes"]);
     assert_eq!(light["machine"], machines.server_id.as_str(), "{light}");
     assert_eq!(light["reason"], "no_heavy_agents", "{light}");

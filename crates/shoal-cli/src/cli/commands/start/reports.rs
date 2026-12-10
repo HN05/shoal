@@ -178,5 +178,8 @@ fn skipped_why(why: SkippedBy, agent: Option<&str>) -> Cow<'static, str> {
         SkippedBy::Undescribed => "has not described itself yet",
         SkippedBy::Away => "its user is away; it starts nothing new until they return",
         SkippedBy::Paused => "paused; it starts nothing new until `shoal unpause` there",
+        SkippedBy::NoHeavyAgents => {
+            "runs no heavy agents, since its `machine.max_heavy_agents` is 0"
+        }
     })
 }

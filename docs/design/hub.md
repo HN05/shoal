@@ -1163,10 +1163,11 @@ The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
 machines, its own standing in for the caller's. So under `balanced` the hub
 takes what no other machine has room for, when it can launch the space's
-agent. It writes the placement back.
+agent and, for a heavy agent, runs heavy agents. It writes the placement
+back.
 
-When no machine can launch the space's agent, the hub writes back that it
-keeps the space. A space never runs another agent tool than its own, and Shoal
+When no machine can launch the space's agent, or none that runs heavy agents
+can take a heavy one, the hub writes back that it keeps the space. A space never runs another agent tool than its own, and Shoal
 installs none. The hub places the space again as each machine reports its
 capacity, and continues it on the first machine it chooses. When the machine
 the space came from registers a link again before the hub chose one, the space
@@ -1620,7 +1621,9 @@ A machine claims a pooled start in its queue's admission, under the
 queue's gate, so a claim keeps every limit there, as
 [Pooled starts](queue.md#pooled-starts) says. The hub offers each machine
 the ungranted starts it fits: those whose repository it registered, and
-whose mode and agent it can launch, by its latest report. Each offer carries
+whose mode and agent it can launch, by its latest report. A machine with
+`max_heavy_agents = 0` fits no heavy start, so it is offered none and counts
+toward no heavy start's scarcity. Each offer carries
 the start's scarcity, how many joined machines fit it, which ranks it in the
 machine's queue. The machine reads its offers every few seconds, and at once
 when the hub tells it over a stream of its own that the pool changed.
@@ -1838,7 +1841,9 @@ A stage that only ranks a machine later gives no reason; `network ls --json`
 shows what it read. The stages, in order:
 
 1. The hard rules. The machine must fit the start: not paused or away, with
-   its repository, its mode and its agent tool. Lasting work goes to an `always_on`
+   its repository, its mode and its agent tool, and for a heavy start, heavy
+   agents to run, which a machine with `max_heavy_agents = 0` never runs.
+   Lasting work goes to an `always_on`
    machine with room that is not [at risk](#at-risk), since its user comes
    back to it. Disposable work goes to
    any connected machine with room, since nothing keeps it. Otherwise the

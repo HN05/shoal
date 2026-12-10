@@ -715,6 +715,7 @@ it rank equal:
    for the mode first, among those the fitting machines offer, so the start
    is placed by the mode it runs in. Where the labels select several modes
    and nothing picks among them, placement takes the start as heavy there.
+   A heavy start never goes to a machine with `max_heavy_agents = 0`.
 
    Lasting work goes to an `always_on` machine with room that is not
    [at risk](#at-risk), and disposable work to any machine with room.
@@ -750,9 +751,10 @@ it rank equal:
 the start or attaches your terminal. Under `balanced`, the reason is the first rule that put it
 ahead. It also names each connected machine it skipped: for lacking the
 repository, for an agent it cannot launch there, for having not reported yet,
-or for a user who walked away or paused it. `--json` gives these as
-`placement`, in a chat's start and as a last document after a workspace's.
-A start that waits in the pool names only the machines it skipped.
+for a user who walked away or paused it, or, for a heavy start, for running
+no heavy agents. `--json` gives these as `placement`, in a chat's start and
+as a last document after a workspace's. A start that waits in the pool names
+only the machines it skipped.
 
 A start stays on your machine, with a warning, when the hub cannot be asked.
 So does a start that never reached the chosen machine, such as one that went

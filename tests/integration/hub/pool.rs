@@ -117,10 +117,15 @@ fn started(machines: &Machines, args: &[&str]) -> Vec<Value> {
 }
 
 /// The space of a start that `shown` says waits in the hub's pool, which
-/// names no machine.
+/// skips the hub's own machine, since it runs no heavy agents.
 fn pooled_start(shown: &[Value]) -> Value {
     let pooled = &shown[0];
     assert!(pooled["placement"]["machine"].is_null(), "{pooled}");
+    let skipped = pooled["placement"]["skipped"].as_array().unwrap();
+    assert!(
+        (skipped.iter()).any(|skipped| skipped["why"] == "no_heavy_agents"),
+        "{pooled}"
+    );
     pooled["space"].clone()
 }
 
