@@ -1,26 +1,37 @@
 //! What each repository's CI jobs use, and what admission expects a run of a
 //! job to use.
+use std::time::Duration;
+
 use anyhow::Result;
+use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
-use shoal_protocol::model::QueuedJob;
+use shoal_protocol::model::{QueuedJob, WorkspaceUsage};
 
 use super::ClaimedJob;
 use super::claimed::records::{self, Claim};
 use crate::{Runner, daemon::Daemon, time::UnixTime};
 
+/// The step of a job's curve, which reads the workspace usage samples
+/// taken every 10 seconds.
+pub(crate) const CURVE_STEP: Duration = Duration::from_secs(10);
+
 impl Runner {
-    /// Raise each claimed job's peak memory to what its workspace's latest
-    /// usage sample shows.
+    /// Add each claimed job's workspace's latest usage sample to the job's
+    /// peak memory and curve.
     pub async fn sample_job_usage(&self, daemon: &dyn Daemon) -> Result<()> {
+        let now = UnixTime::now();
         for job in self.claimed_jobs().await? {
             let Some(usage) = daemon.usage().workspace_usage(&job.workspace_id) else {
                 continue;
             };
-            self.raise_job_peak(&job.id, usage.memory_bytes).await?;
+            let id = job.id.clone();
+            self.store
+                .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, &usage, now)))
+                .await?;
         }
         Ok(())
     }
@@ -107,6 +118,18 @@ impl Runner {
     }
 }
 
+/// Raise `claim`'s peak to the memory `usage`, its workspace's sample read
+/// at `now`, shows, and add the sample to its curve.
+fn add_sample(claim: &mut Claim, usage: &WorkspaceUsage, now: UnixTime) {
+    let memory = usage.memory_bytes;
+    claim.peak_memory = Some(claim.peak_memory.unwrap_or_default().max(memory));
+    claim.curve.record(Reading {
+        at: now.duration_since(claim.started_at),
+        memory,
+        cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
+    });
+}
+
 /// Whether a sample saw `claim` run and no run of it is kept or discarded
 /// yet.
 fn usage_unkept(claim: &Claim) -> bool {
@@ -130,7 +153,7 @@ fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunU
         // A job never pauses.
         pauses: Vec::new(),
         stop: claim.stop,
-        curve: Default::default(),
+        curve: claim.curve.curve(),
     })
 }
 

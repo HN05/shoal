@@ -1,6 +1,7 @@
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_curves::Recording;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::{
@@ -13,6 +14,7 @@ use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use super::ClaimedJob;
+use crate::jobs::costs::CURVE_STEP;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -66,6 +68,7 @@ pub(crate) struct StoredClaim {
     execution_id: Option<ExecutionId>,
     runner_id: Option<RunnerId>,
     peak_memory: Option<u64>,
+    curve: Recording,
     usage_recorded: bool,
     stop: Option<RunStop>,
     oom_killed: bool,
@@ -79,6 +82,9 @@ pub struct Claim {
     pub started_at: UnixTime,
     /// The most memory a sample saw its workspace use.
     pub peak_memory: Option<u64>,
+    /// What the samples saw its workspace hold and use over time, from its
+    /// claim.
+    pub curve: Recording,
     /// Whether a run of it is kept for its job's cost, or discarded.
     pub usage_recorded: bool,
     /// What Shoal stopped its run for, once it did.
@@ -94,6 +100,7 @@ impl Claim {
             job,
             started_at: now,
             peak_memory: None,
+            curve: Recording::new(CURVE_STEP),
             usage_recorded: false,
             stop: None,
             oom_killed: false,
@@ -114,6 +121,7 @@ impl Claim {
             execution_id: job.execution_id.clone(),
             runner_id: job.runner_id,
             peak_memory: self.peak_memory,
+            curve: self.curve.clone(),
             usage_recorded: self.usage_recorded,
             stop: self.stop,
             oom_killed: self.oom_killed,
@@ -137,6 +145,7 @@ impl StoredClaim {
             },
             started_at: self.started_at,
             peak_memory: self.peak_memory,
+            curve: self.curve.clone(),
             usage_recorded: self.usage_recorded,
             stop: self.stop,
             oom_killed: self.oom_killed,

@@ -1,0 +1,3 @@
+-- Each claim keeps its job's memory and CPU over time, which the migration's
+-- record edit sets to a curve without a sample for the claims kept before
+-- it.

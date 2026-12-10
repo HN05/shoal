@@ -12,13 +12,14 @@ use crate::jobs::reruns::records::StoppedJobKind;
 use crate::triggers::state::{consumptions::TakenKind, records as runs};
 use crate::triggers::unowned::clock::ClockKind;
 
+mod kinds;
 mod records;
 
 /// The runner's schema.
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 18,
+    version: 19,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -136,6 +137,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "trigger_runs",
             path: &["launch", "launch", "setup"],
             change: FieldChange::Drop,
+        }])),
+    ),
+    (
+        19,
+        include_str!("migrations/0019_claim_curves.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "ci_job_claims",
+            rewrite: kinds::add_empty_curve,
         }])),
     ),
 ];
