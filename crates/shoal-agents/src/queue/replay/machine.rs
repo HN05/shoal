@@ -235,6 +235,7 @@ impl Work {
             (WaitKind::Job, space) => snapshot::Work::Job {
                 tier: self.arrival.tier,
                 spaces: space.into_iter().collect(),
+                run: None,
             },
             (WaitKind::Review | WaitKind::Command, space) => snapshot::Work::OneShot { space },
             (WaitKind::SeedBuild, _) => snapshot::Work::SeedBuild,

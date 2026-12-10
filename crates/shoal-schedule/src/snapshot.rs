@@ -9,7 +9,7 @@ use shoal_protocol::{
     rank::{Dependency, Tier},
 };
 
-use crate::stopping::Running;
+use crate::{run_order::RunPlace, stopping::Running};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
@@ -71,8 +71,13 @@ pub enum Work {
     Launch { space: Option<SpaceId> },
     /// The restore of an agent that has worked in `space`.
     Restore { space: SpaceId },
-    /// A CI job of its own `tier`, for `spaces`.
-    Job { tier: Tier, spaces: Vec<SpaceId> },
+    /// A CI job of its own `tier`, for `spaces`, with its place in its
+    /// run where it is known.
+    Job {
+        tier: Tier,
+        spaces: Vec<SpaceId>,
+        run: Option<RunPlace>,
+    },
     /// A one-shot run of the work of `space`, such as a review or a
     /// `shoal run` command. A review the daemon left running has none.
     OneShot { space: Option<SpaceId> },

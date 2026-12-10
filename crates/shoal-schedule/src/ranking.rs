@@ -13,6 +13,7 @@ use shoal_protocol::{
 use shoal_time::UnixTime;
 
 use super::{
+    run_order::{self, RunPlace},
     scheduler::{Ranked, Scheduler},
     snapshot::{Carries, Edge, Entry, Node, Snapshot, Space, Steps, Work},
     stopping::{RankedSpace, StopOrder},
@@ -24,10 +25,12 @@ pub struct Ranking;
 impl Scheduler for Ranking {
     fn rank(&self, snapshot: &Snapshot) -> Vec<Ranked> {
         let standing = standing(snapshot);
-        let placed =
-            (snapshot.entries.iter()).map(|entry| (entry, place(entry, &standing, snapshot)));
+        let mut placed: Vec<(&Entry, Placed)> = (snapshot.entries.iter())
+            .map(|entry| (entry, place(entry, &standing, snapshot)))
+            .collect();
+        lead_within_runs(&mut placed);
         let (seed_builds, mut ranked): (Vec<_>, Vec<_>) =
-            placed.partition(|(entry, _)| matches!(entry.work, Work::SeedBuild));
+            (placed.into_iter()).partition(|(entry, _)| matches!(entry.work, Work::SeedBuild));
         ranked.sort_by(|(_, a), (_, b)| a.order(b));
         (seeds::with_seed_builds(ranked, seed_builds, snapshot).into_iter())
             .map(|placed| Ranked {
@@ -331,6 +334,22 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         started: space.map_or(entry.queued_at, |space| space.created_at),
         serves: matches!(entry.work, Work::Job { .. } | Work::OneShot { .. }),
         arrival: entry.arrival,
+    }
+}
+
+/// Deal out the arrivals of each CI run's jobs again, so that its jobs that
+/// run in a Shoal workspace arrive first.
+fn lead_within_runs(placed: &mut [(&Entry, Placed)]) {
+    let jobs: Vec<(usize, &RunPlace, usize)> = (placed.iter().enumerate())
+        .filter_map(|(index, (entry, placed))| match &entry.work {
+            Work::Job { run: Some(run), .. } => Some((index, run, placed.arrival)),
+            _ => None,
+        })
+        .collect();
+    let keyed: Vec<(&RunPlace, usize)> = jobs.iter().map(|&(_, run, key)| (run, key)).collect();
+    let arrivals = run_order::lead_within_runs(&keyed);
+    for ((index, _, _), arrival) in jobs.iter().zip(arrivals) {
+        placed[*index].1.arrival = arrival;
     }
 }
 

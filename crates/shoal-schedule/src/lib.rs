@@ -4,6 +4,7 @@
 
 pub mod placement;
 pub mod ranking;
+pub mod run_order;
 pub mod scheduler;
 pub mod snapshot;
 pub mod stopping;

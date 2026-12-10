@@ -236,6 +236,7 @@ fn a_job_ranks_with_the_highest_space_it_serves_and_goes_ahead_of_its_agent() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: vec!["low".into(), "high".into()],
         },
@@ -244,6 +245,7 @@ fn a_job_ranks_with_the_highest_space_it_serves_and_goes_ahead_of_its_agent() {
         &mut snapshot,
         "alone",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: Vec::new(),
         },
@@ -263,6 +265,7 @@ fn a_job_on_an_open_pr_keeps_its_own_tier_above_its_spaces() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::Checking,
             spaces: vec!["fresh".into()],
         },
@@ -280,6 +283,7 @@ fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::Checking,
             spaces: vec!["checked".into()],
         },
@@ -294,6 +298,7 @@ fn a_conflicting_job_starts_after_the_rest_of_its_priority_however_long_it_waite
     space(&mut snapshot, "urgent", Tier::Finishing, 2);
     prioritize(&mut snapshot, "urgent", Priority::URGENT);
     let conflicting = |space: &str| Work::Job {
+        run: None,
         tier: Tier::Conflicting,
         spaces: vec![space.into()],
     };
@@ -346,6 +351,7 @@ fn a_job_that_work_is_blocked_on_takes_that_works_rank() {
         &mut snapshot,
         "main-job",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: Vec::new(),
         },
@@ -374,6 +380,7 @@ fn a_job_ranks_with_the_space_that_orders_first_among_equal_tiers() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: vec!["workspace".into(), "chat".into()],
         },
@@ -508,6 +515,7 @@ fn a_job_takes_the_priority_of_the_space_it_serves_even_when_lower() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: vec!["unwanted".into()],
         },
@@ -535,6 +543,7 @@ fn a_job_its_lower_priority_space_waits_on_keeps_that_priority() {
         &mut snapshot,
         "job",
         Work::Job {
+            run: None,
             tier: Tier::New,
             spaces: vec!["unwanted".into()],
         },
@@ -682,9 +691,42 @@ fn in_repository(snapshot: &mut Snapshot, id: &str, repository: &str) {
     entry.unwrap().repository = Some(repository.into());
 }
 
+/// A checking job of run `run` that serves `space`, which leads its run or
+/// not.
+fn run_job(run: u64, space: &str, leads: bool) -> Work {
+    use shoal_protocol::forge::items::{link::LinkKind, reference::ItemRef};
+    let url = format!("https://forge.example/team/repo/actions/runs/{run}");
+    let run = ItemRef::parse_kind(LinkKind::Ci, &url).unwrap();
+    Work::Job {
+        run: Some(RunPlace { run, leads }),
+        tier: Tier::Checking,
+        spaces: vec![space.into()],
+    }
+}
+
+#[test]
+fn a_run_s_workspace_job_starts_before_its_container_jobs_and_runs_keep_their_order() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "pr", Tier::Started, 1);
+    entry(&mut snapshot, "first-container", run_job(1, "pr", false));
+    entry(&mut snapshot, "other-run", run_job(2, "pr", false));
+    entry(&mut snapshot, "first-workspace", run_job(1, "pr", true));
+    entry(&mut snapshot, "second-container", run_job(1, "pr", false));
+    assert_eq!(
+        order(&snapshot),
+        [
+            "first-workspace",
+            "other-run",
+            "first-container",
+            "second-container"
+        ]
+    );
+}
+
 /// A CI job of `tier` that serves no space.
 fn spaceless_job(tier: Tier) -> Work {
     Work::Job {
+        run: None,
         tier,
         spaces: Vec::new(),
     }
@@ -800,6 +842,7 @@ fn an_entry_keeps_its_tier_before_it_took_rank_from_other_work_beside_its_rank()
     entry(&mut snapshot, "awaited", launch(Some("fresh")));
     edge(&mut snapshot, "reviewed", "fresh", Dependency::Blocked);
     let job = Work::Job {
+        run: None,
         tier: Tier::Conflicting,
         spaces: vec!["reviewed".into()],
     };

@@ -13,7 +13,10 @@ use crate::{
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Priority, rank::Tier};
-use shoal_schedule::snapshot::{Entry, PINNED, Work};
+use shoal_schedule::{
+    run_order::RunPlace,
+    snapshot::{Entry, PINNED, Work},
+};
 
 /// Whether a waiting job's run is on a PR head that Shoal recorded
 /// conflicting with its base.
@@ -162,6 +165,7 @@ pub fn job_work(
 ) -> Result<Work> {
     Ok(Work::Job {
         tier: job_tier(job, conflicting)?,
+        run: Some(RunPlace::of(job)),
         spaces,
     })
 }
