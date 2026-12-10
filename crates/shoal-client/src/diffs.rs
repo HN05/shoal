@@ -2,12 +2,15 @@ use anyhow::Result;
 use shoal_protocol::{
     diffs::{DiffDisplay, DiffOutput},
     model::{ConflictCheck, DiffBase},
-    protocol::{Body, DiffMethod, Responses},
+    protocol::{Body, DiffMethod, Operation, RepoTarget, Responses},
     space_names::SpaceSelector,
 };
 use tokio::{io::BufReader, net::UnixStream};
 
-use crate::connection::{Daemon, Prepared, open_buffered};
+use crate::{
+    connection::{Daemon, Prepared, Sendable, open_buffered},
+    forge::items::reference::ItemInput,
+};
 
 pub fn diff_base(workspace: SpaceSelector) -> Prepared<DiffBase> {
     Prepared::new(DiffMethod::DiffBase { workspace })
@@ -31,16 +34,43 @@ pub async fn diff(
     workspace: SpaceSelector,
     display: DiffDisplay,
 ) -> Result<Diff> {
-    let method = DiffMethod::Diff { workspace, display };
-    let (stream, first) = open_buffered(daemon, method).await?;
-    let first = Some(first.into_result()?);
-    Ok(Diff {
-        responses: Responses::new(stream),
-        first,
-    })
+    Diff::open(daemon, DiffMethod::Diff { workspace, display }).await
+}
+
+/// The read of a PR's diff, which a picker judges its spaces by before
+/// [`PullDiff::open`] sends it.
+pub struct PullDiff {
+    method: DiffMethod,
+}
+
+pub fn pull_diff(target: RepoTarget, item: Option<ItemInput>) -> PullDiff {
+    PullDiff {
+        method: DiffMethod::PullDiff { target, item },
+    }
+}
+
+impl PullDiff {
+    pub async fn open(self, daemon: &impl Daemon) -> Result<Diff> {
+        Diff::open(daemon, self.method).await
+    }
+}
+
+impl Sendable for PullDiff {
+    fn into_operation(self) -> Operation {
+        self.method.into()
+    }
 }
 
 impl Diff {
+    async fn open(daemon: &impl Daemon, method: DiffMethod) -> Result<Self> {
+        let (stream, first) = open_buffered(daemon, method).await?;
+        let first = Some(first.into_result()?);
+        Ok(Self {
+            responses: Responses::new(stream),
+            first,
+        })
+    }
+
     /// The next frame, waiting for Git to write; the last is
     /// [`DiffOutput::Exited`].
     pub async fn next(&mut self) -> Result<DiffOutput> {

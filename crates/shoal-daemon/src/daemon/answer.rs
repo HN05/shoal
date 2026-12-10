@@ -57,6 +57,15 @@ impl Answer {
         }
     }
 
+    /// An answer sent as `items`, each in a frame of its own made by
+    /// `frame`, before `ok`, such as the pieces of a PR's diff.
+    pub(super) fn frames<T>(items: Result<Vec<T>>, frame: fn(T) -> Body) -> Self {
+        match items {
+            Ok(items) => Self::Pages(Ok(items.into_iter().map(frame).collect())),
+            Err(error) => Self::Failed(error),
+        }
+    }
+
     pub(super) fn wait(wait: impl Future<Output = Result<Body>> + Send + 'static) -> Self {
         Self::Wait(wait.boxed())
     }

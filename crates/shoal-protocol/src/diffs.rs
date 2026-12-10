@@ -31,6 +31,14 @@ impl DiffOutput {
     pub fn stderr(bytes: &[u8]) -> Self {
         Self::Stderr(encode(bytes))
     }
+
+    /// The frames of a diff read whole, such as a PR's from its forge:
+    /// `bytes` in pieces that each fit a frame, then exit code 0.
+    pub fn finished(bytes: &[u8]) -> Vec<Self> {
+        let pieces = crate::protocol::byte_pieces(bytes);
+        let output = pieces.iter().map(|piece| Self::stdout(piece));
+        output.chain([Self::Exited(0)]).collect()
+    }
 }
 
 pub fn decode(data: &str) -> Result<Vec<u8>> {
@@ -42,3 +50,6 @@ fn encode(bytes: &[u8]) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
+
+#[cfg(test)]
+mod tests;

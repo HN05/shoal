@@ -9,6 +9,7 @@ use shoal_forge::{
         dependency::DependencyRequests,
         issue::IssueRequests,
         item::ItemRequests,
+        pull_diff::PullDiffRequests,
         review::{reviewers::ReviewerRequests, thread::ThreadRequests},
     },
     transport::account::Account,
@@ -215,6 +216,22 @@ impl Links {
         forge
             .reviewers(&self.forges.account(caller.actor()), pull.pull()?)
             .await
+    }
+
+    /// The diff of the PR `item` names in the `target` repository, or of
+    /// the space's linked PR, as the forge serves it, read with the
+    /// space's account.
+    pub async fn pull_diff(
+        &self,
+        daemon: &dyn Daemon,
+        target: &RepoTarget,
+        item: Option<ItemInput>,
+        caller: &Caller,
+    ) -> Result<String> {
+        let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
+        let (target, pull) = read.await?;
+        let account = self.target_account(&target, Access::Read, caller);
+        target.forge()?.pull_diff(&account, &pull).await
     }
 
     /// The review thread of `comment` on the PR `item` names in the

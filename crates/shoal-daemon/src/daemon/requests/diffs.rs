@@ -10,10 +10,11 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
+use super::items::{own_context, read_context_space};
 use crate::protocol::{Body, DiffMethod};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::DiffRun;
+use shoal_protocol::{diffs::DiffOutput, model::DiffRun};
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
 pub(super) async fn handle(
@@ -50,6 +51,11 @@ pub(super) async fn handle(
                 },
             ));
         }
+        DiffMethod::PullDiff { target, item } => {
+            let diff = manager.links.pull_diff(&**manager, &target, item, caller);
+            let frames = diff.await.map(|diff| DiffOutput::finished(diff.as_bytes()));
+            return Ok(Answer::frames(frames, Body::Diff));
+        }
     }))
 }
 
@@ -71,20 +77,27 @@ impl Checked for DiffMethod {
             Self::DiffBase { .. } | Self::Conflicts { .. } | Self::Diff { .. } => {
                 Some(TargetCheck::Workspace)
             }
+            Self::PullDiff { .. } => Some(TargetCheck::Space),
         }
     }
 }
 
 impl Scoped for DiffMethod {
+    /// A PR's diff is read as the forge's reads from the space's
+    /// repository are.
     async fn scope(
         &mut self,
-        _manager: &Manager,
-        _caller: &Caller,
+        manager: &Manager,
+        caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             DiffMethod::DiffBase { workspace }
             | DiffMethod::Conflicts { workspace, .. }
             | DiffMethod::Diff { workspace, .. } => Some(workspace),
+            DiffMethod::PullDiff { target, .. } => {
+                let context = own_context(caller, target);
+                read_context_space(manager, caller, context).await?
+            }
         })
     }
 
@@ -92,7 +105,8 @@ impl Scoped for DiffMethod {
         match self {
             DiffMethod::DiffBase { .. }
             | DiffMethod::Conflicts { .. }
-            | DiffMethod::Diff { .. } => Question::Read,
+            | DiffMethod::Diff { .. }
+            | DiffMethod::PullDiff { .. } => Question::Read,
         }
     }
 }
