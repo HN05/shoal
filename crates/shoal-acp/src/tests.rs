@@ -258,6 +258,28 @@ async fn prompt_ends_with_the_agents_stop_reason_after_its_updates() {
 }
 
 #[tokio::test]
+async fn prompt_whose_agent_closes_its_output_ends_disconnected() {
+    let handler = Arc::new(Handed::default());
+    let ended = run(
+        handler,
+        async |agent| {
+            let started = agent.start(setup()).await?;
+            anyhow::Ok(started.session.prompt("Go".into()).await)
+        },
+        async |mut agent| {
+            agent.initialize(json!({})).await;
+            agent.read().await;
+            drop(agent);
+        },
+    )
+    .await;
+    assert!(
+        matches!(&ended, Ok(Err(TurnError::Disconnected(_)))),
+        "{ended:?}"
+    );
+}
+
+#[tokio::test]
 async fn prompt_the_agent_answers_with_an_error_fails_with_it() {
     let handler = Arc::new(Handed::default());
     let ended = run(

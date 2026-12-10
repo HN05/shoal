@@ -158,9 +158,7 @@ impl Session {
         record(&*self.handler, "session/prompt", &request);
         match self.connection.send_request(request).block_task().await {
             Ok(response) => Ok(stop_reason(response.stop_reason)),
-            Err(error) if agent_client_protocol::is_connection_terminated(&error) => {
-                Err(TurnError::Disconnected(error.to_string()))
-            }
+            Err(error) if disconnected(&error) => Err(TurnError::Disconnected(error.to_string())),
             Err(error) => Err(TurnError::Agent {
                 code: error.code.into(),
                 message: error.message,
@@ -176,6 +174,13 @@ impl Session {
             .send_notification(CancelNotification::new(self.id.clone()))
             .map_err(|error| anyhow::anyhow!("cannot cancel the agent's turn: {error}"))
     }
+}
+
+/// Whether `error` is the connection's end rather than the agent's answer:
+/// the connection ended, or the agent's output closed, as when it exits.
+fn disconnected(error: &agent_client_protocol::Error) -> bool {
+    agent_client_protocol::is_connection_terminated(error)
+        || agent_client_protocol::is_incoming_transport_closed(error)
 }
 
 fn text(text: String) -> ContentBlock {
