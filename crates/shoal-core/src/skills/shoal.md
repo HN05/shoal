@@ -1070,7 +1070,7 @@ shoal move <space> -o - --yes | ssh <host> shoal restore --from -
 ```
 
 Removing a space first removes the spaces below it, held ones included. It
-asks what to do with unmerged work. `rm` returns once its checks pass and
+lists them and asks, as it asks what to do with unmerged work. `rm` returns once its checks pass and
 removes the space in the background. A later failure arrives as a message, and
 `--wait` waits for the removal.
 

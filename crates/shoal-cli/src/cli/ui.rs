@@ -19,6 +19,7 @@ mod rows;
 mod several;
 mod skill_sources;
 mod sources;
+mod space_sets;
 mod spaces;
 mod views;
 mod workspaces;
@@ -27,8 +28,9 @@ pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
 use elsewhere::elsewhere_entries;
 pub use item_spaces::{
-    LookedUp, given_space, given_spaces, given_spaces_among, given_spaces_here, look_up_each,
-    look_up_each_here, maybe_space_of, space_of, space_targets, space_targets_among, warn_left_out,
+    LookedUp, given_space, given_spaces, given_spaces_among, given_spaces_here,
+    given_spaces_listed, look_up_each, look_up_each_here, maybe_space_of, space_of, space_targets,
+    space_targets_among, warn_left_out,
 };
 pub use keys::Key;
 pub use lines::typed_lines;
@@ -38,9 +40,10 @@ pub use modes::pick_mode;
 pub use picker::*;
 pub use prompt::*;
 pub use rows::*;
-pub use several::{Report, confirm_losses, failure, pick_many, pick_many_selected};
+pub use several::{Report, confirm_losses, failure, losses_text, pick_many, pick_many_selected};
 pub use skill_sources::pick_skill_source;
 pub use sources::{pick_branch, pick_source};
+pub use space_sets::{SetSpaces, listing};
 pub use spaces::*;
 pub use views::*;
 pub use workspaces::*;

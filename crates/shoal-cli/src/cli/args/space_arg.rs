@@ -1,6 +1,7 @@
 use anyhow::{Result, bail};
 use clap::Args;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::{Query, Refusal};
 
 use crate::forge::{
     IssueInput,
@@ -10,11 +11,12 @@ use crate::forge::{
     },
 };
 
-/// A space as a command line names it: its selector, ID or `-`, or an
-/// issue or PR URL.
+/// A space as a command line names it: its selector, ID or `-`, a set of
+/// spaces such as `m1/s`, or an issue or PR URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpaceArg {
     Space(SpaceSelector),
+    Set(shoal_selectors::Set),
     Item(SpaceItem),
 }
 
@@ -31,6 +33,11 @@ impl SpaceArg {
     /// item's URL, else a space's selector.
     pub fn parse(text: &str) -> Result<Self> {
         if IssueInput::parse(text) != IssueInput::Url {
+            match SpaceSelector::POSITION.parse_query(text) {
+                Ok(Query::Set(set)) => return Ok(Self::Set(set)),
+                Err(refusal @ Refusal::SetKind { .. }) => bail!(refusal),
+                _ => {}
+            }
             return match SpaceSelector::parse(text) {
                 Ok(selector) => Ok(Self::Space(selector)),
                 Err(error) => bail!("{error:#}; {SELECTED_BY}"),
@@ -50,13 +57,12 @@ impl SpaceArg {
     pub fn selector(&self) -> Option<&SpaceSelector> {
         match self {
             Self::Space(selector) => Some(selector),
-            Self::Item(_) => None,
+            Self::Set(_) | Self::Item(_) => None,
         }
     }
 }
 
-const SELECTED_BY: &str =
-    "a space is selected by its selector, such as s3, its ID, or an issue or PR URL";
+const SELECTED_BY: &str = "a space is selected by its selector, such as s3, its ID, a set of spaces, such as m1/s, or an issue or PR URL";
 
 impl From<SpaceSelector> for SpaceArg {
     fn from(selector: SpaceSelector) -> Self {
@@ -68,6 +74,7 @@ impl std::fmt::Display for SpaceArg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Space(selector) => selector.fmt(f),
+            Self::Set(set) => set.fmt(f),
             Self::Item(item) => item.fmt(f),
         }
     }

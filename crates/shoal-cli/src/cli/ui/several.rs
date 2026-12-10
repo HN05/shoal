@@ -82,7 +82,8 @@ pub fn confirm_losses(
     confirm(ctx, &losses_text(action, losses), flag)
 }
 
-fn losses_text(action: &str, losses: &[(String, Vec<String>)]) -> String {
+/// The action, then what each item loses, as a confirmation shows them.
+pub fn losses_text(action: &str, losses: &[(String, Vec<String>)]) -> String {
     let several = losses.len() > 1;
     let mut text = action.to_owned();
     for (item, lines) in losses.iter().filter(|(_, lines)| !lines.is_empty()) {

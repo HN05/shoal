@@ -8,6 +8,11 @@ pub(in crate::cli) trait LeafCommand {
     /// its arguments in refusals and its pins.
     const PATH: &'static [&'static str];
     const EFFECT: Effect;
+    /// Whether its `--yes` answered its confirmations; none for a command
+    /// without one.
+    fn answer(&self) -> Option<bool> {
+        None
+    }
     /// What it prints: its whole output, or each line of a stream. A
     /// command that prints several types declares an untagged enum of them.
     type Output: Output;

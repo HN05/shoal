@@ -12,6 +12,7 @@ use super::{
     offers::{Offers, Shown},
     pick,
     rows::judged_found_lines,
+    space_sets::{self, SetSpaces},
 };
 use crate::{
     cli::{
@@ -48,8 +49,27 @@ pub async fn given_spaces(
     given: Vec<SpaceArg>,
     flags: ItemSpace,
 ) -> Result<Vec<SpaceSelector>> {
+    let given = given_spaces_listed(ctx, given, flags).await?;
+    space_sets::confirm_sets(ctx, &given.sets)?;
+    Ok(given.spaces)
+}
+
+/// [`given_spaces`] for a command that lists what each set holds in its own
+/// confirmation, as removal does with what it loses.
+pub async fn given_spaces_listed(
+    ctx: &Context,
+    given: Vec<SpaceArg>,
+    flags: ItemSpace,
+) -> Result<Given> {
     let looked_up = look_up_all(ctx, given, flags).await?;
     selected_all(ctx, judged(ctx, looked_up).await?).await
+}
+
+/// The spaces the arguments select, every member of a set among them, with
+/// the sets themselves, which an action lists before it acts.
+pub struct Given {
+    pub spaces: Vec<SpaceSelector>,
+    pub sets: Vec<SetSpaces>,
 }
 
 /// [`given_spaces`] for a command that acts only on this machine's spaces
@@ -81,7 +101,9 @@ pub async fn given_spaces_among(
     among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
 ) -> Result<Vec<SpaceSelector>> {
     let looked_up = look_up_among(ctx, given, flags, among).await?;
-    selected_all(ctx, judged(ctx, looked_up).await?).await
+    let given = selected_all(ctx, judged(ctx, looked_up).await?).await?;
+    space_sets::confirm_sets(ctx, &given.sets)?;
+    Ok(given.spaces)
 }
 
 async fn look_up_among(
@@ -170,12 +192,27 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
         .collect()
 }
 
-async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<SpaceSelector>> {
-    let mut spaces = Vec::new();
+async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Given> {
+    let mut given = Given {
+        spaces: Vec::new(),
+        sets: Vec::new(),
+    };
     for target in looked_up {
-        spaces.push(LookedUp(target).selected(ctx).await?);
+        match target {
+            Target::Set(set) => {
+                ensure!(
+                    !set.members.is_empty(),
+                    "{} names no space you read",
+                    set.set
+                );
+                let members = set.members.iter().map(|member| &member.id);
+                given.spaces.extend(members.map(SpaceSelector::id));
+                given.sets.push(set);
+            }
+            target => given.spaces.push(LookedUp(target).selected(ctx).await?),
+        }
     }
-    Ok(spaces)
+    Ok(given)
 }
 
 /// Leaves only the spaces in `among` of those each target's picker offers,
@@ -183,15 +220,17 @@ async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Vec<Space
 /// them, before any picker opens.
 fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
     for target in targets.iter_mut() {
-        if let Target::Item(_, Choice::Pick(found)) = target {
-            found.retain(|space| among.contains(&space.id));
+        match target {
+            Target::Item(_, Choice::Pick(found)) => found.retain(|space| among.contains(&space.id)),
+            Target::Set(set) => set.members.retain(|member| among.contains(&member.id)),
+            _ => {}
         }
     }
     for target in targets.iter() {
         let taken = match target {
             Target::Item(_, Choice::Pick(found)) => !found.is_empty(),
             Target::Item(_, Choice::One(id)) | Target::Numbered(_, id) => among.contains(id),
-            Target::Item(_, Choice::Offered(_)) | Target::Named(_) => true,
+            Target::Item(_, Choice::Offered(_)) | Target::Named(_) | Target::Set(_) => true,
         };
         match target {
             Target::Item(item, _) => ensure!(taken, "{item} selects no space this command takes"),
@@ -202,7 +241,7 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
                     number = Selector::from(number)
                 )
             }
-            Target::Named(_) => {}
+            Target::Named(_) | Target::Set(_) => {}
         }
     }
     Ok(())
@@ -218,6 +257,7 @@ pub struct LookedUp(Target);
 async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
     Ok(LookedUp(match space {
         SpaceArg::Space(selector) => Target::Named(selector),
+        SpaceArg::Set(set) => Target::Set(space_sets::resolve(ctx, set).await?),
         SpaceArg::Item(item) => {
             let choice = choice_for(ctx, &item).await?;
             Target::Item(item, choice)
@@ -250,6 +290,7 @@ impl LookedUp {
             Target::Item(_, Choice::Offered(offered)) => {
                 SpaceSelector::Id(pick_offered(ctx, &offered)?)
             }
+            Target::Set(set) => SpaceSelector::Id(set.one(ctx)?),
         })
     }
 }
@@ -269,6 +310,8 @@ enum Target {
     /// A space named by number, which the daemon found as `SpaceId`.
     Numbered(SpaceNumber, SpaceId),
     Item(SpaceItem, Choice),
+    /// A set, with the spaces the daemon resolved it to.
+    Set(SetSpaces),
 }
 
 impl Target {
@@ -344,6 +387,9 @@ pub async fn space_targets(ctx: &Context, targets: SpaceTargetArgs) -> Result<Sp
 pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     match space {
         SpaceArg::Space(selector) => Ok(selector),
+        SpaceArg::Set(set) => Ok(SpaceSelector::Id(
+            space_sets::resolve(ctx, set).await?.one(ctx)?,
+        )),
         SpaceArg::Item(item) => item_space(ctx, &item).await.map(SpaceSelector::Id),
     }
 }

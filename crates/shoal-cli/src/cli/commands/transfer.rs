@@ -30,6 +30,10 @@ impl LeafCommand for MoveArgs {
     const PATH: &'static [&'static str] = &["move"];
     const EFFECT: Effect = Effect::Action;
     type Output = Move;
+
+    fn answer(&self) -> Option<bool> {
+        Some(self.confirmation.yes)
+    }
 }
 
 pub(super) async fn run(ctx: &CommandContext<MoveArgs>, args: MoveArgs) -> Result<i32> {

@@ -304,6 +304,14 @@ spaces `start` and `create` take, such as `--parent` and `--in`, and in
 refused with "a space is selected by its number or ID, or an issue or PR URL".
 `--add-blocker` is the one exception, where a bare number names an issue.
 
+A [set](../design/cli.md#sets) of spaces also selects spaces, such as
+`m1/s`, `s3/s:-done` or `i42/s`, the spaces working issue 42. A command that
+acts on several spaces, such as `rm` or `stop`, acts on every member, and
+first lists them and asks; `--yes` answers where the command has it, and
+without a terminal it is needed. A command that acts on one space takes the
+set's only member. None is refused, and several open a picker of them on a
+terminal and are refused without one, listing each.
+
 A command that acts on one space takes it as an argument, or with
 `-w`/`--workspace`, or `-s`/`--space` where it also acts on chats. Without one,
 it acts on the caller's scoped space or the workspace that holds the current

@@ -182,8 +182,10 @@ again after the hooks. It decides about the branch from that last inspection,
 so a hook that commits keeps the branch when only that branch has the new
 commits.
 
-Manual removal asks only before it deletes uncommitted or untracked files, or
-commits on a detached HEAD, since no branch keeps those.
+Manual removal asks before it deletes uncommitted or untracked files, or
+commits on a detached HEAD, since no branch keeps those. It also asks when it
+removes spaces beyond those named: the spaces below one, and every member of a
+set, as [Confirmations](cli.md#confirmations) says.
 
 ### Manual removal in the background
 

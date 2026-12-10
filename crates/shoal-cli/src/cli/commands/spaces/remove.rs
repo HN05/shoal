@@ -23,6 +23,10 @@ impl LeafCommand for RmArgs {
     const PATH: &'static [&'static str] = &["rm"];
     const EFFECT: Effect = Effect::Action;
     type Output = Removal;
+
+    fn answer(&self) -> Option<bool> {
+        Some(self.confirmation.yes)
+    }
 }
 
 pub(in crate::cli::commands) async fn remove(
@@ -35,7 +39,8 @@ pub(in crate::cli::commands) async fn remove(
         confirmation,
         wait,
     } = args;
-    let names = ui::given_spaces(ctx, space, by_item).await?;
+    let given = ui::given_spaces_listed(ctx, space, by_item).await?;
+    let (names, sets) = (given.spaces, given.sets);
     let yes = confirmation.yes;
     // A number always names a space, never a queued launch.
     if let [SpaceSelector::Id(selector)] = names.as_slice()
@@ -46,9 +51,7 @@ pub(in crate::cli::commands) async fn remove(
     // What a removal asks first of each space it takes.
     let selected = ui::select_spaces(ctx, names, true, &removing()).await?;
     let (checks, pooled) = check_removals(ctx, selected, yes).await?;
-    if !yes {
-        confirm_removals(ctx, &checks)?;
-    }
+    confirm_removals(ctx, &checks, &sets, yes)?;
     if let ([], [pooled]) = (checks.as_slice(), pooled.as_slice()) {
         return remove_pooled_one(ctx, pooled).await;
     }
@@ -243,30 +246,47 @@ async fn start_removal(ctx: &Context, check: &SpaceRemovalCheck) -> Result<Backg
     })
 }
 
-fn confirm_removals(ctx: &Context, checks: &[SpaceRemovalCheck]) -> Result<()> {
+/// Lists what the removal takes beyond the spaces named: each set's
+/// members, the spaces below each space and its unsaved work, and asks
+/// unless `yes` answered, which prints the list instead.
+fn confirm_removals(
+    ctx: &Context,
+    checks: &[SpaceRemovalCheck],
+    sets: &[ui::SetSpaces],
+    yes: bool,
+) -> Result<()> {
     let losses: Vec<(String, Vec<String>)> = (checks.iter())
         .map(|check| (check.space.name.to_string(), removal_losses(ctx, check)))
         .collect();
-    if losses.iter().all(|(_, lines)| lines.is_empty()) {
+    if sets.is_empty() && losses.iter().all(|(_, lines)| lines.is_empty()) {
         return Ok(());
     }
-    let action = match checks {
-        [check] => format!("Remove space: {}", check.space.name),
-        _ => format!(
-            "Remove {} spaces: {}",
-            losses.len(),
-            losses
-                .iter()
-                .map(|(name, _)| name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    };
+    let action = format!("{}{}", ui::listing(sets), removal_action(checks));
+    if yes {
+        if !ctx.json {
+            eprintln!("{}", ui::losses_text(&action, &losses));
+        }
+        return Ok(());
+    }
     ensure!(
         ui::confirm_losses(ctx, &action, &losses, "--yes")?,
         "removal canceled"
     );
     Ok(())
+}
+
+fn removal_action(checks: &[SpaceRemovalCheck]) -> String {
+    match checks {
+        [check] => format!("Remove space: {}", check.space.name),
+        _ => format!(
+            "Remove {} spaces: {}",
+            checks.len(),
+            (checks.iter())
+                .map(|check| check.space.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
 }
 
 /// Nothing in a disposable space counts.

@@ -31,6 +31,10 @@ impl LeafCommand for StopArgs {
     const PATH: &'static [&'static str] = &["stop"];
     const EFFECT: Effect = Effect::Action;
     type Output = Stop;
+
+    fn answer(&self) -> Option<bool> {
+        Some(self.yes)
+    }
 }
 
 pub(super) async fn run(

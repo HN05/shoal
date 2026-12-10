@@ -9,11 +9,16 @@ do, and how holds and automatic cleanup keep or remove spaces.
 ```sh
 shoal rm 3                 # Remove space 3 and the spaces below it
 shoal rm 3 5 --yes         # Remove two spaces, deleting their unsaved work
+shoal rm s3/s:done         # Remove the done spaces below space 3
 shoal rm 3 --wait          # Return once the space is removed
 ```
 
 `shoal rm` removes a workspace or a chat the same way. It takes several spaces
-and asks for confirmation once for all of them.
+and [sets](../design/cli.md#sets) of them, and asks for confirmation once for
+all of them. It asks when it removes more than it names: every member of a
+set, the spaces below a space, or unsaved work. The question lists each of
+them. `--yes` answers it, and is needed without a terminal; the list is then
+printed instead.
 
 The command returns once Shoal has reserved the space and checked that it can
 go. A refusal fails the command and leaves the space as it was. Shoal refuses,

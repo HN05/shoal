@@ -82,3 +82,18 @@ fn a_flag_adds_its_space_after_the_spaces_given() {
         ]
     );
 }
+
+#[test]
+fn a_set_of_spaces_selects_its_members() {
+    let parsed = SpaceArg::parse("m1/s:-done").unwrap();
+    assert!(
+        matches!(&parsed, SpaceArg::Set(set) if set.to_string() == "m1/s:-done"),
+        "{parsed:?}"
+    );
+}
+
+#[test]
+fn a_set_of_another_kind_is_refused_naming_it() {
+    let refused = SpaceArg::parse("m1/pr").unwrap_err().to_string();
+    assert!(refused.contains("names PRs"), "{refused}");
+}

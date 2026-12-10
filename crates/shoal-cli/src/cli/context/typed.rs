@@ -19,9 +19,10 @@ pub(in crate::cli) struct CommandContext<C> {
 }
 
 impl Context {
-    pub(in crate::cli) fn typed<C: LeafCommand>(mut self, _args: &C) -> CommandContext<C> {
+    pub(in crate::cli) fn typed<C: LeafCommand>(mut self, args: &C) -> CommandContext<C> {
         self.command = C::PATH.iter().map(ToString::to_string).collect();
         self.effect = C::EFFECT;
+        self.answered = args.answer();
         CommandContext {
             context: self,
             command: PhantomData,

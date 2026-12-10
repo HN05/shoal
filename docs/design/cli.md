@@ -266,6 +266,20 @@ A confirmation shows the action and asks `[y/N]`. Enter, `n`, end of input and
 Ctrl-C cancel it, also after a tracked execution. Only an explicit flag, such
 as `--yes`, skips it. A missed answer thus never destroys work.
 
+Every command declares itself a read or an action, a closed type each leaf
+command states. A read only returns. An action that acts on every member of
+a set, such as `shoal rm m1/s:done`, lists each member by its selector and
+asks, whatever the set holds. So does one that discards more than it names:
+`shoal rm s43` lists the spaces below `s43` and asks. Other actions act at
+once. `--yes` answers, however long the list, and is needed without a
+terminal; the list is printed then too. `--force` only overrides a
+protection that would otherwise refuse, such as unmerged work, and a list's
+length never needs it.
+
+A set where a command takes one entity selects its only member. None is
+refused, and several open a picker on a terminal and are refused without
+one, listing each by its selector.
+
 A confirmation names what the action loses. The daemon refuses unsaved work the
 confirmation did not cover, as
 [Unsaved work](../reference/removal.md#unsaved-work) describes for removal.

@@ -1,0 +1,27 @@
+use super::*;
+
+fn set(text: &str, members: &[(&str, &str)]) -> SetSpaces {
+    let Ok(Query::Set(set)) = text.parse() else {
+        panic!("{text} is a set");
+    };
+    let members = (members.iter())
+        .map(|(id, line)| Member {
+            id: SpaceId::from((*id).to_owned()),
+            line: (*line).to_owned(),
+        })
+        .collect();
+    SetSpaces { set, members }
+}
+
+#[test]
+fn a_listing_names_each_set_with_every_member() {
+    let sets = [
+        set("m1/s:-done", &[("six", "s6  six"), ("three", "s3  three")]),
+        set("i42/s", &[("five", "s5  five")]),
+    ];
+    let listing = listing(&sets);
+    assert_eq!(
+        listing,
+        "m1/s:-done names 2 spaces:\n  s6  six\n  s3  three\ni42/s names 1 space:\n  s5  five\n"
+    );
+}

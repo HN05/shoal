@@ -35,6 +35,9 @@ pub struct Context {
     /// Whether the command reads or acts; an action until the command is
     /// known.
     pub(in crate::cli) effect: crate::cli::leaf::Effect,
+    /// Whether the command's `--yes` answered its confirmations; none for
+    /// a command without one.
+    pub(in crate::cli) answered: Option<bool>,
 }
 
 impl Context {
@@ -59,6 +62,7 @@ impl Context {
             acting: None,
             command: Vec::new(),
             effect: crate::cli::leaf::Effect::Action,
+            answered: None,
         }
     }
 
@@ -99,6 +103,7 @@ impl Context {
             acting: None,
             command: self.command.clone(),
             effect: self.effect,
+            answered: self.answered,
         }
     }
 
