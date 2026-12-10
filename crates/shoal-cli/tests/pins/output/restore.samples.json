@@ -392,6 +392,9 @@
           "workspace": "workspace 0"
         }
       ],
+      "pooled": [
+        "pooled-start"
+      ],
       "queued": [
         {
           "agent": "agent 0",

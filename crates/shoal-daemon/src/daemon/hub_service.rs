@@ -252,7 +252,9 @@ impl Agents for Manager {
                 ResumeOutcome::Queued { commands, .. } | ResumeOutcome::Commands { commands } => {
                     commands
                 }
-                ResumeOutcome::Continued { .. } | ResumeOutcome::Nothing { .. } => Vec::new(),
+                ResumeOutcome::Continued { .. }
+                | ResumeOutcome::Pooled
+                | ResumeOutcome::Nothing { .. } => Vec::new(),
             })
         })
     }

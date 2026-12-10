@@ -34,3 +34,28 @@ fn a_pooled_task_lists_as_a_queued_space_of_the_hub_that_works_its_issues() {
     );
     assert!(listed.space.works);
 }
+
+#[test]
+fn a_waiting_start_lists_as_stoppable_and_a_stopped_one_as_resumable() {
+    let hub = "hub".to_owned().into();
+    let entry = |stopped| super::PoolEntry {
+        task: pooled_task("pooled", 7, "laptop", (None, 10)),
+        pooled_at: UnixTime::from_seconds(20),
+        grant: None,
+        stopped,
+    };
+    let waiting = entry(false).listed(&hub).space;
+    assert_eq!(
+        (waiting.status, waiting.stoppable, waiting.resumable),
+        (ListStatus::Queued, true, None)
+    );
+    let stopped = entry(true).listed(&hub).space;
+    assert_eq!(
+        (stopped.status, stopped.stoppable, stopped.resumable),
+        (
+            ListStatus::Stopped,
+            false,
+            Some(crate::hub::directory::Resumable::Saved)
+        )
+    );
+}

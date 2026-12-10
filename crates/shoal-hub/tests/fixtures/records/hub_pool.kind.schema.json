@@ -68,6 +68,9 @@
     "space_id": {
       "$ref": "#/$defs/SpaceId"
     },
+    "stopped": {
+      "type": "boolean"
+    },
     "task": {
       "$ref": "#/$defs/Kept"
     }

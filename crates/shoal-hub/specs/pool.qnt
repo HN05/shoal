@@ -26,8 +26,9 @@ module pool {
   // start and owns that assignee until a claim hands it over.
   pure val HUB = "hub"
 
-  // The pool's row of the start (`hub_pool`).
-  type Row = NoRow | Waiting | Granted(str)
+  // The pool's row of the start (`hub_pool`): waiting for a claim,
+  // stopped, which no machine claims until `shoal resume`, or granted.
+  type Row = NoRow | Waiting | Stopped | Granted(str)
 
   // A machine's claim of the start (`claims::Step`), none without one: its
   // admission's bid, which holds the start's slot, then the recording of a
@@ -251,11 +252,27 @@ module pool {
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
 
-  // `queue cancel` takes a waiting start out of the pool, and the hub's
-  // machine takes its assignee off.
+  // Whether the start waits in the pool ungranted, stopped or not.
+  def inPool(s: State): bool = s.row == Waiting or s.row == Stopped
+
+  // `queue cancel` or `shoal rm` takes an ungranted start out of the pool,
+  // and the hub's machine takes its assignee off.
   action cancel = all {
-    st.row == Waiting,
+    inPool(st),
     st' = { ...unassignedOn(st, HUB), row: NoRow, cancelled: true },
+  }
+
+  // `shoal stop` keeps a waiting start in the pool, where no machine
+  // claims it (`commands::Command::Stop`).
+  action stop = all {
+    st.row == Waiting,
+    st' = { ...st, row: Stopped },
+  }
+
+  // `shoal resume` offers a stopped start to the machines again.
+  action resumeStopped = all {
+    st.row == Stopped,
+    st' = { ...st, row: Waiting },
   }
 
   // The hub grants the waiting start to `m`, as a won bid or as `shoal
@@ -621,6 +638,8 @@ module pool {
 
   action step = any {
     cancel,
+    stop,
+    resumeStopped,
     callerSent,
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
@@ -679,6 +698,7 @@ module pool {
   // granted to a machine none on another.
   val oneRecord = MACHINES.forall(m => st.space.get(m) implies match st.row {
     | Waiting => false
+    | Stopped => false
     | Granted(g) => g == m
     | NoRow => true
   })
@@ -699,7 +719,7 @@ module pool {
   // A start that waits in the pool, or waits or runs on a machine, keeps
   // its issue's assignee.
   val assignedWhileOn = and {
-    st.row == Waiting implies st.assigned,
+    inPool(st) implies st.assigned,
     MACHINES.forall(m => (st.space.get(m) and st.launch.get(m) != NoLaunch) implies st.assigned),
   }
 
@@ -718,12 +738,17 @@ module pool {
   // A start the user ended where it ran never runs again, nor waits in the
   // pool, save one ended before its claim recorded the launch (#4587).
   val endStands = (st.ended and not(st.endedUnrecorded)) implies and {
-    st.row != Waiting,
+    not(inPool(st)),
     MACHINES.forall(m => st.launch.get(m) == NoLaunch),
   }
 
   // A start a move took on is never offered again.
-  val moveStands = st.moved implies st.row != Waiting
+  val moveStands = st.moved implies not(inPool(st))
+
+  // A stopped start runs nowhere: no machine holds a claim or a launch of
+  // it.
+  val stopHolds = st.row == Stopped implies
+    MACHINES.forall(m => st.launch.get(m) == NoLaunch and st.step.get(m) != Claimed and st.step.get(m) != Recorded)
 
   // A recording run again removes no space something keeps here.
   val keptStays = MACHINES.forall(m =>
@@ -745,6 +770,7 @@ module pool {
     moveKeepsClaim,
     keptStays,
     moveStands,
+    stopHolds,
     oneAgent,
     oneRecord,
     cancelStands,
@@ -770,6 +796,30 @@ module pool {
       .then(confirmRecorded("m1"))
       .then(admit("m1"))
       .expect(st.row == NoRow and st.launch.get("m1") == Admitted and st.owners == Set("m1"))
+
+  // A stopped start goes to a machine once it is resumed.
+  run aResumedStartIsClaimedTest =
+    init
+      .then(stop)
+      .then(resumeStopped)
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .expect(st.row == Granted("m1"))
+
+  // A bid that a stop overtakes loses, and frees its claim.
+  run aStopOvertakesABidTest =
+    init
+      .then(bid("m1"))
+      .then(stop)
+      .then(dropBid("m1"))
+      .expect(st.row == Stopped and st.step.get("m1") == NoClaim)
+
+  // Removing a stopped start takes its assignee off.
+  run aRemovedStoppedStartTakesItsAssigneeOffTest =
+    init
+      .then(stop)
+      .then(cancel)
+      .expect(not(st.assigned) and st.row == NoRow)
 
   // A cancelled start's assignee goes with it.
   run aCancelledStartTakesItsAssigneeOffTest =

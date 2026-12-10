@@ -386,6 +386,9 @@
       }
     ],
     "failed": [],
+    "pooled": [
+      "pooled-start"
+    ],
     "queued": [],
     "reopened": [
       {

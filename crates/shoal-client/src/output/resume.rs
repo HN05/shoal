@@ -39,6 +39,10 @@ pub struct Queued {
     /// other joined machines, each in its machine's queue.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<QueuedElsewhere>,
+    /// The spaces whose stopped starts it offered to the machines again
+    /// from the hub's pool.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled: Vec<SpaceName>,
     /// The spaces it left, as those of an offline machine.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,

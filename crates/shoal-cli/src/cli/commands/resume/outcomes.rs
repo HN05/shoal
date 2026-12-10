@@ -81,6 +81,7 @@ fn add(ctx: &Context, report: &mut Queued, space: &Target, outcome: ResumeOutcom
             add_commands(ctx, report, space, commands);
         }
         ResumeOutcome::Commands { commands } => add_commands(ctx, report, space, commands),
+        ResumeOutcome::Pooled => report.pooled.push(name.clone()),
         ResumeOutcome::Nothing { .. } => {}
     }
 }

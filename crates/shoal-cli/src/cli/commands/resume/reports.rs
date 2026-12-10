@@ -66,6 +66,9 @@ pub(super) fn resumed<C: Prints<Queued>>(ctx: &CommandContext<C>, resumed: &Queu
         for elsewhere in &resumed.elsewhere {
             outln!("{}", queued_elsewhere(elsewhere));
         }
+        for space in &resumed.pooled {
+            outln!("{}", pooled_again(space));
+        }
         if let Some(summary) = resumed.summary() {
             outln!("{summary}");
         }
@@ -115,6 +118,7 @@ impl QueuedExt for Queued {
             reopened,
             continued,
             elsewhere,
+            pooled,
             skipped,
             failed,
         } = self;
@@ -123,6 +127,7 @@ impl QueuedExt for Queued {
             && reopened.is_empty()
             && continued.is_empty()
             && elsewhere.is_empty()
+            && pooled.is_empty()
             && skipped.is_empty()
             && failed.is_empty())
     }
@@ -135,6 +140,10 @@ impl QueuedExt for Queued {
 
 fn summary(count: usize, starting: bool) -> String {
     format!("{}; shoal queue shows them", agents(count, starting))
+}
+
+fn pooled_again(space: &SpaceName) -> String {
+    format!("{space} waits in the hub's pool for a machine again")
 }
 
 fn queued_elsewhere(elsewhere: &QueuedElsewhere) -> String {

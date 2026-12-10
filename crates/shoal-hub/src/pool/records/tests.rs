@@ -17,6 +17,7 @@ pub(super) fn pooled() -> Vec<Pooled> {
         grant,
         task: kept_messages::kept_by(release, &message),
         pooled_at: UnixTime::from_seconds(1_700_000_000),
+        stopped: false,
     };
     let granted = Granted {
         machine: member("laptop"),
@@ -25,6 +26,10 @@ pub(super) fn pooled() -> Vec<Pooled> {
     vec![
         pooled("space-0", 1, Some("0.22.1"), Some(granted)),
         pooled("space-1", 2, None, None),
+        Pooled {
+            stopped: true,
+            ..pooled("space-2", 3, None, None)
+        },
     ]
 }
 

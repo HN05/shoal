@@ -1521,11 +1521,17 @@ until the claimer confirms the grant: the directory lists it as the
 claimer's alone, and the hub routes its commands and events there.
 
 A command on a pooled space goes to the hub, as one on another machine's
-space goes through it. The hub answers `status`, `rename`, `priority`, `rm`
-and `queue cancel` from the record, once the scope the caller's machine vouches
-for reaches the space through the space above it. It refuses other commands
-until a machine records the space. While the hub cannot be reached, they
-fail, as for an offline machine's spaces.
+space goes through it. The hub answers `status`, `rename`, `priority`,
+`stop`, `resume`, `rm` and `queue cancel` from the record, once the scope the
+caller's machine vouches for reaches the space through the space above it. It
+refuses other commands until a machine records the space. While the hub
+cannot be reached, they fail, as for an offline machine's spaces.
+
+`shoal stop` keeps a pooled start in the pool, marked stopped, as a stop on a
+machine keeps the space whose queued agent it cancels. No machine is offered
+or granted a stopped start, and `queue start` refuses it. Lists show it as
+stopped, and `shoal resume` offers it to the machines again. A stopped start
+keeps its number, name, issue and the spaces below it.
 
 A pooled space counts as working its issue, both in the check for another
 space working it and for `unowned_issue` triggers. The hub is an ordinary

@@ -3,11 +3,12 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
         Member,
-        directory::Directory,
+        directory::{Directory, Resumable},
         pool::{JobKey, PoolEntry, PooledTask, PooledWork},
         routing::{Vouched, VouchedSpace},
     },
-    protocol::{Body, Operation, QueueMethod, SpaceMethod},
+    model::ResumeOutcome,
+    protocol::{AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
     space_names::SpaceSelector,
     test_support::pooled_task,
 };
@@ -81,6 +82,7 @@ fn entry() -> PoolEntry {
         task: task(),
         pooled_at: UnixTime::from_seconds(10),
         grant: None,
+        stopped: false,
     }
 }
 
@@ -177,6 +179,7 @@ fn a_pooled_ci_job_is_reached_through_the_spaces_its_run_is_for() {
         task: job(),
         pooled_at: UnixTime::from_seconds(10),
         grant: None,
+        stopped: false,
     };
     let reached = |caller: &Vouched| ensure_reached(&directory(), &entry, caller, &space);
     assert!(matches!(reached(&vouched("coordinator")), Ok(None)));
@@ -481,4 +484,56 @@ fn removing_a_waiting_start_releases_its_issues() {
     put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
     let (_, left) = super::answer(&tx, (&hub(), &Released), &task().space, remove()).unwrap();
     assert_eq!(left.map(|left| left.space), Some(task().space));
+}
+
+#[test]
+fn a_stopped_pooled_start_is_claimed_by_no_machine_until_resumed() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
+    let space = SpaceSelector::Number(7.into());
+    let caller = vouched("coordinator");
+    let stop = Operation::Removal(RemovalMethod::StopSpace {
+        space: space.clone(),
+        acknowledge_unproven: false,
+        launches: shoal_protocol::protocol::QueuedLaunches::Cancel,
+        processes: shoal_protocol::protocol::UntrackedProcesses::Keep,
+    });
+    let stop = command(&stop, &space, &caller).unwrap();
+
+    let stopped = answer(&tx, &hub(), &task().space, stop).unwrap();
+    assert!(matches!(stopped, Body::StoppedSpace(stopped) if stopped.saved));
+    let Body::ReportedStatus(status) = answer(&tx, &hub(), &task().space, Command::Status).unwrap()
+    else {
+        panic!("a status answers with the pooled space");
+    };
+    assert_eq!(status.space.space.resumable, Some(Resumable::Saved));
+    let server = MemberId::from("server".to_owned());
+    let claimed = claim(&tx, &task().space, &server, UnixTime::from_seconds(20)).unwrap();
+    assert!(claimed.is_none(), "no machine claims a stopped start");
+
+    let resume = Operation::Agent(AgentMethod::ResumeAgent {
+        space: space.clone(),
+        resume: Default::default(),
+    });
+    let resume = command(&resume, &space, &caller).unwrap();
+    let resumed = answer(&tx, &hub(), &task().space, resume).unwrap();
+    assert!(matches!(resumed, Body::Resume(ResumeOutcome::Pooled)));
+    let claimed = claim(&tx, &task().space, &server, UnixTime::from_seconds(30)).unwrap();
+    assert!(claimed.is_some(), "a resumed start goes to a machine");
+}
+
+#[test]
+fn a_resume_of_a_waiting_pooled_start_has_nothing_to_resume() {
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
+
+    let resumed = answer(&tx, &hub(), &task().space, Command::Resume).unwrap();
+    assert!(matches!(
+        resumed,
+        Body::Resume(ResumeOutcome::Nothing { .. })
+    ));
 }

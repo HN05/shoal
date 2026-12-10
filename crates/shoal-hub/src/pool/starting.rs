@@ -46,6 +46,9 @@ impl Hub {
         if entry.task.job().is_some() {
             return Err(shoal_protocol::model::SpaceTask::CiJob.refusal(entry.task.number));
         }
+        if entry.stopped {
+            return Err(stopped_refusal(entry.task.number).into());
+        }
         let members = self.local_hub_overview(daemon).await?.members;
         let member = self.starting_member(directory, entry, named, &members)?;
         let reach = self.reach(member)?;
@@ -116,6 +119,16 @@ impl Hub {
             reply => Err(anyhow!("the machine answered with an unexpected {reply:?}")),
         }
     }
+}
+
+/// Refuse a start now of the stopped pooled start of space `number`, which
+/// waits for a resume rather than a machine.
+fn stopped_refusal(number: shoal_ids::space_ids::SpaceNumber) -> Refusal {
+    let space = shoal_selectors::Selector::from(number);
+    let message = format!(
+        "space {space} is stopped in the hub's pool; shoal resume {space} offers it to the machines again"
+    );
+    Refusal::new(Reason::NotReady, message)
 }
 
 /// The machine `machine` names in `directory`, where the member `from` sent

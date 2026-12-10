@@ -177,6 +177,7 @@ fn pooled_job() -> shoal_protocol::hub::pool::PoolEntry {
         task,
         pooled_at: at(10),
         grant: None,
+        stopped: false,
     }
 }
 

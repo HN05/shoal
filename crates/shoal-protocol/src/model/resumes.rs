@@ -41,6 +41,8 @@ pub enum ResumeOutcome {
     Commands {
         commands: Vec<Vec<String>>,
     },
+    /// A stopped start waits in the hub's pool for a machine again.
+    Pooled,
     Nothing {
         reason: String,
     },

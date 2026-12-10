@@ -245,8 +245,8 @@ pub(super) fn next_claim<'a>(
     })
 }
 
-/// The ungranted starts of `entries` that `machine`, as it last reported,
-/// fits by what it registered, each with how many of the `joined` machines
+/// The ungranted starts of `entries` that no stop holds and `machine`, as
+/// it last reported, fits by what it registered, each with how many of the `joined` machines
 /// fit it. A machine that has not reported fits none. A CI job is no
 /// offer: a machine claims it by its runner's room.
 pub(super) fn offers(
@@ -259,6 +259,7 @@ pub(super) fn offers(
     };
     let offered = |entry: &PoolEntry| {
         entry.grant.is_none()
+            && !entry.stopped
             && entry.task.job().is_none()
             && entry.task.request.fits_registered(machine)
     };

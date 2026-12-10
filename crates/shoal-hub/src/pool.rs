@@ -437,9 +437,7 @@ impl Hub {
     pub(crate) async fn listed_pooled(&self) -> Result<Vec<Listed>> {
         let own = self.own_member().await?;
         let entries = self.unrecorded_pool_entries().await?;
-        Ok((entries.iter())
-            .map(|entry| entry.task.listed(&own, entry.pooled_at))
-            .collect())
+        Ok((entries.iter()).map(|entry| entry.listed(&own)).collect())
     }
 }
 

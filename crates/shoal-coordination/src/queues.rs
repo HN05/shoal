@@ -6,8 +6,9 @@ use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_protocol::hub::{
     Machine, Member, MemberKind,
-    directory::{HubView, ListedRepository},
+    directory::{HubView, Listed, ListedRepository},
 };
+use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{MachineEntry, PooledEntry, QueueEntry, Queues, UnreachableQueue};
 use shoal_protocol::protocol::{Operation, QueueMethod};
 
@@ -44,7 +45,10 @@ impl Coordination {
         let answers = answers.await;
         let repositories = &view.directory.repositories;
         let mut queues = listing(here, own, answers, repositories);
+        // A stopped start waits for a resume, as a stopped agent does.
+        let waiting = |listed: &Listed| listed.space.status != ListStatus::Stopped;
         queues.pooled = (view.directory.pooled.into_iter())
+            .filter(waiting)
             .map(|listed| PooledEntry {
                 id: listed.space.id,
                 number: listed.space.number,

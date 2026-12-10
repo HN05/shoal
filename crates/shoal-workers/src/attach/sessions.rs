@@ -195,7 +195,9 @@ impl<A: Attaching> Steps<'_, A> {
 fn resumed(outcome: &ResumeOutcome) -> bool {
     match outcome {
         ResumeOutcome::Continued { .. } | ResumeOutcome::Queued { .. } => true,
-        ResumeOutcome::Commands { .. } | ResumeOutcome::Nothing { .. } => false,
+        ResumeOutcome::Commands { .. } | ResumeOutcome::Pooled | ResumeOutcome::Nothing { .. } => {
+            false
+        }
     }
 }
 

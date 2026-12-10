@@ -98,6 +98,9 @@ pub(crate) struct Pooled {
     grant: Option<Granted>,
     task: Kept,
     pooled_at: UnixTime,
+    /// `shoal stop` keeps it from every claim until `shoal resume`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    stopped: bool,
 }
 
 /// The machine a pooled task is granted to, and since when.
@@ -127,6 +130,7 @@ impl Pooled {
             grant: None,
             task: kept_messages::keep(task)?,
             pooled_at: now,
+            stopped: false,
         })
     }
 
@@ -136,6 +140,7 @@ impl Pooled {
             task: kept_messages::take(&self.task)?,
             pooled_at: self.pooled_at,
             grant: (self.grant.clone()).map(|Granted { machine, at }| Grant { machine, at }),
+            stopped: self.stopped,
         })
     }
 }
@@ -327,9 +332,10 @@ fn oldest_first<T>(mut pooled: Vec<(UnixTime, SpaceId, T)>) -> Vec<T> {
     pooled.into_iter().map(|(.., item)| item).collect()
 }
 
-/// Grant `machine` the task of `space`, which only an ungranted task
-/// takes, returning the task; none where it took no grant. One already
-/// granted to `machine` comes back again, as after a lost answer.
+/// Grant `machine` the task of `space`, which only an ungranted task that
+/// no stop holds takes, returning the task; none where it took no grant.
+/// One already granted to `machine` comes back again, as after a lost
+/// answer.
 pub(super) fn claim(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -346,6 +352,7 @@ pub(super) fn claim(
     match &pooled.grant {
         Some(grant) if &grant.machine != machine => return Ok(None),
         Some(_) => {}
+        None if pooled.stopped => return Ok(None),
         None => {
             pooled.grant = Some(Granted {
                 machine: machine.clone(),
@@ -465,16 +472,10 @@ pub(super) fn change(
     change: impl FnOnce(PooledTask) -> Option<PooledTask>,
 ) -> Result<Found> {
     let key = Key::new(space.as_str());
-    let Some(mut pooled) = tx.state().get::<PoolKind>(&key).cloned() else {
-        return Ok(Found::Absent);
+    let (mut pooled, entry) = match ungranted(&tx.state(), &key) {
+        Ok(ungranted) => ungranted,
+        Err(found) => return Ok(found),
     };
-    let Ok(entry) = pooled.entry() else {
-        // As the pool lists none of a task another release kept.
-        return Ok(Found::Absent);
-    };
-    if let Some(grant) = entry.grant {
-        return Ok(Found::Granted(grant.machine));
-    }
     let Some(task) = change(entry.task.clone()) else {
         tx.remove(&PoolWriter::new(), &key);
         return Ok(Found::Waiting(Box::new(entry.task)));
@@ -482,6 +483,30 @@ pub(super) fn change(
     pooled.task = kept_messages::keep(&task)?;
     tx.put(&PoolWriter::new(), pooled);
     Ok(Found::Waiting(Box::new(task)))
+}
+
+/// Keep the ungranted task of `space` from every claim where `stopped`,
+/// else offer it to the machines again.
+pub(super) fn set_stopped(tx: &Write<'_>, space: &SpaceId, stopped: bool) -> Found {
+    let (mut pooled, entry) = match ungranted(&tx.state(), &Key::new(space.as_str())) {
+        Ok(ungranted) => ungranted,
+        Err(found) => return found,
+    };
+    pooled.stopped = stopped;
+    tx.put(&PoolWriter::new(), pooled);
+    Found::Waiting(Box::new(entry.task))
+}
+
+/// The record of the ungranted task under `key`, with its entry; else what
+/// a change finds instead.
+fn ungranted(state: &State, key: &Key) -> Result<(Pooled, PoolEntry), Found> {
+    let pooled = state.get::<PoolKind>(key).cloned().ok_or(Found::Absent)?;
+    // As the pool lists none of a task another release kept.
+    let entry = pooled.entry().map_err(|_| Found::Absent)?;
+    match &entry.grant {
+        Some(grant) => Err(Found::Granted(grant.machine.clone())),
+        None => Ok((pooled, entry)),
+    }
 }
 
 /// Take the task of `space` out of the pool, with the job record that goes

@@ -3453,6 +3453,12 @@
           },
           "type": "array"
         },
+        "pooled": {
+          "items": {
+            "$ref": "#/$defs/SpaceName"
+          },
+          "type": "array"
+        },
         "queued": {
           "items": {
             "$ref": "#/$defs/QueueEntry"

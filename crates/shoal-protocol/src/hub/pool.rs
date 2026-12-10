@@ -11,7 +11,7 @@ use shoal_ids::{
 };
 
 use super::{
-    directory::{Listed, RepositoryOrigin, SpaceSummary},
+    directory::{Listed, RepositoryOrigin, Resumable, SpaceSummary},
     numbering::Revision,
     routing::Vouched,
 };
@@ -223,6 +223,26 @@ pub struct PoolEntry {
     pub pooled_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<Grant>,
+    /// Whether `shoal stop` keeps it from every claim until `shoal resume`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+}
+
+impl PoolEntry {
+    /// Its space as the directory lists it under the hub's machine `hub`:
+    /// a waiting start as one a stop takes, a stopped one as one a resume
+    /// takes.
+    pub fn listed(&self, hub: &MemberId) -> Listed {
+        let mut listed = self.task.listed(hub, self.pooled_at);
+        let space = &mut listed.space;
+        if self.stopped {
+            space.status = ListStatus::Stopped;
+            space.resumable = Some(Resumable::Saved);
+        } else {
+            space.stoppable = self.task.job().is_none();
+        }
+        listed
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

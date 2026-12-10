@@ -23,5 +23,16 @@
         "name": "repo"
       }
     }
+  },
+  {
+    "number": 3,
+    "pooled_at": 1700000000,
+    "space_id": "space-2",
+    "stopped": true,
+    "task": {
+      "message": {
+        "name": "repo"
+      }
+    }
   }
 ]

@@ -91,6 +91,7 @@ fn entry(space: &str, granted: bool) -> PoolEntry {
             machine: "desk".to_owned().into(),
             at: UnixTime::from_seconds(20),
         }),
+        stopped: false,
     }
 }
 
@@ -107,6 +108,17 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
         .collect();
     assert_eq!(offered, [("open", 2)]);
+}
+
+#[test]
+fn a_stopped_start_is_no_offer() {
+    let joined = [machine("server", true)];
+    let stopped = PoolEntry {
+        stopped: true,
+        ..entry("stopped", false)
+    };
+    let offers = offers(vec![stopped], Some(&joined[0]), &joined);
+    assert!(offers.is_empty(), "{offers:?}");
 }
 
 #[test]
@@ -245,6 +257,7 @@ fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
             task,
             pooled_at: UnixTime::from_seconds(10),
             grant: None,
+            stopped: false,
         }
     };
     let id = |id: &str| SpaceId::from(id.to_owned());

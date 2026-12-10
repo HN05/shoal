@@ -13,8 +13,9 @@ use shoal_protocol::{
         pool::{PoolAnswer, PoolEntry},
         routing::Vouched,
     },
+    model::{ResumeOutcome, StoppedSpace},
     priority::Prioritized,
-    protocol::{Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
+    protocol::{AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
     removal::{BranchOutcome, RemovalResult},
     space_names::SpaceSelector,
     status::ReportedStatus,
@@ -36,6 +37,12 @@ pub(super) enum Command {
     Prioritize(shoal_protocol::priority::Priority),
     /// Check what a removal would take: nothing but the pooled start.
     CheckRemoval,
+    /// Check what a stop would refuse: nothing.
+    CheckStop,
+    /// Keep the start from every claim until a resume.
+    Stop,
+    /// Offer a stopped start to the machines again.
+    Resume,
     /// Take the start out of the pool, answering as `answer` says; `alone`
     /// where no removal of a space above takes the spaces below it first.
     Remove {
@@ -79,6 +86,9 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
             Command::Prioritize(*priority)
         }
         Operation::Removal(RemovalMethod::CheckRemoval { .. }) => Command::CheckRemoval,
+        Operation::Removal(RemovalMethod::CheckStop { .. }) => Command::CheckStop,
+        Operation::Removal(RemovalMethod::StopSpace { .. }) => Command::Stop,
+        Operation::Agent(AgentMethod::ResumeAgent { .. }) => Command::Resume,
         Operation::Removal(RemovalMethod::StartRemoval { .. })
         | Operation::Queue(QueueMethod::CancelPooled { .. }) => Command::Remove {
             answer: Removed::Started,
@@ -113,9 +123,13 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     match command {
         Command::Prioritize(priority) => ensure_gives(caller, *priority),
         Command::StartNow { .. } => ensure_ahead_of_queue(caller),
-        Command::Status | Command::Rename(_) | Command::CheckRemoval | Command::Remove { .. } => {
-            Ok(())
-        }
+        Command::Status
+        | Command::Rename(_)
+        | Command::CheckRemoval
+        | Command::CheckStop
+        | Command::Stop
+        | Command::Resume
+        | Command::Remove { .. } => Ok(()),
     }
 }
 
@@ -169,8 +183,13 @@ pub(super) fn answer(
     if entry.task.job().is_some() {
         ensure_takes_a_job(&command, entry.task.number)?;
     }
-    let listed =
-        |task: &shoal_protocol::hub::pool::PooledTask| task.listed(&hub.id, entry.pooled_at);
+    let listed = |task: &shoal_protocol::hub::pool::PooledTask| {
+        let entry = PoolEntry {
+            task: task.clone(),
+            ..entry.clone()
+        };
+        entry.listed(&hub.id)
+    };
     let body = match command {
         Command::Status => Body::ReportedStatus(Box::new(ReportedStatus {
             space: listed(&entry.task),
@@ -185,6 +204,9 @@ pub(super) fn answer(
                 granted_to: None,
             }))
         }
+        Command::CheckStop => Body::Ok,
+        Command::Stop => stop(tx, space)?,
+        Command::Resume => resume(tx, &entry)?,
         Command::Rename(name) => {
             let previous_name = entry.task.name.clone();
             let renamed = waiting(records::change(tx, space, |task| Some(task.named(name))))?;
@@ -210,6 +232,28 @@ pub(super) fn answer(
         Command::Remove { answer, alone } => return remove(tx, links, &entry, (answer, alone)),
     };
     Ok((body, None))
+}
+
+/// Keep the pooled start of `space` from every claim, as a stop on a
+/// machine keeps the space whose queued agent it cancels.
+fn stop(tx: &Write<'_>, space: &SpaceId) -> Result<Body> {
+    waiting(Ok(records::set_stopped(tx, space, true)))?;
+    Ok(Body::StoppedSpace(StoppedSpace {
+        saved: true,
+        ..StoppedSpace::default()
+    }))
+}
+
+/// Offer the stopped start of `entry` to the machines again; nothing to
+/// resume where it waits for them already.
+fn resume(tx: &Write<'_>, entry: &PoolEntry) -> Result<Body> {
+    if !entry.stopped {
+        let space = Selector::from(entry.task.number);
+        let reason = format!("space {space} waits in the hub's pool for a machine to claim it");
+        return Ok(Body::Resume(ResumeOutcome::Nothing { reason }));
+    }
+    waiting(Ok(records::set_stopped(tx, &entry.task.space, false)))?;
+    Ok(Body::Resume(ResumeOutcome::Pooled))
 }
 
 /// Take the pooled space of `entry` out of the pool, answering as `answer`
@@ -252,9 +296,12 @@ fn remove(
 fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumber) -> Result<()> {
     match command {
         Command::Status | Command::CheckRemoval | Command::Remove { .. } => Ok(()),
-        Command::Rename(_) | Command::Prioritize(_) | Command::StartNow { .. } => {
-            Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number))
-        }
+        Command::Rename(_)
+        | Command::Prioritize(_)
+        | Command::StartNow { .. }
+        | Command::CheckStop
+        | Command::Stop
+        | Command::Resume => Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number)),
     }
 }
 

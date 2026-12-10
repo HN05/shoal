@@ -60,7 +60,9 @@ pub async fn resume_one(
         }
         Ok(ResumeOutcome::Commands { commands }) => add_commands(resuming, report, space, commands),
         // Only a resume without executions continues a turn.
-        Ok(ResumeOutcome::Continued { .. } | ResumeOutcome::Nothing { .. }) => {}
+        Ok(
+            ResumeOutcome::Continued { .. } | ResumeOutcome::Pooled | ResumeOutcome::Nothing { .. },
+        ) => {}
         Err(error) => report.failed.push(resuming.failed(&space.name, &error)),
     }
 }
