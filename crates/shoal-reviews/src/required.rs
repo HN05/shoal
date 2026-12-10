@@ -135,8 +135,10 @@ async fn replayed(
         let (Some(reviewed), Some(reviewed_base)) = (&review.head, &review.base) else {
             continue;
         };
-        let ids = git::series::patch_ids(worktree, reviewed_base, reviewed).await?;
-        if ids.as_ref() == Some(&series) {
+        // Git prunes a head a rebase left once its reflog expires; that
+        // series is no longer one `head` can be shown to replay.
+        let ids = git::series::patch_ids(worktree, reviewed_base, reviewed).await;
+        if ids.ok().flatten().as_ref() == Some(&series) {
             replayed.push(review);
         }
     }
