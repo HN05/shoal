@@ -1,4 +1,3 @@
-//! Lifecycle and resource hooks, and how their layers resolve.
 use super::*;
 
 #[test]
@@ -71,7 +70,6 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
         "hooks and what they leave behind are not tracked executions"
     );
 
-    // A failing hook keeps the ready workspace and does not start the agent.
     let bin = home.join("bin");
     install_test_script(
         bin.join("codex"),
@@ -107,11 +105,9 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
             .ends_with("\nhook-fails\n")
     );
 
-    // The removal hook runs in the daemon before the worktree goes; failure retains it.
     fs::write(path.join("fail-removal"), "busy").unwrap();
     let output = fixture.run(&["rm", "--wait", &fixture.id("hooked"), "--yes"]);
     assert!(!output.status.success());
-    // The hook's own error reaches the user.
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("session still busy"), "{stderr}");
     assert_eq!(
@@ -228,7 +224,6 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
         assert!(path.exists());
     }
     fs::remove_file(path.join("pre_resource_release-fails")).unwrap();
-    // Removing the definition does not prevent release of an existing lease.
     fs::write(
         path.join(".shoal.toml"),
         "hooks.pre_resource_release = 'permit.sh'\n",
@@ -383,13 +378,11 @@ fn workspace_hook_resolution_preserves_layers_and_directories() {
             resolve(kind)["data"],
             serde_json::json!(directory.join("file hook"))
         );
-        // An unrelated saved option must not mask the worktree's hook.
         save("agent.default = 'claude'\n");
         assert_eq!(
             resolve(kind)["data"],
             serde_json::json!(directory.join("file hook"))
         );
-        // A relative path in the local config names a script beside it.
         save(&format!("{key} = 'saved hook'\n"));
         let local = fixture.ok(&["repo", "config", fixture.repo.to_str().unwrap()]);
         let local_directory = Path::new(local["path"].as_str().unwrap()).parent().unwrap();
@@ -477,7 +470,6 @@ test ! -f "$HOME/fail-before" || { echo 'prepare failed' >&2; exit 7; }
         "before\nbefore\nsetup\n"
     );
     let path = Path::new(inspection["workspace"]["path"].as_str().unwrap());
-    // A repository override wins; a pre-setup hook alone still gates readiness.
     fs::write(
         path.join(".shoal.toml"),
         "hooks.pre_setup = '/usr/bin/true'\n",
@@ -594,7 +586,6 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
             .count(),
         3
     );
-    // Repository removal invokes the hook before deleting its checkout.
     fixture.ok(&["repo", "rm", fixture.repo.to_str().unwrap(), "--yes"]);
     assert_eq!(
         fs::read_to_string(fixture.root.path().join("removed"))

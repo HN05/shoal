@@ -33,7 +33,6 @@ fn removal_and_cleanup_leave_a_session_the_user_opened() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Keep a direct shortcut running until its test explicitly stops it or unwinds.
 struct Shortcut<'a> {
     fixture: &'a Fixture,
     child: Child,
@@ -403,8 +402,6 @@ fn zmx_reassignment_waits_for_another_states_verified_close() -> anyhow::Result<
     Ok(())
 }
 
-/// A restore the daemon starts in a detached session closes that session once
-/// a completion that keeps the workspace has the restored agent finished.
 #[test]
 fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow::Result<()> {
     let fixture = Fixture::with_config(Some(&format!(
@@ -421,7 +418,6 @@ fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow:
         .ok_or_else(|| anyhow::anyhow!("workspace ID"))?;
     fixture.save_agent(id, "resumed-agent", r#"{"agent":"pi","mode":"worker"}"#);
     fixture.ok(&["resume", &fixture.id("resumed")]);
-    // The watcher has the daemon close the session Shoal recorded creating.
     let watched = || fs::read_to_string(home.join("zmx-calls")).unwrap_or_default();
     wait_until("the session's end", || {
         watched()
@@ -450,7 +446,6 @@ fn removals_refuse_to_end_the_zmx_session_they_run_in() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("workspace ID"))?;
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
-    // The session Shoal created for the workspace, as its labels say.
     fs::write(
         home.join("zmx-sessions"),
         created_zmx_session(&fixture, "sessioned", id),
@@ -476,7 +471,6 @@ fn removals_refuse_to_end_the_zmx_session_they_run_in() -> anyhow::Result<()> {
     )?;
     assert!(!removal.status.success());
     assert_eq!(fixture.ok(&["list"]).as_array().map(Vec::len), Some(2));
-    // Another session goes on with the batch.
     let removal = in_session(
         "elsewhere",
         &[
@@ -504,7 +498,6 @@ fn removals_from_a_pane_split_off_a_recorded_pane_go_on() -> anyhow::Result<()> 
         "",
     );
     assert!(caller.status.success());
-    // The worker records the pane Shoal opened, which removal closes alone.
     let (worker, transcript) = fixture.interactive_command(&mut herdr_worker_command(&fixture), "");
     assert!(worker.status.success(), "{} {transcript}", printed(&worker));
     let export = |pane: &str| {
@@ -519,7 +512,6 @@ fn removals_from_a_pane_split_off_a_recorded_pane_go_on() -> anyhow::Result<()> 
     let refused = export("w1:p9")?;
     assert!(!refused.status.success());
     assert!(refused.stdout.is_empty(), "{}", printed(&refused));
-    // A pane the user split off the tab stays open, and keeps its stream.
     let exported = export("w1:p9.2")?;
     assert!(exported.status.success(), "{}", printed(&exported));
     assert!(exported.stdout.starts_with(b"shoal workspace "));

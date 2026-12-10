@@ -1,5 +1,3 @@
-//! Simulator leases: allocation, policies, clean simulators and their audit
-//! trail.
 use super::chats::journal;
 use super::resources::wait_for_busy;
 use super::*;
@@ -212,7 +210,6 @@ fn simulator_leases_journal_acquisition_and_release() {
     fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
     fixture.ok(&["release", "sim", "--space", &fixture.id("first")]);
     fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
-    // Removal deletes the leased device, which releases the lease.
     fixture.ok(&["rm", "--wait", &fixture.id("first")]);
     let events: Vec<_> = journal(&fixture)
         .into_iter()
@@ -667,7 +664,6 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
         "Test first-launch permission prompts"
     );
     assert!(history[0]["execution_id"].is_string());
-    // A second clean request must not wipe a simulator still in use.
     assert!(
         !fixture
             .run(&[
@@ -936,8 +932,6 @@ fn a_failed_simulator_eviction_retains_its_audit_and_ownership() {
     simulator_mutations_observe_persisted_audits_and_failure_retains_ownership("delete");
 }
 
-/// Fail the simulator command `failure` during a clean acquisition and check
-/// the audit and ownership the database held when the command ran.
 fn simulator_mutations_observe_persisted_audits_and_failure_retains_ownership(failure: &str) {
     let config = SIM_CONFIG.replace("max_devices = 2", "max_devices = 1");
     let mut fixture = Fixture::with_tools(Some(&config), true);

@@ -1,5 +1,3 @@
-//! Configured commands: `shoal run`, `shoal edit` and the commands each
-//! config layer names.
 use super::*;
 
 #[test]
@@ -146,7 +144,6 @@ fn run_lists_command_layers_and_executes_names_that_collide_with_built_ins() {
     );
     let listed: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
     let command = |name: &str| listed.iter().find(|entry| entry["name"] == name).unwrap();
-    // Agents launch under [agents], so `run` lists only the shortcuts.
     assert!(!listed.iter().any(|entry| entry["name"] == "claude"));
     assert_eq!(command("global")["layer"], "global_config");
     assert_eq!(command("worktree")["layer"], "worktree_file");
@@ -209,7 +206,6 @@ fn repository_commands_pick_a_workspace_that_defines_them() {
     assert!(rows.is_empty(), "{rows:?}");
 }
 
-/// The error message of a failed run, read from JSON when `json` is set.
 fn failure_message(output: &Output, json: bool) -> String {
     if !json {
         return String::from_utf8_lossy(&output.stderr).into_owned();
@@ -318,7 +314,6 @@ fn misspelled_built_ins_are_rejected_with_a_suggestion() {
             assert!(error.contains("'leases'"), "{error}");
         }
     }
-    // A similar built-in name must not prevent an explicitly configured shortcut.
     fs::write(
         path.join(".shoal.toml"),
         "[commands]\nports = ['printf', '%s', 'configured command']\n",

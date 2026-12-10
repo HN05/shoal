@@ -1,5 +1,3 @@
-//! The execution wrapper: terminal settings, pipes, exit codes, environment
-//! and connected executions.
 use super::*;
 
 #[test]
@@ -315,7 +313,6 @@ fn configured_environment_renders_for_tracked_commands() {
     );
     assert_eq!(exported["GOCACHE"], cache);
     fixture.ok(&["rm", "--wait", &fixture.id("env-values")]);
-    // The repository keeps its caches until cleanup empties them.
     assert!(Path::new(cache).join("entry").exists());
     let report = fixture.ok(&["cleanup", "caches"]);
     let repository_id = &fixture.ok(&["repo", "ls"])[0]["id"];

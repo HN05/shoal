@@ -1,4 +1,3 @@
-//! Adopting existing checkouts, and workspaces at one-off paths.
 use super::*;
 
 #[test]
@@ -16,7 +15,6 @@ fn one_off_workspace_paths_preserve_repository_defaults_and_ownership() {
         fs::canonicalize(path).unwrap()
     );
     assert_eq!(workspace["name"], "custom/topic");
-    // The branch's workspace takes the start, which places nothing anew.
     assert!(
         !fixture
             .run(&[
@@ -146,7 +144,6 @@ fn adopt_cli_preserves_work_and_uses_normal_lifecycle() {
         "{}",
         printed(&diff)
     );
-    // Full ownership includes resource release and repository removal of this external path.
     fixture.ok(&[
         "acquire",
         "port",
@@ -174,7 +171,6 @@ fn adopt_copy_copies_dirty_and_untracked_work_to_the_default_directory() {
             source.to_str().unwrap(),
         ],
     );
-    // A tracked file deleted from a directory that remains stays deleted.
     fs::create_dir(source.join("nested")).unwrap();
     fs::write(source.join("nested/kept"), "kept\n").unwrap();
     fs::write(source.join("nested/deleted"), "deleted\n").unwrap();
@@ -224,8 +220,6 @@ fn adopt_copy_refuses_a_dangling_symlink_at_the_default_directory() {
     };
     let first = add("copy/first", "first worktree");
     let output = fixture.ok(&["adopt", first.to_str().unwrap(), "--repo", repo, "--copy"]);
-    // The source keeps its branch, whose suffix leaves the copy's name and
-    // directory, which are free, unsuffixed.
     assert_eq!(output["branch"], "copy/first-2", "{output}");
     assert_eq!(output["name"], "copy/first", "{output}");
     let path = PathBuf::from(output["path"].as_str().unwrap());
@@ -313,8 +307,6 @@ fn adopt_infers_the_repository_from_the_worktree_remote() {
         assert!(!output.status.success());
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
-    // The shared remote selects the registration, whose checkout then refuses
-    // a worktree of another clone.
     let error = adopt("clone", "git@github.com:team/project.git");
     assert!(
         error.contains("linked worktree of this repository"),

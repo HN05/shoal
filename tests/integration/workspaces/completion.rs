@@ -1,12 +1,9 @@
-//! Completing work: `shoal done`, completion cleanup, and the agent exit
-//! and post-done hooks.
 use super::creation::issue_fixture;
 use super::forge::wait_removed;
 use super::*;
 
 #[test]
 fn done_records_a_summary_that_status_shows() {
-    // Completion without cleanup keeps the workspace to read.
     let fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     fixture.add("audit");
     let refused = fixture.run(&["done", &fixture.id("audit"), "--summary", "two\nlines"]);
@@ -72,7 +69,6 @@ fn agent_exit_hook_exposes_custom_agent_results_without_completing_the_assignmen
         Some(7)
     );
     assert_eq!(fs::read_to_string(&events).unwrap().lines().count(), 1);
-    // Falling back to a failing global hook must preserve the agent's code.
     fixture.ok(&[
         "config",
         "unset",
@@ -197,7 +193,6 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
     let path = Path::new(workspace["path"].as_str().unwrap());
     let hook = install_done_hook(&fixture);
     let config = format!("hooks.post_done = '{}'\n", hook.display());
-    // The worktree file overrides the global failure hook.
     fs::write(
         path.join(".shoal.toml"),
         format!("{config}[cleanup.done]\nenabled = false\n"),
@@ -226,7 +221,6 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
         fs::read_to_string(&events).unwrap(),
         format!("{identity}keep|unset|unset|unset\n")
     );
-    // Saved repository config overrides the file and determines the default choice.
     fs::write(
         path.join(".shoal.toml"),
         "hooks.post_done = '/usr/bin/false'\n",
@@ -246,7 +240,6 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
     );
     fixture.restart();
     assert_eq!(fs::read_to_string(&events).unwrap().lines().count(), 2);
-    // Failure is best effort and cannot cancel a recorded choice.
     fixture.clear_local_config(fixture.repo.to_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
@@ -388,7 +381,6 @@ fn agents_follow_a_keep_default_and_can_request_cleanup() {
         fixture.ok(&["done", &fixture.id("keep-default")])["cleanup"],
         false
     );
-    // Agents can explicitly clean their own workspace despite a keep default.
     fixture.run(&[
         "run",
         "--workspace",
@@ -425,9 +417,6 @@ fn multiple_prs_clean_up_only_after_every_merge() {
     multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(true);
 }
 
-/// Merge a done workspace's PRs one by one, with done cleanup enabled when
-/// `cleanup`: the workspace goes only after every merge, and stays without
-/// done cleanup.
 fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: bool) {
     let mut fixture = Fixture::with_config(Some(&format!(
         "[cleanup.auto]\nenabled=false\n[cleanup.done]\nenabled={cleanup}\n"
@@ -473,7 +462,6 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
             .len(),
         2
     );
-    // Scoped cancellation selects one PR and preserves the other.
     fixture.ok(&[
         "run",
         "--workspace",
@@ -525,7 +513,6 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
         let state = fixture.ok(&["status", &fixture.id("multi")]);
         assert_eq!(state["pr_cleanup"]["merged_head"], head.trim());
         fixture.ok(&["alert", "list", "--unread"]);
-        // A changed default must not change a kept assignment.
         fs::write(
             root.join(".config/shoal/config.toml"),
             "[cleanup.auto]\nenabled=false\n[cleanup.done]\nenabled=true\n",
