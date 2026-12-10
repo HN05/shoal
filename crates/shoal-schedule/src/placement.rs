@@ -5,10 +5,12 @@ use shoal_protocol::placement::{Placed, Placement, Reason, Skipped, snapshot::Sn
 
 mod balanced;
 pub mod fitting;
+mod open_modes;
 pub mod pool;
 pub mod speeds;
 
 pub use balanced::Balanced;
+pub use open_modes::open_modes;
 
 pub trait Placer {
     fn place(&self, snapshot: &Snapshot) -> Placement;

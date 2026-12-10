@@ -54,7 +54,7 @@ use shoal_protocol::model::{
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
     SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace, WorkspaceRef,
 };
-use shoal_protocol::placement::snapshot::Request;
+use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::processes::Identity;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
@@ -1011,6 +1011,10 @@ pub trait Machines: Send + Sync {
     fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>>;
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
+
+    /// The modes a start of `request` whose caller picks its mode may run
+    /// in on the machines that fit it.
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>>;
 
     /// Keeps `task` in the hub's pool as the only record of its space,
     /// until a machine claims it, numbering the space from this machine's

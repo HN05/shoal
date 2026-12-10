@@ -539,6 +539,12 @@ pub enum Call {
     Place {
         request: crate::placement::snapshot::Request,
     },
+    /// The modes a start of `request` whose caller picks its mode may run
+    /// in on the hub's machines that fit it, so the caller picks before the
+    /// start is placed. Answered with [`Reply::Modes`].
+    OpenModes {
+        request: crate::placement::snapshot::Request,
+    },
     /// Keep `task` in the hub's pool, as the only record of its space,
     /// until a machine claims it: a new start, or one its claimer returns,
     /// in place of what the pool had of it while no other machine claims
@@ -791,6 +797,7 @@ impl Call {
             | Self::Directory
             | Self::Repositories
             | Self::Place { .. }
+            | Self::OpenModes { .. }
             | Self::Claimable
             | Self::ReportJobs { .. }
             | Self::Offers
@@ -839,6 +846,7 @@ pub enum Reply {
     Directory(Directory),
     Owner(Option<super::directory::SpaceOwner>),
     Placed(Option<super::placement::Decision>),
+    Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed(Option<SpaceNumber>),
     Pooled(SpaceNumber),
     Claimable(Vec<super::pool::Claimable>),

@@ -17,11 +17,11 @@ use shoal_protocol::{
     },
     placement::{
         Placement, Policy, SkippedBy,
-        snapshot::{Capacity, Exclusive, Machine, Request, Snapshot},
+        snapshot::{Capacity, Exclusive, Machine, Mode, Request, Snapshot},
         speeds::{Medians, Speed},
     },
 };
-use shoal_schedule::placement::{Balanced, Local, Placer, fitting::Fits, pool, speeds};
+use shoal_schedule::placement::{Balanced, Local, Placer, fitting::Fits, open_modes, pool, speeds};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
@@ -203,6 +203,30 @@ impl Hub {
         let skipped = request.skipped.clone();
         let eligible = |member: &Member| !skipped.contains(&member.id);
         self.place_among(daemon, request, eligible).await
+    }
+
+    /// The modes a start of `request` whose caller picks its mode may run
+    /// in on the connected machines that fit it, none but those it skips.
+    pub async fn open_modes(&self, daemon: &dyn Daemon, request: Request) -> Result<Vec<Mode>> {
+        if self.is_hub(daemon) {
+            return self.open_modes_for(daemon, request).await;
+        }
+        match self.through_hub(Call::OpenModes { request }).await? {
+            Reply::Modes(modes) => Ok(modes),
+            reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
+        }
+    }
+
+    /// As the hub: [`Self::open_modes`].
+    pub(super) async fn open_modes_for(
+        &self,
+        daemon: &dyn Daemon,
+        request: Request,
+    ) -> Result<Vec<Mode>> {
+        let skipped = request.skipped.clone();
+        let eligible = |member: &Member| !skipped.contains(&member.id);
+        let (snapshot, _) = self.described_snapshot(daemon, request, eligible).await?;
+        Ok(open_modes(&snapshot))
     }
 
     /// As the hub: where a start of `request` goes among the connected

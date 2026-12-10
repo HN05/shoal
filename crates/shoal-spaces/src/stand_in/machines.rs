@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::{Machine, Member};
-use shoal_protocol::placement::snapshot::Request;
+use shoal_protocol::placement::snapshot::{Mode, Request};
 
 use crate::daemon::Machines;
 
@@ -34,6 +34,10 @@ impl Machines for Alone {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
         Machines::place_start(&Absent, request)
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        Machines::open_modes(&Absent, request)
     }
 
     fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {

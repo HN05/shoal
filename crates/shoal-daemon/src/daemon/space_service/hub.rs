@@ -17,7 +17,7 @@ use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::model::SpaceRef;
-use shoal_protocol::placement::snapshot::Request;
+use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_spaces::daemon::{BelowElsewhere, ClaimFailure};
@@ -171,6 +171,10 @@ impl shoal_spaces::daemon::Machines for Manager {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
         Box::pin(self.hub.place(self, request))
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        Box::pin(self.hub.open_modes(self, request))
     }
 
     fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
