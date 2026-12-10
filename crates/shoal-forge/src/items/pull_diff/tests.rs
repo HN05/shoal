@@ -3,24 +3,25 @@ use crate::test_support::{Reply, Server, agent_on, repo_on};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
 
 /// A diff whose bytes a careless read would change: a trailing space, a
-/// CRLF line and a file without a final newline.
-const DIFF: &str = "diff --git a/a.txt b/a.txt\n\
+/// CRLF line, a Latin-1 line that is no UTF-8, and a file without a final
+/// newline.
+const DIFF: &[u8] = b"diff --git a/a.txt b/a.txt\n\
 index 1111111..2222222 100644\n\
 --- a/a.txt\n\
 +++ b/a.txt\n\
 @@ -1,2 +1,2 @@\n\
 -old \n\
-+new\r\n\
++caf\xe9\r\n\
  kept\n\
 \\ No newline at end of file\n";
 
 fn diff_reply() -> Reply {
-    (200, vec!["Content-Type: text/plain".into()], DIFF.into())
+    (200, vec!["Content-Type: text/plain".into()], DIFF.to_vec())
 }
 
 /// PR 12's diff as `kind`'s forge, which `server` stands in for, serves
 /// it.
-async fn read(server: &Server, kind: ForgeKind) -> Result<String> {
+async fn read(server: &Server, kind: ForgeKind) -> Result<Vec<u8>> {
     let repo = repo_on(server, kind, "team/repo");
     let pull = ItemRef::in_repository(&repo, LinkKind::Pr, &ItemInput::Number(12))?;
     repo.pull_diff(&agent_on(server, "token"), &pull).await
@@ -84,7 +85,7 @@ async fn gitlab_without_raw_diffs_rebuilds_the_diff_from_its_list() -> Result<()
         }]);
         (200, Vec::new(), files.to_string().into())
     });
-    let diff = read(&server, ForgeKind::GitLab).await?;
+    let diff = String::from_utf8(read(&server, ForgeKind::GitLab).await?)?;
     assert_eq!(
         diff,
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"

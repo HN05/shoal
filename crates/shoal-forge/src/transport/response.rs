@@ -74,6 +74,25 @@ impl Headed for Fetched {
     }
 }
 
+impl Fetched {
+    /// The response with its body read as UTF-8, any other bytes replaced.
+    pub fn decoded(self) -> Response {
+        Response {
+            status: self.status,
+            headers: self.headers,
+            body: String::from_utf8_lossy(&self.body).into_owned(),
+            omitted: self.omitted,
+        }
+    }
+
+    /// The bytes of a successful response, or the error a failed one
+    /// reports.
+    pub fn success_bytes(self) -> Result<Vec<u8>> {
+        http_body(self.status, &String::from_utf8_lossy(&self.body))?;
+        Ok(self.body)
+    }
+}
+
 /// The value of the header `name`, given in lowercase, among `headers`.
 fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
     headers

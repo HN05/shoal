@@ -18,9 +18,8 @@ impl PullDiffs for Bitbucket {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<String> {
-        let request = diff_request(repo, number);
-        Ok(repo.read_text(account, &request).await?.body)
+    ) -> Result<Vec<u8>> {
+        repo.read_bytes(account, &diff_request(repo, number)).await
     }
 }
 

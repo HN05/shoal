@@ -227,7 +227,7 @@ impl Links {
         target: &RepoTarget,
         item: Option<ItemInput>,
         caller: &Caller,
-    ) -> Result<String> {
+    ) -> Result<Vec<u8>> {
         let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
         let (target, pull) = read.await?;
         let account = self.target_account(&target, Access::Read, caller);

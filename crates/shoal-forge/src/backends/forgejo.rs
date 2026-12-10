@@ -31,7 +31,7 @@ use crate::{
         account::Account,
         api::{Request, TransportRequests, full_page},
         backend::{Backend, LoginHint},
-        response::Response,
+        response::Fetched,
     },
 };
 use shoal_forge_types::{ForgeRepo, backends::forgejo::Forgejo};
@@ -57,7 +57,7 @@ impl Backend for Forgejo {
         repo: &ForgeRepo,
         account: &Account,
         request: &Request,
-    ) -> Result<Response> {
+    ) -> Result<Fetched> {
         let url = format!(
             "{}://{}/api/v1/{}",
             repo.web_scheme(),

@@ -316,7 +316,8 @@ without one links its commit's page there.
 
 ### A PR's diff
 
-`shoal diff` of a PR prints the diff its forge serves in Git's format. It never
+`shoal diff` of a PR prints the diff its forge serves in Git's format. It keeps
+the diff's bytes as served, since its files need not be UTF-8. It never
 rebuilds one from a list of changed files where the forge serves the whole
 diff: GitHub's list leaves out the patch of a file too large to show, so the
 diff would not apply. A GitLab instance older than raw diffs serves only the

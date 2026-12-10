@@ -16,14 +16,14 @@ pub(crate) trait PullDiffs {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<String>;
+    ) -> Result<Vec<u8>>;
 }
 
 /// Reading a PR's diff.
 #[shoal_forge_derive::extension(pub PullDiffRequests)]
 impl ForgeRepo {
     /// The diff of the PR `pull`, of this repository, in Git's format.
-    pub async fn pull_diff(&self, account: &Account, pull: &ItemRef) -> Result<String> {
+    pub async fn pull_diff(&self, account: &Account, pull: &ItemRef) -> Result<Vec<u8>> {
         pull.belongs_to(self)?;
         let kind = self.kind();
         let diff = kind.pull_diff(self, account, pull.pull()?).await;

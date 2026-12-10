@@ -10,7 +10,7 @@ use crate::{
         account::Account,
         api::{Request, TransportRequests, full_page},
         backend::{Backend, LoginHint},
-        response::Response,
+        response::Fetched,
     },
 };
 use shoal_forge_types::{ForgeRepo, backends::gitlab::GitLab, ci::check_state::CheckState};
@@ -50,7 +50,7 @@ impl Backend for GitLab {
         repo: &ForgeRepo,
         account: &Account,
         request: &Request,
-    ) -> Result<Response> {
+    ) -> Result<Fetched> {
         let url = format!(
             "{}://{}/api/v4/{}",
             repo.web_scheme(),

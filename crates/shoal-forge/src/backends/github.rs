@@ -29,7 +29,7 @@ use crate::{
         account::Account,
         api::{Request, TransportRequests, full_page},
         backend::Backend,
-        response::Response,
+        response::Fetched,
     },
 };
 use shoal_forge_types::{ForgeRepo, backends::github::GitHub};
@@ -59,7 +59,7 @@ impl Backend for GitHub {
         repo: &ForgeRepo,
         account: &Account,
         request: &Request,
-    ) -> Result<Response> {
+    ) -> Result<Fetched> {
         let url = api_url(repo, &request.endpoint);
         repo.send_signed(account, &url, request).await
     }

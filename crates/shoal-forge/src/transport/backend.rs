@@ -2,7 +2,7 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::transport::{account::Account, api::Request, resend::Transient, response::Response};
+use crate::transport::{account::Account, api::Request, resend::Transient, response::Fetched};
 use shoal_forge_types::{
     ForgeRepo,
     backends::{ForgeKind, Routes},
@@ -26,12 +26,8 @@ pub(crate) trait Backend: RepositoryEndpoints + Routes + SignIn {
 
     /// Send `request` as `account` and return the forge's response, which
     /// may report a failure.
-    async fn send(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        request: &Request,
-    ) -> Result<Response>;
+    async fn send(&self, repo: &ForgeRepo, account: &Account, request: &Request)
+    -> Result<Fetched>;
 
     /// A failure the forge reports in the body of a successful response.
     fn reported_failure(&self, _body: &Value) -> Option<String> {

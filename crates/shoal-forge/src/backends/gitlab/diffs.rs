@@ -21,19 +21,19 @@ impl PullDiffs for GitLab {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<String> {
+    ) -> Result<Vec<u8>> {
         let merge_request = repo.item_endpoint(ItemKind::Pr, number.get());
         let raw = Request::get(format!("{merge_request}/raw_diffs")).text();
         match repo
-            .read_text_refusable(account, &raw, &[NOT_FOUND])
+            .read_bytes_refusable(account, &raw, &[NOT_FOUND])
             .await?
         {
-            Ok(diff) => Ok(diff.body),
+            Ok(diff) => Ok(diff),
             Err(_) => {
                 let files = repo
                     .pages(account, &format!("{merge_request}/diffs"))
                     .await?;
-                rebuilt(&files)
+                rebuilt(&files).map(String::into_bytes)
             }
         }
     }

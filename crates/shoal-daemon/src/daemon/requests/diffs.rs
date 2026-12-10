@@ -53,7 +53,7 @@ pub(super) async fn handle(
         }
         DiffMethod::PullDiff { target, item } => {
             let diff = manager.links.pull_diff(&**manager, &target, item, caller);
-            let frames = diff.await.map(|diff| DiffOutput::finished(diff.as_bytes()));
+            let frames = diff.await.map(|diff| DiffOutput::finished(&diff));
             return Ok(Answer::frames(frames, Body::Diff));
         }
     }))

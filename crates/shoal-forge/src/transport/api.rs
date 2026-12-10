@@ -12,7 +12,7 @@ use crate::transport::{
     download::MAX_DOWNLOAD_BYTES,
     http,
     resend::{Resend, Transient, resending},
-    response::{Headed, Response, Text},
+    response::{Fetched, Headed, Response, Text},
 };
 use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::raw::HttpMethod;
@@ -323,25 +323,36 @@ impl ForgeRepo {
     /// The text of the response to `request`, which need not be JSON, such
     /// as a job log; it is not remembered for a conditional read.
     pub(crate) async fn read_text(&self, account: &Account, request: &Request) -> Result<Text> {
-        let text = self.read_text_refusable(account, request, &[]).await?;
-        text.map_err(|status| anyhow::anyhow!("HTTP {status}"))
+        resending(request.resend, || async {
+            let response = self.within_limit(account, request).await?;
+            response.success_text()
+        })
+        .await
+        .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
     }
 
-    /// The text of the response to `request`, or the status of a refusal
+    /// The bytes of the response to `request`, as the forge served them,
+    /// such as a diff of files in any encoding.
+    pub(crate) async fn read_bytes(&self, account: &Account, request: &Request) -> Result<Vec<u8>> {
+        let bytes = self.read_bytes_refusable(account, request, &[]).await?;
+        bytes.map_err(|status| anyhow::anyhow!("HTTP {status}"))
+    }
+
+    /// The bytes of the response to `request`, or the status of a refusal
     /// among `refusals`, which tells the caller something about the
     /// repository, such as an endpoint its forge lacks.
-    pub(crate) async fn read_text_refusable(
+    pub(crate) async fn read_bytes_refusable(
         &self,
         account: &Account,
         request: &Request,
         refusals: &[u16],
-    ) -> Result<Result<Text, u16>> {
+    ) -> Result<Result<Vec<u8>, u16>> {
         resending(request.resend, || async {
-            let response = self.within_limit(account, request).await?;
-            if refusals.contains(&response.status) {
-                return Ok(Err(response.status));
+            let fetched = self.fetch_within_limit(account, request).await?;
+            if refusals.contains(&fetched.status) {
+                return Ok(Err(fetched.status));
             }
-            response.success_text().map(Ok)
+            fetched.success_bytes().map(Ok)
         })
         .await
         .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
@@ -351,6 +362,12 @@ impl ForgeRepo {
     /// forge limits the account's requests, or when it is a change and the
     /// account has no login for the host.
     async fn within_limit(&self, account: &Account, request: &Request) -> Result<Response> {
+        let fetched = self.fetch_within_limit(account, request).await?;
+        Ok(fetched.decoded())
+    }
+
+    /// [`Self::within_limit`]'s response with its body kept as bytes.
+    async fn fetch_within_limit(&self, account: &Account, request: &Request) -> Result<Fetched> {
         if request.changes {
             account.require_login(self)?;
         }
@@ -388,9 +405,9 @@ impl ForgeRepo {
         account: &Account,
         url: &str,
         request: &Request,
-    ) -> Result<Response> {
+    ) -> Result<Fetched> {
         let signature = account.authorization(self).await?;
-        http::send(account.http(), url, signature, request).await
+        http::fetch(account.http(), url, signature, request).await
     }
 
     /// Every item of a paginated list endpoint, read as `account`.

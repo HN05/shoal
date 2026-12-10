@@ -29,12 +29,7 @@ pub(crate) async fn send(
     request: &Request,
 ) -> Result<Response> {
     let fetched = fetch(client, url, signature, request).await?;
-    Ok(Response {
-        status: fetched.status,
-        headers: fetched.headers,
-        body: String::from_utf8_lossy(&fetched.body).into_owned(),
-        omitted: fetched.omitted,
-    })
+    Ok(fetched.decoded())
 }
 
 /// The response to `request` at `url`, its body kept as bytes, within the

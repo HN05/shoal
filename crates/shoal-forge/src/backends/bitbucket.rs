@@ -13,7 +13,7 @@ use crate::{
         account::Account,
         api::{Request, TransportRequests},
         backend::Backend,
-        response::Response,
+        response::Fetched,
     },
 };
 use shoal_forge_types::{ForgeRepo, backends::bitbucket::Bitbucket, capability::Capability};
@@ -57,7 +57,7 @@ impl Backend for Bitbucket {
         repo: &ForgeRepo,
         account: &Account,
         request: &Request,
-    ) -> Result<Response> {
+    ) -> Result<Fetched> {
         // Another host's token must never reach Bitbucket Cloud's API.
         ensure!(
             repo.host == HOST,

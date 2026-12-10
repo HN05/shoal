@@ -21,9 +21,9 @@ impl PullDiffs for GitHub {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<String> {
+    ) -> Result<Vec<u8>> {
         let endpoint = repo.repo_endpoint(&format!("pulls/{number}"));
         let request = Request::get(endpoint).media(DIFF_MEDIA);
-        Ok(repo.read_text(account, &request).await?.body)
+        repo.read_bytes(account, &request).await
     }
 }

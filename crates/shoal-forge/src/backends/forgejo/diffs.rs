@@ -17,9 +17,9 @@ impl PullDiffs for Forgejo {
         repo: &ForgeRepo,
         account: &Account,
         number: PullNumber,
-    ) -> Result<String> {
+    ) -> Result<Vec<u8>> {
         let endpoint = repo.repo_endpoint(&format!("pulls/{number}.diff"));
         let request = Request::get(endpoint).text();
-        Ok(repo.read_text(account, &request).await?.body)
+        repo.read_bytes(account, &request).await
     }
 }

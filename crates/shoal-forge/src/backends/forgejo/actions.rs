@@ -384,7 +384,7 @@ async fn served_log(repo: &ForgeRepo, account: &Account, request: &Request) -> R
     );
     let response =
         (repo.send_signed(account, &url, request).await).context("fetch Forgejo job log")?;
-    response.success_text()
+    response.decoded().success_text()
 }
 
 fn run_id(runs: &Value, number: RunNumber, head: Option<&str>) -> Result<RunId> {
