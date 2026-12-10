@@ -309,7 +309,19 @@ file is what a view of the session reads.
 A stop cancels the agent's turn and closes its input before it stops the
 process, so the agent ends its turn cleanly. An interrupt reaches the wrapper
 as a control over its daemon connection, since there is no terminal to type
-into.
+into. The interrupt or stop records the cancelled turn's end, so the wrapper
+reports none for it.
+
+ACP launches do not yet support everything a terminal launch does:
+
+- The wrapper sends only the first prompt. Shoal does not deliver later
+  messages to the session, so an ACP agent does not read the space's
+  messages, alerts or review results.
+- The wrapper answers each permission request with its allow-once option, and
+  declines each elicitation, since Shoal does not yet decide them. A tool's
+  own config that asks before a call therefore does not ask the user.
+- Shoal neither resumes nor forks an ACP session. `session/load` and
+  `session/fork` are what would carry them.
 
 ## Happy sessions
 
