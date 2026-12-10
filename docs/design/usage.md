@@ -69,12 +69,13 @@ A reading records its responses and where it ended in one write. A record of
 each session, which goes with its space, keeps where the whole records it
 read of each file end. What a reading keeps between turns, such as the turn
 of each subagent's call, stays in memory. A daemon that lost it reads a
-session again from its start, and a report without an ID counts again only
-past where the last reading ended. A reading that fails to record forgets
-what it kept in memory, since it may have counted responses it did not
-record.
+session again from its start. The responses that the usage of this
+machine's spaces names then count no more, and a report without an ID
+counts again only past where the last reading ended. A reading that fails
+to record forgets what it kept in memory, since it may have counted
+responses it did not record.
 
-A response counts once among the spaces this machine reads, so a fork in
+A response counts once among the spaces this machine has, so a fork in
 another space, as `shoal start --fork` makes, counts the copies of its
 parent's responses no more. A copy read before its original counts for the
 space that read it first.

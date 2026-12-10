@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::Mutex,
 };
@@ -22,6 +22,7 @@ use crate::{
     daemon::Daemon,
     entries,
     files::{Advanced, SessionFiles},
+    history,
     located::{self, Copied, Located},
     plan::{self, Cause, Step},
     positions::{self, Position},
@@ -49,10 +50,14 @@ struct Asked {
     cause: Cause,
 }
 
-/// What the readings keep in memory between them.
+/// What the readings keep in memory between them. Losing it loses no
+/// record: a reading without it reads each session from its start, and the
+/// responses the store recorded count again.
 #[derive(Default)]
 struct Readings {
     counted: Counted,
+    /// The spaces whose recorded responses `counted` holds.
+    loaded: HashSet<SpaceId>,
     sessions: HashMap<(SpaceId, AgentSessionId), SessionFiles>,
 }
 
@@ -117,6 +122,7 @@ impl Meter {
         readings: &mut Readings,
         asked: &Asked,
     ) -> Result<()> {
+        self.count_recorded(daemon, readings).await?;
         let Some(space) = daemon.spaces().find_space(&asked.space).await? else {
             readings
                 .sessions
@@ -129,6 +135,23 @@ impl Meter {
         for located in self.locate(sessions).await? {
             let source = located.source(&copied);
             (self.read_session(readings, &space.id, located, &asked.cause, &source)).await?;
+        }
+        Ok(())
+    }
+
+    /// Count the responses each space this machine has recorded, once for
+    /// each space.
+    async fn count_recorded(&self, daemon: &dyn Daemon, readings: &mut Readings) -> Result<()> {
+        for space in daemon.spaces().present_spaces().await? {
+            if readings.loaded.contains(&space) {
+                continue;
+            }
+            let id = space.clone();
+            let recorded = (self.store)
+                .read_log(move |db| history::responses(db, &id))
+                .await?;
+            readings.counted.extend(recorded);
+            readings.loaded.insert(space);
         }
         Ok(())
     }

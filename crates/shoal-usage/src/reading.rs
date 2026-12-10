@@ -27,6 +27,12 @@ pub struct Response {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counted(HashSet<String>);
 
+impl Extend<String> for Counted {
+    fn extend<T: IntoIterator<Item = String>>(&mut self, responses: T) {
+        self.0.extend(responses);
+    }
+}
+
 impl Counted {
     /// Whether `response` counts: one without an ID always does, and one
     /// with an ID the first time.

@@ -146,6 +146,32 @@ async fn a_later_turn_records_only_the_responses_it_added() {
 }
 
 #[tokio::test]
+async fn a_restarted_daemon_reads_what_was_left_unread_and_counts_nothing_again() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    let transcript = fixture.transcript("c1");
+    append(&transcript, &(prompt() + &block("m1", 1)));
+    fixture
+        .meter
+        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    (fixture.meter)
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    append(&transcript, &(prompt() + &block("m2", 1)));
+    let restarted = fixture.restarted();
+    let mut readings = Readings::default();
+    restarted.ask(space.clone(), Cause::Started);
+    restarted.read_asked(&fixture.daemon, &mut readings).await;
+    restarted.turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    restarted.read_asked(&fixture.daemon, &mut readings).await;
+    assert_eq!(
+        told(&fixture).await,
+        [told_as("s1", "m1", 1, 11), told_as("s1", "m2", 2, 11)]
+    );
+}
+
+#[tokio::test]
 async fn a_start_leaves_a_session_read_to_its_end() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;

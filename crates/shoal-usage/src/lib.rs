@@ -4,6 +4,7 @@
 pub mod daemon;
 mod entries;
 mod files;
+mod history;
 mod located;
 mod migrations;
 mod plan;
