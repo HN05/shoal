@@ -913,8 +913,13 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
         bounded(agent).await.unwrap().unwrap(),
         128 + Signal::KILL.as_raw()
     );
-    // The killed wrapper's agent group, which nothing else stops.
+    // The killed wrapper's agent group, which nothing else stops. A scan
+    // that still sees it leaves the agent to a later pass.
     signal_agent(&execution, Signal::KILL);
+    let group = execution.group_id.unwrap();
+    bounded(crate::process::identity::group_exited(group))
+        .await
+        .unwrap();
     bounded(async {
         while only_execution_record(&manager, &workspace).await.state
             != crate::state::ExecutionState::Unknown
