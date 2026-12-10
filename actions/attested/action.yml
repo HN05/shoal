@@ -1,0 +1,32 @@
+name: Shoal attestation
+description: >-
+  Wait for Shoal to attest a CI check on the commit, and say whether it did,
+  so the job's other steps can skip themselves.
+inputs:
+  check:
+    description: The check, as `[ci.attest]` in Shoal's config names it.
+    required: true
+  wait:
+    description: How many seconds to wait for the attestation.
+    default: "45"
+  commit:
+    description: The commit the check is for.
+    default: ${{ github.event.pull_request.head.sha || github.sha }}
+  token:
+    description: A token that reads the repository's commit statuses.
+    default: ${{ github.token }}
+outputs:
+  attested:
+    description: "`true` when Shoal attested the check on the commit, else `false`."
+    value: ${{ steps.attestation.outputs.attested }}
+runs:
+  using: composite
+  steps:
+    - id: attestation
+      shell: bash
+      env:
+        ATTEST_TOKEN: ${{ inputs.token }}
+        CHECK: ${{ inputs.check }}
+        COMMIT: ${{ inputs.commit }}
+        WAIT: ${{ inputs.wait }}
+      run: python3 "$GITHUB_ACTION_PATH/attested.py" --check "$CHECK" --commit "$COMMIT" --wait "$WAIT"

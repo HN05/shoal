@@ -270,6 +270,40 @@ so there the command fails before any request.
 
 `--json` returns the `approved` runs' URLs.
 
+## Attested checks
+
+A [`shoal run` of a command](run.md#attest-a-ci-check) that
+[`[ci.attest]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+names posts the success status `shoal/attest/<check>` on the commit it
+tested. Shoal ships the action `actions/attested`, which a job runs as its
+first step. It waits up to `wait` seconds, 45 by default, for that status on
+the commit, and sets its output `attested` to `true` once it finds it. The
+job's other steps skip themselves on it, so the job succeeds early under its
+own name, and a required check stays the same. Without the attestation, they
+run as before.
+
+```yaml
+jobs:
+  test:
+    runs-on: linux
+    steps:
+      - id: attestation
+        uses: HN05/shoal/actions/attested@main
+        with:
+          check: test
+      - uses: actions/checkout@v4
+        if: steps.attestation.outputs.attested != 'true'
+      - run: cargo test --locked
+        if: steps.attestation.outputs.attested != 'true'
+```
+
+On Forgejo, `uses` takes the action's full URL,
+`https://github.com/HN05/shoal/actions/attested@main`. The action runs
+`python3` and reads the statuses with the job's token. A PR's job reads the
+statuses of the PR's head commit, which on GitHub is not the merge commit its
+checkout tests. Anyone who may post a commit status in the repository can
+attest a check, and a fork's PR cannot.
+
 ## Runner
 
 The daemon runs a registered repository's CI jobs on this machine while

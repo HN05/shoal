@@ -252,7 +252,9 @@ jobs:
           .forgejo/scripts/fetch-base.sh
 
       - name: Script tests
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          python3 -m unittest discover -s actions/attested -p 'test_*.py'
 
       - name: Crates depend only on the crates they may
         run: python3 scripts/check_crate_dependencies.py
