@@ -61,7 +61,6 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
             .unwrap()
             .ends_with("issues/comments/9/reactions")
     );
-    // Comment edits go to the same comments.
     let review_comment = Subject::ReviewComment(CommentId::new(9));
     let edit = |subject| GitHub.edit_comment(&github, ItemKind::Pr, 4, subject, "Why?");
     assert_eq!(

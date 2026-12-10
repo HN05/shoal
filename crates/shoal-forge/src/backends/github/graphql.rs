@@ -1,4 +1,3 @@
-//! Reading the pages of a GitHub GraphQL connection.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -8,8 +7,6 @@ use crate::transport::{
 };
 use shoal_forge_types::{ForgeRepo, raw::HttpMethod};
 
-/// Every node of the connection `connection` finds in the query's data,
-/// following its pages from the `after` in `variables`.
 pub(super) async fn graphql_nodes(
     repo: &ForgeRepo,
     account: &Account,
@@ -41,7 +38,6 @@ pub(super) async fn graphql_nodes(
     }
 }
 
-/// The cursor of the page after `connection`'s, when there is one.
 pub(super) fn next_cursor(connection: &Value) -> Result<Option<String>> {
     let info = &connection["pageInfo"];
     if info["hasNextPage"] != true {

@@ -24,7 +24,6 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
                 json!({"workflow_runs": [{"id": 2}]})
             }
             "GET /api/v3/repos/team/repo/actions/runs/1/jobs?filter=latest&per_page=100&page=1" => {
-                // A full page, so the next is read too.
                 let gpu = (100..200).map(|id| job(id, 1, "queued", &["shoal", "gpu"]));
                 json!({"jobs": gpu.collect::<Vec<_>>()})
             }
@@ -115,8 +114,6 @@ fn a_run_names_its_pr_or_branch_and_a_forks_pr_only_its_commit() {
     assert_eq!(schedule.trigger, Trigger::Other);
 }
 
-/// An `actions/runner` installation under `root` that a job has run from
-/// before, with what the runner writes into it.
 fn installation(root: &Path) -> std::path::PathBuf {
     let install = root.join("actions-runner");
     for directory in ["bin", "externals", "_work", "_diag", "bin.2.300.0"] {
@@ -207,9 +204,6 @@ async fn a_job_runs_a_just_in_time_runner_from_a_copy_of_the_installation() {
     assert_eq!(command.files[0].0, hook);
 }
 
-/// Run the job-started hook `script` in `work` as the runner would for a
-/// job of `run`, returning whether it let the job go on and what it added
-/// to the job's variables.
 fn run_hook(work: &Path, script: &str, run: &str) -> (bool, String) {
     let path = work.join("job-started.sh");
     std::fs::write(&path, script).unwrap();

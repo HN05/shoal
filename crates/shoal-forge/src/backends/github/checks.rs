@@ -9,8 +9,6 @@ use crate::{
 use shoal_forge_types::{ForgeRepo, ci::CiAction};
 
 impl Checks for GitHub {
-    /// Only each check's latest attempt, not those reruns replaced, and
-    /// each commit status, which reports no Actions job.
     async fn ci_checks(
         &self,
         repo: &ForgeRepo,

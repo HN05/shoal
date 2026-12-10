@@ -27,8 +27,8 @@ use shoal_forge_types::{
 };
 
 impl Merging for GitHub {
-    /// GitHub counts both sides of a comparison; one commit to a page keeps
-    /// its list of the head's commits short.
+    /// GitHub counts both sides of a comparison; one commit to a page keeps its
+    /// list of the head's commits short.
     async fn behind(
         &self,
         repo: &ForgeRepo,
@@ -39,8 +39,8 @@ impl Merging for GitHub {
         github_rest::behind(repo, account, number, compare, "behind_by").await
     }
 
-    /// GitHub has no default merge method, so a merge without one takes
-    /// the first of merge, squash and rebase that the repository allows.
+    /// GitHub has no default merge method, so a merge without one takes the
+    /// first of merge, squash and rebase that the repository allows.
     async fn prepare_merge(
         &self,
         repo: &ForgeRepo,
@@ -80,8 +80,8 @@ impl Merging for GitHub {
         Ok(requests)
     }
 
-    /// GitHub refuses to merge later a PR it would merge now, so that one
-    /// merges now.
+    /// GitHub refuses to merge later a PR it would merge now, so that one merges
+    /// now.
     fn auto_merge(
         &self,
         repo: &ForgeRepo,
@@ -105,9 +105,9 @@ impl Merging for GitHub {
         Ok(vec![auto_merge_request(current, None)?])
     }
 
-    /// Only GitHub's GraphQL API rebases a PR's branch, and it merges one
-    /// too. Naming the head the PR had when read leaves a branch that moved
-    /// since unchanged.
+    /// Only GitHub's GraphQL API rebases a PR's branch, and it merges one too.
+    /// Naming the head the PR had when read leaves a branch that moved since
+    /// unchanged.
     fn update_branch(
         &self,
         _repo: &ForgeRepo,
@@ -147,7 +147,6 @@ impl Merging for GitHub {
     }
 }
 
-/// The first of merge, squash and rebase that `repository` allows.
 fn allowed_merge(repository: &Value) -> Option<MergeMethod> {
     [
         ("allow_merge_commit", MergeMethod::Merge),
@@ -158,14 +157,11 @@ fn allowed_merge(repository: &Value) -> Option<MergeMethod> {
     .find_map(|(allowed, method)| (repository[allowed] == true).then_some(method))
 }
 
-/// The request that deletes the merged PR's head `branch` from `repo`.
 fn head_delete(repo: &ForgeRepo, branch: &str) -> Request {
     let endpoint = repo.repo_endpoint(&format!("git/refs/heads/{}", encode(branch, true)));
     Request::new(HttpMethod::Delete, endpoint, None)
 }
 
-/// The GraphQL request that has GitHub merge the PR `current` with `method`
-/// once it can, at the head it had when read, or withdraws that without one.
 fn auto_merge_request(current: &Current, merge: Option<(&str, Option<&str>)>) -> Result<Request> {
     let id = current
         .node_id
@@ -229,7 +225,6 @@ fn revert_request(current: &Current, revert: &NewRevert) -> Result<Request> {
 
 const REVERT_PULL: &str = "mutation($id: ID!, $title: String!, $body: String!, $draft: Boolean!) { revertPullRequest(input: {pullRequestId: $id, title: $title, body: $body, draft: $draft}) { revertPullRequest { number headRefName } } }";
 
-/// The number and head branch of the PR a revert's response reports.
 fn reverted(response: &Value) -> Result<(PullNumber, BranchName)> {
     let pull = &response["data"]["revertPullRequest"]["revertPullRequest"];
     let number = pull["number"]

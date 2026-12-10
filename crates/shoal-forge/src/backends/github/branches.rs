@@ -1,6 +1,3 @@
-//! GitHub's branches. Only its GraphQL API lists them with their commits'
-//! times, and only to a login, so an anonymous reader lists them through
-//! REST without those times.
 use anyhow::{Context, Result};
 use serde_json::json;
 
@@ -39,8 +36,9 @@ impl Branches for GitHub {
     }
 }
 
-/// The repository's branches with their commits' times, protected where a
-/// branch protection rule covers them.
+/// Only GitHub's GraphQL API lists branches with their commits' times, and
+/// only to a login, so an anonymous reader lists them through REST without
+/// those times.
 async fn graphql_branches(repo: &ForgeRepo, account: &Account) -> Result<Vec<ForgeBranch>> {
     let (owner, name) =
         (repo.path.split_once('/')).context("GitHub repository path has no owner")?;
@@ -54,8 +52,6 @@ async fn graphql_branches(repo: &ForgeRepo, account: &Account) -> Result<Vec<For
         .collect()
 }
 
-/// The repository's branches as REST lists them to anyone, without their
-/// commits' times.
 async fn rest_branches(repo: &ForgeRepo, account: &Account) -> Result<Vec<ForgeBranch>> {
     let listed = repo.pages(account, &repo.repo_endpoint("branches")).await?;
     (listed.iter())

@@ -45,9 +45,6 @@ fn hybrid(request: &Received) -> bool {
     request.line.contains("&search_type=hybrid&")
 }
 
-/// The numbers `matching` finds for "proxy" among open issues, up to
-/// `limit`, where keyword search finds #5 and #3 and the search by meaning
-/// answers with `meaning`, and the lines of the requests sent.
 async fn found(
     text: Option<&str>,
     matching: Matching,
@@ -75,8 +72,6 @@ async fn found(
     (numbers, lines)
 }
 
-/// A search with words takes GitHub's best match first, and one without
-/// lists newest first.
 #[tokio::test]
 async fn each_match_sends_its_own_search_and_a_search_without_words_only_keywords() {
     let meaning = || items(&[4]);
@@ -113,8 +108,6 @@ async fn matching_both_ways_adds_the_meaning_matches_keywords_miss_after_them() 
     assert_eq!(sent.len(), 2, "{sent:?}");
 }
 
-/// An older exact match stays ahead of newer matches by meaning, and the
-/// limit cuts the meaning matches first.
 #[test]
 fn merging_keeps_each_search_s_order_with_the_keyword_matches_first() {
     let numbers =
@@ -156,8 +149,6 @@ async fn matching_both_ways_takes_the_keyword_matches_when_meaning_fails() {
         rate_limited(&error).map(|limited| limited.limit),
         Some(Some("semantic_search"))
     );
-    // Such as on a server that takes no search by meaning, which fails a
-    // search by meaning alone.
     let refused = || {
         (
             422,

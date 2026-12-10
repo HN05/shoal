@@ -23,7 +23,6 @@ fn statuses(statuses: Value) -> Value {
     json!({"total_count": statuses.as_array().unwrap().len(), "statuses": statuses})
 }
 
-/// A snapshot of an open PR with head `abc` and these checks.
 fn snapshot(mergeable: Value, runs: &Value, statuses: &Value) -> Snapshot {
     let mut checks = check_runs("abc", runs).unwrap();
     checks.extend(commit_statuses("abc", statuses).unwrap());
@@ -51,7 +50,6 @@ fn checks_keep_the_keys_states_and_revisions_gh_reported() {
         state,
         revision: revision.into(),
     };
-    // As `gh pr view --json statusCheckRollup` reported them.
     let expected = [
         (
             ":deploy",

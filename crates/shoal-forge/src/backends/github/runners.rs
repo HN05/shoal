@@ -1,7 +1,3 @@
-//! Running a GitHub repository's jobs with a just-in-time `actions/runner`
-//! for each, which takes one job its labels match and ends with it. GitHub
-//! picks that job, so a job-started hook reports the run it belongs to and
-//! waits for the daemon when it is not the claimed one's.
 use shoal_forge_types::{
     ForgeRepo,
     ci::runner::{JobRun, Trigger, WaitingJob},
@@ -89,22 +85,19 @@ impl Runners for GitHub {
     }
 }
 
-/// The program `actions/runner` runs each job with; its installation is the
-/// directory above the one that holds it.
+/// The installation of `actions/runner` is the directory above the one that
+/// holds this program.
 const PROGRAM: &str = "Runner.Listener";
 
 /// The runner group every repository runner joins.
 const DEFAULT_GROUP: u64 = 1;
 
-/// The run states whose runs may have queued jobs.
 const ACTIVE_RUNS: [&str; 2] = ["queued", "in_progress"];
 
-/// The most items GitHub serves on one page of a listing.
 const PAGE: usize = 100;
 
-/// The queued jobs of the repository's active runs that a runner with
-/// `labels` may take: GitHub gives a job to a runner that has each of the
-/// labels it runs on, whatever their case.
+/// GitHub gives a job to a runner that has each of the labels it runs on,
+/// whatever their case.
 async fn waiting_jobs(
     repo: &ForgeRepo,
     account: &Account,
@@ -127,14 +120,11 @@ async fn waiting_jobs(
     Ok(jobs)
 }
 
-/// The latest attempt's jobs of the run with API ID `run`.
 async fn run_jobs(repo: &ForgeRepo, account: &Account, run: RunId) -> Result<Vec<Value>> {
     let path = format!("actions/runs/{run}/jobs?filter=latest");
     every(repo, account, &path, "jobs").await
 }
 
-/// Every item a listing at `path` serves under `field`, page by page until
-/// one is not full.
 async fn every(repo: &ForgeRepo, account: &Account, path: &str, field: &str) -> Result<Vec<Value>> {
     let mut items = Vec::new();
     for page in 1.. {
@@ -152,7 +142,6 @@ async fn every(repo: &ForgeRepo, account: &Account, path: &str, field: &str) -> 
     Ok(items)
 }
 
-/// A listed job, unless it no longer waits for a runner.
 fn queued_job(value: &Value) -> Result<Option<WaitingJob>> {
     if value["status"] != "queued" {
         return Ok(None);
@@ -167,7 +156,6 @@ fn queued_job(value: &Value) -> Result<Option<WaitingJob>> {
     }))
 }
 
-/// Whether a runner with `labels` may take a job that runs on `wanted`.
 fn matches(wanted: &[String], labels: &[String]) -> bool {
     !wanted.is_empty()
         && wanted
@@ -185,9 +173,9 @@ fn names(value: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The run `value` with the event that started it. A PR's run at the PR's
-/// head names the PR only when it comes from the repository itself; a
-/// fork's, like a tag's or a schedule's, is fetched by its commit.
+/// A PR's run at the PR's head names the PR only when it comes from the
+/// repository itself; a fork's, like a tag's or a schedule's, is fetched by
+/// its commit.
 fn job_run(value: &Value) -> Result<JobRun> {
     let event = value["event"].as_str().unwrap_or_default();
     let pull = value["pull_requests"][0]["number"]
@@ -218,8 +206,8 @@ fn job_run(value: &Value) -> Result<JobRun> {
     })
 }
 
-/// Read the repository's runners, which only an account that may register
-/// them can.
+/// Only an account that may register the repository's runners can read
+/// them.
 async fn check_registration(repo: &ForgeRepo, account: &Account) -> Result<()> {
     let endpoint = repo.repo_endpoint("actions/runners?per_page=1");
     repo.send(account, &Request::get(endpoint))
@@ -228,7 +216,6 @@ async fn check_registration(repo: &ForgeRepo, account: &Account) -> Result<()> {
     Ok(())
 }
 
-/// The state of the runner `id`, or `None` once it is gone.
 async fn state(repo: &ForgeRepo, account: &Account, id: RunnerId) -> Result<Option<RunnerState>> {
     let read = Request::get(repo.repo_endpoint(&format!("actions/runners/{id}")));
     Ok(match repo.read_refusable(account, &read, &[404]).await? {
@@ -245,7 +232,6 @@ async fn state(repo: &ForgeRepo, account: &Account, id: RunnerId) -> Result<Opti
     })
 }
 
-/// The job of `run` that the runner `runner` took.
 async fn runner_job(
     repo: &ForgeRepo,
     account: &Account,
@@ -266,12 +252,9 @@ async fn runner_job(
     }))
 }
 
-/// Register a just-in-time runner named for the job `launch` claims and
-/// run it from a copy of the installation in the job's work directory,
-/// where it writes its credentials and work: its working directory links to
-/// the job's workspace, its configuration arrives through the environment,
-/// off the command line, and its job-started hook gives every step the
-/// launch's variables and reports the run of the job GitHub gave it.
+/// GitHub picks the job a just-in-time runner takes, so its job-started hook
+/// reports the run that job belongs to. The runner's configuration arrives
+/// through the environment, off the command line.
 async fn job_command(
     repo: &ForgeRepo,
     account: &Account,
@@ -305,8 +288,6 @@ async fn job_command(
     })
 }
 
-/// Register a just-in-time runner named and labelled as `launch` says,
-/// returning its ID and the configuration it runs with.
 async fn register_for_job(
     repo: &ForgeRepo,
     account: &Account,
@@ -332,9 +313,9 @@ async fn register_for_job(
     Ok((runner, config))
 }
 
-/// The installation `launch.program` belongs to, without the files and
-/// directories a runner writes into it: its configuration, which begins
-/// with a dot, its work and logs, and the versions an update replaced.
+/// Leaves out what a runner writes into its installation: its configuration,
+/// which begins with a dot, its work and logs, and the versions an update
+/// replaced.
 fn installation(launch: &JobLaunch<'_>) -> Result<Installation> {
     let program = std::fs::canonicalize(launch.program)
         .with_context(|| format!("resolve {}", launch.program.display()))?;

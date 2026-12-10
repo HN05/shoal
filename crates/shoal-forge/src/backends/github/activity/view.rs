@@ -43,7 +43,6 @@ pub(crate) async fn details(
     Ok(details)
 }
 
-/// Reviews with their inline comments; issues have none.
 pub(crate) async fn reviews(
     repo: &ForgeRepo,
     account: &Account,
@@ -65,7 +64,6 @@ pub(crate) async fn reviews(
     parse_reviews(&reviews, &comments, &threads).map(Some)
 }
 
-/// The automatic merge GitHub reports for a PR, if one is set.
 fn auto_merge(request: &Value) -> Result<Option<AutoMerge>> {
     if request.is_null() {
         return Ok(None);
@@ -81,8 +79,6 @@ fn auto_merge(request: &Value) -> Result<Option<AutoMerge>> {
     }))
 }
 
-/// REST reviews and inline comments; each comment belongs to the review that
-/// posted it, including replies, and takes its thread's resolution.
 fn parse_reviews(
     reviews: &[Value],
     comments: &[Value],

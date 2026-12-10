@@ -25,8 +25,8 @@ impl Attachments for GitHub {
             .map(Some)
     }
 
-    /// GitHub's REST API has no upload endpoint, so this uses the one gh
-    /// itself uses.
+    /// GitHub's REST API has no upload endpoint, so this uses the one gh itself
+    /// uses.
     fn upload(
         &self,
         repo: &ForgeRepo,

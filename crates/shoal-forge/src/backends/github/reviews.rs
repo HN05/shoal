@@ -1,4 +1,3 @@
-//! GitHub's reviews, each posted with its line comments in one request.
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -34,8 +33,6 @@ use shoal_forge_types::{
 mod reviewers;
 
 impl Reviews for GitHub {
-    /// The users GitHub can assign the repository's items to, and the
-    /// teams of an organization's repository.
     async fn reviewers(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
         let (users, teams) = tokio::try_join!(
             reviewers::users(repo, account),
@@ -131,8 +128,8 @@ impl Reviews for GitHub {
     }
 }
 
-/// The PR's diff as GitHub lists its files. A file too large for GitHub
-/// to show has no patch, so none of its lines takes a comment.
+/// A file too large for GitHub to show has no patch, so none of its lines
+/// takes a comment.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let endpoint = repo.repo_endpoint(&format!("pulls/{}/files", current.item.number));
     let files = repo.pages(account, &endpoint).await?;
@@ -143,15 +140,12 @@ async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<
         .map(Diff::new)
 }
 
-/// A file as GitHub lists a PR's changed files.
 fn changed_file(file: &Value) -> Result<FileDiff> {
     let path = text(&file["filename"]).context("a changed file has no name")?;
     let old_path = text(&file["previous_filename"]).unwrap_or_else(|| path.clone());
     FileDiff::new(path, old_path, file["patch"].as_str().unwrap_or_default())
 }
 
-/// The request that posts `review` of PR `number` with its line comments,
-/// of the head commit Shoal read.
 fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submission {
     let event = match review.verdict {
         ReviewVerdict::Comment => "COMMENT",
@@ -185,8 +179,6 @@ fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submis
     Submission::posting(vec![Request::new(HttpMethod::Post, endpoint, Some(body))])
 }
 
-/// The activity keys of the review a review post's `response` describes
-/// and of its line comments, which GitHub lists under the review.
 async fn keys(
     repo: &ForgeRepo,
     account: &Account,

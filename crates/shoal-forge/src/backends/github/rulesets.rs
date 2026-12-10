@@ -1,5 +1,3 @@
-//! GitHub's rulesets that forbid deleting branches, which protect a branch
-//! as a classic branch protection rule does.
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -9,18 +7,13 @@ use crate::transport::{
 };
 use shoal_forge_types::ForgeRepo;
 
-/// The branches the active rulesets of a repository and its owner keep from
-/// deletion.
 #[derive(Default)]
 pub(super) struct DeletionRules {
-    /// Each ruleset's ref name condition.
     conditions: Vec<RefNames>,
-    /// The repository's default branch, which `~DEFAULT_BRANCH` names.
     default: String,
 }
 
-/// A ruleset's ref name condition: the refs it includes, less those it
-/// excludes, as patterns or `~ALL` and `~DEFAULT_BRANCH`.
+/// Patterns, or `~ALL` and `~DEFAULT_BRANCH`.
 #[derive(Debug, PartialEq, Eq)]
 struct RefNames {
     include: Vec<String>,
@@ -28,8 +21,6 @@ struct RefNames {
 }
 
 impl DeletionRules {
-    /// The rules of `repo`'s rulesets and its owner's; none where the
-    /// server has no rulesets.
     pub(super) async fn read(repo: &ForgeRepo, account: &Account) -> Result<Self> {
         let Some(listed) = listed_rulesets(repo, account).await? else {
             return Ok(Self::default());
@@ -56,7 +47,6 @@ impl DeletionRules {
         })
     }
 
-    /// Whether a ruleset keeps `branch` from deletion.
     pub(super) fn protects(&self, branch: &str) -> bool {
         let reference = format!("refs/heads/{branch}");
         let named = |patterns: &[String]| {
@@ -66,8 +56,6 @@ impl DeletionRules {
             .any(|condition| named(&condition.include) && !named(&condition.exclude))
     }
 
-    /// Whether the ref name `pattern` names `branch`, whose full ref is
-    /// `reference`.
     fn names(&self, pattern: &str, branch: &str, reference: &str) -> bool {
         match pattern {
             "~ALL" => true,
@@ -80,11 +68,8 @@ impl DeletionRules {
     }
 }
 
-/// How many rulesets a page lists.
 const PAGE: usize = 100;
 
-/// Every ruleset of `repo` and its owner, page by page; none where the
-/// server has no rulesets.
 async fn listed_rulesets(repo: &ForgeRepo, account: &Account) -> Result<Option<Vec<Value>>> {
     let mut listed = Vec::new();
     for page in 1.. {
@@ -102,8 +87,6 @@ async fn listed_rulesets(repo: &ForgeRepo, account: &Account) -> Result<Option<V
     Ok(Some(listed))
 }
 
-/// The ref name condition of `ruleset` when one of its rules forbids
-/// deletion.
 fn deleting_ref_names(ruleset: &Value) -> Option<RefNames> {
     let rules = ruleset["rules"].as_array()?;
     if !rules.iter().any(|rule| rule["type"] == "deletion") {
@@ -121,10 +104,8 @@ fn deleting_ref_names(ruleset: &Value) -> Option<RefNames> {
     })
 }
 
-/// Whether `pattern` matches `text`, character by character, as GitHub
-/// matches ref names: `*`, `?`
-/// and `[...]` within one path component, `**` across them, and `**/` also
-/// across none.
+/// GitHub matches ref names with `*`, `?` and `[...]` within one path
+/// component, `**` across them, and `**/` also across none.
 fn fnmatch(pattern: &[char], text: &[char]) -> bool {
     match pattern {
         [] => text.is_empty(),
@@ -153,9 +134,8 @@ fn fnmatch(pattern: &[char], text: &[char]) -> bool {
     }
 }
 
-/// Whether the character class that `class` opens, after its `[`, holds
-/// `character`, with the pattern after its `]`; none when it never closes. `!`
-/// or `^` first negates it, and `a-z` is a range; no class holds `/`.
+/// `!` or `^` first negates a class, and `a-z` is a range; no class holds
+/// `/`.
 fn class_matches(class: &[char], character: Option<char>) -> Option<(bool, &[char])> {
     let (negated, mut at) = match class.first() {
         Some('!' | '^') => (true, 1),

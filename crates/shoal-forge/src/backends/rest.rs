@@ -1,7 +1,3 @@
-//! The family of every forge but GitHub, which read activity and status the
-//! same way through their REST APIs. Each member implements [`RestReads`]
-//! for what it reads its own way and gets [`Activity`] and [`Statuses`]
-//! from it.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -37,12 +33,8 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
 };
 
-/// What the forges reached through their REST APIs each read their own way,
-/// for the activity and status they otherwise read alike.
 pub(crate) trait RestReads: Backend {
-    /// Each comment of the item's discussion by ID, with what changes when
-    /// it is added or edited and its author. Every page: a comment missing
-    /// from the set reads as deleted.
+    /// Every page: a comment missing from the set reads as deleted.
     async fn discussion(
         &self,
         repo: &ForgeRepo,
@@ -51,10 +43,8 @@ pub(crate) trait RestReads: Backend {
         number: u64,
     ) -> Result<Vec<(String, Entry)>>;
 
-    /// Each review by ID with what changes when it is submitted, edited,
-    /// dismissed or answered and its reviewer. By default inline comments
-    /// are part of the discussion and verdicts have no ID, so each
-    /// reviewer's verdicts are one entry.
+    /// By default inline comments are part of the discussion and verdicts have
+    /// no ID, so each reviewer's verdicts are one entry.
     async fn review_activity(
         &self,
         repo: &ForgeRepo,
@@ -67,7 +57,6 @@ pub(crate) trait RestReads: Backend {
         )))
     }
 
-    /// The CI checks on the PR's head commit.
     async fn checks(
         &self,
         repo: &ForgeRepo,
@@ -75,7 +64,6 @@ pub(crate) trait RestReads: Backend {
         pull: &Current,
     ) -> Result<Vec<HeadCheck>>;
 
-    /// Each submitted review's reviewer and verdict.
     async fn verdicts(
         &self,
         repo: &ForgeRepo,
@@ -106,7 +94,6 @@ impl<T: RestReads> Activity for T {
         .hint_login(self)
     }
 
-    /// Mergeability and checks are read only while the PR is open.
     async fn pr_activity(
         &self,
         repo: &ForgeRepo,
@@ -157,8 +144,6 @@ impl<T: RestReads> Statuses for T {
     }
 }
 
-/// The item of each key with the greatest order, in key order; of those
-/// with the same order, the first.
 pub(crate) fn latest_by_key<K: Ord, O: Ord, T>(
     items: impl IntoIterator<Item = (K, O, T)>,
 ) -> Vec<T> {
@@ -171,7 +156,6 @@ pub(crate) fn latest_by_key<K: Ord, O: Ord, T>(
     latest.into_values().map(|(_, item)| item).collect()
 }
 
-/// The checks on `pull`'s head while it is open; a closed PR has none to read.
 async fn open_checks(
     reads: &impl RestReads,
     repo: &ForgeRepo,
@@ -184,7 +168,6 @@ async fn open_checks(
     Some(reads.checks(repo, account, pull).await)
 }
 
-/// The PR, suggesting logging in when the request fails.
 pub(crate) async fn read_pull(
     repo: &ForgeRepo,
     account: &Account,
@@ -195,8 +178,6 @@ pub(crate) async fn read_pull(
         .hint_login(&repo.kind())
 }
 
-/// Up to `search.limit` items of `kind` that a list endpoint under the
-/// repository returns, keeping those in a state the search asks for.
 pub(crate) async fn list_items(
     repo: &ForgeRepo,
     account: &Account,
@@ -211,10 +192,8 @@ pub(crate) async fn list_items(
     .await
 }
 
-/// How many listed PRs are read at once.
 const PULL_READS: usize = 8;
 
-/// The PRs `numbers` names, each read in full, in that order.
 pub(crate) async fn read_pulls(
     repo: &ForgeRepo,
     account: &Account,
@@ -229,8 +208,6 @@ pub(crate) async fn read_pulls(
         .await
 }
 
-/// The numbers of up to `limit` items a list endpoint under the repository
-/// returns.
 pub(crate) async fn listed_numbers(
     repo: &ForgeRepo,
     account: &Account,
@@ -243,8 +220,6 @@ pub(crate) async fn listed_numbers(
     .await
 }
 
-/// Up to `limit` entries of a list endpoint under the repository as `read`
-/// reads them, skipping those it reads as none, page by page until enough.
 async fn listed<T>(
     repo: &ForgeRepo,
     account: &Account,
@@ -272,8 +247,6 @@ fn listed_number(repo: &ForgeRepo, value: &Value) -> Result<u64> {
         .context("listed item has no number")
 }
 
-/// Each item's ID with the fields of it that matter for activity and its
-/// author, which `author` reads from the item.
 pub(crate) fn fingerprints(
     items: &[Value],
     fields: &[&str],
