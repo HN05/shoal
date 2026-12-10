@@ -587,7 +587,8 @@ machine's queue until one claims it. The listing shows it after the entries,
 as a row of their table with `pool` as its machine, and a CI job's row says
 so. `queue start` and `queue cancel` take it by its space's number, and their
 pickers offer it after the entries. `queue start` claims a pooled CI job for
-this machine.
+this machine. A start `shoal stop` stopped stays out of the listing until
+`shoal resume` offers it to the machines again.
 
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
@@ -606,7 +607,7 @@ cancels it.
 machine reports, and the `entry` itself. `unreachable` lists the machines
 without a listing, each with its `error`, and `hub_unreachable` says why the
 hub could not be asked. `pooled` lists the spaces of the starts that wait in
-the hub's pool.
+the hub's pool for a machine, and leaves out the stopped ones.
 
 Each `entry` gives:
 

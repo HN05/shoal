@@ -45,18 +45,7 @@ impl Coordination {
         let answers = answers.await;
         let repositories = &view.directory.repositories;
         let mut queues = listing(here, own, answers, repositories);
-        // A stopped start waits for a resume, as a stopped agent does.
-        let waiting = |listed: &Listed| listed.space.status != ListStatus::Stopped;
-        queues.pooled = (view.directory.pooled.into_iter())
-            .filter(waiting)
-            .map(|listed| PooledEntry {
-                id: listed.space.id,
-                number: listed.space.number,
-                name: listed.space.name,
-                repository: listed.space.repository,
-                task: listed.space.task,
-            })
-            .collect();
+        queues.pooled = pooled_entries(view.directory.pooled);
         Ok(queues)
     }
 }
@@ -95,6 +84,21 @@ async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> A
 }
 
 /// This machine, as the hub lists it in `view`.
+/// The starts of `pooled` that wait for a machine, as the queue lists them:
+/// a stopped one waits for a resume, as a stopped agent does.
+fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
+    (pooled.into_iter())
+        .filter(|listed| listed.space.status != ListStatus::Stopped)
+        .map(|listed| PooledEntry {
+            id: listed.space.id,
+            number: listed.space.number,
+            name: listed.space.name,
+            repository: listed.space.repository,
+            task: listed.space.task,
+        })
+        .collect()
+}
+
 fn own_machine(view: &HubView) -> Option<Machine> {
     (view.directory.machines.iter())
         .find(|member| member.id == view.machine)

@@ -275,3 +275,21 @@ fn without_the_hub_the_listing_keeps_this_machine_s_entries() {
     assert!(queues.entries[0].here);
     assert_eq!(queues.hub_unreachable.as_deref(), Some("the hub is down"));
 }
+
+#[test]
+fn a_stopped_pooled_start_waits_out_of_the_queue() {
+    let entry = |space: &str, stopped| shoal_protocol::hub::pool::PoolEntry {
+        task: shoal_protocol::test_support::pooled_task(space, 7, "laptop", (None, 10)),
+        pooled_at: UnixTime::from_seconds(10),
+        grant: None,
+        stopped,
+    };
+    let hub = MemberId::from("hub".to_owned());
+    let listed = vec![
+        entry("waiting", false).listed(&hub),
+        entry("stopped", true).listed(&hub),
+    ];
+    let pooled = pooled_entries(listed);
+    let ids: Vec<&str> = pooled.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(ids, ["waiting"]);
+}
