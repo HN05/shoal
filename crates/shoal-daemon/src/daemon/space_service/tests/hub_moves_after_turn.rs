@@ -134,3 +134,54 @@ async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_a
     };
     assert_eq!((mover, waiting.worker.as_deref()), (&chat.id, None));
 }
+
+/// An agent queued while a move waits for a turn's end may wait for the
+/// moving space, so the move checks the queue's waits again before it
+/// starts, and its agent hears why it did not.
+#[tokio::test]
+async fn a_move_after_a_turn_refuses_to_part_a_wait_queued_meanwhile() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut created = Vec::new();
+    for name in ["moving", "waiting"] {
+        let creating = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        created.push(creating.await.unwrap());
+    }
+    let [moving, waiting] = <[crate::model::Workspace; 2]>::try_from(created).unwrap();
+    let caller = Caller::of_space(moving.id.clone());
+    manager
+        .spaces
+        .move_after_turn(&caller, order(&[&moving.id], false))
+        .await
+        .unwrap();
+    let request = crate::model::QueueRequest {
+        blockers: vec![shoal_protocol::progress::Blocker::Space(
+            moving.id.to_string(),
+        )],
+        ..crate::daemon::agent_service::tests::queue::launch_in(&waiting, false)
+    };
+    manager.agents.queue_add(&*manager, request).await.unwrap();
+
+    manager
+        .spaces
+        .start_moves_after_turns(&*manager)
+        .await
+        .unwrap();
+
+    assert!(records::all_waiting(&manager.store.state()).is_empty());
+    let told = (manager
+        .agents
+        .agent_messages(&*manager, &SpaceSelector::id(&moving.id)))
+    .await
+    .unwrap();
+    let message = &told[0].message;
+    assert!(
+        message.contains("the agent queued in waiting waits for moving"),
+        "{message}"
+    );
+}

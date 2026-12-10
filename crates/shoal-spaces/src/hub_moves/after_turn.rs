@@ -26,15 +26,8 @@ impl Spaces {
         if order.keep {
             return Ok(false);
         }
-        let carrying = order.carrying();
-        for id in &order.spaces {
-            let carried = self.carried_by(daemon, id, &carrying).await?;
-            let mut ended = std::iter::once(id).chain(carried.iter().map(|space| &space.id));
-            if ended.any(|ended| *ended == caller.space_id) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let moved = self.moved_spaces(daemon, order).await?;
+        Ok(moved.contains(&caller.space_id))
     }
 
     /// Replaces a move it recorded before that has not started.
@@ -59,11 +52,10 @@ impl Spaces {
                 continue;
             }
             let caller = Caller::of_space(space.clone());
-            let spaces = waiting.order.spaces.clone();
-            let spec = OperationSpec::Move {
-                order: Box::new(waiting.order),
-            };
-            match self.spawn_claiming(&spaces, spec, None, &caller).await {
+            match self
+                .start_move_after_turn(daemon, waiting.order, &caller)
+                .await
+            {
                 // Another step holds one of its spaces, so it waits for the
                 // next turn's end.
                 Ok(None) => {}
@@ -81,6 +73,23 @@ impl Spaces {
             }
         }
         Ok(())
+    }
+
+    /// Starts the worker of `order` as [`Self::spawn_claiming`] does. It
+    /// checks the queue's waits again, since an agent may have queued one
+    /// on a moving space while the move waited.
+    async fn start_move_after_turn(
+        &self,
+        daemon: &dyn Daemon,
+        order: MoveOrder,
+        caller: &Caller,
+    ) -> Result<Option<String>> {
+        self.ensure_waits_stay(daemon, &order).await?;
+        let spaces = order.spaces.clone();
+        let spec = OperationSpec::Move {
+            order: Box::new(order),
+        };
+        self.spawn_claiming(&spaces, spec, None, caller).await
     }
 
     /// Tells the agent how it went when the worker `id` ended before this

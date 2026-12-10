@@ -170,7 +170,10 @@ the agent that waits for it. A move, other than a copy, therefore refuses
 before anything stops when a launch of a space it takes waits for a space or
 a queued agent, or a launch it leaves here waits for a space it takes or the
 agent queued there. The refusal names each wait. Ending the space here would
-otherwise clear the wait as if the space were removed.
+otherwise clear the wait as if the space were removed. A move that waits for
+its caller's turn to end checks again when it starts, since an agent may
+have queued such a wait meanwhile, and a refusal then reaches the caller's
+agent.
 
 ### Recovery
 

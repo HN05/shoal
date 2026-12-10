@@ -11,7 +11,7 @@ use std::{sync::Arc, time::Duration};
 use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, scope::Caller};
 use crate::protocol::operations::{Ended, OperationSpec, Outcome};
 use crate::refusal::{Reason, Refusal};
-use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport, Placed};
+use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
 
 mod steps;
@@ -58,9 +58,7 @@ impl Spaces {
             self.ensure_movable(daemon, ordered, &order.destination)
                 .await?;
         }
-        if !order.keep {
-            self.ensure_waits_stay(daemon, &order).await?;
-        }
+        self.ensure_waits_stay(daemon, &order).await?;
         if let MoveDestination::Machine(destination) = &mut order.destination {
             let machine = self
                 .receiving_machine(daemon, destination.selector())
@@ -249,26 +247,42 @@ impl Spaces {
     }
 
     /// Refuses a move that would part a queued agent from the work it waits
-    /// for, as [`waits::parted`] decides.
-    async fn ensure_waits_stay(&self, daemon: &dyn Daemon, order: &MoveOrder) -> Result<()> {
-        let spaces = self.present_spaces(daemon).await?;
-        let placed: Vec<Placed<'_>> = spaces.iter().map(Placed::space).collect();
-        let carrying = order.carrying();
-        let moved: HashSet<SpaceId> = (order.spaces.iter())
-            .flat_map(|id| {
-                let carried = crate::transfer::carried_spaces(&placed, id, &carrying);
-                carried.into_iter().chain([id.clone()])
-            })
-            .collect();
+    /// for, as [`waits::parted`] decides. A copy parts nothing.
+    pub(crate) async fn ensure_waits_stay(
+        &self,
+        daemon: &dyn Daemon,
+        order: &MoveOrder,
+    ) -> Result<()> {
+        if order.keep {
+            return Ok(());
+        }
+        let moved = self.moved_spaces(daemon, order).await?;
         let records = self.records.clone();
         let waits = (self.store)
             .read(move |db| records.queue().space_waits(db))
             .await?;
+        let spaces = self.present_spaces(daemon).await?;
         let name = |id: &SpaceId| match spaces.iter().find(|space| &space.id == id) {
             Some(space) => space.name.to_string(),
             None => id.to_string(),
         };
         waits::ensure_none_parted(&waits::parted(&moved, waits), name)
+    }
+
+    /// The spaces `order` takes: those it names and those they carry.
+    pub(crate) async fn moved_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        order: &MoveOrder,
+    ) -> Result<HashSet<SpaceId>> {
+        let carrying = order.carrying();
+        let mut moved = HashSet::new();
+        for id in &order.spaces {
+            let carried = self.carried_by(daemon, id, &carrying).await?;
+            moved.extend(carried.into_iter().map(|space| space.id));
+            moved.insert(id.clone());
+        }
+        Ok(moved)
     }
 
     /// None when the hub lists neither or cannot be asked. The space comes
