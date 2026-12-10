@@ -1,7 +1,7 @@
 //! The spaces the runner's jobs are for and run in, and the issues spaces
 //! are assigned and wait for.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -55,5 +55,9 @@ impl Usage for Manager {
 
     fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage> {
         self.spaces.workspace_containers(id)
+    }
+
+    fn workspace_programs(&self, id: &SpaceId) -> BTreeMap<String, u32> {
+        self.spaces.workspace_programs(id)
     }
 }

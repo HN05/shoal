@@ -28,9 +28,14 @@ impl Runner {
             let Some(usage) = daemon.usage().workspace_usage(&job.workspace_id) else {
                 continue;
             };
+            let sample = Sample {
+                usage,
+                programs: daemon.usage().workspace_programs(&job.workspace_id),
+                at: now,
+            };
             let id = job.id.clone();
             self.store
-                .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, &usage, now)))
+                .write(move |tx| records::amend(tx, &id, |claim| add_sample(claim, sample)))
                 .await?;
         }
         Ok(())
@@ -118,17 +123,31 @@ impl Runner {
     }
 }
 
-/// Raise `claim`'s peak to the memory `usage`, its workspace's sample read
-/// at `now`, shows, and add the sample to its curve.
-fn add_sample(claim: &mut Claim, usage: &WorkspaceUsage, now: UnixTime) {
+/// What a usage sample found in a claimed job's workspace.
+struct Sample {
+    usage: WorkspaceUsage,
+    /// The programs its processes ran.
+    programs: Programs,
+    /// When it was read.
+    at: UnixTime,
+}
+
+/// Raise `claim`'s peak to the memory `sample` shows, and add the sample to
+/// its curve.
+fn add_sample(claim: &mut Claim, sample: Sample) {
+    let Sample {
+        usage,
+        programs,
+        at,
+    } = sample;
     let memory = usage.memory_bytes;
     claim.peak_memory = Some(claim.peak_memory.unwrap_or_default().max(memory));
     claim.curve.record(Reading {
-        at: now.duration_since(claim.started_at),
+        at: at.duration_since(claim.started_at),
         memory,
         cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
         concurrency: None,
-        programs: Programs::new(),
+        programs,
     });
 }
 

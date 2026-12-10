@@ -2,10 +2,10 @@ use shoal_spaces::workspace_usage::*;
 use tokio::time::Instant;
 
 #[tokio::test]
-async fn a_chats_processes_count_in_the_sampled_work_memory() {
+async fn a_chats_processes_count_in_the_sampled_work_memory_and_its_processes() {
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let chat = crate::daemon::test_support::chat(&manager, "notes", "chat", None, None).await;
-    let _child = crate::daemon::test_support::spawn_marked_child(
+    let child = crate::daemon::test_support::spawn_marked_child(
         crate::daemon::test_support::marked_child().env(crate::env::SPACE, &chat.id),
     );
     let mut usages = WorkspaceUsages::default();
@@ -21,4 +21,7 @@ async fn a_chats_processes_count_in_the_sampled_work_memory() {
     let chat_memory = usages.get(&chat.id, now).unwrap().memory_bytes;
     assert!(chat_memory > 0);
     assert!(usages.memory(now).unwrap().all >= chat_memory);
+    let pid = child.id().unwrap();
+    let pids = usages.pids(&chat.id, now);
+    assert!(pids.contains(&pid), "{pid} is not among {pids:?}");
 }

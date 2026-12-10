@@ -278,11 +278,28 @@ impl WorkspaceUsages {
     /// None while the workspace has no processes or containers, or once
     /// sampling stalled.
     pub fn get(&self, id: &SpaceId, now: Instant) -> Option<WorkspaceUsage> {
-        let latest = self.latest.as_ref()?;
-        if now.duration_since(latest.time) > STALE {
-            return None;
-        }
+        self.fresh(now)?;
         self.usage.get(id).cloned()
+    }
+
+    /// The live processes the latest sample found in the workspace `id`,
+    /// none once sampling stalled.
+    pub fn pids(&self, id: &SpaceId, now: Instant) -> Vec<u32> {
+        let Some(latest) = self.fresh(now) else {
+            return Vec::new();
+        };
+        (latest.processes.iter())
+            .filter(|(identity, (workspace, _))| {
+                workspace == id && !latest.unreaped.contains(*identity)
+            })
+            .map(|(identity, _)| identity.pid)
+            .collect()
+    }
+
+    /// The latest sample, unless sampling stalled since.
+    fn fresh(&self, now: Instant) -> Option<&Sample> {
+        let latest = self.latest.as_ref()?;
+        (now.duration_since(latest.time) <= STALE).then_some(latest)
     }
 }
 

@@ -82,6 +82,15 @@ impl Spaces {
             .with_workspaces(|usages| usages.containers(id, now))
     }
 
+    /// How many of the processes the latest sample found in the workspace
+    /// `id` run each program, as
+    /// [`programs`](shoal_core::process::programs::programs) counts them.
+    pub fn workspace_programs(&self, id: &SpaceId) -> std::collections::BTreeMap<String, u32> {
+        let now = tokio::time::Instant::now();
+        let pids = self.usage.with_workspaces(|usages| usages.pids(id, now));
+        shoal_core::process::programs::programs(pids)
+    }
+
     /// In any state.
     pub async fn workspace_has_executions(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();

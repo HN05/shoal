@@ -156,22 +156,28 @@ fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
     assert!(ended_run(&kept, now, None).is_none());
 }
 
-/// A sample of a workspace holding `memory` bytes and using `cpu_percent`.
-fn usage(memory: u64, cpu_percent: Option<f64>) -> WorkspaceUsage {
-    WorkspaceUsage {
+/// A sample, read `seconds` after the epoch, of a workspace holding
+/// `memory` bytes, using `cpu_percent` and running `program` in each
+/// process.
+fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) -> Sample {
+    let usage = WorkspaceUsage {
         cpu_percent,
         memory_bytes: memory,
         command_memory_bytes: 0,
-        processes: 1,
+        processes: 2,
+    };
+    Sample {
+        usage,
+        programs: [(program.to_owned(), 2)].into(),
+        at: UnixTime::from_seconds(seconds),
     }
 }
 
 #[test]
 fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     let mut sampled = claim(None, Some(130));
-    add_sample(&mut sampled, &usage(30, None), UnixTime::from_seconds(105));
-    let later = UnixTime::from_seconds(125);
-    add_sample(&mut sampled, &usage(10, Some(150.0)), later);
+    add_sample(&mut sampled, sample(105, 30, None, "cargo"));
+    add_sample(&mut sampled, sample(125, 10, Some(150.0), "rustc"));
     assert_eq!(sampled.peak_memory, Some(30));
     let run = ended_run(&sampled, UnixTime::from_seconds(190), None).unwrap();
     let steps: Vec<_> = (run.curve.steps().iter())
@@ -179,4 +185,6 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
         .collect();
     // The second sample's CPU counts over the 20 seconds since the first.
     assert_eq!(steps, [Some((30, None)), None, Some((10, Some(1500)))]);
+    let last = run.curve.steps()[2].as_ref().unwrap();
+    assert_eq!(last.programs, [("rustc".to_owned(), 2)].into());
 }

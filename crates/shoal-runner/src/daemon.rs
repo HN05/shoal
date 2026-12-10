@@ -10,6 +10,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
+use shoal_curves::Programs;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
 use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval, JobRuntime};
@@ -222,6 +223,10 @@ pub trait Usage: Send + Sync {
 
     /// What of that its containers held.
     fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage>;
+
+    /// The programs the processes of the workspace `id` ran at its latest
+    /// usage sample.
+    fn workspace_programs(&self, id: &SpaceId) -> Programs;
 }
 
 /// The executions that run jobs.

@@ -1,4 +1,5 @@
 //! No workspace's usage sample.
+use shoal_curves::Programs;
 use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::WorkspaceUsage;
@@ -15,5 +16,9 @@ impl Usage for Unsampled {
 
     fn workspace_containers(&self, _: &SpaceId) -> Option<ContainerUsage> {
         None
+    }
+
+    fn workspace_programs(&self, _: &SpaceId) -> Programs {
+        Programs::new()
     }
 }
