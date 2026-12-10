@@ -174,6 +174,13 @@ pub fn waking_unread(state: &State, space_id: &SpaceId) -> WakingUnread {
     }
 }
 
+/// Whether an unread alert the user sent waits to wake the agent of the
+/// space `space_id`, which makes its restore the user's own.
+pub fn user_alert_unread(state: &State, space_id: &SpaceId) -> bool {
+    (unread_in_order(state, space_id).into_iter())
+        .any(|kept| kept.wakes && kept.sender == Sender::User)
+}
+
 /// Whether `alert` is a notice of Shoal's that answers nothing: its
 /// reminder that the agent stays idle, or the notice it leaves an agent it
 /// stops because its own space is blocked. A space below's blocked notice

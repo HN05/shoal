@@ -200,11 +200,13 @@ impl Work {
             WaitKind::Launch | WaitKind::Restore if after_stop => limits::Work::Restore {
                 holds_slot: false,
                 wake: Wake::Recovery { keeps_slot: false },
+                by_user: false,
             },
             WaitKind::Launch => limits::Work::Launch { at_once: false },
             WaitKind::Restore => limits::Work::Restore {
                 holds_slot: false,
                 wake: Wake::Slot,
+                by_user: false,
             },
             WaitKind::Job => limits::Work::Job {
                 cost: self.job_cost(),

@@ -68,6 +68,10 @@ pub struct RestoreEntry {
     /// Whether Shoal queued it on its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
+    /// Whether the user asked for it with their own `shoal resume` or
+    /// attach, so it starts ahead of the builds that wait for memory.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_user: bool,
 }
 
 /// What a CI job's entry keeps.
@@ -183,6 +187,11 @@ impl StoredQueued {
     /// Whether it is a restore Shoal queued on its own.
     pub fn automatic(&self) -> bool {
         matches!(self, Self::Restore(restore) if restore.automatic)
+    }
+
+    /// Whether the user asked for the restore it records.
+    pub fn by_user(&self) -> bool {
+        matches!(self, Self::Restore(restore) if restore.by_user)
     }
 
     /// The model a launch asks for over the configured one.

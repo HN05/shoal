@@ -53,6 +53,15 @@ impl Target {
     }
 }
 
+/// How a restore of a stopped agent that a resume asks for starts: at once
+/// where `now`, and ahead of the builds that wait for memory where the user
+/// asked for it, `by_user`.
+#[derive(Debug, Clone, Copy)]
+struct StoppedStart {
+    now: bool,
+    by_user: bool,
+}
+
 /// A stopped agent's restore to record.
 struct Restore {
     id: QueueEntryId,
@@ -63,6 +72,9 @@ struct Restore {
     /// Why Shoal put the agent to sleep and what wakes it, when Shoal queued it
     /// on its own rather than `shoal resume`.
     asleep: Option<Asleep>,
+    /// Whether the user asked for it, so it starts ahead of the builds that
+    /// wait for memory.
+    by_user: bool,
     /// Queued, or starting at once.
     state: QueueState,
 }
@@ -82,8 +94,14 @@ impl Restore {
             execution: execution.to_owned(),
             env: env.clone(),
             asleep,
+            by_user: false,
             state: QueueState::Queued,
         })
+    }
+
+    /// The restore, asked for by the user where `by_user`.
+    fn asked(self, by_user: bool) -> Self {
+        Self { by_user, ..self }
     }
 
     fn automatic(&self) -> bool {
@@ -147,12 +165,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     // A restore of the execution recorded already keeps its place, Shoal's
     // own only while this one is too.
     if let Some(queued) = record_restore_of(tx, &restore.execution)? {
-        let automatic = restore.automatic();
-        super::store::record::update_queued(tx, &queued, |queued| {
-            if let StoredQueued::Restore(kept) = queued {
-                kept.automatic &= automatic;
-            }
-        })?;
+        update_kept(tx, &queued, restore)?;
         return Ok(());
     }
     tx.execute(
@@ -171,6 +184,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         entry: record,
         env: Some(restore.env.clone()),
         automatic: restore.automatic(),
+        by_user: restore.by_user,
     });
     super::store::record::put(tx, &restore.id, &queued)?;
     Ok(())
@@ -183,10 +197,18 @@ fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
     let Some(id) = wrapper_restore(db, &restore.execution)? else {
         return Ok(false);
     };
-    let automatic = restore.automatic();
-    super::store::record::update_queued(db, &id, |queued| {
+    update_kept(db, &id, restore)
+}
+
+/// Keep the queued restore `id` of `restore`'s execution in place, no
+/// longer automatic unless `restore` is, and the user's once `restore` is,
+/// returning whether it was there.
+fn update_kept(db: &Write<'_>, id: &QueueEntryId, restore: &Restore) -> Result<bool> {
+    let (automatic, by_user) = (restore.automatic(), restore.by_user);
+    super::store::record::update_queued(db, id, |queued| {
         if let StoredQueued::Restore(kept) = queued {
             kept.automatic &= automatic;
+            kept.by_user |= by_user;
         }
     })
 }
@@ -493,18 +515,22 @@ fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
 impl Agents {
     /// Queue the restore of the agent stopped as `execution` in `workspace`,
     /// or of its last session, which the daemon starts with `env` once
-    /// admitted, and return its entry. Queueing it again, or one its waiting
-    /// wrapper carries out, keeps its place, and the agent no longer waits
-    /// for an update or healthy readings there.
+    /// admitted, and return its entry, asked for by the user where
+    /// `by_user`. Queueing it again, or one its waiting wrapper carries out,
+    /// keeps its place, and the agent no longer waits for an update or
+    /// healthy readings there.
     pub async fn queue_stopped_restore(
         &self,
         daemon: &dyn Daemon,
         workspace: &SpaceSelector,
         execution: &ExecutionId,
-        env: BTreeMap<String, String>,
+        (env, by_user): (BTreeMap<String, String>, bool),
     ) -> Result<QueueEntry> {
-        self.add_stopped_restore(daemon, workspace, execution, env, false)
-            .await
+        let start = StoppedStart {
+            now: false,
+            by_user,
+        };
+        (self.add_stopped_restore(daemon, workspace, execution, env, start)).await
     }
 
     /// Queue the restore as [`Manager::queue_stopped_restore`] does and
@@ -516,12 +542,15 @@ impl Agents {
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
     ) -> Result<QueueEntry> {
-        self.add_stopped_restore(daemon, workspace, execution, env, true)
-            .await
+        let start = StoppedStart {
+            now: true,
+            by_user: false,
+        };
+        (self.add_stopped_restore(daemon, workspace, execution, env, start)).await
     }
 
     /// Queue the restore of the agent stopped as `execution` in `workspace`,
-    /// starting it at once when `now`, and return its entry. Asking for it
+    /// starting it as `start` says, and return its entry. Asking for it
     /// withdraws the workspace's completion, since the work is not finished.
     /// That waits until the queue's gate is released, since recording a
     /// completion takes that gate under the workspace's item claim.
@@ -531,7 +560,7 @@ impl Agents {
         space: &SpaceSelector,
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
-        now: bool,
+        start: StoppedStart,
     ) -> Result<QueueEntry> {
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
@@ -539,7 +568,7 @@ impl Agents {
         (daemon.alerts())
             .tell_still_blocked(&id, StillBlocked::Resumed)
             .await;
-        let entry = (self.record_stopped_restore(daemon, &space, execution, env, now)).await?;
+        let entry = (self.record_stopped_restore(daemon, &space, execution, env, start)).await?;
         daemon.completions().reopen_for_resume(&id).await;
         // The queued agent works its issues again.
         daemon.links().settle_agent(&id);
@@ -547,18 +576,19 @@ impl Agents {
     }
 
     /// Record the restore of the agent stopped as `execution` in `space`,
-    /// starting it at once when `now`, and return its entry.
+    /// starting it as `start` says, and return its entry.
     async fn record_stopped_restore(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
-        now: bool,
+        StoppedStart { now, by_user }: StoppedStart,
     ) -> Result<QueueEntry> {
         let agent = saved_agent(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
-        let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
+        let restore =
+            Restore::new(Target::of(space), execution, &agent, &env, None)?.asked(by_user);
         // Read the entry before dispatch can start it and its agent take it.
         let _gate = self.claim_admission().await?;
         self.store.write(move |tx| insert(tx, &restore)).await?;

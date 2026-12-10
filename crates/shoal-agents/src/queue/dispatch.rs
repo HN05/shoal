@@ -646,6 +646,7 @@ impl Agents {
                 workspace,
                 started_here,
                 automatic,
+                by_user,
                 job,
                 mode: _,
                 agent: _,
@@ -687,8 +688,13 @@ impl Agents {
                         carrier,
                     };
                     let holds_slot = !restore.dormant();
+                    let by_user = by_user || self.user_woke(&restore);
                     restores.insert(id.clone(), restore);
-                    Work::Restore { holds_slot, wake }
+                    Work::Restore {
+                        holds_slot,
+                        wake,
+                        by_user,
+                    }
                 }
                 _ => Work::Launch { at_once },
             };
@@ -729,6 +735,13 @@ impl Agents {
                 .collect(),
             launches,
         })
+    }
+
+    /// Whether the user woke the stopped agent `restore` brings back with
+    /// an alert of their own that it has yet to read, which makes the
+    /// restore the user's as their own `shoal resume` does.
+    fn user_woke(&self, restore: &QueuedRestore) -> bool {
+        crate::messages::user_alert_unread(&self.store.state(), &restore.space)
     }
 
     /// Sort `waiting` in rank order, each entry with its band, and return

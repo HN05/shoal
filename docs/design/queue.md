@@ -274,8 +274,10 @@ it, so no build passes it.
 
 While a build waits for memory, no heavy agent of its rank or lower starts:
 no launch, no restore and no pooled start. Each agent would hold memory
-without end, which the build waits for. A launch that starts at once, a
-review and a light agent start as before.
+without end, which the build waits for. A restore the user asks for directly,
+by a message, an attach or their own `shoal resume`, starts as before, since
+the user waits for it. So does a launch that starts at once, a review and a
+light agent.
 
 Every pass plans again from the running work's predictions, so a wrong
 prediction corrects at the next pass.

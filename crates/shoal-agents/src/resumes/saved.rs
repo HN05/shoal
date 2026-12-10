@@ -9,7 +9,7 @@ use crate::model::{AgentResume, QueueEntry, ResumeOutcome, Space};
 use crate::protocol::SavedAgent;
 use crate::state::ExecutionState;
 use crate::stopped_work::PermissionTargets;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
@@ -46,7 +46,8 @@ impl Agents {
             };
             (self.change_stopped_permissions(daemon, targets, change, caller)).await?;
         }
-        let entries = self.queue_restores(daemon, space, &saved, resume).await?;
+        let by_user = caller.restores_past_waiting_builds();
+        let entries = (self.queue_restores(daemon, space, &saved, (resume, by_user))).await?;
         let selector = SpaceSelector::id(&space.id);
         // A resume the user makes is their interaction with its agent.
         (self.record_user_interaction(daemon, caller, &selector)).await;
@@ -128,15 +129,16 @@ impl Agents {
     }
 
     /// Queue the restore of each agent and last session `saved` keeps of
-    /// `space`, starting it at once when `resume` asks for it; a last
-    /// session, which holds no heavy slot, continues at once when the
-    /// resume names its space alone and no stopped agent restores with it.
+    /// `space`, starting it at once when `resume` asks for it, asked for by
+    /// the user where `by_user`; a last session, which holds no heavy slot,
+    /// continues at once when the resume names its space alone and no
+    /// stopped agent restores with it.
     async fn queue_restores(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         saved: &Saved,
-        resume: AgentResume,
+        (resume, by_user): (AgentResume, bool),
     ) -> Result<Vec<QueueEntry>> {
         let now = resume.now || (resume.alone && saved.agents.is_empty());
         let selector = SpaceSelector::id(&space.id);
@@ -145,7 +147,10 @@ impl Agents {
             let (execution, env) = (&session.id, resume.env.clone());
             entries.push(match now {
                 true => (self.start_stopped_restore(daemon, &selector, execution, env)).await?,
-                false => (self.queue_stopped_restore(daemon, &selector, execution, env)).await?,
+                false => {
+                    let asked = (env, by_user);
+                    (self.queue_stopped_restore(daemon, &selector, execution, asked)).await?
+                }
             });
         }
         Ok(entries)

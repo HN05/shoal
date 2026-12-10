@@ -105,6 +105,7 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
                 Work::Restore {
                     holds_slot: true,
                     wake: Wake::Recovery { keeps_slot: true },
+                    by_user: false,
                 }
             } else {
                 Work::Launch { at_once: false }
@@ -357,6 +358,7 @@ fn restores_wait_for_healthy_readings_without_holding_back_later_entries() {
     queue[0].work = Work::Restore {
         holds_slot: false,
         wake: Wake::Recovery { keeps_slot: true },
+        by_user: false,
     };
     assert_eq!(admit(&full_machine, &queue, &full, true), ["rb"]);
     // Measured memory holds a restored agent's start too.
@@ -389,6 +391,7 @@ fn restores_between_turns_wait_only_for_an_update_and_a_free_slot() {
     let update = |due| Work::Restore {
         holds_slot: false,
         wake: Wake::Update { due },
+        by_user: false,
     };
     queue[0].work = update(false);
     let occupied = vec!["b".into()];
@@ -1478,12 +1481,13 @@ fn launch(id: &str) -> Waiting {
     }
 }
 
-/// A restore of a stopped agent.
-fn restore(id: &str) -> Waiting {
+/// A restore of a stopped agent, asked for by the user where `by_user`.
+fn restore(id: &str, by_user: bool) -> Waiting {
     Waiting {
         work: Work::Restore {
             holds_slot: false,
             wake: Wake::Slot,
+            by_user,
         },
         ..job(id, 0)
     }
@@ -1495,13 +1499,28 @@ fn an_agent_start_waits_behind_a_build_that_waits_for_memory() {
         room: free(8 * GIB),
         ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
     };
-    let waiting = [command("big", 10 * GIB), launch("agent"), restore("asleep")];
+    let waiting = [
+        command("big", 10 * GIB),
+        launch("agent"),
+        restore("asleep", false),
+    ];
 
     let pass = super::admit(&[], &waiting, &limits, false);
 
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert_eq!(pass.held.get("agent"), Some(&HeldBy::BehindBuild));
     assert_eq!(pass.held.get("asleep"), Some(&HeldBy::BehindBuild));
+}
+
+#[test]
+fn a_restore_the_user_asked_for_starts_ahead_of_a_waiting_build() {
+    let limits = Limits {
+        room: free(8 * GIB),
+        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
+    };
+    let waiting = [command("big", 10 * GIB), restore("resumed", true)];
+
+    assert_eq!(admit(&[], &waiting, &limits, false), ["resumed"]);
 }
 
 #[test]

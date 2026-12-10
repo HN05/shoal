@@ -83,7 +83,7 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
                 &*fixture.daemon,
                 &SpaceSelector::id(&workspace.id),
                 &execution,
-                herdr(),
+                (herdr(), false),
             )
             .await
             .unwrap();
@@ -100,7 +100,7 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
             &*fixture.daemon,
             &named(&fixture, "one"),
             &ExecutionId::from("one-agent"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();
@@ -160,7 +160,7 @@ async fn only_an_ended_execution_with_a_record_can_be_queued() {
             &*fixture.daemon,
             &named(&fixture, "work"),
             &ExecutionId::from("absent"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap_err();
@@ -172,7 +172,7 @@ async fn only_an_ended_execution_with_a_record_can_be_queued() {
             &*fixture.daemon,
             &named(&fixture, "work"),
             &running,
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap_err();
@@ -562,7 +562,7 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
             &*fixture.daemon,
             &named(&fixture, "resumed"),
             &agents[1].0,
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();
@@ -621,7 +621,7 @@ async fn restores_leave_the_queue_once_resolved_or_cancelled() {
                 &*fixture.daemon,
                 &named(&fixture, "work"),
                 &execution.into(),
-                herdr(),
+                (herdr(), false),
             )
             .await
             .unwrap();
@@ -657,7 +657,7 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
             &*fixture.daemon,
             &named(&fixture, "work"),
             &ExecutionId::from("agent"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();
@@ -748,7 +748,7 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
                 &*fixture.daemon,
                 &named(&fixture, name),
                 &execution,
-                herdr(),
+                (herdr(), false),
             )
             .await
             .unwrap();
@@ -773,7 +773,7 @@ async fn a_stop_cancels_an_admitted_restore_before_its_agent_registers() {
             &*fixture.daemon,
             &named(&fixture, "work"),
             &ExecutionId::from("agent"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();
@@ -816,7 +816,7 @@ async fn a_shutdown_returns_an_admitted_restore_to_the_queue_when_its_agent_regi
             &*fixture.daemon,
             &named(&fixture, "work"),
             &ExecutionId::from("agent"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();
@@ -901,7 +901,7 @@ async fn stop_all_selects_running_agents_and_pending_restores() {
             &*fixture.daemon,
             &named(&fixture, "queued"),
             &ExecutionId::from("waiting"),
-            herdr(),
+            (herdr(), false),
         )
         .await
         .unwrap();

@@ -5,6 +5,7 @@ fn an_unnamed_wait_is_the_update_or_readings_it_waits_for_else_other() {
     let restore = |wake| Work::Restore {
         holds_slot: false,
         wake,
+        by_user: false,
     };
     let stopped = Work::Measured {
         expected: Some(0),

@@ -291,7 +291,8 @@ and tier:
   in the memory left beside the booked build then. A build whose duration
   nothing predicts passes only beside it.
 - While a build waits for memory, no heavy agent ranked at or below it
-  starts. A light agent starts as before.
+  starts. A restore you ask for directly, by a message, an attach or your own
+  `shoal resume`, starts as before, and so does a light agent.
 - Running work that no longer fits gives its memory back. An idle agent goes
   to [sleep](sleep.md#making-room). A `shoal run` command
   [pauses](run.md#paused-commands), or stops where a pause frees no memory.

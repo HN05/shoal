@@ -122,6 +122,7 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
     let update = Work::Restore {
         holds_slot: false,
         wake: Wake::Update { due: false },
+        by_user: false,
     };
     let launch = Work::Launch { at_once: false };
     let work = WaitingWork {

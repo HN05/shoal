@@ -1071,7 +1071,12 @@ pub(crate) async fn queue_saved_restore(fixture: &Fixture, id: &SpaceId, mode: &
         .unwrap();
     let env = BTreeMap::from([("HERDR_ENV".into(), "1".into())]);
     (fixture.agents)
-        .queue_stopped_restore(&*fixture.daemon, &SpaceSelector::id(id), &execution, env)
+        .queue_stopped_restore(
+            &*fixture.daemon,
+            &SpaceSelector::id(id),
+            &execution,
+            (env, false),
+        )
         .await
         .unwrap()
 }

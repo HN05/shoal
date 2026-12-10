@@ -141,6 +141,11 @@ pub trait Requester: Copy {
     /// starts one the user waits for past the queue, as the user's does. A
     /// space's process leaves its starts to the queue.
     fn starts_in_its_terminal(self) -> bool;
+
+    /// Whether a restore it asks for starts ahead of the builds that wait
+    /// for memory, as the user's does, since the user waits for it. A
+    /// scoped caller's waits behind them as a launch does.
+    fn restores_past_waiting_builds(self) -> bool;
 }
 
 impl Caller {
@@ -256,6 +261,10 @@ impl Requester for &Caller {
     }
 
     fn starts_in_its_terminal(self) -> bool {
+        self.is_root()
+    }
+
+    fn restores_past_waiting_builds(self) -> bool {
         self.is_root()
     }
 }

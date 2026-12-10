@@ -340,3 +340,27 @@ async fn another_delivery_of_the_same_text_is_queued_once_the_first_was_read() {
     let unread = agents.unread_messages(&workspace.id).await.unwrap();
     assert_eq!(unread.alerts.len(), 1);
 }
+
+#[tokio::test]
+async fn only_an_unread_alert_the_user_sent_makes_a_restore_theirs() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("asleep").await;
+    let from_user =
+        || async { super::user_alert_unread(&fixture.agents.store.state(), &workspace.id) };
+    let shoals = NewAlert::shoal(AlertKind::Message, alerts::About::default(), "CI".into());
+    (fixture.agents)
+        .queue_alert(&workspace.id, shoals, false)
+        .await
+        .unwrap();
+    assert!(!from_user().await, "Shoal's alert is not the user's");
+
+    let users = NewAlert {
+        sender: shoal_protocol::alerts::Sender::User,
+        ..NewAlert::shoal(AlertKind::Message, alerts::About::default(), "Go on".into())
+    };
+    (fixture.agents)
+        .queue_alert(&workspace.id, users, false)
+        .await
+        .unwrap();
+    assert!(from_user().await, "the user's alert waits unread");
+}

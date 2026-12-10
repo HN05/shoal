@@ -12,6 +12,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         workspace: None,
         started_here: true,
         automatic: false,
+        by_user: false,
         job: None,
         mode: None,
         agent: "claude".into(),

@@ -78,6 +78,7 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
             entry: claude(),
             env: None,
             automatic: entry.automatic,
+            by_user: false,
         }),
         QueueKind::Job => StoredQueued::Job(JobEntry {
             entry: StoredEntry {

@@ -184,6 +184,7 @@
     "kind": "restore"
   },
   {
+    "by_user": true,
     "entry": {
       "agent": "claude",
       "created_at": 1795721037,

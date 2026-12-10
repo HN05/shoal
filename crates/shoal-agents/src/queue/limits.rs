@@ -121,7 +121,13 @@ pub enum Work {
     },
     /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
     /// while it waits, as one whose wrapper waits for healthy readings does.
-    Restore { holds_slot: bool, wake: Wake },
+    /// `by_user` says the user asked for it directly, by a message, an
+    /// attach or their own `shoal resume`.
+    Restore {
+        holds_slot: bool,
+        wake: Wake,
+        by_user: bool,
+    },
     /// A start the hub's pool offers this machine, which admission weighs
     /// as a heavy launch and holds a slot for while the machine bids. Its
     /// bid takes only memory no running work holds, so it displaces
@@ -132,9 +138,14 @@ pub enum Work {
 impl Work {
     /// Whether it starts ahead of a build that waits for memory ranked
     /// above it, as no heavy agent's start does but a launch that starts at
-    /// once and a review.
+    /// once, a review and a restore the user asked for directly.
     fn passes_waiting_builds(self) -> bool {
-        matches!(self, Work::Launch { at_once: true } | Work::OneShot { .. })
+        matches!(
+            self,
+            Work::Launch { at_once: true }
+                | Work::OneShot { .. }
+                | Work::Restore { by_user: true, .. }
+        )
     }
 
     /// Whether it waits for healthy readings after a stop.

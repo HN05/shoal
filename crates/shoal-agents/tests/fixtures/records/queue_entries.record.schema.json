@@ -615,6 +615,9 @@
         "automatic": {
           "type": "boolean"
         },
+        "by_user": {
+          "type": "boolean"
+        },
         "entry": {
           "$ref": "#/$defs/StoredEntry"
         },
