@@ -159,6 +159,13 @@ impl Filters {
             .all(|clause| (clause.iter()).any(|term| holds(term.filter) != term.negated))
     }
 
+    /// Whether every member it keeps matches `filter`: one clause holds
+    /// only where `filter` does.
+    pub fn requires(&self, filter: Filter) -> bool {
+        (self.clauses.iter())
+            .any(|clause| (clause.iter()).all(|term| term.filter == filter && !term.negated))
+    }
+
     /// Every filter a clause names, which a resolver reads the state of.
     pub fn named(&self) -> impl Iterator<Item = Filter> + '_ {
         self.clauses.iter().flatten().map(|term| term.filter)

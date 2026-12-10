@@ -31,3 +31,11 @@ fn filters_print_as_they_parse() {
         ":failing,pending:-draft"
     );
 }
+
+#[test]
+fn a_filter_is_required_where_a_clause_holds_only_with_it() {
+    assert!(filters("open:failing,pending").requires(Filter::Open));
+    assert!(!filters("open,merged").requires(Filter::Open));
+    assert!(!filters("-open").requires(Filter::Open));
+    assert!(!filters("failing").requires(Filter::Open));
+}

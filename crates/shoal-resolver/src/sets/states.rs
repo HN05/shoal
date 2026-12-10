@@ -90,6 +90,19 @@ pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
     })
 }
 
+/// The checks state of each PR that `runs`, newest first, ran for.
+pub(crate) fn checks_by_pull(runs: &[Run]) -> std::collections::HashMap<u64, Filter> {
+    let mut by_pull: std::collections::HashMap<u64, Vec<Run>> = Default::default();
+    for run in runs {
+        if let Some(pull) = run.pull {
+            by_pull.entry(pull.get()).or_default().push(run.clone());
+        }
+    }
+    (by_pull.into_iter())
+        .filter_map(|(pull, runs)| Some((pull, of_checks(&runs)?)))
+        .collect()
+}
+
 pub(crate) fn of_run(run: &Run) -> Filter {
     match run.state {
         JobState::Waiting => Filter::Queued,

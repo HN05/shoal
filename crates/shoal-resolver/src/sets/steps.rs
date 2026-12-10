@@ -1,4 +1,6 @@
 //! Each step from an entity to the set one relation reaches.
+use std::collections::{HashMap, hash_map::Entry};
+
 use anyhow::{Result, bail};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::{
@@ -13,7 +15,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
-use shoal_selectors::{Filter, Kind, Relation, RepositoryItem, Selector, SpaceItem};
+use shoal_selectors::{Filter, Filters, Kind, Relation, RepositoryItem, Selector, SpaceItem};
 
 use super::graph::{self, Candidate, Graph};
 use super::states;
@@ -26,7 +28,27 @@ pub(crate) struct Stepping<'a> {
     pub daemon: &'a dyn Daemon,
     pub caller: &'a Caller,
     pub graph: &'a Graph,
-    pub named: Vec<Filter>,
+    pub filters: Option<Filters>,
+}
+
+impl Stepping<'_> {
+    fn names(&self, any: &[Filter]) -> bool {
+        let mut named = self.filters.iter().flat_map(Filters::named);
+        named.any(|filter| any.contains(&filter))
+    }
+
+    fn names_checks(&self) -> bool {
+        self.names(&[Filter::Passing, Filter::Failing, Filter::Pending])
+    }
+
+    /// The states a forge listing reads: open only where every member the
+    /// filters keep is open.
+    fn listed_state(&self) -> StateFilter {
+        match &self.filters {
+            Some(filters) if !filters.requires(Filter::Open) => StateFilter::All,
+            _ => StateFilter::Open,
+        }
+    }
 }
 
 /// The step from the entity `from`, which `entity` is, along `relation`.
@@ -368,7 +390,7 @@ async fn listed(
     kind: ForgeKind,
 ) -> Result<Vec<Item>> {
     let id = forge_here(registered)?;
-    let state = listed_state(&at.named);
+    let state = at.listed_state();
     at.daemon.forge().items(at.caller, id, kind, state).await
 }
 
@@ -380,72 +402,70 @@ async fn item_candidates(
     kind: ForgeKind,
     items: Vec<Item>,
 ) -> Result<Vec<Candidate>> {
-    let id = forge_here(registered)?;
+    let checks = match kind == ForgeKind::Pr && at.names_checks() {
+        true => checks(at, registered).await?,
+        false => HashMap::new(),
+    };
     let number = registered.repository.number;
-    let mut found = Vec::new();
-    for item in items {
-        let mut holds = states::of_item(&item);
-        if kind == ForgeKind::Pr && names_checks(&at.named) {
-            let runs = (at.daemon.forge().runs(at.caller, id, Some(item.number))).await?;
-            holds.extend(states::of_checks(&runs));
-        }
-        found.push(graph::item_candidate(number, item.url, holds));
-    }
-    Ok(found)
+    Ok((items.into_iter())
+        .map(|item| {
+            let mut holds = states::of_item(&item);
+            holds.extend(checks.get(&item.number));
+            graph::item_candidate(number, item.url, holds)
+        })
+        .collect())
 }
 
-/// The states a forge listing reads for the filters `named`.
-fn listed_state(named: &[Filter]) -> StateFilter {
-    let past = [Filter::Closed, Filter::Merged];
-    match named.iter().any(|filter| past.contains(filter)) {
-        true => StateFilter::All,
-        false => StateFilter::Open,
-    }
-}
-
-fn names_checks(named: &[Filter]) -> bool {
-    let checks = [Filter::Passing, Filter::Failing, Filter::Pending];
-    named.iter().any(|filter| checks.contains(filter))
+/// The checks state of each PR of `registered` that its newest runs ran
+/// for, read in one listing.
+async fn checks(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+) -> Result<HashMap<u64, Filter>> {
+    let id = forge_here(registered)?;
+    let runs = at.daemon.forge().runs(at.caller, id, None).await?;
+    Ok(states::checks_by_pull(&runs))
 }
 
 /// The items `urls` of registered repositories, with the states the named
-/// filters read from the forge.
+/// filters read from the forge, a repository's checks read once.
 async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candidate>> {
+    let mut checked: HashMap<RepositoryNumber, HashMap<u64, Filter>> = HashMap::new();
     let mut found = Vec::new();
     for url in urls {
         let Some(number) = at.graph.repository_of(&url) else {
             continue;
         };
-        let holds = match at.named.is_empty() {
-            true => Vec::new(),
-            false => linked_states(at, number, &url).await?,
+        let registered = at
+            .graph
+            .repository(number)
+            .ok_or_else(|| unregistered(&url))?;
+        let mut holds = match at.filters.is_some() {
+            true => linked_states(at, registered, &url).await?,
+            false => Vec::new(),
         };
+        if url.kind() == LinkKind::Pr && at.names_checks() {
+            let checks = match checked.entry(number) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(unread) => unread.insert(checks(at, registered).await?),
+            };
+            holds.extend(checks.get(&url.number().get()));
+        }
         found.push(graph::item_candidate(number, url, holds));
     }
     Ok(found)
 }
 
+/// The state the forge reports of the issue, PR or run `url`.
 async fn linked_states(
     at: &Stepping<'_>,
-    number: RepositoryNumber,
+    registered: &RegisteredRepository,
     url: &ItemRef,
 ) -> Result<Vec<Filter>> {
-    let registered = at
-        .graph
-        .repository(number)
-        .ok_or_else(|| unregistered(url))?;
-    if url.kind() == LinkKind::Ci {
-        let run = read_run(at, registered, url).await?;
-        return Ok(vec![states::of_run(&run)]);
-    }
-    let item = read_item(at, registered, url).await?;
-    let mut holds = states::of_item(&item);
-    if url.kind() == LinkKind::Pr && names_checks(&at.named) {
-        let id = forge_here(registered)?;
-        let runs = (at.daemon.forge().runs(at.caller, id, Some(item.number))).await?;
-        holds.extend(states::of_checks(&runs));
-    }
-    Ok(holds)
+    Ok(match url.kind() {
+        LinkKind::Ci => vec![states::of_run(&read_run(at, registered, url).await?)],
+        _ => states::of_item(&read_item(at, registered, url).await?),
+    })
 }
 
 /// The issue or PR `url` of `registered`, as its forge reports it now.

@@ -2,7 +2,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Members, Page, Resolved};
-use shoal_selectors::{Filter, Kind, Query, Relation, Selector, Set};
+use shoal_selectors::{Kind, Query, Relation, Selector, Set};
 
 use crate::daemon::Daemon;
 use crate::resolution::{Context, one};
@@ -89,12 +89,11 @@ async fn members(
         Start::Step { relation, .. } => set.filters().or_else(|| relation.default_filters()),
         Start::Every(_) => set.filters(),
     };
-    let named: Vec<Filter> = filters.iter().flat_map(|filters| filters.named()).collect();
     let at = Stepping {
         daemon,
         caller,
         graph,
-        named,
+        filters: filters.clone(),
     };
     let found = match start {
         Start::Step {

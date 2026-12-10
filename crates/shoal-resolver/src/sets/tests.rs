@@ -44,6 +44,7 @@ async fn a_space_holds_its_children_and_its_machine() {
 async fn a_repository_holds_its_open_prs_unless_a_filter_reaches_past_them() {
     assert_eq!(named(&["r12/pr"]).await, "r12/pr43 r12/pr42");
     assert_eq!(named(&["r12/pr:merged"]).await, "r12/pr40");
+    assert_eq!(named(&["r12/pr:-open"]).await, "r12/pr40");
     assert_eq!(named(&["r12/pr:failing"]).await, "r12/pr42");
     assert_eq!(named(&["r12/ci"]).await, "r12/ci2766");
 }
