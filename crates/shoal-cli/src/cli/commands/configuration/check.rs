@@ -1,7 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use shoal_protocol::config::check::{ConfigCheck, ConfigFiles, FileCheck, Outcome};
+use shoal_protocol::{
+    config::check::{ConfigCheck, ConfigFiles, FileCheck, Outcome},
+    reach::Question,
+};
 
 use crate::{
     cli::{
@@ -44,7 +47,7 @@ fn absolute(file: &Path) -> Result<PathBuf> {
 /// so they are checked alone while none runs.
 async fn current_files(ctx: &Context) -> Result<ConfigFiles> {
     let located = async {
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
+        let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
         match super::current_target(ctx, &spaces.into_workspaces()).await? {
             Some(target) => crate::client::config::files(&ctx.paths, target).await,
             None => Ok(ConfigFiles::default()),

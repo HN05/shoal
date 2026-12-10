@@ -17,7 +17,7 @@ use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::model::SpaceRef;
-use shoal_protocol::placement::snapshot::Request;
+use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::protocol::{ApprovalMethod, Body, Operation};
 use shoal_protocol::space_names::SpaceName;
 use std::path::Path;
@@ -417,6 +417,10 @@ impl Machines for Desk {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
         machines::Alone.place_start(request)
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        machines::Alone.open_modes(request)
     }
 
     fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
