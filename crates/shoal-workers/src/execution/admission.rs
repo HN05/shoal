@@ -454,7 +454,9 @@ enum Waited {
     Stopped(String),
     /// The daemon closed the link, as a restart does, after it told the
     /// command what holds it back, or at once.
-    HungUp { waited: bool },
+    HungUp {
+        waited: bool,
+    },
 }
 
 impl Waited {
