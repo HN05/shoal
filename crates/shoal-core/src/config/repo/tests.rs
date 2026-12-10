@@ -145,6 +145,19 @@ fn sensitive_paths_are_relative_to_the_repository_root() {
 }
 
 #[test]
+fn an_attested_check_is_named_for_a_command() {
+    let ci = parse("[ci.attest]\ntest = 'unit-tests'\n").unwrap().ci;
+    assert_eq!(ci.attest["test"], "unit-tests");
+    for text in [
+        "[ci.attest]\ntest = ''",
+        "[ci.attest]\ntest = 'Unit tests'",
+        "[ci.attest]\nTest = 'test'",
+    ] {
+        assert!(parse(text).is_err(), "{text}");
+    }
+}
+
+#[test]
 fn former_option_names_are_unknown_keys() {
     for text in [
         "[auto_cleanup]\nenabled = false",

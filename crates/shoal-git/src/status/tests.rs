@@ -64,6 +64,23 @@ async fn unretained_work_finds_files_stashes_and_unpushed_commits() {
 }
 
 #[tokio::test]
+async fn a_committed_head_is_read_only_without_uncommitted_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let head = crate::head_and_branch(&repo).await.unwrap().0;
+    let committed = async || super::committed_head(&repo).await.unwrap();
+    assert_eq!(committed().await, Some(head));
+    fs::write(repo.join("untracked"), "new\n").unwrap();
+    assert_eq!(committed().await, None, "an untracked file");
+    fs::remove_file(repo.join("untracked")).unwrap();
+    fs::write(repo.join("tracked"), "changed\n").unwrap();
+    assert_eq!(committed().await, None, "a changed file");
+    commit(&repo, "tracked");
+    let head = crate::head_and_branch(&repo).await.unwrap().0;
+    assert_eq!(committed().await, Some(head));
+}
+
+#[tokio::test]
 async fn status_leaves_a_stale_index_unwritten() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

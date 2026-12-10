@@ -186,6 +186,7 @@ impl RepoConfig {
         self.cleanup.validate()?;
         self.alerts.validate()?;
         self.gate.validate()?;
+        self.ci.validate()?;
         self.conflicts.validate()?;
         self.runner.validate()?;
         crate::config::validate_port_range(self.ports.start, self.ports.end)?;

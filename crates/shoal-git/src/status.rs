@@ -14,6 +14,15 @@ pub async fn porcelain(repo: &Path) -> Result<String> {
     run(repo, &["status", "--porcelain", "--untracked-files=normal"]).await
 }
 
+/// HEAD's commit while the checkout has no uncommitted change, staged,
+/// unstaged or untracked; none while it has one.
+pub async fn committed_head(repo: &Path) -> Result<Option<CommitId>> {
+    if !porcelain(repo).await?.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(super::head_and_branch(repo).await?.0))
+}
+
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 pub fn lists_unmerged(status: &str) -> bool {
