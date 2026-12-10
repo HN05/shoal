@@ -3,8 +3,8 @@
 use anyhow::{Result, bail};
 use rmpv::Value;
 
-/// Give each run the key's runs `record` keeps an empty curve: a run kept
-/// before runs kept their curves has none.
+/// Give each run the key's runs `record` keeps an empty curve, unless it
+/// has one: a run kept before runs kept their curves has none.
 pub(super) fn add_empty_curves(record: &mut Value) -> Result<()> {
     let Value::Map(fields) = record else {
         bail!("a key's runs are no map");
@@ -19,6 +19,9 @@ pub(super) fn add_empty_curves(record: &mut Value) -> Result<()> {
         let Value::Map(run) = run else {
             bail!("a run is no map");
         };
+        if has_curve(run) {
+            continue;
+        }
         let curve = vec![
             (Value::from("step_seconds"), Value::from(0)),
             (Value::from("steps"), Value::Array(Vec::new())),
@@ -26,4 +29,11 @@ pub(super) fn add_empty_curves(record: &mut Value) -> Result<()> {
         run.push((Value::from("curve"), Value::Map(curve)));
     }
     Ok(())
+}
+
+/// Whether the fields `fields` hold a curve.
+fn has_curve(fields: &[(Value, Value)]) -> bool {
+    fields
+        .iter()
+        .any(|(name, _)| name.as_str() == Some("curve"))
 }

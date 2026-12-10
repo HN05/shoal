@@ -31,6 +31,33 @@
         }
       ]
     },
+    "Curve": {
+      "properties": {
+        "step_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Step"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step_seconds",
+        "steps"
+      ],
+      "type": "object"
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -68,6 +95,42 @@
       ],
       "type": "string"
     },
+    "Step": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        }
+      ],
+      "type": "array"
+    },
     "StoredKey": {
       "anyOf": [
         {
@@ -93,6 +156,9 @@
     },
     "StoredRun": {
       "properties": {
+        "curve": {
+          "$ref": "#/$defs/Curve"
+        },
         "duration": {
           "format": "uint64",
           "minimum": 0,
@@ -150,7 +216,8 @@
         "oom_killed",
         "estimate",
         "pauses",
-        "stop"
+        "stop",
+        "curve"
       ],
       "type": "object"
     },

@@ -6,6 +6,49 @@
     "ExecutionId": {
       "type": "string"
     },
+    "Gathered": {
+      "properties": {
+        "concurrency": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "counted_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cpu_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "programs": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "memory",
+        "cpu_ms",
+        "counted_ms",
+        "concurrency",
+        "programs"
+      ],
+      "type": "object"
+    },
     "ItemRef": {
       "type": "string"
     },
@@ -42,6 +85,39 @@
     },
     "QueueEntryId": {
       "type": "string"
+    },
+    "Recording": {
+      "properties": {
+        "read_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "step_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Gathered"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step_seconds",
+        "steps",
+        "read_ms"
+      ],
+      "type": "object"
     },
     "RepositoryId": {
       "type": "string"
@@ -175,6 +251,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "curve": {
+      "$ref": "#/$defs/Recording"
+    },
     "execution_id": {
       "anyOf": [
         {
@@ -265,6 +344,7 @@
     "execution_id",
     "runner_id",
     "peak_memory",
+    "curve",
     "usage_recorded",
     "stop",
     "oom_killed",

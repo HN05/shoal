@@ -399,7 +399,7 @@ pub(super) fn runs() -> Vec<StoredRuns> {
         },
         {
             "repository_id": "repo", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "steps": []}}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "steps": [[100, 1500, 4, {"rustc": 2}], null]}}],
         },
     ]);
     serde_json::from_value(runs).unwrap()

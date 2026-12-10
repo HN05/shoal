@@ -1,4 +1,7 @@
+use std::time::Duration;
+
 use serde_json::json;
+use shoal_curves::{Cpu, Reading};
 
 use super::*;
 
@@ -61,7 +64,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             execution_id: None,
             runner_id: None,
             peak_memory: None,
-            curve: Recording::new(CURVE_STEP),
+            curve: sampled(),
             usage_recorded: false,
             stop: None,
             oom_killed: false,
@@ -108,6 +111,19 @@ pub(super) fn claims() -> Vec<StoredClaim> {
     });
     claims.extend(stopped);
     claims
+}
+
+/// A job's curve after a sample of it, as a claim keeps it.
+fn sampled() -> Recording {
+    let mut recording = Recording::new(CURVE_STEP);
+    recording.record(Reading {
+        at: Duration::from_secs(10),
+        memory: 100,
+        cpu: Some(Cpu::Cores(1.5)),
+        concurrency: Some(4),
+        programs: [("rustc".to_owned(), 2)].into(),
+    });
+    recording
 }
 
 fn claimed(id: &str, started_at: i64) -> Claim {

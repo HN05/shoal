@@ -1,5 +1,10 @@
 [
   {
+    "curve": {
+      "read_ms": 0,
+      "step_seconds": 10,
+      "steps": []
+    },
     "execution_id": "execution-1",
     "handle": "attempt-0",
     "id": "job-0",
@@ -41,6 +46,22 @@
     "workspace_id": "ci-0"
   },
   {
+    "curve": {
+      "read_ms": 10000,
+      "step_seconds": 10,
+      "steps": [
+        null,
+        {
+          "concurrency": 4,
+          "counted_ms": 10000,
+          "cpu_ms": 15000,
+          "memory": 100,
+          "programs": {
+            "rustc": 2
+          }
+        }
+      ]
+    },
     "execution_id": null,
     "handle": "attempt-1",
     "id": "job-1",
@@ -72,6 +93,11 @@
     "workspace_id": "ci-1"
   },
   {
+    "curve": {
+      "read_ms": 0,
+      "step_seconds": 10,
+      "steps": []
+    },
     "execution_id": null,
     "handle": "attempt-2",
     "id": "job-2",
@@ -104,6 +130,11 @@
     "workspace_id": "ci-2"
   },
   {
+    "curve": {
+      "read_ms": 0,
+      "step_seconds": 10,
+      "steps": []
+    },
     "execution_id": null,
     "handle": "attempt-3",
     "id": "job-3",
@@ -145,6 +176,11 @@
     "workspace_id": "ci-3"
   },
   {
+    "curve": {
+      "read_ms": 0,
+      "step_seconds": 10,
+      "steps": []
+    },
     "execution_id": null,
     "handle": "attempt-4",
     "id": "job-4",
@@ -186,6 +222,11 @@
     "workspace_id": "ci-4"
   },
   {
+    "curve": {
+      "read_ms": 0,
+      "step_seconds": 10,
+      "steps": []
+    },
     "execution_id": null,
     "handle": "attempt-5",
     "id": "job-5",
