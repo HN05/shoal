@@ -480,12 +480,8 @@ impl Agents {
         daemon: &dyn Daemon,
         id: &ExecutionId,
     ) -> Option<crate::process::identity::Scan> {
-        let query_id = id.to_owned();
         let stopped = async {
-            let record = self
-                .store
-                .read(move |db| shoal_store::find_execution(db.state(), &query_id))
-                .await?
+            let record = shoal_store::find_execution(&self.store.state(), id)?
                 .ok_or_else(|| anyhow::anyhow!("execution no longer exists"))?;
             let scan = self.scan_processes(&record).await?;
             self.keep_stopped_turn(id, Some(&scan)).await;
@@ -851,10 +847,7 @@ impl Agents {
     /// Spaces with a recorded agent execution, connected or not, such as
     /// one whose wrapper waits to reattach after a daemon restart.
     pub async fn recorded_agent_spaces(&self) -> anyhow::Result<HashSet<SpaceId>> {
-        let agents = self
-            .store
-            .read(|db| Ok(shoal_store::agent_executions(db.state())))
-            .await?;
+        let agents = shoal_store::agent_executions(&self.store.state());
         Ok(agents.into_keys().collect())
     }
 

@@ -152,9 +152,7 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let mut targets = (self.store)
-            .read(|db| Ok(running_workspaces(db.state())))
-            .await?;
+        let mut targets = running_workspaces(&self.store.state());
         let records = self.records.clone();
         let converting = (self.store)
             .read(move |db| records.spaces().converting_to_workspaces(db))
@@ -723,11 +721,7 @@ impl Agents {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
         loop {
             let connections = self.executions.connections().await;
-            let query_id = id.clone();
-            let executions = self
-                .store
-                .read(move |db| shoal_store::executions(db.state(), &query_id))
-                .await?;
+            let executions = shoal_store::executions(&self.store.state(), &id)?;
             if executions.is_empty() {
                 return Ok(());
             }
@@ -772,11 +766,7 @@ impl Agents {
     pub async fn await_execution_end(&self, space: &SpaceId, id: &ExecutionId) -> Result<()> {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
         loop {
-            let query_id = space.to_owned();
-            let executions = self
-                .store
-                .read(move |db| shoal_store::executions(db.state(), &query_id))
-                .await?;
+            let executions = shoal_store::executions(&self.store.state(), space)?;
             let Some(execution) = executions.iter().find(|execution| execution.id == *id) else {
                 return Ok(());
             };

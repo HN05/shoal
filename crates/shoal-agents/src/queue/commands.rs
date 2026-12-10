@@ -253,10 +253,7 @@ impl Agents {
         space: &SpaceId,
         peer: Option<i32>,
     ) -> Result<()> {
-        let id = execution.clone();
-        let record = (self.store)
-            .read(move |tx| shoal_store::find_execution(tx.state(), &id))
-            .await?;
+        let record = shoal_store::find_execution(&self.store.state(), execution)?;
         let wrapper = record
             .filter(|record| record.space_id == *space && record.agent.is_none())
             .and_then(|record| record.wrapper);

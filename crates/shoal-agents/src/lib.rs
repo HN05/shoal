@@ -218,9 +218,7 @@ impl Agents {
         id: &shoal_ids::space_ids::SpaceId,
     ) -> anyhow::Result<Vec<model::Execution>> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| shoal_store::executions(db.state(), &id))
-            .await
+        shoal_store::executions(&self.store.state(), &id)
     }
 
     /// The executions the daemon tracks and the agents they run.

@@ -75,25 +75,23 @@ impl Spaces {
     /// In any state.
     pub async fn workspace_has_executions(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| Ok(crate::executions::execution_count(db.state(), &id, None) > 0))
-            .await
+        Ok(crate::executions::execution_count(&self.store.state(), &id, None) > 0)
     }
 
     /// In every state.
     pub async fn workspace_executions(&self, id: &SpaceId) -> Result<Vec<Execution>> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| store::executions(db.state(), &id))
-            .await
+        store::executions(&self.store.state(), &id)
     }
 
     /// Counts without decoding the records.
     pub async fn workspace_execution_count(&self, id: &SpaceId) -> Result<usize> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| Ok(crate::executions::execution_count(db.state(), &id, None)))
-            .await
+        Ok(crate::executions::execution_count(
+            &self.store.state(),
+            &id,
+            None,
+        ))
     }
 
     pub async fn inspect_workspace(
@@ -117,24 +115,19 @@ impl Spaces {
         .collect();
         let selector = SpaceSelector::id(&workspace.id);
         let resources = daemon.leases().list_resources(Some(&selector)).await?;
-        let records = self.records.clone();
-        let mut inspection = self
-            .store
-            .read(move |db| {
-                Ok(Inspection {
-                    issues,
-                    completion,
-                    pr_cleanup,
-                    executions: store::executions(db.state(), &workspace.id)?,
-                    places,
-                    ports: records.leases().workspace_ports(db.state(), &workspace.id),
-                    resources,
-                    simulators,
-                    workspace,
-                    machine: None,
-                })
-            })
-            .await?;
+        let state = self.store.state();
+        let mut inspection = Inspection {
+            issues,
+            completion,
+            pr_cleanup,
+            executions: store::executions(&state, &workspace.id)?,
+            places,
+            ports: self.records.leases().workspace_ports(&state, &workspace.id),
+            resources,
+            simulators,
+            workspace,
+            machine: None,
+        };
         daemon
             .executions()
             .annotate_stops(&mut inspection.executions)

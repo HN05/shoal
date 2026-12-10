@@ -345,12 +345,7 @@ impl Agents {
     pub async fn end_test_execution(&self, daemon: &dyn Daemon, id: ExecutionId) {
         use rustix::process::{Pid, Signal, kill_process_group};
 
-        let query = id.clone();
-        let recorded = self
-            .store
-            .read(move |db| shoal_store::find_execution(db.state(), &query))
-            .await
-            .unwrap();
+        let recorded = shoal_store::find_execution(&self.store.state(), &id).unwrap();
         if let Some(execution) = &recorded
             && let Some(name) = execution.agent.clone()
         {
@@ -1201,11 +1196,7 @@ impl Agents {
                 ));
             }
         };
-        let query_id = id.to_owned();
-        let execution = self
-            .store
-            .read(move |db| shoal_store::find_execution(db.state(), &query_id))
-            .await?;
+        let execution = shoal_store::find_execution(&self.store.state(), id)?;
         let Some(execution) = execution else {
             return Ok(Some("execution record is missing".into()));
         };
@@ -1220,9 +1211,7 @@ impl Agents {
     /// The record of the execution `id`, while it exists.
     pub async fn execution(&self, id: &ExecutionId) -> Result<Option<Execution>> {
         let id = id.to_owned();
-        (self.store)
-            .read(move |db| shoal_store::find_execution(db.state(), &id))
-            .await
+        shoal_store::find_execution(&self.store.state(), &id)
     }
 
     /// The scope token the commands of the execution `id` act under.
@@ -1250,9 +1239,7 @@ impl Agents {
     /// The wrappers of the executions that run agents, each of which owns
     /// its agent wherever the process that started it runs.
     pub async fn agent_wrappers(&self) -> Result<Vec<process::Identity>> {
-        (self.store)
-            .read(|db| Ok(shoal_store::agent_wrappers(db.state())))
-            .await
+        Ok(shoal_store::agent_wrappers(&self.store.state()))
     }
 
     /// What the agents of executions run now, which is theirs wherever the

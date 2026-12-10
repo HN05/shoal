@@ -485,11 +485,7 @@ impl Agents {
     /// leaves the place out of what reads it, such as a restart's report.
     pub async fn execution_place(&self, id: &ExecutionId) -> Option<Origin> {
         let execution = id.to_owned();
-        match self
-            .store
-            .read(move |db| shoal_store::find_execution(db.state(), &execution))
-            .await
-        {
+        match shoal_store::find_execution(&self.store.state(), &execution) {
             Ok(execution) => execution.and_then(|execution| execution.origin),
             Err(error) => {
                 log!("place of execution {id} not read: {error:#}");

@@ -156,9 +156,7 @@ impl Agents {
     /// recorded at `place`, which no removal of `space` closes.
     pub async fn place_runs_elsewhere(&self, place: &Origin, space: &SpaceId) -> Result<bool> {
         let (place, space) = (place.clone(), space.clone());
-        self.store
-            .read(move |db| runs_elsewhere(db.state(), &place, &space))
-            .await
+        runs_elsewhere(&self.store.state(), &place, &space)
     }
 
     /// Where the executions of the space `selector` names run, with their

@@ -242,11 +242,7 @@ impl Agents {
     async fn unknown_executions(&self, daemon: &dyn Daemon) -> Result<Unknown> {
         let mut unknown = Unknown::default();
         for space in daemon.spaces().present_spaces().await? {
-            let id = space.id.clone();
-            let executions = self
-                .store
-                .read(move |db| shoal_store::executions(db.state(), &id))
-                .await?;
+            let executions = shoal_store::executions(&self.store.state(), &space.id)?;
             for execution in executions {
                 if execution.state != ExecutionState::Unknown {
                     continue;
@@ -381,10 +377,7 @@ impl Agents {
 
     async fn execution_unknown(&self, id: &ExecutionId) -> Result<bool> {
         let id = id.to_owned();
-        let execution = self
-            .store
-            .read(move |db| shoal_store::find_execution(db.state(), &id))
-            .await?;
+        let execution = shoal_store::find_execution(&self.store.state(), &id)?;
         Ok(execution.is_some_and(|execution| execution.state == ExecutionState::Unknown))
     }
 }

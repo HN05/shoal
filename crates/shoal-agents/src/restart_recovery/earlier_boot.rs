@@ -109,11 +109,7 @@ impl Agents {
         execution: &Execution,
         cause: &EndCause,
     ) -> Result<Option<Record>> {
-        let id = execution.id.clone();
-        let agent = self
-            .store
-            .read(move |db| Ok(crate::executions::execution_agent(db.state(), &id)))
-            .await?;
+        let agent = crate::executions::execution_agent(&self.store.state(), &execution.id);
         let Some(name) = agent else {
             return Ok(None);
         };

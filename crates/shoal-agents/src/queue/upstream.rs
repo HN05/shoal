@@ -81,9 +81,7 @@ impl Agents {
             .filter(|row| row.kind == QueueKind::Restore)
             .filter_map(|row| row.execution.clone())
             .collect();
-        (self.store)
-            .read(move |db| Ok(models_run(db.state(), &restored)))
-            .await
+        Ok(models_run(&self.store.state(), &restored))
     }
 
     /// The settings of `row`'s repository, or the global ones without one,

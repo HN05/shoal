@@ -106,10 +106,7 @@ impl Agents {
     /// Shoal's floor wherever it runs, as one an agent's command started
     /// does with the agent's marker.
     async fn wrappers(&self) -> Result<Wrappers> {
-        let executions = self
-            .store
-            .read(|db| shoal_store::all_executions(db.state()))
-            .await?;
+        let executions = shoal_store::all_executions(&self.store.state())?;
         Ok((executions.into_iter())
             .filter_map(|execution| execution.wrapper)
             .map(|wrapper| (wrapper.pid, wrapper.birth))

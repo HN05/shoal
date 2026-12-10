@@ -334,10 +334,7 @@ async fn unreadable_process_keeps_finished_execution_unknown() {
                 .unwrap()
         );
         let query_id = started.plan.id.clone();
-        let execution = manager
-            .store
-            .read(move |db| store::find_execution(db.state(), &query_id))
-            .await
+        let execution = store::find_execution(&manager.store.state(), &query_id)
             .unwrap()
             .unwrap();
         assert_eq!(execution.state, ExecutionState::Unknown);
@@ -393,10 +390,7 @@ async fn unreadable_process_keeps_finished_execution_unknown() {
         );
         let query_id = started.plan.id;
         assert!(
-            manager
-                .store
-                .read(move |db| store::find_execution(db.state(), &query_id))
-                .await
+            store::find_execution(&manager.store.state(), &query_id)
                 .unwrap()
                 .is_none()
         );

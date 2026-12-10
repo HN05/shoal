@@ -199,11 +199,7 @@ impl Agents {
         let Some(execution) = kept.execution.clone() else {
             return Ok(Reporter::Gone);
         };
-        let query = execution.clone();
-        let found = self
-            .store
-            .read(move |db| shoal_store::find_execution(db.state(), &query))
-            .await?;
+        let found = shoal_store::find_execution(&self.store.state(), &execution)?;
         let Some(found) = found.filter(|found| found.space_id == *space) else {
             return Ok(Reporter::Gone);
         };

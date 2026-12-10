@@ -168,9 +168,7 @@ impl Agents {
     /// which no restore waits on, so they stay as many as the records.
     async fn forget_gone_upstream_limits(&self) -> Result<()> {
         let kept = self.upstream_limits.lock().unwrap().last_executions();
-        let gone = (self.store)
-            .read(move |db| Ok(gone_executions(db.state(), kept)))
-            .await?;
+        let gone = gone_executions(&self.store.state(), kept);
         self.change_upstream_limits(UnixTime::now(), |limits| {
             for execution in &gone {
                 limits.forget_execution(execution);
@@ -198,9 +196,7 @@ impl Agents {
     /// The tool `execution` runs, while its record lasts.
     async fn execution_tool(&self, execution: &ExecutionId) -> Result<Option<Agent>> {
         let execution = execution.clone();
-        (self.store)
-            .read(move |db| Ok(execution_agent(db.state(), &execution)))
-            .await
+        Ok(execution_agent(&self.store.state(), &execution))
     }
 
     /// Forget the limits `execution`'s proxy reported, if any, for `why`.

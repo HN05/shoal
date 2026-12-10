@@ -8,7 +8,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::kinds::Reference;
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 use std::collections::HashMap;
 
 use super::{Protection, ProtectionExt};
@@ -144,33 +144,31 @@ pub struct Interacted(pub Option<UnixTime>);
 /// Whether the agent of execution `id` is still `between` turns: a turn
 /// that started since, a subagent that started, or the user's interaction
 /// with it where that keeps it, keeps it.
-fn still_between(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bool> {
-    Ok(idle_in_turn(db, id, between)?
-        && !crate::subagents::runs_one(db.state(), id, UnixTime::now())
+fn still_between(state: &State, id: &ExecutionId, between: Between) -> bool {
+    idle_in_turn(state, id, between)
+        && !crate::subagents::runs_one(state, id, UnixTime::now())
         && match between.interacted {
-            Some(interacted) => interacted_with(db, id)? == interacted,
+            Some(interacted) => interacted_with(state, id) == interacted,
             None => true,
-        })
+        }
 }
 
 /// When the user last interacted with the agent of execution `id`.
-fn interacted_with(db: &Read<'_>, id: &ExecutionId) -> Result<Interacted> {
-    let space: Option<SpaceId> = shoal_store::find_execution(db.state(), id)?.map(|e| e.space_id);
-    let interacted = match space {
-        Some(space) => crate::engagement::get(db.state(), &space).interacted_at,
-        None => None,
-    };
-    Ok(Interacted(interacted))
+fn interacted_with(state: &State, id: &ExecutionId) -> Interacted {
+    let execution = shoal_store::executions::get(state, id);
+    let interacted = execution
+        .and_then(|execution| crate::engagement::get(state, &execution.space_id).interacted_at);
+    Interacted(interacted)
 }
 
 /// Whether the agent of execution `id` is still idle in the turn
 /// generation `between` names.
-fn idle_in_turn(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bool> {
-    let Some((space, recorded)) = crate::turn_state::store::reported_by(db.state(), id) else {
-        return Ok(false);
+fn idle_in_turn(state: &State, id: &ExecutionId, between: Between) -> bool {
+    let Some((space, recorded)) = crate::turn_state::store::reported_by(state, id) else {
+        return false;
     };
-    Ok(recorded.state == AgentState::Idle
-        && crate::turn_state::store::turn(db.state(), &space) == between.turn)
+    recorded.state == AgentState::Idle
+        && crate::turn_state::store::turn(state, &space) == between.turn
 }
 
 /// Record that `protection` stops the agent of execution `id` at its
@@ -184,7 +182,7 @@ pub fn insert(
     between: Option<Between>,
 ) -> Result<bool> {
     if let Some(between) = between
-        && !still_between(&db.read(), id, between)?
+        && !still_between(&db.state(), id, between)
     {
         return Ok(false);
     }

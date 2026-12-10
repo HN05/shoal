@@ -106,9 +106,7 @@ impl Agents {
         if kept.is_empty() {
             return Ok(());
         }
-        let gone = (self.store)
-            .read(move |db| Ok(gone_executions(db.state(), kept)))
-            .await?;
+        let gone = gone_executions(&self.store.state(), kept);
         tokio::task::spawn_blocking(move || {
             for execution in gone {
                 refused::remove_execution(&dir, &execution)?;

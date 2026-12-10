@@ -502,13 +502,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
                 .is_empty()
         );
         assert!(host.closed()?.is_empty());
-        assert_eq!(
-            manager
-                .store
-                .read(|db| Ok(pending::list(db.state(), None).len()))
-                .await?,
-            1
-        );
+        assert_eq!(pending::list(&manager.store.state(), None).len(), 1);
         let paths = manager.paths.clone();
         manager.store.shutdown().await;
         drop(manager);
@@ -611,13 +605,7 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
             .len(),
         1
     );
-    assert!(
-        manager
-            .store
-            .read(|db| Ok(pending::list(db.state(), None)))
-            .await?
-            .is_empty()
-    );
+    assert!(pending::list(&manager.store.state(), None).is_empty());
     Ok(())
 }
 

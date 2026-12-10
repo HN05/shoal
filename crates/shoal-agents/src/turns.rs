@@ -7,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use shoal_store::{Read, State};
+use shoal_store::State;
 
 use crate::{
     Agents, model::Execution, model::RunningAgent, process::execution::Processes,
@@ -31,12 +31,12 @@ impl Turn {
 
 /// The turn each execution last reported, an idle one working while it
 /// runs a subagent at `now`, with the records of the idle ones.
-fn reported(db: &Read<'_>, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
-    let mut turns = last_turns(db.state());
-    count_subagents(&mut turns, subagents::running(db.state(), now));
+fn reported(state: &State, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
+    let mut turns = last_turns(state);
+    count_subagents(&mut turns, subagents::running(state, now));
     let mut idle = Vec::new();
     for (id, _) in turns.iter().filter(|(_, turn)| turn.idle()) {
-        idle.extend(shoal_store::find_execution(db.state(), id)?);
+        idle.extend(shoal_store::find_execution(state, id)?);
     }
     Ok((turns, idle))
 }
@@ -71,12 +71,12 @@ impl Agents {
     /// The turn each execution reported last, without the process scan
     /// that tells an idle one with work in flight.
     pub async fn reported_turns(&self) -> Result<HashMap<ExecutionId, Turn>> {
-        Ok(self.store.read(|db| reported(db, UnixTime::now())).await?.0)
+        Ok(reported(&self.store.state(), UnixTime::now())?.0)
     }
 
     /// The turn of each execution that reported one.
     pub async fn agent_turns(&self) -> Result<HashMap<ExecutionId, Turn>> {
-        let (mut turns, idle) = self.store.read(|db| reported(db, UnixTime::now())).await?;
+        let (mut turns, idle) = reported(&self.store.state(), UnixTime::now())?;
         if idle.is_empty() {
             return Ok(turns);
         }

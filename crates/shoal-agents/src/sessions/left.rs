@@ -76,11 +76,7 @@ impl Agents {
     /// registrations wait for.
     async fn close_left_place(&self, space: &SpaceId, place: &Origin) -> Result<()> {
         let _closing = self.claim_place(place).await?;
-        let lookup = place.clone();
-        if (self.store)
-            .read(move |db| places::occupied(db.state(), &lookup))
-            .await?
-        {
+        if places::occupied(&self.store.state(), place)? {
             return Ok(());
         }
         self.close_recorded(space, place).await.map(drop)
