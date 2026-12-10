@@ -114,7 +114,7 @@ impl Agents {
         daemon: &dyn Daemon,
         space: &Space,
     ) -> Result<Option<u64>> {
-        let Some(mode) = space.space_mode() else {
+        let Some(mode) = &space.mode else {
             return Ok(None);
         };
         Ok(daemon

@@ -2,7 +2,7 @@ use super::super::{
     AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, Worktree,
     WorktreeRef,
 };
-use super::{ModeSpace, RefWorktree, SpaceMode, SpaceRef, SpaceTask};
+use super::{RefWorktree, SpaceRef, SpaceTask};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
@@ -415,20 +415,6 @@ impl<R: RepositoryPart> Space<R> {
                 branch: worktree.branch().cloned(),
             }),
         }
-    }
-
-    pub fn mode_space(&self) -> ModeSpace {
-        ModeSpace {
-            worktree: self.worktree().is_some(),
-            repository: self.repository.repository_id().is_some(),
-        }
-    }
-
-    pub fn space_mode(&self) -> Option<SpaceMode<'_>> {
-        (self.mode.as_ref()).map(|name| SpaceMode {
-            name,
-            space: self.mode_space(),
-        })
     }
 }
 

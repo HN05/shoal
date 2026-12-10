@@ -17,7 +17,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 17,
+    version: 18,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -125,6 +125,15 @@ const MIGRATIONS: &[Migration] = &[
             kind: "trigger_runs",
             path: &["launch", "launch", "forwarded", "source", "firing"],
             change: FieldChange::Copy("name"),
+        }])),
+    ),
+    (
+        18,
+        include_str!("migrations/0018_launches_without_setup.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "trigger_runs",
+            path: &["launch", "launch", "setup"],
+            change: FieldChange::Drop,
         }])),
     ),
 ];

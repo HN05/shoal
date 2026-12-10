@@ -1,11 +1,9 @@
 use anyhow::Result;
 
-use crate::{
-    config::{
-        Settings, modes,
-        options::{Merge, Options},
-    },
-    model::SpaceMode,
+use crate::config::{
+    Settings,
+    modes::{self, ModeName},
+    options::{Merge, Options},
 };
 pub use shoal_protocol::config::permissions::*;
 
@@ -16,12 +14,12 @@ pub use shoal_protocol::config::permissions::*;
 /// defaults, then the key's default. A built-in space's mode holds its own
 /// values whatever the config says: `root` every key at `direct`, `system`
 /// every key at `deny`.
-pub fn resolve(settings: &Settings, mode: Option<SpaceMode>) -> Result<Permissions> {
-    if let Some(built_in) = mode.and_then(|mode| PermissionsConfig::of_built_in_mode(mode.name)) {
+pub fn resolve(settings: &Settings, mode: Option<&ModeName>) -> Result<Permissions> {
+    if let Some(built_in) = mode.and_then(PermissionsConfig::of_built_in_mode) {
         return Ok(Permissions::of_mode(built_in));
     }
     let (configured, built_in) = match mode {
-        Some(mode) => modes::permission_layers(&settings.modes, mode)?,
+        Some(mode) => modes::permission_layers(&settings.modes, mode),
         None => Default::default(),
     };
     let mut layered = PermissionsConfig::KEY_DEFAULTS;

@@ -66,11 +66,7 @@ impl Spaces {
             .map(|workspace| SpaceSelector::id(&workspace.id))
             .or_else(|| launches::shape::workspace_target(launch).and_then(space_of));
         let hosted = hosts_chat(launch, settling.modes);
-        let setup = launch.setup.map(launches::shape::setup_space);
-        let without_repository = match setup {
-            Some(space) => !space.repository,
-            None => settling.mode.is_some_and(|mode| !mode.repository),
-        };
+        let without_repository = settling.mode.is_some_and(|mode| !mode.repository);
         let decided = start_target(without_repository, hosted, workspace, settling.found);
         if let StartTarget::Settled(target) = decided {
             return Ok(target);

@@ -1,6 +1,5 @@
 use super::*;
 use crate::config::modes::ModeName;
-use shoal_protocol::launches::Setup;
 
 fn asks(picks: bool) -> Asks {
     Asks {
@@ -44,17 +43,12 @@ fn a_creation_picks_no_mode() {
 }
 
 #[test]
-fn a_named_or_setup_mode_is_not_picked() {
+fn a_named_mode_is_not_picked() {
     let named = Launch {
         mode: Some(ModeName::PLAN),
         ..Launch::default()
     };
     assert!(!first(&named));
-    let setup = Launch {
-        setup: Some(Setup::Config),
-        ..Launch::default()
-    };
-    assert!(!first(&setup));
 }
 
 /// Arguments that call for a repository need one whatever the mode, so the

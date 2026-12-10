@@ -288,12 +288,8 @@ impl Effective {
 
     /// Whether the new tab or session of a space started in `mode` takes
     /// the terminal: the mode's `focus`, else `terminal.focus`, while
-    /// `None` follows the launch. The setup mode always does, since the
-    /// user works with its agent straight away.
+    /// `None` follows the launch.
     pub fn focus(&self, mode: &modes::ModeName) -> Option<bool> {
-        if *mode == modes::ModeName::SETUP {
-            return Some(true);
-        }
         let configured = self.modes.get(mode.as_str()).and_then(|mode| mode.focus);
         configured.or(self.terminal.focus)
     }
@@ -301,8 +297,8 @@ impl Effective {
     /// How many minutes an agent of `mode` may stay idle before Shoal wakes
     /// it; none when its mode never does. A mode only a Markdown file names,
     /// which the daemon's settings leave out, sets none.
-    pub fn idle_wake_minutes(&self, mode: crate::model::SpaceMode) -> Option<u64> {
-        let mode = modes::resolve(&self.modes, mode.name, mode.space).ok()?;
+    pub fn idle_wake_minutes(&self, mode: &modes::ModeName) -> Option<u64> {
+        let mode = self.modes.get(mode.as_str())?;
         Some(mode.idle_wake_minutes).filter(|minutes| *minutes > 0)
     }
 

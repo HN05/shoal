@@ -11,7 +11,7 @@ use shoal_protocol::agent::Agent;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::forge::items::link::ItemKind;
 use shoal_protocol::launches::{
-    ItemChoice, Launch, Setup, SpaceChoice, StartTarget,
+    ItemChoice, Launch, SpaceChoice, StartTarget,
     settling::{
         Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, SpacePurpose,
         Starts,
@@ -752,24 +752,6 @@ async fn a_start_in_a_workspace_on_an_issue_queues_whatever_its_caller_answers()
     assert!(!placing.now, "{placing:?}");
 }
 
-/// A setup starts in the setup mode, which nobody picks.
-#[tokio::test]
-async fn a_setup_takes_its_mode_without_a_picker() {
-    let (temp, manager) = manager().await;
-    local_machine(&manager, &temp).await;
-    let start = Start {
-        manager: &manager,
-        launch: Launch {
-            setup: Some(Setup::Config),
-            agent: Some(Agent::from("claude")),
-            directory: Some(temp.path().to_owned()),
-            ..Launch::default()
-        },
-        dialogue: terminal(Starts::Agent),
-    };
-    assert_eq!(start.settled().await.mode, ModeName::SETUP);
-}
-
 /// A bare `--copy` from a scoped caller whose directory is in no workspace
 /// copies the caller's own workspace.
 #[tokio::test]
@@ -796,10 +778,10 @@ async fn a_scoped_bare_copy_takes_the_callers_own_workspace() {
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
 
-/// A config setup runs under the global settings wherever it starts, so
-/// a checkout that turns its agent off leaves it on.
+/// A chat without a repository runs under the global settings wherever it
+/// starts, so a checkout that turns its agent off leaves it on.
 #[tokio::test]
-async fn a_config_setup_reads_the_global_settings_from_a_checkout() {
+async fn a_chat_without_a_repository_reads_the_global_settings_from_a_checkout() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
     std::fs::write(
@@ -810,14 +792,14 @@ async fn a_config_setup_reads_the_global_settings_from_a_checkout() {
     let start = Start {
         manager: &manager,
         launch: Launch {
-            setup: Some(Setup::Config),
+            mode: Some(ModeName::CONFIGURE),
             agent: Some(Agent::from("claude")),
             directory: Some(repo.path.clone()),
             ..Launch::default()
         },
         dialogue: Dialogue::default(),
     };
-    assert_eq!(start.settled().await.mode, ModeName::SETUP);
+    assert_eq!(start.settled().await.mode, ModeName::CONFIGURE);
 }
 
 /// A mode the named repository lacks is refused before the copy picker,

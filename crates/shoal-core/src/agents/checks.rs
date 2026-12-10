@@ -7,7 +7,6 @@ use crate::{
     agent::{Agent, ModelChoice},
     config::Effective,
     env::Environment,
-    model::ModeSpace,
     named_commands::Commands,
     protocol::operations::{LaunchRequest, QueuedLaunch},
     tools::ensure_program,
@@ -129,10 +128,9 @@ pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> R
 pub fn check_queued_launch(
     launch: &QueuedLaunch,
     (settings, env): (&Effective, &Environment),
-    space: ModeSpace,
 ) -> Result<()> {
     let mode = (launch.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT);
-    crate::config::modes::resolve(&settings.modes, &mode, space)?;
+    crate::config::modes::get(&settings.modes, &mode)?;
     let agent = &launch.agent;
     ensure_available(agent, settings, env)?;
     if launch.fork.is_some() {
@@ -179,11 +177,10 @@ pub fn checked_agent(
 pub fn resolve_launch(
     request: LaunchRequest,
     (settings, env): (&Effective, &Environment),
-    space: ModeSpace,
 ) -> Result<QueuedLaunch> {
     let agent = named_or_default(settings, request.agent.clone()).context(NO_AGENT)?;
     let launch = request.run_by(agent);
-    check_queued_launch(&launch, (settings, env), space)?;
+    check_queued_launch(&launch, (settings, env))?;
     Ok(launch)
 }
 

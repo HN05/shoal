@@ -173,12 +173,6 @@ impl SpaceTask {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct SpaceMode<'a> {
-    pub name: &'a crate::config::modes::ModeName,
-    pub space: ModeSpace,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModeSpace {
     pub worktree: bool,

@@ -1,5 +1,5 @@
 use super::*;
-use shoal_protocol::launches::{Setup, SpaceChoice};
+use shoal_protocol::launches::SpaceChoice;
 
 fn launch(target: Option<&str>, change: impl FnOnce(&mut Launch)) -> Launch {
     let mut launch = Launch {
@@ -120,9 +120,8 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
         })
     };
     ensure_in_fits(&current(|launch| launch.mode = Some(ModeName::DEFAULT))).unwrap();
-    let refused: [fn(&mut Launch); 6] = [
-        |launch| launch.mode = Some(ModeName::SETUP),
-        |launch| launch.setup = Some(Setup::Config),
+    let refused: [fn(&mut Launch); 5] = [
+        |launch| launch.mode = Some(ModeName::ROOT),
         |launch| launch.target = Some("repo".parse().unwrap()),
         |launch| launch.repository = Some("repo".into()),
         |launch| launch.name = Some("Other".into()),
@@ -135,7 +134,7 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
         let launch = current(change);
         assert!(ensure_in_fits(&launch).is_err(), "{launch:?}");
     }
-    ensure_in_fits(&launch(Some("repo"), |l| l.mode = Some(ModeName::SETUP))).unwrap();
+    ensure_in_fits(&launch(Some("repo"), |l| l.mode = Some(ModeName::ROOT))).unwrap();
 }
 
 #[test]
@@ -269,19 +268,6 @@ fn a_numeric_positional_may_name_the_repository_whose_modes_apply() {
 }
 
 #[test]
-fn only_a_setup_starts_in_the_setup_mode() {
-    for kind in [Setup::Repository, Setup::Config] {
-        let setup = launch(Some("repo"), |launch| launch.setup = Some(kind));
-        assert_eq!(default_mode(&setup), ModeName::SETUP);
-        ensure_mode_fits(&setup, &ModeName::SETUP).unwrap();
-        ensure_mode_fits(&setup, &ModeName::DEFAULT).unwrap_err();
-    }
-    let start = launch(Some("repo"), |_| ());
-    ensure_mode_fits(&start, &ModeName::SETUP).unwrap_err();
-    ensure_mode_fits(&start, &ModeName::PLAN).unwrap();
-}
-
-#[test]
 fn a_start_names_its_repository_unless_it_gives_only_an_issue_number() {
     let names = |target: &str, branch: Option<&str>| {
         let launch = Launch {
@@ -338,13 +324,6 @@ fn a_branch_must_be_a_literal_git_branch_name() {
         error.to_string().contains("not a valid Git branch name"),
         "{error}"
     );
-}
-
-#[test]
-fn the_setup_mode_starts_only_with_its_own_commands() {
-    let setup = launch(Some("app"), |launch| launch.mode = Some(ModeName::SETUP));
-    let error = ensure_arguments_fit(&setup).unwrap_err();
-    assert!(error.to_string().contains("shoal config setup"), "{error}");
 }
 
 #[test]

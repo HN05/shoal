@@ -4,12 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use super::{AgentHome, AgentSpace, hook_args, mcp_args};
 use crate::{
     agent::{Agent, ModelChoice},
-    config::{Config, Effective, modes},
+    config::{Effective, modes},
     fsutil,
     model::Space,
 };
@@ -131,12 +131,11 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
 
 /// The other working directories of agent `name` of `chat`, as [`dirs`]
 /// gives them: the configured agent directories, `extra` and the chat's
-/// temporary directory; for a setup chat without a repository also the
-/// directory of the global config `paths` names, which it may write.
+/// temporary directory.
 pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
-    paths: &crate::paths::Paths,
+    home: &Path,
     chat: &Space,
     extra: &[PathBuf],
 ) -> Vec<PathBuf> {
@@ -144,37 +143,8 @@ pub(super) fn chat_dirs(
         .tmp_dir
         .as_ref()
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
-    let extra: Vec<_> = (extra.iter().cloned())
-        .chain(tmp_dir)
-        .chain(global_config_dir(chat, &paths.config_home))
-        .collect();
-    dirs(settings, name, &paths.home, &extra)
-}
-
-fn global_config_dir(chat: &Space, config_home: &Path) -> Option<PathBuf> {
-    let sets_up_global =
-        chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id().is_none();
-    sets_up_global
-        .then(|| launch_config_dir(&Config::path_in(config_home)))
-        .flatten()
-}
-
-/// The directory of the config file `file`, created when missing and
-/// resolved as agents compare paths, so a setup agent may write there.
-pub fn writable_config_dir(file: &Path) -> Result<PathBuf> {
-    crate::config_file::refuse_user_config(file)?;
-    let directory = file.parent().context("the config file has no directory")?;
-    std::fs::create_dir_all(directory)
-        .and_then(|()| std::fs::canonicalize(directory))
-        .with_context(|| format!("create {}", directory.display()))
-}
-
-/// [`writable_config_dir`] for a launch, which starts without it, with a
-/// warning, when it cannot be created.
-fn launch_config_dir(file: &Path) -> Option<PathBuf> {
-    writable_config_dir(file)
-        .map_err(|error| eprintln!("warning: the agent may not write its config: {error:#}"))
-        .ok()
+    let extra: Vec<_> = (extra.iter().cloned()).chain(tmp_dir).collect();
+    dirs(settings, name, home, &extra)
 }
 
 /// The configured agent directories, `~/` naming a path under `home`,

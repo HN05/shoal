@@ -436,7 +436,7 @@ fn a_launch_focuses_as_its_mode_then_the_terminal_says() {
     let unfocused = "terminal.focus = false\n";
     assert_eq!(focus(unfocused, ModeName::DEFAULT), Some(false));
     assert_eq!(focus(unfocused, ModeName::CHAT), Some(true));
-    assert_eq!(focus(unfocused, ModeName::SETUP), Some(true));
+    assert_eq!(focus(unfocused, ModeName::CONFIGURE), Some(true));
     let background_plans = "terminal.focus = true\n[modes.plan]\nfocus = false\n";
     assert_eq!(focus(background_plans, ModeName::PLAN), Some(false));
     assert_eq!(focus(background_plans, ModeName::DEFAULT), Some(true));
@@ -444,29 +444,23 @@ fn a_launch_focuses_as_its_mode_then_the_terminal_says() {
 
 #[test]
 fn only_a_mode_that_sets_idle_wake_minutes_wakes_its_idle_agents() {
-    use crate::{config::modes::ModeName, model::ModeSpace, model::SpaceMode};
-    let minutes = |global: &str, name: ModeName, worktree: bool| {
+    use crate::config::modes::ModeName;
+    let minutes = |global: &str, name: ModeName| {
         let global = Config::from_toml(global).unwrap();
         let effective = global.effective(&RepoConfig::default()).unwrap();
-        let space = ModeSpace {
-            worktree,
-            repository: true,
-        };
-        let mode = SpaceMode { name: &name, space };
-        effective.idle_wake_minutes(mode)
+        effective.idle_wake_minutes(&name)
     };
-    let workspace = true;
-    assert_eq!(minutes("", ModeName::DEFAULT, workspace), Some(60));
-    assert_eq!(minutes("", ModeName::CHAT, false), None);
-    assert_eq!(minutes("", "triage".into(), workspace), None);
-    assert_eq!(minutes("", ModeName::SETUP, workspace), None);
+    assert_eq!(minutes("", ModeName::DEFAULT), Some(60));
+    assert_eq!(minutes("", ModeName::CHAT), None);
+    assert_eq!(minutes("", "triage".into()), None);
+    assert_eq!(minutes("", ModeName::CONFIGURE), None);
     let changed = "[modes.worker]\nidle_wake_minutes = 15\n[modes.chat]\nidle_wake_minutes = 5\n";
-    assert_eq!(minutes(changed, ModeName::DEFAULT, workspace), Some(15));
-    assert_eq!(minutes(changed, ModeName::CHAT, false), Some(5));
+    assert_eq!(minutes(changed, ModeName::DEFAULT), Some(15));
+    assert_eq!(minutes(changed, ModeName::CHAT), Some(5));
     let off = "[modes.worker]\nidle_wake_minutes = 0\n";
-    assert_eq!(minutes(off, ModeName::DEFAULT, workspace), None);
+    assert_eq!(minutes(off, ModeName::DEFAULT), None);
     let rules = "[modes.worker]\nrules = ['work']\n";
-    assert_eq!(minutes(rules, ModeName::DEFAULT, workspace), Some(60));
+    assert_eq!(minutes(rules, ModeName::DEFAULT), Some(60));
     let paths = Paths::for_test("/home/test");
     let long = "[modes.worker]\nidle_wake_minutes = 525601\n";
     assert!(Config::parse(long, &paths).is_err());
@@ -533,8 +527,8 @@ fn the_runner_takes_its_settings_and_refuses_labels_it_cannot_register() {
 }
 
 #[test]
-fn no_config_layer_or_file_defines_the_setup_root_or_system_mode() {
-    for mode in ["setup", "root", "system"] {
+fn no_config_layer_or_file_defines_the_root_or_system_mode() {
+    for mode in ["root", "system"] {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(home.path());
         for config in [

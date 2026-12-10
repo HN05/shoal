@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
@@ -8,16 +7,12 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use shoal_protocol::placement::snapshot as placement;
 
-use crate::{
-    config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig},
-    model::{ModeSpace, SpaceMode},
-};
+use crate::config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig};
 
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
 pub use shoal_protocol::placement::snapshot::Weight;
 
 pub const REVIEW_RULE: &str = "review";
-const SETUP_INSTRUCTIONS: &str = include_str!("modes/setup.md");
 const WORK_RULE: &str = "work";
 
 const WORKER_IDLE_WAKE_MINUTES: u64 = 60;
@@ -248,20 +243,15 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
 
 fn ensure_configurable(name: &ModeName) -> Result<()> {
     ensure!(
-        *name != ModeName::SETUP && *name != ModeName::REVIEW && !name.is_built_in_space_mode(),
+        *name != ModeName::REVIEW && !name.is_built_in_space_mode(),
         "mode {name} is built in, and config cannot change it; give your own mode \
          another name to keep it"
     );
     Ok(())
 }
 
-/// Refuse a start in mode `name` that only its own commands make, or that
-/// only a built-in space has.
+/// Refuse a start in mode `name` that only a built-in space has.
 pub fn ensure_startable(name: &ModeName) -> Result<()> {
-    ensure!(
-        *name != ModeName::SETUP,
-        "mode {name} starts only with shoal repo setup or shoal config setup"
-    );
     ensure!(
         *name != ModeName::ROOT,
         "mode {name} is space 0's, which stands for the user; no agent starts in it"
@@ -310,65 +300,17 @@ pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
     modes.iter().map(placed).collect()
 }
 
-/// The mode `name` of the space `space` describes: a setup space's
-/// [`setup_base`] with the setup instructions, never woken while idle
-/// since it waits for the user, else the mode `modes` defines.
-pub(crate) fn resolve<'a>(
-    modes: &'a BTreeMap<String, Mode>,
-    name: &ModeName,
-    space: ModeSpace,
-) -> Result<Cow<'a, Mode>> {
-    if *name != ModeName::SETUP {
-        return get(modes, name).map(Cow::Borrowed);
-    }
-    let base = get(modes, &setup_base(space)?)?;
-    Ok(Cow::Owned(Mode {
-        instructions: SETUP_INSTRUCTIONS.to_owned(),
-        idle_wake_minutes: 0,
-        ..base.clone()
-    }))
-}
-
-/// The mode whose definition a space of `space` takes in mode `name`, as a
-/// machine's settings define it: a setup's [`setup_base`], else `name`.
-pub fn defining(name: &ModeName, space: ModeSpace) -> Result<ModeName> {
-    match *name == ModeName::SETUP {
-        true => setup_base(space),
-        false => Ok(name.clone()),
-    }
-}
-
-/// The mode whose worktree, reach, rules and permissions a setup space takes,
-/// by what `space` has: the worker's for one with a worktree, the
-/// orchestrator's for one without a repository, which sets up the global
-/// config.
-pub(crate) fn setup_base(space: ModeSpace) -> Result<ModeName> {
-    match (space.worktree, space.repository) {
-        (true, _) => Ok(ModeName::DEFAULT),
-        (false, false) => Ok(ModeName::ORCHESTRATE),
-        (false, true) => bail!(
-            "mode {} runs in a workspace or in a chat without a repository",
-            ModeName::SETUP
-        ),
-    }
-}
-
-/// The permissions mode `mode` sets in config, none for a mode no TOML layer
-/// defines, and those Shoal's mode of that name has by default, which
-/// `[permissions]` overrides; a setup mode takes both from its
-/// [`setup_base`].
+/// The permissions mode `name` sets in config, none for a mode no TOML
+/// layer defines, and those Shoal's mode of that name has by default, which
+/// `[permissions]` overrides.
 pub(crate) fn permission_layers(
     modes: &BTreeMap<String, Mode>,
-    mode: SpaceMode,
-) -> Result<(PermissionsConfig, PermissionsConfig)> {
-    let name = match *mode.name == ModeName::SETUP {
-        true => setup_base(mode.space)?,
-        false => mode.name.clone(),
-    };
+    name: &ModeName,
+) -> (PermissionsConfig, PermissionsConfig) {
     // A mode only a Markdown file names, which the daemon's settings leave
     // out, configures no permissions.
     let configured = modes.get(name.as_str()).map(|mode| mode.permissions);
-    Ok((configured.unwrap_or_default(), built_in_permissions(&name)))
+    (configured.unwrap_or_default(), built_in_permissions(name))
 }
 
 /// The permissions Shoal's mode `name` has where config sets none: a

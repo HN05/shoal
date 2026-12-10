@@ -85,7 +85,7 @@ pub(super) async fn case(
             number: space.number,
             name: space.name.as_str(),
             kind: &space.label(),
-            mode: space.space_mode().map(|mode| mode.name.as_str()),
+            mode: space.mode.as_ref().map(|mode| mode.as_str()),
             branch: branch.map(|branch| branch.as_str()),
             items: &items,
         },

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_protocol::launches::{Launch, Setup, SpaceChoice};
+use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -35,9 +35,6 @@ pub enum SpaceSource<'a> {
 }
 
 pub fn space_source<'a>(launch: &'a Launch, mode: &ModeName) -> SpaceSource<'a> {
-    if let Some(setup) = launch.setup {
-        return SpaceSource::Decided(setup_space(setup));
-    }
     if let Some(workspace) = launch_workspace(launch) {
         return SpaceSource::Workspace(workspace);
     }
@@ -57,16 +54,6 @@ pub fn mode_space(modes: &ModeShapes, mode: &ModeName) -> Result<LaunchSpace> {
         space,
         branch: found.branch,
     })
-}
-
-pub fn setup_space(setup: Setup) -> ModeSpace {
-    match setup {
-        Setup::Repository => ModeSpace::WORKSPACE,
-        Setup::Config => ModeSpace {
-            worktree: false,
-            repository: false,
-        },
-    }
 }
 
 pub fn ensure_worktree_mode(modes: &ModeShapes, mode: &ModeName) -> Result<()> {

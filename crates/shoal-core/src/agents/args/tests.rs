@@ -23,13 +23,7 @@ fn chat_dir_args(
     workspaces_dirs: &[PathBuf],
 ) -> Vec<OsString> {
     let name = Agent::from(name);
-    let directories = chat_dirs(
-        settings,
-        &name,
-        &Paths::for_test(home),
-        chat,
-        workspaces_dirs,
-    );
+    let directories = chat_dirs(settings, &name, home, chat, workspaces_dirs);
     add_dir_args(settings, &name, &directories)
 }
 
@@ -217,32 +211,6 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
         repo: None,
     };
     assert!(home.workspaces_dirs(&registered).is_err());
-}
-
-#[test]
-fn a_setup_chat_without_a_repository_may_write_the_global_config() {
-    let defaults = crate::config::Config::from_toml("")
-        .unwrap()
-        .resolve(&crate::config::repo::ConfigLayers::default())
-        .unwrap();
-    let home = tempfile::tempdir().unwrap();
-    let tmp = OsString::from(fs::canonicalize("/tmp").unwrap());
-    let setup = chat(crate::config::modes::ModeName::SETUP, None, None);
-    let args = chat_dir_args(&defaults, "codex", home.path(), &setup, &[]);
-    let file = crate::config::Config::path_in(&home.path().join(".config"));
-    let config_dir = fs::canonicalize(file.parent().unwrap()).unwrap();
-    assert_eq!(
-        args,
-        [
-            "--add-dir".into(),
-            tmp.clone(),
-            "--add-dir".into(),
-            config_dir.into()
-        ]
-    );
-    let other = chat(crate::config::modes::ModeName::ORCHESTRATE, None, None);
-    let args = chat_dir_args(&defaults, "codex", home.path(), &other, &[]);
-    assert_eq!(args, [OsString::from("--add-dir"), tmp]);
 }
 
 #[test]

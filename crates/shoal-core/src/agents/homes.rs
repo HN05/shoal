@@ -154,7 +154,7 @@ impl<'a> AgentHome<'a> {
             .collect();
         match self {
             Self::Workspace(_) => args::dirs(settings, name, &paths.home, &extra),
-            Self::Chat { chat, .. } => args::chat_dirs(settings, name, paths, chat, &extra),
+            Self::Chat { chat, .. } => args::chat_dirs(settings, name, &paths.home, chat, &extra),
         }
     }
 

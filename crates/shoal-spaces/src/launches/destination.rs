@@ -379,8 +379,6 @@ fn needs_here(launch: &Launch, caller: &Caller) -> Option<&'static str> {
         Some("--here")
     } else if launch.path.is_some() {
         Some("--path")
-    } else if launch.setup.is_some() {
-        Some("a repository's setup")
     } else if launch.base.as_deref().is_some_and(names_space) {
         Some("a --base that names a space")
     } else {

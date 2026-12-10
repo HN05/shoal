@@ -42,10 +42,6 @@ pub fn ensure_in_fits(launch: &Launch) -> Result<()> {
     if launch.in_workspace.is_none() {
         return Ok(());
     }
-    ensure!(
-        launch.setup.is_none(),
-        "a setup starts in a space of its own, not in the workspace --in names"
-    );
     if let Some(mode) = &launch.mode {
         config::modes::ensure_startable(mode)?;
     }
@@ -170,7 +166,7 @@ pub(crate) fn numbers_item_blocker(launch: &Launch) -> bool {
 }
 
 pub fn decides_space(launch: &Launch) -> bool {
-    launch.mode.is_some() || launch.setup.is_some() || fitting_worktree(launch).is_some()
+    launch.mode.is_some() || fitting_worktree(launch).is_some()
 }
 
 fn links_branch(launch: &Launch) -> bool {
@@ -203,7 +199,7 @@ pub fn ensure_arguments_fit(launch: &Launch) -> Result<()> {
     }
     ensure_in_fits(launch)?;
     match &launch.mode {
-        Some(mode) => ensure_mode_fits(launch, mode),
+        Some(mode) => config::modes::ensure_startable(mode),
         None => Ok(()),
     }
 }
@@ -237,26 +233,6 @@ pub fn names_repository(launch: &Launch) -> Result<bool> {
         Some(target) => target.linked_repository().is_some(),
         None => false,
     })
-}
-
-pub fn default_mode(launch: &Launch) -> ModeName {
-    setup_mode(launch).unwrap_or(ModeName::DEFAULT)
-}
-
-pub fn setup_mode(launch: &Launch) -> Option<ModeName> {
-    launch.setup.as_ref().map(|_| ModeName::SETUP)
-}
-
-pub fn ensure_mode_fits(launch: &Launch, mode: &ModeName) -> Result<()> {
-    if launch.setup.is_none() {
-        return config::modes::ensure_startable(mode);
-    }
-    ensure!(
-        *mode == ModeName::SETUP,
-        "a setup starts in mode {}",
-        ModeName::SETUP
-    );
-    Ok(())
 }
 
 pub fn named_issue(launch: &Launch) -> Result<Option<ItemInput>> {

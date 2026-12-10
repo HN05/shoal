@@ -25,7 +25,6 @@ impl ModeName {
     pub const ORCHESTRATE: Self = Self::built_in("orchestrate");
     pub const REVIEW: Self = Self::built_in("review");
     pub const AUDIT: Self = Self::built_in("audit");
-    pub const SETUP: Self = Self::built_in("setup");
     pub const CONFIGURE: Self = Self::built_in("configure");
     pub const ROOT: Self = Self::built_in("root");
     pub const SYSTEM: Self = Self::built_in("system");

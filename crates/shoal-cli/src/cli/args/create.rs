@@ -457,7 +457,6 @@ impl StartArgs {
             needs_this_machine: self.machine == Some(MachineSelector::This),
             task: Vec::new(),
             prompt: None,
-            setup: None,
             directory: None,
             env: None,
             setup_env: None,

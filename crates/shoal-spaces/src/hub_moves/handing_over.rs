@@ -7,7 +7,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::placement::snapshot::{AgentStart, Fit, Request};
 
 use crate::{
-    config::modes::{self, ModeName},
+    config::modes::ModeName,
     launches::lifetime,
     model::{RemovedSpace, Space},
 };
@@ -35,7 +35,6 @@ impl Spaces {
         let agent = launching.chain(stopped).chain(last).next();
         let launched = (packaged.launch.as_ref()).and_then(|kept| kept.start.launch.mode.clone());
         let mode = (launched.or_else(|| space.mode.clone())).unwrap_or(ModeName::DEFAULT);
-        let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {
             skipped: Vec::new(),
             origin_elsewhere: false,

@@ -110,11 +110,9 @@ pub fn settle(
         }
     }
     launch.repository = Some(repository);
-    let mode = launch
+    launch
         .mode
-        .take()
-        .unwrap_or_else(|| super::default_mode(launch));
-    launch.mode = Some(mode);
+        .get_or_insert(crate::config::modes::ModeName::DEFAULT);
     launch.ci = Some(ItemChoice::Named(ItemInput::Url(url)));
     Ok(())
 }

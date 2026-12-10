@@ -41,8 +41,8 @@ impl Spaces {
 
 /// Whether the caller picks the mode of a start's agent before its
 /// repository: it picks, the start `found` no repository, and only its mode
-/// decides whether it needs one, since it names none, takes none from a
-/// setup or an item's labels, and its arguments call for no repository.
+/// decides whether it needs one, since it names none, takes none from an
+/// item's labels, and its arguments call for no repository.
 pub(super) fn picks_first(
     launch: &Launch,
     found: bool,
@@ -53,7 +53,6 @@ pub(super) fn picks_first(
         && starts == Starts::Agent
         && !found
         && launch.mode.is_none()
-        && launch.setup.is_none()
         && !fit::requires_repository(launch)?
         && !labels::names_item(launch)?)
 }

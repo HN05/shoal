@@ -51,14 +51,13 @@ impl Spaces {
 }
 
 /// Whether the caller picks the start's mode before its placement: it
-/// picks, and neither the start, a setup nor an item it picks later
-/// settles the mode.
+/// picks, and neither the start nor an item it picks later settles the
+/// mode.
 pub(super) fn picks_before_placement(launch: &Launch, dialogue: &Dialogue) -> bool {
     dialogue.answers.picks()
         && dialogue.starts == Starts::Agent
         && dialogue.placed.is_none()
         && launch.mode.is_none()
-        && launch.setup.is_none()
         && picked_item(launch).is_none()
 }
 

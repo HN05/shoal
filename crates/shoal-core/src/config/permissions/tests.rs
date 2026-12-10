@@ -3,7 +3,6 @@ use crate::config::{
     Config, Effective,
     repo::{ConfigLayers, parse},
 };
-use crate::model::ModeSpace;
 
 fn settings(global: &str, repository: &str) -> Effective {
     let layers = ConfigLayers {
@@ -13,14 +12,8 @@ fn settings(global: &str, repository: &str) -> Effective {
     Config::from_toml(global).unwrap().resolve(&layers).unwrap()
 }
 
-fn mode(name: &crate::config::modes::ModeName) -> Option<SpaceMode<'_>> {
-    Some(SpaceMode {
-        name,
-        space: ModeSpace {
-            worktree: false,
-            repository: true,
-        },
-    })
+fn mode(name: &crate::config::modes::ModeName) -> Option<&crate::config::modes::ModeName> {
+    Some(name)
 }
 
 #[test]
@@ -64,26 +57,6 @@ fn the_configure_mode_administers_shoal_with_the_keys_of_a_chat() {
     let below_chat = configure.below(&chat);
     assert_eq!(below_chat.admin.value, Acting::Propose);
     assert_eq!(below_chat.values(), chat.values());
-}
-
-#[test]
-fn a_setup_mode_has_the_permissions_of_its_base() {
-    let settings = settings("[modes.orchestrate.permissions]\npush = 'deny'\n", "");
-    let global = SpaceMode {
-        name: &modes::ModeName::SETUP,
-        space: ModeSpace {
-            worktree: false,
-            repository: false,
-        },
-    };
-    let orchestrate = SpaceMode {
-        name: &modes::ModeName::ORCHESTRATE,
-        ..global
-    };
-    assert_eq!(
-        resolve(&settings, Some(global)).unwrap(),
-        resolve(&settings, Some(orchestrate)).unwrap()
-    );
 }
 
 #[test]

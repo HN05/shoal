@@ -16,7 +16,7 @@ use crate::{
     agents::{check_queued_launch, resolve_launch},
     config::{Effective, modes::ModeName},
     forge::items::reference::ItemInput,
-    model::{ModeSpace, Space, Workspace},
+    model::{Space, Workspace},
     protocol::operations::{LaunchIssue, LaunchRequest, QueuedLaunch},
     scope::Caller,
 };
@@ -45,12 +45,12 @@ pub struct Preparing<L = QueuedLaunch> {
 }
 
 impl Preparing<LaunchRequest> {
-    /// Resolves under the `settings` the space `space` describes launches
-    /// with, read only when the start has an agent, for the daemon that
-    /// inherited `inherited`.
+    /// Resolves under the `settings` the space launches with, read only
+    /// when the start has an agent, for the daemon that inherited
+    /// `inherited`.
     pub(super) async fn resolved(
         self,
-        (space, inherited): (ModeSpace, &shoal_core::env::Environment),
+        inherited: &shoal_core::env::Environment,
         settings: impl AsyncFnOnce() -> Result<Effective>,
     ) -> Result<Preparing> {
         let Self {
@@ -69,10 +69,9 @@ impl Preparing<LaunchRequest> {
             (agent, waiting) => {
                 let settings = settings().await?;
                 if let Some(waiting) = waiting {
-                    check_queued_launch(waiting, (&settings, inherited), space)?;
+                    check_queued_launch(waiting, (&settings, inherited))?;
                 }
-                let resolved =
-                    agent.map(|agent| resolve_launch(*agent, (&settings, inherited), space));
+                let resolved = agent.map(|agent| resolve_launch(*agent, (&settings, inherited)));
                 resolved.transpose()?.map(Box::new)
             }
         };
@@ -124,17 +123,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         home: &Home<'_>,
-        (repository, parent): (
-            Option<&RepositoryId>,
-            Option<&shoal_ids::space_ids::SpaceId>,
-        ),
+        parent: Option<&shoal_ids::space_ids::SpaceId>,
         preparing: Preparing<LaunchRequest>,
     ) -> Result<Preparing> {
-        let space = ModeSpace {
-            worktree: home.opens_worktree(),
-            repository: repository.is_some(),
-        };
-        (preparing.resolved((space, self.config.inherited()), async || {
+        (preparing.resolved(self.config.inherited(), async || {
             self.home_settings(daemon, home, parent).await
         }))
         .await

@@ -38,8 +38,7 @@ impl Agents {
             .settings()
             .workspace_settings_with_templates(&workspace)
             .await?;
-        let space = crate::model::ModeSpace::WORKSPACE;
-        let mut launch = resolve_launch(launch, (&settings, self.config.inherited()), space)?;
+        let mut launch = resolve_launch(launch, (&settings, self.config.inherited()))?;
         if let Some(issue) = assigned_issue(&workspace) {
             launch.default_issue(issue);
         }

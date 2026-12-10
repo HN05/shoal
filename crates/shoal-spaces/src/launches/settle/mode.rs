@@ -13,8 +13,8 @@ use shoal_core::launches::{
     fit::{self, ModeFit},
 };
 
-/// The mode of the start: the named one, which `modes` must define unless
-/// a setup settles it, else one the caller picks among those that fit.
+/// The mode of the start: the named one, which `modes` must define, else
+/// one the caller picks among those that fit.
 pub(super) fn chosen(
     launch: &Launch,
     choice: ModeChoice,
@@ -22,7 +22,7 @@ pub(super) fn chosen(
 ) -> Result<Step<ModeName>> {
     match choice {
         ModeChoice::Named(mode) => {
-            configured(launch, &mode, modes)?;
+            configured(&mode, modes)?;
             Ok(Step::Settled(mode))
         }
         ModeChoice::Pick(several) => picked_mode(modes, fit::fit(launch)?, several.as_ref()),
@@ -37,7 +37,6 @@ pub(super) fn choice(
     named: Option<ModeName>,
     labelled: LabelledMode,
     picks: bool,
-    default: ModeName,
 ) -> Result<ModeChoice> {
     if let Some(mode) = named {
         return Ok(ModeChoice::Named(mode));
@@ -47,7 +46,7 @@ pub(super) fn choice(
         (LabelledMode::Several(several), true) => ModeChoice::Pick(Some(several)),
         (LabelledMode::Several(several), false) => return Err(several.into()),
         (LabelledMode::Unlabelled, true) => ModeChoice::Pick(None),
-        (LabelledMode::Unlabelled, false) => ModeChoice::Named(default),
+        (LabelledMode::Unlabelled, false) => ModeChoice::Named(ModeName::DEFAULT),
     })
 }
 
@@ -109,40 +108,22 @@ pub(super) fn usual_first(mut options: Vec<ModeOption>, fit: ModeFit) -> Vec<Mod
     options
 }
 
-/// The definition of `mode` among `modes`; none for a setup's mode, which
-/// its setup settles.
-pub(super) fn configured<'a>(
-    launch: &Launch,
-    mode: &ModeName,
-    modes: &'a ModeShapes,
-) -> Result<Option<&'a ModeShape>> {
-    match launch.setup {
-        Some(_) => Ok(None),
-        None => crate::config::modes::get(modes, mode).map(Some),
-    }
-}
-
-/// Whether a mode so defined starts its agent as a workspace's worker; a
-/// setup's mode, which its setup settles, does not here.
-pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
-    configured.is_some_and(|mode| mode.worktree)
+/// The definition of `mode` among `modes`.
+pub(super) fn configured<'a>(mode: &ModeName, modes: &'a ModeShapes) -> Result<&'a ModeShape> {
+    crate::config::modes::get(modes, mode)
 }
 
 /// Whether a mode so defined starts a new workspace on a branch, which the
 /// caller may pick, rather than at a commit.
-pub(super) fn picks_branch(configured: Option<&ModeShape>) -> bool {
-    configured.is_some_and(|mode| mode.worktree && mode.branch)
+pub(super) fn picks_branch(configured: &ModeShape) -> bool {
+    configured.worktree && configured.branch
 }
 
 /// Refuse what the space `mode` starts cannot take.
 pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
-    match configured(launch, mode, modes)? {
-        Some(configured) => {
-            let space = (configured.worktree, configured.branch);
-            launches::ensure_fits(launch, space, Some(mode))
-        }
-        None => Ok(()),
-    }
+    let configured = configured(mode, modes)?;
+    let space = (configured.worktree, configured.branch);
+    launches::ensure_fits(launch, space, Some(mode))
 }
 
 #[cfg(test)]

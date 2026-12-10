@@ -83,7 +83,7 @@ impl Spaces {
             match self.labelled_launch_mode(daemon, launch, caller).await? {
                 LabelledMode::Called(mode) => Ok(mode),
                 LabelledMode::Several(several) => Err(several),
-                LabelledMode::Unlabelled => Ok(launches::default_mode(launch)),
+                LabelledMode::Unlabelled => Ok(ModeName::DEFAULT),
             },
         )
     }
@@ -95,7 +95,7 @@ impl Spaces {
         mode: ModeName,
         caller: &Caller,
     ) -> Result<Shape> {
-        launches::ensure_mode_fits(launch, &mode)?;
+        crate::config::modes::ensure_startable(&mode)?;
         let LaunchSpace { space, branch } = self
             .launch_mode_space(daemon, launch, &mode, caller)
             .await?;

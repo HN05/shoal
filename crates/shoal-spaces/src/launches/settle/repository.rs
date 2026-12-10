@@ -12,13 +12,13 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::elsewhere::carried_origin;
 use super::step::{Asks, Step};
-use crate::config::modes::ModeShapes;
+use crate::config::modes::{ModeName, ModeShapes};
 use crate::launches::destination::{Destination, Machine};
 use crate::launches::origins::named_elsewhere;
 use crate::repository::NotRegistered;
 use crate::scope::Caller;
 use options::{Registered, RepositoryOptions};
-use shoal_core::launches::{self, fit};
+use shoal_core::launches::fit;
 
 mod chosen;
 mod options;
@@ -150,10 +150,7 @@ impl Spaces {
         if fit::requires_repository(launch)? {
             return Ok(true);
         }
-        if launch.setup.is_some() {
-            return Ok(false);
-        }
-        let mode = (launch.mode.clone()).unwrap_or_else(|| launches::default_mode(launch));
+        let mode = (launch.mode.clone()).unwrap_or(ModeName::DEFAULT);
         let modes = self.repository_modes(daemon, launch, caller).await?;
         Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
     }

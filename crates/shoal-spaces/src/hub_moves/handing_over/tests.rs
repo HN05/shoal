@@ -38,15 +38,6 @@ async fn a_disposable_chat_hands_over_as_disposable_work() {
 }
 
 #[tokio::test]
-async fn a_setup_hands_over_in_the_mode_whose_definition_it_takes() {
-    let manager = Fixture::new().await;
-    let setup = manager.chat("setup", "setup", None, None).await;
-    let start = handover_start(&manager, &setup).await;
-    let mode = start.agent.and_then(|start| start.mode);
-    assert_eq!(mode.as_deref(), Some("orchestrate"));
-}
-
-#[tokio::test]
 async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one_of_any_kind() {
     let manager = Fixture::new().await;
     let repo = manager.repository("repo").await;

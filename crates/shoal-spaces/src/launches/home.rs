@@ -5,7 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use shoal_protocol::launches::{ItemChoice, Launch, Setup};
+use shoal_protocol::launches::{ItemChoice, Launch};
 
 use super::{
     blockers::AgentWork,
@@ -104,7 +104,7 @@ impl Spaces {
         let worktree = match creation {
             Some(creation) if issue.is_some() || !creation.unsettled() => Some(creation.opening()?),
             Some(_) => {
-                ensure_starts_without_worktree(launch)?;
+                launches::ensure_begins_as_chat(launch)?;
                 None
             }
             None => None,
@@ -133,7 +133,7 @@ impl Spaces {
         if shape.worktree {
             return self.settle_workspace(daemon, launch, reading, caller).await;
         }
-        ensure_starts_without_worktree(launch)?;
+        launches::ensure_begins_as_chat(launch)?;
         if !shape.repository {
             launches::ensure_no_repository(launch, &shape.mode)?;
             return Ok(Settling::New(Box::new(Settled {
@@ -206,16 +206,6 @@ impl Spaces {
         };
         Ok((target.repo, issue))
     }
-}
-
-/// Refuses what only a worktree takes: a repository's setup, which works on
-/// its setup branch, and what opens or shapes a new workspace's branch.
-fn ensure_starts_without_worktree(launch: &Launch) -> Result<()> {
-    ensure!(
-        launch.setup != Some(Setup::Repository),
-        "a repository's setup starts in a workspace on its setup branch"
-    );
-    launches::ensure_begins_as_chat(launch)
 }
 
 /// Only one the launch names, since a pick needs a terminal. It stays open

@@ -29,7 +29,6 @@ pub mod repository;
 mod review;
 mod run;
 mod settle;
-pub mod setup;
 mod shape;
 pub mod source;
 pub mod space;
@@ -120,7 +119,6 @@ impl Spaces {
         let shape = self.launch_shape(&**daemon, &launch, caller).await?;
         launches::ensure_fits(&launch, (shape.worktree, shape.branch), Some(&shape.mode))?;
         (self.ensure_machine_admits(&**daemon, &launch, &shape, caller)).await?;
-        self.authorize_setup(&**daemon, &launch, caller).await?;
         let manual = source == LaunchSource::Manual;
         let mut launched = match shape.starts_worker(&launch) {
             true => {

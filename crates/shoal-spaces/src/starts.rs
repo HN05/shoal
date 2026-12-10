@@ -116,9 +116,8 @@ impl Spaces {
             unplaceable,
         } = start;
         let repository = home.repository.clone();
-        let place = (repository.as_ref(), new.parent.as_ref());
         let mut preparing = self
-            .resolve_start_agent(&**daemon, &home, place, preparing)
+            .resolve_start_agent(&**daemon, &home, new.parent.as_ref(), preparing)
             .await?;
         if let (Some(_), Some(refusal)) = (&preparing.agent, unplaceable) {
             bail!("{refusal}");

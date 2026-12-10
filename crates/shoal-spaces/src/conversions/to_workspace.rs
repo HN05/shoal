@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::{Carrying, Converting, to_agent::switching};
 use crate::{
     config::modes::ModeName,
-    model::{ModeSpace, OpenedWorkspace, Space},
+    model::{OpenedWorkspace, Space},
     protocol::{AgentChange, CreationOptions, operations::StartedWorkspace},
     {
         scope::Caller,
@@ -88,7 +88,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Converting> {
         let current = self.agent_of(&chat.id).await?;
-        let place = (settings, ModeSpace::WORKSPACE, self.config.inherited());
+        let place = (settings, self.config.inherited());
         let (mode, change) = (&conversion.mode, &conversion.agent);
         let taking = switching(chat.narrowing, place, mode, change, current.as_ref())?;
         ensure!(

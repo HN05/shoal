@@ -31,7 +31,7 @@ use picked::{Picked, picked_item};
 use placing::links_issue;
 use repository::{needed_repository, registration};
 use settings::SoFar;
-use shoal_core::launches::{self, SpaceRepository, fit};
+use shoal_core::launches::{SpaceRepository, fit};
 use step::{Asks, Step};
 
 mod agent;
@@ -333,9 +333,9 @@ impl Spaces {
         let mode = settled!(mode::chosen(&launch, choice, &modes)?);
         launch.mode = Some(mode.clone());
         mode::ensure_fits(&launch, &mode, &modes)?;
-        let configured = mode::configured(&launch, &mode, &modes)?;
+        let configured = mode::configured(&mode, &modes)?;
         let found = (self.mode_repository(daemon, &mut launch, configured, found, round)).await?;
-        let worker = mode::starts_workspace(configured);
+        let worker = configured.worktree;
         if mode::picks_branch(configured) && workspace.is_none() {
             let asks = round.asks.picks && found.is_some();
             settled!(
@@ -346,7 +346,7 @@ impl Spaces {
         let so_far = SoFar {
             found: found.as_ref(),
             modes: &modes,
-            mode: configured,
+            mode: Some(configured),
             workspace: workspace.as_ref(),
         };
         let settings = self.start_settings(daemon, &launch, so_far, round).await?;
@@ -444,7 +444,7 @@ impl Spaces {
         launch: &Launch,
         round: &Round<'_>,
     ) -> Result<ModeChoice> {
-        let named = (launch.mode.clone()).or_else(|| launches::setup_mode(launch));
+        let named = launch.mode.clone();
         let labelled = match &named {
             Some(_) => shoal_protocol::launches::LabelledMode::Unlabelled,
             None => {
@@ -452,8 +452,7 @@ impl Spaces {
                     .await?
             }
         };
-        let default = launches::default_mode(launch);
-        mode::choice(named, labelled, round.asks.picks, default)
+        mode::choice(named, labelled, round.asks.picks)
     }
 
     /// A named mode refuses what it cannot take and puts the mode in the
@@ -475,37 +474,33 @@ impl Spaces {
         };
         mode::ensure_fits(launch, mode, modes)?;
         launch.mode = Some(mode.clone());
-        let configured = mode::configured(launch, mode, modes)?;
+        let configured = mode::configured(mode, modes)?;
         (self.mode_repository(daemon, launch, configured, found, round)).await
     }
 
     /// None for a mode without a repository. A chat in an existing
-    /// workspace's worktree takes the workspace's, and a setup's mode, which
-    /// its setup settles, needs none of its own. A mode that needs one
+    /// workspace's worktree takes the workspace's. A mode that needs one
     /// takes the origin the launch carries, which this machine registers
     /// now, since the start's checks read the repository.
     async fn mode_repository(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        configured: Option<&crate::config::modes::ModeShape>,
+        configured: &crate::config::modes::ModeShape,
         found: Option<RepositoryId>,
         round: &Round<'_>,
     ) -> Result<Option<RepositoryId>> {
-        if configured.is_some_and(|mode| !mode.repository) {
+        if !configured.repository {
             return Ok(None);
         }
         if launch.in_workspace.is_some() {
             return Ok(found);
         }
-        let needs = configured.is_some();
-        match needed_repository(found, needs, round.carries_origin)? {
-            None if needs && round.carries_origin => {
-                self.register_carried(daemon, launch).await.map(Some)
-            }
+        match needed_repository(found, true, round.carries_origin)? {
+            None if round.carries_origin => self.register_carried(daemon, launch).await.map(Some),
             found => {
                 // The mode reads the repository a forwarded launch carried.
-                if needs && launch.forwarded.is_some() {
+                if launch.forwarded.is_some() {
                     repository::name_carried(launch, found.as_ref());
                 }
                 Ok(found)

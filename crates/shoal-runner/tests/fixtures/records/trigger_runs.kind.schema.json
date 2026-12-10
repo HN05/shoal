@@ -377,16 +377,6 @@
             "null"
           ]
         },
-        "setup": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Setup"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "setup_env": {
           "additionalProperties": {
             "type": "string"
@@ -730,13 +720,6 @@
         "skipped",
         "duplicate",
         "failed"
-      ],
-      "type": "string"
-    },
-    "Setup": {
-      "enum": [
-        "repository",
-        "config"
       ],
       "type": "string"
     },

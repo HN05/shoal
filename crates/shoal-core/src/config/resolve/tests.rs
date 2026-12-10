@@ -135,10 +135,10 @@ fn only_a_chat_mode_may_have_no_repository() {
     modes::check(&settings.modes, &settings.rules).unwrap();
     for (config, refused) in [
         (
-            "[modes.setup]\nworktree = false\nrepository = false\n",
+            "[modes.inbox]\nworktree = false\nrepository = false\n",
             false,
         ),
-        ("[modes.setup]\nworktree = true\nrepository = false\n", true),
+        ("[modes.inbox]\nworktree = true\nrepository = false\n", true),
         ("[modes.orchestrate]\nworktree = true\n", true),
     ] {
         let settings = stack(config, "", "").resolve();

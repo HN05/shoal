@@ -8,9 +8,10 @@ use shoal_ids::repository_ids::RepositoryId;
 use crate::{
     config::{
         Config,
+        modes::ModeName,
         permissions::{self, PermissionChange, Permissions, PermissionsConfig},
     },
-    model::{ModeSpace, Space, SpaceMode, Workspace},
+    model::{Space, Workspace},
     scope::Caller,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -114,14 +115,7 @@ impl Coordination {
             .await?;
         let mut effective: Option<Permissions> = None;
         for link in chain {
-            let mode = (link.mode.as_ref()).map(|name| SpaceMode {
-                name,
-                space: ModeSpace {
-                    worktree: false,
-                    repository: false,
-                },
-            });
-            let permissions = permissions::resolve(&settings, mode)
+            let permissions = permissions::resolve(&settings, link.mode.as_ref())
                 .context("the permissions of a chat on another machine")?;
             let permissions = match effective {
                 Some(above) => permissions.below(&above),
@@ -230,10 +224,6 @@ impl Coordination {
         narrowing: PermissionsConfig,
     ) -> Result<Permissions> {
         let repository = workspace.repository_id().clone();
-        let mode = mode.map(|name| SpaceMode {
-            name,
-            space: ModeSpace::WORKSPACE,
-        });
         let space = Space::from(workspace);
         let config = self.config.current();
         let agent = match mode {
@@ -331,12 +321,12 @@ fn chained(space: &Space) -> ChainedMode {
 }
 
 /// The mode an agent started in, with the `--permission` it started with.
-type RecordedAgent<'a> = (SpaceMode<'a>, PermissionsConfig);
+type RecordedAgent<'a> = (&'a ModeName, PermissionsConfig);
 
 /// The mode and narrowing the agent of `space` started with; none for a
 /// workspace that has had no agent.
 fn recorded_agent(space: &Space) -> Option<RecordedAgent<'_>> {
-    Some((space.space_mode()?, space.narrowing))
+    Some((space.mode.as_ref()?, space.narrowing))
 }
 
 mod actions;

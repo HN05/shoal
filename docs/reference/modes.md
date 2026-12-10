@@ -44,24 +44,21 @@ Shoal also ships these rules:
 - `configure` says how an agent writes Shoal's config with you.
 - `worker`, `chat`, `plan` and `coordinate` have no text of their own.
 
-## The setup mode
+## The configure mode
 
-[`repo setup` and `config setup`](config.md#set-up-config) start an agent in
-the built-in `setup` mode. The space records `setup` as its mode.
+`shoal start -m configure -- "<what to configure>"` starts an agent that
+writes Shoal's config with you, as [Set up config](config.md#set-up-config)
+describes. Its task names this machine's global config or a repository; without
+one, the agent asks. `--machine` starts it on the machine it configures.
 
-The setup mode takes the kind, reach, rules and permissions that config gives
-another mode:
-
-- in a workspace, those of `worker`;
-- in a chat without a repository, those of `orchestrate`.
-
-It then adds [its own instructions](../../crates/shoal-core/src/config/modes/setup.md)
-after its subject. Its agent waits for you, so Shoal never wakes it while it is
-idle.
-
-Config cannot change the setup mode. A `[modes.setup]` table in any layer is an
-error that asks for another name, and so is a `modes/setup.md` file.
-`shoal start --mode setup` is refused.
+Config may change the mode as any other. Its permissions are those of the
+chat modes, with `admin` at `direct`, so the agent writes config without
+asking. Starting it takes no permission of its own, and grants nothing its
+starter lacks: the permissions of a space are
+[no wider than those above it](#mode-permissions). A plain chat without a
+repository thus starts it with `admin` at `propose`, and each write becomes an
+approval request. A space in a repository cannot start it, since only a chat
+without a repository takes children without one.
 
 ## The review mode
 
@@ -71,8 +68,8 @@ commit it reviews, without a branch or setup. Its mode denies pushing,
 merging and opening issues or PRs, where `[permissions]` sets none of those
 keys.
 
-Config cannot change the review mode, as for the setup mode. A repository adds
-to what a reviewer is told with `.shoal/rules/review.md`.
+Config cannot change the review mode. A repository adds to what a reviewer
+is told with `.shoal/rules/review.md`.
 `shoal start --mode review` starts a new reviewer, as
 [`shoal review request`](reviews.md#request-a-review) does. A start's mode
 picker never offers the review mode, since a reviewer needs what it reviews.
@@ -97,8 +94,8 @@ pushing, merging and opening PRs. A repository adds what its audits check with
 
 [Space 0](../design/spaces.md#space-0), which stands for you, runs in the
 built-in `root` mode. It holds every permission at `direct`, whatever
-`[permissions]` says. Config cannot change it, as for the setup mode, and
-`shoal start --mode root` is refused.
+`[permissions]` says. Config cannot change it, and `shoal start --mode root` is
+refused.
 
 ## The system mode
 
@@ -329,8 +326,8 @@ apply only under a condition:
 
 A scoped process changes Shoal's config only key by key. It sets a permission
 only to a value its space holds, and removes none, since that could hand it
-more. It never replaces the config. It runs `config setup` and `repo setup` as
-`admin` allows. A removed workspace it restores opens below its own space.
+more. It never replaces the config. A removed workspace it restores opens
+below its own space.
 
 ## Planning issues
 

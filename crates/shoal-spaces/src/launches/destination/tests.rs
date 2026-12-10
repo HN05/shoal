@@ -1,5 +1,5 @@
 use shoal_protocol::hub::directory::{Listed, RepositoryOrigin};
-use shoal_protocol::launches::{Launch, Setup};
+use shoal_protocol::launches::Launch;
 
 use super::{needs_here, reopens};
 use crate::scope::Caller;
@@ -14,10 +14,6 @@ fn a_start_needs_the_caller_s_machine_for_what_only_it_has() {
         },
         Launch {
             path: Some("/tmp/tree".into()),
-            ..Launch::default()
-        },
-        Launch {
-            setup: Some(Setup::Repository),
             ..Launch::default()
         },
         Launch {

@@ -1,11 +1,11 @@
 //! Plain-text templates: substitute known fields once, never evaluate their values.
-use std::{borrow::Cow, collections::BTreeMap};
+use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{Access, ChatHome, Head, MadeFor, ModeSpace, Workspace, WorktreeAccess},
+    model::{Access, ChatHome, Head, MadeFor, Workspace, WorktreeAccess},
     subject::{IssueFields, Subject},
 };
 
@@ -143,23 +143,6 @@ impl<'a> Place<'a> {
     }
 }
 
-impl Place<'_> {
-    fn mode<'a>(
-        self,
-        settings: &'a Settings,
-        name: &modes::ModeName,
-    ) -> Result<Cow<'a, modes::Mode>> {
-        let space = match self {
-            Self::Workspace { .. } => ModeSpace::WORKSPACE,
-            Self::Chat { repo, .. } => ModeSpace {
-                worktree: false,
-                repository: repo.is_some(),
-            },
-        };
-        modes::resolve(&settings.modes, name, space)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
     pub system: String,
@@ -174,7 +157,7 @@ pub fn brief(
     place: Place<'_>,
     subject: Option<&Subject>,
 ) -> Result<Brief> {
-    let resolved = place.mode(settings, mode)?;
+    let resolved = modes::get(&settings.modes, mode)?;
     let fields = Fields::new(
         (settings, mode),
         place,
@@ -205,9 +188,9 @@ fn system_text(
     place: Place<'_>,
     fields: &Fields,
 ) -> Result<String> {
-    let resolved = place.mode(settings, mode)?;
+    let resolved = modes::get(&settings.modes, mode)?;
     let mut system = vec![facts(place).to_owned(), SPACE_RULES.to_owned()];
-    if converts_to_workspace(place, &resolved) {
+    if converts_to_workspace(place, resolved) {
         system.push(CONVERT_RULE.to_owned());
     }
     if let Place::Workspace { .. } = place {

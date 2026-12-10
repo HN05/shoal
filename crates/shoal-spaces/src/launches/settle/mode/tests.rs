@@ -13,15 +13,10 @@ fn offered(step: Step<ModeName>) -> Vec<String> {
 
 #[test]
 fn a_named_or_labelled_mode_needs_no_pick() {
-    let named = choice(
-        Some(ModeName::PLAN),
-        LabelledMode::Unlabelled,
-        true,
-        ModeName::DEFAULT,
-    );
+    let named = choice(Some(ModeName::PLAN), LabelledMode::Unlabelled, true);
     assert_eq!(named.unwrap(), ModeChoice::Named(ModeName::PLAN));
     let called = LabelledMode::Called(ModeName::PLAN);
-    let labelled = choice(None, called, true, ModeName::DEFAULT).unwrap();
+    let labelled = choice(None, called, true).unwrap();
     assert_eq!(labelled, ModeChoice::Named(ModeName::PLAN));
 }
 
@@ -29,7 +24,7 @@ fn a_named_or_labelled_mode_needs_no_pick() {
 /// takes the default, and several labelled modes refuse it.
 #[test]
 fn a_caller_without_a_terminal_takes_the_default_mode_or_is_refused() {
-    let unlabelled = |picks| choice(None, LabelledMode::Unlabelled, picks, ModeName::DEFAULT);
+    let unlabelled = |picks| choice(None, LabelledMode::Unlabelled, picks);
     assert_eq!(unlabelled(true).unwrap(), ModeChoice::Pick(None));
     assert_eq!(
         unlabelled(false).unwrap(),
@@ -41,7 +36,7 @@ fn a_caller_without_a_terminal_takes_the_default_mode_or_is_refused() {
     };
     let labelled = |picks| {
         let several = LabelledMode::Several(several.clone());
-        choice(None, several, picks, ModeName::DEFAULT)
+        choice(None, several, picks)
     };
     assert_eq!(
         labelled(true).unwrap(),

@@ -681,7 +681,7 @@ text = "Follow repository instructions in {workspace} at {path}."
 A mode decides what an agent is told and what the space it starts has.
 [Modes](../../../../../../docs/reference/modes.md#modes) lists the modes
 and rules Shoal ships. `worker` always opens a worktree, and the built-in
-`setup`, `root` and `system` modes cannot be configured.
+`review`, `root` and `system` modes cannot be configured.
 
 - `worktree` decides whether a start opens a worktree for the space, which
   makes it a workspace. When no layer sets it, it follows `repository`.

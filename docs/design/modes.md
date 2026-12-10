@@ -1,7 +1,7 @@
 # Modes and guidance
 
 This file covers modes, the guidance agents receive, the plan, coordinate and
-setup modes, and the skills Shoal installs.
+configure modes, and the skills Shoal installs.
 [Modes and permissions](../reference/modes.md) says what each mode and rule
 does, and the
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
@@ -50,9 +50,9 @@ agents need not name a mode.
 
 The picker follows the checks of the given arguments, as every prompt does.
 The daemon [settles](spaces.md#settling-a-start) every start, including those
-of `--in`, `repo setup` and `contribute`. It refuses what the arguments alone
-refuse, finds the repository and settings, and checks the agent, before it asks
-for the mode.
+of `--in` and `contribute`. It refuses what the arguments alone refuse, finds
+the repository and settings, and checks the agent, before it asks for the
+mode.
 
 Once the mode is decided, or the arguments name what opens or shapes a
 worktree, the daemon checks the whole placement of the mode's space.
@@ -236,33 +236,34 @@ It does none of the code work. It answers or passes on its children's threads
 and approvals and follows their reviews, CI and merges. Once every sub-issue
 is closed, it records what was done on the issue, closes it and finishes.
 
-## The setup mode
+## The configure mode
 
-`repo setup` starts one agent in the built-in `setup` mode, in a workspace on
-the `shoal-setup` branch. `config setup` starts the same mode for the global
-config, in a chat without a repository. That chat's reach lets it read how
-every repository is set up.
+`configure` is a regular built-in mode: a light chat without a repository that
+takes the terminal and is never woken while idle, since it waits for the user.
+`shoal start -m configure` starts it, on any machine with `--machine`, and its
+task names what it configures. A mode of its own keeps the launch path free of
+special cases, and lets config change it as any other mode.
 
 The agent asks the user about each setting before it writes it, reading the
 options from the configuration reference. Only the user knows which of the
 settings a project could use they want.
 
-The agent then asks where the repository config goes:
+It writes through `config set`, never by editing the files, so every write
+keeps the file's comments and follows `admin`. Its mode holds `admin` at
+`direct`, the only key it adds to the chat modes'. Starting it grants nothing:
+below a space whose `admin` is `propose`, each write becomes an approval
+request, and a space in a repository cannot start a chat without one.
+
+For a repository, the agent asks where the config goes:
 
 - committed, so it arrives as a reviewable commit that every clone shares;
-- saved as the local config in the repository directory's `.shoal/`, for a
-  repository that won't take the file or for one user's settings.
+- saved as the repository's local config, for a repository that won't take
+  the file or for one user's settings.
 
-One agent serves both answers, since every workspace agent already works in
-that repository directory. A local config applies as soon as it is saved. The
-agent tests it in its own worktree, and its `done` removes the workspace and
-its empty branch.
-
-`setup` takes the rules and reach of a base mode and adds only its
-instructions. Config thus cannot change what it does.
-
-The user starts a setup to wait for its agent, so neither command waits in the
-agent queue.
+A committed config needs a branch, so the agent creates a child workspace for
+it and opens the PR from there. A local config needs none: it applies as soon
+as it is saved, and the agent tests it in a throwaway child workspace. Neither
+answer opens a worktree the other does not use.
 
 ## Skills
 

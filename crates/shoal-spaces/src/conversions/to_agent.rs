@@ -9,7 +9,7 @@ use super::handoff::Taking;
 use crate::{
     agent::Agent,
     config::{Effective, modes::ModeName, permissions::PermissionsConfig},
-    model::{ModeSpace, Space},
+    model::Space,
     protocol::{AgentChange, AgentSwitch, operations::QueuedLaunch},
     scope::Caller,
 };
@@ -49,7 +49,7 @@ impl Spaces {
         .await?;
         let taking = taking(
             space.narrowing,
-            (&settings, space.mode_space(), self.config.inherited()),
+            (&settings, self.config.inherited()),
             to.clone(),
             mode,
             change,
@@ -185,12 +185,12 @@ impl Spaces {
     }
 }
 
-/// Refused as a start under `settings` in the space `place` describes
-/// refuses it, for the daemon that inherited `inherited`. Takes the
+/// Refused as a start under `settings` refuses it, for the daemon that
+/// inherited `inherited`. Takes the
 /// permissions `change` gives over `narrowing`, those of the space's agent.
 pub(super) fn taking(
     narrowing: PermissionsConfig,
-    (settings, place, inherited): (&Effective, ModeSpace, &shoal_core::env::Environment),
+    (settings, inherited): (&Effective, &shoal_core::env::Environment),
     agent: Agent,
     mode: ModeName,
     change: AgentChange,
@@ -199,7 +199,7 @@ pub(super) fn taking(
     let mut launch = QueuedLaunch::new(agent.clone());
     launch.mode = Some(mode.clone());
     launch.model = change.model.clone();
-    crate::agents::check_queued_launch(&launch, (settings, inherited), place)?;
+    crate::agents::check_queued_launch(&launch, (settings, inherited))?;
     Ok(Taking {
         agent,
         mode,
@@ -213,7 +213,7 @@ pub(super) fn taking(
 /// its session and takes no note.
 pub(super) fn switching(
     narrowing: PermissionsConfig,
-    place: (&Effective, ModeSpace, &shoal_core::env::Environment),
+    place: (&Effective, &shoal_core::env::Environment),
     mode: &ModeName,
     change: &AgentChange,
     current: Option<&Agent>,
