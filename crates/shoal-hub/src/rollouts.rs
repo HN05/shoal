@@ -188,15 +188,17 @@ impl Hub {
     }
 
     /// As the hub: tell the machine `member`, whose link just opened, of
-    /// the stage under way.
+    /// the stage under way, or count it as running the release the hub
+    /// switched to.
     pub(crate) async fn rollout_connected(&self, member: &MemberId) {
-        if !self.stage_runs() {
+        if record::get(&self.store.state()).is_none() {
             return;
         }
         let member = member.clone();
-        let decide = move |current: Option<&HubRollout>| decide::connected(current, &member);
+        let decide =
+            move |current: Option<&HubRollout>| decide::connected(current, &member, OWN_VERSION);
         if let Err(error) = self.decide_rollout(decide).await {
-            log!("hub: could not tell a machine of the rollout under way: {error:#}");
+            log!("hub: could not record a machine's link in the rollout under way: {error:#}");
         }
     }
 
@@ -214,6 +216,11 @@ impl Hub {
     fn stage_runs(&self) -> bool {
         let state = self.store.state();
         record::get(&state).is_some_and(|rollout| rollout.end.is_none())
+    }
+
+    /// As the hub: whether time can end its rollout, or the rollout's stage.
+    fn rollout_ticks(&self) -> bool {
+        record::get(&self.store.state()).is_some_and(HubRollout::ticks)
     }
 
     /// As the hub: roll out the release that replaced the executable of a
@@ -245,10 +252,10 @@ impl Hub {
                     resumed = true;
                     self.resume_rollout().await;
                 }
-                if self.stage_runs()
+                if self.rollout_ticks()
                     && let Err(error) = self.decide_rollout_now(decide::tick).await
                 {
-                    log!("hub: could not look at the rollout's stage: {error:#}");
+                    log!("hub: could not look at the rollout: {error:#}");
                 }
                 for step in self.rollouts.take() {
                     self.clone().run_step(daemon.clone(), step);
@@ -260,7 +267,8 @@ impl Hub {
 
     /// Take the rollout up again after the hub's daemon started.
     async fn resume_rollout(&self) {
-        let resumed = |current: Option<&HubRollout>| decide::resumed(current, OWN_VERSION);
+        let resumed =
+            |current: Option<&HubRollout>| decide::resumed(current, OWN_VERSION, UnixTime::now());
         if let Err(error) = self.decide_rollout(resumed).await {
             log!("hub: could not take its rollout up again: {error:#}");
         }
@@ -442,7 +450,9 @@ fn why_cancelled(name: &str, version: &str, stage: &Stage) -> String {
         ),
         Stage::Failed { error } => format!("{name} could not stage it: {error}"),
         Stage::WontFollow { why } => format!("{name} does not take it: {why}"),
-        Stage::Staging | Stage::Staged | Stage::Upgrade => format!("{name} stopped it"),
+        Stage::Staging | Stage::Staged | Stage::Upgrade | Stage::Runs => {
+            format!("{name} stopped it")
+        }
     }
 }
 
@@ -468,6 +478,7 @@ fn view(rollout: &HubRollout, name: impl Fn(&MemberId) -> String) -> Rollout {
     machines.sort_by(|a, b| (!a.hub, &a.name).cmp(&(!b.hub, &b.name)));
     let end = (rollout.end.as_ref()).map(|end| match end {
         End::Switch => StageEnd::Switch,
+        End::Switched { at } => StageEnd::Switched { at: *at },
         End::Cancelled { member, stage } => StageEnd::Cancelled {
             member: member.clone(),
             name: name(member),

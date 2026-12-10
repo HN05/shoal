@@ -229,6 +229,11 @@ the switch's restarts.
 A machine that missed the switch follows the hub's version once the hub
 refuses it, as [Follow the hub's version](#follow-the-hubs-version) says.
 
+After the switch, `shoal network ls` shows `runs it` for each machine that
+came back on the release. The rollout ends once every machine that follows
+does, or after 30 minutes, when the hub's alert about a machine it still
+refuses takes over.
+
 A machine the hub refuses for running another release cannot reach the hub.
 There, `shoal update` installs the hub's release, as following it does, or
 the one `--version` names, and says when the hub still refuses that one.

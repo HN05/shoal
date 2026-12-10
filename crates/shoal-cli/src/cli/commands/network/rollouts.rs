@@ -9,6 +9,7 @@ pub(in crate::cli::commands) fn stage_text(stage: &Stage) -> String {
         Stage::Failed { error } => format!("failed: {error}"),
         Stage::WontFollow { why } => format!("won't follow: {why}"),
         Stage::CantRead { state } => format!("can't read its state at version {state}"),
+        Stage::Runs => "runs it".into(),
     }
 }
 
@@ -18,6 +19,9 @@ pub(in crate::cli::commands) fn rollout_line(rollout: &Rollout, running: &str) -
         None => format!("Rolling Shoal {target} out from {running}; each machine stages it first"),
         Some(StageEnd::Switch) => {
             format!("Switching the network from Shoal {running} to {target}")
+        }
+        Some(StageEnd::Switched { .. }) => {
+            format!("Switched to Shoal {target}; waiting for the other machines to run it")
         }
         Some(StageEnd::Cancelled { name, stage, .. }) => format!(
             "Stopped rolling Shoal {target} out before any machine switched: {name} {}",

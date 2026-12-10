@@ -50,6 +50,9 @@ pub enum Stage {
     WontFollow { why: String },
     /// The release is older than the state it keeps, at version `state`.
     CantRead { state: i64 },
+    /// It runs the release, as the hub saw once the switch brought its link
+    /// back. Only the hub records it; no machine reports it.
+    Runs,
 }
 
 impl Stage {
@@ -67,6 +70,9 @@ pub enum StageEnd {
     /// Every machine that follows reported, or the stage ran out of time,
     /// and the hub switches to the release.
     Switch,
+    /// The hub runs the release since `at`, and waits for the machines
+    /// that follow to run it too.
+    Switched { at: UnixTime },
     /// The machine `member`, named `name`, reported `stage`, which keeps
     /// it from taking the release, so no machine switches.
     Cancelled {

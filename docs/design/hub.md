@@ -309,7 +309,8 @@ it. The switch then brings them to it. So a member is cut off for its own
 restart, not for a download that only starts once the hub refuses it.
 
 The hub records the rollout with its target and each machine's stage, so its
-restart keeps it. A request for the release the hub runs ends a stage under
+restart keeps it. The record outlasts the hub's own switch, so `shoal update`
+and `shoal network ls` show which machines run the release. A request for the release the hub runs ends a stage under
 way. A request for another release before the switch replaces the target,
 and the stage starts again.
 
@@ -366,10 +367,20 @@ does not follow, follows once the hub refuses it, as before: one that
 staged installs the copy at once. Following takes over no machine's spaces:
 the refused machine's proof of its key counts as back.
 
-`crates/shoal-hub/specs/rollouts.qnt` models the stage: requests, the hub's
-own stage, notices, reports, Homebrew upgrades, link drops and the time
-limit. Its invariants keep the hub from switching to a release it has not
-staged or that a machine it counts cannot read.
+The record ends once every machine it counts that follows runs the
+release, as its link opening shows, or 30 minutes after the hub's restart,
+as long as the hub refuses a machine that follows before it alerts the
+user. A machine that has not followed by then is left to that alert.
+
+`crates/shoal-hub/specs/rollouts.qnt` models the rollout: requests, the
+hub's own stage, notices, reports, Homebrew upgrades, link drops, the time
+limits, the switch, the machines' installs and the refusals they follow.
+Its invariants keep the hub from switching to a release it has not staged
+or that a machine it counts cannot read, and a machine from switching to
+one it has not staged. They also hold that every connected machine runs
+the hub's release, that no machine whose absence is the switch's restart
+counts as gone dark, and that the record ends once every machine it waits
+for runs the release.
 
 ### What the hub keeps as sent
 

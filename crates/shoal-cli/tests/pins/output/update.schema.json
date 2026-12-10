@@ -213,6 +213,18 @@
             "state"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "runs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -227,6 +239,22 @@
           },
           "required": [
             "end"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/UnixTime"
+            },
+            "end": {
+              "const": "switched",
+              "type": "string"
+            }
+          },
+          "required": [
+            "end",
+            "at"
           ],
           "type": "object"
         },

@@ -36,6 +36,27 @@
   },
   {
     "end": {
+      "at": 3,
+      "end": "switched"
+    },
+    "hub": "hub",
+    "machines": {
+      "desk": {
+        "stage": "staged"
+      },
+      "hub": {
+        "stage": "runs"
+      },
+      "laptop": {
+        "stage": "runs"
+      }
+    },
+    "schema": 512,
+    "started_at": 1,
+    "target": "1.4.0"
+  },
+  {
+    "end": {
       "end": "cancelled",
       "member": "laptop",
       "stage": {

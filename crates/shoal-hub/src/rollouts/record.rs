@@ -12,8 +12,8 @@ use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// The hub's rollout of a release to its machines, from its stage until
-    /// the hub runs the release, or until the next request replaces one
-    /// that ended without a switch.
+    /// the machines that follow run the release, or until the next request
+    /// replaces one that ended without a switch.
     pub(crate) HubRolloutKind(HubRollout) kind hub_rollout {
         fn key(_: &HubRollout) -> Key {
             Key::new(ROLLOUT)
@@ -50,6 +50,9 @@ pub(crate) struct HubRollout {
 pub(crate) enum End {
     /// The hub switches to the release.
     Switch,
+    /// The hub runs the release since `at`, and the record waits for the
+    /// machines that follow to run it too.
+    Switched { at: UnixTime },
     /// `member` reported `stage`, which keeps it from the release.
     Cancelled { member: MemberId, stage: Stage },
 }

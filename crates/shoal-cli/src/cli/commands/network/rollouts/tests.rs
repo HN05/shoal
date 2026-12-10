@@ -55,3 +55,18 @@ fn a_cancelled_rollout_names_the_machine_that_stopped_it() {
         "{line}"
     );
 }
+
+#[test]
+fn a_switched_rollout_waits_for_the_machines_that_have_yet_to_run_it() {
+    let end = StageEnd::Switched {
+        at: UnixTime::from_seconds(2),
+    };
+    let mut switched = rollout(Some(end));
+    switched.machines[0].stage = Stage::Runs;
+
+    let line = rollout_line(&switched, "1.4.0");
+    let lines = machine_lines(&switched);
+
+    assert!(line.starts_with("Switched to Shoal 1.4.0"), "{line}");
+    assert!(lines[0].ends_with("runs it"), "{lines:?}");
+}

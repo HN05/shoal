@@ -17,6 +17,12 @@ pub struct Spec {
     pub connected: BTreeSet<String>,
     pub notices: BTreeMap<String, i64>,
     pub upgraded: BTreeMap<String, i64>,
+    pub runs: BTreeMap<String, i64>,
+    pub kept: BTreeMap<String, i64>,
+    pub switching: BTreeMap<String, i64>,
+    pub away: BTreeSet<String>,
+    pub dark: BTreeSet<String>,
+    pub switch_late: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,12 +34,14 @@ pub enum Stage {
     Failed,
     WontFollow,
     CantRead,
+    Runs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "tag", content = "value")]
 pub enum End {
     Running,
+    Switching,
     Switched,
     Cancelled(String),
 }

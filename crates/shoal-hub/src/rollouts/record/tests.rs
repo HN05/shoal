@@ -40,6 +40,20 @@ pub(super) fn rollouts() -> Vec<HubRollout> {
         ]),
         end: Some(End::Switch),
     };
+    let following = HubRollout {
+        target: "1.4.0".into(),
+        schema: Some(512),
+        started_at: UnixTime::from_seconds(1),
+        hub: hub.clone(),
+        machines: BTreeMap::from([
+            (hub.clone(), Stage::Runs),
+            (laptop.clone(), Stage::Runs),
+            (MemberId::from("desk".to_owned()), Stage::Staged),
+        ]),
+        end: Some(End::Switched {
+            at: UnixTime::from_seconds(3),
+        }),
+    };
     let cancelled = HubRollout {
         target: "1.3.0".into(),
         schema: Some(500),
@@ -54,5 +68,5 @@ pub(super) fn rollouts() -> Vec<HubRollout> {
             stage: Stage::CantRead { state: 510 },
         }),
     };
-    vec![staging, switched, cancelled]
+    vec![staging, switched, following, cancelled]
 }

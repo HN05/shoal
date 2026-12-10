@@ -253,7 +253,7 @@ fn a_machine_that_connects_during_the_stage_hears_of_it() {
     let desk = id("desk");
     let rollout = staged(&[id("laptop")]);
 
-    let decision = connected(Some(&rollout), &desk);
+    let decision = connected(Some(&rollout), &desk, "1.0.0");
 
     assert_eq!(
         decision.steps,
@@ -271,14 +271,20 @@ fn a_machine_that_connects_during_the_stage_hears_of_it() {
 fn a_machine_that_connects_before_the_hub_staged_waits_for_the_notice() {
     let rollout = recorded(request(None, ask("1.1.0")));
 
-    assert_eq!(connected(Some(&rollout), &id("desk")), Decision::keep());
+    assert_eq!(
+        connected(Some(&rollout), &id("desk"), "1.0.0"),
+        Decision::keep()
+    );
 }
 
 #[test]
 fn a_restarted_hub_forgets_the_rollout_of_the_release_it_runs() {
     let rollout = recorded(request(None, ask("1.1.0")));
 
-    assert_eq!(resumed(Some(&rollout), "1.1.0").record, Change::Delete);
+    assert_eq!(
+        resumed(Some(&rollout), "1.1.0", START).record,
+        Change::Delete
+    );
 }
 
 #[test]
@@ -287,13 +293,16 @@ fn a_restarted_hub_stages_again_or_switches_again() {
     let switching = staged(&[]);
 
     assert_eq!(
-        resumed(Some(&staging), "1.0.0").steps,
+        resumed(Some(&staging), "1.0.0", START).steps,
         vec![Step::StageOwn {
             version: "1.1.0".into()
         }]
     );
-    assert_eq!(resumed(Some(&switching), "1.0.0").steps, vec![Step::Switch]);
-    assert_eq!(resumed(None, "1.0.0"), Decision::keep());
+    assert_eq!(
+        resumed(Some(&switching), "1.0.0", START).steps,
+        vec![Step::Switch]
+    );
+    assert_eq!(resumed(None, "1.0.0", START), Decision::keep());
 }
 
 #[test]
@@ -362,4 +371,98 @@ fn a_stage_under_way_switches_no_machine() {
         switching(Some(&rollout), "1.1.0", &[laptop]),
         Vec::<MemberId>::new()
     );
+}
+
+/// The rollout to 1.1.0 that ended its stage in a switch, with the laptop
+/// staged, the desk failed and the server not following.
+fn switching_rollout() -> HubRollout {
+    let (hub, laptop, desk, server) = (id("hub"), id("laptop"), id("desk"), id("server"));
+    let connected = [laptop.clone(), desk.clone(), server.clone()];
+    let rollout = staged(&connected);
+    let at = moment(&hub, &connected, Duration::ZERO);
+    let error = "download failed".to_owned();
+    let why = "[machine] auto_update is off here".to_owned();
+    let reports = [
+        (laptop, Stage::Staged),
+        (desk, Stage::Failed { error }),
+        (server, Stage::WontFollow { why }),
+    ];
+    let rollout = (reports.into_iter()).fold(rollout, |rollout, (member, stage)| {
+        recorded(reported(Some(&rollout), (&member, "1.1.0", stage), at))
+    });
+    assert_eq!(rollout.end, Some(End::Switch));
+    rollout
+}
+
+#[test]
+fn the_hub_that_runs_the_release_it_switched_to_waits_for_its_machines() {
+    let rollout = recorded(resumed(Some(&switching_rollout()), "1.1.0", START));
+
+    assert_eq!(rollout.end, Some(End::Switched { at: START }));
+    assert_eq!(rollout.machines.get(&id("hub")), Some(&Stage::Runs));
+    let restarted = recorded(resumed(Some(&rollout), "1.1.0", START + STAGE_LIMIT));
+    assert_eq!(restarted.end, Some(End::Switched { at: START }));
+}
+
+#[test]
+fn the_record_ends_once_every_machine_that_follows_runs_the_release() {
+    let rollout = recorded(resumed(Some(&switching_rollout()), "1.1.0", START));
+
+    let rollout = recorded(connected(Some(&rollout), &id("laptop"), "1.1.0"));
+    assert_eq!(rollout.machines.get(&id("laptop")), Some(&Stage::Runs));
+    // A machine the rollout does not count changes nothing.
+    let other = connected(Some(&rollout), &id("phone"), "1.1.0");
+    assert_eq!(other, Decision::keep());
+
+    let decision = connected(Some(&rollout), &id("desk"), "1.1.0");
+    assert_eq!(decision.record, Change::Delete);
+}
+
+#[test]
+fn a_machine_back_before_the_hub_took_its_rollout_up_counts() {
+    let rollout = recorded(connected(
+        Some(&switching_rollout()),
+        &id("laptop"),
+        "1.1.0",
+    ));
+    assert_eq!(rollout.machines.get(&id("laptop")), Some(&Stage::Runs));
+    assert_eq!(rollout.end, Some(End::Switch));
+    let still_old = connected(Some(&switching_rollout()), &id("laptop"), "1.0.0");
+    assert_eq!(still_old, Decision::keep());
+}
+
+#[test]
+fn the_record_ends_once_the_hub_ran_the_release_for_its_limit() {
+    let rollout = recorded(resumed(Some(&switching_rollout()), "1.1.0", START));
+    let hub = id("hub");
+
+    let before = moment(&hub, &[], SWITCH_LIMIT - Duration::from_secs(1));
+    assert_eq!(tick(Some(&rollout), before), Decision::keep());
+    let after = moment(&hub, &[], SWITCH_LIMIT);
+    assert_eq!(tick(Some(&rollout), after).record, Change::Delete);
+}
+
+#[test]
+fn a_request_after_the_switch_notifies_no_machine_to_let_go() {
+    let rollout = recorded(resumed(Some(&switching_rollout()), "1.1.0", START));
+
+    let decision = request(Some(&rollout), ask("1.2.0"));
+
+    assert_eq!(
+        decision.steps,
+        vec![Step::StageOwn {
+            version: "1.2.0".into()
+        }]
+    );
+}
+
+#[test]
+fn no_machine_reports_that_it_runs_the_release() {
+    let (hub, laptop) = (id("hub"), id("laptop"));
+    let rollout = staged(std::slice::from_ref(&laptop));
+    let at = moment(&hub, std::slice::from_ref(&laptop), Duration::ZERO);
+
+    let decision = reported(Some(&rollout), (&laptop, "1.1.0", Stage::Runs), at);
+
+    assert_eq!(decision, Decision::keep());
 }

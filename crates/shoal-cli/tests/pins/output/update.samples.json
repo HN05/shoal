@@ -108,6 +108,64 @@
   },
   {
     "on": "hub",
+    "restarts": false,
+    "rollout": {
+      "end": {
+        "at": 1795900120,
+        "end": "switched"
+      },
+      "machines": [
+        {
+          "hub": true,
+          "member": "8399cf16-eaf4-4b70-8fa5-d29d48557f90",
+          "name": "rex",
+          "stage": {
+            "stage": "runs"
+          }
+        },
+        {
+          "hub": false,
+          "member": "8399cf16-eaf4-4b70-8fa5-d29d48557f91",
+          "name": "laptop",
+          "stage": {
+            "stage": "runs"
+          }
+        },
+        {
+          "hub": false,
+          "member": "8399cf16-eaf4-4b70-8fa5-d29d48557f92",
+          "name": "desk",
+          "stage": {
+            "stage": "upgrade"
+          }
+        },
+        {
+          "hub": false,
+          "member": "8399cf16-eaf4-4b70-8fa5-d29d48557f93",
+          "name": "server",
+          "stage": {
+            "error": "download failed",
+            "stage": "failed"
+          }
+        },
+        {
+          "hub": false,
+          "member": "8399cf16-eaf4-4b70-8fa5-d29d48557f94",
+          "name": "studio",
+          "stage": {
+            "stage": "wont_follow",
+            "why": "[machine] auto_update is off here"
+          }
+        }
+      ],
+      "schema": 511,
+      "started_at": 1795900060,
+      "target": "0.23.0"
+    },
+    "running": "0.22.0"
+  },
+  {
+    "on": "hub",
     "restarts": true,
     "rollout": {
       "end": {
