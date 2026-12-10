@@ -66,6 +66,7 @@ fn request(start: AgentStart) -> Request {
         parent: None,
         skipped: Vec::new(),
         origin_elsewhere: false,
+        caller_only: Vec::new(),
     }
 }
 
@@ -219,6 +220,7 @@ fn the_callers_machine_takes_only_a_repository_it_registers() {
     assert_eq!(found_here.weight_on(&laptop), Ok(Weight::Heavy));
     let elsewhere = Request {
         origin_elsewhere: true,
+        caller_only: Vec::new(),
         ..request(AgentStart::default())
     };
     assert_eq!(elsewhere.weight_on(&laptop), Err(SkippedBy::NoRepository));

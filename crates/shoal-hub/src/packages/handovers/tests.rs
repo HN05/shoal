@@ -38,6 +38,7 @@ fn start() -> Request {
         parent: None,
         skipped: Vec::new(),
         origin_elsewhere: false,
+        caller_only: Vec::new(),
     }
 }
 

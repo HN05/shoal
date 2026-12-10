@@ -178,10 +178,10 @@ fn lifetime(request: &Request, machine: &Machine) -> Stage<bool> {
     (!preferred, preferred.then_some(Reason::Intermittent))
 }
 
-/// The caller's machine comes first, beside the start's parent and
-/// unpushed work.
+/// The caller's machine comes first for a start that uses something only
+/// that machine has, such as a forked session.
 fn caller(request: &Request, machine: &Machine) -> Stage<bool> {
-    let caller = machine.id == request.caller;
+    let caller = machine.id == request.caller && !request.caller_only.is_empty();
     (!caller, caller.then_some(Reason::CallerHasRoom))
 }
 

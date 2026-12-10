@@ -29,6 +29,7 @@ fn snapshot(heavy: bool, lifetime: Lifetime, machines: Vec<Machine>) -> Snapshot
             parent: None,
             skipped: Vec::new(),
             origin_elsewhere: false,
+            caller_only: Vec::new(),
         },
         machines,
     }

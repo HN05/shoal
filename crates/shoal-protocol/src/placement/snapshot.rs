@@ -32,6 +32,10 @@ pub struct Request {
     pub skipped: Vec<MemberId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub origin_elsewhere: bool,
+    /// What the start uses that exists only on the caller's machine, which
+    /// alone ranks that machine first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caller_only: Vec<CallerOnly>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -76,6 +80,21 @@ states! {
     Weight {
         Light => "light",
         Heavy => "heavy",
+    }
+}
+
+states! {
+    /// What a start may use that exists only on its caller's machine.
+    CallerOnly: Variants {
+        /// A worktree whose files it copies, such as its parent's, or a
+        /// checkpoint of one.
+        Worktree => "worktree",
+        /// The session it forks.
+        Fork => "fork",
+        /// The `--base` it builds on, which may hold unpushed work.
+        Base => "base",
+        /// The worktrees it reads.
+        Reads => "reads",
     }
 }
 

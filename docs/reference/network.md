@@ -635,14 +635,16 @@ it starts.
 
 A start stays on your machine when it needs your machine:
 
-- it takes `--in`, `--copy`, `--checkpoint`, `--fork`, `--path` or
-  `--add-blocker`, or sets up a repository;
+- it takes `--in`, `--path` or `--add-blocker`, or sets up a repository;
 - it reopens a workspace of yours on its branch or issue;
 - it needs a repository your machine lacks, or one without an origin; a
   start whose mode needs none is placed in such a repository's checkout;
 - its agent runs its own way, outside Shoal's terminal hosts, which your
   terminal cannot attach to on another machine;
 - it runs its agent with `--here`, in your terminal or a space's process.
+
+A copy or a fork may go to another machine, which receives the files and
+the session it starts from; `balanced` ranks your machine first for it.
 
 The hub places a start from what each connected machine last reported with
 its spaces, which `network ls --json` shows as `capacity`:
@@ -705,7 +707,9 @@ it rank equal:
    repository it alone serves waits, while another machine fits.
 3. Disposable work goes to an `intermittent` machine first, leaving the room
    of `always_on` machines to lasting work.
-4. Your own machine comes first.
+4. Your own machine comes first for a start that uses something only it
+   has: a workspace it copies, a session it forks, a `--base` or a
+   worktree it reads. Any other start skips this rule.
 5. A start of another repository ranks a machine later the more the
    repositories it alone serves kept it busy over the last week, by steps of
    10%. Below 10%, it ranks as usual.

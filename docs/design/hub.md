@@ -1792,9 +1792,13 @@ shows what it read. The stages, in order:
    machine can take the waiting work, so the start would only delay it.
 3. Disposable work prefers an `intermittent` machine. Lasting work goes to
    `always_on` machines first, so they keep their room for it.
-4. The caller's machine comes first, beside the start's parent and unpushed
-   work. It follows the lifetime stage, so disposable work leaves an
-   `always_on` caller for an `intermittent` machine.
+4. The caller's machine comes first for a start that uses something that
+   exists only there: a worktree it copies, such as its parent's, a session
+   it forks, a `--base` that may hold unpushed work, or worktrees it reads.
+   Any other start skips this stage, since nothing ties it to the caller,
+   and rules 1 to 6 of [Placement](#placement) already fix the starts that
+   need one machine. It follows the lifetime stage, so disposable work
+   leaves an `always_on` caller for an `intermittent` machine.
 5. Work of another repository ranks a machine later the more the
    repositories it alone serves kept it busy over the last week, by steps of
    10% of the week. A share below the first step costs nothing, so a rarely

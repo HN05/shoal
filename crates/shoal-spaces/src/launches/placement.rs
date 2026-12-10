@@ -11,7 +11,7 @@ use shoal_core::launches;
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::{Launch, LaunchSource};
-use shoal_protocol::placement::snapshot::{AgentStart, Lifetime, Request};
+use shoal_protocol::placement::snapshot::{AgentStart, CallerOnly, Lifetime, Request};
 use shoal_protocol::protocol::{Launched, PooledLaunch};
 
 use super::destination::{Destination, Machine};
@@ -210,6 +210,7 @@ impl Spaces {
             parent: self.parent_machine(daemon, launch, caller, this).await?,
             skipped: Vec::new(),
             origin_elsewhere,
+            caller_only: caller_only(launch),
         }))
     }
 
@@ -331,6 +332,23 @@ fn log_missing_agents(decision: &Decision) {
     for (machine, why) in decision.missing_agents() {
         log!("the hub skipped machine {machine} for a start: {why}");
     }
+}
+
+/// What `launch` uses that exists only on its caller's machine. A copy or a
+/// fork may still go to another machine, which receives the files and the
+/// session the launch carries.
+pub(super) fn caller_only(launch: &Launch) -> Vec<CallerOnly> {
+    let copies = launch.copy.is_some() || launch.checkpoint.is_some();
+    let forks = launch.fork.is_some() || launch.fork_from.is_some();
+    [
+        (copies, CallerOnly::Worktree),
+        (forks, CallerOnly::Fork),
+        (launch.base.is_some(), CallerOnly::Base),
+        (!launch.reads.is_empty(), CallerOnly::Reads),
+    ]
+    .into_iter()
+    .filter_map(|(uses, what)| uses.then_some(what))
+    .collect()
 }
 
 /// Disposable for a workspace that `disposable` marks, whose every removal

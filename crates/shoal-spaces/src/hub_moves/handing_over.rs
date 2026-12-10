@@ -39,6 +39,7 @@ impl Spaces {
         Ok(Request {
             skipped: Vec::new(),
             origin_elsewhere: false,
+            caller_only: Vec::new(),
             origin,
             base: None,
             agent: Some(AgentStart {

@@ -3,8 +3,8 @@ use crate::placement::Placer;
 use shoal_protocol::placement::{
     Reason, Skipped, SkippedBy,
     snapshot::{
-        AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime, Machine, Mode,
-        Registered, Request, Snapshot, Weight,
+        AgentStart, CallerOnly, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime,
+        Machine, Mode, Registered, Request, Snapshot, Weight,
     },
 };
 
@@ -26,6 +26,7 @@ fn request(heavy: bool) -> Request {
         parent: None,
         skipped: Vec::new(),
         origin_elsewhere: false,
+        caller_only: Vec::new(),
     }
 }
 
@@ -318,7 +319,7 @@ fn an_always_on_machine_that_starts_lasting_work_now_keeps_it_from_intermittent_
 }
 
 #[test]
-fn overflow_prefers_the_callers_intermittent_machine_then_speed() {
+fn overflow_prefers_the_faster_intermittent_machine_and_the_callers_for_what_only_it_has() {
     let fast = Machine {
         speed: Some(200),
         ..machine("desk", false, capacity(1, 8, 0))
@@ -329,10 +330,15 @@ fn overflow_prefers_the_callers_intermittent_machine_then_speed() {
         machine("tablet", false, capacity(1, 64, 0)),
         fast,
     ];
-    let ranked = ranked(request(true), machines);
+    let ranked = self::ranked(request(true), machines.clone());
     let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
-    assert_eq!(order, ["laptop", "desk", "tablet"]);
+    assert_eq!(order, ["desk", "tablet", "laptop"]);
     assert!(ranked.iter().all(|(_, reason)| *reason == Reason::Overflow));
+    let forked = Request {
+        caller_only: vec![CallerOnly::Fork],
+        ..request(true)
+    };
+    assert_eq!(self::order(forked, machines), ["laptop", "desk", "tablet"]);
 }
 
 #[test]
@@ -352,7 +358,7 @@ fn lasting_work_skips_an_always_on_machine_at_risk() {
 }
 
 #[test]
-fn an_always_on_caller_with_room_keeps_its_start() {
+fn an_always_on_caller_with_room_keeps_only_a_start_that_uses_what_only_it_has() {
     let mut request = request(true);
     request.caller = "home".into();
     let machines = vec![
@@ -360,9 +366,20 @@ fn an_always_on_caller_with_room_keeps_its_start() {
         machine("large", true, capacity(1, 64, 0)),
     ];
     assert_eq!(
-        ranked(request, machines)[0],
-        ("home".into(), Reason::CallerHasRoom)
+        self::order(request.clone(), machines.clone()),
+        ["large", "home"]
     );
+    for uses in CallerOnly::ALL {
+        let request = Request {
+            caller_only: vec![*uses],
+            ..request.clone()
+        };
+        assert_eq!(
+            ranked(request, machines.clone())[0],
+            ("home".into(), Reason::CallerHasRoom),
+            "a start that uses its caller's {uses}"
+        );
+    }
 }
 
 #[test]
@@ -400,16 +417,24 @@ fn a_disposable_start_leaves_an_always_on_caller_for_an_intermittent_machine() {
 }
 
 #[test]
-fn a_disposable_start_stays_on_an_intermittent_caller_with_room() {
+fn a_disposable_start_stays_on_an_intermittent_caller_with_room_for_what_only_it_has() {
     let machines = vec![
         machine("desk", false, capacity(4, 64, 0)),
         laptop(),
         machine("server", true, capacity(4, 64, 0)),
     ];
-    let order: Vec<String> = (ranked(disposable(true), machines).into_iter())
-        .map(|(machine, _)| machine)
-        .collect();
-    assert_eq!(order, ["laptop", "desk", "server"]);
+    let copy = Request {
+        caller_only: vec![CallerOnly::Worktree],
+        ..disposable(true)
+    };
+    assert_eq!(
+        self::order(copy, machines.clone()),
+        ["laptop", "desk", "server"]
+    );
+    assert_eq!(
+        self::order(disposable(true), machines),
+        ["desk", "laptop", "server"]
+    );
 }
 
 #[test]

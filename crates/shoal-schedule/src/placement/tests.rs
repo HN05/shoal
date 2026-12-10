@@ -23,6 +23,7 @@ fn snapshot(agents: &[&str]) -> Snapshot {
             parent: None,
             skipped: Vec::new(),
             origin_elsewhere: false,
+            caller_only: Vec::new(),
         },
         machines: vec![Machine {
             id: "hub".into(),

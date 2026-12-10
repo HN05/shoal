@@ -18,5 +18,6 @@ pub(crate) fn job_request(origin: String, caller: MemberId) -> Request {
         parent: None,
         skipped: Vec::new(),
         origin_elsewhere: false,
+        caller_only: Vec::new(),
     }
 }

@@ -52,6 +52,7 @@ async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32))
             parent: None,
             skipped: Vec::new(),
             origin_elsewhere: false,
+            caller_only: Vec::new(),
         },
         priority: None,
         queued_at: UnixTime::now(),
