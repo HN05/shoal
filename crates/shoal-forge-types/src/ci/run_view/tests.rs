@@ -55,7 +55,6 @@ fn a_stopped_run_takes_the_result_its_jobs_show() {
         };
         RunView::new(run, jobs).run.result
     };
-    // A failed job cancelled the others, and the forge reports the run cancelled.
     assert_eq!(
         result(
             CheckState::Cancelled,
