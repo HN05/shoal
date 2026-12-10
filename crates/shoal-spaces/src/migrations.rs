@@ -9,8 +9,6 @@ use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
 use crate::holds::records::HoldKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
-use crate::progress::dependencies::removals::RemovalKind;
-use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::issue_blockers::lines::IssueLineKind;
 use crate::progress::rows::ProgressKind;
 use crate::ready_marks::ReviewKind;
@@ -30,12 +28,13 @@ use crate::workspace::kept_branches::records::KeptKind;
 use crate::workspace::merge::records::rows::MergeKind;
 
 mod records;
+mod space_blockers;
 
 /// The spaces schema.
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 28,
+    version: 29,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -51,8 +50,6 @@ pub static SCHEMA: Schema = Schema {
         KeptKind::INFO,
         CheckKind::INFO,
         MovedKind::INFO,
-        RemovalKind::INFO,
-        AttemptKind::INFO,
         ProgressKind::INFO,
         WaitingKind::INFO,
         RemovedOperations::INFO,
@@ -141,6 +138,11 @@ const MIGRATIONS: &[Migration] = &[
         28,
         include_str!("migrations/0028_completion_records.sql"),
         Some(Step::Before(records::move_completions)),
+    ),
+    (
+        29,
+        include_str!("migrations/0029_no_blocker_dependencies.sql"),
+        Some(Step::Before(space_blockers::forget_dependency_writes)),
     ),
 ];
 

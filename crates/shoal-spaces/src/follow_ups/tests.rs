@@ -10,11 +10,11 @@ fn publish(id: &str) -> FollowUp {
 #[test]
 fn a_call_added_again_runs_once_where_it_was_first_added() {
     let follow_ups = FollowUps::call(publish("a"))
-        .then(FollowUp::RemoveDependencies)
+        .then(FollowUp::WriteSections)
         .then(publish("a"))
         .then(publish("b"));
 
-    let calls = [publish("a"), FollowUp::RemoveDependencies, publish("b")];
+    let calls = [publish("a"), FollowUp::WriteSections, publish("b")];
     assert_eq!(follow_ups.calls, calls);
 }
 

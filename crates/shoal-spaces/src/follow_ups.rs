@@ -36,10 +36,6 @@ pub enum FollowUp {
     PublishProgress(SpaceId),
     /// Wake the writer of the blocker sections a change queued.
     WriteSections,
-    /// Write the dependencies the space's blockers wait for.
-    WriteDependencies(SpaceId),
-    /// Remove the queued dependencies from the forge.
-    RemoveDependencies,
     SettleAgents(SpaceId),
     ForgetLastSessions(SpaceId),
     CancelStoppedRestores(SpaceId, EndCause),
@@ -163,19 +159,6 @@ impl Spaces {
             }
             FollowUp::PublishProgress(id) => self.publications.request(&id),
             FollowUp::WriteSections => self.publications.request_sections(),
-            // What the forge refused waits for the next blocker check.
-            FollowUp::WriteDependencies(id) => {
-                let (recorded, written) = self.write_dependencies(daemon, &id).await;
-                if let Err(error) = written {
-                    crate::log!("blocker dependencies of {id} unwritten: {error:#}");
-                }
-                return Ok(recorded);
-            }
-            FollowUp::RemoveDependencies => {
-                if let Err(error) = self.remove_dependencies(daemon).await {
-                    crate::log!("blocker dependencies unremoved: {error:#}");
-                }
-            }
             FollowUp::SettleAgents(id) => daemon.assignees().settle_agents(&id),
             FollowUp::ForgetLastSessions(id) => daemon.agents().forget_last_sessions(&id).await,
             FollowUp::CancelStoppedRestores(id, cause) => {

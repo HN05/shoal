@@ -25,9 +25,9 @@ use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections,
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
-use crate::progress::dependencies::forge::IssueForge;
 use crate::progress::issue_blockers::lines::{self, IssueLine};
-use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
+use crate::progress::issue_forge::IssueForge;
+use crate::progress::{issue_forge::worked_elsewhere, rows, stored, write};
 use crate::time::UnixTime;
 
 impl Spaces {

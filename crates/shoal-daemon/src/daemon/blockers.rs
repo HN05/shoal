@@ -15,13 +15,9 @@ use shoal_daemon_base::blockers::Target;
 mod issue_edits;
 
 impl Manager {
-    /// Settle the dependencies that record the spaces' blockers, look up
-    /// every forge blocker of the queue and of each space's progress,
-    /// forget the queue's that cleared, and clear the spaces'.
+    /// Look up every forge blocker of the queue and of each space's
+    /// progress, forget the queue's that cleared, and clear the spaces'.
     pub(crate) async fn poll_blockers(&self) -> Result<()> {
-        if let Err(error) = self.spaces.sync_dependencies(self).await {
-            log!("blocker dependencies: {error:#}");
-        }
         let mut targets: HashSet<Target> = self.agents.queued_forge_blockers().await?;
         targets.extend(self.spaces.progress_forge_blockers().await?);
         let lookups = self.forges.look_up_blockers(targets).await;

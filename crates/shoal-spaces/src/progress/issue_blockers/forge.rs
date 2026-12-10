@@ -18,8 +18,7 @@ use super::{added, check, record_added, record_removed};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
-use crate::progress::dependencies::forge::{IssueForge, blocks, own_edit};
-use crate::time::UnixTime;
+use crate::progress::issue_forge::{IssueForge, blocks, own_edit};
 
 /// What a change of an issue's blockers did.
 pub struct Changed {
@@ -82,7 +81,6 @@ impl Spaces {
                 }
             }
         }
-        // A follow-up may change the issue's dependencies, which claims them.
         drop(claim);
         self.follow_up(daemon, follow_ups).await?;
         Ok(changed)
@@ -122,10 +120,10 @@ impl Spaces {
             let edited = own_edit(target, blocker, true).await;
             record_edit(daemon, space, target, edited).await;
         }
-        let (issue, item, now) = (target.issue.clone(), blocker.clone(), UnixTime::now());
+        let (issue, item) = (target.issue.clone(), blocker.clone());
         let recorded = change.clone();
         let follow_ups = (self.store)
-            .write(move |tx| record_added(tx, &issue, &item, &recorded, now))
+            .write(move |tx| Ok(record_added(tx, &issue, &item, &recorded)))
             .await?;
         Ok(Done {
             blocker: IssueBlocker {

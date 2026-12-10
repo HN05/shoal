@@ -376,7 +376,7 @@ back, while a child's own agent does.
 
 Only what the edit changed counts as seen: each field it changed and, of labels,
 assignees and dependencies, the names it added or removed. A dependency Shoal
-writes for a space's blocker is such an edit. Another edit read in the same poll
+writes for an issue's blocker is such an edit. Another edit read in the same poll
 is thus still reported. Only edits count, since what the reads around any other
 action show changed is someone else's.
 

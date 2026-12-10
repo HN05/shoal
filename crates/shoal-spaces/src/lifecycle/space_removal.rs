@@ -382,8 +382,7 @@ struct Deleted {
 /// space recorded: the user gets its unread messages and the requests it
 /// decides, such as an issue proposal that outlives it. Its attached files
 /// stay until `expires_at`, the pending reviews it writes or of it go, and
-/// its open threads close, and the dependencies Shoal wrote for its
-/// blockers go with them.
+/// its open threads close, and its blockers go with them.
 fn delete_record(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -396,7 +395,7 @@ fn delete_record(
         crate::tree::children(tx, id)?.is_empty(),
         "spaces were opened below it during removal; retaining it"
     );
-    let (_, dependencies) = crate::progress::remove_blockers(tx, id, now)?;
+    let (_, unblocking) = crate::progress::remove_blockers(tx, id, now)?;
     let removal = shoal_store::journal::removal(tx, id)?;
     events::record(tx, id, removal, cause, None)?;
     let notification = records.alerts().hand_alerts_to_user(tx, id)?;
@@ -411,7 +410,7 @@ fn delete_record(
         spaces::records::remove(tx, id)?,
         "the space was removed meanwhile"
     );
-    let follow_ups = (dependencies.then(FollowUp::PassOnReleased(released)))
+    let follow_ups = (unblocking.then(FollowUp::PassOnReleased(released)))
         .then(FollowUp::Coordination(threads))
         .and(reads_ended);
     let follow_ups = match notification {

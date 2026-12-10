@@ -13,7 +13,7 @@ use anyhow::Result;
 
 use super::blocker_sections::DeletedLines;
 use super::issue_blockers::lines;
-use super::{Plan, rows, settle, stored, write};
+use super::{Plan, rows, stored, write};
 use crate::follow_ups::FollowUps;
 use crate::{
     blockers::{Lookup, Lookups, Target},
@@ -130,7 +130,7 @@ impl Spaces {
             .await
     }
 
-    /// What cleared, none unless any did, with the forge work it leaves.
+    /// What cleared, none unless any did, with what follows.
     async fn clear_space_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -186,8 +186,7 @@ fn repositories(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Optio
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Journals each. None unless any cleared, with what follows and the forge
-/// work the dependencies of those that cleared take.
+/// Journals each. None unless any cleared, with what follows.
 fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -203,7 +202,7 @@ fn clear(
 
 /// Runs in the caller's transaction: replaces the plan `before` with
 /// `after`, from which the blockers `cleared` journals went. None unless
-/// any did, with what follows and the forge work their dependencies take.
+/// any did, with what follows.
 fn record_cleared(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -212,9 +211,7 @@ fn record_cleared(
     cleared: Vec<BlockerEvent>,
     now: UnixTime,
 ) -> Result<(Option<Cleared>, FollowUps)> {
-    let (after, dependencies) = settle(tx, id, before, after)?;
-    let (changed, written) = write(tx, id, before, after, &[], now)?;
-    let follow_ups = written.and(dependencies);
+    let (changed, follow_ups) = write(tx, id, before, after, &[], now)?;
     if !changed {
         return Ok((None, follow_ups));
     }

@@ -1,6 +1,6 @@
 //! The record of a space's progress: its plan's status and steps, with
 //! its blockers in order, each beside the step it blocks.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use anyhow::{Result, bail};
 use rusqlite::Connection;
@@ -14,9 +14,8 @@ use shoal_store::{Key, State, Write};
 use super::Plan;
 use super::blocker_sections::Listed;
 use super::blockers::{StepRef, Stored};
-use super::dependencies::Pair;
 use crate::{state::BlockerKind, time::UnixTime};
-use shoal_protocol::progress::{DependencyState, RecordedBlocker, Recording};
+use shoal_protocol::progress::{RecordedBlocker, Recording};
 
 shoal_store::stored_record! {
     /// A space's progress, which goes with the space.
@@ -221,39 +220,6 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) {
         published: false,
     };
     db.put(&ProgressWriter::new(), progress);
-}
-
-/// The dependencies that blockers of any space tie.
-pub(super) fn tied_dependencies(state: &State) -> BTreeSet<Pair> {
-    (dependencies(state).into_iter())
-        .map(|(pair, _)| pair)
-        .collect()
-}
-
-/// The dependencies that blockers of any space wait to be written.
-pub(super) fn waiting_dependencies(state: &State) -> BTreeSet<Pair> {
-    (dependencies(state).into_iter())
-        .filter(|(_, state)| *state == DependencyState::Writing)
-        .map(|(pair, _)| pair)
-        .collect()
-}
-
-/// Each blocker's dependency, of every space, with where Shoal's part in
-/// it stands.
-fn dependencies(state: &State) -> Vec<(Pair, DependencyState)> {
-    let blockers = state
-        .all::<ProgressKind>()
-        .flat_map(|progress| &progress.blockers);
-    blockers
-        .filter_map(|stored| {
-            let blocker = RecordedBlocker::from(stored.blocker.clone());
-            let item = Stored::item_of(&blocker)?;
-            match blocker.recorded? {
-                Recording::Dependency { issue, state } => Some((Pair::of(&issue, &item), state)),
-                Recording::Section { .. } | Recording::ShoalOnly { .. } => None,
-            }
-        })
-        .collect()
 }
 
 /// The blockers of every space that a "Blocked by" section lists, each

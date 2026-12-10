@@ -1,19 +1,16 @@
 //! The blockers an issue records itself, apart from any space, which
 //! `shoal issue edit` and `shoal issue open` add and remove: dependencies
 //! on the forge, and lines of the issue's "Blocked by" section where the
-//! forge records none. `docs/design/progress.md` says how they meet the
-//! blockers of spaces.
+//! forge records none. `docs/design/progress.md` says why they are the
+//! issue's own.
 use anyhow::{Result, bail};
 use shoal_forge_types::items::{
     dependency::{BlockerChange, Recorded, Unrecordable},
     reference::ItemRef,
 };
 use shoal_store::Write;
-use std::collections::BTreeSet;
 
-use super::{dependencies, rows, write};
 use crate::follow_ups::FollowUps;
-use crate::time::UnixTime;
 
 mod forge;
 pub(crate) mod lines;
@@ -45,30 +42,19 @@ pub fn added(answer: Result<Recorded, Unrecordable>) -> BlockerChange {
 }
 
 /// Runs in the caller's transaction once `change` added `blocker` to
-/// `issue`: lists a line where the change asks for one, and hands the
-/// dependency over to the issue, so no space's blocker removes it when it
-/// goes, nor a removal or write Shoal queued.
+/// `issue`: lists a line where the change asks for one.
 fn record_added(
     tx: &Write<'_>,
     issue: &ItemRef,
     blocker: &ItemRef,
     change: &BlockerChange,
-    now: UnixTime,
-) -> Result<FollowUps> {
-    let mut follow_ups = FollowUps::default();
-    if matches!(change, BlockerChange::Line { .. }) {
-        follow_ups = lines::add(tx, issue, blocker);
+) -> FollowUps {
+    match change {
+        BlockerChange::Line { .. } => lines::add(tx, issue, blocker),
+        BlockerChange::Dependency | BlockerChange::Existing | BlockerChange::Removed { .. } => {
+            FollowUps::default()
+        }
     }
-    let pair = dependencies::Pair::of(issue, blocker);
-    for (id, (before, _)) in rows::every(&tx.state()) {
-        let after = before.clone().taken_over(&pair);
-        let (_, written) = write(tx, &id, &before, after, &[], now)?;
-        follow_ups = follow_ups.and(written);
-    }
-    let pairs = BTreeSet::from([pair]);
-    dependencies::forget_removals(tx, &pairs);
-    dependencies::writes::forget(tx, &pairs);
-    Ok(follow_ups)
 }
 
 /// What removing a blocker took off besides its dependency.
@@ -84,9 +70,6 @@ struct Removed {
 /// body.
 fn record_removed(tx: &Write<'_>, issue: &ItemRef, blocker: &ItemRef, shown: bool) -> Removed {
     let own_line = lines::remove(tx, issue, blocker);
-    // The forge removed it already.
-    let pair = BTreeSet::from([dependencies::Pair::of(issue, blocker)]);
-    dependencies::forget_removals(tx, &pair);
     Removed {
         line: own_line.is_some() | shown,
         follow_ups: own_line.unwrap_or_default(),
