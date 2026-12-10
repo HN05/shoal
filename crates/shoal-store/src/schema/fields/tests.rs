@@ -196,6 +196,39 @@ fn a_copy_onto_a_field_the_record_holds_fails_the_migration() -> Result<()> {
     Ok(())
 }
 
+/// [`FIELDED`]'s second version with a value rename limited to some rows.
+static LIMITED: Schema = Schema {
+    migrations: &[(
+        2,
+        "-- The step edits the records of some rows.",
+        Some(Step::Fields(&[
+            FieldEdit::value("notes", "record", &["kind"], "old", "kept").only("id <> 1"),
+            FieldEdit::value("notes", "record", &["kind"], "old", "new"),
+        ])),
+    )],
+    ..FIELDED
+};
+
+#[test]
+fn an_edit_limited_to_some_rows_leaves_the_others_to_the_next() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"kind": "old"}),
+        json!({"kind": "old"}),
+        json!({"kind": "other"}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&LIMITED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"kind": "kept"}),
+            json!({"kind": "new"}),
+            json!({"kind": "other"}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0, 1]);
+    Ok(())
+}
+
 /// A rename of a field of the change log's journal entries.
 const LOG_EDITS: &[FieldEdit] = &[FieldEdit::rename(
     super::LOG,

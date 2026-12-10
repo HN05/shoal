@@ -28,6 +28,9 @@ pub struct FieldEdit {
     /// hold it, with [`EACH`] for the items of an array.
     pub path: &'static [&'static str],
     pub change: FieldChange,
+    /// SQL over the table's columns that holds for the rows to edit; every
+    /// row when `None`.
+    pub rows: Option<&'static str>,
 }
 
 /// What a [`FieldEdit`] does to its field.
@@ -64,6 +67,7 @@ impl FieldEdit {
             column,
             path,
             change,
+            rows: None,
         }
     }
 
@@ -79,6 +83,7 @@ impl FieldEdit {
             column,
             path,
             change,
+            rows: None,
         }
     }
 
@@ -96,6 +101,7 @@ impl FieldEdit {
             column,
             path,
             change,
+            rows: None,
         }
     }
 
@@ -114,6 +120,16 @@ impl FieldEdit {
             column,
             path,
             change,
+            rows: None,
+        }
+    }
+
+    /// This edit, made only to the rows for which `rows`, SQL over the
+    /// table's columns, holds.
+    pub const fn only(self, rows: &'static str) -> Self {
+        Self {
+            rows: Some(rows),
+            ..self
         }
     }
 
@@ -131,6 +147,7 @@ impl FieldEdit {
             column,
             path,
             change,
+            rows: None,
         }
     }
 }
@@ -155,6 +172,9 @@ pub(super) fn edit(db: &Connection, edits: &'static [FieldEdit]) -> Result<()> {
 /// names.
 fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
     if field.table == LOG {
+        if field.rows.is_some() {
+            bail!("an edit of the change log edits every body of its class");
+        }
         let class: EntryClass = (serde_json::from_value(field.column.into()))
             .with_context(|| format!("the change log has no class {}", field.column))?;
         return crate::log::rewrite(db, class, |_, record| edited(record, field));
@@ -168,10 +188,11 @@ fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
             .map_err(|error| rusqlite::Error::UserFunctionError(format!("{error:#}").into()))
     })?;
     let (table, column) = (field.table, field.column);
+    let rows = field.rows.unwrap_or("1");
     let updated = db.execute(
         &format!(
             r#"UPDATE "{table}" SET "{column}"={EDITED}("{column}")
-            WHERE {EDITED}("{column}") IS NOT NULL"#
+            WHERE ({rows}) AND {EDITED}("{column}") IS NOT NULL"#
         ),
         [],
     );
