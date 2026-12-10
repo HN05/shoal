@@ -321,6 +321,7 @@ fn only_an_outcome_that_disputes_a_finding_is_disputed_and_reads_back() {
         Outcome::Deferred {
             issue: "#12".into(),
         },
+        Outcome::Withdrawn { reason: None },
     ];
     for outcome in disputing {
         let disputed = Disputed::of(&outcome).expect("it disputes the finding");

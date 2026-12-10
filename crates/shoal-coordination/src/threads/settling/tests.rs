@@ -19,6 +19,14 @@ pub(super) fn settlings() -> Vec<StoredSettling> {
             "thread_id": 6, "post_id": 11, "proposer": "work",
             "outcome": {"outcome": "deferred", "issue": "#12"},
         },
+        {
+            "thread_id": 7, "post_id": 12, "proposer": "work",
+            "outcome": {"outcome": "withdrawn", "reason": "The code went"},
+        },
+        {
+            "thread_id": 8, "post_id": 13, "proposer": "work",
+            "outcome": {"outcome": "withdrawn"},
+        },
     ]);
     serde_json::from_value(settlings).unwrap()
 }
@@ -92,6 +100,8 @@ fn only_the_holders_disputed_settling_of_a_reviewers_blocker_waits() {
         &Outcome::Fixed,
         false
     ));
+    let withdrawn = Outcome::Withdrawn { reason: None };
+    assert!(needs_agreement(&blocker, Side::Holder, &withdrawn, false));
     assert!(!needs_agreement(
         &thread("should-fix", true),
         Side::Holder,

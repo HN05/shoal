@@ -154,7 +154,8 @@ resolve` and one outcome with its data:
 | `duplicate` | Another thread makes the same point | `--of <thread>` |
 | `withdrawn` | It no longer applies | `--reason`, optional |
 
-A blocker resolved as `false-positive`, `wont-fix` or `deferred` stays open
+A blocker resolved as `false-positive`, `wont-fix`, `deferred` or
+`withdrawn` stays open
 until its reviewer or you agree. The resolve posts the outcome with Agree and
 Disagree choices, which wake the reviewer. The reviewer, or you, answers:
 

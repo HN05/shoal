@@ -25,5 +25,22 @@
     "post_id": 11,
     "proposer": "work",
     "thread_id": 6
+  },
+  {
+    "outcome": {
+      "outcome": "withdrawn",
+      "reason": "The code went"
+    },
+    "post_id": 12,
+    "proposer": "work",
+    "thread_id": 7
+  },
+  {
+    "outcome": {
+      "outcome": "withdrawn"
+    },
+    "post_id": 13,
+    "proposer": "work",
+    "thread_id": 8
   }
 ]

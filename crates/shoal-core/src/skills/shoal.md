@@ -768,7 +768,8 @@ the workspace's agent in one message, and its coordinator as one line.
 
 The holder resolves a finding's thread with `thread resolve` and an outcome,
 or posts in it with `send`, which wakes the reviewer to answer there. A
-blocker resolved as `false-positive`, `wont-fix` or `deferred` stays open
+blocker resolved as `false-positive`, `wont-fix`, `deferred` or
+`withdrawn` stays open
 until the reviewer or the user agrees: the resolve posts Agree and Disagree
 choices, answered with `send <thread> --action agree|disagree`. Disagreeing
 keeps the finding open. The next

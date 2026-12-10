@@ -1151,6 +1151,24 @@
             "issue"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "withdrawn",
+              "type": "string"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
         }
       ],
       "properties": {

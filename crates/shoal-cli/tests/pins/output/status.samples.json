@@ -5433,9 +5433,9 @@
           },
           "selector": "s8/t8",
           "settling": {
-            "outcome": "wont-fix",
-            "post": 3,
-            "reason": "Only tests call it"
+            "outcome": "withdrawn",
+            "post": 6,
+            "reason": "The code went"
           },
           "space": "Plan",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
@@ -5465,6 +5465,10 @@
             "resolved_at": 1795900360
           },
           "selector": "s9/t9",
+          "settling": {
+            "outcome": "withdrawn",
+            "post": 7
+          },
           "space": "fix-login",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
           "space_number": 9
@@ -5487,9 +5491,9 @@
           },
           "selector": "s10/t10",
           "settling": {
-            "outcome": "false-positive",
-            "post": 4,
-            "reason": "The caller checks it"
+            "outcome": "wont-fix",
+            "post": 3,
+            "reason": "Only tests call it"
           },
           "space": "laptop",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -5533,9 +5537,9 @@
           },
           "selector": "s12/t12",
           "settling": {
-            "issue": "#12",
-            "outcome": "deferred",
-            "post": 5
+            "outcome": "false-positive",
+            "post": 4,
+            "reason": "The caller checks it"
           },
           "space": "fix-login",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",

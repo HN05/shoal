@@ -52,9 +52,19 @@ pub(crate) struct StoredSettling {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub(crate) enum StoredDisputed {
-    FalsePositive { reason: String },
-    WontFix { reason: String },
-    Deferred { issue: String },
+    FalsePositive {
+        reason: String,
+    },
+    WontFix {
+        reason: String,
+    },
+    Deferred {
+        issue: String,
+    },
+    Withdrawn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
 }
 
 impl From<Disputed> for StoredDisputed {
@@ -63,6 +73,7 @@ impl From<Disputed> for StoredDisputed {
             Disputed::FalsePositive { reason } => Self::FalsePositive { reason },
             Disputed::WontFix { reason } => Self::WontFix { reason },
             Disputed::Deferred { issue } => Self::Deferred { issue },
+            Disputed::Withdrawn { reason } => Self::Withdrawn { reason },
         }
     }
 }
@@ -73,6 +84,7 @@ impl From<StoredDisputed> for Disputed {
             StoredDisputed::FalsePositive { reason } => Self::FalsePositive { reason },
             StoredDisputed::WontFix { reason } => Self::WontFix { reason },
             StoredDisputed::Deferred { issue } => Self::Deferred { issue },
+            StoredDisputed::Withdrawn { reason } => Self::Withdrawn { reason },
         }
     }
 }
@@ -103,9 +115,10 @@ impl Answer {
 }
 
 /// Whether settling `thread` from `side` with `outcome` waits for an
-/// agreement: the holder's settling of a reviewer's blocker by any outcome
-/// but `fixed` or `duplicate`, since the next review checks neither of
-/// those. The user's settling never waits, `agrees_itself`.
+/// agreement: the holder's settling of a reviewer's blocker by an outcome
+/// that disputes it. A `fixed` one the next review checks, and a
+/// `duplicate` leaves its original open. The user's settling never waits,
+/// `agrees_itself`.
 pub(super) fn needs_agreement(
     thread: &Thread,
     side: Side,

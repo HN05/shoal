@@ -441,9 +441,19 @@ pub struct Settling {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub enum Disputed {
-    FalsePositive { reason: String },
-    WontFix { reason: String },
-    Deferred { issue: String },
+    FalsePositive {
+        reason: String,
+    },
+    WontFix {
+        reason: String,
+    },
+    Deferred {
+        issue: String,
+    },
+    Withdrawn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
 }
 
 impl Disputed {
@@ -453,11 +463,11 @@ impl Disputed {
             Outcome::FalsePositive { reason } => Some(Self::FalsePositive { reason }),
             Outcome::WontFix { reason } => Some(Self::WontFix { reason }),
             Outcome::Deferred { issue } => Some(Self::Deferred { issue }),
+            Outcome::Withdrawn { reason } => Some(Self::Withdrawn { reason }),
             Outcome::Answered
             | Outcome::Done
             | Outcome::Fixed
             | Outcome::Duplicate { .. }
-            | Outcome::Withdrawn { .. }
             | Outcome::Closed { .. } => None,
         }
     }
@@ -468,6 +478,7 @@ impl Disputed {
             Self::FalsePositive { reason } => Outcome::FalsePositive { reason },
             Self::WontFix { reason } => Outcome::WontFix { reason },
             Self::Deferred { issue } => Outcome::Deferred { issue },
+            Self::Withdrawn { reason } => Outcome::Withdrawn { reason },
         }
     }
 }
