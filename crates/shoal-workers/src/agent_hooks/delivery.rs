@@ -2,6 +2,7 @@
 //! wake`.
 use crate::caller::Caller;
 use anyhow::{Context as _, Result, bail};
+use shoal_protocol::reach::Question;
 use shoal_protocol::{alerts::MarkedAlert, links::Updates, space_names::SpaceSelector};
 
 use crate::client::{
@@ -177,7 +178,7 @@ impl Inbox {
 
     /// The inbox of the workspace or running chat `space` names.
     async fn named(paths: &CommandPaths, space: &SpaceSelector) -> Result<Self> {
-        match crate::client::spaces::present_space(paths, space).await? {
+        match crate::client::spaces::present_space(paths, space, Question::Control).await? {
             Some(space) => Ok(Self {
                 kind: match space.worktree() {
                     Some(_) => "workspace",

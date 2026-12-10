@@ -1,6 +1,7 @@
 //! The place this process runs in.
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::Caller;
@@ -24,7 +25,7 @@ pub async fn closes_with(caller: Caller<'_>, space: &SpaceId) -> Result<bool> {
         return Ok(false);
     };
     let selector = SpaceSelector::id(space);
-    if crate::client::spaces::present_space(paths, &selector)
+    if crate::client::spaces::present_space(paths, &selector, Question::Control)
         .await?
         .is_none()
     {

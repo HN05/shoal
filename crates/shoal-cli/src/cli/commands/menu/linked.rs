@@ -1,4 +1,5 @@
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
@@ -39,27 +40,27 @@ async fn linked_items(
     space: &SpaceSelector,
 ) -> Result<(Vec<LinkedItem>, &'static str)> {
     let unknown = || Refusal::new(Reason::NotFound, format!("no space {space}"));
-    let (links, path, kind) = match (crate::client::spaces::present_space(&ctx.paths, space)
-        .await?)
-        .map(crate::model::Space::into_workspace)
-    {
-        Some(Ok(workspace)) => (
-            workspace.links,
-            workspace.repository.worktree.path,
-            "workspace",
-        ),
-        Some(Err(chat)) if chat.repository_id().is_none() => {
-            return Ok((Vec::new(), "chat"));
-        }
-        Some(Err(chat)) => {
-            let repos = crate::client::repositories::list(&ctx.paths).await?;
-            let checkout = (repos.into_iter())
-                .find(|repo| Some(&repo.id) == chat.repository_id())
-                .ok_or_else(unknown)?;
-            (chat.links, checkout.path, "chat")
-        }
-        None => return Err(unknown().into()),
-    };
+    let (links, path, kind) =
+        match (crate::client::spaces::present_space(&ctx.paths, space, Question::Read).await?)
+            .map(crate::model::Space::into_workspace)
+        {
+            Some(Ok(workspace)) => (
+                workspace.links,
+                workspace.repository.worktree.path,
+                "workspace",
+            ),
+            Some(Err(chat)) if chat.repository_id().is_none() => {
+                return Ok((Vec::new(), "chat"));
+            }
+            Some(Err(chat)) => {
+                let repos = crate::client::repositories::list(&ctx.paths).await?;
+                let checkout = (repos.into_iter())
+                    .find(|repo| Some(&repo.id) == chat.repository_id())
+                    .ok_or_else(unknown)?;
+                (chat.links, checkout.path, "chat")
+            }
+            None => return Err(unknown().into()),
+        };
     let items = links.items();
     if items.is_empty() {
         return Ok((items, kind));

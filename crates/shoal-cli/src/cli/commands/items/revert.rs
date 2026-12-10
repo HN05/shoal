@@ -4,6 +4,7 @@ use crate::cli::{args::changes::PrRevertArgs, context::CommandContext};
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 
 use super::{
     content::read_content,
@@ -97,7 +98,7 @@ enum Reverting {
 
 impl Reverting {
     async fn of(ctx: &Context, space: SpaceSelector) -> Result<Self> {
-        match crate::client::spaces::present_space(&ctx.paths, &space)
+        match crate::client::spaces::present_space(&ctx.paths, &space, Question::Control)
             .await?
             .map(crate::model::Space::into_workspace)
         {

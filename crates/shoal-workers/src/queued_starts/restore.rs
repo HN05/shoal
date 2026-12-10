@@ -1,4 +1,5 @@
 //! An admitted restore.
+use shoal_protocol::reach::Question;
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};
@@ -20,7 +21,7 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> 
         anyhow::bail!("the queued restore names no stopped agent");
     };
     let selector = SpaceSelector::id(space);
-    let space = crate::client::spaces::present_space(paths, &selector)
+    let space = crate::client::spaces::present_space(paths, &selector, Question::Control)
         .await?
         .with_context(|| format!("no space {selector}"))?;
     let settings = crate::settings::of(paths, ConfigTarget::Space(selector.clone())).await?;

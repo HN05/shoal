@@ -1,6 +1,7 @@
 //! `shoal review`.
 use crate::cli::ui::Acting;
 use anyhow::Result;
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
@@ -62,7 +63,7 @@ enum Reviewed {
 
 async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Reviewed> {
     let selected = ui::select_space(ctx, space, Fallback::CurrentDirectory(&showing())).await?;
-    let found = crate::client::spaces::present_space(&ctx.paths, &selected).await?;
+    let found = crate::client::spaces::present_space(&ctx.paths, &selected, Question::Read).await?;
     Ok(match found.filter(|space| space.worktree().is_none()) {
         Some(chat) => Reviewed::Chat(Box::new(chat)),
         None => Reviewed::Workspace(selected),
@@ -79,7 +80,7 @@ async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Spa
         }
         None => return Ok(None),
     };
-    let found = crate::client::spaces::present_space(&ctx.paths, &named).await?;
+    let found = crate::client::spaces::present_space(&ctx.paths, &named, Question::Read).await?;
     Ok(found.filter(|space| space.worktree().is_none()))
 }
 

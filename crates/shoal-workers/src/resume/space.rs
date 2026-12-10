@@ -3,6 +3,7 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_core::execution::recovery::{Saved, SavedSession};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::reach::Question;
 use std::collections::BTreeSet;
 
 use super::{Resuming, commands, permissions, picker, stale, stopped};
@@ -136,7 +137,7 @@ pub async fn refuse_held_preparation(paths: &CommandPaths, space: &Space) -> Res
 }
 
 pub async fn present_space(paths: &CommandPaths, selector: &SpaceSelector) -> Result<Space> {
-    let space = crate::client::spaces::present_space(paths, selector).await?;
+    let space = crate::client::spaces::present_space(paths, selector, Question::Control).await?;
     space.with_context(|| format!("no space {selector}"))
 }
 

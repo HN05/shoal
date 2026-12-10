@@ -2,6 +2,7 @@
 //! record reached.
 use crate::caller::Caller;
 use anyhow::{Result, anyhow};
+use shoal_protocol::reach::Question;
 
 use super::{
     Steps,
@@ -105,7 +106,7 @@ fn package_manifest(moving: &Moving<'_>) -> Option<Manifest> {
 /// The name of the space `record` moves, or its ID once it is gone.
 async fn space_name(paths: &CommandPaths, record: &MoveRecord) -> SpaceName {
     let selector = SpaceSelector::id(&record.space);
-    match crate::client::spaces::present_space(paths, &selector).await {
+    match crate::client::spaces::present_space(paths, &selector, Question::Control).await {
         Ok(Some(space)) => space.name,
         _ => record.space.to_string().into(),
     }

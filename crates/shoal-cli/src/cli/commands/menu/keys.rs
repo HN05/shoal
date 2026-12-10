@@ -1,6 +1,7 @@
 //! What each key of the picker does.
 use crate::cli::args::changes::DiffArgs;
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 
 use super::{Choice, View, execute::execute_command, linked::view_command, rows::Row};
 use crate::cli::commands::{approvals, service};
@@ -124,7 +125,7 @@ async fn chat_id(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<
         return Ok(None);
     };
     Ok(
-        match crate::client::spaces::present_space(&ctx.paths, space)
+        match crate::client::spaces::present_space(&ctx.paths, space, Question::Read)
             .await?
             .map(crate::model::Space::into_workspace)
         {

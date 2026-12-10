@@ -25,12 +25,14 @@ pub async fn list(daemon: &impl Daemon, question: Question) -> Result<Spaces> {
     Ok(Spaces(spaces))
 }
 
-/// The space `selector` names among those the caller controls.
+/// The space `selector` names among those for which the caller answers yes
+/// to `question`.
 pub async fn present_space(
     daemon: &impl Daemon,
     selector: &SpaceSelector,
+    question: Question,
 ) -> Result<Option<Space>> {
-    Ok(list(daemon, Question::Control).await?.find(selector))
+    Ok(list(daemon, question).await?.find(selector))
 }
 
 /// The spaces on every machine for which the caller answers yes to

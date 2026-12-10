@@ -5,6 +5,7 @@ use crate::client::output::spaces::Done as Finished;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
+use shoal_protocol::reach::Question;
 
 use crate::cli::{
     context::Context,
@@ -18,7 +19,7 @@ async fn selected(ctx: &Context, space: Option<SpaceSelector>) -> Result<Selecte
     let marking = marking();
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&marking)).await?;
     Ok(
-        match crate::client::spaces::present_space(&ctx.paths, &space)
+        match crate::client::spaces::present_space(&ctx.paths, &space, Question::Control)
             .await?
             .map(crate::model::Space::into_workspace)
         {
