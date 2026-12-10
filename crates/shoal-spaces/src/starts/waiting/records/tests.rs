@@ -125,18 +125,15 @@ fn vouched() -> impl Iterator<Item = serde_json::Value> {
     })
 }
 
-/// Permissions that take each source in turn.
+/// Permissions that take each source in turn, by their keys' order.
 fn permissions() -> serde_json::Value {
     let mut permissions =
         serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();
+    let mut keys: Vec<_> = permissions.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
     let sources = ["given", "mode", "parent"].into_iter().cycle();
-    for (permission, source) in permissions
-        .as_object_mut()
-        .unwrap()
-        .values_mut()
-        .zip(sources)
-    {
-        permission["from"] = json!(source);
+    for (key, source) in keys.iter().zip(sources) {
+        permissions[key]["from"] = json!(source);
     }
     permissions
 }
