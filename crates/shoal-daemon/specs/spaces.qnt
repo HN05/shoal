@@ -453,13 +453,13 @@ module spaces {
   action reserve(m: str, s: str): bool = all {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed,
-    st' = { ...st, presence: setPresence(m, s, Busy(at(m, s) == Failed)) },
+    st' = { ...st, presence: setPresence(m, s, Busy({ returnsToFailed: at(m, s) == Failed })) },
   }
 
   action operationEnds(m: str, s: str): bool = all {
     isBusy(at(m, s)),
     st' = { ...st,
-      presence: setPresence(m, s, if (at(m, s) == Busy(true)) Failed else Ready),
+      presence: setPresence(m, s, if (at(m, s) == Busy({ returnsToFailed: true })) Failed else Ready),
     },
   }
 
@@ -703,7 +703,7 @@ module spaces {
     st.agentAt.get(s) == src,
     canOpen(at(dst, s)),
     st' = { ...st,
-      presence: setPresence(src, s, Moving(dst)),
+      presence: setPresence(src, s, Moving({ destination: dst })),
       movePhase: st.movePhase.set(s, Packing),
       savedBeforeMove: st.savedBeforeMove.set(s, not(runs(agentOf(s)))),
     },
@@ -748,7 +748,7 @@ module spaces {
   // no completion, and the import resumes every saved agent unless
   // `--no-resume`.
   def mayImport(s: str, src: str, dst: str): bool = and {
-    at(src, s) == Moving(dst),
+    at(src, s) == Moving({ destination: dst }),
     not(mayHaveLeft(st.movePhase.get(s))),
     isDown(agentOf(s)) or isLaunch(agentOf(s)) or unregisteredStart(s) and not(hasExecution(s)),
     canOpen(at(dst, s)),

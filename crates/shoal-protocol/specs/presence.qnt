@@ -10,13 +10,10 @@ module presence {
     | Preparing(PrepStage)
     | Ready
     | Failed
-    // A lifecycle operation holds the worktree. It carries whether the
-    // workspace was failed, the state the operation returns it to.
-    | Busy(bool)
+    | Busy({ returnsToFailed: bool })
     | Removing(Prior)
     | Removed
-    // A move to the named machine is recorded here.
-    | Moving(str)
+    | Moving({ destination: str })
     | Restoring
 
   pure def isLive(p: Presence): bool = p != Absent and p != Removed
