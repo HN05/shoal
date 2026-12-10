@@ -165,9 +165,12 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
     if let Some(verdict) = review.verdict {
         outln!("Verdict:  {verdict}");
     }
-    if let Some(influenced) = review.influenced() {
-        let attests = format!("{influenced}; attests nothing");
-        outln!("Influence: {}", palette.paint(Style::Warning, attests));
+    if let Some(influence) = influence_line(review) {
+        let style = match review.steered() {
+            true => Style::Warning,
+            false => Style::Muted,
+        };
+        outln!("Influence: {}", palette.paint(style, influence));
     }
     match &review.posted {
         Some(Posted::Posted { url }) => outln!("Posted:   {url}"),
@@ -261,3 +264,16 @@ fn print_indented(text: &str, indent: usize) {
         }
     }
 }
+
+/// The influences on `review`'s reviewer, saying that it attests nothing
+/// while one lacks the user's vouch; none without any.
+fn influence_line(review: &Review) -> Option<String> {
+    let influenced = review.influenced()?;
+    Some(match review.steered() {
+        true => format!("{influenced}; attests nothing"),
+        false => influenced,
+    })
+}
+
+#[cfg(test)]
+mod tests;
