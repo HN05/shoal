@@ -40,11 +40,18 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
+    /// What holds back the bid for an agent's start that fits only by
+    /// displacing running work: what holds back every start. Memory does
+    /// not, since no reading shows the memory the running work gives back
+    /// once the start wins, which the target set counts.
+    pub(super) fn fits_displacing_agent_bid(&self) -> Result<(), Unfit> {
+        self.beside_starts()?;
+        self.agent.holds_every_start()
+    }
+
     /// What holds back the bid for a job that fits only by displacing
-    /// running work: what holds back every start. Memory does not, since no
-    /// reading shows the memory the running work gives back once the job
-    /// wins, which the target set counts.
-    pub(super) fn fits_displacing_bid(&self) -> Result<(), Unfit> {
+    /// running work, as for an agent's start.
+    pub(super) fn fits_displacing_job_bid(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
         self.measured.holds_every_start()
     }

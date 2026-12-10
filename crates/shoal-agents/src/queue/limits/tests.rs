@@ -1161,6 +1161,31 @@ fn a_pooled_bid_that_must_displace_displaces_nothing_and_says_so() {
 }
 
 #[test]
+fn a_pooled_start_bids_for_memory_only_its_win_frees() {
+    // Readings and the target set agree: 1 GiB is free beside the build.
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = one_gib_beside(vec![command_giver("build", new, 4 * GIB)]);
+    let queue = [ranked(pooled("pooled"), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert_eq!(pass.displacing, ["pooled".into()].into());
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    // A critical reading and the stagger hold the bid back all the same.
+    let held = Limits {
+        room: capacity::Room::Held(HeldBy::Reading),
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let pass = super::admit(&[], &queue, &held, false);
+    assert_eq!(pass.held.get("pooled"), Some(&HeldBy::Reading));
+    let staggered = Limits {
+        room: capacity::Room::Staggered,
+        ..limits
+    };
+    let pass = super::admit(&[], &queue, &staggered, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+}
+
+#[test]
 fn a_pooled_bid_in_free_room_says_it_displaces_nothing() {
     let limits = Limits {
         budget: Some(capacity::Budget {

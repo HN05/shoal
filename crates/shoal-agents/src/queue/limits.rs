@@ -585,7 +585,7 @@ impl<'a> AdmissionPass<'a> {
                 None => false,
             },
         };
-        self.rooms.fits_agent()?;
+        agent_fits(&self.rooms, displaces)?;
         Ok(displaces)
     }
 
@@ -866,11 +866,20 @@ fn job_fits(
         }
     };
     let fits = match (entry.work, displaces) {
-        (Work::PooledJob { .. }, true) => rooms.fits_displacing_bid(),
+        (Work::PooledJob { .. }, true) => rooms.fits_displacing_job_bid(),
         _ => rooms.fits_job(cost),
     };
     fits.map_err(|unfit| target.held_after_claim(unfit))?;
     Ok((pass, displaces))
+}
+
+/// What holds back an agent's start in `rooms`. A pooled start's bid that
+/// `displaces` running work waits for no memory that only its win frees.
+fn agent_fits(rooms: &Rooms, displaces: bool) -> Result<(), Unfit> {
+    match displaces {
+        true => rooms.fits_displacing_agent_bid(),
+        false => rooms.fits_agent(),
+    }
 }
 
 /// Take the memory of the CI job `entry`, expected to use `cost`, from the

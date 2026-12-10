@@ -1125,7 +1125,10 @@ takes only memory that no running work holds, so it pauses and stops no
 running work. It still keeps that memory from the entries after it, so local
 work admitted while it bids cannot take its room. Only one machine wins the
 start, and every machine that bids would otherwise make room for nothing. A
-start no running work makes room for, even by displacement, waits unbid.
+start no running work makes room for, even by displacement, waits unbid. A
+start that fits only by displacing lower-ranked work waits for no free memory,
+since that memory frees only once the start wins. A critical or missing
+reading, low disk and the stagger still hold its bid back.
 
 The bid says whether the machine starts the work in free room or only by
 displacing running work, which
