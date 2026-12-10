@@ -91,7 +91,6 @@ def endpoint(url):
     return url
 
 
-# Git's smart HTTP requests under a repository's clone URL.
 GIT_TRANSPORT = re.compile(r"^/[^?]*\.git/(info/refs|git-upload-pack|git-receive-pack)")
 
 

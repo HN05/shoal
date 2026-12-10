@@ -1127,7 +1127,7 @@ time.sleep(30)
         marker.to_str().unwrap(),
     ]);
     assert!(output.status.success());
-    stopping.wait().unwrap(); // Recovery may still require acknowledgement of unreadable environments.
+    stopping.wait().unwrap();
     assert!(
         root.join("saw-other").exists(),
         "other workspace was blocked until orphan was forcibly killed"
