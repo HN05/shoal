@@ -267,6 +267,22 @@ A command sends several requests. Approving it grants a scope token that its
 requests carry. The token takes that key's actions without asking again, for
 an hour at most, and ends with the daemon.
 
+### Agent tool calls
+
+An [ACP agent](agents.md#acp-agents) asks its client before the tool calls its
+tool's own config holds back. It has no terminal where the user could answer,
+so the `agent_tool_calls` key decides those calls as any key decides an
+action. The tool keeps deciding which calls ask, since only it knows them.
+The key defaults to `"direct"` in every mode, since the tool's config already
+chose what to ask about.
+
+The wrapper asks the daemon about each call, so a config change reaches a
+running agent. Under `"propose"`, the call is an action request that binds the
+call's ID with its title, kind and input. Each call is thus its own request,
+even one that repeats an earlier call. The wrapper reads the request until it
+is decided, and the agent learns the decision from the option the wrapper
+picks. Its space thus gets no message of the decision.
+
 ### Deciding for others
 
 Deciding is a key of its own, `decide`. A space that holds it decides any

@@ -4,6 +4,8 @@ use shoal_protocol::approvals::{
 
 use std::collections::BTreeMap;
 
+use shoal_protocol::tool_calls::{ToolCall, ToolCallVerdict};
+
 use anyhow::Result;
 
 use crate::connection::{Daemon, request};
@@ -85,6 +87,13 @@ pub async fn authorize(
         repository,
     };
     request(daemon, method).await
+}
+
+/// The verdict on the tool call `call` of the agent this process serves
+/// over ACP: allow or reject it, or wait for the approval request it made,
+/// whose decision asking again gives once it is made.
+pub async fn ask_tool_call(daemon: &impl Daemon, call: ToolCall) -> Result<ToolCallVerdict> {
+    request(daemon, ApprovalMethod::AskToolCall { call }).await
 }
 
 /// Let this process's command `action` read or control each space `asking`

@@ -382,3 +382,71 @@ async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allow
     let refused = format!("{:#}", approving.await.unwrap_err());
     assert!(refused.contains("admin"), "{refused}");
 }
+
+fn tool_call(id: &str) -> shoal_protocol::tool_calls::ToolCall {
+    shoal_protocol::tool_calls::ToolCall {
+        id: id.into(),
+        title: Some("List files".into()),
+        kind: Some("execute".into()),
+        input: Some(serde_json::json!({"command": "ls"})),
+    }
+}
+
+#[tokio::test]
+async fn a_tool_call_is_allowed_rejected_or_waits_for_its_decision() {
+    use shoal_protocol::tool_calls::ToolCallVerdict;
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
+    let repo = fixture.repository("repo").await;
+    let config = "[modes.chat.permissions]\nagent_tool_calls = 'propose'\n\
+                  [modes.worker.permissions]\nagent_tool_calls = 'deny'\n";
+    fixture.set_local_config(&repo, config);
+    let parent = chat(&fixture, "parent", "plan", Some(&repo), None).await;
+    let child = chat(&fixture, "child", "chat", Some(&repo), Some(&parent.id)).await;
+    let worker = chat(&fixture, "worker", "worker", Some(&repo), None).await;
+    let ask = async |space: &Space, id: &str| {
+        let (caller, call) = (Caller::of_space(space.id.clone()), tool_call(id));
+        let asked = fixture
+            .coordination
+            .ask_tool_call(&**fixture, &caller, &call);
+        asked.await.unwrap()
+    };
+
+    assert_eq!(ask(&parent, "call-1").await, ToolCallVerdict::Allow);
+    assert_eq!(ask(&worker, "call-1").await, ToolCallVerdict::Reject);
+
+    let ToolCallVerdict::Pending(request) = ask(&child, "call-1").await else {
+        panic!("a proposed tool call waits for its request");
+    };
+    assert_eq!(
+        request.target,
+        Target::Action(PermissionKey::AgentToolCalls)
+    );
+    let ToolCallVerdict::Pending(again) = ask(&child, "call-1").await else {
+        panic!("asking again finds the request pending");
+    };
+    assert_eq!(again.key, request.key);
+    let decide = async |number, approve| {
+        let decider = Caller::of_space(parent.id.clone());
+        let shown = fixture.coordination.show_approval(number).await.unwrap();
+        (fixture.coordination.decide_routed_approval(
+            &**fixture,
+            &decider,
+            number,
+            approve,
+            Some(shown),
+            Default::default(),
+        ))
+        .await
+        .unwrap();
+    };
+    decide(request.number, true).await;
+    assert_eq!(ask(&child, "call-1").await, ToolCallVerdict::Allow);
+
+    let ToolCallVerdict::Pending(denied) = ask(&child, "call-2").await else {
+        panic!("another call makes another request");
+    };
+    assert_ne!(denied.key, request.key);
+    decide(denied.number, false).await;
+    let shown = fixture.coordination.show_approval(denied.number).await;
+    assert_eq!(shown.unwrap().status, DecisionStatus::Denied);
+}

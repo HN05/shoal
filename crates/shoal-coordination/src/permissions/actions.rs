@@ -21,7 +21,8 @@ use crate::{
     config::permissions::{Acting, PermissionKey, Permissions},
     scope::Caller,
 };
-use shoal_protocol::approvals::{Asking, Grant, Reached};
+use shoal_protocol::approvals::{Asking, DecisionStatus, Grant, Reached};
+use shoal_protocol::tool_calls::{ToolCall, ToolCallVerdict};
 
 impl Coordination {
     /// Let `caller` take `action` as its space's permission for the action's
@@ -74,6 +75,24 @@ impl Coordination {
             }
         }
         undecided.map_or(Ok(()), Err)
+    }
+
+    /// The verdict on `call`, a tool call of the agent `caller` serves over
+    /// ACP, as its space's `agent_tool_calls` permission says: at once, or
+    /// from the decision of the request it makes, which asking again for
+    /// the same call reads and uses up.
+    pub async fn ask_tool_call(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        call: &ToolCall,
+    ) -> Result<ToolCallVerdict> {
+        let space = shoal_protocol::space_names::SpaceSelector::id(&caller.space_id);
+        let action = Action {
+            repository: self.space_repository(daemon, &space).await?,
+            ..Action::new(PermissionKey::AgentToolCalls, call.action())
+        };
+        tool_call_verdict(self.take_action(daemon, caller, action, Use::Take).await)
     }
 
     /// Let `caller` `start` an agent, a command or a job in `repository`
@@ -347,12 +366,45 @@ impl Coordination {
     }
 }
 
+/// The verdict on a tool call from `taken`, the result of taking its
+/// action: allowed at once or by an approval, waiting for a pending
+/// request, or rejected by its permission or a decision.
+fn tool_call_verdict(taken: Result<Taken>) -> Result<ToolCallVerdict> {
+    let error = match taken {
+        Ok(_) => return Ok(ToolCallVerdict::Allow),
+        Err(error) => error,
+    };
+    if error.is::<Refused>() {
+        return Ok(ToolCallVerdict::Reject);
+    }
+    match error.downcast::<Undecided>() {
+        Ok(Undecided(request)) if request.status == DecisionStatus::Pending => {
+            Ok(ToolCallVerdict::Pending(request))
+        }
+        Ok(_) => Ok(ToolCallVerdict::Reject),
+        Err(error) => Err(error),
+    }
+}
+
+/// An action that a permission refuses outright.
+#[derive(Debug)]
+struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// The refusal of `action`, which `key` governs and `permissions` deny.
 fn denied(action: &str, permissions: &Permissions, key: PermissionKey) -> anyhow::Error {
-    anyhow::anyhow!(
+    Refused(format!(
         "{action}: {}; ask the user to run it",
         permissions.cited(key)
-    )
+    ))
+    .into()
 }
 
 /// The refusal of `action` to a space on another machine whose `key`
@@ -362,10 +414,11 @@ fn proposed_elsewhere(
     permissions: &Permissions,
     key: PermissionKey,
 ) -> anyhow::Error {
-    anyhow::anyhow!(
+    Refused(format!(
         "{action}: {}, and approval cannot be asked for a space on another machine; ask the user to run it",
         permissions.cited(key)
-    )
+    ))
+    .into()
 }
 
 /// Whether taking an action uses up the approval that lets it.

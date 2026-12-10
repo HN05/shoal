@@ -81,6 +81,7 @@ pub mod surfaces;
 pub mod test_support;
 pub mod threads;
 pub mod time;
+pub mod tool_calls;
 pub mod transcripts;
 pub mod transfer;
 pub mod triggers;

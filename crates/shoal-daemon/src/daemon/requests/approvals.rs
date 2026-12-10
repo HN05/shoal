@@ -100,6 +100,12 @@ pub(super) async fn handle(
                     .await?,
             )
         }
+        ApprovalMethod::AskToolCall { call } => Body::ToolCallVerdict(
+            manager
+                .coordination
+                .ask_tool_call(&**manager, caller, &call)
+                .await?,
+        ),
         ApprovalMethod::AuthorizeReach { action, asking } => {
             let mut numbered = Vec::new();
             for asking in asking {
@@ -186,6 +192,7 @@ impl Checked for ApprovalMethod {
             | Self::DecideApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => None,
@@ -225,7 +232,9 @@ impl Scoped for ApprovalMethod {
             | ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
             // The caller's own permission decides it, for a space it may
             // not reach yet.
-            ApprovalMethod::AuthorizeAction { .. } | ApprovalMethod::AuthorizeReach { .. } => None,
+            ApprovalMethod::AuthorizeAction { .. }
+            | ApprovalMethod::AskToolCall { .. }
+            | ApprovalMethod::AuthorizeReach { .. } => None,
             // Only the push the user approved, which runs unscoped, ends it.
             ApprovalMethod::FinishPush { .. } => return Err(denied()),
             // Only another machine's daemon sends it, as the user.

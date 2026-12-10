@@ -57,6 +57,12 @@ pub enum ApprovalMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,
     },
+    /// Decide the tool call `call` of the agent the caller serves over ACP,
+    /// as its space's `agent_tool_calls` permission says. Asking again
+    /// for a call whose request is pending gives its decision once made.
+    AskToolCall {
+        call: crate::tool_calls::ToolCall,
+    },
     /// Let the caller's command `action` read or control each space
     /// `asking` names, outside the caller's subtree, with the spaces below
     /// it, as its permission for the question, `read_any_space` or
@@ -93,6 +99,7 @@ impl ApprovalMethod {
             | Self::BranchPush { .. }
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => false,
@@ -109,6 +116,7 @@ impl ApprovalMethod {
             | Self::WithdrawApproval { .. }
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. }
             | Self::PassOnMoved { .. } => false,
@@ -130,6 +138,7 @@ impl ApprovalMethod {
             | Self::BranchPush { .. }
             | Self::RequestPush { .. } => Forwarding::Online,
             Self::AuthorizeAction { .. }
+            | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => Forwarding::Never,
         }
@@ -149,6 +158,7 @@ impl ApprovalMethod {
             }
             Self::ListApprovals { space: None }
             | Self::AuthorizeAction { .. }
+            | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => None,
             // The machine that keeps them is the one asked.

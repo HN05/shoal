@@ -514,6 +514,13 @@ impl ApprovalRequest {
         }
     }
 
+    /// Whether the process that made it waits for its decision itself, as
+    /// an ACP agent's wrapper waits for a tool call's, so that its agent
+    /// needs no message of it.
+    pub fn awaited(&self) -> bool {
+        self.target == Target::Action(PermissionKey::AgentToolCalls)
+    }
+
     pub fn proposed_issue(&self) -> Option<&IssueSpecification> {
         match &self.specification {
             Specification::Issue(issue) => Some(issue),

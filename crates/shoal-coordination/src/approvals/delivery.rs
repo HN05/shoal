@@ -47,6 +47,9 @@ impl Coordination {
 
     /// Failure only logs; the decision stands.
     pub(crate) async fn tell_requester(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
+        if request.awaited() {
+            return;
+        }
         let message = request.decision_message();
         (self.tell_space(
             daemon,

@@ -323,6 +323,7 @@ response_bodies! {
     AppChange(crate::apps::store::Change),
     ScopeToken(crate::scope_tokens::ScopeToken),
     Granted(Option<crate::scope_tokens::ScopeToken>),
+    ToolCallVerdict(crate::tool_calls::ToolCallVerdict),
     OutsideReach(crate::approvals::OutsideReach),
     Branches(Vec<crate::model::Branch>),
     OpenedWorkspace(crate::model::OpenedWorkspace),
