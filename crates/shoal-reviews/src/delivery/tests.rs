@@ -178,3 +178,19 @@ fn a_long_series_with_long_summaries_fits_one_agent_message() {
     assert!(message.contains("to 46 hold them"), "{message}");
     assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
 }
+
+#[test]
+fn an_agent_that_cancels_the_rest_of_a_series_still_hears_what_was_found() {
+    let finished = part(17, "c1c1c1c", 1, (ReviewState::Finished, 1));
+    let cancelled = part(18, "c2c2c2c", 2, (ReviewState::Cancelled, 0));
+    let series = [finished, cancelled.clone()];
+    assert!(Ended::Series(&series).tells(true));
+    let none_finished = [
+        part(17, "c1c1c1c", 1, (ReviewState::Cancelled, 0)),
+        cancelled,
+    ];
+    assert!(!Ended::Series(&none_finished).tells(true));
+    assert!(Ended::Series(&none_finished).tells(false));
+    let alone = review(ReviewState::Cancelled, 0);
+    assert!(!Ended::Review(&alone).tells(true));
+}

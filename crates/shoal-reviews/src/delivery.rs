@@ -17,7 +17,8 @@ use shoal_refs::CommitId;
 impl Reviews {
     /// Deliver review `id`, which has ended: to whoever holds its findings,
     /// the workspace's agents or, for a PR a reviewer reviewed without a
-    /// workspace, the user, unless a process of the workspace cancelled it;
+    /// workspace, the user, unless a process of the workspace cancelled it
+    /// before any review of its series finished;
     /// and as a notice to the workspace's coordinator, unless a space wrote
     /// it, which coordinates the workspace or is above the one that does.
     pub(crate) async fn deliver(&self, daemon: &dyn Daemon, id: ReviewId) {
@@ -52,7 +53,8 @@ impl Reviews {
                 .await;
             return;
         }
-        if cancelled_by.as_ref() != Some(&review.workspace_id)
+        let cancelled_here = cancelled_by.as_ref() == Some(&review.workspace_id);
+        if ended.tells(cancelled_here)
             && let Err(error) = daemon
                 .messages()
                 .message(&review.workspace_id, kind, ended.agent_message())
@@ -103,6 +105,19 @@ impl<'a> Ended<'a> {
             Self::Review(review) => notice(review),
             Self::Series(series) => series_notice(series),
         }
+    }
+
+    /// Whether the workspace's agents hear of it, given whether a process
+    /// of the workspace `cancelled_here` what ended it: they do unless
+    /// they cancelled it before any of its reviews finished, since what a
+    /// finished review found reaches them only through this alert.
+    fn tells(&self, cancelled_here: bool) -> bool {
+        let finished = |review: &Review| review.state == ReviewState::Finished;
+        let found = match self {
+            Self::Review(review) => finished(review),
+            Self::Series(series) => series.iter().any(finished),
+        };
+        !cancelled_here || found
     }
 }
 
