@@ -798,10 +798,10 @@ module spaces {
 
   // ---- The hub's pool
 
-  // A heavy start that no machine starts now waits in the hub's pool. The
-  // caller's machine numbers the space and sends the start to the hub,
-  // whose row is its only record: no machine records the space
-  // (`pool_start`).
+  // A heavy start that needs no particular machine waits in the hub's
+  // pool, whatever room the machines have. The caller's machine numbers
+  // the space and sends the start to the hub, whose row is its only
+  // record: no machine records the space (`pool_start`).
   action poolStart(s: str): bool = all {
     not(isChat(s)),
     not(st.pooled.get(s)),

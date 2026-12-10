@@ -216,7 +216,7 @@ impl Hub {
             return Ok(placed.map(Placing::Machine));
         }
         let (snapshot, members) = (self.described_snapshot(daemon, request, eligible)).await?;
-        Ok(match pool::waits_unplaced(&snapshot) {
+        Ok(match pool::pools(&snapshot) {
             true => Some(Placing::Pool(unplaced(&snapshot, &members))),
             false => (self.placed(&snapshot, &members).await).map(Placing::Machine),
         })

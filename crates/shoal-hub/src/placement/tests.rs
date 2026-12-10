@@ -64,7 +64,7 @@ fn on_machine(placing: Option<Placing>) -> Decision {
 }
 
 /// Where a hub whose `config` sets its placement places a heavy start its
-/// own machine, which has no room, makes, by whether it is `poolable`.
+/// own machine, which has room, makes, by whether it is `poolable`.
 async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
     use shoal_core::config::Config;
 
@@ -75,6 +75,7 @@ async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
     let own = hub.own_member().await.unwrap();
     let capacity = Capacity {
         launches: crate::stand_in::launching(&["claude"]),
+        heavy_free: 2,
         light_free: true,
         ..Capacity::default()
     };
@@ -90,7 +91,7 @@ async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
 }
 
 #[tokio::test]
-async fn a_poolable_heavy_start_no_machine_starts_now_waits_in_the_pool() {
+async fn a_poolable_heavy_start_waits_in_the_pool_while_a_machine_has_room() {
     let placing = placed_heavy("", true).await;
     assert!(matches!(placing, Some(Placing::Pool(_))), "{placing:?}");
 }

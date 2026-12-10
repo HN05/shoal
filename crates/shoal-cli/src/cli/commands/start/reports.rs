@@ -109,7 +109,7 @@ fn placement_text(first: String, skipped: &[Skipped], agent: Option<&str>) -> St
         .join("\n")
 }
 
-const UNPLACED: &str = "waits in the hub's pool: no machine has room now";
+const UNPLACED: &str = "waits in the hub's pool for a machine to claim it";
 
 fn placed(decision: &Decision) -> String {
     let unanswered =

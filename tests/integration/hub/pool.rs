@@ -21,6 +21,7 @@ const NIGHTLY: &str = "[triggers.nightly]\non = 'webhook'\nagent = 'pi'\nbranch 
 
 struct Machines {
     hub: Base,
+    origin: String,
     server: Base,
     server_id: String,
     coordinator: String,
@@ -48,24 +49,12 @@ fn machines_with(setup: Option<&str>) -> Machines {
     git(&hub.repo, &["add", "."]);
     git_with_identity(&hub.repo, &["commit", "-q", "-m", "config"]);
     let origin = give_origin(&hub);
-    let server = Base::start(
-        home(),
-        &format!(
-            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = 1\n{NO_DISK}{AGENT}"
-        ),
-        "notes",
-        &[],
-    );
-    let there = server.root.path();
-    install_test_script(there.join("bin/zmx"), zmx::terminal_zmx());
-    crate::support::zmx::prepare_ownership_lock(there);
-    git(there, &["clone", "-q", &origin, "clone"]);
-    server.ok(&["repo", "add", there.join("clone").to_str().unwrap()]);
-    let server_id = join(&server, &hub, "server");
+    let (server, server_id) = joined(&hub, &origin, ("server", 1));
     let coordinator = workspace(&hub, "coordinator");
     ready_at(&server, &coordinator, &hub_machine(&hub));
     let machines = Machines {
         hub,
+        origin,
         server,
         server_id,
         coordinator,
@@ -74,11 +63,37 @@ fn machines_with(setup: Option<&str>) -> Machines {
     machines
 }
 
+/// A machine named `name` that runs `max_heavy_agents`, with a clone of
+/// `origin`, joined to `hub`, with its member ID.
+fn joined(hub: &Base, origin: &str, (name, max_heavy_agents): (&str, u32)) -> (Base, String) {
+    let machine = Base::start(
+        home(),
+        &format!(
+            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = {max_heavy_agents}\n{NO_DISK}{AGENT}"
+        ),
+        "notes",
+        &[],
+    );
+    let there = machine.root.path();
+    install_test_script(there.join("bin/zmx"), zmx::terminal_zmx());
+    crate::support::zmx::prepare_ownership_lock(there);
+    git(there, &["clone", "-q", origin, "clone"]);
+    machine.ok(&["repo", "add", there.join("clone").to_str().unwrap()]);
+    let id = join(&machine, hub, name);
+    (machine, id)
+}
+
 fn heavy_free(machines: &Machines, free: u64) {
-    wait_for("the server's room", || {
-        let members = machines.hub.ok(&["network", "ls"])["members"].clone();
+    reported_free(&machines.hub, &machines.server_id, free);
+}
+
+/// Wait until the hub reads that the machine `id` has `free` heavy slots
+/// and the repository.
+fn reported_free(hub: &Base, id: &str, free: u64) {
+    wait_for("the machine's room", || {
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let server = (members.as_array().unwrap().iter())
-            .find(|member| member["id"] == machines.server_id.as_str())
+            .find(|member| member["id"] == id)
             .cloned()?;
         let capacity = &server["capacity"];
         let repositories = capacity["repositories"].as_array()?;
@@ -99,13 +114,6 @@ fn started(machines: &Machines, args: &[&str]) -> Vec<Value> {
     assert!(started.status.success(), "{}", printed(&started));
     let shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
     shown.map(Result::unwrap).collect()
-}
-
-fn placement(shown: &[Value]) -> Value {
-    match &shown[0]["placement"] {
-        Value::Null => shown.last().unwrap().clone(),
-        placement => placement.clone(),
-    }
 }
 
 /// The space of a start that `shown` says waits in the hub's pool, which
@@ -153,9 +161,7 @@ fn running_on_server(machines: &Machines, name: &str) -> String {
 }
 
 fn full(machines: &Machines) -> String {
-    let shown = started(machines, &["--branch", "held"]);
-    let placed = placement(&shown);
-    assert_eq!(placed["machine"], machines.server_id.as_str(), "{placed}");
+    started(machines, &["--branch", "held"]);
     let held = running_on_server(machines, "held");
     heavy_free(machines, 0);
     held
@@ -188,13 +194,56 @@ fn pooled(machines: &Machines) -> usize {
 }
 
 #[test]
-fn a_heavy_start_some_machine_starts_now_goes_there_at_once() {
+fn a_heavy_start_waits_in_the_pool_while_a_machine_has_room_which_claims_it() {
     let machines = machines();
     let shown = started(&machines, &["--branch", "child"]);
-    let placed = placement(&shown);
-    assert_eq!(placed["machine"], machines.server_id.as_str(), "{placed}");
-    listed_on(&machines, "child", &machines.server_id);
-    assert_eq!(pooled(&machines), 0);
+    let waiting = pooled_start(&shown);
+    let claimed = listed_on(&machines, "child", &machines.server_id);
+    assert_eq!(claimed["number"], waiting["number"], "{claimed}");
+    running_on_server(&machines, "child");
+    wait_for("the start out of the pool", || {
+        (pooled(&machines) == 0).then_some(())
+    });
+}
+
+/// The spaces named `names` that the machine `machine` runs, as the hub
+/// lists them.
+fn on_machine(machines: &Machines, names: &[&str], machine: &str) -> usize {
+    let listed = machines.hub.ok(&["list"]);
+    (listed.as_array().unwrap().iter())
+        .filter(|space| {
+            names.iter().any(|name| space["name"] == *name) && space["machine"] == machine
+        })
+        .count()
+}
+
+#[test]
+fn a_burst_while_a_machine_is_dark_waits_in_the_pool_for_it_to_return() {
+    let machines = machines();
+    let (mut desk, desk_id) = joined(&machines.hub, &machines.origin, ("desk", 2));
+    reported_free(&machines.hub, &desk_id, 2);
+    let names = ["one", "two", "three"];
+    desk.restart_after(|| {
+        wait_for("the desk dark", || {
+            let members = machines.hub.ok(&["network", "ls"])["members"].clone();
+            let desk = (members.as_array().unwrap().iter())
+                .find(|member| member["id"] == desk_id.as_str())?;
+            (desk["connected"] == false).then_some(())
+        });
+        for name in names {
+            pooled_start(&started(&machines, &["--branch", name]));
+        }
+        wait_for("the server's claim of one", || {
+            (on_machine(&machines, &names, &machines.server_id) == 1).then_some(())
+        });
+        assert_eq!(pooled(&machines), 2);
+    });
+    wait_for("the desk's claims of the rest", || {
+        (on_machine(&machines, &names, &desk_id) == 2).then_some(())
+    });
+    wait_for("the starts out of the pool", || {
+        (pooled(&machines) == 0).then_some(())
+    });
 }
 
 #[test]

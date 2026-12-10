@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    Arbitration, Bid, CLAIM_STEP, arbitrate, claim_delay, job_claim_delay, scarcity, waits_unplaced,
+    Arbitration, Bid, CLAIM_STEP, arbitrate, claim_delay, job_claim_delay, pools, scarcity,
 };
 use shoal_protocol::placement::{
     Placed, Placement, Reason,
@@ -79,67 +79,35 @@ fn machine(id: &str, heavy_free: u32, heavy_waiting: u32) -> Machine {
     }
 }
 
-fn at_risk(mut machine: Machine) -> Machine {
-    machine.capacity.as_mut().unwrap().at_risk = true;
-    machine
-}
-
 fn paused(mut machine: Machine) -> Machine {
     machine.capacity.as_mut().unwrap().paused = Some(shoal_time::UnixTime::from_seconds(1));
     machine
 }
 
 #[test]
-fn a_heavy_start_waits_unplaced_when_every_machine_is_full() {
+fn a_heavy_start_waits_unplaced_whatever_room_a_machine_has() {
     let full = vec![machine("server", 0, 0), machine("desk", 1, 1)];
-    assert!(waits_unplaced(&snapshot(true, Lifetime::Lasting, full)));
+    assert!(pools(&snapshot(true, Lifetime::Lasting, full)));
+    let one_free = vec![machine("server", 0, 0), machine("desk", 2, 1)];
+    assert!(pools(&snapshot(true, Lifetime::Lasting, one_free)));
 }
 
 #[test]
-fn a_heavy_start_some_machine_admits_now_does_not_wait() {
-    let one_free = vec![machine("server", 0, 0), machine("desk", 2, 1)];
-    assert!(!waits_unplaced(&snapshot(
-        true,
-        Lifetime::Lasting,
-        one_free
-    )));
+fn a_heavy_start_only_one_machine_fits_waits_unplaced() {
+    let lone = vec![machine("server", 2, 0), elsewhere("desk")];
+    assert!(pools(&snapshot(true, Lifetime::Lasting, lone)));
 }
 
 #[test]
 fn a_light_start_never_waits_unplaced() {
     let full = vec![machine("server", 0, 0)];
-    assert!(!waits_unplaced(&snapshot(false, Lifetime::Lasting, full)));
-}
-
-#[test]
-fn a_paused_machine_with_room_leaves_a_heavy_start_waiting() {
-    let full_or_paused = vec![machine("desk", 0, 0), paused(machine("server", 2, 0))];
-    assert!(waits_unplaced(&snapshot(
-        true,
-        Lifetime::Lasting,
-        full_or_paused
-    )));
+    assert!(!pools(&snapshot(false, Lifetime::Lasting, full)));
 }
 
 #[test]
 fn a_start_no_machine_fits_stays_with_its_caller() {
     let only_paused = vec![paused(machine("server", 2, 0))];
-    assert!(!waits_unplaced(&snapshot(
-        true,
-        Lifetime::Lasting,
-        only_paused
-    )));
-}
-
-#[test]
-fn a_machine_at_risk_admits_only_disposable_work() {
-    let risky = || vec![at_risk(machine("laptop", 1, 0))];
-    assert!(waits_unplaced(&snapshot(true, Lifetime::Lasting, risky())));
-    assert!(!waits_unplaced(&snapshot(
-        true,
-        Lifetime::Disposable,
-        risky()
-    )));
+    assert!(!pools(&snapshot(true, Lifetime::Lasting, only_paused)));
 }
 
 fn away(mut machine: Machine) -> Machine {

@@ -695,10 +695,11 @@ that shares no run with another has no speed for that repository.
 alone serves, which no other connected `always_on` machine has, with their
 summed demand.
 
-A heavy start that no connected machine would start now waits at the hub, in
-its [pool](#the-pool), until a machine has room. A start that finds its
-machine full meanwhile waits in its queue there. Placement never moves a
-space once a machine prepared it.
+A heavy start that needs no particular machine waits at the hub, in its
+[pool](#the-pool), until a machine claims it, even while some machine has
+room. Any other start goes to its machine at once, and waits in its queue
+there while that machine is full. Placement never moves a space once a
+machine prepared it.
 
 `balanced` places a start by its lifetime, its weight and what it requires. A
 start with `--disposable` is disposable, and any other is lasting. It ranks
@@ -751,6 +752,7 @@ ahead. It also names each connected machine it skipped: for lacking the
 repository, for an agent it cannot launch there, for having not reported yet,
 or for a user who walked away or paused it. `--json` gives these as
 `placement`, in a chat's start and as a last document after a workspace's.
+A start that waits in the pool names only the machines it skipped.
 
 A start stays on your machine, with a warning, when the hub cannot be asked.
 So does a start that never reached the chosen machine, such as one that went
@@ -758,8 +760,10 @@ offline since its last report.
 
 ### The pool
 
-A heavy start without `--now` or `--focus` waits at the hub, unplaced, when
-no connected machine it may go to by rule 1 would start it now. The hub keeps
+A heavy start without `--now` or `--focus` waits at the hub, unplaced,
+whatever room the machines have, and so does one that only one machine can
+run. A start counts as heavy when it is heavy on every connected machine
+that can run it. The hub keeps
 the start, with its space's number, name, parent, issue and priority, as its
 only record: no machine records the space until one claims it. `shoal start`
 reports that it waits, with the space's number, and returns, as a queued
@@ -774,8 +778,10 @@ claims it, until `shoal resume` offers it to the machines again.
 A pooled space works its issue: another start of the issue is refused as for
 any space that works it, and an `unowned_issue` trigger leaves it alone.
 
-A start stays out of the pool, and goes where placement puts it, when its
-base only your machine has, as for unpushed commits. When the hub cannot be
+A start stays out of the pool, and goes where placement puts it, when it
+copies a workspace or forks a session, or when its base only your machine
+has, as for unpushed commits. Under `placement = "local"`, no start waits in
+the pool. When the hub cannot be
 reached, it starts on your machine, as without a hub. When the hub may have
 kept it but did not answer, the start fails, naming the space `shoal list`
 shows should the hub have kept it.

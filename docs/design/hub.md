@@ -1449,8 +1449,10 @@ rule that applies:
    since a machine's queue waits only for its own spaces.
 6. A start whose space reads other worktrees, with `--read`, goes to their
    machine, since a reader reads only worktrees on its own.
-7. Otherwise the hub's placement policy chooses, among the machines that
-   register the start's repository, or any machine for a start without one.
+7. Otherwise the hub chooses, among the machines that register the start's
+   repository, or any machine for a start without one: a heavy start waits
+   in its [pool](#the-pool) for their bids, and the placement policy places
+   any other.
 
 Only spaces in the caller's scope count for rules 3 to 6, so neither the
 start nor its refusal reveals where any other space runs. Two facts that
@@ -1464,13 +1466,14 @@ A copy and a fork are placed like any start: the launch carries the copy's
 files and the forked session to the machine it goes to, as
 [What a launch carries](#what-a-launch-carries) says.
 
-A start that some connected machine would start now goes there at once, and
-that machine's own [queue](queue.md) and admission decide when its agent
-starts. A heavy start that no machine would start now waits unplaced in the
-hub's [pool](#the-pool) instead, so the first machine to free a slot takes
-it, rather than the one that ranked best when the command ran. Placement
-never moves a space once a machine prepared it. Rebalancing running work is
-a [move](moves.md).
+A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
+while some machine has room. Machines bid for it
+with the room they have as they bid, so it goes where it starts soonest,
+rather than where capacity reports up to 15 seconds old said it would. The
+bid window adds a few seconds, which is small next to setup. Any other start
+goes to its machine at once, and that machine's own [queue](queue.md) and
+admission decide when its agent starts. Placement never moves a space once a
+machine prepared it. Rebalancing running work is a [move](moves.md).
 
 A start that `--machine` sends elsewhere keeps the caller's
 [focus](terminals.md#focus) decision. When the start would open focused here,
@@ -1529,14 +1532,20 @@ one machine's. The pool keeps the CI jobs its machines report too, as
 [The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says; this section
 covers what both share and what a start does.
 
-A heavy start goes to the pool when no connected machine it may go to, by the
-hard rules, would start it now. A light start, one that skips the queue, one
-`--machine` names and one that needs the caller's machine go to their
-machine at once, as above. So does one whose base only the caller's machine
-has, since a claimer starts it from the origin, and one with blockers, which
-stay with the machine of the work they wait for. The caller's machine says
-whether its start may wait in the pool, and the hub's placement sends one
-that may to the pool or a machine, so the pool needs no machine to rank.
+A heavy start that needs no particular machine goes to the pool, whatever
+room the machines report. It goes there too when only one joined machine
+fits it, which then wins its own bid at once. A start is heavy here when it
+is heavy on every connected machine that fits it. A light start, one that
+skips the queue, one `--machine` names and one that needs the caller's
+machine go to their machine at once, as above. So does a copy or a fork,
+whose files or session only its launch carries, one whose base only the
+caller's machine has, since a claimer starts it from the origin, and one
+with blockers, which stay with the machine of the work they wait for. Under
+`local`, no start goes to the pool.
+
+The caller's machine says whether its start may wait in the pool, since only
+it knows what the start carries. The hub then sends it to the pool or to a
+machine, and a start sent to the pool needs no machine `balanced` ranks.
 
 #### One record
 

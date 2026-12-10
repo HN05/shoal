@@ -12,7 +12,7 @@ use shoal_protocol::{
     },
     paths::Paths,
     placement::{Placement, snapshot::Weight},
-    protocol::Launched,
+    protocol::{LaunchAnswer, Launched},
 };
 use shoal_schedule::placement::fitting::Fits;
 
@@ -108,59 +108,33 @@ fn placed(machines: &Machines, args: &[&str]) -> Value {
 }
 
 #[test]
-fn a_heavy_start_goes_to_an_always_on_machine_with_a_free_heavy_slot() {
+fn a_heavy_start_whose_agent_would_run_in_the_users_terminal_waits_in_the_pool() {
     let machines = machines("machine.max_heavy_agents = 2\n");
-    let placement = placed(&machines, &["--branch", "child"]);
-    assert_eq!(
-        placement["machine"],
-        machines.server_id.as_str(),
-        "{placement}"
-    );
-    assert_eq!(placement["reason"], "heavy_slot", "{placement}");
-    assert_eq!(placement["policy"], "balanced", "{placement}");
-    created_on_server(&machines, "child");
-}
-
-#[test]
-fn a_start_whose_agent_would_run_in_the_users_terminal_goes_to_an_always_on_machine() {
-    let machines = machines("machine.max_heavy_agents = 2\n");
-    let launched = from_terminal(&machines, "child", false);
-    let placement = launched.placement.expect("the start was placed");
-    assert_eq!(placement.machine.to_string(), machines.server_id);
-    assert!(launched.machine.is_some(), "{:?}", launched.start);
-    created_on_server(&machines, "child");
+    let launch = terminal_launch(&machines, "child", false);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let answer = runtime.block_on(launches::launch(&app(&machines), launch));
+    let answer = answer.unwrap();
+    assert!(matches!(answer, LaunchAnswer::Pooled(_)), "{answer:?}");
 }
 
 const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagent.max_heavy_running = 1\n";
 
 #[test]
-fn a_start_from_a_terminal_on_an_issue_waits_in_the_queue_of_the_machine_it_is_placed_on() {
-    let machines = machines(ONE_PER_REPOSITORY);
-    held_on_server(&machines);
-    let launched = from_terminal(&machines, "child", false);
-    assert!(launched.machine.is_some(), "{:?}", launched.start);
-    let space = launched.space.id.to_string();
-    wait_for("the repository's limit holding the start", || {
-        let queue = queued_entries(machines.server.ok(&["queue"]));
-        let entry = (queue.as_array().unwrap().iter())
-            .find(|entry| entry["space_id"] == space.as_str())?
-            .clone();
-        assert_eq!(entry["state"], "queued", "{entry}");
-        (entry["held_by"]["reason"] == "repository_limit").then_some(())
-    });
-}
-
-#[test]
 fn an_interactive_start_placed_on_another_machine_starts_at_once() {
     let machines = machines(ONE_PER_REPOSITORY);
     held_on_server(&machines);
-    let launched = from_terminal(&machines, "child", true);
+    let launched = from_terminal_now(&machines, "child");
     assert!(launched.machine.is_some(), "{:?}", launched.start);
     running_on_server(&machines, "child");
 }
 
-fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
-    let launch = terminal_launch(machines, branch, now);
+/// A start from a terminal that skips the queue, which placement sends to
+/// a machine at once.
+fn from_terminal_now(machines: &Machines, branch: &str) -> Launched {
+    launched(machines, terminal_launch(machines, branch, true))
+}
+
+fn launched(machines: &Machines, launch: Launch) -> Launched {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime
         .block_on(launches::launch(&app(machines), launch))
@@ -185,12 +159,7 @@ fn held_on_server(machines: &Machines) {
     let server = machines.server.root.path();
     install_test_script(server.join("bin/zmx"), zmx::terminal_zmx());
     crate::support::zmx::prepare_ownership_lock(server);
-    let placement = placed(machines, &["--branch", "held"]);
-    assert_eq!(
-        placement["machine"],
-        machines.server_id.as_str(),
-        "{placement}"
-    );
+    placed(machines, &["--branch", "held", "--machine", "server"]);
     running_on_server(machines, "held");
 }
 
@@ -207,8 +176,7 @@ fn running_on_server(machines: &Machines, name: &str) {
 #[test]
 fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
     let machines = machines("machine.max_heavy_agents = 2\n");
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let outside = workspace(&machines.hub, "outside");
     let args = ["--branch", "later", "--add-blocker", &child];
     let started = started(
@@ -224,8 +192,7 @@ fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
 #[test]
 fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let named = Launch {
         mode: Some("remote".into()),
         blockers: vec![child.clone()],
@@ -242,8 +209,7 @@ fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
 #[test]
 fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let repo = machines.hub.repo.to_str().unwrap();
     let parent = ["--parent", &machines.coordinator];
     machines
@@ -263,8 +229,7 @@ fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
 #[test]
 fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blockers() {
     let machines = machines("machine.max_heavy_agents = 2\n");
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let repo = machines.hub.repo.to_str().unwrap();
     let parent = ["--parent", &machines.coordinator];
     machines
@@ -281,8 +246,7 @@ fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blocke
 fn a_start_follows_its_blocking_spaces_with_a_git_profile_only_their_machine_has() {
     let profile = "[machine.git_profiles.remote]\nuser.email = 'remote@example.invalid'\n";
     let machines = machines(&format!("machine.max_heavy_agents = 2\n{profile}"));
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let args = ["--branch", "later", "--git-profile", "remote"];
     placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     created_on_server(&machines, "later");
@@ -304,6 +268,13 @@ fn settled(
     }
 }
 
+/// The space `child`, which the coordinator starts on the server: a heavy
+/// start placement would leave to the pool's bids.
+fn child_on_server(machines: &Machines) -> String {
+    placed(machines, &["--branch", "child", "--machine", "server"]);
+    created_on_server(machines, "child")
+}
+
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
         let listed = machines.hub.ok(&["list"]);
@@ -316,8 +287,7 @@ fn created_on_server(machines: &Machines, name: &str) -> String {
 #[test]
 fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     let machines = machines("machine.max_heavy_agents = 2\n");
-    placed(&machines, &["--branch", "child"]);
-    let child = created_on_server(&machines, "child");
+    let child = child_on_server(&machines);
     let blocked = Launch {
         blockers: vec![child.clone()],
         ..terminal_launch(&machines, "later", false)
@@ -346,11 +316,10 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
 }
 
 #[test]
-fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_stays() {
+fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_waits_in_the_pool() {
     let machines = machines("machine.max_heavy_agents = 0\n");
     let heavy = placed(&machines, &["--branch", "child"]);
-    assert_eq!(heavy["machine"], hub_machine(&machines.hub), "{heavy}");
-    assert_eq!(heavy["reason"], "overflow", "{heavy}");
+    assert!(heavy["machine"].is_null(), "{heavy}");
     let light = placed(&machines, &["--mode", "chat", "--name", "notes"]);
     assert_eq!(light["machine"], machines.server_id.as_str(), "{light}");
     assert_eq!(light["reason"], "no_heavy_agents", "{light}");
@@ -372,7 +341,9 @@ fn app(machines: &Machines) -> Connector {
 #[test]
 fn without_an_answer_from_the_placer_balanced_places_the_start() {
     let machines = machines_with("placement = \"external\"\n", "");
-    let unplaced = placed(&machines, &["--branch", "first"]);
+    // A heavy start would wait in the pool, which asks no placer.
+    let light = ["--mode", "chat", "--name"];
+    let unplaced = placed(&machines, &[&light[..], &["first"]].concat());
     assert_eq!(unplaced["policy"], "balanced", "{unplaced}");
     assert_eq!(unplaced["unanswered"], "no_placer", "{unplaced}");
     // A placer that is asked but never answers is late, whatever the
@@ -382,7 +353,7 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     let mut placing = runtime.block_on(Placing::serve(&app)).unwrap();
     // It keeps its registration, which a placer that hangs up would end.
     let asked = runtime.spawn(async move { (placing.next().await, placing) });
-    let late = placed(&machines, &["--branch", "second"]);
+    let late = placed(&machines, &[&light[..], &["second"]].concat());
     assert_eq!(late["policy"], "balanced", "{late}");
     assert_eq!(late["unanswered"], "late", "{late}");
     let (asked, _placing) = runtime.block_on(asked).unwrap();
@@ -391,7 +362,7 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     assert_eq!(snapshot.machines.len(), 2);
     let server = (snapshot.machines.iter()).find(|machine| machine.id == *machines.server_id);
     let weight = snapshot.request.weight_on(server.unwrap());
-    assert_eq!(weight, Ok(Weight::Heavy));
+    assert_eq!(weight, Ok(Weight::Light));
     let refused = runtime.block_on(answer_placement(&app, asked.number, Placement::default()));
     assert!(refused.is_err(), "{refused:?}");
 }
@@ -469,8 +440,11 @@ fn server_drops_out(machines: &Machines) {
 fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     let runtime = tokio::runtime::Runtime::new().unwrap();
+    // One that skips the queue goes to its machine at once, rather than
+    // to the pool.
     let launch = Launch {
         here: false,
+        now: true,
         ..heavy_launch(&machines, "moved")
     };
     let dialogue = Dialogue::default();

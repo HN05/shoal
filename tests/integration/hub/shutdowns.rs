@@ -39,7 +39,14 @@ pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
 pub(super) fn running(machine: &Base, args: &[&str], name: &str) -> String {
     let started = machine.run(&[args, &["--agent", "pi", "--name", name, "--json"]].concat());
     assert!(started.status.success(), "{}", printed(&started));
-    let id = machine.id(name);
+    // A heavy start in a network waits in the hub's pool until a machine
+    // claims it.
+    let id = wait_for("its space on the machine", || {
+        let listed = machine.ok(&["list"]);
+        let here = (listed.as_array()?.iter())
+            .find(|space| space["name"] == name && space["machine"].is_null())?;
+        here["id"].as_str().map(str::to_owned)
+    });
     wait_for("its agent running", || {
         runs_agent(machine, &id).then_some(())
     });

@@ -6,32 +6,27 @@ use std::time::Duration;
 
 use shoal_protocol::placement::{
     Placement,
-    snapshot::{Capacity, Lifetime, Machine, Request, Snapshot, Weight},
+    snapshot::{Capacity, Machine, Request, Snapshot, Weight},
 };
 
-use super::{Balanced, Placer, balanced, fitting::Fits};
+use super::{Balanced, Placer, fitting::Fits};
 use shoal_ids::member_ids::MemberId;
 
 /// How long a job's claim waits for each machine ranked ahead of the
 /// claimer, so the best-ranked machine with room claims first.
 pub const CLAIM_STEP: Duration = Duration::from_secs(15);
 
-/// Whether the task of `snapshot` waits unplaced: it is heavy on every
-/// connected machine it fits, which then each weigh it alike, and none of
-/// those it may go to starts it now. Lasting work counts only a machine that
-/// is not at risk, as placement sends it to no other. A task no machine fits
-/// stays with its caller, as placement leaves it.
-pub fn waits_unplaced(snapshot: &Snapshot) -> bool {
+/// Whether the task of `snapshot` waits unplaced in the pool: it is heavy
+/// on every connected machine it fits, which then each weigh it alike, so
+/// the bids of those with room decide where it goes, whatever room they
+/// reported. A task no machine fits stays with its caller, as placement
+/// leaves it.
+pub fn pools(snapshot: &Snapshot) -> bool {
     let request = &snapshot.request;
-    let weights: Vec<(&Machine, Weight)> = (snapshot.machines.iter())
-        .filter_map(|machine| Some((machine, request.weight_on(machine).ok()?)))
-        .collect();
-    let heavy = !weights.is_empty() && weights.iter().all(|(_, weight)| *weight == Weight::Heavy);
-    let starts_now = |(machine, weight): &(&Machine, Weight)| {
-        balanced::admits_now(*weight, machine)
-            && (request.lifetime == Lifetime::Disposable || !balanced::at_risk(machine))
-    };
-    heavy && !weights.iter().any(starts_now)
+    let mut weights = (snapshot.machines.iter())
+        .filter_map(|machine| request.weight_on(machine).ok())
+        .peekable();
+    weights.peek().is_some() && weights.all(|weight| weight == Weight::Heavy)
 }
 
 /// How many of `machines` could start the task of `request` by what each
