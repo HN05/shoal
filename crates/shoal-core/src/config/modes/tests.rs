@@ -2,6 +2,12 @@ use super::{ModeName, defining, ensure_startable};
 use crate::model::ModeSpace;
 
 #[test]
+fn config_may_change_the_configure_mode() {
+    let layer = crate::config::repo::parse("[modes.configure]\nweight = 'heavy'\n").unwrap();
+    super::validate(&layer).unwrap();
+}
+
+#[test]
 fn a_setup_takes_the_definition_of_its_base_mode() {
     let chat = ModeSpace {
         worktree: false,

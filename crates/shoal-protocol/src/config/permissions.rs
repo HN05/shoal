@@ -216,6 +216,11 @@ impl PermissionsConfig {
         ..Self::KEY_DEFAULTS
     };
 
+    pub const CONFIGURING: Self = Self {
+        admin: Some(Acting::Direct),
+        ..Self::COORDINATING
+    };
+
     pub const REVIEWING: Self = Self {
         issue_open: Some(Opening::Deny),
         pr_open: Some(Opening::Deny),

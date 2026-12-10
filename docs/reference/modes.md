@@ -20,6 +20,7 @@ Shoal ships these modes:
 | `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
+| `configure` | chat without a repository, light | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
 | `review` | workspace at a commit, light | `review` | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
 | `audit` | workspace at a commit, light | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
 
@@ -27,8 +28,8 @@ Each built-in mode lists a rule of its own name last, and all but `review` list
 `work` first. A repository's
 `.shoal/rules/<mode>.md` thus adds to that mode without redefining it, such as
 `.shoal/rules/plan.md` to `plan`. A rule that other modes list too adds to
-each of them: `rules/chat.md` reaches `plan`, `coordinate` and `orchestrate`
-as well as `chat`.
+each of them: `rules/chat.md` reaches `plan`, `coordinate`, `orchestrate` and
+`configure` as well as `chat`.
 
 Shoal also ships these rules:
 
@@ -40,6 +41,7 @@ Shoal also ships these rules:
   `review` mode follows.
 - `orchestrate` says what a master session does.
 - `audit` says how an audit runs and how its workers report.
+- `configure` says how an agent writes Shoal's config with you.
 - `worker`, `chat`, `plan` and `coordinate` have no text of their own.
 
 ## The setup mode

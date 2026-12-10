@@ -2574,6 +2574,7 @@ fn start_on_a_terminal_picks_its_mode() {
             "worker",
             "audit",
             "chat",
+            "configure",
             "coordinate",
             "orchestrate",
             "plan"

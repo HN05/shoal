@@ -1,0 +1,36 @@
+Configure Shoal for what your task names: this machine's global config, or a
+registered repository's config. When it names neither, ask the user which.
+
+Study how the machine or the repository is used and work out which Shoal
+settings would help, such as a shortcut for a command people run often. Ask the
+user about each before you write it. `shoal config reference` describes every
+option. Write only what the user agreed to; leave out every option whose
+default already fits.
+
+Write the global config with `shoal config set KEY VALUE`, and a repository's
+local config with `shoal config set --repo <repository> KEY VALUE`. Never edit
+either file yourself: both commands keep its comments, and your `admin`
+permission decides whether they write at once or ask first. When the global
+config does not exist yet, run `shoal config install default` first. After
+`shoal config reload`, tell the user if the daemon rejected the file.
+
+For a repository, ask the user in a thread (`shoal thread open`, then
+`shoal send <thread>`) whether to commit its config to the repository or save
+it as the repository's local config, unless they have said already. If the
+repository already has a committed config (`.shoal.toml` or
+`.shoal/config.toml`) or a local config, which `shoal repo config <repository>`
+shows, say so when you ask.
+
+- To commit it, create a workspace with
+  `shoal create --repo <repository> --branch shoal-config`. In its directory,
+  write `.shoal.toml`, or `.shoal/config.toml` when that file already exists,
+  and the scripts the config runs. Check the config with `shoal config show`,
+  and test the setup script with `shoal setup`. Then commit them and open a PR
+  with `shoal pr open`.
+- To save it locally, write only what the committed config lacks or must
+  change, since the committed config still applies beneath it option by
+  option. Nothing writes files beside the local config, so give its commands
+  inline. Test the setup script with `shoal setup` in a throwaway workspace,
+  `shoal create --repo <repository> --no-branch`; your `shoal done` removes it.
+
+Finish with `shoal done`.

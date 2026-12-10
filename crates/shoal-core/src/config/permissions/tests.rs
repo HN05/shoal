@@ -55,6 +55,18 @@ fn a_mode_of_the_user_and_a_space_without_one_have_the_key_defaults() {
 }
 
 #[test]
+fn the_configure_mode_administers_shoal_with_the_keys_of_a_chat() {
+    let settings = settings("", "");
+    let configure = resolve(&settings, mode(&modes::ModeName::CONFIGURE)).unwrap();
+    let chat = resolve(&settings, mode(&modes::ModeName::CHAT)).unwrap();
+    assert_eq!(configure.admin.value, Acting::Direct);
+    assert_eq!(chat.admin.value, Acting::Propose);
+    let below_chat = configure.below(&chat);
+    assert_eq!(below_chat.admin.value, Acting::Propose);
+    assert_eq!(below_chat.values(), chat.values());
+}
+
+#[test]
 fn a_setup_mode_has_the_permissions_of_its_base() {
     let settings = settings("[modes.orchestrate.permissions]\npush = 'deny'\n", "");
     let global = SpaceMode {

@@ -138,6 +138,13 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                 ..focused(mode(&ModeName::ORCHESTRATE, false, &chat, ""))
             },
         ),
+        (
+            ModeName::CONFIGURE.into(),
+            ModeConfig {
+                repository: Some(false),
+                ..focused(mode(&ModeName::CONFIGURE, false, &chat, ""))
+            },
+        ),
         (ModeName::REVIEW.into(), review_mode()),
         (
             ModeName::AUDIT.into(),
@@ -194,6 +201,10 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
         (
             ModeName::AUDIT.as_str().to_owned(),
             rule(include_str!("rules/audit.md")),
+        ),
+        (
+            ModeName::CONFIGURE.as_str().to_owned(),
+            rule(include_str!("rules/configure.md")),
         ),
     ])
     .into_iter()
@@ -363,15 +374,16 @@ pub(crate) fn permission_layers(
 /// The permissions Shoal's mode `name` has where config sets none: a
 /// worker's are the keys' defaults, the modes that coordinate open and
 /// decide their children's issues elsewhere, a reviewer only writes its
-/// review, an auditor opens issues but no PRs, and `orchestrate` does what
-/// the user would and reaches every space; a mode Shoal does not ship has
-/// none.
+/// review, an auditor opens issues but no PRs, `configure` also administers
+/// Shoal, and `orchestrate` does what the user would and reaches every
+/// space; a mode Shoal does not ship has none.
 fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
     match name {
         name if *name == ModeName::ORCHESTRATE => PermissionsConfig::ORCHESTRATING,
         name if [ModeName::CHAT, ModeName::PLAN, ModeName::COORDINATE].contains(name) => {
             PermissionsConfig::COORDINATING
         }
+        name if *name == ModeName::CONFIGURE => PermissionsConfig::CONFIGURING,
         name if *name == ModeName::REVIEW => PermissionsConfig::REVIEWING,
         name if *name == ModeName::AUDIT => PermissionsConfig::AUDITING,
         _ => PermissionsConfig::default(),
