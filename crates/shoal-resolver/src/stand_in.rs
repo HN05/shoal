@@ -54,6 +54,12 @@ pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
     ItemRef::parse_kind(kind, &format!("{FORGE}/{route}/{number}")).unwrap()
 }
 
+/// A run of a repository no machine registers, which space 3 links.
+fn unregistered_run() -> ItemRef {
+    let url = "https://forge.example/team/elsewhere/actions/runs/5";
+    ItemRef::parse_kind(LinkKind::Ci, url).unwrap()
+}
+
 /// Issue `number` of repository 9, which only machine m2 registers.
 fn site_issue(number: u64) -> ItemRef {
     let url = format!("https://forge.example/team/site/issues/{number}");
@@ -185,6 +191,7 @@ pub(crate) fn stand_in() -> StandIn {
         links: vec![
             (Relation::Assigned, url(LinkKind::Pr, 42)),
             (Relation::Related, url(LinkKind::Issue, 7)),
+            (Relation::Related, unregistered_run()),
         ],
         ..space("three", 3, "m-one", ListStatus::Working)
     };

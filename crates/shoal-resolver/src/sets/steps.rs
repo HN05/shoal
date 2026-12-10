@@ -42,16 +42,18 @@ impl Stepping<'_> {
     /// the listing reached its cap.
     fn members<T>(&self, listed: Listed<T>, what: impl FnOnce() -> String) -> Vec<T> {
         if !listed.complete {
-            let mut partial = self
-                .partial
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            partial.push(format!(
+            self.leave_out(format!(
                 "{} lists only its newest; older ones are left out",
                 what()
             ));
         }
         listed.members
+    }
+
+    /// Notes that the set lacks what `note` says.
+    fn leave_out(&self, note: String) {
+        let mut partial = (self.partial.lock()).unwrap_or_else(|poison| poison.into_inner());
+        partial.push(note);
     }
 
     /// The CI runs of `registered`, of the PR numbered `pull` or of every
@@ -535,12 +537,21 @@ const CONCURRENT_READS: usize = 8;
 /// filters read from the forge, read a few at once.
 async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candidate>> {
     let mut linked = Vec::new();
+    let mut unnamed = Vec::new();
     for url in urls {
         let Some(number) = at.graph.repository_of(&url) else {
+            unnamed.push(url);
             continue;
         };
         let registered = (at.graph.repository(number)).ok_or_else(|| unregistered(&url))?;
         linked.push((registered, url));
+    }
+    if !unnamed.is_empty() {
+        let urls: Vec<String> = unnamed.iter().map(ToString::to_string).collect();
+        at.leave_out(format!(
+            "a selector names no item of a repository no machine registers, so the set leaves out {}",
+            urls.join(", ")
+        ));
     }
     // Boxed, each read is a `Send` future the daemon's tasks can hold.
     let reads: Vec<BoxFuture<'_, Result<Vec<Filter>>>> = (linked.iter())

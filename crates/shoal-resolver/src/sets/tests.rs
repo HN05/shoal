@@ -189,3 +189,14 @@ async fn a_fork_pr_is_owned_by_no_workspace_on_a_branch_of_the_same_name() {
     assert_eq!(named(&["r12/pr44/pr"]).await, "");
     assert_eq!(named(&["r12/ci2767/s"]).await, "");
 }
+
+#[tokio::test]
+async fn a_linked_item_no_selector_names_is_left_out_by_name() {
+    let members = members_in(None, &["s3/ci"], Page::default()).await.unwrap();
+    assert_eq!(shown(&members), "");
+    let partial = members.partial.join("; ");
+    assert!(
+        partial.contains("team/elsewhere/actions/runs/5"),
+        "{partial}"
+    );
+}
