@@ -348,26 +348,20 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<HashMap<AgentSessionId, SpaceName>> {
         let spaces = self.present_spaces(daemon).await?;
-        let (records, others) = (self.records.clone(), spaces.clone());
-        let id = id.clone();
-        (self.store)
-            .read(move |db| {
-                let saved = records.saved();
-                let listed = saved.by_space(db.state());
-                let mut held = HashMap::new();
-                for space in others.iter().filter(|space| space.id != id) {
-                    let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
-                    let sessions = saved.running_sessions(db.state(), &space.id);
-                    for session in sessions
-                        .into_iter()
-                        .chain(entries.iter().filter_map(session_of))
-                    {
-                        held.entry(session).or_insert_with(|| space.name.clone());
-                    }
-                }
-                Ok(held)
-            })
-            .await
+        let (state, saved) = (self.store.state(), self.records.saved());
+        let listed = saved.by_space(&state);
+        let mut held = HashMap::new();
+        for space in spaces.iter().filter(|space| space.id != *id) {
+            let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
+            let sessions = saved.running_sessions(&state, &space.id);
+            for session in sessions
+                .into_iter()
+                .chain(entries.iter().filter_map(session_of))
+            {
+                held.entry(session).or_insert_with(|| space.name.clone());
+            }
+        }
+        Ok(held)
     }
 
     /// The recorded parent while it exists and takes the space, as a start

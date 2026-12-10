@@ -115,9 +115,7 @@ async fn queued(manager: &Manager) -> Result<HashMap<SpaceId, QueueEntry>> {
 /// protection or a restart stopped, or else its first last session, which a
 /// normal stop or exit keeps.
 async fn stopped(manager: &Manager) -> Result<HashMap<SpaceId, crate::agent::Agent>> {
-    let saved = (manager.store)
-        .read(|db| Ok(saved_agents::by_space(db.state())))
-        .await?;
+    let saved = saved_agents::by_space(&manager.store.state());
     Ok((saved.into_iter())
         .filter_map(|(space, saved)| {
             Some((

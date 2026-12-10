@@ -20,10 +20,7 @@ impl Agents {
     /// What the space saved: its stopped agents, then its last sessions,
     /// then its stopped commands.
     pub async fn saved_entries(&self, space: &SpaceId) -> Result<Vec<SavedEntry>> {
-        let space = space.clone();
-        (self.store)
-            .read(move |db| Ok(rows::of_space(db.state(), &space)))
-            .await
+        Ok(rows::of_space(&self.store.state(), space))
     }
 
     /// What the space saved, as listings and restores read it.
@@ -33,10 +30,7 @@ impl Agents {
 
     /// What `execution` saved, in the space it saved it in.
     pub async fn saved_of(&self, execution: &ExecutionId) -> Result<Option<(SpaceId, SavedEntry)>> {
-        let execution = execution.clone();
-        (self.store)
-            .read(move |db| Ok(rows::of_execution(db.state(), &execution)))
-            .await
+        Ok(rows::of_execution(&self.store.state(), execution))
     }
 
     /// The executions of the space's stopped agents whose restore the agent
@@ -45,10 +39,7 @@ impl Agents {
         &self,
         space: &SpaceId,
     ) -> Result<std::collections::HashSet<ExecutionId>> {
-        let space = space.clone();
-        let requested = (self.store)
-            .read(move |db| Ok(rows::restore_requests(db.state(), &space)))
-            .await?;
+        let requested = rows::restore_requests(&self.store.state(), space);
         Ok(requested
             .into_iter()
             .map(|(execution, _)| execution)

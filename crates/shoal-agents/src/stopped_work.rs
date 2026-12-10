@@ -38,10 +38,7 @@ impl Agents {
         caller: &Caller,
     ) -> Result<Vec<SavedSummary>> {
         let spaces = daemon.scope().visible_spaces(caller).await?;
-        let listed = self
-            .store
-            .read(|db| Ok(crate::saved_agents::rows::by_space(db.state())))
-            .await?;
+        let listed = crate::saved_agents::rows::by_space(&self.store.state());
         let summary = |space: Space| {
             let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
             let saved = Saved::of_entries(entries);

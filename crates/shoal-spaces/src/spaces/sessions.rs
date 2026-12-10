@@ -76,18 +76,14 @@ impl Spaces {
     /// commands, as the store keeps them.
     pub async fn saved_entries(&self, id: &SpaceId) -> Result<Vec<SavedEntry>> {
         let (space, records) = (id.to_owned(), self.records.clone());
-        (self.store)
-            .read(move |db| Ok(records.saved().of_space(db.state(), &space)))
-            .await
+        Ok(records.saved().of_space(&self.store.state(), &space))
     }
 
     /// The session the running agent `execution` continues, with how its
     /// space changed since the agent that reported it ran.
     pub async fn continued(&self, execution: &ExecutionId) -> Result<Carried> {
         let (records, execution) = (self.records.clone(), execution.clone());
-        (self.store)
-            .read(move |db| Ok(records.saved().continued(db.state(), &execution)))
-            .await
+        Ok(records.saved().continued(&self.store.state(), &execution))
     }
 
     /// What the space saved, as listings and restores read it.
@@ -118,27 +114,22 @@ impl Spaces {
     async fn execution_sessions(&self, id: &SpaceId) -> Result<Vec<ReportedSession>> {
         let mut executions = self.workspace_executions(id).await?;
         executions.sort_by_key(|execution| !runs_agent(execution));
-        let records = self.records.clone();
-        (self.store)
-            .read(move |db| {
-                let mut sessions = Vec::new();
-                for execution in executions {
-                    let continued = records.saved().continued(db.state(), &execution.id);
-                    let (Some(session), Some(agent)) = (continued.session, execution.agent.clone())
-                    else {
-                        continue;
-                    };
-                    sessions.push(ReportedSession {
-                        session,
-                        current: runs_agent(&execution),
-                        agent,
-                        execution: Some(execution.id),
-                        continued_from: None,
-                    });
-                }
-                Ok(sessions)
-            })
-            .await
+        let state = self.store.state();
+        let mut sessions = Vec::new();
+        for execution in executions {
+            let continued = self.records.saved().continued(&state, &execution.id);
+            let (Some(session), Some(agent)) = (continued.session, execution.agent.clone()) else {
+                continue;
+            };
+            sessions.push(ReportedSession {
+                session,
+                current: runs_agent(&execution),
+                agent,
+                execution: Some(execution.id),
+                continued_from: None,
+            });
+        }
+        Ok(sessions)
     }
 }
 

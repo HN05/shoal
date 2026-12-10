@@ -199,11 +199,7 @@ impl Agents {
         &self,
         space: &SpaceId,
     ) -> Vec<(ExecutionId, BTreeMap<String, String>)> {
-        let space = space.clone();
-        (self.store)
-            .read(move |db| Ok(rows::restore_requests(db.state(), &space)))
-            .await
-            .unwrap()
+        rows::restore_requests(&self.store.state(), space)
     }
 }
 

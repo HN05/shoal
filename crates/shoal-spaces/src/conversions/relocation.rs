@@ -90,10 +90,7 @@ impl Spaces {
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        let converting = self
-            .store
-            .read(|db| super::pending::all_conversions(db.state()))
-            .await?;
+        let converting = super::pending::all_conversions(&self.store.state())?;
         for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
             let handovers = &self.conversion_handovers;
@@ -107,10 +104,7 @@ impl Spaces {
     /// Reads the conversion again under the hand-overs, and carries out
     /// its next step once it is due.
     async fn relocate(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let space = id.clone();
-        let conversion = (self.store)
-            .read(move |db| super::pending::conversion(db.state(), &space))
-            .await?;
+        let conversion = super::pending::conversion(&self.store.state(), id)?;
         // A claimed one has a step running.
         let Some(conversion) = conversion.filter(|conversion| !conversion.claimed) else {
             return Ok(());
@@ -486,11 +480,7 @@ impl Spaces {
         if stop.holds {
             self.hold_converting_agent(id).await?;
         }
-        let space = id.to_owned();
-        let pending = self
-            .store
-            .read(move |db| super::pending(db.state(), &space))
-            .await?;
+        let pending = super::pending(&self.store.state(), id)?;
         if !matches!(pending, Some(Pending::Workspace(_))) {
             return Ok(false);
         }
@@ -539,11 +529,7 @@ impl Spaces {
         id: &SpaceId,
         handovers: HandoverHold,
     ) -> Result<()> {
-        let space = id.to_owned();
-        let pending = self
-            .store
-            .read(move |db| super::pending(db.state(), &space))
-            .await?;
+        let pending = super::pending(&self.store.state(), id)?;
         if let Some(Pending::Workspace(_)) = pending {
             let stop = ConversionStop {
                 holds: false,
@@ -770,9 +756,7 @@ impl Spaces {
         execution: &ExecutionId,
     ) -> Result<Option<AgentSessionId>> {
         let (records, query) = (self.records.clone(), execution.clone());
-        let carried = (self.store)
-            .read(move |db| Ok(records.saved().continued(db.state(), &query)))
-            .await?;
+        let carried = records.saved().continued(&self.store.state(), &query);
         if let Some(session) = carried.session {
             return Ok(Some(session));
         }

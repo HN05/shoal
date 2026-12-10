@@ -84,19 +84,14 @@ impl Agents {
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
         let executions = executions.to_vec();
-        let held = (self.store)
-            .read(move |db| Ok(rows::claims_in(db.state(), &space.id, &executions)))
-            .await?;
+        let held = rows::claims_in(&self.store.state(), &space.id, &executions);
         self.release_claims(held).await
     }
 
     /// Release the claim a restore of the agent `execution`, which the
     /// daemon tracks itself, holds on what it saved.
     pub async fn release_tracked(&self, execution: &ExecutionId) -> Result<()> {
-        let execution = execution.clone();
-        let held = (self.store)
-            .read(move |db| Ok(rows::claim_of(db.state(), &execution)))
-            .await?;
+        let held = rows::claim_of(&self.store.state(), execution);
         self.release_claims(held).await
     }
 

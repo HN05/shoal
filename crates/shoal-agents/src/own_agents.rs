@@ -46,10 +46,7 @@ impl Agents {
     /// The spaces a stop saved an agent of: one a wrapper waits to restore,
     /// stopped work or a last session, which `shoal resume` restores.
     async fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let saved = self
-            .store
-            .read(|db| Ok(crate::saved_agents::rows::by_space(db.state())))
-            .await?;
+        let saved = crate::saved_agents::rows::by_space(&self.store.state());
         Ok(saved.into_keys().collect())
     }
 }

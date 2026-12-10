@@ -232,33 +232,20 @@ impl Agents {
     /// queue has yet to take, as once a stop saved it. A done space's
     /// requests wait for `shoal resume`, so it has nothing to do.
     pub(crate) async fn restores_requested(&self, spaces: &[Space]) -> Result<Vec<SpaceId>> {
-        let open: Vec<SpaceId> = (spaces.iter())
+        let state = self.store.state();
+        Ok((spaces.iter())
             .filter(|space| !space.done())
+            .filter(|space| !saved_agents::rows::restore_requests(&state, &space.id).is_empty())
             .map(|space| space.id.clone())
-            .collect();
-        (self.store)
-            .read(move |db| {
-                let mut requested = Vec::new();
-                for space in open {
-                    if !saved_agents::rows::restore_requests(db.state(), &space).is_empty() {
-                        requested.push(space);
-                    }
-                }
-                Ok(requested)
-            })
-            .await
+            .collect())
     }
 
     /// The spaces whose agent works on a turn.
     async fn working_spaces(&self) -> Result<HashSet<SpaceId>> {
-        self.store
-            .read(|tx| {
-                let working = (turn_state::all(tx.state()).into_iter())
-                    .filter(|(_, state)| *state == AgentState::Working)
-                    .map(|(id, _)| id);
-                Ok(working.collect())
-            })
-            .await
+        let working = (turn_state::all(&self.store.state()).into_iter())
+            .filter(|(_, state)| *state == AgentState::Working)
+            .map(|(id, _)| id);
+        Ok(working.collect())
     }
 
     /// Those of `spaces` with a restore, requested, queued or starting, of an

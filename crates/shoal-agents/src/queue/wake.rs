@@ -326,10 +326,7 @@ impl Agents {
     /// Why Shoal stopped the agent of `execution`, as its recovery record
     /// says, in a workspace or a chat alike.
     pub async fn stopped_as(&self, execution: &ExecutionId) -> Result<Stopped> {
-        let execution = execution.clone();
-        (self.store)
-            .read(move |db| Ok(stopped_in(db.state(), &execution)))
-            .await
+        Ok(stopped_in(&self.store.state(), execution))
     }
 
     /// Whether the recovery record of `execution` says Shoal stopped it

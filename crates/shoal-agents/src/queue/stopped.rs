@@ -556,10 +556,7 @@ impl Agents {
         env: BTreeMap<String, String>,
         now: bool,
     ) -> Result<QueueEntry> {
-        let query = execution.clone();
-        let agent = (self.store)
-            .read(move |db| Ok(saved_agent(db.state(), &query)))
-            .await?
+        let agent = saved_agent(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
         // Read the entry before dispatch can start it and its agent take it.
@@ -591,10 +588,7 @@ impl Agents {
         + Send
         + 'static,
     ) -> Result<Start> {
-        let query = execution.clone();
-        let record = (self.store)
-            .read(move |db| Ok(saved_record(db.state(), &query)))
-            .await?
+        let record = saved_record(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let env = crate::terminal::detached_start_environment(
             record.origin.as_ref(),
