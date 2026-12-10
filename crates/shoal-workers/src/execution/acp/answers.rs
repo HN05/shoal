@@ -3,11 +3,13 @@
 //! that made them ends.
 use std::{future::Future, sync::Arc, time::Duration};
 
+use backon::ExponentialBuilder;
 use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer};
 use shoal_protocol::{
     approvals::ApprovalRequest, protocol::RemoteError, threads::OutcomeKind, tool_calls::ToolCall,
     tool_calls::ToolCallVerdict,
 };
+use shoal_retry::Delays;
 use tokio::sync::watch;
 
 use super::{asks::Asks, decide, question};
@@ -15,6 +17,16 @@ use crate::execution::wake::RETRY_INTERVAL;
 
 /// How often a tool call that waits for its approval request reads it.
 const APPROVAL_POLL: Duration = Duration::from_secs(2);
+
+/// The waits of a request before it asks a daemon it could not reach
+/// again. They are spread, so the agents of a restarted daemon do not all
+/// ask at once.
+fn daemon_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(RETRY_INTERVAL)
+        .with_jitter()
+}
 
 /// What ends the agent's waiting requests before they are answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,10 +77,11 @@ pub(super) async fn permission(
 ) -> PermissionAnswer {
     let call = decide::tool_call(&request);
     let mut settling = Settling::Asking;
+    let mut retries = Delays::new(daemon_retries());
     tokio::pin!(interrupted);
     loop {
         let next = {
-            let step = settling.next(&*asks, &call);
+            let step = settling.next(&*asks, &call, &mut retries);
             tokio::pin!(step);
             tokio::select! {
                 _ = &mut interrupted => {
@@ -107,12 +120,17 @@ enum Settling {
 
 impl Settling {
     /// Where it stands after its next step.
-    async fn next(&self, asks: &dyn Asks, call: &ToolCall) -> Self {
+    async fn next(&self, asks: &dyn Asks, call: &ToolCall, retries: &mut Delays) -> Self {
         match self {
             Self::Asking => match asks.tool_call(call.clone()).await {
-                Ok(ToolCallVerdict::Allow) => Self::Decided(true),
-                Ok(ToolCallVerdict::Reject) => Self::Decided(false),
-                Ok(ToolCallVerdict::Pending(request)) => Self::Waiting(request),
+                Ok(verdict) => {
+                    retries.reset();
+                    match verdict {
+                        ToolCallVerdict::Allow => Self::Decided(true),
+                        ToolCallVerdict::Reject => Self::Decided(false),
+                        ToolCallVerdict::Pending(request) => Self::Waiting(request),
+                    }
+                }
                 Err(error) if error.downcast_ref::<RemoteError>().is_some() => {
                     eprintln!("shoal: the daemon refuses the agent's tool call: {error:#}");
                     Self::Decided(false)
@@ -123,7 +141,7 @@ impl Settling {
                 }
             },
             Self::Retrying => {
-                tokio::time::sleep(RETRY_INTERVAL).await;
+                tokio::time::sleep(retries.take()).await;
                 Self::Asking
             }
             Self::Waiting(pending) => {
@@ -198,6 +216,7 @@ pub(super) async fn elicitation(
     };
     let asked = thread.posts.last().map_or(0, |post| post.id);
     let mut after = asked;
+    let mut retries = Delays::new(daemon_retries());
     loop {
         let replied = tokio::select! {
             interrupt = &mut interrupted => {
@@ -208,6 +227,7 @@ pub(super) async fn elicitation(
         };
         match replied {
             Ok(now) => {
+                retries.reset();
                 if let Some(answer) = question::reply(&form, &now, asked) {
                     if now.resolution.is_none() {
                         resolve(&*asks, &now, OutcomeKind::Answered).await;
@@ -218,7 +238,7 @@ pub(super) async fn elicitation(
             }
             Err(error) => {
                 eprintln!("shoal: cannot read the reply to the agent's question: {error:#}");
-                tokio::time::sleep(RETRY_INTERVAL).await;
+                tokio::time::sleep(retries.take()).await;
             }
         }
     }
