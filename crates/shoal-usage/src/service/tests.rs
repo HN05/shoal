@@ -255,7 +255,9 @@ async fn an_exit_records_the_response_its_turn_left_open() {
     let space = fixture.space("s1", "worker").await;
     fixture.session(&space, "e1", "c1", false);
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
-    fixture.meter.exited(space.clone(), ExecutionId::from("e1"));
+    fixture
+        .meter
+        .exited(space.clone(), ExecutionId::from("e1"), None);
     let mut readings = Readings::default();
     fixture
         .meter
@@ -284,7 +286,9 @@ async fn an_exit_records_what_a_session_its_space_forgot_gained() {
         .await;
     append(&transcript, &(prompt() + &block("m2", 1)));
     fixture.forget(&space, "c1");
-    fixture.meter.exited(space.clone(), ExecutionId::from("e1"));
+    fixture
+        .meter
+        .exited(space.clone(), ExecutionId::from("e1"), None);
     fixture
         .meter
         .read_asked(&fixture.daemon, &mut readings)
@@ -294,4 +298,39 @@ async fn an_exit_records_what_a_session_its_space_forgot_gained() {
         [told_as("s1", "m1", 1, 11), told_as("s1", "m2", 2, 11)]
     );
     assert!(readings.sessions.is_empty(), "a finished reading is kept");
+}
+
+#[tokio::test]
+async fn an_exit_before_any_reading_records_the_session_its_space_forgot() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    let ran = Some(("claude".into(), AgentSessionId::from("c1")));
+    (fixture.meter).exited(space.clone(), ExecutionId::from("e1"), ran);
+    let mut readings = Readings::default();
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
+
+#[tokio::test]
+async fn a_restart_reads_a_response_a_reading_left_open() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    let restarted = fixture.restarted();
+    restarted.ask(space.clone(), Cause::Started);
+    restarted
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    fixture.session(&space, "e1", "c1", false);
+    let again = fixture.restarted();
+    again.ask(space.clone(), Cause::Started);
+    again
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
 }

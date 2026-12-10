@@ -2,20 +2,29 @@
 //! and what the agents ask of usage.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::{
+    agent::Agent,
     hub::Machine,
+    integrations::IntegrationKind,
     model::{Repository, Space},
     space_names::SpaceSelector,
     time::UnixTime,
     transcripts::SpaceSessions,
 };
-use shoal_usage::daemon::{Daemon, Machines, Repositories, Spaces};
+use shoal_usage::daemon::{Daemon, Machines, Repositories, Settings, Spaces};
 
 use super::Manager;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
         self
     }
 
@@ -49,6 +58,19 @@ impl Spaces for Manager {
     }
 }
 
+impl Settings for Manager {
+    fn integration<'a>(
+        &'a self,
+        space: &'a Space,
+        agent: &'a Agent,
+    ) -> BoxFuture<'a, Result<IntegrationKind>> {
+        Box::pin(async move {
+            let settings = self.repositories.space_settings(self, space).await?;
+            Ok(settings.integration(agent))
+        })
+    }
+}
+
 impl Repositories for Manager {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
         Box::pin(self.repositories.repository(id))
@@ -66,7 +88,13 @@ impl shoal_agents::daemon::Usage for Manager {
         (self.usage).turn_ended(space.clone(), execution.cloned(), ended);
     }
 
-    fn record_exit(&self, space: &SpaceId, execution: &ExecutionId) {
-        self.usage.exited(space.clone(), execution.clone());
+    fn record_exit(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        ran: Option<(&Agent, &AgentSessionId)>,
+    ) {
+        let ran = ran.map(|(agent, session)| (agent.clone(), session.clone()));
+        (self.usage).exited(space.clone(), execution.clone(), ran);
     }
 }

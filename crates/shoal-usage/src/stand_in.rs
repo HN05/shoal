@@ -14,6 +14,7 @@ use shoal_ids::{
     repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_protocol::{
+    agent::Agent,
     hub::Machine,
     integrations::IntegrationKind,
     model::{Repository, Space},
@@ -22,7 +23,7 @@ use shoal_protocol::{
 
 use crate::{
     Meter,
-    daemon::{Daemon, Machines, Repositories, Spaces},
+    daemon::{Daemon, Machines, Repositories, Settings, Spaces},
 };
 
 /// The schemas beside core that the stores of the subsystem's tests keep.
@@ -126,6 +127,10 @@ impl Daemon for StandIn {
         self
     }
 
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
     fn repositories(&self) -> &dyn Repositories {
         self
     }
@@ -154,6 +159,16 @@ impl Spaces for StandIn {
                 environments: Vec::new(),
             })
         })
+    }
+}
+
+impl Settings for StandIn {
+    fn integration<'a>(
+        &'a self,
+        _: &'a Space,
+        _: &'a Agent,
+    ) -> BoxFuture<'a, Result<IntegrationKind>> {
+        Box::pin(async { Ok(IntegrationKind::Claude) })
     }
 }
 

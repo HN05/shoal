@@ -3,6 +3,30 @@
     "AgentSessionId": {
       "type": "string"
     },
+    "Recorded": {
+      "properties": {
+        "held": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "to": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unfinished": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     }
@@ -11,9 +35,7 @@
   "properties": {
     "files": {
       "additionalProperties": {
-        "format": "uint64",
-        "minimum": 0,
-        "type": "integer"
+        "$ref": "#/$defs/Recorded"
       },
       "type": "object"
     },

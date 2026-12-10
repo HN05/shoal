@@ -25,8 +25,8 @@ use shoal_daemon_base::{
 };
 use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
 use shoal_ids::{
-    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
-    space_ids::SpaceId,
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, queue_entry_ids::QueueEntryId,
+    repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_interface_derive::interface;
 use shoal_protocol::{
@@ -425,8 +425,14 @@ pub trait Usage: Send + Sync {
     );
 
     /// Record the rest of the usage of the sessions the agent `execution`
-    /// ran in the space `space`, once it ended.
-    fn record_exit(&self, space: &SpaceId, execution: &ExecutionId);
+    /// ran in the space `space`, once it ended: `ran`, the agent and the
+    /// session it ran, among them.
+    fn record_exit(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        ran: Option<(&crate::agent::Agent, &AgentSessionId)>,
+    );
 }
 
 /// The registered repositories, whose paths agents trust.

@@ -5,7 +5,9 @@ use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_interface_derive::interface;
 use shoal_protocol::{
+    agent::Agent,
     hub::Machine,
+    integrations::IntegrationKind,
     model::{Repository, Space},
     transcripts::SpaceSessions,
 };
@@ -14,6 +16,7 @@ use shoal_protocol::{
 /// interface per capability.
 pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
+    fn settings(&self) -> &dyn Settings;
     fn repositories(&self) -> &dyn Repositories;
     fn machines(&self) -> &dyn Machines;
 }
@@ -30,6 +33,17 @@ pub trait Spaces: Send + Sync {
     /// The sessions the agents of the space `id` reported, with each
     /// agent's integration and the environments its agents ran in.
     fn space_sessions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceSessions>>;
+}
+
+/// The settings of spaces, as their config layers resolve them.
+#[interface]
+pub trait Settings: Send + Sync {
+    /// The integration of `agent` in `space`.
+    fn integration<'a>(
+        &'a self,
+        space: &'a Space,
+        agent: &'a Agent,
+    ) -> BoxFuture<'a, Result<IntegrationKind>>;
 }
 
 /// The registered repositories, whose origin a record copies in.

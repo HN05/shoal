@@ -13,6 +13,7 @@ use shoal_protocol::transcripts::{self, Found};
 
 use crate::{
     plan::Step,
+    positions::Recorded,
     reading::{Counted, Reading, Response},
     source::Source,
 };
@@ -35,9 +36,9 @@ pub(crate) struct SessionFiles {
     subagents: BTreeMap<String, PathBuf>,
     /// Where the bytes it read of each file end.
     read_to: HashMap<PathBuf, u64>,
-    /// Where an earlier reading recorded each file to, whose usages without
+    /// What an earlier reading recorded of each file, whose usages without
     /// an ID it counted already.
-    recorded: BTreeMap<PathBuf, u64>,
+    recorded: BTreeMap<PathBuf, Recorded>,
 }
 
 /// A reading once it took a step.
@@ -47,20 +48,19 @@ pub(crate) struct Advanced {
     /// What the records of its responses hold beside them.
     pub source: Source,
     pub responses: Vec<Response>,
-    /// Where it recorded each file to: where the whole records it read end,
-    /// or where the first report that waits for its subagent's turn starts.
-    pub ends: BTreeMap<PathBuf, u64>,
+    /// What it recorded of each file it read.
+    pub ends: BTreeMap<PathBuf, Recorded>,
 }
 
 impl SessionFiles {
     /// The reading from their start of `found`, the files of the session
     /// whose records hold `source`, kept as `store` keeps them, whose main
     /// agent writes `main`. An earlier reading of them recorded them to
-    /// where `recorded` says.
+    /// what `recorded` says.
     pub fn new(
         (store, found, main): (&'static dyn transcripts::Store, Found, PathBuf),
         source: Source,
-        recorded: BTreeMap<PathBuf, u64>,
+        recorded: BTreeMap<PathBuf, Recorded>,
     ) -> Self {
         Self {
             store,
@@ -96,16 +96,23 @@ impl SessionFiles {
     /// which it then counts.
     pub fn advance(mut self, step: Step, counted: &mut Counted) -> Result<Advanced> {
         let mut responses = self.read(counted)?;
-        let (ends, source) = (self.ends(), self.source.clone());
-        let reading = match step {
-            Step::Read => Some(self),
+        let source = self.source.clone();
+        let (reading, ends) = match step {
+            Step::Read => {
+                let ends = self.ends();
+                (Some(self), ends)
+            }
             Step::Settle { ended } => {
                 responses.extend(self.reading.settle_until(ended, counted));
-                Some(self)
+                let ends = self.ends();
+                (Some(self), ends)
             }
             Step::Finish => {
+                let ends = (self.ends().into_iter())
+                    .map(|(file, recorded)| (file, recorded.finished()))
+                    .collect();
                 responses.extend(self.reading.finish(counted));
-                None
+                (None, ends)
             }
         };
         Ok(Advanced {
@@ -143,12 +150,12 @@ impl SessionFiles {
         self.found.paths().chain(subagents)
     }
 
-    /// Where it recorded each file it read to.
-    fn ends(&self) -> BTreeMap<PathBuf, u64> {
-        let end = |file: &PathBuf| {
-            let whole = self.parser.whole_to(file).unwrap_or(0);
-            let held = self.reading.held_from(file);
-            held.map_or(whole, |held| held.min(whole))
+    /// What it recorded of each file it read.
+    fn ends(&self) -> BTreeMap<PathBuf, Recorded> {
+        let end = |file: &PathBuf| Recorded {
+            to: self.parser.whole_to(file).unwrap_or(0),
+            unfinished: self.reading.unfinished(file),
+            held: self.reading.held_without_ids(file),
         };
         (self.read_to.keys())
             .map(|file| (file.clone(), end(file)))
@@ -205,7 +212,8 @@ impl SessionFiles {
             return false;
         };
         let recorded = self.recorded.get(&event.file);
-        usage.response.is_none() && recorded.is_some_and(|end| event.offset < *end)
+        usage.response.is_none()
+            && recorded.is_some_and(|recorded| recorded.recorded_without_id(event.offset))
     }
 
     /// `event`, naming the rollout of the subagent it starts where its

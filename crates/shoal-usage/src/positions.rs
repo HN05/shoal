@@ -33,20 +33,66 @@ shoal_store::stored_record! {
         space: SpaceId::from("space-0"),
         session: AgentSessionId::from("0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f"),
         files: BTreeMap::from([
-            (PathBuf::from("-work-app/0b7f2c4e.jsonl"), 48_211),
-            (PathBuf::from("-work-app/0b7f2c4e/subagents/agent-a42.jsonl"), 9_870),
+            (
+                PathBuf::from("-work-app/0b7f2c4e.jsonl"),
+                Recorded {
+                    to: 48_211,
+                    unfinished: true,
+                    held: Vec::new(),
+                },
+            ),
+            (
+                PathBuf::from("-work-app/0b7f2c4e/subagents/agent-a42.jsonl"),
+                Recorded {
+                    to: 9_870,
+                    unfinished: false,
+                    held: vec![1_204],
+                },
+            ),
         ]),
     }];
 }
 
-/// Where the whole records read of each file of a session end.
+/// What the readings of a session recorded of each of its files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Position {
     pub space: SpaceId,
     pub session: AgentSessionId,
-    /// Each file, as its tool's session directory names it, and where its
-    /// whole records read end.
-    pub files: BTreeMap<PathBuf, u64>,
+    /// Each file, as its tool's session directory names it.
+    pub files: BTreeMap<PathBuf, Recorded>,
+}
+
+/// What the readings of a session recorded of one of its files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Recorded {
+    /// Where the whole records read end.
+    pub to: u64,
+    /// A response the file reported before `to` was not complete: still
+    /// open, or waiting for its subagent's turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unfinished: bool,
+    /// Where each report without an ID before `to` that was not recorded
+    /// starts, since it waited for its subagent's turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<u64>,
+}
+
+impl Recorded {
+    /// Whether a report without an ID, which starts at `offset`, was
+    /// recorded.
+    pub fn recorded_without_id(&self, offset: u64) -> bool {
+        offset < self.to && !self.held.contains(&offset)
+    }
+
+    /// What it records of the file once the reading finished, which
+    /// completes every response.
+    pub fn finished(self) -> Self {
+        Self {
+            to: self.to,
+            unfinished: false,
+            held: Vec::new(),
+        }
+    }
 }
 
 fn key(space: &SpaceId, session: &AgentSessionId) -> Key {

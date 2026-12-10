@@ -1,15 +1,20 @@
 //! The sessions of a space whose files this machine has, and what their
 //! records copy in.
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
 
 use anyhow::Result;
-use shoal_ids::{execution_ids::ExecutionId, member_ids::MemberId};
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
+};
 use shoal_protocol::{
     env::Environment,
     transcripts::{self, Environments, Found, ReportedSession, SpaceSessions},
 };
 
-use crate::{files::SessionFiles, record::Tool, source::Source};
+use crate::{files::SessionFiles, positions::Recorded, record::Tool, source::Source};
 
 /// A session of a space, with where its tool keeps its files.
 pub(crate) struct Located {
@@ -19,7 +24,10 @@ pub(crate) struct Located {
     pub found: Found,
     /// The file its main agent writes.
     pub main: PathBuf,
-    /// How long each of its files that makes events was when it was found.
+    /// What earlier readings recorded of each of its files.
+    pub recorded: BTreeMap<PathBuf, Recorded>,
+    /// How long each of its files that makes events was when it was found,
+    /// those earlier readings recorded included.
     pub sizes: BTreeMap<PathBuf, u64>,
     store: &'static dyn transcripts::Store,
 }
@@ -33,10 +41,12 @@ pub(crate) struct Copied {
 
 /// The sessions of `sessions` whose files this machine has: those of
 /// agents Shoal launched, whose tool's files Shoal parses, looked for under
-/// `home` and where `inherited` and the agents' environments say.
+/// `home` and where `inherited` and the agents' environments say. Earlier
+/// readings recorded each session's files as `recorded` says.
 pub(crate) fn locate(
     (home, inherited): (&std::path::Path, &Environment),
     sessions: &SpaceSessions,
+    mut recorded: HashMap<AgentSessionId, BTreeMap<PathBuf, Recorded>>,
 ) -> Result<Vec<Located>> {
     let environments = Environments::new(home, &sessions.environments, inherited);
     let environments = environments.each();
@@ -57,6 +67,7 @@ pub(crate) fn locate(
         let Some(main) = found.files.transcript.clone() else {
             continue;
         };
+        let recorded = recorded.remove(&reported.session).unwrap_or_default();
         located.push(Located {
             reported: reported.clone(),
             execution,
@@ -64,7 +75,8 @@ pub(crate) fn locate(
                 name: integration.to_string(),
                 version: None,
             },
-            sizes: sizes(&found, &store.parser())?,
+            sizes: sizes(&found, &store.parser(), &recorded)?,
+            recorded,
             found,
             main,
             store,
@@ -74,11 +86,17 @@ pub(crate) fn locate(
 }
 
 /// How long each file of `found` that makes events, as `parser` reads
-/// them, is now.
-fn sizes(found: &Found, parser: &agent_sessions::Session) -> Result<BTreeMap<PathBuf, u64>> {
+/// them, is now, with each file `recorded` names, such as a subagent's own
+/// rollout that no listing holds.
+fn sizes(
+    found: &Found,
+    parser: &agent_sessions::Session,
+    recorded: &BTreeMap<PathBuf, Recorded>,
+) -> Result<BTreeMap<PathBuf, u64>> {
     let mut sizes = BTreeMap::new();
-    for (path, file) in found.paths() {
-        if !parser.makes_events(&file) {
+    let recorded = (recorded.keys()).map(|file| (found.directory.join(file), file.clone()));
+    for (path, file) in found.paths().chain(recorded) {
+        if !parser.makes_events(&file) || sizes.contains_key(&file) {
             continue;
         }
         match std::fs::metadata(&path) {
@@ -93,10 +111,9 @@ fn sizes(found: &Found, parser: &agent_sessions::Session) -> Result<BTreeMap<Pat
 
 impl Located {
     /// A reading of its files from their start, whose records hold
-    /// `source`, after an earlier one that recorded them to where
-    /// `recorded` says.
-    pub fn into_reading(self, source: Source, recorded: BTreeMap<PathBuf, u64>) -> SessionFiles {
-        SessionFiles::new((self.store, self.found, self.main), source, recorded)
+    /// `source`, after the earlier readings.
+    pub fn into_reading(self, source: Source) -> SessionFiles {
+        SessionFiles::new((self.store, self.found, self.main), source, self.recorded)
     }
 
     /// What each of its records holds beside its response.

@@ -115,12 +115,14 @@ impl Reading {
     }
 
     /// The responses still open that `counted` did not count, of the turn
-    /// that ended at `ended`: those reported then or before, or at no
-    /// stated time. A later report belongs to a turn that goes on.
+    /// that ended at `ended`: those reported in an earlier second, or at no
+    /// stated time. One reported in the second the turn ended, or later,
+    /// may belong to a turn that goes on, so it waits for the report that
+    /// follows it or the next turn's end.
     pub fn settle_until(&mut self, ended: UnixTime, counted: &mut Counted) -> Vec<Response> {
         let mut settled: Vec<(PathBuf, Response)> = Vec::new();
         self.open.retain(|file, response| {
-            let done = response.at.is_none_or(|at| at <= ended);
+            let done = response.at.is_none_or(|at| at < ended);
             if done {
                 settled.push((file.clone(), response.clone()));
             }
@@ -133,11 +135,18 @@ impl Reading {
         )
     }
 
-    /// Where the earliest report of `file` that waits for its subagent's
-    /// turn starts; none while none waits.
-    pub fn held_from(&self, file: &Path) -> Option<u64> {
-        let held = self.held.get(file)?;
-        held.iter().map(|report| report.offset).min()
+    /// Whether a response `file` reported is not complete yet: still open,
+    /// or waiting for its subagent's turn.
+    pub fn unfinished(&self, file: &Path) -> bool {
+        self.open.contains_key(file) || self.held.get(file).is_some_and(|held| !held.is_empty())
+    }
+
+    /// Where each report of `file` without an ID that waits for its
+    /// subagent's turn starts.
+    pub fn held_without_ids(&self, file: &Path) -> Vec<u64> {
+        let held = self.held.get(file).into_iter().flatten();
+        let unnamed = held.filter(|report| report.usage.response.is_none());
+        unnamed.map(|report| report.offset).collect()
     }
 
     /// The responses of the session's end, once its agent has exited: those

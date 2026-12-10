@@ -59,14 +59,16 @@ its agent ends, and as it starts. Each reading takes the bytes the tool
 appended since the last one, one space after another, on the blocking pool.
 
 - **A turn's end** completes the open responses its agent's session
-  reported by the time the turn ended. A reading may run after the next
-  turn started, whose responses stay open.
+  reported in a second before the turn ended. A reading may run after the
+  next turn started, whose responses stay open. So does one reported in the
+  second the turn ended, until its file reports another response or the
+  next turn ends.
 - **An agent's end** completes the rest of its sessions, those of subagents
-  whose start it never told included. It completes too a session the space
-  no longer reports, as a done space's agent forgets its session as it
-  ends.
-- **A start** reads each session whose files hold bytes no reading read, as
-  after a crash. It completes only the sessions of agents that no longer
+  whose start it never told included. It completes too the session the end
+  read before a done space's agent forgot it, which the space no longer
+  reports.
+- **A start** reads each session whose files hold bytes no reading read, or
+  a response a reading left unfinished, as after a crash. It completes only the sessions of agents that no longer
   run.
 
 A Codex subagent keeps a rollout of its own, which its start names by the
@@ -74,9 +76,9 @@ subagent's thread. The reading finds it there and reads it as a file of the
 session that started it.
 
 A reading records its responses and where it ended in one write. A record of
-each session, which goes with its space, keeps where the whole records it
-read of each file end, or where the first report still waiting for its
-subagent's turn starts. What a reading keeps between turns, such as the turn
+each session, which goes with its space, keeps for each file where the
+whole records it read end, whether a response there is unfinished, and
+where each report without an ID that waits for its subagent's turn starts. What a reading keeps between turns, such as the turn
 of each subagent's call, stays in memory. A daemon that lost it reads a
 session again from its start. The responses that the usage of this
 machine's spaces names then count no more, and a report without an ID

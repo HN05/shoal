@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::Mutex,
 };
@@ -9,7 +9,7 @@ use shoal_daemon_base::log;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
-use shoal_protocol::{env::Environment, model::Space, transcripts::SpaceSessions};
+use shoal_protocol::{agent::Agent, env::Environment, model::Space, transcripts::SpaceSessions};
 use shoal_store::Store;
 use shoal_time::UnixTime;
 use tokio::sync::Notify;
@@ -20,7 +20,7 @@ use crate::{
     files::{Advanced, SessionFiles},
     history,
     located::{self, Copied, Located},
-    plan::{self, Cause},
+    plan::{self, Cause, Ran},
     positions::{self, Position},
     reading::{Counted, Response},
     source::Source,
@@ -76,9 +76,16 @@ impl Meter {
     }
 
     /// Record the rest of the usage of the sessions the agent `execution`
-    /// ran in the space `space`, once it ended.
-    pub fn exited(&self, space: SpaceId, execution: ExecutionId) {
-        self.ask(space, Cause::Exited { execution });
+    /// ran in the space `space`, once it ended, `session` among them where
+    /// its end read the session it ran.
+    pub fn exited(
+        &self,
+        space: SpaceId,
+        execution: ExecutionId,
+        session: Option<(Agent, AgentSessionId)>,
+    ) {
+        let ran = session.map(|(agent, session)| Ran { agent, session });
+        self.ask(space, Cause::Exited { execution, ran });
     }
 
     fn ask(&self, space: SpaceId, cause: Cause) {
@@ -125,10 +132,9 @@ impl Meter {
                 .retain(|(space, _), _| *space != asked.space);
             return Ok(());
         };
-        let mut sessions = daemon.spaces().space_sessions(&space.id).await?;
-        (sessions.sessions).retain(|session| plan::concerns(&asked.cause, session));
+        let sessions = self.sessions(daemon, &space, &asked.cause).await?;
         let copied = copied(daemon, &space).await?;
-        for located in self.locate(sessions).await? {
+        for located in self.locate(&space.id, sessions).await? {
             (self.read_session(readings, &space.id, located, &asked.cause, &copied)).await?;
         }
         self.finish_unreported(readings, &space.id, &asked.cause)
@@ -152,11 +158,43 @@ impl Meter {
         Ok(())
     }
 
-    /// The sessions of `sessions` whose files this machine has.
-    async fn locate(&self, sessions: SpaceSessions) -> Result<Vec<Located>> {
+    /// The sessions of `space` that a reading `cause` asks for may take:
+    /// those the space reports, and the one an ended agent ran that the
+    /// space forgot.
+    async fn sessions(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        cause: &Cause,
+    ) -> Result<SpaceSessions> {
+        let mut sessions = daemon.spaces().space_sessions(&space.id).await?;
+        if let Some(exited) = plan::unlisted_exit(cause, &sessions.sessions) {
+            if !sessions.integrations.contains_key(&exited.agent) {
+                let integration = daemon.settings().integration(space, &exited.agent).await?;
+                sessions
+                    .integrations
+                    .insert(exited.agent.clone(), integration);
+            }
+            sessions.sessions.push(exited);
+        }
+        (sessions.sessions).retain(|session| plan::concerns(cause, session));
+        Ok(sessions)
+    }
+
+    /// The sessions of `sessions`, of the space `space`, whose files this
+    /// machine has.
+    async fn locate(&self, space: &SpaceId, sessions: SpaceSessions) -> Result<Vec<Located>> {
+        let state = self.store.state();
+        let recorded = (sessions.sessions.iter())
+            .filter_map(|reported| {
+                let position = positions::of(&state, space, &reported.session)?;
+                Some((reported.session.clone(), position.files))
+            })
+            .collect();
         let (home, inherited) = (self.home.clone(), self.inherited.clone());
-        let located =
-            tokio::task::spawn_blocking(move || located::locate((&home, &inherited), &sessions));
+        let located = tokio::task::spawn_blocking(move || {
+            located::locate((&home, &inherited), &sessions, recorded)
+        });
         located.await.context("look for the sessions' files")?
     }
 
@@ -172,8 +210,7 @@ impl Meter {
         copied: &Copied,
     ) -> Result<()> {
         let key = (space.clone(), located.reported.session.clone());
-        let recorded = self.recorded(&key);
-        let unread = plan::unread(&located.sizes, &recorded);
+        let unread = plan::unread(&located.sizes, &located.recorded);
         let Some(step) = plan::step(cause, &located.reported, unread) else {
             return Ok(());
         };
@@ -183,7 +220,7 @@ impl Meter {
                 reading.renew(located.found, source);
                 reading
             }
-            None => located.into_reading(source, recorded),
+            None => located.into_reading(source),
         };
         let advance = move |counted: &mut Counted| reading.advance(step, counted);
         self.take_step(readings, key, advance).await
@@ -250,12 +287,6 @@ impl Meter {
                 Err(error)
             }
         }
-    }
-
-    /// Where the last reading of the session `key` names ended.
-    fn recorded(&self, (space, session): &(SpaceId, AgentSessionId)) -> BTreeMap<PathBuf, u64> {
-        let position = positions::of(&self.store.state(), space, session);
-        position.map(|position| position.files).unwrap_or_default()
     }
 
     /// Record `responses`, whose records hold `source`, with `position`,

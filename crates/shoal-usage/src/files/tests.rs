@@ -100,7 +100,7 @@ impl Directory {
         }
     }
 
-    fn reading(&self, recorded: BTreeMap<PathBuf, u64>) -> SessionFiles {
+    fn reading(&self, recorded: BTreeMap<PathBuf, Recorded>) -> SessionFiles {
         let listed = (
             store(IntegrationKind::Claude),
             self.found(&[MAIN]),
@@ -168,6 +168,26 @@ fn a_turns_end_leaves_open_the_responses_reported_after_it() -> Result<()> {
 }
 
 #[test]
+fn a_response_reported_in_the_second_its_turn_ended_waits() -> Result<()> {
+    let directory = Directory::new();
+    directory.append(&(prompt() + &block_at("m1", 1, "2026-12-10T10:00:01.200Z")));
+    let mut counted = Counted::default();
+    let ended = UnixTime::from_rfc3339("2026-12-10T10:00:01.900Z").unwrap();
+    let advanced = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Settle { ended }, &mut counted)?;
+    assert_eq!(told(&advanced.responses), []);
+    let reading = advanced.reading.expect("a settled reading is kept");
+    directory.append(&(prompt() + &block_at("m2", 1, "2026-12-10T10:00:02.100Z")));
+    let advanced = reading.advance(Step::Read, &mut counted)?;
+    assert_eq!(
+        told(&advanced.responses),
+        [(Some("m1".into()), Some(1), 11)]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_reading_ends_where_the_whole_records_it_read_end() -> Result<()> {
     let directory = Directory::new();
     let whole = prompt() + &block(Some("m1"), 1);
@@ -175,8 +195,15 @@ fn a_reading_ends_where_the_whole_records_it_read_end() -> Result<()> {
     let advanced = directory
         .reading(BTreeMap::new())
         .advance(Step::Finish, &mut Counted::default())?;
-    let expected = BTreeMap::from([(PathBuf::from(MAIN), whole.len() as u64)]);
-    assert_eq!(advanced.ends, expected);
+    let recorded = Recorded {
+        to: whole.len() as u64,
+        unfinished: false,
+        held: Vec::new(),
+    };
+    assert_eq!(
+        advanced.ends,
+        BTreeMap::from([(PathBuf::from(MAIN), recorded)])
+    );
     assert!(advanced.reading.is_none(), "a finished reading is kept");
     Ok(())
 }
@@ -193,10 +220,31 @@ fn a_reading_ends_before_a_report_that_waits_for_its_subagents_turn() -> Result<
     );
     let reading = SessionFiles::new(listed, source(), BTreeMap::new());
     let advanced = reading.advance(Step::Read, &mut Counted::default())?;
-    assert_eq!(
-        advanced.ends.get(Path::new(SUBAGENT)),
-        Some(&(prompt().len() as u64))
-    );
+    let recorded = Recorded {
+        to: (prompt() + &block(None, 1)).len() as u64,
+        unfinished: true,
+        held: vec![prompt().len() as u64],
+    };
+    assert_eq!(advanced.ends.get(Path::new(SUBAGENT)), Some(&recorded));
+    Ok(())
+}
+
+#[test]
+fn a_finished_reading_counts_nothing_again_after_a_restart() -> Result<()> {
+    let directory = Directory::new();
+    directory.append(&prompt());
+    directory.append_to(SUBAGENT, &(prompt() + &block(None, 1)));
+    let listed = || {
+        let found = directory.found(&[MAIN, SUBAGENT]);
+        (store(IntegrationKind::Claude), found, PathBuf::from(MAIN))
+    };
+    let mut counted = Counted::default();
+    let reading = SessionFiles::new(listed(), source(), BTreeMap::new());
+    let finished = reading.advance(Step::Finish, &mut counted)?;
+    assert_eq!(told(&finished.responses), [(None, None, 11)]);
+    let again = SessionFiles::new(listed(), source(), finished.ends);
+    let advanced = again.advance(Step::Finish, &mut counted)?;
+    assert_eq!(told(&advanced.responses), []);
     Ok(())
 }
 
