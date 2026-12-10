@@ -1,5 +1,3 @@
-//! Alerts across the hub's machines: one sequence of their numbers, and
-//! the user's alerts, which every machine shows.
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
@@ -15,8 +13,6 @@ use super::{
     },
 };
 
-/// Send the agent of `machine`'s space `id` an alert with `text`, as the
-/// user, returning its number.
 fn send(machine: &Base, id: &str, text: &str) -> i64 {
     let to = json!({"space": {"space": id}});
     let sent = machine.request(json!({"send_alert": {"to": to, "message": text}}));
@@ -60,8 +56,6 @@ fn alerts_a_machine_numbers_while_the_hub_is_unreachable_never_share_a_number() 
     assert!(distinct.len() >= 50, "{distinct:?}");
 }
 
-/// Send the user an alert with `text` from `machine`'s space `id`, which
-/// has no coordinator, returning its number.
 fn send_up(machine: &Base, id: &str, text: &str) -> i64 {
     let sent = machine.request(json!({"send_alert": {"to": "up", "from": id, "message": text}}));
     assert_eq!(sent["data"]["user"], true, "{sent}");
@@ -76,7 +70,6 @@ fn users_alerts(machine: &Base) -> Vec<Value> {
     listed["data"].as_array().cloned().unwrap_or_default()
 }
 
-/// The user's alert with `text` that `machine` shows, once it does.
 fn shown(machine: &Base, text: &str) -> Value {
     wait_for("the alert", || {
         (users_alerts(machine).into_iter()).find(|alert| alert["message"] == text)
@@ -89,7 +82,6 @@ fn every_machine_shows_the_user_s_alerts_naming_the_machine_that_keeps_them() {
     let laptop = machine(false, "app");
     join(&laptop, &hub, "laptop");
     let (on_hub, on_laptop) = (workspace(&hub, "on-hub"), workspace(&laptop, "on-laptop"));
-    // A follow on the hub hears of the laptop's alert as it comes.
     let follow = daemon_client::connect(hub.root.path());
     let protocol = daemon_client::protocol(hub.root.path());
     let watch = json!({"watch_alerts": {"keep_unread": true, "after": {"here": 0}}});
@@ -115,7 +107,6 @@ fn every_machine_shows_the_user_s_alerts_naming_the_machine_that_keeps_them() {
         (response["data"]["message"] == "from the laptop").then_some(response)
     });
     assert_eq!(followed["data"]["machine"]["name"], "laptop", "{followed}");
-    // The laptop's own alert is its own there.
     let own = shown(&laptop, "from the laptop");
     assert!(own["machine"].is_null(), "{own}");
 }
@@ -138,8 +129,6 @@ fn a_revoked_machine_s_alerts_leave_the_other_machines() {
     });
 }
 
-/// The user's alert with `text` that `machine` keeps itself, once `ready`
-/// holds of it, or none once it has none.
 fn own_once(machine: &Base, text: &str, ready: impl Fn(Option<&Value>) -> bool) -> Option<Value> {
     wait_for("the machine's own alert", || {
         let alerts = users_alerts(machine);
@@ -201,8 +190,6 @@ fn a_sender_that_moved_withdraws_its_alert_from_the_machine_that_keeps_it() {
     assert_eq!(moved["failed"], json!([]), "{moved}");
     shown(&hub, "from the sender");
     let withdraw = json!({"withdraw_alert": {"id": id, "from": sender}});
-    // While the machine that keeps it is offline, a withdrawal fails at
-    // once, naming that machine.
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop offline", || {
         let members = hub.ok(&["network", "ls"])["members"].clone();
@@ -223,8 +210,6 @@ fn a_sender_that_moved_withdraws_its_alert_from_the_machine_that_keeps_it() {
     own_once(&laptop, "from the sender", |own| own.is_none());
 }
 
-/// The alerts of the space `id` that `machine` lists, which another
-/// machine may answer.
 fn space_alerts(machine: &Base, id: &str) -> Vec<Value> {
     let to = json!({"space": {"space": id}});
     let listed =
@@ -232,7 +217,6 @@ fn space_alerts(machine: &Base, id: &str) -> Vec<Value> {
     (listed["data"].as_array().cloned()).unwrap_or_else(|| panic!("{listed}"))
 }
 
-/// The alert with `text` among `alerts`.
 fn with_text<'a>(alerts: &'a [Value], text: &str) -> &'a Value {
     (alerts.iter())
         .find(|alert| alert["message"] == text)
@@ -250,7 +234,6 @@ fn a_space_s_listing_marks_and_withdraws_only_on_the_machine_that_answered_it() 
     let work = workspace(&laptop, "work");
     listed(&hub, &work, &laptop_id);
     send(&hub, &work, "read where listed");
-    // A listing the laptop answers names it, and reads the alert there.
     let printed = hub.ok(&["alert", "list", "--space", &work]);
     let shown = with_text(printed.as_array().unwrap(), "read where listed");
     assert_eq!(shown["machine"]["name"], "laptop", "{shown}");
@@ -265,8 +248,6 @@ fn a_space_s_listing_marks_and_withdraws_only_on_the_machine_that_answered_it() 
     assert_eq!(moved["failed"], json!([]), "{moved}");
     listed(&hub, &work, &desk_id);
 
-    // The desk places the moved space's alerts in an order of its own, so
-    // what the laptop listed is refused rather than followed there.
     let marked = json!({"id": id, "seq": shown["seq"]});
     let on = json!({"listed": {"space": work, "machine": laptop_id}});
     let mark = hub.request(json!({"mark_alerts_read": {"alerts": [marked], "on": on}}));
@@ -279,7 +260,6 @@ fn a_space_s_listing_marks_and_withdraws_only_on_the_machine_that_answered_it() 
     let place = json!({"seq": shown["seq"], "machine": laptop_id, "space": work});
     let withdraw = hub.request(json!({"withdraw_alert": {"id": id, "shown": place}}));
     assert!(left(&withdraw), "{withdraw}");
-    // A move carries no alerts: the desk's are its own, and stay unread.
     let kept = space_alerts(&desk, &work);
     assert!(!kept.is_empty() && kept.iter().all(|alert| alert["read"] == false));
 }

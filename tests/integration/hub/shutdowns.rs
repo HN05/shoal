@@ -1,6 +1,3 @@
-//! A joined machine's shutdown: the hub keeps its spaces' packages and waits
-//! for it to come back, and continues a space with something to do on another
-//! machine only once the machine stays away past its wait.
 use rustix::process::{Pid, Signal};
 
 use serde_json::{Value, json};
@@ -13,16 +10,11 @@ use super::support::{
     zmx::terminal_zmx,
 };
 
-/// An agent every machine has, which runs until stopped, and room to admit
-/// it whatever disk the host has; the base config turns memory readings off.
 const AGENT: &str = "machine.max_heavy_agents = 4\nmachine.overload.disk.enabled = false\n\
     [agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// A laptop that keeps the hub's packages of its spaces current.
 const LAPTOP: &str = "machine.availability = 'intermittent'\n";
 
-/// `machine`, given a terminal host whose sessions run their command in
-/// place, where agents start detached.
 pub(super) fn hosting(machine: Base) -> Base {
     let root = machine.root.path();
     install_test_script(root.join("bin/zmx"), terminal_zmx());
@@ -30,8 +22,6 @@ pub(super) fn hosting(machine: Base) -> Base {
     machine
 }
 
-/// The workspace `id` that `machine` runs itself; none while it runs no
-/// such workspace.
 fn own(machine: &Base, id: &str) -> Option<Value> {
     let listed = machine.ok(&["list"]);
     (listed.as_array().unwrap().iter())
@@ -39,8 +29,6 @@ fn own(machine: &Base, id: &str) -> Option<Value> {
         .cloned()
 }
 
-/// Whether `machine` runs the agent of its space `id`: a workspace's among
-/// its executions, a chat's as the chat runs.
 pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
     let status = machine.ok(&["status", id]);
     let executions = status["executions"].as_array();
@@ -48,8 +36,6 @@ pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
         || executions.is_some_and(|runs| runs.iter().any(|run| run["agent"] == "pi"))
 }
 
-/// Start on `machine` a space with `args` whose agent runs detached, and
-/// return its ID once its agent runs.
 pub(super) fn running(machine: &Base, args: &[&str], name: &str) -> String {
     let started = machine.run(&[args, &["--agent", "pi", "--name", name, "--json"]].concat());
     assert!(started.status.success(), "{}", printed(&started));
@@ -60,12 +46,10 @@ pub(super) fn running(machine: &Base, args: &[&str], name: &str) -> String {
     id
 }
 
-/// The hub and a laptop joined to it, which both run the agent.
 pub(super) fn machines() -> (Base, Base) {
     machines_with("")
 }
 
-/// [`machines`], with the laptop's global config `laptop` besides.
 fn machines_with(laptop: &str) -> (Base, Base) {
     let hub = format!("{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n");
     let hub = hosting(Base::start(home(), &hub, "app", &[]));
@@ -82,8 +66,6 @@ fn shut_down(machine: &mut Base) {
     machine.daemon.child.wait().unwrap();
 }
 
-/// Have the user send the agent of the space `id` an alert from `machine`,
-/// which the hub holds while the space's machine is away.
 fn alert(machine: &Base, id: &str) {
     let to = json!({"space": {"space": id}});
     let sent = machine.request(json!({"send_alert": {"to": to, "message": "Continue"}}));
@@ -99,16 +81,11 @@ fn a_machine_away_past_its_wait_has_a_space_with_something_to_do_continue_elsewh
     let idle = running(&laptop, &["start", &repo, "--branch", "idle"], "idle");
 
     shut_down(&mut laptop);
-    // An alert gives the workspace something to do.
     alert(&hub, &work);
 
-    // The hub, the only other machine, continues it under its ID and
-    // restores its agent.
     wait_for("the space's agent running on the hub", || {
         (own(&hub, &work).is_some() && runs_agent(&hub, &work)).then_some(())
     });
-    // Back, the laptop retires its copies and keeps the space that had
-    // nothing to do.
     laptop.restart();
     wait_for("the laptop's copy retired", || {
         own(&laptop, &work).is_none().then_some(())
@@ -127,7 +104,6 @@ fn a_machine_back_within_its_wait_keeps_every_space() {
     alert(&hub, &work);
     laptop.restart();
 
-    // The alert the hub held reaches the space here.
     wait_for("the held alert delivered", || {
         let alerts = laptop.ok(&["alert", "list", "--space", &work]);
         let mut alerts = alerts.as_array().unwrap().iter();

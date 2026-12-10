@@ -1,5 +1,3 @@
-//! Attaching to an agent's session on another machine: that machine runs
-//! Shoal's attach on a terminal of its own and carries it to the viewer.
 use rustix::process::{Pid, Signal};
 use std::{fs, io::Read as _, process::Stdio};
 
@@ -23,9 +21,7 @@ use super::{
     },
 };
 
-/// A laptop joined to `hub` whose new workspace's agent runs in the fake
-/// zmx session `persist`, with the workspace's ID; the agent runs until the
-/// returned process is killed, a SIGKILL it outlives only until its next
+/// The agent outlives a SIGKILL of the returned process only until its next
 /// look at its parent.
 fn laptop_agent(hub: &Base) -> (Base, String, std::process::Child) {
     let laptop = machine(false, "app");
@@ -114,7 +110,6 @@ fn a_device_attaches_to_an_agent_s_session_on_another_machine() {
     assert_eq!(session.as_deref(), Some("persist"), "{screen}");
     let calls = fs::read_to_string(laptop.root.path().join("zmx-calls")).unwrap();
     assert!(calls.contains(r#"["attach", "persist"]"#), "{calls}");
-    // The session outlives the attach, which says how to return.
     assert!(screen.contains("shoal attach"), "{screen}");
     assert_eq!(left, Some(true), "{screen}");
     agent.kill().unwrap();
@@ -143,7 +138,6 @@ fn shoal_attach_shows_an_agent_s_session_on_another_machine_in_this_terminal() {
     agent.wait().unwrap();
 }
 
-/// `shoal attach target` from `hub`'s user's terminal, with its transcript.
 fn attach_from(hub: &Base, target: &str) -> (std::process::Output, String) {
     let options = AnswerOptions {
         controlling_terminal: true,
@@ -159,7 +153,6 @@ fn attach_previous_returns_to_a_session_left_running_on_another_machine() {
     let (laptop, space, mut agent) = laptop_agent(&hub);
     let sessions = laptop.root.path().join("zmx-sessions");
     let listed = fs::read_to_string(&sessions).unwrap();
-    // A session that ends while attached is not one to return to.
     fs::write(laptop.root.path().join("zmx-attach-ends-session"), "").unwrap();
     let (output, transcript) = attach_from(&hub, &space);
     assert!(
@@ -246,9 +239,6 @@ fn a_signal_ends_an_attach_to_another_machine_leaving_the_terminal_as_it_was() {
     agent.wait().unwrap();
 }
 
-/// An attach that arrives while a launch starts the agent, once the place
-/// opened for it is recorded but before the agent's own session is, as a
-/// chat's agent nests its session in that place, shows the agent's session.
 #[test]
 fn an_attach_during_a_launch_shows_the_agent_s_session_not_the_place_opened_for_it() {
     let hub = machine(true, "app");

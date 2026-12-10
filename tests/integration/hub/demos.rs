@@ -1,6 +1,3 @@
-//! Opening a demo on another machine: the demo's machine relays a stream's
-//! bytes to and from the demo's port through the hub, unread, or shows a
-//! terminal demo's place on a terminal it makes for the viewer.
 use std::{
     fs,
     io::{BufRead as _, Read as _, Write as _},
@@ -34,9 +31,6 @@ use super::{
     },
 };
 
-/// A zmx whose attach to a session prints `shown` and the session, reads a
-/// line typed on its terminal, and writes it, with the terminal's size
-/// then, to `typed` in its home; every other call goes to the fake zmx.
 const TYPED_ZMX: &str = r#"#!/bin/sh
 bin=$(dirname "$0")
 if [ "$1" = attach ] && [ $# -eq 2 ]; then
@@ -48,9 +42,6 @@ fi
 exec "$bin/zmx-passthrough" "$@"
 "#;
 
-/// A laptop joined to `hub` whose new workspace runs the terminal demo
-/// `tui` in a session of [`TYPED_ZMX`]; with the workspace's ID and the
-/// laptop's.
 fn laptop_terminal_demo(hub: &Base) -> (Base, String, String) {
     let laptop = machine(false, "app");
     let laptop_id = join(&laptop, hub, "laptop");
@@ -65,8 +56,6 @@ fn laptop_terminal_demo(hub: &Base) -> (Base, String, String) {
     (laptop, space, laptop_id)
 }
 
-/// A server on `$PORT` that sends back each connection's bytes as they
-/// come, and writes `listening` in its directory once it listens.
 const ECHO: &str = r"import os, socket
 s = socket.create_server(('127.0.0.1', int(os.environ['PORT'])))
 open('listening', 'w').close()
@@ -77,8 +66,6 @@ while True:
     c.close()
 ";
 
-/// A laptop joined to `hub` whose new workspace runs the web demo `site`,
-/// [`ECHO`], once it listens; with the workspace's ID and the laptop's.
 fn laptop_demo(hub: &Base) -> (Base, String, String) {
     // A port of its own, which no other test's daemon reserves.
     let port = ports::hold().port;
@@ -113,9 +100,6 @@ fn laptop_demo(hub: &Base) -> (Base, String, String) {
     (laptop, space, laptop_id)
 }
 
-/// How `laptop` lists `space`'s demos and what its demo `site` shows, which
-/// say why the demo did not listen: a wrapper that ended or restarts, or
-/// the command's error.
 fn demo_state(laptop: &Base, space: &str) -> String {
     let listing = laptop.run(&["--json", "demo", "ls", "--workspace", space]);
     let screen = laptop.run(&["demo", "screen", "site", "--workspace", space]);
@@ -130,8 +114,6 @@ fn selected(space: &str) -> SpaceSelector {
     SpaceSelector::id(&space.into())
 }
 
-/// Send `bytes` on `connection` and read them back, as the echo sends
-/// them, while it sends.
 async fn echoed(connection: impl AsyncRead + AsyncWrite + Unpin, bytes: &[u8]) {
     let (mut reader, mut writer) = tokio::io::split(connection);
     let sent = async {
@@ -191,7 +173,6 @@ fn shoal_demo_forwards_another_machine_s_web_demo_from_a_local_port() {
     assert_eq!(printed["location"], format!("http://localhost:{port}"));
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        // Each connection reaches the demo on its own.
         for turn in [&b"first"[..], b"second"] {
             let connection = TcpStream::connect(("127.0.0.1", port as u16)).await;
             echoed(connection.unwrap(), turn).await;
@@ -274,7 +255,6 @@ fn a_device_s_stream_shows_a_terminal_demo_on_another_machine_and_types_into_it(
         }
     });
     assert_eq!(code, 0, "{screen}");
-    // The demo's own session, which zmx names after the workspace.
     assert!(screen.contains("shown demoed-tui"), "{screen}");
     let typed = fs::read_to_string(laptop.root.path().join("typed")).unwrap();
     assert_eq!(typed.trim(), "hello 30 100");
@@ -313,7 +293,6 @@ fn shoal_demo_shows_another_machine_s_terminal_demo_in_this_terminal() {
     assert!(typed.starts_with("hello "), "{typed}");
 }
 
-/// Add what `master`'s terminal shows by now to `shown`.
 fn read_shown(master: &mut fs::File, shown: &mut Vec<u8>) {
     let mut bytes = [0; 4096];
     while let Ok(read @ 1..) = master.read(&mut bytes) {

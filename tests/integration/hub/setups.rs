@@ -1,6 +1,3 @@
-//! Setting up a workspace another joined machine runs, from the hub: its
-//! setup and post-setup hook run there, in that machine daemon's
-//! environment.
 use std::{fs, path::PathBuf};
 
 use serde_json::{Value, json};
@@ -13,16 +10,10 @@ use super::{
     },
 };
 
-/// Setup records the `SETUP_MARK` of the environment it runs in, and fails
-/// while the worktree holds `fail-setup`.
 const SETUP: &str = "#!/bin/sh\nprintf '%s' \"$SETUP_MARK\" > .setup-ran\ntest ! -e fail-setup\n";
 
-/// The post-setup hook records the `SETUP_MARK` of its environment.
 const POST_SETUP: &str = "#!/bin/sh\nprintf '%s' \"$SETUP_MARK\" > .post-setup-ran\n";
 
-/// The hub, and a laptop joined to it whose daemon runs with
-/// `SETUP_MARK=laptop` and whose repository sets up workspaces with the
-/// scripts above, with the laptop's ID at the hub.
 fn hub_and_laptop() -> (Base, Base, String) {
     let env = [("SETUP_MARK", "laptop")];
     let laptop = Base::start_with_env(home(), ("", &env), "app", &[]);
@@ -40,8 +31,6 @@ fn hub_and_laptop() -> (Base, Base, String) {
     (hub, laptop, laptop_id)
 }
 
-/// The laptop's new workspace on `branch`, made from `args` besides it,
-/// once the hub lists it, by ID, with its worktree.
 fn laptop_workspace(
     (hub, laptop, laptop_id): (&Base, &Base, &str),
     args: &[&str],
@@ -53,8 +42,6 @@ fn laptop_workspace(
     (id, path)
 }
 
-/// What the hub's user prints for `args`, which must succeed, with
-/// `SETUP_MARK=hub` in the CLI's environment.
 fn on_hub(hub: &Base, args: &[&str]) -> Value {
     hub.ok_from(hub.command().env("SETUP_MARK", "hub"), args)
 }
@@ -98,8 +85,6 @@ fn a_failed_setup_elsewhere_names_its_commands_and_skip_runs_the_hook_there() {
         laptop.ok(&["status", &there])["workspace"]["state"],
         "failed"
     );
-    // The inspection a terminal's delete prompt reads names the machine
-    // whose worktree it would delete.
     let inspection = hub.request(json!({"inspect_workspace": {"workspace": there}}));
     assert_eq!(
         inspection["data"]["machine"]["name"], "laptop",
@@ -117,8 +102,6 @@ fn a_refresh_of_another_machine_s_copy_reruns_setup_there() {
     let machines = (&hub, &laptop, laptop_id.as_str());
     let (source, source_path) = laptop_workspace(machines, &[&repo, "--branch", "source"]);
     let (copy, path) = laptop_workspace(machines, &["--copy", &source]);
-    // Its source's files change, which the copy takes again over what its
-    // setup wrote.
     fs::write(source_path.join("notes"), "new in the source\n").unwrap();
     let refreshed = on_hub(&hub, &["refresh", &copy]);
     assert_eq!(refreshed["up_to_date"], false, "{refreshed}");

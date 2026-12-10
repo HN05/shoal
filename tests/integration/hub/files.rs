@@ -1,6 +1,3 @@
-//! A space's attached files from another joined machine: their records,
-//! which name the machine that keeps each copy, and their bytes, which
-//! that machine reads.
 use std::fs;
 
 use shoal_client::files::read;
@@ -18,8 +15,6 @@ use super::{
     },
 };
 
-/// A laptop joined to `hub` whose new workspace has `notes.md` attached,
-/// with the workspace's ID once the hub lists it.
 fn laptop_with_notes(hub: &Base) -> (Base, String) {
     let laptop = machine(false, "app");
     let laptop_id = join(&laptop, hub, "laptop");
@@ -31,7 +26,6 @@ fn laptop_with_notes(hub: &Base) -> (Base, String) {
     (laptop, space)
 }
 
-/// The record ID of the file `machine` lists first for `space`.
 fn first_file(machine: &Base, space: &str) -> i64 {
     machine.ok(&["files", space])[0]["id"].as_i64().unwrap()
 }
@@ -54,9 +48,6 @@ fn another_machine_lists_and_reads_a_spaces_files_by_the_machine_that_keeps_them
     assert_eq!(bytes, b"plan");
 }
 
-/// A laptop joined to `hub` that removed a workspace with `notes.md`
-/// attached, with the workspace's ID and the record ID of its file, once
-/// the hub no longer lists the workspace.
 fn laptop_that_removed_notes(hub: &Base) -> (Base, String, i64) {
     let (laptop, space) = laptop_with_notes(hub);
     laptop.ok(&["rm", &space, "--wait", "--yes"]);
@@ -84,7 +75,6 @@ fn another_machine_lists_and_reads_the_files_a_removed_space_left() {
     assert_eq!(bytes, b"plan");
 }
 
-/// Keep the spaces of `hub` to reading their own subtrees.
 fn read_only_subtrees(hub: &Base) {
     hub.ok(&["config", "set", "permissions.read_any_space", "deny"]);
 }
@@ -100,7 +90,6 @@ fn a_removed_spaces_files_on_another_machine_stay_outside_a_scope_that_misses_it
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let refused = runtime.block_on(read(&scoped, SpaceSelector::id(&space.as_str().into()), id));
     let error = format!("{:#}", refused.err().expect("a refusal"));
-    // Refused by the laptop, which keeps the files, as outside the scope.
     assert!(error.contains("scope"), "{error}");
 }
 
@@ -157,7 +146,6 @@ fn listing_paths_fetches_the_files_another_machine_keeps() {
 fn listing_paths_fails_naming_a_file_it_cannot_fetch() {
     let hub = machine(true, "app");
     let (laptop, space) = laptop_with_notes(&hub);
-    // The record stays, so the hub lists the file, but its copy is gone.
     let copy = laptop.ok(&["files", &space])[0]["path"].clone();
     fs::remove_file(copy.as_str().unwrap()).unwrap();
     let output = hub.run(&["files", &space, "--path"]);
@@ -191,14 +179,12 @@ fn adding_from_another_machines_space_keeps_copies_here() {
     let hub = machine(true, "app");
     let (laptop, space) = laptop_with_notes(&hub);
     let own = workspace(&hub, "own");
-    // The laptop, which keeps the files, finds the hub's space by its listing.
     wait_for("the laptop to list the hub's space", || {
         let listed = laptop.ok(&["list"]);
         (listed.as_array().unwrap().iter())
             .find(|listed| listed["id"] == own.as_str())
             .cloned()
     });
-    // By its number, which the hub binds to the space's ID on its way.
     let spaces = hub.ok(&["list"]);
     let mut spaces = spaces.as_array().unwrap().iter();
     let number = spaces
@@ -233,7 +219,6 @@ fn adding_files_to_another_machines_space_sends_them_there() {
     ];
     let added = hub.ok(&adding);
     assert_eq!(added[0]["machine"], "laptop", "{added}");
-    // Adding it again keeps its one copy, as adding one path again does.
     hub.ok(&adding);
     let listed = laptop.ok(&["files", &space]);
     let reports: Vec<_> = (listed.as_array().unwrap().iter())
@@ -262,9 +247,6 @@ fn adding_to_a_space_outside_the_scope_is_refused() {
     assert_eq!(laptop.ok(&["files", &space]), before);
 }
 
-/// What `shoal files add --from` with `args` prints on a terminal of
-/// `machine`, outside any space, with a picker that records that it opened
-/// in `opened`; the command must fail.
 fn refused_adding(machine: &Base, args: &[&str], opened: &std::path::Path) -> String {
     let picker = format!("#!/bin/sh\ntouch '{}'\ncat >/dev/null\n", opened.display());
     install_test_script(machine.root.path().join("bin/fzf"), picker);
@@ -295,8 +277,6 @@ fn adding_from_a_source_it_cannot_read_opens_no_picker() {
 /// `SHOAL_TEST_PICK_KEY`, as fzf's `--expect` reports it.
 const PICKER: &str = "#!/bin/sh\nrows=$(cat)\nprintf '%s\\n' \"$SHOAL_TEST_PICK_KEY\"\nprintf '%s\\n' \"$rows\" | head -n 1\n";
 
-/// What `shoal files <space>` on `machine` prints on a terminal once its
-/// picker takes the first file with `key`, which is empty for Enter.
 fn picked(machine: &Base, space: &str, key: &str) -> String {
     install_test_script(machine.root.path().join("bin/fzf"), PICKER);
     let mut files = machine.command();
@@ -320,7 +300,6 @@ fn the_files_picker_prints_and_opens_a_file_another_machine_keeps() {
     let (_laptop, space) = laptop_with_notes(&hub);
     let shown = picked(&hub, &space, "");
     assert!(shown.contains("plan"), "{shown}");
-    // The desktop's opener, which records what it opens.
     let opened = hub.root.path().join("opened");
     for opener in ["xdg-open", "open"] {
         let script = format!("#!/bin/sh\nprintf '%s' \"$1\" > '{}'\n", opened.display());
