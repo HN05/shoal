@@ -36,11 +36,12 @@ pub(super) fn here(
 }
 
 /// The spaces of the other machines that `view` lists, with the starts
-/// that wait in the hub's pool, which listings show as spaces too.
+/// that wait in the hub's pool, which listings show as spaces too, and
+/// without hidden task spaces, which they leave out.
 pub(super) fn listed(view: &HubView) -> Vec<SpaceFacts> {
     let repositories = &view.directory.repositories;
     let directory = view.directory.spaces.iter().chain(&view.directory.pooled);
-    directory
+    (directory.filter(|listed| !listed.space.hidden))
         .map(|space| elsewhere(space, repositories))
         .collect()
 }

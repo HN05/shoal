@@ -13,12 +13,18 @@ fn listed(id: &str, number: u32, machine: &str) -> serde_json::Value {
     })
 }
 
+fn hidden(id: &str, number: u32, machine: &str) -> serde_json::Value {
+    let mut space = listed(id, number, machine);
+    space["hidden"] = json!(true);
+    space
+}
+
 #[test]
-fn the_directory_lists_the_starts_waiting_in_the_hubs_pool_as_spaces() {
+fn the_directory_lists_pooled_starts_as_spaces_and_leaves_hidden_ones_out() {
     let view: HubView = serde_json::from_value(json!({
         "machine": "laptop",
         "machines": [],
-        "spaces": [listed("desk-work", 4, "desk")],
+        "spaces": [listed("desk-work", 4, "desk"), hidden("seed-build", 6, "desk")],
         "pooled": [listed("pooled-start", 9, "hub")],
     }))
     .unwrap();

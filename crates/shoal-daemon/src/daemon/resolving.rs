@@ -111,7 +111,10 @@ impl Manager {
         let repositories = self.repositories.list();
         let own = self.own_machine().await?;
         let own = own.as_ref();
+        // A hidden task space, such as a seed build's, is in no set, as in
+        // no listing.
         let mut found: Vec<SpaceFacts> = (here.iter())
+            .filter(|space| !space.hidden)
             .map(|space| facts::here(space, own, &repositories))
             .collect();
         found.extend(view.iter().flat_map(facts::listed));
