@@ -15,7 +15,13 @@ pub(super) async fn show(
 ) -> Result<()> {
     let query = vec![Query::Set(set)];
     let members = crate::client::spaces::resolve_set(&ctx.paths, query, context, page.page());
-    ctx.show(members.await?, |members| {
+    let members = members.await?;
+    if !ctx.json {
+        for note in &members.partial {
+            eprintln!("warning: {note}");
+        }
+    }
+    ctx.show(members, |members| {
         for line in lines(members) {
             outln!("{line}");
         }

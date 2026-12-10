@@ -2848,6 +2848,136 @@
       ],
       "type": "string"
     },
+    "Entity": {
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "kind": {
+              "const": "space",
+              "type": "string"
+            },
+            "name": {
+              "$ref": "#/$defs/SpaceName"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "kind": {
+              "const": "machine",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            "kind": {
+              "const": "repository",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "alert",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread",
+              "type": "string"
+            },
+            "number": {
+              "$ref": "#/$defs/ItemNumber"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            },
+            "number": {
+              "$ref": "#/$defs/ItemNumber"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "EntryFile": {
       "properties": {
         "added": {
@@ -4563,6 +4693,42 @@
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
+    },
+    "Members": {
+      "properties": {
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Resolved"
+          },
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "members",
+        "total"
+      ],
+      "type": "object"
     },
     "Membership": {
       "properties": {
@@ -6652,6 +6818,21 @@
       ],
       "type": "object"
     },
+    "Resolved": {
+      "properties": {
+        "entity": {
+          "$ref": "#/$defs/Entity"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "selector",
+        "entity"
+      ],
+      "type": "object"
+    },
     "ResourceConfig": {
       "additionalProperties": false,
       "properties": {
@@ -6946,6 +7127,9 @@
         "tools"
       ],
       "type": "object"
+    },
+    "Selector": {
+      "type": "string"
     },
     "Sender": {
       "enum": [
@@ -9260,6 +9444,9 @@
         "$ref": "#/$defs/FoundSpace"
       },
       "type": "array"
+    },
+    {
+      "$ref": "#/$defs/Members"
     },
     {
       "$ref": "#/$defs/ReportedStatus"

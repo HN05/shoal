@@ -35,6 +35,10 @@ pub struct Members {
     /// The member after which the next page starts; none on the last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<Selector>,
+    /// Each source that listed only its newest members, whose older
+    /// members the set may lack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partial: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

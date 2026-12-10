@@ -25,8 +25,8 @@ use shoal_protocol::threads::{Holder, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems,
-    Reach, RegisteredRepository, Reported, Repositories, SpaceFacts, Spaces,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
+    NumberedItems, Reach, RegisteredRepository, Reported, Repositories, SpaceFacts, Spaces,
 };
 
 pub(crate) struct StandIn {
@@ -246,6 +246,13 @@ impl StandIn {
     }
 }
 
+fn complete<T>(members: Vec<T>) -> Listed<T> {
+    Listed {
+        members,
+        complete: true,
+    }
+}
+
 fn ready<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, Result<T>> {
     std::future::ready(Ok(value)).boxed()
 }
@@ -347,7 +354,11 @@ impl NumberedItems for StandIn {
         ready(self.numbered.get(&number).copied())
     }
 
-    fn threads<'a>(&'a self, _: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Thread>>> {
+    fn threads<'a>(
+        &'a self,
+        _: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Listed<Thread>>> {
         let reported = self
             .spaces
             .iter()
@@ -356,7 +367,7 @@ impl NumberedItems for StandIn {
             !reported,
             "{id} runs on another machine, which lists its threads"
         );
-        ready(self.threads.get(id).cloned().unwrap_or_default())
+        ready(complete(self.threads.get(id).cloned().unwrap_or_default()))
     }
 
     fn approvals<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
@@ -385,7 +396,7 @@ impl Forge for StandIn {
         _: &'a RepositoryId,
         kind: ForgeKind,
         state: StateFilter,
-    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+    ) -> BoxFuture<'a, Result<Listed<Item>>> {
         let search = shoal_forge_types::items::list::Search {
             state,
             ..shoal_forge_types::items::list::Search::every_open()
@@ -394,7 +405,7 @@ impl Forge for StandIn {
             .filter(|item| item.kind == kind && search.includes(item.state))
             .cloned()
             .collect();
-        ready(listed)
+        ready(complete(listed))
     }
 
     fn item<'a>(
@@ -421,9 +432,16 @@ impl Forge for StandIn {
         _: &'a Caller,
         _: &'a RepositoryId,
         pull: Option<u64>,
-    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+    ) -> BoxFuture<'a, Result<Listed<Run>>> {
         let of = |run: &&Run| pull.is_none() || run.pull.map(|pull| pull.get()) == pull;
-        ready(self.runs.iter().filter(of).cloned().collect())
+        let runs: Vec<Run> = self.runs.iter().filter(of).cloned().collect();
+        // Its forge lists one run of each PR at most, as a capped listing
+        // of runs would.
+        let complete = pull.is_some() || runs.len() < 2;
+        ready(Listed {
+            members: runs,
+            complete,
+        })
     }
 
     fn run<'a>(

@@ -140,3 +140,16 @@ async fn a_space_of_another_machine_holds_the_threads_it_reported() {
     assert_eq!(named(&["m2/t"]).await, "s5/t1");
     assert_eq!(named(&["s5/t1/s"]).await, "s5 s3");
 }
+
+#[tokio::test]
+async fn a_set_names_each_source_that_listed_only_its_newest() {
+    let members = members_in(None, &["r12/ci"], Page::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        members.partial,
+        ["the CI runs of r12 lists only its newest; older ones are left out"]
+    );
+    let members = members_in(None, &["m1/s"], Page::default()).await.unwrap();
+    assert!(members.partial.is_empty(), "{:?}", members.partial);
+}

@@ -19,6 +19,7 @@ fn a_page_ends_with_how_many_it_shows_and_where_the_next_starts() {
         members: vec![space("s6", "six"), space("s5", "five")],
         total: 3,
         next: Some("s5".parse().unwrap()),
+        partial: Vec::new(),
     };
     assert_eq!(
         lines(&members),
@@ -32,6 +33,7 @@ fn the_last_page_names_no_next() {
         members: vec![space("s3", "three")],
         total: 1,
         next: None,
+        partial: Vec::new(),
     };
     assert_eq!(lines(&members), ["s3  three"]);
 }

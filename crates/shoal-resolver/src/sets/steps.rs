@@ -1,8 +1,11 @@
 //! Each step from an entity to the set one relation reaches.
+use std::sync::Mutex;
+
 use anyhow::{Result, bail};
 use futures_util::future::{BoxFuture, FutureExt as _};
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use shoal_daemon_base::callers::Caller;
+use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::{
     item::Item,
     link::{ItemKind as ForgeKind, LinkKind},
@@ -20,7 +23,7 @@ use shoal_selectors::{Filter, Filters, Kind, Relation, RepositoryItem, Selector,
 
 use super::graph::{self, Candidate, Graph};
 use super::states;
-use crate::daemon::{Daemon, RegisteredRepository, SpaceFacts};
+use crate::daemon::{Daemon, Listed, RegisteredRepository, SpaceFacts};
 
 /// What a step reads with: the daemon, as `caller`, the graph it loaded,
 /// and the filters the set keeps its members by, whose states a step reads
@@ -30,9 +33,39 @@ pub(crate) struct Stepping<'a> {
     pub caller: &'a Caller,
     pub graph: &'a Graph,
     pub filters: Option<Filters>,
+    /// What each source that listed only its newest members left out.
+    pub partial: Mutex<Vec<String>>,
 }
 
 impl Stepping<'_> {
+    /// `listed`'s members, noting that `what` holds only its newest where
+    /// the listing reached its cap.
+    fn members<T>(&self, listed: Listed<T>, what: impl FnOnce() -> String) -> Vec<T> {
+        if !listed.complete {
+            let mut partial = self
+                .partial
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            partial.push(format!(
+                "{} lists only its newest; older ones are left out",
+                what()
+            ));
+        }
+        listed.members
+    }
+
+    /// The CI runs of `registered`, of the PR numbered `pull` or of every
+    /// branch.
+    async fn runs(&self, registered: &RegisteredRepository, pull: Option<u64>) -> Result<Vec<Run>> {
+        let id = forge_here(registered)?;
+        let listed = self.daemon.forge().runs(self.caller, id, pull).await?;
+        let repository = Selector::Repository(registered.repository.number);
+        Ok(self.members(listed, || match pull {
+            Some(pull) => format!("the CI runs of {repository}/pr{pull}"),
+            None => format!("the CI runs of {repository}"),
+        }))
+    }
+
     fn names(&self, any: &[Filter]) -> bool {
         let mut named = self.filters.iter().flat_map(Filters::named);
         named.any(|filter| any.contains(&filter))
@@ -189,11 +222,7 @@ async fn from_repository(
             .collect(),
         Relation::RepositoryPrs => forge_items(at, registered, ForgeKind::Pr).await?,
         Relation::RepositoryIssues => forge_items(at, registered, ForgeKind::Issue).await?,
-        Relation::RepositoryRuns => {
-            let id = forge_here(registered)?;
-            let runs = at.daemon.forge().runs(at.caller, id, None).await?;
-            runs_of(number, runs)?
-        }
+        Relation::RepositoryRuns => runs_of(number, at.runs(registered, None).await?)?,
         Relation::RepositoryAlerts => bail!(unrecorded_subjects(Kind::Repository)),
         via => via_spaces(at, via, &spaces).await?,
     })
@@ -218,10 +247,7 @@ async fn from_item(
         Relation::PrMachines => at.graph.machines_of(&pr_spaces(at, repository, url).await?),
         Relation::PrRuns => {
             let registered = repository.ok_or_else(|| unregistered(url))?;
-            let id = forge_here(registered)?;
-            let runs = (at.daemon.forge())
-                .runs(at.caller, id, Some(url.number().get()))
-                .await?;
+            let runs = at.runs(registered, Some(url.number().get())).await?;
             runs_of(registered.repository.number, runs)?
         }
         Relation::StackedPrs => {
@@ -382,10 +408,9 @@ async fn listed_threads(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Thr
     match &space.reported {
         Some(reported) => Ok(reported.threads.clone()),
         None => {
-            at.daemon
-                .numbered_items()
-                .threads(at.caller, &space.id)
-                .await
+            let listed = at.daemon.numbered_items().threads(at.caller, &space.id);
+            let threads = Selector::Space(space.number);
+            Ok(at.members(listed.await?, || format!("the threads of {threads}")))
         }
     }
 }
@@ -447,7 +472,11 @@ async fn listed(
 ) -> Result<Vec<Item>> {
     let id = forge_here(registered)?;
     let state = at.listed_state();
-    at.daemon.forge().items(at.caller, id, kind, state).await
+    let listed = at.daemon.forge().items(at.caller, id, kind, state).await?;
+    let repository = Selector::Repository(registered.repository.number);
+    Ok(at.members(listed, || {
+        format!("the {}s of {repository}", kind_noun(kind))
+    }))
 }
 
 /// `items` of `registered`, with the states they match, a PR's checks
@@ -460,16 +489,8 @@ async fn item_candidates(
     items: Vec<Item>,
 ) -> Result<Vec<Candidate>> {
     let runs = match kind == ForgeKind::Pr && at.names_checks() {
-        true => Some(
-            at.daemon
-                .forge()
-                .runs(at.caller, forge_here(registered)?, None),
-        ),
-        false => None,
-    };
-    let runs = match runs {
-        Some(runs) => runs.await?,
-        None => Vec::new(),
+        true => at.runs(registered, None).await?,
+        false => Vec::new(),
     };
     let number = registered.repository.number;
     Ok((items.into_iter())
@@ -525,10 +546,7 @@ async fn own_states(
         false => Vec::new(),
     };
     if url.kind() == LinkKind::Pr && at.names_checks() {
-        let pull = url.number().get();
-        let runs = (at.daemon.forge())
-            .runs(at.caller, forge_here(registered)?, Some(pull))
-            .await?;
+        let runs = at.runs(registered, Some(url.number().get())).await?;
         holds.extend(states::of_checks(&runs));
     }
     Ok(holds)
@@ -597,6 +615,13 @@ fn forge_here(
             "{} is registered on another machine, whose forge this machine does not read",
             Selector::Repository(registered.repository.number)
         ),
+    }
+}
+
+fn kind_noun(kind: ForgeKind) -> &'static str {
+    match kind {
+        ForgeKind::Issue => "issue",
+        ForgeKind::Pr => "PR",
     }
 }
 

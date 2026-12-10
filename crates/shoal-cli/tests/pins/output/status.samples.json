@@ -11699,6 +11699,9 @@
         "selector": "s3"
       }
     ],
+    "partial": [
+      "the CI runs of r12 lists only its newest; older ones are left out"
+    ],
     "total": 1
   }
 ]

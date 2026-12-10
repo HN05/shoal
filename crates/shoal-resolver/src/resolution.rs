@@ -178,7 +178,11 @@ async fn numbered(
         item: item.number,
     };
     let whole = kind.selector(number);
-    let found = match daemon.numbered_items().readable_kind(caller, number).await? {
+    let found = match daemon
+        .numbered_items()
+        .readable_kind(caller, number)
+        .await?
+    {
         Some(found) => Some(found),
         None => reported_kind(daemon, caller, number).await?,
     };
@@ -209,7 +213,10 @@ async fn reported_kind(
     let Some(reported) = space.and_then(|space| space.reported.as_ref()) else {
         return Ok(None);
     };
-    let thread = reported.threads.iter().any(|thread| thread.number == number);
+    let thread = reported
+        .threads
+        .iter()
+        .any(|thread| thread.number == number);
     let approval = (reported.approvals.iter()).any(|request| request.number == number);
     Ok(match (thread, approval) {
         (true, _) => Some(ItemKind::Thread),

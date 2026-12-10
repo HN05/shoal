@@ -24,8 +24,8 @@ use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadState};
 use shoal_resolver::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems,
-    Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
+    NumberedItems, Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
 };
 
 use super::Manager;
@@ -241,13 +241,16 @@ impl NumberedItems for Manager {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<Thread>>> {
+    ) -> BoxFuture<'a, Result<Listed<Thread>>> {
         Box::pin(async move {
             let space = SpaceSelector::id(id);
             let listing = (self.coordination)
                 .threads(self, caller, Some(&space), ThreadState::All, false)
                 .await?;
-            Ok(listing.threads)
+            Ok(Listed {
+                complete: listing.omitted == 0,
+                members: listing.threads,
+            })
         })
     }
 
@@ -285,15 +288,19 @@ impl Forge for Manager {
         id: &'a RepositoryId,
         kind: ForgeKind,
         state: StateFilter,
-    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+    ) -> BoxFuture<'a, Result<Listed<Item>>> {
         Box::pin(async move {
             let search = Search {
                 state,
                 ..Search::every_open()
             };
-            (self.links)
+            let items = (self.links)
                 .list_items(self, &checkout(id), kind, &search, caller)
-                .await
+                .await?;
+            Ok(Listed {
+                complete: items.len() < search.limit,
+                members: items,
+            })
         })
     }
 
@@ -316,7 +323,7 @@ impl Forge for Manager {
         caller: &'a Caller,
         id: &'a RepositoryId,
         pull: Option<u64>,
-    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+    ) -> BoxFuture<'a, Result<Listed<Run>>> {
         Box::pin(async move {
             let of = match pull {
                 Some(number) => RunsOf::Pull(ItemInput::Number(number)),
@@ -328,9 +335,14 @@ impl Forge for Manager {
                 commit: None,
                 limit: shoal_forge::ci::run_view::MAX_RUNS,
             };
-            (self.links)
+            let limit = filter.limit;
+            let runs = (self.links)
                 .list_ci_runs(self, &checkout(id), of, filter, caller)
-                .await
+                .await?;
+            Ok(Listed {
+                complete: runs.len() < limit,
+                members: runs,
+            })
         })
     }
 

@@ -68,6 +68,14 @@ pub struct SpaceFacts {
     pub reported: Option<Reported>,
 }
 
+/// What a provider listed: every member, or only its newest where the
+/// listing reached its cap.
+#[derive(Debug, Clone)]
+pub struct Listed<T> {
+    pub members: Vec<T>,
+    pub complete: bool,
+}
+
 /// The open threads and pending approval requests another machine
 /// reported of a space.
 #[derive(Debug, Clone)]
@@ -171,7 +179,7 @@ pub trait NumberedItems: Send + Sync {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<Thread>>>;
+    ) -> BoxFuture<'a, Result<Listed<Thread>>>;
 
     /// The approval requests the space `id` numbers.
     fn approvals<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
@@ -197,7 +205,7 @@ pub trait Forge: Send + Sync {
         id: &'a RepositoryId,
         kind: ForgeKind,
         state: StateFilter,
-    ) -> BoxFuture<'a, Result<Vec<Item>>>;
+    ) -> BoxFuture<'a, Result<Listed<Item>>>;
 
     /// The issue or PR of `kind` numbered `number` in the repository `id`,
     /// as the forge reports it now.
@@ -216,7 +224,7 @@ pub trait Forge: Send + Sync {
         caller: &'a Caller,
         id: &'a RepositoryId,
         pull: Option<u64>,
-    ) -> BoxFuture<'a, Result<Vec<Run>>>;
+    ) -> BoxFuture<'a, Result<Listed<Run>>>;
 
     /// The CI run numbered `number` in the repository `id`.
     fn run<'a>(

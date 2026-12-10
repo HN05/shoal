@@ -131,7 +131,10 @@ Several selectors given together name one set, each entity once. A set
 lists by kind, then by owner, then newest first, which for numbers that only
 grow is the highest first. A request asks for a page of it: at most
 `--limit` members, those after the member `--after` names. The answer says
-how many there are and where the next page starts.
+how many there are and where the next page starts. A source whose listing
+reaches its cap, such as a forge's newest runs, lists only its newest
+members; the answer names each such source, since the set may lack older
+members.
 
 The daemon resolves a set through `shoal-resolver`, which checks that the
 caller reads each entity it steps from and keeps only spaces, threads and

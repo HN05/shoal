@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
@@ -30,6 +32,7 @@ pub async fn resolve_set(
     let context = Context::of(daemon, context).await?;
     let mut graph = None;
     let mut found = Vec::new();
+    let mut partial = Vec::new();
     for query in selectors {
         match query {
             Query::One(selector) => {
@@ -46,7 +49,9 @@ pub async fn resolve_set(
                     Some(graph) => graph,
                     None => graph.insert(load(daemon, caller).await?),
                 };
-                found.extend(members(daemon, caller, &context, graph, set).await?);
+                let (members, left_out) = members(daemon, caller, &context, graph, set).await?;
+                found.extend(members);
+                partial.extend(left_out);
             }
         }
     }
@@ -65,6 +70,7 @@ pub async fn resolve_set(
         members,
         total,
         next: next.map(|next| context.reader.read(next)),
+        partial,
     })
 }
 
@@ -76,14 +82,15 @@ async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
     })
 }
 
-/// The members of `set` its filters keep.
+/// The members of `set` its filters keep, with what each source that
+/// listed only its newest members left out.
 async fn members(
     daemon: &dyn Daemon,
     caller: &Caller,
     context: &Context,
     graph: &Graph,
     set: &Set,
-) -> Result<Vec<Candidate>> {
+) -> Result<(Vec<Candidate>, Vec<String>)> {
     let start = start(daemon, caller, context, graph, set).await?;
     let filters = match &start {
         Start::Step { relation, .. } => set.filters().or_else(|| relation.default_filters()),
@@ -94,6 +101,7 @@ async fn members(
         caller,
         graph,
         filters: filters.clone(),
+        partial: Mutex::new(Vec::new()),
     };
     let found = match start {
         Start::Step {
@@ -103,12 +111,17 @@ async fn members(
         } => steps::step(&at, relation, from, &entity).await?,
         Start::Every(found) => found,
     };
-    Ok(match filters {
+    let kept = match filters {
         Some(filters) => (found.into_iter())
             .filter(|candidate| filters.keeps(|filter| candidate.holds.contains(&filter)))
             .collect(),
         None => found,
-    })
+    };
+    let partial = at
+        .partial
+        .into_inner()
+        .unwrap_or_else(|poison| poison.into_inner());
+    Ok((kept, partial))
 }
 
 /// Where a set's members come from: a step from an entity, or every
