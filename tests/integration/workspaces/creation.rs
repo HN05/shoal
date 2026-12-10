@@ -1,5 +1,3 @@
-//! Creating workspaces: `shoal start` and `create`, their bases and issues, and
-//! setup and its interruptions.
 use super::forge::{
     forge_origin, forgejo_issue, github_issue, github_open_items, requested_urls, script_all,
     script_api,
@@ -80,7 +78,6 @@ fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
     let removal = fixture.run(&["rm", "--wait", &fixture.id("reserved"), "--yes"]);
     assert!(!removal.status.success());
     assert!(reserved.exists());
-    // Nothing ran in the worktree the workspace does not own.
     assert!(!fixture.root.path().join("pre-remove-ran").exists());
 }
 
@@ -91,7 +88,6 @@ fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
     ));
     forge_origin(&fixture);
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue from the scripted forge.
     script_api(
         fixture.root.path(),
         "repos/team/project/issues/12",
@@ -103,7 +99,6 @@ fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
         bin.display(),
         support::runner_path().to_string_lossy()
     );
-    // No terminal, as in a planning chat's tool call: no picker may run.
     let add = |cwd: &Path| {
         let output = fixture
             .command()
@@ -131,8 +126,6 @@ fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
 }
 
-/// An agent copies its own workspace into a child, on a new branch or at
-/// its commit, and no workspace outside its tree.
 #[test]
 fn an_agent_creates_copies_of_its_own_workspace_only() {
     let fixture = Fixture::new();
@@ -171,7 +164,6 @@ fn an_agent_creates_copies_of_its_own_workspace_only() {
 
 #[test]
 fn claude_worktree_hooks_split_and_finish_a_child_workspace() {
-    // Completion without cleanup keeps the finished child to inspect.
     let fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     let parent = fixture.add("parent");
     let hook = |command: &str, input: Value| scoped_hook(&fixture, "parent", command, input);
@@ -194,12 +186,10 @@ fn claude_worktree_hooks_split_and_finish_a_child_workspace() {
         serde_json::json!({"hook_event_name": "WorktreeRemove", "worktree_path": path}),
     );
     assert!(!fixture.ok(&["status", &fixture.id("agent-a1b2")])["completion"].is_null());
-    // A child its subagent already finished is torn down as it is.
     hook(
         "worktree-remove",
         serde_json::json!({"hook_event_name": "WorktreeRemove", "worktree_path": path}),
     );
-    // A worktree Shoal already removed has nothing left to finish.
     hook(
         "worktree-remove",
         serde_json::json!({"worktree_path": parent["path"].as_str().unwrap().to_owned() + "-gone"}),
@@ -244,7 +234,6 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
         "setup.command = 'setup.sh'\nhooks.post_setup = 'post-setup.sh'\n",
     );
     let repo = fixture.repo.to_str().unwrap();
-    // The CLI shows what setup writes, as it did when it ran setup itself.
     fs::write(&release, "").unwrap();
     let output = fixture.run(&["--json", "create", repo, "--branch", "quick"]);
     assert!(output.status.success(), "{}", printed(&output));
@@ -270,7 +259,6 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
     add.kill().unwrap();
     add.wait().unwrap();
     fs::write(&release, "").unwrap();
-    // The post-setup hook runs with setup, so it runs without the CLI too.
     wait_until("the post-setup hook to run", || {
         path.join("post-setup-ran").exists()
     });
@@ -457,7 +445,6 @@ fn add_base_accepts_branches_tags_commits_and_revision_expressions() {
         &["update-ref", "refs/remotes/origin/topic", source.trim()],
     );
     git(&fixture.repo, &["checkout", "main"]);
-    // Explicit non-default bases must work even when the default cannot refresh.
     git(
         &fixture.repo,
         &["remote", "add", "origin", "/nonexistent/shoal-test-remote"],
@@ -559,7 +546,6 @@ fn add_fetches_a_remote_branch_base_before_creating_the_worktree() {
         );
         assert_eq!(workspace["checkout"]["base"]["commit"], expected.trim());
     }
-    // Only the named branch is fetched; the default branch stays as it was.
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), main);
 }
 
@@ -649,7 +635,6 @@ fn ignored_files_are_copied_before_setup_unless_turned_off() {
         "TOKEN=1\nteam\n"
     );
 
-    // Rerunning setup keeps files the workspace already has.
     fs::write(path.join(".env"), "TOKEN=2\n").unwrap();
     assert_eq!(
         fixture.ok(&["setup", &fixture.id("copied")])["state"],
@@ -669,8 +654,6 @@ fn ignored_files_are_copied_before_setup_unless_turned_off() {
     assert!(!path.join(".env").exists());
 }
 
-/// Setup's environment pointing Git at the workspace does not hide the
-/// checkout's ignored files from the copy.
 #[test]
 fn ignored_files_are_copied_whatever_git_location_setup_inherits() {
     let fixture = Fixture::new();
@@ -724,8 +707,6 @@ fn work_setup_skip_accepts_a_failed_setup() {
         "failed"
     );
 
-    // Adopting its path again reclaims ownership only; a verified worktree
-    // with a failed setup stays failed.
     let path = fixture.ok(&["status", &fixture.id("skipped")])["workspace"]["path"].clone();
     assert!(
         !fixture
@@ -740,8 +721,6 @@ fn work_setup_skip_accepts_a_failed_setup() {
     let skipped = fixture.ok(&["setup", &fixture.id("skipped"), "--skip"]);
     assert_eq!(skipped["state"], "ready");
     let path = Path::new(skipped["path"].as_str().unwrap());
-    // Skipping keeps what setup left and does not run it again, but runs
-    // the post-setup hook as a ready workspace does.
     assert_eq!(
         fs::read_to_string(path.join("setup-result")).unwrap(),
         "partial"
@@ -834,19 +813,14 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
     );
 }
 
-/// One heavy slot and a `waiter` agent that records its start.
 pub(super) const WAITER: &str = "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n";
 
-/// A fixture with [`WAITER`] whose setups fail as [`require_fix`] makes
-/// them.
 fn failing_setup_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(WAITER));
     require_fix(&fixture);
     fixture
 }
 
-/// Make the setup of the workspaces started from now on fail until the
-/// worktree has a `fixed` file.
 pub(super) fn require_fix(fixture: &Fixture) {
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let setup = fixture.repo.join("setup.sh");
@@ -854,9 +828,6 @@ pub(super) fn require_fix(fixture: &Fixture) {
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
 }
 
-/// Start the `waiter` agent on `branch`, whose setup fails and leaves the
-/// agent waiting in the queue, then put the fix in place; the workspace's
-/// path.
 pub(super) fn fail_setup(fixture: &Fixture, branch: &str) -> PathBuf {
     let repo = fixture.repo.to_str().unwrap();
     // Without a terminal the daemon queues the agent with the workspace, so
@@ -877,7 +848,6 @@ pub(super) fn fail_setup(fixture: &Fixture, branch: &str) -> PathBuf {
 fn a_failed_setup_leaves_its_agent_waiting_until_setup_retries_it() {
     let fixture = failing_setup_fixture();
     let path = fail_setup(&fixture, "failing");
-    // The agent waits for a retried setup without holding a slot.
     let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["state"], "queued", "{entries}");
@@ -938,7 +908,6 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
     );
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let repo = fixture.repo.to_str().unwrap();
-    // A start without a terminal runs its agent itself once setup ends.
     let mut start = fixture
         .command()
         .args([
@@ -958,7 +927,6 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
     start.kill().unwrap();
     start.wait().unwrap();
     fs::write(&release, "").unwrap();
-    // Its preparation leaves the agent waiting, in place of the start.
     wait_until("the agent to wait for setup", || {
         let entries = support::queued_entries(fixture.ok(&["queue"]));
         entries.as_array().is_some_and(|entries| {
@@ -977,7 +945,6 @@ fn a_retry_that_fails_again_keeps_the_agent_waiting() {
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\nexit 3\n");
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let repo = fixture.repo.to_str().unwrap();
-    // Retry, which fails again, then keep the workspace.
     let (output, transcript) = fixture.interactive(
         &[
             "start", "--wait", repo, "--branch", "failing", "--here", "--agent", "waiter",
@@ -996,7 +963,6 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
-    // Setup fails once, then succeeds before a hook that fails.
     install_test_script(
         fixture.repo.join("setup.sh"),
         "#!/bin/sh\n[ -f tried ] && exit 0\n: > tried\nexit 3\n",
@@ -1066,8 +1032,6 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
         .as_str()
         .unwrap()
         .to_owned();
-    // Preparation goes on past the ignored failure, hook first, and the
-    // agent the failure left waiting starts from the queue.
     assert!(Path::new(&ignored_path).join("hook-ran").exists());
     wait_until("the waiting agent start", || {
         Path::new(&ignored_path).join("agent-started").exists()
@@ -1172,7 +1136,6 @@ Path('setup-result').write_text('complete')
             "complete"
         );
         assert!(!path.join("agent-started").exists());
-        // The survivor is named, and no ignore-or-delete question is asked.
         assert!(transcript.contains(&format!("PID {pid}")), "{transcript}");
         assert!(!transcript.contains("[i]gnore"), "{transcript}");
     }
@@ -1253,7 +1216,6 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
 fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
     let fixture = Fixture::new();
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue from the scripted forge.
     for tool in ["codex", "claude"] {
         let script = bin.join(tool);
         install_test_script_with_mode(
@@ -1283,7 +1245,6 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         } else {
             git(&fixture.repo, &["remote", "set-url", "origin", &remote]);
         }
-        // The issue has no comments and no dependencies.
         let issue = match host {
             "github.com" => github_issue(number, title, body),
             _ => forgejo_issue(number, title, body),
@@ -1322,7 +1283,6 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
             String::from_utf8_lossy(&output.stderr)
         );
         let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
-        // Named after the issue's title, on a branch derived from it.
         assert_eq!(workspace["name"], title);
         assert_eq!(workspace["branch"], format!("{number}-fix-api-timeout"));
         assert_eq!(
@@ -1343,7 +1303,6 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         let prompt = invocation.split('\0').next().unwrap();
         assert!(prompt.contains(title), "{prompt}");
         assert!(prompt.contains(&url), "{prompt}");
-        // The first message states the whole body, indented under the header.
         for line in body.lines() {
             assert!(prompt.contains(&format!("\n  {line}\n")), "{prompt}");
         }
@@ -1356,7 +1315,6 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
             serde_json::json!([])
         );
     }
-    // An explicit branch name still loads the issue, with no agent required.
     let output = fixture
         .command()
         .args([
@@ -1369,7 +1327,6 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
             "HEAD",
             "--issue",
             "37",
-            // Beside the workspace the loop started on it.
             "--yes",
         ])
         .env("PATH", fixture.restricted_path(&bin))
@@ -1402,7 +1359,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     fixture.add_github_origin();
     let bin = fixture.root.path().join("issue-bin");
-    // The daemon reads the issue from the scripted forge.
     for tool in ["codex", "claude"] {
         let script = bin.join(tool);
         install_test_script_with_mode(
@@ -1423,7 +1379,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         (47, None, "codex"),
     ] {
         if number == 43 {
-            // The repository's checked-in default wins over the global one.
             fs::write(
                 fixture.repo.join(".shoal.toml"),
                 "agent.default = 'codex'\n",
@@ -1432,7 +1387,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
             git(&fixture.repo, &["add", ".shoal.toml"]);
             git_with_identity(&fixture.repo, &["commit", "-q", "-m", "default agent"]);
         }
-        // The issue has no comments and no dependencies.
         script_all(
             fixture.root.path(),
             github_issue(number, "Paste an issue", body),
@@ -1498,8 +1452,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
             serde_json::json!([])
         );
     }
-    // `create` accepts numbers and URLs and starts no agent, whatever
-    // `agent.default` names.
     fs::remove_file(&agent_args).unwrap();
     for (number, repository, input) in [
         (44, None, "https://github.com/team/project/issues/44"),
@@ -1538,7 +1490,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         assert!(!agent_args.exists());
     }
 
-    // Nor does it on a branch.
     let output = fixture
         .command()
         .args([
@@ -1566,7 +1517,6 @@ fn issue_number_picks_a_repository_before_lookup_interactively() {
     fs::create_dir_all(&bin).unwrap();
     install_fake_agents(&fixture, &["claude"]);
     install_test_script(bin.join("fzf"), "#!/bin/sh\nhead -n 1\n");
-    // The scripted forge has no such issue, so the lookup fails after the pick.
     let (output, transcript) =
         fixture.interactive(&["start", "--wait", "103", "--base", "HEAD"], "");
     assert!(
@@ -1595,7 +1545,6 @@ fn issue_lookup_errors_never_create_a_workspace() {
     );
     let bin = fixture.root.path().join("issue-bin");
     fs::create_dir(&bin).unwrap();
-    // The command finds only Git and the agent.
     let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|dir| dir.join("git"))
         .find(|path| path.is_file() && path.metadata().unwrap().permissions().mode() & 0o111 != 0)
@@ -1605,7 +1554,6 @@ fn issue_lookup_errors_never_create_a_workspace() {
     std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
     // Agents are checked before the issue lookup these cases exercise.
     install_test_script_with_mode(bin.join("codex"), "#!/bin/sh\n", 0o700);
-    // The daemon reads the issue from the scripted forge.
     let issue = "GET repos/team/project/issues/4";
     for (input, answer, diagnostic) in [
         (
@@ -1649,7 +1597,6 @@ fn issue_lookup_errors_never_create_a_workspace() {
         );
         assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     }
-    // A found issue still needs an agent before anything is created.
     let found = serde_json::json!({"state": "open", "number": 4, "title": "Four", "body": "", "labels": []});
     let mut responses = serde_json::Map::new();
     for repository in ["team/project", "team/other"] {
@@ -1791,7 +1738,6 @@ fn issues_reopen_their_branch_and_report_conflicts_before_picking_an_agent() {
     assert_eq!(reopened["id"], created["id"]);
     assert_eq!(branches(&fixture), [branch]);
 
-    // A commit of its own keeps the branch when the workspace goes.
     let path = Path::new(created["path"].as_str().unwrap());
     commit_file(path, "work", "work\n");
     fixture.ok(&["rm", "--wait", created["id"].as_str().unwrap(), "--yes"]);
@@ -1800,7 +1746,6 @@ fn issues_reopen_their_branch_and_report_conflicts_before_picking_an_agent() {
         &fixture.repo,
         &["worktree", "add", "-q", elsewhere.to_str().unwrap(), branch],
     );
-    // Without --agent the picker would fail next; the conflict is reported first.
     let output = fixture.run(&issue[..4]);
     assert!(!output.status.success());
     assert!(branches(&fixture).is_empty());
@@ -1846,8 +1791,6 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
         fs::read_to_string(path.join("runs")).unwrap(),
         "setup\npost\n"
     );
-    // A workspace process opens a workspace below its own, but takes over
-    // none outside it.
     fixture.add("elsewhere");
     let output = fixture.run(&[
         "run",
@@ -1863,8 +1806,6 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
     ]);
     assert!(!output.status.success());
     assert!(fixture.ok(&["status", &fixture.id("elsewhere")])["workspace"]["parent"].is_null());
-    // The workspace that has the branch takes the start, which refuses what
-    // only a new workspace takes.
     for flag in [["--base", "HEAD"], ["--issue", "7"]] {
         let output = fixture.run(
             &[
@@ -1947,7 +1888,6 @@ fn interactive_add_picks_an_open_issue_or_pull_request() {
         issue["issues"][0]["url"],
         "https://github.com/team/project/issues/34"
     );
-    // The PR's head branch belongs to a workspace, which reopens.
     let (output, transcript) = add("Use a pull request", "7");
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     assert_eq!(
@@ -1984,7 +1924,6 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
         ],
     );
     if host == "github.com" {
-        // The issue has no blocking issues.
         script_api(
             fixture.root.path(),
             "repos/team/repo/issues/316/dependencies/blocked_by?per_page=100&page=1",
@@ -2001,7 +1940,6 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
         "316",
         "--base",
         "HEAD",
-        // Named as its branch, over the issue's title.
         "--name",
         "issue-work",
     ]);
@@ -2012,18 +1950,14 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
 fn a_new_workspace_is_named_by_name_else_its_issue_else_its_branch() {
     let fixture = issue_fixture("github.com");
     let repo = fixture.repo.to_str().unwrap();
-    // `--name` comes before the title of the issue the fixture starts on.
     let named = &fixture.ok(&["status", &fixture.id("issue-work")])["workspace"];
     assert_eq!(named["branch"], "issue-work", "{named}");
-    // Without an issue, the branch names it as it is, and its directory
-    // takes the branch cleaned up.
     let plain = fixture.ok(&["create", repo, "--branch", "fix/login", "--base", "HEAD"]);
     assert_eq!(plain["name"], "fix/login");
     assert!(
         plain["path"].as_str().unwrap().ends_with("/fix-login"),
         "{plain}"
     );
-    // A typed name is trimmed and its whitespace collapsed.
     let typed = fixture.ok(&[
         "create",
         repo,
@@ -2109,7 +2043,6 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
     let create = NewWorkspace {
         base: Some("HEAD".into()),
         issue: Some("316".parse().unwrap()),
-        // Beside the fixture's workspace on the issue.
         claim: shoal_protocol::links::issue::Claim::Shared,
         ..NewWorkspace::new(
             fixture.repo.to_str().unwrap().into(),
@@ -2128,10 +2061,6 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
     );
 }
 
-/// An app creates workspaces through `shoal_client` and follows their
-/// preparation in the daemon's worker: setup's output as setup writes it,
-/// the post-setup hook, then the ready workspace, or the typed failure of
-/// setup or the hook.
 #[test]
 fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     use shoal_client::{
@@ -2147,7 +2076,6 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     let fixture = Fixture::with_config(Some(
         "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'printf agent > agent-started']\n",
     ));
-    // Setup fails until `fixed`, and the hook until `hooked`.
     install_test_script(fixture.repo.join("setup.sh"), "#!/bin/sh\n[ -f fixed ]\n");
     install_test_script(
         fixture.repo.join("post-setup.sh"),
@@ -2179,7 +2107,6 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         started.workspace
     };
     let blockers = || support::queued_entries(fixture.ok(&["queue"]))[0]["blockers"].clone();
-    // An agent meant to start at once waits for the failed setup.
     let launch = QueuedLaunch {
         now: true,
         ..QueuedLaunch::new("waiter".into())
@@ -2187,8 +2114,6 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     let workspace = start(WorkspaceStart::Name("failing".into()), Some(launch));
     assert_eq!(blockers(), serde_json::json!(["its setup"]));
 
-    // A setup whose hook fails, a reopening that runs neither, and an app's
-    // setup that runs no hook keep it waiting.
     fs::write(workspace.path.join("fixed"), "").unwrap();
     assert!(
         !fixture
@@ -2292,7 +2217,6 @@ fn an_app_follows_the_setup_of_a_workspace_it_creates() {
     };
 
     let started = start("api");
-    // The start answers once the workspace is recorded, before its worktree.
     assert!(started.workspace.checkout.is_pending());
     assert_eq!(started.workspace.state, WorkspaceState::Preparing);
     let (events, ended) = follow(&started);
@@ -2344,7 +2268,6 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
     fixture.add("parent");
     let main = git(&fixture.repo, &["rev-parse", "HEAD"]);
     let short = &main.trim()[..7];
-    // Outside a workspace it is top-level, in the current checkout's repository.
     let top = fixture
         .command()
         .current_dir(&fixture.repo)
@@ -2365,7 +2288,6 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
     );
     let child = fixture.ok(&["create", "--no-branch", "--parent", &fixture.id("parent")]);
     assert_eq!(child["parent"]["name"], "parent");
-    // Space 0 takes it top-level, in the current checkout's repository.
     let below_root = fixture
         .command()
         .current_dir(&fixture.repo)
@@ -2428,7 +2350,6 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     fixture.ok(&["rm", "--wait", &fixture.id("skipped"), "--yes"]);
     assert_eq!(ran("pre-remove"), "");
 
-    // Setup run later clears the mark, so the hooks around it run again.
     fixture.ok(&["create", repo, "--branch", "later", "--skip-setup"]);
     let set_up = fixture.ok(&["setup", &fixture.id("later")]);
     assert_eq!(set_up["setup_skipped"], false);
@@ -2438,8 +2359,6 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     );
     fixture.ok(&["rm", "--wait", &fixture.id("later"), "--yes"]);
     assert_eq!(ran("pre-remove"), "later\n");
-    // With only a post-setup hook, setup run later still clears the mark and
-    // runs the hook.
     commit_resource_config(&fixture.repo, "hooks.post_setup = 'post-setup.sh'\n");
     fixture.ok(&["create", repo, "--branch", "hooked", "--skip-setup"]);
     let set_up = fixture.ok(&["setup", &fixture.id("hooked")]);
@@ -2511,23 +2430,16 @@ fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    // The agent committed on top of the starting commit, in its worktree.
     let path = Path::new(created["path"].as_str().unwrap());
     let agent_head = fs::read_to_string(fixture.root.path().join("agent-head")).unwrap();
     assert_eq!(git(path, &["rev-parse", "HEAD"]), agent_head);
     assert_ne!(agent_head.trim(), created["at"]["commit"]);
-    // Its commit is unsaved work, which keeps the workspace from cleanup.
     let preview = fixture.ok(&["cleanup", "--dry-run"]);
     assert_eq!(preview["removed"], serde_json::json!([]), "{preview}");
     let kept = &preview["kept"][0];
     assert_eq!(kept["reason"]["reason"], "unpushed", "{preview}");
 }
 
-/// From the user's terminal outside a space, `shoal create` makes a
-/// top-level workspace without an agent, which needs no `agent.default`:
-/// on a branch it names, at a path relative to the caller's directory, on
-/// an issue URL, which it links and names the workspace after, or at a
-/// commit in the repository it names, with the name given.
 #[test]
 fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
@@ -2567,9 +2479,6 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     );
 }
 
-/// Inside a workspace, `shoal create` makes a child below it, and naming
-/// the child's branch again reopens that child rather than refusing the
-/// parent it was not given.
 #[test]
 fn create_inside_a_workspace_makes_a_child_and_reopens_it() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
@@ -2588,8 +2497,6 @@ fn create_inside_a_workspace_makes_a_child_and_reopens_it() {
     assert_eq!(again["id"], child["id"], "{again}");
 }
 
-/// A create names a repository by a number beside its branch, as a start
-/// does.
 #[test]
 fn create_takes_a_numeric_repository_beside_a_branch() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
@@ -2598,8 +2505,6 @@ fn create_takes_a_numeric_repository_beside_a_branch() {
     assert_eq!(created["branch"], "fix");
 }
 
-/// A create naming a repository that is not registered is refused before
-/// a copy's workspace picker asks anything, at a commit as on a branch.
 #[test]
 fn create_refuses_an_unknown_repository_before_its_copy_picker() {
     let fixture = Fixture::new();
@@ -2611,8 +2516,6 @@ fn create_refuses_an_unknown_repository_before_its_copy_picker() {
     }
 }
 
-/// On a terminal, a create on a checkout that is not registered offers to
-/// register it, as a start does, and creates the workspace there.
 #[test]
 fn create_offers_to_register_an_unregistered_checkout() {
     let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
