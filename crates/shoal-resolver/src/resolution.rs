@@ -21,29 +21,53 @@ pub async fn resolve(
     context: Option<&SpaceId>,
     selector: Selector,
 ) -> Result<Resolved> {
-    let context = match context {
-        Some(id) => daemon.spaces().space(id).await?,
-        None => None,
-    };
-    let reader = reader(daemon, context.as_ref()).await?;
-    let (entity, whole) = match selector {
-        Selector::Space(number) => (space(daemon, caller, number).await?, selector),
+    let context = Context::of(daemon, context).await?;
+    let (entity, whole) = one(daemon, caller, &context, selector).await?;
+    Ok(Resolved {
+        selector: context.reader.read(whole),
+        entity,
+    })
+}
+
+/// The space a selector resolves in, with the owners it gives.
+pub(crate) struct Context {
+    pub space: Option<FoundSpace>,
+    pub reader: Reader,
+}
+
+impl Context {
+    pub(crate) async fn of(daemon: &dyn Daemon, id: Option<&SpaceId>) -> Result<Self> {
+        let space = match id {
+            Some(id) => daemon.spaces().space(id).await?,
+            None => None,
+        };
+        let reader = reader(daemon, space.as_ref()).await?;
+        Ok(Self { space, reader })
+    }
+}
+
+/// The entity `selector` names for `caller` in `context`, with its whole
+/// selector, its owner included.
+pub(crate) async fn one(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: &Context,
+    selector: Selector,
+) -> Result<(Entity, Selector)> {
+    let reader = &context.reader;
+    let space = context.space.as_ref();
+    Ok(match selector {
+        Selector::Space(number) => (space_numbered(daemon, caller, number).await?, selector),
         Selector::Machine(number) => (machine(daemon, number).await?, selector),
         Selector::Repository(number) => (repository(daemon, number).await?, selector),
         Selector::Alert(number) => (alert(daemon, caller, number).await?, selector),
-        Selector::Issue(item) => {
-            forge_item(daemon, &reader, context, LinkKind::Issue, item).await?
-        }
-        Selector::Pr(item) => forge_item(daemon, &reader, context, LinkKind::Pr, item).await?,
-        Selector::Ci(item) => forge_item(daemon, &reader, context, LinkKind::Ci, item).await?,
-        Selector::Thread(item) => numbered(daemon, caller, &reader, ItemKind::Thread, item).await?,
+        Selector::Issue(item) => forge_item(daemon, reader, space, LinkKind::Issue, item).await?,
+        Selector::Pr(item) => forge_item(daemon, reader, space, LinkKind::Pr, item).await?,
+        Selector::Ci(item) => forge_item(daemon, reader, space, LinkKind::Ci, item).await?,
+        Selector::Thread(item) => numbered(daemon, caller, reader, ItemKind::Thread, item).await?,
         Selector::Approval(item) => {
-            numbered(daemon, caller, &reader, ItemKind::Approval, item).await?
+            numbered(daemon, caller, reader, ItemKind::Approval, item).await?
         }
-    };
-    Ok(Resolved {
-        selector: reader.read(whole),
-        entity,
     })
 }
 
@@ -63,7 +87,11 @@ async fn reader(daemon: &dyn Daemon, context: Option<&FoundSpace>) -> Result<Rea
 }
 
 /// The space numbered `number`, which `caller` reads.
-async fn space(daemon: &dyn Daemon, caller: &Caller, number: SpaceNumber) -> Result<Entity> {
+async fn space_numbered(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    number: SpaceNumber,
+) -> Result<Entity> {
     let selector = Selector::Space(number);
     let found = daemon.spaces().numbered(number).await?;
     let found = found.ok_or_else(|| absent(selector))?;
@@ -102,7 +130,7 @@ async fn alert(daemon: &dyn Daemon, caller: &Caller, number: u64) -> Result<Enti
 async fn forge_item(
     daemon: &dyn Daemon,
     reader: &Reader,
-    context: Option<FoundSpace>,
+    context: Option<&FoundSpace>,
     kind: LinkKind,
     item: RepositoryItem,
 ) -> Result<(Entity, Selector)> {
@@ -113,7 +141,7 @@ async fn forge_item(
             found.ok_or_else(|| absent(Selector::Repository(number)))?
         }
         None => {
-            let id = context.and_then(|space| space.repository);
+            let id = context.and_then(|space| space.repository.clone());
             let found = match id {
                 Some(id) => daemon.repositories().repository(&id).await?,
                 None => None,
@@ -169,13 +197,13 @@ async fn numbered(
 }
 
 /// The refusal of `selector`, which names nothing the caller reads.
-fn absent(selector: Selector) -> anyhow::Error {
+pub(crate) fn absent(selector: Selector) -> anyhow::Error {
     let kind = selector.kind();
     Refusal::new(Reason::NotFound, format!("no {kind} {selector}")).into()
 }
 
 /// The refusal of `selector`, whose owner neither it nor the context gives.
-fn ownerless(selector: Selector, reader: &Reader) -> anyhow::Error {
+pub(crate) fn ownerless(selector: Selector, reader: &Reader) -> anyhow::Error {
     let owner = selector
         .kind()
         .owner()

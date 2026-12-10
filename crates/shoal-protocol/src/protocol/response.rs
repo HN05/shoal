@@ -366,6 +366,7 @@ response_bodies! {
     LaunchPooled(Box<super::launches::PooledLaunch>),
     LocatedSpace(Box<crate::model::Located>),
     Resolved(Box<crate::entities::Resolved>),
+    Members(Box<crate::entities::Members>),
     LocatedSpaces(Vec<crate::model::Located>),
     SpacesEverywhere(Vec<crate::model::EverywherePart>),
     SpaceOffers(Vec<crate::model::SpaceOffer>),

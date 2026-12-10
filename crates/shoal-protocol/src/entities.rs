@@ -15,6 +15,28 @@ pub struct Resolved {
     pub entity: Entity,
 }
 
+/// The members of a page of a set: at most `limit`, those after the member
+/// `after` names, in the order [`Members`] lists them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Page {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Selector>,
+}
+
+/// A page of what one or more selectors name: each entity once, by kind,
+/// then by owner, then newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Members {
+    pub members: Vec<Resolved>,
+    /// How many the selectors name in all.
+    pub total: usize,
+    /// The member after which the next page starts; none on the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Selector>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum Entity {

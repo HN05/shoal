@@ -156,6 +156,24 @@ pub async fn resolve(
     Ok(*resolved)
 }
 
+/// The page `page` of what `selectors` name together that the caller
+/// reads, where an item without its owner takes the one of the space
+/// `space`, else the caller's own.
+pub async fn resolve_set(
+    daemon: &impl Daemon,
+    selectors: Vec<shoal_selectors::Query>,
+    space: Option<SpaceSelector>,
+    page: shoal_protocol::entities::Page,
+) -> Result<shoal_protocol::entities::Members> {
+    let method = SpaceMethod::ResolveSet {
+        selectors,
+        space,
+        page,
+    };
+    let members: Box<shoal_protocol::entities::Members> = request(daemon, method).await?;
+    Ok(*members)
+}
+
 /// What a message selects the space `id` by: its number while a machine of
 /// the hub has it, else its ID, as
 /// [Numbers](../../../docs/design/spaces.md#numbers) says.

@@ -45,6 +45,16 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
     },
+    /// The page `page` of the entities `selectors` name together, sets
+    /// included, that the caller reads, in the context of the space
+    /// `space` as for `resolve`.
+    ResolveSet {
+        selectors: Vec<shoal_selectors::Query>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+        #[serde(default)]
+        page: crate::entities::Page,
+    },
     /// The spaces `spaces` name, or with `machines` every space of those
     /// machines, with those below each when `below`. Each comes once, after
     /// the space above it, with where it runs.
@@ -198,6 +208,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -228,6 +239,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -268,6 +280,7 @@ impl SpaceMethod {
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
             | Self::ReparentSpace { .. }
@@ -310,6 +323,7 @@ impl SpaceMethod {
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -340,7 +354,10 @@ impl SpaceMethod {
             | Self::AttachSession { space, .. } => Some(Target::Space(space)),
             Self::SpaceLog { space, .. } => space.as_ref().map(Target::Space),
             // A location is this machine's view of where a space runs.
-            Self::LocateSpace { .. } | Self::SelectSpaces { .. } | Self::Resolve { .. } => None,
+            Self::LocateSpace { .. }
+            | Self::SelectSpaces { .. }
+            | Self::Resolve { .. }
+            | Self::ResolveSet { .. } => None,
             Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }

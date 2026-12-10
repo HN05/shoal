@@ -127,6 +127,20 @@ default filter, which an explicit one replaces: `r12/pr` is `r12/pr:open`,
 `r12/ci` is `r12/ci:queued,running`, and `r12/pr:merged` reaches past the
 default.
 
+Several selectors given together name one set, each entity once. A set
+lists by kind, then by owner, then newest first, which for numbers that only
+grow is the highest first. A request asks for a page of it: at most
+`--limit` members, those after the member `--after` names. The answer says
+how many there are and where the next page starts.
+
+The daemon resolves a set through `shoal-resolver`, which checks that the
+caller reads each entity it steps from and keeps only spaces, threads and
+alerts the caller reads. Spaces on other machines come from the hub's
+directory. A repository's forge is read on a machine that registers it. A
+step whose records Shoal does not keep yet, such as the alerts about an
+issue or the machines that ran a CI run's jobs, is refused, naming what is
+missing.
+
 The CLI parses a selector as it reads its arguments, and a request carries
 the parsed value, which the daemon parses again. The daemon resolves a
 selector through `shoal-resolver`, which reads each kind's records through

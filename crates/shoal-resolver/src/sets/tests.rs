@@ -1,0 +1,127 @@
+use shoal_protocol::entities::{Members, Page};
+use shoal_selectors::Query;
+
+use super::*;
+use crate::stand_in::stand_in;
+
+async fn members_in(context: Option<&str>, selectors: &[&str], page: Page) -> Result<Members> {
+    let context = context.map(|id| SpaceId::from(id.to_owned()));
+    let selectors: Vec<Query> = (selectors.iter())
+        .map(|text| text.parse().unwrap())
+        .collect();
+    let daemon = stand_in();
+    resolve_set(&daemon, Caller::root(), context.as_ref(), &selectors, &page).await
+}
+
+/// The selectors of what `selectors` name, outside any space.
+async fn named(selectors: &[&str]) -> String {
+    let members = members_in(None, selectors, Page::default()).await.unwrap();
+    shown(&members)
+}
+
+fn shown(members: &Members) -> String {
+    let selectors: Vec<String> = (members.members.iter())
+        .map(|member| member.selector.to_string())
+        .collect();
+    selectors.join(" ")
+}
+
+#[tokio::test]
+async fn a_machine_holds_the_spaces_on_it_that_the_caller_reads() {
+    assert_eq!(named(&["m1/s"]).await, "s6 s3");
+    assert_eq!(named(&["m1/s:-blocked"]).await, "s3");
+}
+
+#[tokio::test]
+async fn a_space_holds_its_children_and_its_machine() {
+    assert_eq!(named(&["s3/s"]).await, "s6 s5");
+    assert_eq!(named(&["s3/s:done"]).await, "s5");
+    assert_eq!(named(&["s5/m"]).await, "m2");
+    assert_eq!(named(&["m:offline"]).await, "m2");
+}
+
+#[tokio::test]
+async fn a_repository_holds_its_open_prs_unless_a_filter_reaches_past_them() {
+    assert_eq!(named(&["r12/pr"]).await, "r12/pr43 r12/pr42");
+    assert_eq!(named(&["r12/pr:merged"]).await, "r12/pr40");
+    assert_eq!(named(&["r12/pr:failing"]).await, "r12/pr42");
+    assert_eq!(named(&["r12/ci"]).await, "r12/ci2766");
+}
+
+#[tokio::test]
+async fn an_item_is_the_own_work_of_the_spaces_that_link_it_so() {
+    assert_eq!(named(&["r12/i7/s"]).await, "s5");
+    assert_eq!(named(&["r12/pr42/s"]).await, "s3");
+    assert_eq!(named(&["r12/ci2765/s"]).await, "s3");
+}
+
+#[tokio::test]
+async fn a_pr_holds_the_prs_stacked_on_it_and_its_runs() {
+    assert_eq!(named(&["r12/pr42/pr"]).await, "r12/pr43");
+    assert_eq!(named(&["r12/pr42/ci"]).await, "r12/ci2765");
+    assert_eq!(named(&["r12/ci2766/pr"]).await, "r12/pr43");
+}
+
+#[tokio::test]
+async fn machines_reach_what_their_spaces_link() {
+    assert_eq!(named(&["m1/pr"]).await, "r12/pr42");
+    assert_eq!(named(&["m2/i"]).await, "r12/i7");
+}
+
+#[tokio::test]
+async fn a_kind_alone_takes_its_owner_from_the_context_and_reads_without_it() {
+    let members = members_in(Some("three"), &["pr"], Page::default()).await;
+    assert_eq!(shown(&members.unwrap()), "pr43 pr42");
+    let refused = members_in(None, &["pr"], Page::default())
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("r1/pr"), "{refused}");
+}
+
+#[tokio::test]
+async fn several_selectors_are_one_set_each_member_once() {
+    let members = members_in(None, &["s3", "m1/s", "a:unread"], Page::default()).await;
+    let members = members.unwrap();
+    assert_eq!(shown(&members), "s6 s3 a8");
+    assert_eq!(members.total, 3);
+}
+
+#[tokio::test]
+async fn a_page_starts_after_the_member_its_cursor_names() {
+    let first = Page {
+        limit: Some(2),
+        after: None,
+    };
+    let members = members_in(None, &["s"], first).await.unwrap();
+    assert_eq!((shown(&members), members.total), ("s6 s5".into(), 3));
+    let next = members.next.expect("a page follows");
+    let rest = Page {
+        limit: Some(2),
+        after: Some(next),
+    };
+    let members = members_in(None, &["s"], rest).await.unwrap();
+    assert_eq!(shown(&members), "s3");
+    assert_eq!(members.next, None);
+}
+
+#[tokio::test]
+async fn a_step_whose_records_shoal_lacks_is_refused() {
+    let refused = members_in(None, &["r12/a"], Page::default())
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("alerts are about a repository"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn a_space_the_caller_does_not_read_is_refused_before_its_step() {
+    let refused = members_in(None, &["s4/s"], Page::default())
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("s4 is not a space you read"), "{refused}");
+}

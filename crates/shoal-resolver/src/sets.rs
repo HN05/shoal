@@ -1,0 +1,203 @@
+use anyhow::Result;
+use shoal_daemon_base::callers::Caller;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::entities::{Entity, Members, Page, Resolved};
+use shoal_selectors::{Filter, Kind, Query, Relation, Selector, Set};
+
+use crate::daemon::Daemon;
+use crate::resolution::{Context, one};
+use shoal_protocol::refusal::{Reason, Refusal};
+
+mod graph;
+mod pages;
+mod states;
+mod steps;
+
+use graph::{Candidate, Graph};
+use steps::Stepping;
+
+/// The page `page` of what `selectors` name together for `caller`, sets
+/// included, each entity once, with its selector as the caller reads it.
+/// Each step reads only what the caller reads. An item without its owner
+/// takes the owner from the space `context`, as [`crate::resolve`] does.
+pub async fn resolve_set(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selectors: &[Query],
+    page: &Page,
+) -> Result<Members> {
+    let context = Context::of(daemon, context).await?;
+    let mut graph = None;
+    let mut found = Vec::new();
+    for query in selectors {
+        match query {
+            Query::One(selector) => {
+                let (entity, selector) = one(daemon, caller, &context, *selector).await?;
+                let holds = Vec::new();
+                found.push(Candidate {
+                    selector,
+                    entity,
+                    holds,
+                });
+            }
+            Query::Set(set) => {
+                let graph = match &mut graph {
+                    Some(graph) => graph,
+                    None => graph.insert(load(daemon, caller).await?),
+                };
+                found.extend(members(daemon, caller, &context, graph, set).await?);
+            }
+        }
+    }
+    let page = Page {
+        after: page.after.map(|after| context.reader.whole(after)),
+        ..page.clone()
+    };
+    let (shown, total, next) = pages::paged(found, &page);
+    let members = (shown.into_iter())
+        .map(|candidate| Resolved {
+            selector: context.reader.read(candidate.selector),
+            entity: candidate.entity,
+        })
+        .collect();
+    Ok(Members {
+        members,
+        total,
+        next: next.map(|next| context.reader.read(next)),
+    })
+}
+
+async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
+    Ok(Graph {
+        spaces: daemon.spaces().readable(caller).await?,
+        machines: daemon.machines().machines().await?,
+        repositories: daemon.repositories().registered().await?,
+    })
+}
+
+/// The members of `set` its filters keep.
+async fn members(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: &Context,
+    graph: &Graph,
+    set: &Set,
+) -> Result<Vec<Candidate>> {
+    let start = start(daemon, caller, context, graph, set).await?;
+    let filters = match &start {
+        Start::Step { relation, .. } => set.filters().or_else(|| relation.default_filters()),
+        Start::Every(_) => set.filters(),
+    };
+    let named: Vec<Filter> = filters.iter().flat_map(|filters| filters.named()).collect();
+    let at = Stepping {
+        daemon,
+        caller,
+        graph,
+        named,
+    };
+    let found = match start {
+        Start::Step {
+            relation,
+            from,
+            entity,
+        } => steps::step(&at, relation, from, &entity).await?,
+        Start::Every(found) => found,
+    };
+    Ok(match filters {
+        Some(filters) => (found.into_iter())
+            .filter(|candidate| filters.keeps(|filter| candidate.holds.contains(&filter)))
+            .collect(),
+        None => found,
+    })
+}
+
+/// Where a set's members come from: a step from an entity, or every
+/// entity of its kind the caller reads.
+enum Start {
+    Step {
+        relation: Relation,
+        from: Selector,
+        entity: Entity,
+    },
+    Every(Vec<Candidate>),
+}
+
+async fn start(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: &Context,
+    graph: &Graph,
+    set: &Set,
+) -> Result<Start> {
+    if let (Some(from), Some(relation)) = (set.from(), set.relation()) {
+        let (entity, from) = one(daemon, caller, context, from).await?;
+        return Ok(Start::Step {
+            relation,
+            from,
+            entity,
+        });
+    }
+    let kind = set.kind();
+    Ok(match kind.owner() {
+        Some(owner) => {
+            let from = context_owner(context, owner).ok_or_else(|| ownerless(set, owner))?;
+            let relation =
+                Relation::between(owner, kind).expect("an owner steps to the kind it numbers");
+            let (entity, from) = one(daemon, caller, context, from).await?;
+            Start::Step {
+                relation,
+                from,
+                entity,
+            }
+        }
+        None => Start::Every(every(daemon, caller, graph, kind).await?),
+    })
+}
+
+/// The owner of `kind` the context gives: its repository or its space.
+fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {
+    match owner {
+        Kind::Repository => context.reader.repository.map(Selector::Repository),
+        Kind::Space => context.reader.space.map(Selector::Space),
+        _ => None,
+    }
+}
+
+/// The refusal of `set`, of a kind `owner` numbers, where the context
+/// gives no owner.
+fn ownerless(set: &Set, owner: Kind) -> anyhow::Error {
+    let message = format!(
+        "`{set}` names no {owner} outside one: name it before the kind, as in {}1/{set}",
+        owner.prefix()
+    );
+    Refusal::new(Reason::NotFound, message).into()
+}
+
+/// Every entity of `kind`, which no owner numbers, that the caller reads.
+async fn every(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    graph: &Graph,
+    kind: Kind,
+) -> Result<Vec<Candidate>> {
+    Ok(match kind {
+        Kind::Space => graph.spaces.iter().map(graph::space_candidate).collect(),
+        Kind::Machine => graph
+            .machines
+            .iter()
+            .map(graph::machine_candidate)
+            .collect(),
+        Kind::Repository => (graph.repositories.iter())
+            .map(|registered| graph::repository_candidate(&registered.repository))
+            .collect(),
+        Kind::Alert => {
+            let alerts = daemon.alerts().held(caller).await?;
+            alerts.iter().map(steps::alert).collect()
+        }
+        owned => anyhow::bail!("every {owned} belongs to an owner"),
+    })
+}
+
+#[cfg(test)]
+mod tests;

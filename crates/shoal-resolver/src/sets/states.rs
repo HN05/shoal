@@ -1,0 +1,127 @@
+//! The filters each kind's members match, from what their records report.
+use shoal_forge_types::ci::JobState;
+use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::items::item::{Item, ItemState};
+use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::space_state::{AgentStage, SpaceState};
+use shoal_protocol::state::AgentState;
+use shoal_protocol::threads::Thread;
+use shoal_selectors::Filter;
+
+/// A space's agent's turn, where it runs, then whether it is stopped,
+/// queued, blocked, marked ready or done. A space whose machine reported no
+/// state matches only what its status says.
+pub(crate) fn of_space(state: Option<&SpaceState>, status: ListStatus) -> Vec<Filter> {
+    let mut holds = Vec::new();
+    if status == ListStatus::Ready {
+        holds.push(Filter::Ready);
+    }
+    let Some(state) = state else {
+        holds.extend(of_status(status));
+        return holds;
+    };
+    holds.extend(match &state.agent {
+        AgentStage::Running { turn: Some(turn) } => Some(of_turn(*turn)),
+        AgentStage::Stopped { .. } | AgentStage::Asleep { .. } => Some(Filter::Stopped),
+        AgentStage::Queued { .. } => Some(Filter::Queued),
+        _ => None,
+    });
+    if state.work.blocked {
+        holds.push(Filter::Blocked);
+    }
+    if state.work.done.is_some() {
+        holds.push(Filter::Done);
+    }
+    holds
+}
+
+fn of_turn(turn: AgentState) -> Filter {
+    match turn {
+        AgentState::Working => Filter::Working,
+        AgentState::Waiting => Filter::Waiting,
+        AgentState::Idle => Filter::Idle,
+    }
+}
+
+fn of_status(status: ListStatus) -> Option<Filter> {
+    match status {
+        ListStatus::Working => Some(Filter::Working),
+        ListStatus::NeedsInput => Some(Filter::Waiting),
+        ListStatus::Waiting => Some(Filter::Idle),
+        ListStatus::Stopped | ListStatus::Asleep => Some(Filter::Stopped),
+        ListStatus::Queued => Some(Filter::Queued),
+        ListStatus::Blocked | ListStatus::PreparationBlocked => Some(Filter::Blocked),
+        ListStatus::Finished => Some(Filter::Done),
+        _ => None,
+    }
+}
+
+/// An issue's or PR's state as the forge lists it. Its checks' state needs
+/// its runs, which [`of_checks`] reads.
+pub(crate) fn of_item(item: &Item) -> Vec<Filter> {
+    let mut holds = vec![match item.state {
+        ItemState::Open => Filter::Open,
+        ItemState::Merged => Filter::Merged,
+        ItemState::Closed => Filter::Closed,
+    }];
+    if item.pr.as_ref().is_some_and(|pr| pr.draft) {
+        holds.push(Filter::Draft);
+    }
+    holds
+}
+
+/// Whether a PR's checks pass, fail or are pending, from its `runs`, newest
+/// first: the newest run of each workflow counts.
+pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
+    let mut seen = std::collections::HashSet::new();
+    let latest: Vec<&Run> = (runs.iter())
+        .filter(|run| seen.insert(run.workflow.clone()))
+        .collect();
+    if latest.is_empty() {
+        return None;
+    }
+    let any = |states: &[JobState]| latest.iter().any(|run| states.contains(&run.state));
+    Some(if any(&[JobState::Failed, JobState::Cancelled]) {
+        Filter::Failing
+    } else if any(&[JobState::Waiting, JobState::Running]) {
+        Filter::Pending
+    } else {
+        Filter::Passing
+    })
+}
+
+pub(crate) fn of_run(run: &Run) -> Filter {
+    match run.state {
+        JobState::Waiting => Filter::Queued,
+        JobState::Running => Filter::Running,
+        JobState::Finished => Filter::Passed,
+        JobState::Failed => Filter::Failed,
+        JobState::Cancelled => Filter::Cancelled,
+    }
+}
+
+/// Open or resolved, and waiting while it awaits its holder.
+pub(crate) fn of_thread(thread: &Thread) -> Vec<Filter> {
+    match (thread.is_open(), thread.is_waiting()) {
+        (false, _) => vec![Filter::Resolved],
+        (true, true) => vec![Filter::Open, Filter::Waiting],
+        (true, false) => vec![Filter::Open],
+    }
+}
+
+pub(crate) fn of_alert(read: bool) -> Filter {
+    match read {
+        true => Filter::Read,
+        false => Filter::Unread,
+    }
+}
+
+pub(crate) fn of_machine(online: bool) -> Filter {
+    match online {
+        true => Filter::Online,
+        false => Filter::Offline,
+    }
+}
+
+#[cfg(test)]
+mod tests;

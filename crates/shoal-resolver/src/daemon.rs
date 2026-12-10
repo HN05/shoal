@@ -3,13 +3,25 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
-use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
+use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::{
+    link::{ItemKind as ForgeKind, LinkKind},
+    list::StateFilter,
+    reference::ItemRef,
+};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
+use shoal_protocol::alerts::Alert;
+use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
+use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::model::Relation;
 use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::space_state::SpaceState;
+use shoal_protocol::threads::Thread;
 
 /// The rest of the daemon, as one interface per capability.
 pub trait Daemon: Send + Sync {
@@ -19,6 +31,7 @@ pub trait Daemon: Send + Sync {
     fn repositories(&self) -> &dyn Repositories;
     fn numbered_items(&self) -> &dyn NumberedItems;
     fn alerts(&self) -> &dyn Alerts;
+    fn forge(&self) -> &dyn Forge;
 }
 
 /// A space a selector or a context names.
@@ -31,10 +44,44 @@ pub struct FoundSpace {
     pub repository: Option<RepositoryId>,
 }
 
+/// A space the caller reads, wherever it runs, with what a set reads of
+/// it.
+#[derive(Debug, Clone)]
+pub struct SpaceFacts {
+    pub id: SpaceId,
+    pub number: SpaceNumber,
+    pub name: SpaceName,
+    pub parent: Option<SpaceId>,
+    /// The machine it runs on; none on a machine in no hub.
+    pub machine: Option<MemberId>,
+    pub repository: Option<RepositoryNumber>,
+    /// Its branch, while it is a workspace on one.
+    pub branch: Option<String>,
+    /// Its state, where its machine reported one, and its status.
+    pub state: Option<SpaceState>,
+    pub status: ListStatus,
+    /// The issues, PRs and CI runs it links, each with its relation.
+    pub links: Vec<(Relation, ItemRef)>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundMachine {
     pub id: MemberId,
+    pub number: MemberNumber,
     pub name: String,
+    pub online: bool,
+}
+
+/// A repository registered on a machine of the hub, or on this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredRepository {
+    pub repository: FoundRepository,
+    /// The URL it is cloned from, which its forge's items name.
+    pub origin: Option<String>,
+    /// The machines it is registered on; none named on a machine in no hub.
+    pub machines: Vec<MemberId>,
+    /// Whether this machine registers it, so its forge is read here.
+    pub here: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +93,10 @@ pub struct FoundRepository {
 
 #[interface]
 pub trait Spaces: Send + Sync {
+    /// Every space `caller` reads, on this machine and the others of the
+    /// hub.
+    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>>;
+
     /// The space numbered `number`, on this machine or another of the hub.
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>>;
 
@@ -63,10 +114,16 @@ pub trait Reach: Send + Sync {
 pub trait Machines: Send + Sync {
     /// The machine of the hub numbered `number`.
     fn numbered(&self, number: MemberNumber) -> BoxFuture<'_, Result<Option<FoundMachine>>>;
+
+    /// Every machine of the hub; none on a machine in no hub.
+    fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>>;
 }
 
 #[interface]
 pub trait Repositories: Send + Sync {
+    /// Every repository registered on this machine or another of the hub.
+    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>>;
+
     /// The registered repository numbered `number`.
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>>;
 
@@ -95,10 +152,65 @@ pub trait NumberedItems: Send + Sync {
         caller: &'a Caller,
         number: ItemNumber,
     ) -> BoxFuture<'a, Result<Option<ItemKind>>>;
+
+    /// The threads the space `id` numbers that `caller` reads, open and
+    /// resolved.
+    fn threads<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<Thread>>>;
+
+    /// The approval requests the space `id` numbers.
+    fn approvals<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
 }
 
 #[interface]
 pub trait Alerts: Send + Sync {
     /// Whether `caller` sent or received the alert numbered `number`.
     fn holds<'a>(&'a self, caller: &'a Caller, number: u64) -> BoxFuture<'a, Result<bool>>;
+
+    /// The alerts `caller` sent or received.
+    fn held<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Alert>>>;
+}
+
+/// What the forge of a repository this machine registers reports, read as
+/// the caller.
+#[interface]
+pub trait Forge: Send + Sync {
+    /// The issues or PRs of the repository `id` in `state`, newest first.
+    fn items<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        kind: ForgeKind,
+        state: StateFilter,
+    ) -> BoxFuture<'a, Result<Vec<Item>>>;
+
+    /// The issue or PR of `kind` numbered `number` in the repository `id`,
+    /// as the forge reports it now.
+    fn item<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        kind: ForgeKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Item>>;
+
+    /// The CI runs of the repository `id`, of the PR numbered `pull` or
+    /// else of every branch, newest first.
+    fn runs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        pull: Option<u64>,
+    ) -> BoxFuture<'a, Result<Vec<Run>>>;
+
+    /// The CI run numbered `number` in the repository `id`.
+    fn run<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Run>>;
 }

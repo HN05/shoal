@@ -4,20 +4,33 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
+use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::ci::run_view::RunFilter;
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::link::ItemKind as ForgeKind;
+use shoal_forge_types::items::list::{Search, StateFilter};
+use shoal_forge_types::items::reference::ItemInput;
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::member_ids::MemberNumber;
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::alerts::Alert;
+use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::hub::Member;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::Located;
+use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::threads::{Thread, ThreadState};
 use shoal_resolver::daemon::{
-    Alerts, Daemon, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems, Reach,
-    Repositories, Spaces,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems,
+    Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
 };
 
 use super::Manager;
+
+mod facts;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
@@ -36,6 +49,9 @@ impl Daemon for Manager {
         self
     }
     fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+    fn forge(&self) -> &dyn Forge {
         self
     }
 }
@@ -69,7 +85,55 @@ fn found_space(located: Located) -> FoundSpace {
     }
 }
 
+fn found_machine(member: Member) -> FoundMachine {
+    FoundMachine {
+        id: member.id,
+        number: member.number,
+        name: member.name,
+        online: member.connected,
+    }
+}
+
+/// The repository `id` of this machine, as a request names it.
+fn checkout(id: &RepositoryId) -> RepoTarget {
+    RepoTarget::from(ItemContext::Checkout(id.clone()))
+}
+
 impl Manager {
+    /// Every space `caller` reads here, and those the hub lists on the
+    /// other machines; only this machine's while the hub cannot be asked.
+    async fn readable_spaces(&self, caller: &Caller) -> Result<Vec<SpaceFacts>> {
+        let here = (self.spaces)
+            .listed_spaces(self, caller, Question::Read)
+            .await?;
+        let view = self.hub.hub_view(self, caller, Question::Read).await;
+        let view = view.ok().flatten();
+        let repositories = self.repositories.list();
+        let own = view.as_ref().map(|view| &view.machine);
+        let mut found: Vec<SpaceFacts> = (here.iter())
+            .map(|space| facts::here(space, own, &repositories))
+            .collect();
+        if let Some(view) = &view {
+            let listed = &view.directory.repositories;
+            found.extend(
+                (view.directory.spaces.iter()).map(|space| facts::elsewhere(space, listed)),
+            );
+        }
+        Ok(found)
+    }
+
+    async fn registered_repositories(&self) -> Result<Vec<RegisteredRepository>> {
+        let mut local = Vec::new();
+        for repository in self.repositories.list() {
+            let origin = shoal_git::origins().source_url(&repository.source).await;
+            local.push((repository, origin.ok().flatten()));
+        }
+        let view = self.hub.repositories_view(self).await.ok().flatten();
+        let own = view.as_ref().map(|view| &view.machine);
+        let listed = (view.as_ref()).map_or(&[][..], |view| &view.directory.repositories);
+        Ok(facts::registered(local, own, listed))
+    }
+
     async fn located_space(&self, selector: SpaceSelector) -> Result<Option<FoundSpace>> {
         let located = unless_absent(self.spaces.space_anywhere(self, &selector).await)?;
         Ok(located.map(found_space))
@@ -89,6 +153,10 @@ impl Manager {
 }
 
 impl Spaces for Manager {
+    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>> {
+        Box::pin(self.readable_spaces(caller))
+    }
+
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>> {
         Box::pin(self.located_space(SpaceSelector::Number(number)))
     }
@@ -111,15 +179,23 @@ impl Machines for Manager {
                 .hub
                 .named_machine(self, &number.get().to_string())
                 .await;
-            Ok(unless_absent(named)?.map(|named| FoundMachine {
-                id: named.machine.id,
-                name: named.machine.name,
-            }))
+            Ok(unless_absent(named)?.map(|named| found_machine(named.machine)))
+        })
+    }
+
+    fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
+        Box::pin(async move {
+            let machines = self.hub.joined_machines(self).await?;
+            Ok(machines.into_iter().map(found_machine).collect())
         })
     }
 }
 
 impl Repositories for Manager {
+    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>> {
+        Box::pin(self.registered_repositories())
+    }
+
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>> {
         let selector = shoal_protocol::repository::Selector::from(number.get().to_string());
         Box::pin(self.found_repository(selector))
@@ -160,6 +236,29 @@ impl NumberedItems for Manager {
     ) -> BoxFuture<'a, Result<Option<ItemKind>>> {
         Box::pin(self.coordination.readable_item_kind(self, caller, number))
     }
+
+    fn threads<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<Thread>>> {
+        Box::pin(async move {
+            let space = SpaceSelector::id(id);
+            let listing = (self.coordination)
+                .threads(self, caller, Some(&space), ThreadState::All, false)
+                .await?;
+            Ok(listing.threads)
+        })
+    }
+
+    fn approvals<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
+        Box::pin(async move {
+            let space = SpaceSelector::id(id);
+            self.coordination
+                .approval_requests(self, Some(&space))
+                .await
+        })
+    }
 }
 
 impl Alerts for Manager {
@@ -170,6 +269,82 @@ impl Alerts for Manager {
                 .alerts_for(self, caller, every, false, u32::MAX)
                 .await?;
             Ok(alerts.iter().any(|alert| alert.id.unsigned_abs() == number))
+        })
+    }
+
+    fn held<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Alert>>> {
+        let every = shoal_protocol::protocol::AlertsFor::Every;
+        Box::pin((self.coordination).alerts_for(self, caller, every, false, u32::MAX))
+    }
+}
+
+impl Forge for Manager {
+    fn items<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        kind: ForgeKind,
+        state: StateFilter,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        Box::pin(async move {
+            let search = Search {
+                state,
+                ..Search::every_open()
+            };
+            (self.links)
+                .list_items(self, &checkout(id), kind, &search, caller)
+                .await
+        })
+    }
+
+    fn item<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        kind: ForgeKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Item>> {
+        Box::pin(async move {
+            (self.links)
+                .read_item(self, &checkout(id), kind, number, caller)
+                .await
+        })
+    }
+
+    fn runs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        pull: Option<u64>,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        Box::pin(async move {
+            let of = match pull {
+                Some(number) => RunsOf::Pull(ItemInput::Number(number)),
+                None => RunsOf::EveryBranch,
+            };
+            let filter = RunFilter {
+                branch: None,
+                workflow: None,
+                commit: None,
+                limit: shoal_forge::ci::run_view::MAX_RUNS,
+            };
+            (self.links)
+                .list_ci_runs(self, &checkout(id), of, filter, caller)
+                .await
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Run>> {
+        Box::pin(async move {
+            let input = ItemInput::Number(number);
+            (self.links)
+                .view_ci_run(self, &checkout(id), input, caller)
+                .await
         })
     }
 }

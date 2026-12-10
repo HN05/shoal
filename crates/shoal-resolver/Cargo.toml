@@ -25,6 +25,7 @@ shoal-protocol.workspace = true
 shoal-selectors.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }

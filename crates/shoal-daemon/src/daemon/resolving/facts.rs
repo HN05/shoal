@@ -1,0 +1,118 @@
+//! What sets read of spaces and repositories, from this machine's records
+//! and the hub's directory.
+use shoal_ids::member_ids::MemberId;
+use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_protocol::hub::directory::{Listed, ListedRepository, RepositoryOrigin};
+use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::model::{ItemRole, Relation, Repository, Space};
+use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, SpaceFacts};
+
+/// A space of this machine, which runs on `machine` and whose repository is
+/// one of `repositories`.
+pub(super) fn here(
+    space: &Space,
+    machine: Option<&MemberId>,
+    repositories: &[Repository],
+) -> SpaceFacts {
+    let repository = (space.repository_id())
+        .and_then(|id| repositories.iter().find(|repository| &repository.id == id));
+    let branch = (space.space_ref().worktree).and_then(|worktree| worktree.branch);
+    let links = (space.links.relations().into_iter())
+        .map(|(relation, item)| (relation, item.url))
+        .collect();
+    SpaceFacts {
+        id: space.id.clone(),
+        number: space.number,
+        name: space.name.clone(),
+        parent: space.parent.as_ref().map(|parent| parent.id.clone()),
+        machine: machine.cloned(),
+        repository: repository.map(|repository| repository.number),
+        branch: branch.map(|branch| branch.to_string()),
+        state: Some(space.space_state.clone()),
+        status: ListStatus::of(space),
+        links,
+    }
+}
+
+/// A space another machine reported to the hub, whose repository is one
+/// the hub lists in `repositories`.
+pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> SpaceFacts {
+    let space = &listed.space;
+    let repository = (space.repository.as_ref()).and_then(|origin| numbered(origin, repositories));
+    let branch = (space.worktree.as_ref()).and_then(|worktree| worktree.branch.as_ref());
+    let links = (space.items.iter())
+        .map(|item| {
+            let relation = match item.role {
+                ItemRole::Assigned => Relation::Assigned,
+                ItemRole::Opened => Relation::Opened,
+            };
+            (relation, item.url.clone())
+        })
+        .collect();
+    SpaceFacts {
+        id: space.id.clone(),
+        number: space.number,
+        name: space.name.clone(),
+        parent: space.parent.clone(),
+        machine: Some(listed.machine.clone()),
+        repository,
+        branch: branch.map(|branch| branch.to_string()),
+        state: space.space_state.clone(),
+        status: space.status,
+        links,
+    }
+}
+
+/// The number the hub gave the repository of `origin`.
+fn numbered(
+    origin: &RepositoryOrigin,
+    repositories: &[ListedRepository],
+) -> Option<RepositoryNumber> {
+    let key = origin.origin.as_ref()?;
+    let found = (repositories.iter())
+        .find(|listed| listed.repository.repository.origin.as_ref() == Some(key))?;
+    Some(found.repository.number)
+}
+
+/// The repositories this machine registers, each with the URL it is cloned
+/// from, and those the hub lists on `own` and other machines, each once by
+/// its number with every machine that registers it.
+pub(super) fn registered(
+    local: Vec<(Repository, Option<String>)>,
+    own: Option<&MemberId>,
+    listed: &[ListedRepository],
+) -> Vec<RegisteredRepository> {
+    let mut registered: Vec<RegisteredRepository> = (local.into_iter())
+        .map(|(repository, origin)| RegisteredRepository {
+            repository: FoundRepository {
+                name: repository.display_name().to_owned(),
+                id: repository.id,
+                number: repository.number,
+            },
+            origin,
+            machines: own.cloned().into_iter().collect(),
+            here: true,
+        })
+        .collect();
+    for listed in listed {
+        let number = listed.repository.number;
+        let found = (registered.iter_mut()).find(|known| known.repository.number == number);
+        match found {
+            Some(known) if !known.machines.contains(&listed.machine) => {
+                known.machines.push(listed.machine.clone());
+            }
+            Some(_) => {}
+            None => registered.push(RegisteredRepository {
+                repository: FoundRepository {
+                    id: listed.repository.id.clone(),
+                    number,
+                    name: listed.repository.repository.name.clone(),
+                },
+                origin: listed.repository.repository.url.clone(),
+                machines: vec![listed.machine.clone()],
+                here: false,
+            }),
+        }
+    }
+    registered
+}

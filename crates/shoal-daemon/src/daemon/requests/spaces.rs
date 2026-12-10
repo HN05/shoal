@@ -13,6 +13,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     events::EventCursor, model::Everywhere, scope_tokens::ScopeToken, space_names::SpaceSelector,
@@ -68,13 +69,25 @@ pub(super) async fn handle(
             return Ok(Answer::pages(parts, Body::SpacesEverywhere));
         }
         SpaceMethod::Resolve { selector, space } => {
-            let context = match &space {
-                Some(space) => Some(manager.spaces.space_id_anywhere(&**manager, space).await?),
-                None => Some(caller.space_id.clone()).filter(|id| !id.is_root()),
-            };
+            let context = resolution_context(manager, caller, space.as_ref()).await?;
             let resolved =
                 shoal_resolver::resolve(&**manager, caller, context.as_ref(), selector).await?;
             Body::Resolved(Box::new(resolved))
+        }
+        SpaceMethod::ResolveSet {
+            selectors,
+            space,
+            page,
+        } => {
+            let context = resolution_context(manager, caller, space.as_ref()).await?;
+            let members = shoal_resolver::resolve_set(
+                &**manager,
+                caller,
+                context.as_ref(),
+                &selectors,
+                &page,
+            );
+            Body::Members(Box::new(members.await?))
         }
         SpaceMethod::LocateSpace { space } => Body::LocatedSpace(Box::new(
             manager
@@ -296,6 +309,7 @@ impl Checked for SpaceMethod {
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::WatchSpaceEvents { .. } => None,
         }
@@ -322,7 +336,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
             // It answers only with what the caller reads.
-            SpaceMethod::Resolve { .. } => None,
+            SpaceMethod::Resolve { .. } | SpaceMethod::ResolveSet { .. } => None,
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
@@ -364,6 +378,7 @@ impl Scoped for SpaceMethod {
         match self {
             SpaceMethod::SpaceStatus { .. }
             | SpaceMethod::Resolve { .. }
+            | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::SpaceSessions { .. }
             | SpaceMethod::FollowSession { .. }
             | SpaceMethod::FollowSessionEvents { .. }
@@ -489,3 +504,15 @@ pub(in crate::daemon) async fn watch_space_events(
 
 #[cfg(test)]
 mod tests;
+
+/// The space a selector resolves in: `space`, else the caller's own.
+async fn resolution_context(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    space: Option<&SpaceSelector>,
+) -> Result<Option<SpaceId>> {
+    Ok(match space {
+        Some(space) => Some(manager.spaces.space_id_anywhere(&**manager, space).await?),
+        None => Some(caller.space_id.clone()).filter(|id| !id.is_root()),
+    })
+}

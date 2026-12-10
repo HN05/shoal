@@ -1,0 +1,384 @@
+//! A daemon for the resolver's tests: machine m1 runs spaces 3 and 6 of
+//! repository 12, and machine m2 space 5, below space 3 as space 6 is.
+//! The caller reads every space but 4.
+use std::collections::HashMap;
+
+use anyhow::Result;
+use futures_util::future::{BoxFuture, FutureExt as _};
+use serde_json::json;
+use shoal_daemon_base::callers::Caller;
+use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::link::{ItemKind as ForgeKind, LinkKind};
+use shoal_forge_types::items::list::StateFilter;
+use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::member_ids::{MemberId, MemberNumber};
+use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::alerts::Alert;
+use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
+use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::model::Relation;
+use shoal_protocol::threads::Thread;
+
+use crate::daemon::{
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems,
+    Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
+};
+
+pub(crate) struct StandIn {
+    pub spaces: Vec<SpaceFacts>,
+    pub unread: Vec<SpaceFacts>,
+    pub machines: Vec<FoundMachine>,
+    pub repositories: Vec<RegisteredRepository>,
+    pub numbered: HashMap<ItemNumber, ItemKind>,
+    pub items: Vec<Item>,
+    pub runs: Vec<Run>,
+    pub alerts: Vec<Alert>,
+}
+
+pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
+
+pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
+    let route = match kind {
+        LinkKind::Issue => "issues",
+        LinkKind::Pr => "pulls",
+        LinkKind::Ci => "actions/runs",
+    };
+    ItemRef::parse_kind(kind, &format!("{FORGE}/{route}/{number}")).unwrap()
+}
+
+fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts {
+    SpaceFacts {
+        id: SpaceId::from(id.to_owned()),
+        number: SpaceNumber::new(number),
+        name: id.into(),
+        parent: None,
+        machine: Some(MemberId::from(machine.to_owned())),
+        repository: Some(RepositoryNumber::new(12)),
+        branch: None,
+        state: None,
+        status,
+        links: Vec::new(),
+    }
+}
+
+fn machine(id: &str, number: u32, online: bool) -> FoundMachine {
+    FoundMachine {
+        id: MemberId::from(id.to_owned()),
+        number: MemberNumber::new(number),
+        name: id.into(),
+        online,
+    }
+}
+
+fn pr(number: u64, state: &str, head: &str, base: &str) -> Item {
+    serde_json::from_value(json!({
+        "kind": "pr",
+        "number": number,
+        "url": url(LinkKind::Pr, number).to_string(),
+        "title": format!("PR {number}"),
+        "state": state,
+        "labels": [],
+        "pr": { "head": head, "base": base, "draft": false },
+    }))
+    .unwrap()
+}
+
+fn issue(number: u64, state: &str) -> Item {
+    serde_json::from_value(json!({
+        "kind": "issue",
+        "number": number,
+        "url": url(LinkKind::Issue, number).to_string(),
+        "title": format!("Issue {number}"),
+        "state": state,
+        "labels": [],
+    }))
+    .unwrap()
+}
+
+fn run(number: u64, state: &str, branch: &str, pull: Option<u64>) -> Run {
+    serde_json::from_value(json!({
+        "url": url(LinkKind::Ci, number).to_string(),
+        "branch": branch,
+        "workflow": "ci.yml",
+        "pull": pull,
+        "state": state,
+    }))
+    .unwrap()
+}
+
+fn alert(number: i64, space: &str, read: bool) -> Alert {
+    serde_json::from_value(json!({
+        "id": number,
+        "seq": number,
+        "created_at": 0,
+        "kind": "message",
+        "sender": "space",
+        "space_id": space,
+        "message": "hello",
+        "read": read,
+    }))
+    .unwrap()
+}
+
+/// Space 3 works PR 42 on branch `fix` and relates to issue 7, which
+/// space 5 works and is done. Space 6 is blocked. PR 43 stacks on PR 42,
+/// whose run 2765 failed, and PR 40 is merged.
+pub(crate) fn stand_in() -> StandIn {
+    let three = SpaceFacts {
+        branch: Some("fix".into()),
+        links: vec![
+            (Relation::Assigned, url(LinkKind::Pr, 42)),
+            (Relation::Related, url(LinkKind::Issue, 7)),
+        ],
+        ..space("three", 3, "m-one", ListStatus::Working)
+    };
+    let five = SpaceFacts {
+        parent: Some(three.id.clone()),
+        links: vec![(Relation::Assigned, url(LinkKind::Issue, 7))],
+        ..space("five", 5, "m-two", ListStatus::Finished)
+    };
+    let six = SpaceFacts {
+        parent: Some(three.id.clone()),
+        ..space("six", 6, "m-one", ListStatus::Blocked)
+    };
+    let number = |space, item| ItemNumber {
+        space: SpaceNumber::new(space),
+        item,
+    };
+    StandIn {
+        spaces: vec![three, five, six],
+        unread: vec![space("four", 4, "m-one", ListStatus::Working)],
+        machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
+        repositories: vec![RegisteredRepository {
+            repository: FoundRepository {
+                id: RepositoryId::from("repo".to_owned()),
+                number: RepositoryNumber::new(12),
+                name: "shoal".into(),
+            },
+            origin: Some(format!("{FORGE}.git")),
+            machines: vec![MemberId::from("m-one".to_owned())],
+            here: true,
+        }],
+        numbered: HashMap::from([
+            (number(3, 2), ItemKind::Thread),
+            (number(3, 5), ItemKind::Approval),
+        ]),
+        items: vec![
+            pr(43, "open", "fix-ui", "fix"),
+            pr(42, "open", "fix", "main"),
+            pr(40, "merged", "old", "main"),
+            issue(7, "open"),
+        ],
+        runs: vec![
+            run(2766, "running", "fix-ui", Some(43)),
+            run(2765, "failed", "fix", Some(42)),
+        ],
+        alerts: vec![alert(8, "five", false), alert(7, "three", true)],
+    }
+}
+
+impl StandIn {
+    fn found(&self, facts: &SpaceFacts) -> FoundSpace {
+        FoundSpace {
+            id: facts.id.clone(),
+            number: facts.number,
+            name: facts.name.clone(),
+            repository: Some(RepositoryId::from("repo".to_owned())),
+        }
+    }
+
+    fn every_space(&self) -> impl Iterator<Item = &SpaceFacts> {
+        self.spaces.iter().chain(&self.unread)
+    }
+}
+
+fn ready<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, Result<T>> {
+    std::future::ready(Ok(value)).boxed()
+}
+
+impl Daemon for StandIn {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+    fn reach(&self) -> &dyn Reach {
+        self
+    }
+    fn machines(&self) -> &dyn Machines {
+        self
+    }
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+    fn numbered_items(&self) -> &dyn NumberedItems {
+        self
+    }
+    fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+    fn forge(&self) -> &dyn Forge {
+        self
+    }
+}
+
+impl Spaces for StandIn {
+    fn readable<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>> {
+        ready(self.spaces.clone())
+    }
+
+    fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>> {
+        let found = self.every_space().find(|space| space.number == number);
+        ready(found.map(|facts| self.found(facts)))
+    }
+
+    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<FoundSpace>>> {
+        let found = self.every_space().find(|space| &space.id == id);
+        ready(found.map(|facts| self.found(facts)))
+    }
+}
+
+impl Reach for StandIn {
+    fn reads<'a>(&'a self, _: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        ready(!self.unread.iter().any(|space| &space.id == id))
+    }
+}
+
+impl Machines for StandIn {
+    fn numbered(&self, number: MemberNumber) -> BoxFuture<'_, Result<Option<FoundMachine>>> {
+        let found = self
+            .machines
+            .iter()
+            .find(|machine| machine.number == number);
+        ready(found.cloned())
+    }
+
+    fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
+        ready(self.machines.clone())
+    }
+}
+
+impl Repositories for StandIn {
+    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>> {
+        ready(self.repositories.clone())
+    }
+
+    fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>> {
+        let found = (self.repositories.iter()).find(|found| found.repository.number == number);
+        ready(found.map(|found| found.repository.clone()))
+    }
+
+    fn repository<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<Option<FoundRepository>>> {
+        let found = (self.repositories.iter()).find(|found| &found.repository.id == id);
+        ready(found.map(|found| found.repository.clone()))
+    }
+
+    fn item<'a>(
+        &'a self,
+        _: &'a RepositoryId,
+        kind: LinkKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<ItemRef>> {
+        ready(url(kind, number))
+    }
+}
+
+impl NumberedItems for StandIn {
+    fn readable_kind<'a>(
+        &'a self,
+        _: &'a Caller,
+        number: ItemNumber,
+    ) -> BoxFuture<'a, Result<Option<ItemKind>>> {
+        ready(self.numbered.get(&number).copied())
+    }
+
+    fn threads<'a>(&'a self, _: &'a Caller, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Thread>>> {
+        ready(Vec::new())
+    }
+
+    fn approvals<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
+        ready(Vec::new())
+    }
+}
+
+impl Alerts for StandIn {
+    fn holds<'a>(&'a self, _: &'a Caller, number: u64) -> BoxFuture<'a, Result<bool>> {
+        ready(
+            self.alerts
+                .iter()
+                .any(|alert| alert.id.unsigned_abs() == number),
+        )
+    }
+
+    fn held<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<Alert>>> {
+        ready(self.alerts.clone())
+    }
+}
+
+impl Forge for StandIn {
+    fn items<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        kind: ForgeKind,
+        state: StateFilter,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        let search = shoal_forge_types::items::list::Search {
+            state,
+            ..shoal_forge_types::items::list::Search::every_open()
+        };
+        let listed = (self.items.iter())
+            .filter(|item| item.kind == kind && search.includes(item.state))
+            .cloned()
+            .collect();
+        ready(listed)
+    }
+
+    fn item<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        kind: ForgeKind,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Item>> {
+        let found = self
+            .items
+            .iter()
+            .find(|item| item.kind == kind && item.number == number);
+        std::future::ready(
+            found
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("no item {number}")),
+        )
+        .boxed()
+    }
+
+    fn runs<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        pull: Option<u64>,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        let of = |run: &&Run| pull.is_none() || run.pull.map(|pull| pull.get()) == pull;
+        ready(self.runs.iter().filter(of).cloned().collect())
+    }
+
+    fn run<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Run>> {
+        let found = (self.runs.iter()).find(|run| run.url.ends_with(&format!("/{number}")));
+        std::future::ready(
+            found
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("no run {number}")),
+        )
+        .boxed()
+    }
+}
