@@ -103,18 +103,7 @@ impl Launches for Manager {
     }
 
     fn firing_launch<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(async move {
-            if let Some(space) = self.agents.firing_launch(firing).await? {
-                return Ok(Some(space));
-            }
-            if let Some(space) = self.spaces.firing_preparation(firing) {
-                return Ok(Some(space));
-            }
-            let pooled = self.hub.pool_entries(self).await?;
-            Ok((pooled.into_iter())
-                .find(|entry| entry.task.firing() == Some(firing))
-                .map(|entry| entry.task.space))
-        })
+        Box::pin(super::firings::launch_of(self, firing))
     }
 }
 

@@ -43,6 +43,9 @@ records its run as launching. Before the launch goes out, the run records it
 with a new firing ID, which the launch's source carries. The agent queue
 entry, the waiting preparation, the hub's pool entry and the space a started
 entry opened keep that source, so Shoal finds the launch by its firing.
+Shoal looks in the hub's pool before this machine's records. A machine that
+claims a pooled launch records it before the pool lets it go, so a launch
+claimed during the lookup is still found.
 
 Each pass, and each firing, first settles the trigger's runs a restart left
 launching. A run whose launch Shoal finds started that space. A run that

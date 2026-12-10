@@ -12,6 +12,7 @@ use crate::daemon::Manager;
 
 mod agents;
 mod executions;
+mod firings;
 mod hub;
 mod job_workspaces;
 mod messages;
