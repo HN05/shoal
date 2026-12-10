@@ -57,6 +57,14 @@ pub(super) enum Ended {
     Disconnected,
 }
 
+impl Ended {
+    /// Whether the agent answered the turn's prompt, which it therefore
+    /// received.
+    pub(super) fn answered(&self) -> bool {
+        !matches!(self, Self::Disconnected)
+    }
+}
+
 pub(super) fn ended(result: &Result<StopReason, TurnError>) -> Ended {
     match result {
         Ok(StopReason::Refusal) => Ended::Refused,

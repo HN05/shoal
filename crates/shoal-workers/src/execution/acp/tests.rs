@@ -239,14 +239,14 @@ async fn updates_that_wait_during_a_turn_go_as_the_next_prompt_once_it_ends() {
 
     let next = agent.read().await.expect("the client sent no prompt");
     assert_eq!(prompt_text(&next), comment);
+    end_turn(&mut agent, &next).await;
     let expected = [
         Call::AwaitDue,
         Call::Take { during_turn: false },
         Call::Acknowledged(comment),
+        Call::AwaitDue,
     ];
-    assert_eq!(calls(&mut asked, 3).await, expected);
-    end_turn(&mut agent, &next).await;
-    assert_eq!(calls(&mut asked, 1).await, [Call::AwaitDue]);
+    assert_eq!(calls(&mut asked, 4).await, expected);
 
     client.end().await;
     // The take recorded the woken turn's start, so the wrapper reports
@@ -299,4 +299,22 @@ async fn a_session_without_a_first_prompt_idles_until_its_updates_start_a_turn()
     client.end().await;
     let expected = [Report::State(AgentState::Idle), Report::TurnEnded(None)];
     assert_eq!(made(&mut reports), expected);
+}
+
+#[tokio::test]
+async fn updates_whose_prompt_the_agent_never_answered_stay_unread() {
+    let directory = tempfile::tempdir().unwrap();
+    let (_client, mut agent, _reports, mut asked) = client(&directory, vec![Some("A comment")]);
+    let first = agent.take_first_prompt().await;
+    end_turn(&mut agent, &first).await;
+    let next = agent.read().await.expect("the client sent no prompt");
+    assert_eq!(prompt_text(&next), "A comment");
+
+    drop(agent);
+    let expected = [
+        Call::AwaitDue,
+        Call::Take { during_turn: false },
+        Call::AwaitDue,
+    ];
+    assert_eq!(calls(&mut asked, 3).await, expected);
 }

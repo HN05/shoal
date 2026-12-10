@@ -831,7 +831,9 @@ a time, so updates that arrive during a turn wait for its end, and the next
 prompt holds all of them. A wake that finds nothing to send, as when a new
 alert starts the space's alerts [settling](alerts.md#settle-alerts) again, looks again after a
 second, doubling up to 30 seconds. A prompt replaces a running watch in the
-space, as a hook's delivery does. A stop of the agent that came first leaves the updates
+space, as a hook's delivery does. Its updates count as delivered once the agent
+answers it. A prompt the agent never answers, as when it exits, may not have
+reached it, so its updates wait for the agent's restore. A stop of the agent that came first leaves the updates
 unread for its restore. The agent's instructions say that updates arrive as
 messages, so it runs no `shoal watch pr`.
 

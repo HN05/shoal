@@ -22,7 +22,7 @@ use conversation::Conversation;
 use decide::Ended;
 pub(crate) use opening::Opening;
 use reports::{Report, Reports};
-use updates::{FromDaemon, Source};
+use updates::{Delivery, FromDaemon, Source};
 
 /// How long a stop waits for the agent to end the turn it cancels before
 /// it closes the agent's input.
@@ -188,17 +188,28 @@ impl Serving {
         let mut empty_wakes = 0;
         loop {
             self.updates.await_due().await;
-            let Some(delivery) = self.updates.take().await else {
+            match self.updates.take().await {
+                Some(delivery) => {
+                    empty_wakes = 0;
+                    self.deliver(session, delivery).await;
+                }
                 // A wake can find nothing to take, as when a new alert
                 // starts its messages settling again. Look again later.
-                tokio::time::sleep(decide::empty_wake_delay(empty_wakes)).await;
-                empty_wakes = empty_wakes.saturating_add(1);
-                continue;
-            };
-            empty_wakes = 0;
-            // The join polls the turn first, which sends the prompt before
-            // the updates count as delivered.
-            tokio::join!(self.turn(session, delivery.prompt), delivery.acknowledge);
+                None => {
+                    tokio::time::sleep(decide::empty_wake_delay(empty_wakes)).await;
+                    empty_wakes = empty_wakes.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    /// Prompt `session` with `delivery`'s updates, which count as delivered
+    /// once the agent answers the prompt. The SDK only queues a prompt, so
+    /// one the agent never answered, as when it exited, may not have
+    /// reached it, and its updates wait for the agent's restore.
+    async fn deliver(&self, session: &shoal_acp::Session, delivery: Delivery) {
+        if self.turn(session, delivery.prompt).await.answered() {
+            delivery.acknowledge.await;
         }
     }
 
@@ -208,19 +219,20 @@ impl Serving {
         self.turn(session, prompt).await;
     }
 
-    /// Prompt `session` with `prompt`, in a turn reported as started, and
-    /// report the turn until it ends.
-    async fn turn(&self, session: &shoal_acp::Session, prompt: String) {
+    /// Prompt `session` with `prompt`, in a turn reported as started,
+    /// report the turn until it ends, and return how it ended.
+    async fn turn(&self, session: &shoal_acp::Session, prompt: String) -> Ended {
         self.turns.send_replace(true);
-        let result = session.prompt(prompt).await;
-        self.report_end(&result);
+        let ended = decide::ended(&session.prompt(prompt).await);
+        self.report_end(&ended);
         self.turns.send_replace(false);
+        ended
     }
 
-    /// Report the end of the turn whose prompt `result` answered.
-    fn report_end(&self, result: &Result<shoal_acp::StopReason, shoal_acp::TurnError>) {
+    /// Report the end of a turn that `ended` so.
+    fn report_end(&self, ended: &Ended) {
         let final_message = decide::final_message(&self.conversation.take_message());
-        match decide::ended(result) {
+        match ended {
             Ended::Idle => self.reports.send(Report::TurnEnded(final_message)),
             Ended::Refused => {
                 self.reports.send(Report::TurnEnded(final_message));

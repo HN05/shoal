@@ -129,3 +129,16 @@ fn wakes_that_find_nothing_back_off_up_to_half_a_minute() {
     assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30]);
     assert_eq!(empty_wake_delay(u32::MAX).as_secs(), 30);
 }
+
+#[test]
+fn only_a_lost_connection_leaves_the_prompt_unanswered() {
+    assert!(!Ended::Disconnected.answered());
+    for ended in [
+        Ended::Idle,
+        Ended::Refused,
+        Ended::Cancelled,
+        Ended::Failed("overloaded".into()),
+    ] {
+        assert!(ended.answered(), "{ended:?}");
+    }
+}
