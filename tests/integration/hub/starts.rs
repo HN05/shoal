@@ -196,7 +196,9 @@ fn a_start_on_another_machine_waits_for_the_preparation_there() {
 #[test]
 fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
     let machines = machines();
-    let blocker = workspace(&machines.hub, "blocker");
+    machines.laptop.ok(&["repo", "add", &machines.origin]);
+    let blocker = workspace_of(&machines.laptop, "origin", "blocker");
+    ready_at(&machines.hub, &blocker, &machines.laptop_id);
     let repo = machines.hub.repo.to_str().unwrap();
     let args = [repo, "--branch", "child", "--add-blocker", blocker.as_str()];
     let started = start_in_coordinator(&machines, &args);
@@ -206,7 +208,7 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
     let held = machines.laptop.ok(&["status", child]);
     let waits = &held["workspace"]["preparation_waits"]["for"];
     assert_eq!(waits, "blockers", "{held}");
-    machines.hub.ok(&["done", &blocker]);
+    machines.laptop.ok(&["done", &blocker]);
     // The laptop prepares it in the scope of its parent, which the hub runs.
     let status = prepared_on_laptop(&machines, child);
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
