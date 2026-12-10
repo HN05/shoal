@@ -107,7 +107,7 @@ async fn target_repository(
 /// the one `shoal review request` reviews it in: the one that owns its head
 /// branch, or for a fork's, which is in no repository here, the one at a
 /// commit made for or linked to it.
-async fn pull_owner(
+pub(crate) async fn pull_owner(
     daemon: &dyn Daemon,
     repository: Option<&RepositoryId>,
     pull: &PullRequest,

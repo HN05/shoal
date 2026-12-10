@@ -352,6 +352,27 @@ findings open": its commits from the base the gates read it from, how many
 of them a finished review read, and its open findings, each counted once.
 The status links the deciding review where it was posted to the PR.
 
+### The poll reconciles the status
+
+Each background poll of a space's open PRs, those it is assigned or opened,
+compares the status the reviews give each head with the checks it read
+there. A pure decision posts the status when it differs from
+what the daemon last posted on that commit of that repository, or when the
+forge shows it in another state. So
+settling a finding reaches the forge within a poll, and nothing posts while
+the head's reviews stay the same. The forge's checks carry no description, so
+the daemon remembers what it posted on recent commits, in memory: a restart
+posts each status once more.
+
+### The machine with the reviews posts
+
+A PR's reviews are those of the workspace a review request of it finds: the
+one that owns its head branch, or for a fork's PR the one at a commit made
+for it, else the PR's top-level reviewer. So a space that links a PR it does
+not own, such as a chat, posts the statuses of the reviews that owner keeps.
+The machine that keeps those reviews and polls the PR posts, as the agent
+account.
+
 ## Reviews across machines
 
 ### A review lives with its workspace

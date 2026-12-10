@@ -11,6 +11,7 @@ use shoal_daemon_base::{
     permitted_actions::Action,
 };
 use shoal_forge_types::{
+    ci::commit_status::CommitStatus,
     items::{link::Selection, reference::ItemRef},
     numbers::PullNumber,
 };
@@ -403,6 +404,14 @@ pub trait Reviews: Send + Sync {
         head: &'a CommitId,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// The `shoal/review` status the reviews of `owner` give `head`; none
+    /// when nobody asked a reviewer to review it.
+    fn head_status<'a>(
+        &'a self,
+        owner: &'a Workspace,
+        head: &'a CommitId,
+    ) -> BoxFuture<'a, Result<Option<CommitStatus>>>;
 }
 
 /// What links read and write of other subsystems' records in their own

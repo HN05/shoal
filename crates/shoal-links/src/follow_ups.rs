@@ -11,6 +11,7 @@ use crate::{
     Links,
     daemon::Daemon,
     issue::Sharing,
+    review_status::PolledHead,
     wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
 };
 
@@ -45,6 +46,8 @@ pub enum FollowUp {
     /// Tell the coordinator of a space with an agent of its own that one
     /// of its assigned PRs ended.
     TellPrEnded(PrEnded),
+    /// Post the review status the heads of the space's open PRs lack.
+    PostReviewStatuses(SpaceId, Vec<PolledHead>),
 }
 
 /// A space that came to work the issue `url`, as `sharing` says, which
@@ -121,6 +124,9 @@ impl Links {
             FollowUp::TellOverlaps(overlap) => self.tell_overlaps(daemon, &overlap).await,
             FollowUp::TellPrEnded(ended) => {
                 crate::wait::pr_ends::tell_coordinator(daemon, &ended).await;
+            }
+            FollowUp::PostReviewStatuses(id, heads) => {
+                self.post_review_statuses(daemon, &id, heads).await;
             }
         }
     }

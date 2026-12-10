@@ -37,6 +37,7 @@ mod hub;
 pub mod ready_marks;
 mod records;
 mod repositories;
+mod reviews;
 mod settings;
 mod spaces;
 pub mod tree;
@@ -223,6 +224,6 @@ impl Daemon for StandIn {
     }
 
     fn reviews(&self) -> &dyn Reviews {
-        &Absent
+        self
     }
 }

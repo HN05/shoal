@@ -135,8 +135,14 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
         pr: PR.parse().unwrap(),
         head: "a".repeat(40).parse().unwrap(),
     };
+    let head = PolledHead {
+        pr: conflict.pr.clone(),
+        head: conflict.head.clone(),
+        checks: Vec::new(),
+    };
     let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);
-    assert_eq!(follow_ups, FollowUps::call(cancel));
+    let post = FollowUp::PostReviewStatuses(fix(), vec![head]);
+    assert_eq!(follow_ups, FollowUps::call(cancel).then(post));
 }
 
 #[tokio::test]

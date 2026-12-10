@@ -16,7 +16,7 @@ use crate::{
         approvals::ApprovalRequest,
         scope::Caller,
     },
-    forge::items::reference::ItemRef,
+    forge::{ci::commit_status::CommitStatus, items::reference::ItemRef},
     model::Workspace,
 };
 
@@ -81,5 +81,13 @@ impl Reviews for Manager {
             self.reviews
                 .check(self, workspace, required::Gate::Pr, head, caller),
         )
+    }
+
+    fn head_status<'a>(
+        &'a self,
+        owner: &'a Workspace,
+        head: &'a CommitId,
+    ) -> BoxFuture<'a, Result<Option<CommitStatus>>> {
+        Box::pin(self.reviews.head_status(self, owner, head))
     }
 }

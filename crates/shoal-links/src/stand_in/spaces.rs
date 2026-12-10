@@ -23,7 +23,9 @@ impl Spaces for StandIn {
     }
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        Absent.find_space(id)
+        let found = self.workspaces.iter().find(|workspace| workspace.id == *id);
+        let space = found.cloned().map(Space::from);
+        Box::pin(async { Ok(space) })
     }
 
     /// Every recorded worktree is the workspace's own.
@@ -69,15 +71,19 @@ impl Spaces for StandIn {
         id: &'a RepositoryId,
         branch: &'a BranchName,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Absent.branch_owner(id, branch)
+        let owner = (self.workspaces.iter())
+            .find(|workspace| workspace.repository_id() == id && workspace.branch() == Some(branch))
+            .map(|workspace| workspace.id.clone());
+        Box::pin(async { Ok(owner) })
     }
 
+    /// No recorded workspace is at a commit of a fork's PR.
     fn pull_workspace<'a>(
         &'a self,
-        id: &'a RepositoryId,
-        url: &'a ItemRef,
-        number: PullNumber,
+        _: &'a RepositoryId,
+        _: &'a ItemRef,
+        _: PullNumber,
     ) -> BoxFuture<'a, Result<Option<Workspace>>> {
-        Absent.pull_workspace(id, url, number)
+        Box::pin(async { Ok(None) })
     }
 }

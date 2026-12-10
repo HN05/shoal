@@ -24,6 +24,7 @@ pub mod reads;
 pub mod records;
 mod relink;
 mod revert;
+pub mod review_status;
 mod run_approval;
 pub mod runs;
 pub mod space;
@@ -68,6 +69,7 @@ pub struct Links {
     waits: wait::ActiveWaits,
     watch_starts: wait::starts::WatchStarts,
     agent_settles: issue::agent_settles::AgentSettles,
+    posted_statuses: review_status::PostedStatuses,
 }
 
 impl Links {
@@ -106,6 +108,7 @@ impl Links {
             waits: Default::default(),
             watch_starts: Default::default(),
             agent_settles: Default::default(),
+            posted_statuses: Default::default(),
         }
     }
 

@@ -11,10 +11,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::events;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
-    items::{
-        link::{LinkKind, Selection},
-        reference::ItemRef,
-    },
+    items::{link::Selection, reference::ItemRef},
     updates::{SnapshotState, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
@@ -35,7 +32,9 @@ use super::{
     sharing::{self, Record},
     starts::PollStart,
 };
-use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
+use crate::{
+    Links, daemon::Daemon, follow_ups::FollowUps, review_status::PolledHead, space::LinkSpace,
+};
 use seen::{PolledSpace, Seen};
 
 /// How many spaces the background poll reads at once: a slow forge must not
@@ -315,12 +314,12 @@ fn record_baseline(
     let opened = opened_open_prs(&state, id)?;
     let mut seen = Seen::default();
     for (url, snapshot) in observations {
-        let Some((kind, followed)) = polled_kind(&linked, &opened, &url) else {
+        let Some((item, followed)) = polled_item(&linked, &opened, &url) else {
             continue;
         };
         let observed = Observed {
             url: &url,
-            kind,
+            item,
             followed,
             snapshot,
         };
@@ -342,22 +341,21 @@ fn polled_space(db: &Connection, id: &SpaceId, agents: &OwnAgents) -> Result<Pol
     })
 }
 
-/// The kind of the polled item at `url`, among the `linked` items the space
-/// follows and the `opened` PRs read only for their merges, and whether the
-/// space follows it.
-fn polled_kind(linked: &[ItemRef], opened: &[ItemRef], url: &str) -> Option<(LinkKind, bool)> {
-    let find = |items: &[ItemRef]| {
-        items
-            .iter()
-            .find(|item| item.url() == url)
-            .map(ItemRef::kind)
-    };
-    (find(linked).map(|kind| (kind, true))).or_else(|| find(opened).map(|kind| (kind, false)))
+/// The polled item at `url`, among the `linked` items the space follows
+/// and the `opened` PRs read only for their merges, and whether the space
+/// follows it.
+fn polled_item<'a>(
+    linked: &'a [ItemRef],
+    opened: &'a [ItemRef],
+    url: &str,
+) -> Option<(&'a ItemRef, bool)> {
+    let find = |items: &'a [ItemRef]| items.iter().find(|item| item.url() == url);
+    (find(linked).map(|item| (item, true))).or_else(|| find(opened).map(|item| (item, false)))
 }
 
 struct Observed<'a> {
     url: &'a str,
-    kind: LinkKind,
+    item: &'a ItemRef,
     /// Whether the space follows the item's activity, which the space's log
     /// records, rather than only its merge.
     followed: bool,
@@ -398,12 +396,14 @@ fn record_baseline_item(
                     .extend(owned_conflict(&tx.state(), id, url, &snapshot)?);
             }
             if observed.followed {
-                events::record_item_activity(tx, id, observed.kind, url, &update)?;
-                let ended = PrEnd::of(observed.kind, update.kind);
+                let kind = observed.item.kind();
+                events::record_item_activity(tx, id, kind, url, &update)?;
+                let ended = PrEnd::of(kind, update.kind);
                 seen.ended.extend(ended.map(|end| (url.to_owned(), end)));
             }
         }
     }
+    seen.heads.extend(PolledHead::of(observed.item, &snapshot));
     save_observation(tx, id, url, &snapshot)
 }
 

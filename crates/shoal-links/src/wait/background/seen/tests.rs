@@ -26,6 +26,14 @@ fn conflict() -> Conflict {
     }
 }
 
+fn head() -> PolledHead {
+    PolledHead {
+        pr: PR.parse().unwrap(),
+        head: "a".repeat(40).parse().unwrap(),
+        checks: Vec::new(),
+    }
+}
+
 #[test]
 fn everything_seen_follows_up_with_each_call_in_order() {
     let seen = Seen {
@@ -34,15 +42,20 @@ fn everything_seen_follows_up_with_each_call_in_order() {
         lost_assignee: true,
         conflicts: vec![conflict()],
         ended: vec![(PR.to_owned(), PrEnd::Merged)],
+        heads: vec![head()],
     };
     let id = SpaceId::from("fix");
     let expected = FollowUps::call(FollowUp::SyncRepository(RepositoryId::from("repo")))
         .then(FollowUp::PublishProgress(id.clone()))
         .then(FollowUp::SettleAgents(id.clone()))
-        .then(FollowUp::CancelConflictingRuns(id, vec![conflict()]))
+        .then(FollowUp::CancelConflictingRuns(
+            id.clone(),
+            vec![conflict()],
+        ))
         .then(FollowUp::TellPrEnded(
             workspace().ended(PR.to_owned(), PrEnd::Merged),
-        ));
+        ))
+        .then(FollowUp::PostReviewStatuses(id, vec![head()]));
     assert_eq!(seen.follow_ups(&workspace()), expected);
 }
 

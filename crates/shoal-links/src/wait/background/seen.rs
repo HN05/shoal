@@ -5,6 +5,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
+    review_status::PolledHead,
     wait::{
         conflict_cancels::Conflict,
         pr_ends::{PrEnd, PrEnded},
@@ -23,6 +24,9 @@ pub(super) struct Seen {
     pub conflicts: Vec<Conflict>,
     /// The assigned PRs the poll saw merge or close unmerged, by URL.
     pub ended: Vec<(String, PrEnd)>,
+    /// The heads of the open PRs the space owns, whose review status the
+    /// poll checks each time.
+    pub heads: Vec<PolledHead>,
 }
 
 /// What the polled space records of itself that its follow-ups depend on.
@@ -45,7 +49,8 @@ impl Seen {
     /// may have taken it off one an agent here works, and cancel the CI of
     /// the PR heads of its branch that newly conflict. A space with an agent
     /// of its own tells its coordinator of each assigned PR that ended,
-    /// whose activity the coordinator does not receive.
+    /// whose activity the coordinator does not receive. The heads of its
+    /// open PRs get the review status they lack.
     pub fn follow_ups(self, space: &PolledSpace) -> FollowUps {
         let mut follow_ups = FollowUps::default();
         if let Some(repository) = space.repository.clone().filter(|_| self.merged) {
@@ -64,6 +69,10 @@ impl Seen {
         let ended = self.ended.into_iter().filter(|_| space.own_agent);
         for (url, end) in ended {
             follow_ups = follow_ups.then(FollowUp::TellPrEnded(space.ended(url, end)));
+        }
+        if !self.heads.is_empty() {
+            let post = FollowUp::PostReviewStatuses(space.id.clone(), self.heads);
+            follow_ups = follow_ups.then(post);
         }
         follow_ups
     }
