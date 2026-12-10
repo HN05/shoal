@@ -81,7 +81,15 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
         tier,
         steps: steps.unwrap_or_default(),
         created_at: row.created_at,
+        awaits_worktree: awaits_worktree(db, &row.id)?,
     })
+}
+
+/// Whether the space `id` is a workspace whose preparation has yet to
+/// create its worktree.
+fn awaits_worktree(db: &Read, id: &SpaceId) -> Result<bool> {
+    let workspace = shoal_store::spaces::find_workspace(db, id)?;
+    Ok(workspace.is_some_and(|workspace| workspace.checkout.is_pending()))
 }
 
 /// The spaces without a priority set whose issues have labels, each with

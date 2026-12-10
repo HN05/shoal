@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use shoal_protocol::rank::{Dependency, InheritedRank, QueueRank};
 
-use super::{Placed, is_new, label};
+use super::{Placed, label};
 use crate::snapshot::{Entry, Snapshot, Work};
+use shoal_ids::space_ids::SpaceId;
 
 /// The `ranked` entries in their order, with each of the `seed_builds`
 /// just ahead of the first of them that starts from its seed, at that
@@ -38,20 +39,26 @@ pub(super) fn with_seed_builds(
 }
 
 /// Whether the waiting `entry` starts from the seed that `seed` builds: a
-/// CI job of its repository, or the launch of a new workspace there. A
-/// launch without a space is a chat's, which works in the registered
-/// checkout instead.
+/// CI job of its repository, or the launch of a workspace there whose
+/// worktree is yet to be made. A launch without a space is a chat's, which
+/// works in the registered checkout instead.
 fn starts_from_seed(entry: &Entry, seed: &Entry, snapshot: &Snapshot) -> bool {
     let repository = entry.repository.as_ref();
     let same = repository.is_some_and(|id| seed.repository.as_ref() == Some(id));
     same && match &entry.work {
         Work::Job { .. } => true,
-        Work::Launch { space: Some(space) } => is_new(space, snapshot),
+        Work::Launch { space: Some(space) } => awaits_worktree(space, snapshot),
         Work::Launch { space: None }
         | Work::Restore { .. }
         | Work::OneShot { .. }
         | Work::SeedBuild => false,
     }
+}
+
+/// Whether `space` waits for its worktree. A pooled start's space, which
+/// this machine records only once it wins the start, waits for one here.
+fn awaits_worktree(space: &SpaceId, snapshot: &Snapshot) -> bool {
+    (snapshot.spaces.get(space)).is_none_or(|space| space.awaits_worktree)
 }
 
 /// The rank a seed build takes from the waiting `needing` entry, ranked as

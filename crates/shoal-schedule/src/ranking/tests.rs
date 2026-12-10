@@ -17,6 +17,7 @@ fn space(snapshot: &mut Snapshot, id: &str, tier: Tier, created: i64) {
             tier,
             steps: Steps::default(),
             created_at: at(created),
+            awaits_worktree: false,
         },
     );
 }
@@ -730,6 +731,31 @@ fn a_seed_build_goes_just_ahead_of_the_first_work_that_needs_it_at_its_rank() {
 }
 
 #[test]
+fn a_seed_build_goes_ahead_of_a_launch_whose_worktree_is_yet_to_be_made() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "pending", Tier::New, 1);
+    prioritize(&mut snapshot, "pending", Priority::URGENT);
+    snapshot
+        .spaces
+        .get_mut(&SpaceId::from("pending"))
+        .unwrap()
+        .awaits_worktree = true;
+    entry(&mut snapshot, "launch", launch(Some("pending")));
+    entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
+    entry(&mut snapshot, "seed", Work::SeedBuild);
+    for id in ["launch", "job", "seed"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+    assert_eq!(order(&snapshot), ["seed", "launch", "job"]);
+    let rank = rank_of(&snapshot, "seed");
+    assert_eq!(rank.priority, Priority::URGENT);
+    assert_eq!(
+        rank.priority_from,
+        inherited("#pending", Dependency::Serves)
+    );
+}
+
+#[test]
 fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
     let mut snapshot = snapshot();
     entry(&mut snapshot, "seed", Work::SeedBuild);
@@ -737,8 +763,12 @@ fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
     prioritize(&mut snapshot, "started", Priority::URGENT);
     entry(&mut snapshot, "restore", restore("started"));
     entry(&mut snapshot, "relaunch", launch(Some("started")));
+    // A prepared workspace's worktree already took the seed.
+    space(&mut snapshot, "prepared", Tier::New, 2);
+    prioritize(&mut snapshot, "prepared", Priority::URGENT);
+    entry(&mut snapshot, "prepared", launch(Some("prepared")));
     entry(&mut snapshot, "chat", launch(None));
-    for id in ["seed", "restore", "relaunch", "chat"] {
+    for id in ["seed", "restore", "relaunch", "prepared", "chat"] {
         in_repository(&mut snapshot, id, "a");
     }
     entry(&mut snapshot, "other", spaceless_job(Tier::Checking));

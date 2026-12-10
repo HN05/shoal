@@ -142,11 +142,12 @@ holds what it has yet to use of its estimate.
   starts whatever it needs, since the agents beside it free no memory by its
   waiting.
 - A waiting command ranks with its workspace.
-- A seed build prepares the launches of new workspaces and the CI jobs of
-  its repository, which start from the seed. It waits just ahead of the first
-  of them in the queue, at its priority and tier, and takes memory from
-  running work only where that entry would. A merge thus pauses or stops no
-  running work unless the work that needs the seed outranks it.
+- A seed build prepares the CI jobs of its repository and the launches of
+  its workspaces whose worktree is yet to be made, which start from the
+  seed. It waits just ahead of the first of them in the queue, at its
+  priority and tier, and takes memory from running work only where that
+  entry would. A merge thus pauses or stops no running work unless the work
+  that needs the seed outranks it.
 - A seed build that no waiting work needs waits after every other entry, and
   starts in memory nothing ranked above it takes, pausing or stopping
   nothing. Seed builds go in the order they arrived.

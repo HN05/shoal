@@ -322,8 +322,8 @@ The daemon checks every minute, each repository apart from the others. It
 retries a failed build only after such a change or a daemon restart.
 
 A build then waits in the [agent queue](queue.md#commands-and-seed-builds),
-just ahead of the first new workspace or CI job that needs it, or else after
-every other entry, until the memory its earlier builds used fits, as a `shoal
+just ahead of the first CI job or unprepared workspace's launch that needs
+it, or else after every other entry, until the memory its earlier builds used fits, as a `shoal
 run` command does. Once admitted, it builds the branch's tip as it is
 then, or gives up its turn when the seed already holds that commit.
 Protection stops it after every other command, demo and agent, and before any

@@ -91,6 +91,9 @@ pub struct Space {
     pub tier: Tier,
     pub steps: Steps,
     pub created_at: UnixTime,
+    /// Whether its preparation has yet to create its worktree, which then
+    /// starts from its repository's seed.
+    pub awaits_worktree: bool,
 }
 
 /// How many of a space's plan steps are done.
