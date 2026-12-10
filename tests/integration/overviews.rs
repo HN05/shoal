@@ -59,7 +59,6 @@ async fn overview_responses(listener: UnixListener, noun: &str, count: usize) {
         let noun = noun.to_owned();
         responses.spawn(async move {
             if index == 0 && count > 1 {
-                // A later request outside the initial window must be admitted.
                 release_first.notified().await;
             }
             if index == 1 {
@@ -135,8 +134,6 @@ async fn all_workspace_overviews_preserve_json_text_scope_and_exit_status() {
                         }
                     }
                 } else {
-                    // Each workspace's section opens with its name, or its
-                    // name and the failure, in order.
                     let text = String::from_utf8(output.stdout).unwrap();
                     let headers: Vec<&str> = text
                         .lines()

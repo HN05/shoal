@@ -29,7 +29,6 @@ fn installed_scripts_preserve_literal_paths_contents_and_modes() {
     assert_eq!(output.stdout, b"quote ' ; $(touch injected)");
     assert!(!root.path().join("injected").exists());
 
-    // An executing fixture keeps the previous file even after replacement.
     let mut previous = fs::File::open(&script).unwrap();
     support::install_test_script_with_mode(&script, "#!/bin/sh\nexit 7\n", 0o700);
     let mut previous_contents = String::new();
@@ -52,9 +51,6 @@ fn installed_scripts_preserve_literal_paths_contents_and_modes() {
     );
 }
 
-/// A fixture's home stops, as it goes, the processes left in it, though
-/// each leads a group of its own: one working in it and one naming it, but
-/// no other.
 #[test]
 fn a_home_stops_the_processes_working_in_or_naming_it() {
     let home = Home::new();
@@ -72,8 +68,6 @@ fn a_home_stops_the_processes_working_in_or_naming_it() {
     other.wait().unwrap();
 }
 
-/// A read-only directory in `home`, as a review's detached checkout is,
-/// with a file in it.
 fn read_only_checkout(home: &Path) -> PathBuf {
     let checkout = home.join("shoal/repo/.reviews/run/checkout");
     fs::create_dir_all(&checkout).unwrap();
@@ -106,8 +100,6 @@ fn an_abandoned_home_goes_with_the_read_only_checkouts_in_it() {
     assert!(!abandoned.exists());
 }
 
-/// A home whose test process is gone, as when a signal ended the test
-/// before its drops ran, goes with the processes left in it.
 #[test]
 fn an_abandoned_home_goes_with_its_processes() {
     let mut ended = Command::new("true").spawn().unwrap();
@@ -127,8 +119,6 @@ fn an_abandoned_home_goes_with_its_processes() {
     assert!(kept.path().exists());
 }
 
-/// A test process that a signal ends before its drops run leaves nothing
-/// running in its home, which goes too, though no later test sweeps it.
 #[test]
 fn a_killed_test_process_leaves_nothing_in_its_home() {
     let mut test = Command::new(std::env::current_exe().unwrap())
@@ -160,11 +150,8 @@ fn a_killed_test_process_leaves_nothing_in_its_home() {
     });
 }
 
-/// Set for the test process [`a_killed_test_process_leaves_nothing_in_its_home`] kills.
 const KILLED: &str = "SHOAL_FIXTURE_KILLED";
 
-/// Make a home and loop in it, printing the loop's ID and the home's path,
-/// until killed.
 #[test]
 #[ignore = "the test process a_killed_test_process_leaves_nothing_in_its_home kills"]
 fn killed_test_process() {
@@ -179,7 +166,6 @@ fn killed_test_process() {
     std::thread::sleep(std::time::Duration::from_secs(600));
 }
 
-/// Whether process `pid` runs, other than as a zombie.
 fn runs(pid: u32) -> bool {
     let output = Command::new("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
@@ -190,8 +176,6 @@ fn runs(pid: u32) -> bool {
     !stat.is_empty() && !stat.starts_with('Z')
 }
 
-/// A shell looping in `directory` with `argument` on its command line, in a
-/// process group of its own.
 fn looping(directory: &Path, argument: &Path) -> Child {
     Command::new("sh")
         .current_dir(directory)
@@ -300,8 +284,6 @@ fn isolation_probe() {
         .args(["config", "install", "default"])
         .output()
         .unwrap();
-    // Scoped, it may not replace the config, which no check could hold to
-    // the permissions its space holds.
     assert!(!output.status.success());
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("key by key"),

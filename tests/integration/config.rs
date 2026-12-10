@@ -93,8 +93,6 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
         parent.output().unwrap()
     };
     let config = "config set agent.default codex";
-    // One command of each kind of refusal: administration, deciding
-    // for a scope, and acting only with one.
     for (args, refusal) in [
         (config, "without its scope"),
         ("send s1/t1 yes", "only with their scope token"),
@@ -114,8 +112,6 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// Runs `CHILD_ARGS` with the scope token cleared, as an agent's child could,
-/// and exits with its status.
 #[test]
 #[ignore = "helper launched by clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state"]
 fn unscoped_child() {
@@ -242,8 +238,6 @@ fn install_preserves_symlink_targets_and_refuses_directories() {
         original
     );
     assert!(!config.is_symlink());
-    // A second replacement replaces the backup link rather than writing
-    // through it to the original.
     assert!(run().status.success());
     assert_eq!(fs::read_to_string(&original).unwrap(), "personal config");
     assert!(!config.with_extension("toml.backup").is_symlink());

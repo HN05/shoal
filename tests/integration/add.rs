@@ -49,8 +49,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec!["list_repositories"],
             "shoal repo add http://other.example:3000/team/repo",
         ),
-        // A start without a terminal has the daemon settle and place it,
-        // and sends it as placed.
         (
             vec!["start", "--wait", "test", "--branch", "new"],
             vec!["settle", "launch"],
@@ -63,8 +61,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec!["settle", "launch here now=false"],
             "creation reached",
         ),
-        // A contribution without a terminal registers its repository, then
-        // leaves the start to the daemon as a start does.
         (
             vec![
                 "contribute",
@@ -81,8 +77,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             ],
             "creation reached",
         ),
-        // The daemon refuses a contribution's missing agent before it forks
-        // or clones.
         (
             vec![
                 "contribute",
@@ -95,7 +89,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
         ),
     ] {
         let daemon = FakeDaemon::start();
-        // Agent launches are refused before creation when the agent is missing.
         let bin = daemon.root.path().join("bin");
         support::install_test_script(bin.join("codex"), "#!/bin/sh\n");
         let output = daemon
@@ -108,7 +101,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
         assert_eq!(daemon.methods(), expected, "{args:?}: {}", printed(&output));
         assert!(!output.status.success(), "{args:?}");
         assert!(output.stdout.is_empty(), "{args:?}: {}", printed(&output));
-        // The error ends stderr, after any notice such as a registration's.
         let stderr = String::from_utf8_lossy(&output.stderr);
         let error: Value = serde_json::from_str(stderr.lines().last().unwrap()).unwrap();
         assert_eq!(error["error"]["code"], "command_failed");
@@ -123,8 +115,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
     }
 }
 
-/// A scoped caller's `--here` runs its agent itself, as the user's does,
-/// rather than leaving it to the daemon, and waits for a slot.
 #[test]
 fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     let daemon = FakeDaemon::start();
@@ -149,9 +139,6 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     );
 }
 
-/// The daemon offers to register a repository the start names that none
-/// is, which the terminal registers on confirmation before the daemon
-/// settles the start in it; declining refuses the start.
 #[test]
 fn unregistered_repositories_are_registered_on_confirmation() {
     let registered = vec![
@@ -189,8 +176,6 @@ fn unregistered_repositories_are_registered_on_confirmation() {
     }
 }
 
-/// What the daemon refuses of a start's arguments fails before the
-/// terminal prompts for anything.
 #[test]
 fn interactive_commands_refuse_their_arguments_before_prompting() {
     for (args, expected, refusal) in [
@@ -217,9 +202,6 @@ fn interactive_commands_refuse_their_arguments_before_prompting() {
     }
 }
 
-/// A daemon socket in a checkout of forge.example/team/repo that records each
-/// request's method and answers with its registered repository and a
-/// contribution's.
 struct FakeDaemon {
     root: support::home::Home,
     socket: PathBuf,
@@ -229,8 +211,6 @@ struct FakeDaemon {
 impl FakeDaemon {
     fn start() -> Self {
         let root = support::home::Home::new();
-        // The registered repository's checkout, whose branches a start on
-        // one of them reads.
         std::fs::create_dir(root.path().join("registered")).unwrap();
         for args in [
             vec!["init", "-b", "main"],
@@ -291,8 +271,6 @@ impl FakeDaemon {
                             "id": "registered", "number": 2, "path": repo_path, "source": source,
                             "last_used": 0, "workspaces_dir": repo_path.join("shoal-registered")
                         });
-                        // The daemon refuses a contribution's unknown agent
-                        // before it registers anything.
                         match agent {
                             Some("missing") => json!({"type": "error", "data": {
                                 "code": "operation_failed", "message": "unknown agent \"missing\""
@@ -313,7 +291,6 @@ impl FakeDaemon {
                     }
                     "check_launch" => {
                         let launch = &request["method"]["check_launch"]["launch"];
-                        // The repository named by `--repo` or positionally.
                         let repository =
                             launch["repository"].as_str().or(launch["target"].as_str());
                         method = format!("check_launch {}", repository.unwrap());
@@ -327,7 +304,6 @@ impl FakeDaemon {
                             None => json!({"type": "checked_launch", "data": null}),
                         }
                     }
-                    // The daemon refuses the number before it reads the issue.
                     "issue_details" => json!({"type": "error", "data": {
                         "code": "operation_failed", "message": "issue number must be positive"
                     }}),
@@ -370,10 +346,6 @@ impl FakeDaemon {
     }
 }
 
-/// The fake daemon's answer to a round of `settle`: it offers to register
-/// a repository of other.example that is not `registered` yet, or refuses
-/// it without a terminal; refuses a repository named `missing`; else
-/// settles the start, run in its caller's terminal where `--here` asks.
 fn settled(settle: &Value, registered: bool) -> Value {
     let launch = &settle["launch"];
     let named = [

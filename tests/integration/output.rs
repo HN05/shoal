@@ -10,7 +10,6 @@ use std::{
     time::Duration,
 };
 
-// Run short, offline commands with either output stream attached to a terminal.
 fn run(args: &[&str], terminal: Option<bool>, env: &[(&str, &str)]) -> (Output, String) {
     run_with_reply(args, terminal, env, None)
 }
@@ -146,9 +145,6 @@ fn root_help_entry_points_are_grouped_and_subcommand_help_stays_specific() {
     assert!(!root.path().join("state").exists());
 }
 
-// Agents without network access read the options from the binary itself.
-/// `--help` prints the usage of every command without contacting a daemon:
-/// it leaves the state directory as it found it, without a socket.
 #[test]
 fn help_of_every_command_needs_no_daemon() {
     let root = support::home::Home::new();
@@ -173,9 +169,6 @@ fn help_of_every_command_needs_no_daemon() {
     assert_eq!(std::fs::read_dir(&state).unwrap().count(), 0);
 }
 
-/// The subcommands `help` lists: the name of each entry, which its
-/// description follows in a column, in a section other than arguments and
-/// options. Examples are not entries.
 fn subcommands(help: &str) -> Vec<String> {
     let mut listed = Vec::new();
     let mut commands = false;
@@ -195,8 +188,6 @@ fn subcommands(help: &str) -> Vec<String> {
     listed
 }
 
-// A reader that has already gone, like `head` after its lines, ends text,
-// JSON and help output with the status a shell reports for SIGPIPE.
 #[test]
 fn a_closed_stdout_ends_commands_quietly() {
     let root = tempfile::tempdir().unwrap();
@@ -221,7 +212,6 @@ fn a_closed_stdout_ends_commands_quietly() {
     }
 }
 
-// Output without a final newline stays buffered until the command exits.
 #[test]
 fn a_closed_stdout_ends_unterminated_output_quietly() {
     let root = tempfile::tempdir().unwrap();
@@ -405,8 +395,6 @@ fn shoal_output_selects_the_format_of_results_and_errors() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// A human on stdin and stderr is not asked to confirm under `SHOAL_OUTPUT=json`,
-/// which fails in JSON instead of confirming.
 #[test]
 fn shoal_output_json_refuses_to_prompt_on_a_terminal() {
     let root = support::home::Home::new();
@@ -452,8 +440,6 @@ fn shoal_output_json_refuses_to_prompt_on_a_terminal() {
     assert!(message.contains("pass --yes"), "{message}");
 }
 
-/// A Rust program that runs `shoal --json` parses its output, and its
-/// failures, with the library's types.
 #[test]
 fn a_program_reads_json_output_with_the_librarys_types() {
     use shoal_client::output::{daemon::Status, error::CommandError, skill::Skill};

@@ -47,7 +47,6 @@ fn installed_binary_runs_from_a_deleted_cwd() {
             .unwrap();
         assert!(output.stderr.is_empty(), "{}", printed(&output));
         if args.contains(&"status") {
-            // No daemon runs in this home, which status reports without failing to start.
             assert_eq!(output.status.code(), Some(1));
             let status: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(status["running"], false);
@@ -61,7 +60,6 @@ fn installed_binary_runs_from_a_deleted_cwd() {
 #[test]
 fn skill_prints_without_daemon_or_repository_and_writes_nothing() {
     let home = tempfile::tempdir().unwrap();
-    // A skill directory a command could once have refreshed stays as it is.
     fs::create_dir_all(home.path().join(".agents/skills")).unwrap();
     assert_eq!(
         success(cli(home.path()).arg("skill").output().unwrap()),

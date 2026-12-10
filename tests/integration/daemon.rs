@@ -112,7 +112,6 @@ fn cli_connects_to_daemon_and_stops_it() {
         "{}",
         String::from_utf8_lossy(&stopped.stderr)
     );
-    // The daemon says it left no stopped work.
     let stopped: Value = serde_json::from_slice(&stopped.stdout).unwrap();
     assert_eq!(stopped["stopped_work"], false, "{stopped}");
     assert!(daemon.guard.child.wait().unwrap().success());
@@ -244,7 +243,6 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
             .ok();
         writer.is_some()
     });
-    // The restarted daemon reads a regular file.
     let settled = root.path().join("config.toml");
     fs::write(&settled, "").unwrap();
     fs::rename(&settled, &config).unwrap();
@@ -289,7 +287,6 @@ fn protocol_rejects_bad_clients_and_remains_available() {
     assert_eq!(response["id"], 7);
     assert_eq!(response["data"]["code"], "protocol_mismatch");
     let own = response["protocol"].clone();
-    // A method another release may know is refused as of its protocol.
     let response = daemon.request(&json!({"protocol": 1, "id": 8, "method": "unknown"}));
     assert_eq!(response["id"], 8);
     assert_eq!(response["data"]["code"], "protocol_mismatch");
@@ -298,7 +295,6 @@ fn protocol_rejects_bad_clients_and_remains_available() {
     let mut stalled = daemon.socket();
     stalled.write_all(b"{\"protocol\":").unwrap();
     assert!(daemon.run(&["status"]).status.success());
-    // A frame longer than the limit is refused on its length alone.
     let mut oversized = daemon.socket();
     oversized.write_all(&65537u32.to_be_bytes()).unwrap();
     assert_eq!(
@@ -311,7 +307,6 @@ fn protocol_rejects_bad_clients_and_remains_available() {
 #[test]
 fn message_hook_gives_up_on_a_daemon_that_does_not_answer() {
     let root = Home::new();
-    // Connections queue without an answer, as with a daemon that is busy.
     let _listener = support::fake_daemon::bind_fake_daemon(root.path());
     let mut hook = support::cli(root.path())
         .args(["internal", "deliver"])
@@ -356,8 +351,6 @@ fn refuses_to_replace_a_regular_file_at_socket_path() {
 
 #[test]
 fn failed_startup_recovery_never_serves() {
-    // A preparing workspace fails quarantine; a ready one with a missing
-    // worktree fails the ownership audit.
     for state in ["preparing", "ready"] {
         let daemon = Daemon::start();
         let stopped = daemon.run(&["daemon", "stop"]);
@@ -390,7 +383,6 @@ fn failed_startup_recovery_never_serves() {
             .spawn()
             .unwrap();
         let socket = root.path().join("state/daemon.sock");
-        // The socket is bound before startup work, but requests wait for it.
         let status = wait_for("daemon exit", || guard.child.try_wait().unwrap());
         assert!(!status.success(), "{state}");
         let output = fs::read_to_string(stderr.path()).unwrap();
@@ -574,11 +566,10 @@ esac
 
 impl Drop for FakeServiceManager {
     fn drop(&mut self) {
-        if let Ok(pid) = fs::read_to_string(&self.pid) {
-            // PID comes only from the process spawned by the test manager.
-            if let Some(pid) = pid.trim().parse().ok().and_then(Pid::from_raw) {
-                let _ = rustix::process::kill_process(pid, Signal::TERM);
-            }
+        if let Ok(pid) = fs::read_to_string(&self.pid)
+            && let Some(pid) = pid.trim().parse().ok().and_then(Pid::from_raw)
+        {
+            let _ = rustix::process::kill_process(pid, Signal::TERM);
         }
     }
 }
@@ -640,7 +631,6 @@ fn install_only_shows_shell_hint_without_startup_initialization() {
     check_hint(true, &zdotdir);
     fs::write(zdotdir.join(".zshrc"), "source <(shoal shell init)\n").unwrap();
     check_hint(false, &zdotdir);
-    // An unreadable startup file must not turn a successful install into failure.
     fs::remove_file(zdotdir.join(".zshrc")).unwrap();
     fs::create_dir(zdotdir.join(".zshrc")).unwrap();
     check_hint(true, &zdotdir);
@@ -716,8 +706,6 @@ fn install_preserves_a_loaded_service_with_another_state_directory() {
     assert!(stopped.status.success(), "{}", printed(&stopped));
 }
 
-/// A `shoal run` in a workspace that touches its start marker, then runs
-/// until its finish file exists.
 struct HeldExecution {
     child: Child,
     root: PathBuf,
@@ -727,7 +715,6 @@ struct HeldExecution {
 }
 
 impl HeldExecution {
-    /// Start one in `workspace`, with its files named after `name`.
     fn start(root: &Path, workspace: &str, name: &str) -> Self {
         let started = root.join(format!("{name}-started"));
         let finish = root.join(format!("{name}-finish"));
@@ -756,9 +743,6 @@ impl HeldExecution {
         self.child.try_wait().unwrap().is_none()
     }
 
-    /// Wait until its command runs. One that exits or never starts fails
-    /// with what `shoal run` printed, the queue and the daemon's log, which
-    /// say whether admission held it and why.
     fn wait_started(&mut self) {
         let started = try_wait_for(|| {
             if self.started.exists() {
@@ -780,12 +764,10 @@ impl HeldExecution {
             "{outcome}\nshoal run printed:\n{}\nqueue: {}\ndaemon log:\n{}",
             fs::read_to_string(&self.output).unwrap_or_default(),
             printed(&queue),
-            // The fake service manager's daemon writes its log there.
             fs::read_to_string(self.root.join("service.log")).unwrap_or_default(),
         );
     }
 
-    /// Let its command end, which must succeed.
     fn finish(mut self) {
         fs::write(&self.finish, "").unwrap();
         let status = wait_for("execution to finish", || self.child.try_wait().unwrap());
@@ -815,12 +797,10 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     let output: Value =
         serde_json::from_slice(&run(&["--json", "daemon", "install"]).stdout).unwrap();
     let original = fs::read_to_string(&pid_path).unwrap();
-    // A missing global config is seeded once with the defaults, then left alone.
     let config = root.path().join(".config/shoal/config.toml");
     assert_eq!(output["config"], config.to_str().unwrap());
     assert_eq!(output["config_created"], true);
     let seeded = fs::read_to_string(&config).unwrap();
-    // Shoal's guidance and rules are built in; files hold only additions.
     assert!(!config.with_file_name("rules").exists());
     fs::write(&config, "agent.default = 'claude'\n").unwrap();
     let output: Value =
@@ -831,7 +811,6 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
         "agent.default = 'claude'\n"
     );
     assert_eq!(fs::read_to_string(&pid_path).unwrap(), original);
-    // `config reset` needs no confirmation: the edited file becomes the backup.
     let output: Value =
         serde_json::from_slice(&run(&["--json", "config", "reset"]).stdout).unwrap();
     let backup = root.path().join(".config/shoal/config.toml.backup");
@@ -846,8 +825,6 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     fs::write(&config, format!("{NO_HOST_LOAD}{seeded}")).unwrap();
     run(&["config", "reload"]);
 
-    // A changed executable path must update the definition without breaking an
-    // existing execution's daemon connection.
     let repo = support::repository_with(root.path(), "repo", &[]);
     run(&["repo", "add", repo.to_str().unwrap()]);
     run(&["create", repo.to_str().unwrap(), "--branch", "keep-running"]);
@@ -897,7 +874,6 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     let upgraded = fs::read_to_string(&pid_path).unwrap();
     run(&["daemon", "install"]);
     assert_eq!(fs::read_to_string(&pid_path).unwrap(), upgraded);
-    // A restart keeps a running execution, which reattaches to the next daemon.
     let mut execution = HeldExecution::start(root.path(), &keep_running, "restart");
     execution.wait_started();
     run(&["daemon", "restart"]);
@@ -967,7 +943,6 @@ fn cli_typed_response_errors_preserve_output_and_exit_contracts() {
             "future_code: failed: detail",
         ),
     ] {
-        // `operation_failed` is the daemon's failure without a specific code.
         let code = match body["data"]["code"].as_str() {
             None | Some("operation_failed") => "command_failed",
             Some(code) => code,
@@ -1099,7 +1074,6 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                     continue;
                 }
                 "untracked_worktrees" => {
-                    // Two pages, then the end of the listing.
                     let frames = [
                         json!({"type": "untracked_worktrees", "data": [worktree(0), worktree(1)]}),
                         json!({"type": "untracked_worktrees", "data": [worktree(2)]}),
@@ -1173,8 +1147,6 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
 fn commands_wait_for_an_older_daemon_only_while_it_restarts_with_the_update() {
     let root = Home::new();
     let listener = support::fake_daemon::bind_fake_daemon(root.path());
-    // The daemon refuses one request as stranded, then two while the update
-    // replaces it.
     let daemon = thread::spawn(move || {
         let mut methods = Vec::new();
         loop {
@@ -1209,7 +1181,6 @@ fn commands_wait_for_an_older_daemon_only_while_it_restarts_with_the_update() {
             .output()
             .unwrap()
     };
-    // Nothing restarts a daemon that does not refuse as updating.
     assert!(!events().status.success());
     let output = events();
     assert!(

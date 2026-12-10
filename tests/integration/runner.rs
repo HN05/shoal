@@ -1,5 +1,3 @@
-//! The runner against a scripted Forgejo, with a `forgejo-runner` that
-//! records how it was run and waits for the test to end it.
 use crate::support;
 
 use std::{fs, path::Path, process::Output};
@@ -11,9 +9,6 @@ use support::{
     wait::wait_until,
 };
 
-/// A Forgejo whose `team/repo` holds job `h1` waiting in run 1, a push to
-/// `main` at `head`, and registers runner 5; cancelling the run creates
-/// `finish`, which ends the recording runner, and the job waits no longer.
 fn forgejo(head: String, finish: std::path::PathBuf) -> Server {
     Server::start(move |request| {
         let line = request.line.as_str();
@@ -68,9 +63,6 @@ fn workspaces(root: &Path) -> Vec<Value> {
     serde_json::from_slice(&run(root, &["--json", "list"]).stdout).unwrap()
 }
 
-/// What the daemon and the forge show of a job whose runner never started:
-/// the queue, whose `held_by` names what holds the job back, the spaces, the
-/// forge's requests and the unread alerts.
 fn unstarted_job(root: &Path, server: &Server) -> String {
     let printed = |args: &[&str]| {
         let output = cli(root).args(args).output().unwrap();
@@ -95,7 +87,6 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     let server = forgejo(head.clone(), finish.clone());
     let origin = format!("http://{}/team/repo", server.host);
     git(&repo, &["remote", "add", "origin", &origin]);
-    // A remote Git can reach, which the job's push tries.
     let mirror = root.join("mirror.git");
     git(root, &["init", "--bare", "-q", mirror.to_str().unwrap()]);
     git(
@@ -137,7 +128,6 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
         &["config", "set", "runner.enabled", "true", "--repo", "repo"],
     );
 
-    // The job runs the forge's runner in a workspace at its commit.
     // The stub writes its arguments first, and the ID line last.
     let workspace_id = support::wait::try_wait_for(|| {
         let written = fs::read_to_string(calls.join("workspace")).ok()?;
@@ -178,11 +168,8 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     let refs = git(&mirror, &["for-each-ref"]);
     assert!(refs.is_empty(), "{refs}");
 
-    // Moving the root cancels the job's run, and moves once its runner has
-    // ended and its workspace is gone.
     let new_root = root.join("moved");
     let moved = run(root, &["repo", "move", new_root.to_str().unwrap(), "--yes"]);
-    // The job's workspace leaves nothing to resume.
     let warnings = String::from_utf8_lossy(&moved.stderr);
     assert!(!warnings.contains("warning"), "{warnings}");
     assert!(

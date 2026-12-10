@@ -1,5 +1,3 @@
-//! Workspace integration tests, one module per area, each against the
-//! daemon its `Fixture` starts.
 mod adoption;
 mod approvals;
 mod branches;

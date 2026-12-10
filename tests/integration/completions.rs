@@ -2,7 +2,6 @@ use crate::support;
 
 use std::{fs, path::Path, process::Command};
 
-/// Agents complete only when their executables are installed.
 fn install_programs(home: &Path, programs: &[&str]) {
     let bin = home.join("bin");
     for program in programs {
@@ -21,7 +20,7 @@ fn completion(home: &Path, shell: &str, words: &[&str]) -> Command {
     command
 }
 
-/// Candidate values, without the descriptions zsh appends after a colon.
+/// zsh appends a description after a colon.
 fn candidates(mut command: Command) -> Vec<String> {
     let output = command.output().unwrap();
     assert!(
@@ -129,7 +128,6 @@ fn dynamic_completion_covers_nested_commands_flags_and_paths_without_daemon() {
         "[commands]\nreview = ['tuicr']\n[agents.happy]\nenabled = true\n[agents.droid]\ncommand = ['droid']\n",
     )
     .unwrap();
-    // A mode only its file beside the config defines.
     fs::create_dir_all(home.path().join(".config/shoal/modes")).unwrap();
     fs::write(
         home.path().join(".config/shoal/modes/triage.md"),
@@ -193,7 +191,6 @@ fn start_completes_branches_of_the_current_repository() {
 #[test]
 fn agents_without_installed_executables_are_not_completed() {
     let home = tempfile::tempdir().unwrap();
-    // Happy is installed but not enabled, so neither it nor its agents complete.
     install_programs(home.path(), &["claude", "tuicr", "happy"]);
     fs::create_dir_all(home.path().join(".config/shoal")).unwrap();
     fs::write(
@@ -204,10 +201,8 @@ fn agents_without_installed_executables_are_not_completed() {
     // Only the fixture's bin, so agents installed on this machine stay out.
     let path = format!("{}:/usr/bin:/bin", home.path().join("bin").display());
     for (words, expected, missing) in [
-        // Agents are not commands.
         (vec!["shoal", "run", "c"], &[][..], &["claude", "codex"][..]),
         (vec!["shoal", "c"], &[], &["claude"]),
-        // Plain configured commands are not agents.
         (vec!["shoal", "start", "--agent", "r"], &[], &["review"]),
         (
             vec!["shoal", "start", "--agent", "c"],
@@ -219,7 +214,6 @@ fn agents_without_installed_executables_are_not_completed() {
             &["claude", "claude-direct"],
             &["codex"],
         ),
-        // Launch profiles run their base's launcher.
         (
             vec!["shoal", "start", "--agent", "droid-"],
             &[],
@@ -264,7 +258,6 @@ fn agents_complete_only_when_enabled_and_installed() {
     };
     let agents = |prefix: &str| complete(&["shoal", "start", "--agent", prefix]);
     fs::write(&config, "[agents.happy]\nenabled = true\n").unwrap();
-    // Happy alone runs no agent, so none of its agents complete.
     install_programs(home.path(), &["happy"]);
     for words in [
         &["shoal", "start", "--agent", "happy-"][..],
@@ -274,10 +267,8 @@ fn agents_complete_only_when_enabled_and_installed() {
     }
     install_programs(home.path(), &["claude"]);
     assert_eq!(agents("happy-"), ["happy-claude"]);
-    // Agents are not commands.
     assert_eq!(complete(&["shoal", "run", "happy-"]), Vec::<String>::new());
     assert_eq!(agents("cl"), ["claude"]);
-    // Happy's agents are off until enabled, and any agent can be turned off.
     fs::write(&config, "[agents.claude]\nenabled = false\n").unwrap();
     assert_eq!(agents("happy-"), Vec::<String>::new());
     assert_eq!(agents("cl"), Vec::<String>::new());
@@ -325,8 +316,6 @@ _clap_dynamic_completer_shoal
     );
 }
 
-/// The daemon resolves the commands a listing shows, so a listing without
-/// one refuses, and starts none.
 #[test]
 fn command_listing_asks_the_daemon_and_starts_none() {
     let home = tempfile::tempdir().unwrap();

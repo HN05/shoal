@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 use std::{process::Output, thread};
 use support::printed;
 
-// Exercise the CLI protocol on every host without allocating real resources or simulators.
 fn acquire(kind: &str, queue: bool, json: bool, replies: Vec<Value>) -> (Output, Vec<Value>) {
     let root = support::home::Home::new();
     let listener = support::fake_daemon::bind_fake_daemon(root.path());
