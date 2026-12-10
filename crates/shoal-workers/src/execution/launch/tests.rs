@@ -53,7 +53,7 @@ fn a_demo_pushes_through_its_space_s_gate_whoever_started_it() {
 #[test]
 fn only_a_command_that_exits_with_status_0_succeeds() {
     let took = std::time::Duration::from_secs(1);
-    let succeeded = |outcome| ran(&outcome, None, took).succeeded();
+    let succeeded = |outcome| ran(&outcome, Measured::default(), took).succeeded();
     assert!(succeeded(Outcome::Exited(0)));
     assert!(!succeeded(Outcome::Exited(1)));
     assert!(!succeeded(Outcome::Interrupted(0)));

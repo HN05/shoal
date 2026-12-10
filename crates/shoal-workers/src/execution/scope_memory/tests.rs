@@ -1,5 +1,7 @@
 use super::*;
 
+const SECOND: Duration = Duration::from_secs(1);
+
 /// Write a scope's memory files: `events` kills and a working set of `held`
 /// bytes beside an inactive page cache of a gibibyte.
 fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
@@ -12,7 +14,8 @@ fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
             format!("anon {held}\nfile {cache}\ninactive_file {cache}\n"),
         ),
     ];
-    for (name, text) in files {
+    let cpu = ("cpu.stat", format!("usage_usec {}\n", held / 1000));
+    for (name, text) in files.into_iter().chain([cpu]) {
         std::fs::write(scope.join(name), text).unwrap();
     }
 }
@@ -25,9 +28,9 @@ fn a_scope_keeps_its_highest_reading_and_its_last_count_once_gone() {
         ..Read::default()
     };
     write_scope(scope.path(), 0, 3 << 30);
-    assert!(read.update());
+    assert!(read.update(SECOND));
     write_scope(scope.path(), 2, 1 << 30);
-    assert!(read.update());
+    assert!(read.update(SECOND));
     assert_eq!(
         read.memory,
         ScopeMemory {
@@ -39,7 +42,7 @@ fn a_scope_keeps_its_highest_reading_and_its_last_count_once_gone() {
     let gone = scope.path().to_owned();
     drop(scope);
     assert!(!gone.exists());
-    assert!(!read.update());
+    assert!(!read.update(SECOND));
     assert_eq!(read.memory.oom_kills, 2);
 }
 
@@ -51,15 +54,15 @@ fn a_scope_gone_with_its_kill_adds_it_to_the_kills_read_before() {
         ..Read::default()
     };
     write_scope(scope.path(), 2, 1 << 30);
-    assert!(read.update());
+    assert!(read.update(SECOND));
     read.slice_kills = Some(5);
     drop(scope);
     // Another end, or a slice that counted nothing new, names no kill.
-    read.last(1, || Some(6));
-    read.last(KILLED, || Some(5));
+    read.last(1, SECOND, || Some(6));
+    read.last(KILLED, SECOND, || Some(5));
     assert_eq!(read.memory.oom_kills, 2);
     // The slice counted a third kill after the scope's last read.
-    read.last(KILLED, || Some(6));
+    read.last(KILLED, SECOND, || Some(6));
     assert_eq!(read.memory.oom_kills, 3);
 }
 
@@ -69,9 +72,9 @@ fn a_command_killed_before_its_scope_is_found_records_the_kill() {
         slice_kills: Some(5),
         ..Read::default()
     };
-    read.last(KILLED, || Some(5));
+    read.last(KILLED, SECOND, || Some(5));
     assert_eq!(read.recorded(), None);
-    read.last(KILLED, || Some(6));
+    read.last(KILLED, SECOND, || Some(6));
     assert_eq!(
         read.recorded(),
         Some(ScopeMemory {
@@ -86,4 +89,65 @@ fn a_pause_needs_its_reclaim_to_free_at_least_half_of_the_scope() {
     assert!(freed_enough(8 << 30, 1 << 30));
     assert!(freed_enough(8 << 30, 4 << 30));
     assert!(!freed_enough(8 << 30, 5 << 30), "locked pages or full swap");
+}
+
+/// Each step of `read`'s curve as its memory and millicores.
+fn steps(read: &Read) -> Vec<Option<(u64, Option<u32>)>> {
+    (read.curve.curve().steps().iter())
+        .map(|step| step.map(|step| (step.memory, step.millicores)))
+        .collect()
+}
+
+#[test]
+fn a_scope_s_reads_make_its_curve() {
+    let scope = tempfile::tempdir().unwrap();
+    let mut read = Read {
+        scope: Some(scope.path().to_owned()),
+        ..Read::default()
+    };
+    // Its CPU time reaches 2 seconds by the first read and 3 by the next.
+    write_scope(scope.path(), 0, 2_000_000_000);
+    read.update(SECOND * 4);
+    write_scope(scope.path(), 0, 3_000_000_000);
+    read.update(SECOND * 12);
+    assert_eq!(
+        steps(&read),
+        [
+            Some((2_000_000_000, Some(500))),
+            None,
+            Some((3_000_000_000, Some(125)))
+        ]
+    );
+}
+
+#[test]
+fn a_paused_scope_s_curve_holds_no_reading_while_paused() {
+    let scope = tempfile::tempdir().unwrap();
+    let mut read = Read {
+        scope: Some(scope.path().to_owned()),
+        ..Read::default()
+    };
+    write_scope(scope.path(), 0, 1_000_000_000);
+    read.update(SECOND);
+    read.paused = true;
+    std::fs::write(
+        scope.path().join("memory.stat"),
+        "anon 0\nfile 0\ninactive_file 0\n",
+    )
+    .unwrap();
+    std::fs::write(scope.path().join("memory.current"), "0\n").unwrap();
+    read.update(SECOND * 9);
+    // Resumed, it used the next second fully: what it used while paused
+    // counts over none of the paused time.
+    read.paused = false;
+    write_scope(scope.path(), 0, 2_000_000_000);
+    read.update(SECOND * 10);
+    assert_eq!(
+        steps(&read),
+        [
+            Some((1_000_000_000, Some(1000))),
+            None,
+            Some((2_000_000_000, Some(1000)))
+        ]
+    );
 }

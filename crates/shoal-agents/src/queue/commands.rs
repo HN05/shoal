@@ -371,6 +371,7 @@ impl Agents {
             duration_ms,
             end,
             oom_killed,
+            curve,
             ..
         } = ran
         else {
@@ -385,7 +386,7 @@ impl Agents {
             estimate: kept.estimate,
             pauses: kept.pauses,
             stop: kept.stop,
-            curve: Default::default(),
+            curve,
         };
         let event = CommandRanEvent {
             command: command.clone(),

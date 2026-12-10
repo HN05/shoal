@@ -22,6 +22,7 @@ serde_json.workspace = true
 shoal-acp.workspace = true
 shoal-client.workspace = true
 shoal-core.workspace = true
+shoal-curves.workspace = true
 shoal-forge-types.workspace = true
 shoal-git.workspace = true
 shoal-http.workspace = true

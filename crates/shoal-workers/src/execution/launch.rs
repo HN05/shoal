@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use super::{
     Mode,
     completion::{End, report_completion},
+    curve_reads::Measured,
     demo, input,
     link::Link,
     mode::OwnPushGate,
@@ -85,10 +86,10 @@ pub(super) async fn run_tracked(
 }
 
 /// The end of an admitted command's run that ended with `outcome` after
-/// `took`, its scope or tree having recorded `memory`: finished only when
+/// `took`, its scope or tree having recorded `measured`: finished only when
 /// the command ended on its own.
-fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunReport {
-    let memory = memory.unwrap_or_default();
+fn ran(outcome: &Outcome, measured: Measured, took: Duration) -> RunReport {
+    let memory = measured.memory.unwrap_or_default();
     RunReport::Ran {
         report: ReportId::generate(),
         peak: ByteCount(memory.peak),
@@ -100,6 +101,7 @@ fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunRep
         },
         succeeded: matches!(outcome, Outcome::Exited(0)),
         oom_killed: memory.oom_kills > 0,
+        curve: measured.curve,
     }
 }
 
@@ -191,7 +193,7 @@ impl TrackedLaunch {
             admission.runs_as(&plan.id);
         }
         let started = Instant::now();
-        let (outcome, memory) = supervise(
+        let (outcome, measured) = supervise(
             &mut self.link,
             caller,
             plan,
@@ -203,9 +205,10 @@ impl TrackedLaunch {
             },
         )
         .await?;
+        let memory = measured.memory;
         if let Some(admission) = mode.admission() {
             admission
-                .end(ran(&outcome, memory, started.elapsed()))
+                .end(ran(&outcome, measured, started.elapsed()))
                 .await;
         }
         self.add_run_memory(memory);

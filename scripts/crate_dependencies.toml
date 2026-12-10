@@ -304,6 +304,7 @@ dependencies = ["shoal-daemon-base"]
 dependencies = [
     "agent-sessions",
     "shoal-config-derive",
+    "shoal-curves",
     "shoal-forge-types",
     "shoal-ids",
     "shoal-refs",
@@ -471,6 +472,7 @@ dependencies = [
     "shoal-acp",
     "shoal-client",
     "shoal-core",
+    "shoal-curves",
     "shoal-forge-types",
     "shoal-git",
     "shoal-http",

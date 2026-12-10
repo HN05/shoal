@@ -45,6 +45,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 shoal-config-derive.workspace = true
+shoal-curves.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids.workspace = true
 shoal-refs.workspace = true

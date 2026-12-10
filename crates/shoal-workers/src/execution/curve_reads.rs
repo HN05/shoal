@@ -1,0 +1,52 @@
+//! The curve of a command's memory and CPU, which its watch builds from its
+//! reads each second.
+use std::time::Duration;
+
+use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
+use shoal_protocol::protocol::ScopeMemory;
+
+/// What the reads of a command's run recorded.
+#[derive(Debug, Default)]
+pub(super) struct Measured {
+    /// Its peak and kills, where it ran in a scope of its own or its tree
+    /// was read.
+    pub(super) memory: Option<ScopeMemory>,
+    pub(super) curve: Curve,
+}
+
+/// The reads of a command's memory and CPU, kept as its curve.
+#[derive(Debug)]
+pub(super) struct CurveReads {
+    recording: Recording,
+    cpu: CpuCounter,
+}
+
+impl Default for CurveReads {
+    fn default() -> Self {
+        Self {
+            recording: Recording::new(READ_STEP),
+            cpu: CpuCounter::default(),
+        }
+    }
+}
+
+impl CurveReads {
+    /// Add a read `at` after the command started, which found it holding
+    /// `memory` and, where its CPU time reads, having used `cpu_time` since
+    /// it started.
+    pub(super) fn read(&mut self, at: Duration, memory: u64, cpu_time: Option<Duration>) {
+        let cpu = cpu_time.map(|total| self.cpu.used(total));
+        self.recording.record(Reading { at, memory, cpu });
+    }
+
+    /// Count nothing over the time until `at` after the command started,
+    /// while it is paused.
+    pub(super) fn skip(&mut self, at: Duration) {
+        self.recording.skip(at);
+    }
+
+    /// The curve the reads so far make.
+    pub(super) fn curve(&self) -> Curve {
+        self.recording.curve()
+    }
+}

@@ -6,6 +6,7 @@ mod agent_git;
 mod cancellation;
 mod completion;
 mod containers;
+mod curve_reads;
 mod demo;
 mod input;
 mod launch;

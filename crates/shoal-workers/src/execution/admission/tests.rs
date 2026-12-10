@@ -50,6 +50,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
             end: RunEnd::Finished,
             succeeded: true,
             oom_killed: false,
+            curve: Default::default(),
         };
         admission.end(ran).await;
         anyhow::Ok(())

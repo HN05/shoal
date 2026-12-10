@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{byte_counts::ByteCount, model::HeldBy};
+use shoal_curves::Curve;
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
 /// What a run of a configured command runs: the command's definition as
@@ -178,9 +179,9 @@ pub enum RunReport {
         memory: ByteCount,
         swapped: ByteCount,
     },
-    /// `succeeded` says it exited with status 0. `report` names this
-    /// report, which the daemon records once however often the wrapper
-    /// sends it.
+    /// `succeeded` says it exited with status 0, and `curve` holds its
+    /// memory and CPU over time. `report` names this report, which the
+    /// daemon records once however often the wrapper sends it.
     Ran {
         report: ReportId,
         peak: ByteCount,
@@ -189,6 +190,7 @@ pub enum RunReport {
         #[serde(default)]
         succeeded: bool,
         oom_killed: bool,
+        curve: Curve,
     },
 }
 

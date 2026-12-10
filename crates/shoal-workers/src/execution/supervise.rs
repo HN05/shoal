@@ -13,6 +13,7 @@ use tokio::{
 
 use super::{
     Mode, acp, admission,
+    curve_reads::Measured,
     link::{Link, Received, Refused},
     pause::Halt,
     program_status::Reporter,
@@ -32,7 +33,6 @@ use crate::{
 use shoal_core::execution::{DetachedLaunch, Terminal, exit_code, report_launch};
 use shoal_protocol::agent_ends::{EndCause, SignalTarget};
 use shoal_protocol::executions::Tier;
-use shoal_protocol::protocol::ScopeMemory;
 
 #[derive(Debug)]
 pub(super) enum Outcome {
@@ -149,8 +149,8 @@ pub(super) struct Saving<'a> {
 }
 
 /// Launch the command, register its process group, and wait for it to exit
-/// or for a stop request. Returns what its scope recorded of its memory,
-/// where it ran in a scope of its own.
+/// or for a stop request. Returns what the reads of its memory and CPU
+/// recorded.
 pub(super) async fn supervise(
     link: &mut Link,
     caller: Caller<'_>,
@@ -159,7 +159,7 @@ pub(super) async fn supervise(
     mode: &Mode,
     auth: Option<&AgentLaunch>,
     saving: Saving<'_>,
-) -> Result<(Outcome, Option<ScopeMemory>)> {
+) -> Result<(Outcome, Measured)> {
     let paths: &Paths = caller.paths;
     let signals = ExecutionSignals::new(mode)?;
     let launcher = launcher(plan.tier, caller.env).await;
@@ -192,8 +192,8 @@ pub(super) async fn supervise(
     }
     // A command owns its process group; descendants do not outlive its lease.
     drop(group);
-    let memory = watch.and_then(|watch| watch.finish(outcome.code()));
-    Ok((outcome, memory))
+    let measured = (watch.map(|watch| watch.finish(outcome.code()))).unwrap_or_default();
+    Ok((outcome, measured))
 }
 
 /// What reads a running command's memory: the scope it runs in, or for an
@@ -233,12 +233,12 @@ impl MemoryWatch {
     }
 
     /// What the reads recorded once the command ended with `code`.
-    fn finish(self, code: i32) -> Option<ScopeMemory> {
+    fn finish(self, code: i32) -> Measured {
         match self {
             Self::Scope(watch) => watch.finish(code),
             Self::Tree(watch, pauses) => {
                 pauses.abort();
-                Some(watch.finish())
+                watch.finish()
             }
         }
     }

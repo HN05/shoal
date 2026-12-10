@@ -10,9 +10,10 @@ use std::{
 use rustix::process::Signal;
 use shoal_core::process::{control_group, oom};
 use shoal_protocol::protocol::ScopeMemory;
-use tokio::sync::watch;
+use tokio::{sync::watch, time::Instant};
 
 use super::admission::{PauseRequest, Pausing};
+use super::curve_reads::{CurveReads, Measured};
 
 /// How often a running command's scope is read.
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -54,6 +55,8 @@ impl Baseline {
 /// A running command's scope, read in the background.
 pub(super) struct Watch {
     read: Arc<Mutex<Read>>,
+    /// When the reads began, from which the curve's steps count.
+    started: Instant,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -78,6 +81,7 @@ struct Read {
     pause: u64,
     /// The slice's count of kills at the latest read.
     slice_kills: Option<u64>,
+    curve: CurveReads,
 }
 
 /// A watch dropped unfinished, as when its command's registration fails,
@@ -98,6 +102,7 @@ impl Watch {
     ) -> Self {
         let read = Arc::new(Mutex::new(read));
         let reading = read.clone();
+        let started = Instant::now();
         let task = tokio::spawn(async move {
             let mut interval = tokio::time::interval(INTERVAL);
             loop {
@@ -106,7 +111,7 @@ impl Watch {
                     asked = paused(&mut pausing) => Some(asked),
                 };
                 let reclaim = (reading.lock().expect("scope reads do not panic")).step(
-                    pid,
+                    (pid, started.elapsed()),
                     asked,
                     (using.as_ref(), pausing.as_ref()),
                 );
@@ -117,16 +122,23 @@ impl Watch {
                 }
             }
         });
-        Self { read, task }
+        Self {
+            read,
+            started,
+            task,
+        }
     }
 
-    /// What the scope recorded once the command ended with `code`; `None`
-    /// where it never ran in a scope of its own and no kill shows.
-    pub(super) fn finish(self, code: i32) -> Option<ScopeMemory> {
+    /// What the scope recorded once the command ended with `code`: no
+    /// memory where it never ran in a scope of its own and no kill shows.
+    pub(super) fn finish(self, code: i32) -> Measured {
         self.task.abort();
         let mut read = self.read.lock().expect("scope reads do not panic");
-        read.last(code, slice_count);
-        read.recorded()
+        read.last(code, self.started.elapsed(), slice_count);
+        Measured {
+            memory: read.recorded(),
+            curve: read.curve.curve(),
+        }
     }
 }
 
@@ -196,12 +208,13 @@ fn killed_with_the_slice(code: i32, before: Option<u64>, now: Option<u64>) -> bo
 }
 
 impl Read {
-    /// One read of the scope of the command `pid`: carry out the pause or
-    /// resume `asked` for, if any, and tell `using` and `pausing` what the
-    /// command holds. Returns the reclaim a new pause needs.
+    /// One read of the scope of the command `pid`, `at` after it started:
+    /// carry out the pause or resume `asked` for, if any, and tell `using`
+    /// and `pausing` what the command holds. Returns the reclaim a new
+    /// pause needs.
     fn step(
         &mut self,
-        pid: u32,
+        (pid, at): (u32, Duration),
         asked: Option<Option<PauseRequest>>,
         (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>),
     ) -> Option<Reclaim> {
@@ -210,7 +223,7 @@ impl Read {
             (Some(asked), Some(pausing)) => self.pause(asked, pausing),
             _ => None,
         };
-        if self.update() {
+        if self.update(at) {
             self.report((using, pausing));
         }
         reclaim
@@ -236,12 +249,13 @@ impl Read {
         }
     }
 
-    /// Read the scope once more as its command ended with `code`: one gone
-    /// by then, or never found, counts a kill when `slice_count`, the
-    /// slice's count of kills now, shows one since the previous read.
-    fn last(&mut self, code: i32, slice_count: impl FnOnce() -> Option<u64>) {
+    /// Read the scope once more as its command ended with `code`, `at`
+    /// after it started: one gone by then, or never found, counts a kill
+    /// when `slice_count`, the slice's count of kills now, shows one since
+    /// the previous read.
+    fn last(&mut self, code: i32, at: Duration, slice_count: impl FnOnce() -> Option<u64>) {
         let before = self.slice_kills;
-        if !self.update() && killed_with_the_slice(code, before, slice_count()) {
+        if !self.update(at) && killed_with_the_slice(code, before, slice_count()) {
             self.memory.oom_kills = self.memory.oom_kills.saturating_add(1);
         }
     }
@@ -281,10 +295,11 @@ impl Read {
         })
     }
 
-    /// Read the scope and the slice, returning whether the scope was there.
-    /// A paused scope counts only what stays in RAM, and reads apart what
-    /// it swapped out.
-    fn update(&mut self) -> bool {
+    /// Read the scope and the slice `at` after the command started, adding
+    /// the read to the curve, and return whether the scope was there. A
+    /// paused scope counts only what stays in RAM, and reads apart what it
+    /// swapped out; its curve holds no reading while it is paused.
+    fn update(&mut self, at: Duration) -> bool {
         let Some(scope) = &self.scope else {
             return false;
         };
@@ -303,6 +318,13 @@ impl Read {
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);
         self.memory.peak = self.memory.peak.max(self.held);
+        match self.paused {
+            true => self.curve.skip(at),
+            false => {
+                let cpu_time = control_group::cpu_time(scope).ok().flatten();
+                self.curve.read(at, self.held, cpu_time);
+            }
+        }
         self.slice_kills = slice_count();
         true
     }
