@@ -7,7 +7,7 @@ fn a_status_posts_under_its_name_in_gitlab_states() -> anyhow::Result<()> {
     let repo = ForgeRepo::parse("https://gitlab.com/group/sub/project.git")?;
     let commit = CommitId::from("b".repeat(40));
     let status = CommitStatus {
-        context: "shoal/review",
+        context: "shoal/review".into(),
         state: StatusState::Pending,
         description: "0/2 commits reviewed, review running".into(),
         target_url: None,

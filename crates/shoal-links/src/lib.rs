@@ -7,6 +7,7 @@ mod ci;
 pub mod daemon;
 pub mod follow_ups;
 pub mod forges;
+pub mod head_statuses;
 pub mod issue;
 pub mod linked;
 mod linking;
@@ -24,7 +25,6 @@ pub mod reads;
 pub mod records;
 mod relink;
 mod revert;
-pub mod review_status;
 mod run_approval;
 pub mod runs;
 pub mod space;
@@ -69,7 +69,8 @@ pub struct Links {
     waits: wait::ActiveWaits,
     watch_starts: wait::starts::WatchStarts,
     agent_settles: issue::agent_settles::AgentSettles,
-    posted_statuses: review_status::PostedStatuses,
+    /// The statuses this daemon posted.
+    posted_statuses: head_statuses::CommitStatuses,
 }
 
 impl Links {

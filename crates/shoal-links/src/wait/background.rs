@@ -33,7 +33,7 @@ use super::{
     starts::PollStart,
 };
 use crate::{
-    Links, daemon::Daemon, follow_ups::FollowUps, review_status::PolledHead, space::LinkSpace,
+    Links, daemon::Daemon, follow_ups::FollowUps, head_statuses::PolledHead, space::LinkSpace,
 };
 use seen::{PolledSpace, Seen};
 

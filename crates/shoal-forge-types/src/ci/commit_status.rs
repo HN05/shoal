@@ -16,7 +16,7 @@ states!(
 pub struct CommitStatus {
     /// The name the forge shows the status under, which a later post with
     /// the same context replaces.
-    pub context: &'static str,
+    pub context: String,
     pub state: StatusState,
     pub description: String,
     /// The page the status links to, if any.

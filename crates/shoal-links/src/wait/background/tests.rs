@@ -141,7 +141,7 @@ async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
         checks: Vec::new(),
     };
     let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);
-    let post = FollowUp::PostReviewStatuses(fix(), vec![head]);
+    let post = FollowUp::PostHeadStatuses(fix(), vec![head]);
     assert_eq!(follow_ups, FollowUps::call(cancel).then(post));
 }
 

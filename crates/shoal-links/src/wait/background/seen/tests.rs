@@ -55,7 +55,7 @@ fn everything_seen_follows_up_with_each_call_in_order() {
         .then(FollowUp::TellPrEnded(
             workspace().ended(PR.to_owned(), PrEnd::Merged),
         ))
-        .then(FollowUp::PostReviewStatuses(id, vec![head()]));
+        .then(FollowUp::PostHeadStatuses(id, vec![head()]));
     assert_eq!(seen.follow_ups(&workspace()), expected);
 }
 

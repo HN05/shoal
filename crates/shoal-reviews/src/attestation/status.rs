@@ -105,7 +105,7 @@ impl HeadReview<'_> {
             | Standing::PartlyReviewed => StatusState::Failure,
         };
         CommitStatus {
-            context: CONTEXT,
+            context: CONTEXT.to_owned(),
             state,
             description: self.description(),
             target_url: self.link.map(str::to_owned),

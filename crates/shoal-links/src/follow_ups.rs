@@ -10,8 +10,8 @@ use shoal_protocol::links::issue::Worker;
 use crate::{
     Links,
     daemon::Daemon,
+    head_statuses::PolledHead,
     issue::Sharing,
-    review_status::PolledHead,
     wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
 };
 
@@ -46,8 +46,8 @@ pub enum FollowUp {
     /// Tell the coordinator of a space with an agent of its own that one
     /// of its assigned PRs ended.
     TellPrEnded(PrEnded),
-    /// Post the review status the heads of the space's open PRs lack.
-    PostReviewStatuses(SpaceId, Vec<PolledHead>),
+    /// Post the statuses the heads of the space's open PRs lack.
+    PostHeadStatuses(SpaceId, Vec<PolledHead>),
 }
 
 /// A space that came to work the issue `url`, as `sharing` says, which
@@ -125,8 +125,8 @@ impl Links {
             FollowUp::TellPrEnded(ended) => {
                 crate::wait::pr_ends::tell_coordinator(daemon, &ended).await;
             }
-            FollowUp::PostReviewStatuses(id, heads) => {
-                self.post_review_statuses(daemon, &id, heads).await;
+            FollowUp::PostHeadStatuses(id, heads) => {
+                self.post_polled_statuses(daemon, &id, heads).await;
             }
         }
     }

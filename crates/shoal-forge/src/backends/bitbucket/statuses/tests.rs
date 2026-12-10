@@ -7,7 +7,7 @@ fn a_status_without_a_link_links_its_commit() -> anyhow::Result<()> {
     let repo = ForgeRepo::parse("https://bitbucket.org/team/project.git")?;
     let commit = CommitId::from("c".repeat(40));
     let status = CommitStatus {
-        context: "shoal/review",
+        context: "shoal/review".into(),
         state: StatusState::Success,
         description: "3/3 commits reviewed".into(),
         target_url: None,

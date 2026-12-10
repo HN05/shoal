@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
-    review_status::PolledHead,
+    head_statuses::PolledHead,
     wait::{
         conflict_cancels::Conflict,
         pr_ends::{PrEnd, PrEnded},
@@ -71,7 +71,7 @@ impl Seen {
             follow_ups = follow_ups.then(FollowUp::TellPrEnded(space.ended(url, end)));
         }
         if !self.heads.is_empty() {
-            let post = FollowUp::PostReviewStatuses(space.id.clone(), self.heads);
+            let post = FollowUp::PostHeadStatuses(space.id.clone(), self.heads);
             follow_ups = follow_ups.then(post);
         }
         follow_ups

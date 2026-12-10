@@ -350,8 +350,7 @@ impl Links {
         if let Some(push) = request.pending_push() {
             track_pushed_branch(&workspace, push).await;
             if let Some(head) = published_head(push) {
-                self.post_pushed_review_status(daemon, &workspace, head)
-                    .await;
+                self.post_pushed_statuses(daemon, &workspace, head).await;
             }
         }
         let workspace = LinkSpace::from(workspace);

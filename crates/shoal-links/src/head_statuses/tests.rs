@@ -5,7 +5,7 @@ use super::*;
 
 fn status(state: StatusState, description: &str) -> CommitStatus {
     CommitStatus {
-        context: "shoal/review",
+        context: "shoal/review".into(),
         state,
         description: description.into(),
         target_url: None,
@@ -86,31 +86,44 @@ fn on(path: &str, commit: &str) -> anyhow::Result<PostedOn> {
 }
 
 #[test]
-fn posted_statuses_keep_the_latest_of_the_most_recent_commits() -> anyhow::Result<()> {
-    let posted = PostedStatuses::default();
+fn recorded_statuses_keep_the_latest_of_each_context_of_the_most_recent_commits()
+-> anyhow::Result<()> {
+    let recorded = CommitStatuses::default();
     let first = on("team/repo", "first")?;
-    posted.record(first.clone(), status(StatusState::Pending, "running"));
-    posted.record(first.clone(), status(StatusState::Success, "reviewed"));
+    recorded.record(first.clone(), status(StatusState::Pending, "running"));
+    recorded.record(first.clone(), status(StatusState::Success, "reviewed"));
+    let attested = CommitStatus {
+        context: "shoal/attest/test".into(),
+        ..status(StatusState::Success, "shoal run test passed")
+    };
+    recorded.record(first.clone(), attested.clone());
     assert_eq!(
-        posted.on(&first).map(|status| status.state),
+        recorded
+            .of(&first, "shoal/review")
+            .map(|status| status.state),
         Some(StatusState::Success)
     );
-    for commit in 0..REMEMBERED_COMMITS {
+    assert_eq!(recorded.of(&first, "shoal/attest/test"), Some(attested));
+    for commit in 0..REMEMBERED_STATUSES {
         let commit = on("team/repo", &commit.to_string())?;
-        posted.record(commit, status(StatusState::Success, "reviewed"));
+        recorded.record(commit, status(StatusState::Success, "reviewed"));
     }
-    assert_eq!(posted.on(&first), None);
-    assert!(posted.on(&on("team/repo", "0")?).is_some());
+    assert_eq!(recorded.of(&first, "shoal/review"), None);
+    assert!(
+        recorded
+            .of(&on("team/repo", "0")?, "shoal/review")
+            .is_some()
+    );
     Ok(())
 }
 
 #[test]
 fn a_status_posted_in_one_repository_leaves_another_with_the_commit_to_post() -> anyhow::Result<()>
 {
-    let posted = PostedStatuses::default();
+    let posted = CommitStatuses::default();
     let wanted = status(StatusState::Success, "1/1 commit reviewed");
     posted.record(on("team/repo", "shared")?, wanted.clone());
-    let fork = posted.on(&on("other/repo", "shared")?);
+    let fork = posted.of(&on("other/repo", "shared")?, "shoal/review");
     assert_eq!(fork, None);
     assert_eq!(
         status_to_post(Some(wanted.clone()), &[], fork.as_ref()),
@@ -189,10 +202,10 @@ proptest::proptest! {
         proptest::prop_assert!(post.is_none() || post == wanted);
         if let Some(post) = post {
             let mut shown: Vec<_> = (checks.iter())
-                .filter(|(name, _)| name != post.context)
+                .filter(|(name, _)| *name != post.context)
                 .cloned()
                 .collect();
-            shown.push((post.context.to_owned(), check_showing(post.state)));
+            shown.push((post.context.clone(), check_showing(post.state)));
             proptest::prop_assert_eq!(status_to_post(Some(post.clone()), &shown, Some(&post)), None);
         }
     }

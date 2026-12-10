@@ -125,8 +125,7 @@ impl Links {
             (true, Vec::new())
         };
         // Shoal pushed the branch before this request.
-        self.post_pushed_review_status(daemon, &workspace, &head)
-            .await;
+        self.post_pushed_statuses(daemon, &workspace, &head).await;
         let checked = conventions::warnings(
             &forge,
             &account,
