@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 /// GitHub's limit on an uploaded image.
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 
-/// Forges limit these by plan or configuration, so this generous bound
-/// leaves the rest to them.
-const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
+/// Forges limit videos and other files by plan or configuration, so this
+/// generous bound leaves the rest to them. Downloads take it too.
+pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
 const OTHER_TYPE: &str = "application/octet-stream";
 
