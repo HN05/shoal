@@ -46,6 +46,10 @@ pub trait StateFiles {
         self.state().join("sources")
     }
 
+    fn skill_edits(&self) -> PathBuf {
+        self.state().join("skill-edits")
+    }
+
     fn refused_requests(&self) -> PathBuf {
         self.state().join("refused-requests")
     }

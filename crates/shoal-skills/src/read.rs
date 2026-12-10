@@ -46,7 +46,7 @@ fn is_skill(path: &Path) -> Result<bool> {
 /// names that start with a dot stay out: a copy is regular files, and a
 /// link could lead outside the source. So does a path the record would
 /// refuse, logged, since a record it cannot read stops every later pass.
-fn files(folder: &Path) -> Result<BTreeMap<String, File>> {
+pub(crate) fn files(folder: &Path) -> Result<BTreeMap<String, File>> {
     let mut files = BTreeMap::new();
     let mut pending = vec![(folder.to_owned(), String::new())];
     while let Some((directory, prefix)) = pending.pop() {

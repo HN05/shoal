@@ -7,18 +7,22 @@ use super::*;
 
 const SCHEMAS: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
 
-struct Fixture {
-    home: tempfile::TempDir,
-    _state: tempfile::TempDir,
+pub(crate) struct Fixture {
+    pub(crate) home: tempfile::TempDir,
+    pub(crate) state: tempfile::TempDir,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
-    skills: Arc<Skills>,
+    pub(crate) skills: Arc<Skills>,
 }
 
 /// The service under global config `text`, for a home where Claude Code's
 /// and Codex's config homes exist.
-async fn fixture(text: &str) -> Fixture {
-    let home = tempfile::tempdir().unwrap();
+pub(crate) async fn fixture(text: &str) -> Fixture {
+    fixture_in(tempfile::tempdir().unwrap(), text).await
+}
+
+/// [`fixture`] for `home`, where a test made what the config names.
+pub(crate) async fn fixture_in(home: tempfile::TempDir, text: &str) -> Fixture {
     for config_home in [".claude", ".codex"] {
         fs::create_dir(home.path().join(config_home)).unwrap();
     }
@@ -39,10 +43,11 @@ async fn fixture(text: &str) -> Fixture {
         // Never the developer's own: the test's home holds every location.
         BTreeMap::new(),
         state.path().join("sources"),
+        state.path().join("skill-edits"),
     ));
     Fixture {
         home,
-        _state: state,
+        state,
         config,
         notifications,
         skills,
@@ -68,7 +73,7 @@ impl Fixture {
             .unwrap_or_else(|_| panic!("no skill installed in {relative}"));
     }
 
-    async fn alerts(&self) -> Vec<String> {
+    pub(crate) async fn alerts(&self) -> Vec<String> {
         let alerts = self.notifications.list(false, u32::MAX).await.unwrap();
         alerts.into_iter().map(|alert| alert.message).collect()
     }
@@ -150,12 +155,12 @@ async fn a_launch_takes_its_spaces_config_location_over_the_daemons() {
     assert!(!fixture.home.path().join(".claude/skills").exists());
 }
 
-fn write_skill(folder: &Path, contents: &str) {
+pub(crate) fn write_skill(folder: &Path, contents: &str) {
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join("SKILL.md"), contents).unwrap();
 }
 
-fn directory_source(name: &str, path: &Path) -> String {
+pub(crate) fn directory_source(name: &str, path: &Path) -> String {
     format!(
         "[machine.sources.{name}]\npath = '{}'\n[machine.sources.{name}.skills]\n",
         path.display()

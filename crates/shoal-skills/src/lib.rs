@@ -17,6 +17,7 @@ use shoal_core::{
 use shoal_daemon_base::{config_state::ConfigState, log, notifications::Notifications};
 use shoal_protocol::{agent::Agent, skills::SkillOrigin};
 
+pub use change::{Planned, Planning};
 use clones::Clones;
 use reach::Reach;
 use skill::Skill;
@@ -24,6 +25,7 @@ use status::Statuses;
 use supply::Gathered;
 
 mod alerts;
+mod change;
 mod clones;
 mod decide;
 mod directory;
@@ -48,10 +50,14 @@ pub struct Skills {
     /// Where this build may write skills.
     reach: Reach,
     clones: Clones,
+    /// Where an edit of a Git source is made and a change's diff drawn.
+    edits_directory: PathBuf,
     statuses: Mutex<Statuses>,
     /// Keeps two passes from writing one directory at once, and a fetch
     /// from changing a clone while a pass reads it.
     passes: tokio::sync::Mutex<()>,
+    /// Keeps two changes from writing the sources at once.
+    edits: tokio::sync::Mutex<()>,
 }
 
 impl Skills {
@@ -61,6 +67,7 @@ impl Skills {
         home: PathBuf,
         environment: BTreeMap<String, OsString>,
         source_clones: PathBuf,
+        edits_directory: PathBuf,
     ) -> Self {
         Self {
             reach: Reach::of(&home),
@@ -69,8 +76,10 @@ impl Skills {
             home,
             environment,
             clones: Clones::new(source_clones),
+            edits_directory,
             statuses: Mutex::new(Statuses::default()),
             passes: tokio::sync::Mutex::new(()),
+            edits: tokio::sync::Mutex::new(()),
         }
     }
 

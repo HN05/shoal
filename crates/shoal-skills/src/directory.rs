@@ -45,6 +45,18 @@ pub(crate) fn install<'a>(
     Ok(plan.shadowed)
 }
 
+/// Record the local skill `name` in `directory`, a real directory, as one
+/// Shoal manages, once a source supplies it, so the next pass replaces it
+/// with the source's copy instead of leaving it beside the source's.
+pub(crate) fn adopt(directory: &Path, name: &str) -> Result<()> {
+    let mut record = Record::load(directory)?.unwrap_or_default();
+    let managed = record.managed.insert(name.to_owned());
+    if record.shadowed.remove(name) || managed {
+        record.save(directory)?;
+    }
+    Ok(())
+}
+
 /// What the entry of each wanted or managed skill in `directory` holds.
 fn observe(directory: &Path, record: &Record, wanted: &[Skill]) -> Result<BTreeMap<String, Found>> {
     let mut entries = BTreeMap::new();
