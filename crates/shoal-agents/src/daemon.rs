@@ -18,6 +18,7 @@ use shoal_core::{
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
+    attestations::Attestable,
     callers::Caller,
     jobs::{JobCost, JobStop},
     stops::HandoverHold,
@@ -45,6 +46,7 @@ use shoal_protocol::{
     priority::Priority,
     progress::Progress,
     protocol::ScopeMemory,
+    runs::CommandKey,
     space_names::{SpaceName, SpaceSelector},
     state::WorkspaceState,
 };
@@ -98,7 +100,24 @@ pub trait Daemon: Send + Sync {
     fn ranking(&self) -> &dyn Ranking;
     fn pool(&self) -> &dyn Pool;
     fn skills(&self) -> &dyn Skills;
+    fn attestations(&self) -> &dyn Attestations;
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
+}
+
+/// The CI checks that runs of configured commands attest.
+#[interface]
+pub trait Attestations: Send + Sync {
+    /// The check a run of `command` in the space `space` attests once it
+    /// succeeds, read as the run starts; none when it attests nothing.
+    fn attestable<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        command: &'a CommandKey,
+        forwarded_arguments: bool,
+    ) -> BoxFuture<'a, Option<Attestable>>;
+
+    /// Attest the check of `attestable`, whose run succeeded.
+    fn attest(&self, attestable: Attestable) -> BoxFuture<'_, ()>;
 }
 
 /// The spaces agents run in.

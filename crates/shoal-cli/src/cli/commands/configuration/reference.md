@@ -1578,6 +1578,9 @@ workspaces against each other and tells their agents when two conflict. See
 [ci]
 cancel_on_conflict = false  # Cancel a PR's CI once its head conflicts with its base
 cancel_superseded = false   # Cancel default-branch CI once a newer default-branch head exists
+
+[ci.attest]
+test = "test"               # `shoal run test` attests the CI check `test`
 ```
 
 - `cancel_on_conflict` cancels a PR's waiting and running CI runs at its head
@@ -1587,6 +1590,11 @@ cancel_superseded = false   # Cancel default-branch CI once a newer default-bran
   running runs on its older commits of each workflow that has a run on the
   new head. A space following its merge's runs then takes the first later run
   that contains its merge.
+- `attest` names, for a [command](#commands), the CI check its runs attest.
+  A run of the command in full that succeeds at a committed HEAD posts the
+  check's attestation, which Shoal's action lets the CI job skip its steps
+  on. Names are lowercase, like command names. See
+  [attested checks](../../../../../../docs/reference/ci.md#attested-checks).
 
 On a forge that cannot cancel runs, Shoal logs the skipped cancel. See
 [cancelled runs](../../../../../../docs/reference/ci.md#cancelled-runs).

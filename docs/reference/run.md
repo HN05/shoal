@@ -115,6 +115,23 @@ paused command holds only what stays in RAM. A command that fails after a
 pause, such as one whose own timeout ran out while it was frozen, runs again
 as a stopped command does, and counts toward its three stops.
 
+## Attest a CI check
+
+A command that [`[ci.attest]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+names attests a CI check. `shoal run <name>` posts that attestation on HEAD
+when the run:
+
+- runs the command in full, without arguments after `--`;
+- starts and ends at a committed HEAD, with no staged, unstaged or untracked
+  change;
+- exits with status 0.
+
+Shoal posts it as the agent account, as the success status
+`shoal/attest/<check>`, and posts nothing for a run that fails. A commit the
+forge does not have yet gets it after the push: right after a push Shoal
+makes, or at the next poll of a PR the space follows.
+[Attested checks](ci.md#attested-checks) says how a CI job reads it.
+
 ## Agents are not commands
 
 `shoal run <name>` runs only `[commands]` entries, even one named after an

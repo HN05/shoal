@@ -103,12 +103,13 @@ fn recorded_statuses_keep_the_latest_of_each_context_of_the_most_recent_commits(
             .map(|status| status.state),
         Some(StatusState::Success)
     );
+    assert_eq!(recorded.all_of(&first).len(), 2);
     assert_eq!(recorded.of(&first, "shoal/attest/test"), Some(attested));
     for commit in 0..REMEMBERED_STATUSES {
         let commit = on("team/repo", &commit.to_string())?;
         recorded.record(commit, status(StatusState::Success, "reviewed"));
     }
-    assert_eq!(recorded.of(&first, "shoal/review"), None);
+    assert_eq!(recorded.all_of(&first), []);
     assert!(
         recorded
             .of(&on("team/repo", "0")?, "shoal/review")

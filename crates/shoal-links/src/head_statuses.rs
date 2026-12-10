@@ -16,6 +16,7 @@ use shoal_refs::CommitId;
 
 use crate::{Links, daemon::Daemon};
 
+mod attested;
 mod review;
 
 /// How many statuses a [`CommitStatuses`] remembers.
@@ -79,6 +80,14 @@ impl CommitStatuses {
             .map(|(_, status)| status.clone())
     }
 
+    /// Every status recorded on `commit`.
+    fn all_of(&self, commit: &PostedOn) -> Vec<CommitStatus> {
+        (self.lock().iter())
+            .filter(|(posted, _)| posted == commit)
+            .map(|(_, status)| status.clone())
+            .collect()
+    }
+
     /// Record `status` on `commit` in place of the one of its context.
     fn record(&self, commit: PostedOn, status: CommitStatus) {
         let mut recorded = self.lock();
@@ -114,8 +123,9 @@ pub fn status_to_post(
 
 impl Links {
     /// Post the statuses each of `heads`, PRs the space `id` follows,
-    /// should carry where the forge lacks them: the review status. A
-    /// failure is logged, and the next poll tries again.
+    /// should carry where the forge lacks them: the checks Shoal attested
+    /// there and the review status. A failure is logged, and the next poll
+    /// tries again.
     pub(crate) async fn post_polled_statuses(
         &self,
         daemon: &dyn Daemon,
@@ -143,6 +153,7 @@ impl Links {
     ) {
         let posted = async {
             let forge = self.forges.origin_forge(&workspace.path).await?;
+            self.post_attested_statuses(&forge, head, &[]).await?;
             (self.post_review_status(daemon, workspace, &forge, head, &[])).await
         };
         if let Err(error) = posted.await {
@@ -161,6 +172,7 @@ impl Links {
         head: &PolledHead,
     ) -> Result<()> {
         let forge = self.forges.item_forge(&head.pr).await?;
+        (self.post_attested_statuses(&forge, &head.head, &head.checks)).await?;
         self.post_polled_review_status(daemon, id, &forge, head)
             .await
     }

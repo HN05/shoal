@@ -14,6 +14,7 @@ pub use migrations::SCHEMA;
 pub mod alerts;
 pub mod allocation;
 pub mod approval_requests;
+pub mod attestations;
 pub mod blockers;
 pub mod callers;
 pub mod claims;

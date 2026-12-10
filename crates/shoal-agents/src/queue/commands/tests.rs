@@ -168,6 +168,26 @@ async fn a_run_reported_again_is_recorded_once() {
 }
 
 #[tokio::test]
+async fn only_a_run_that_succeeded_attests_its_check() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    for (report, succeeded) in [("failed", false), ("passed", true)] {
+        let mut wrapper = admit(&fixture, &workspace, true).await;
+        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        let mut ran = reported_run(report, GIB);
+        if let RunReport::Ran { succeeded: run, .. } = &mut ran {
+            *run = succeeded;
+        }
+        wrapper.end(ran).await;
+    }
+    let attested = fixture.recorded.attested.lock().unwrap().clone();
+    let commands: Vec<_> = (attested.iter())
+        .map(|attested| (attested.workspace.clone(), attested.command.as_str()))
+        .collect();
+    assert_eq!(commands, [(workspace.id.clone(), "test")]);
+}
+
+#[tokio::test]
 async fn new_arguments_are_admitted_at_their_family_s_median() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;

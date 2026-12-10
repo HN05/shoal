@@ -71,6 +71,8 @@ pub struct Links {
     agent_settles: issue::agent_settles::AgentSettles,
     /// The statuses this daemon posted.
     posted_statuses: head_statuses::CommitStatuses,
+    /// The checks runs of configured commands attested.
+    attested_statuses: head_statuses::CommitStatuses,
 }
 
 impl Links {
@@ -110,6 +112,7 @@ impl Links {
             watch_starts: Default::default(),
             agent_settles: Default::default(),
             posted_statuses: Default::default(),
+            attested_statuses: Default::default(),
         }
     }
 

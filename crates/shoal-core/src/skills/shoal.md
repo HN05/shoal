@@ -1355,6 +1355,12 @@ and tests this way, a long one in the background, since one may wait longer
 than your tool's timeout. `--now` follows the space's `skip_queue`
 [permission](#permitted-actions). `shoal log` shows each run's peak memory.
 
+A command that the config's `[ci.attest]` names attests a CI check: a run of
+it in full, without arguments after `--`, that succeeds at a committed HEAD
+with nothing uncommitted posts `shoal/attest/<check>` on that commit, and the
+check's CI job skips its steps there. Run it after you commit, and push that
+commit.
+
 ## Processes
 
 After a tool call, Shoal names the processes your space's commands left

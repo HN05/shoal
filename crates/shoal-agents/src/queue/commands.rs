@@ -2,11 +2,13 @@
 //! the memory its earlier runs estimate, holds its admission while it runs,
 //! reports what it holds, and once it ends reports what it used, which the
 //! records of runs keep and the space's log shows. The daemon acknowledges that
-//! last report once it has recorded it.
+//! last report once it has recorded it, then has a run that succeeded attest
+//! the CI check its command names.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::{
+    attestations::Attestable,
     events::record_command_ran,
     run_usage::{RunKey, RunUsage, expected_command_memory, record_run},
 };
@@ -79,6 +81,7 @@ pub async fn admit_command(
     };
     protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
     drop(startup);
+    let attestable = attestable(&*daemon, &admitting, &request).await;
     let (stops, stopped) = mpsc::unbounded_channel();
     let (pauses, paused) = mpsc::unbounded_channel();
     let admission = agents.request_command(&admitting, &request, stops).await?;
@@ -95,6 +98,7 @@ pub async fn admit_command(
     let Some((ran, kept)) = link.serve(&agents, admission).await? else {
         return Ok(());
     };
+    let succeeded = ran.succeeded();
     // Unacknowledged, the wrapper sends the run again, to a daemon that
     // records it then.
     if agents
@@ -103,7 +107,26 @@ pub async fn admit_command(
     {
         link.recorded().await?;
     }
+    if let Some(attestable) = attestable.filter(|_| succeeded) {
+        daemon.attestations().attest(attestable).await;
+    }
     Ok(())
+}
+
+/// What the run `request` asks to admit attests once it succeeds. A run
+/// admitted again while it runs attests nothing, since no daemon read the
+/// workspace as it started.
+async fn attestable(
+    daemon: &dyn Daemon,
+    admitting: &Admitting,
+    request: &CommandRequest,
+) -> Option<Attestable> {
+    if matches!(request.admit_as, AdmitAs::Running { .. }) {
+        return None;
+    }
+    let attestations = daemon.attestations();
+    let command = &request.command;
+    (attestations.attestable(&admitting.space, command, request.forwarded_arguments)).await
 }
 
 /// The connection of an admitted or waiting command.

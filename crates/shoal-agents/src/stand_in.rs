@@ -4,6 +4,7 @@
 mod alerts;
 mod approval_records;
 mod approvals;
+mod attestations;
 mod chats;
 mod completions;
 mod conversions;
@@ -160,6 +161,8 @@ pub(crate) struct State {
     pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
     /// The scope tokens of the chats.
     chat_tokens: Mutex<HashMap<SpaceId, ScopeToken>>,
+    /// The checks commands attested.
+    pub(crate) attested: Mutex<Vec<shoal_daemon_base::attestations::Attestable>>,
 }
 
 impl Recorded {
@@ -266,6 +269,7 @@ pub(crate) struct Supplied {
     ranking: Box<dyn Ranking>,
     pool: Box<dyn Pool>,
     skills: Box<dyn Skills>,
+    attestations: Box<dyn Attestations>,
     preparations: Arc<dyn Preparations>,
 }
 
@@ -305,6 +309,7 @@ impl Supplied {
             ranking: Box::new(recorded.clone()),
             pool: Box::new(recorded.clone()),
             skills: Box::new(recorded.clone()),
+            attestations: Box::new(recorded.clone()),
             preparations: Arc::new(Absent),
         }
     }
@@ -433,6 +438,10 @@ impl Daemon for Supplied {
 
     fn skills(&self) -> &dyn Skills {
         &*self.skills
+    }
+
+    fn attestations(&self) -> &dyn Attestations {
+        &*self.attestations
     }
 
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations> {

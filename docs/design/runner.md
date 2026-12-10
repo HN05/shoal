@@ -1,9 +1,11 @@
 # Runner and triggers
 
 This file covers `shoal-runner`: the triggers that start agents and the CI jobs
-this machine runs. [Triggers](../reference/triggers.md) and
-[Runner](../reference/ci.md#runner) say what each does; this file gives the
-reasons.
+this machine runs. It also covers the CI checks that `shoal run` attests.
+[Triggers](../reference/triggers.md),
+[Runner](../reference/ci.md#runner) and
+[Attested checks](../reference/ci.md#attested-checks) say what each does; this
+file gives the reasons.
 
 ## Triggers
 
@@ -357,6 +359,43 @@ finished.
 A process a step left can hold the forge's runner open after the forge has
 finished the run. Once a grace period passes, Shoal ends such a runner with
 every process of the job's workspace.
+
+## Attested checks
+
+### A run an agent made counts for CI
+
+Agents run the tests CI runs, at the commit they then push, and CI ran them
+again. So a configured command that `[ci.attest]` names attests a CI check,
+and the check's job skips its steps on the attestation. Config names the
+check, since only the repository knows which command does what a job does.
+
+A run attests only when it tested the commit: the command in full, without
+arguments that narrow it, at a committed HEAD with nothing uncommitted, as it
+starts and as it ends, and with exit status 0. The daemon admits each run, so
+it reads the workspace at both ends. A run that a restarted daemon admits
+again while it runs attests nothing, since no daemon read it as it started.
+A failed run posts nothing: the job runs then anyway.
+
+### The attestation has a context of its own
+
+Shoal posts `shoal/attest/<check>` rather than the job's own context. The
+forge names a job's status by its workflow, job and event, and replaces it
+once the job starts, so a status of that name would not last. The job keeps
+its name, so a branch's required checks stay the same, and it decides itself
+to skip its steps, through the action Shoal ships.
+
+### The job waits for the attestation
+
+A run usually ends before its commit is pushed, and the forge takes a status
+only on a commit it has. So the daemon keeps the attestation and posts it
+once the forge has the commit: right after a push Shoal makes, as
+[the review status](reviews.md#the-poll-reconciles-the-status) is, and at
+each poll of a PR the space follows. A plain `git push` thus posts within a
+poll, and the action waits longer than one before the job runs its steps.
+
+The daemon keeps attestations in memory, as it keeps the statuses it posted.
+A restart loses the ones not posted yet, and their jobs then run as they
+would without them.
 
 ## Proposals
 
