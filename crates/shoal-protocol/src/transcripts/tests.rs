@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use super::*;
-use crate::transcripts::{claude::Claude, codex::Codex};
+use crate::transcripts::{acp, claude::Claude, codex::Codex};
 
 fn write(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -160,6 +160,32 @@ fn a_session_is_found_in_the_first_environment_that_has_it() {
         found.files.transcript,
         Some("2026/10/30/rollout-1-s1.jsonl".into())
     );
+}
+
+#[test]
+fn an_acp_session_is_found_only_among_the_sessions_of_its_space() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(home.path());
+    let space = SpaceId::from("space-a");
+    let environments = Environments::of_space((&paths, &space), &[], &Environment::default());
+    let environments = environments.each();
+    let found = |id| find(&acp::Acp, &environments, id).unwrap();
+    write(&paths.state.join("acp-sessions/space-b/ses_1.jsonl"));
+    assert_eq!(found("ses_1"), None);
+    write(&paths.state.join("acp-sessions/space-a/ses_1.jsonl"));
+    let found = found("ses_1").unwrap();
+    assert_eq!(found.directory, paths.state.join("acp-sessions/space-a"));
+    assert_eq!(found.files.files, [PathBuf::from("ses_1.jsonl")]);
+}
+
+#[test]
+fn a_lookup_for_no_space_finds_no_acp_session() {
+    let home = tempfile::tempdir().unwrap();
+    let environments = Environments::recorded(home.path(), &[]);
+
+    let found = find(&acp::Acp, &environments.each(), "ses_1");
+
+    assert!(found.is_err(), "{found:?}");
 }
 
 #[test]

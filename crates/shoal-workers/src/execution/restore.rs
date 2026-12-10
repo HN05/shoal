@@ -1,5 +1,5 @@
 //! The command that restores a tracked agent.
-use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_protocol::executions::TrackedAgent;
 use std::{
     borrow::Cow,
@@ -141,7 +141,7 @@ impl RestoreFrom {
     /// machine's files say.
     pub async fn look_up(
         caller: Caller<'_>,
-        space: &SpaceSelector,
+        space: &SpaceId,
         space_environment: &BTreeMap<String, OsString>,
         agent: &Agent,
         session: Option<&AgentSessionId>,
@@ -151,7 +151,8 @@ impl RestoreFrom {
             return Self::Saved;
         };
         let transcript = async {
-            let configured = launch_environment(paths, space, space_environment, agent).await?;
+            let selector = SpaceSelector::id(space);
+            let configured = launch_environment(paths, &selector, space_environment, agent).await?;
             let transcripts = crate::client::transcripts::session_transcript;
             transcripts(paths, space.clone(), (configured, caller.env), agent, saved).await
         };
@@ -181,8 +182,7 @@ impl RestoreFrom {
                 return Self::Saved;
             }
         };
-        let selector = SpaceSelector::id(&space.id);
-        Self::look_up(caller, &selector, &environment, agent, session).await
+        Self::look_up(caller, &space.id, &environment, agent, session).await
     }
 }
 
@@ -407,7 +407,14 @@ pub(super) async fn restore_command(
     let session = saved.session.as_ref();
     let environment = &plan.environment;
     if let Some(first_launch) = first_launch
-        && RestoreFrom::look_up(caller, &space, environment, &recovery.agent, session).await
+        && RestoreFrom::look_up(
+            caller,
+            &plan.space.id,
+            environment,
+            &recovery.agent,
+            session,
+        )
+        .await
             == RestoreFrom::FirstLaunch
     {
         eprintln!("shoal: the agent's saved session is gone; starting it as it first started");

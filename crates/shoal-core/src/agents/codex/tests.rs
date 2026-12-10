@@ -89,6 +89,7 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
             configured: &configured,
             inherited: &crate::env::Environment::default(),
             removed: &Default::default(),
+            acp_sessions: None,
         };
         let routing = super::super::Routing {
             url: "http://127.0.0.1:4000",

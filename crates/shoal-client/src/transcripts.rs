@@ -1,7 +1,7 @@
 pub mod events;
 mod follow;
 
-use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_protocol::env::Environment;
 use shoal_protocol::transcripts::{
     FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, has_transcript, locate,
@@ -26,13 +26,13 @@ pub async fn space_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Resul
 
 pub async fn space_transcripts(
     daemon: &impl Daemon,
-    space: SpaceSelector,
+    space: SpaceId,
     inherited: &Environment,
 ) -> Result<Vec<Transcript>> {
-    let sessions = space_sessions(daemon, space).await?;
-    let home = daemon.paths().home.clone();
+    let sessions = space_sessions(daemon, SpaceSelector::id(&space)).await?;
+    let paths = daemon.paths().clone();
     let inherited = inherited.clone();
-    tokio::task::spawn_blocking(move || locate(&home, &sessions, &inherited))
+    tokio::task::spawn_blocking(move || locate((&paths, &space), &sessions, &inherited))
         .await
         .context("look for the sessions' files")
 }
@@ -42,16 +42,16 @@ pub async fn space_transcripts(
 /// with `configured` from a process that inherited `inherited`.
 pub async fn session_transcript(
     daemon: &impl Daemon,
-    space: SpaceSelector,
+    space: SpaceId,
     (configured, inherited): (BTreeMap<String, std::ffi::OsString>, &Environment),
     agent: &shoal_protocol::agent::Agent,
     session: &AgentSessionId,
 ) -> Result<Option<bool>> {
-    let sessions = space_sessions(daemon, space).await?;
-    let home = daemon.paths().home.clone();
+    let sessions = space_sessions(daemon, SpaceSelector::id(&space)).await?;
+    let paths = daemon.paths().clone();
     let (agent, session, inherited) = (agent.clone(), session.clone(), inherited.clone());
     let had = move || {
-        let process = (home.as_path(), &inherited);
+        let process = (&paths, &space, &inherited);
         has_transcript(process, &sessions, &configured, &agent, &session)
     };
     tokio::task::spawn_blocking(had)

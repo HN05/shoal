@@ -233,6 +233,7 @@ fn proxied_settings_send_api_requests_to_the_proxy() {
         configured: &Default::default(),
         inherited: &crate::env::Environment::default(),
         removed: &Default::default(),
+        acp_sessions: None,
     };
     let routing = super::super::Routing {
         url: "http://127.0.0.1:4000",

@@ -68,6 +68,22 @@ async fn every_follower_takes_the_events_of_one_parse_of_what_is_appended() {
 }
 
 #[tokio::test]
+async fn spaces_that_report_one_session_id_follow_it_in_feeds_of_their_own() {
+    let home = tempfile::tempdir().unwrap();
+    let (source, _) = session(home.path(), &message("before"));
+    let mut other = source.clone();
+    other.session.space = SpaceId::generate();
+    let feeds = Feeds::default();
+
+    let (feed, others) = (
+        feeds.feed(&source).await.unwrap(),
+        feeds.feed(&other).await.unwrap(),
+    );
+
+    assert!(!Arc::ptr_eq(&feed, &others), "each space has its own feed");
+}
+
+#[tokio::test]
 async fn a_feed_starts_a_file_at_its_last_page_and_one_it_finds_later_at_its_start() {
     let home = tempfile::tempdir().unwrap();
     let complete = message("whole");

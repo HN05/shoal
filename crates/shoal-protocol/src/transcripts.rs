@@ -1,8 +1,9 @@
+mod acp;
 mod claude;
 mod codex;
 pub mod events;
 
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
@@ -13,7 +14,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{env::Environment, integrations::IntegrationKind};
+use crate::{env::Environment, integrations::IntegrationKind, paths::Paths};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -152,8 +153,13 @@ impl SessionBytes {
     }
 }
 
-pub fn locate(home: &Path, sessions: &SpaceSessions, inherited: &Environment) -> Vec<Transcript> {
-    let environments = Environments::new(home, &sessions.environments, inherited);
+/// The transcripts of `sessions`, which `space`'s agents reported.
+pub fn locate(
+    (paths, space): (&Paths, &SpaceId),
+    sessions: &SpaceSessions,
+    inherited: &Environment,
+) -> Vec<Transcript> {
+    let environments = Environments::of_space((paths, space), &sessions.environments, inherited);
     locate_in(&environments, sessions)
 }
 
@@ -171,23 +177,27 @@ fn locate_in(environments: &Environments, sessions: &SpaceSessions) -> Vec<Trans
 }
 
 /// Whether this machine has the transcript of `agent`'s session `session`,
-/// which the space whose `sessions` these are reported: wherever
-/// [`locate`] looks for it under `home` from `inherited`, this process's
+/// which `space`, whose `sessions` these are, reported: wherever
+/// [`locate`] looks for it under `paths` from `inherited`, this process's
 /// environment, or where the agent keeps its files with `configured`, the
 /// environment it launches with now. `None` when
 /// Shoal cannot tell: for an agent whose tool's files it cannot find, where
 /// none of those places holds the tool's session directory, or when the
 /// lookup fails.
 pub fn has_transcript(
-    (home, inherited): (&Path, &Environment),
+    (paths, space, inherited): (&Paths, &SpaceId, &Environment),
     sessions: &SpaceSessions,
     configured: &BTreeMap<String, OsString>,
     agent: &crate::agent::Agent,
     session: &AgentSessionId,
 ) -> Option<bool> {
-    let environments = Environments::new(home, &sessions.environments, inherited);
+    let environments = Environments::of_space((paths, space), &sessions.environments, inherited);
+    let acp_sessions = paths.acp_sessions(space);
     let mut each = environments.each();
-    each.push(AgentEnvironment::new(home, configured, inherited));
+    each.push(AgentEnvironment {
+        acp_sessions: Some(&acp_sessions),
+        ..AgentEnvironment::new(&paths.home, configured, inherited)
+    });
     has_transcript_in(&each, sessions, agent, session)
 }
 
@@ -235,6 +245,10 @@ pub struct AgentEnvironment<'a> {
     pub configured: &'a BTreeMap<String, OsString>,
     pub inherited: &'a Environment,
     pub removed: &'a BTreeSet<String>,
+    /// The directory of the files of the sessions Shoal's execution wrapper
+    /// serves over ACP for the space a lookup is for; none where it names
+    /// no space, which then finds no such session.
+    pub acp_sessions: Option<&'a Path>,
 }
 
 impl<'a> AgentEnvironment<'a> {
@@ -249,6 +263,7 @@ impl<'a> AgentEnvironment<'a> {
             configured,
             inherited,
             removed: &NOTHING_REMOVED,
+            acp_sessions: None,
         }
     }
 
@@ -289,12 +304,28 @@ impl<'a> AgentEnvironment<'a> {
 /// ran with, which inherits nothing.
 pub struct Environments {
     home: PathBuf,
+    acp_sessions: Option<PathBuf>,
     configured: Vec<BTreeMap<String, OsString>>,
     inherited: Environment,
     nothing: Environment,
 }
 
 impl Environments {
+    /// Those of the agents of the Shoal at `paths` that ran for `space`,
+    /// whose sessions served over ACP they find too.
+    pub fn of_space(
+        (paths, space): (&Paths, &SpaceId),
+        agent_environments: &[BTreeMap<String, String>],
+        inherited: &Environment,
+    ) -> Self {
+        Self {
+            acp_sessions: Some(paths.acp_sessions(space)),
+            ..Self::new(&paths.home, agent_environments, inherited)
+        }
+    }
+
+    /// Those under `home`, which find no session served over ACP: Shoal
+    /// keeps each space's apart.
     pub fn new(
         home: &Path,
         agent_environments: &[BTreeMap<String, String>],
@@ -311,6 +342,7 @@ impl Environments {
             .collect();
         Self {
             home: home.to_owned(),
+            acp_sessions: None,
             configured,
             inherited: inherited.clone(),
             nothing: Environment::default(),
@@ -325,10 +357,23 @@ impl Environments {
 
     pub fn each(&self) -> Vec<AgentEnvironment<'_>> {
         static NOTHING: BTreeMap<String, OsString> = BTreeMap::new();
-        let own = AgentEnvironment::new(&self.home, &NOTHING, &self.inherited);
-        let kept = (self.configured.iter())
-            .map(|configured| AgentEnvironment::new(&self.home, configured, &self.nothing));
+        let own = self.environment(&NOTHING, &self.inherited);
+        let kept =
+            (self.configured.iter()).map(|configured| self.environment(configured, &self.nothing));
         std::iter::once(own).chain(kept).collect()
+    }
+
+    /// The environment that `configured` and `inherited` make under its
+    /// home, with its space's sessions served over ACP.
+    fn environment<'a>(
+        &'a self,
+        configured: &'a BTreeMap<String, OsString>,
+        inherited: &'a Environment,
+    ) -> AgentEnvironment<'a> {
+        AgentEnvironment {
+            acp_sessions: self.acp_sessions.as_deref(),
+            ..AgentEnvironment::new(&self.home, configured, inherited)
+        }
     }
 }
 
@@ -352,7 +397,8 @@ pub fn store(kind: IntegrationKind) -> Option<&'static dyn Store> {
     match kind {
         IntegrationKind::Claude => Some(&claude::Claude),
         IntegrationKind::Codex => Some(&codex::Codex),
-        IntegrationKind::Acp | IntegrationKind::None => None,
+        IntegrationKind::Acp => Some(&acp::Acp),
+        IntegrationKind::None => None,
     }
 }
 

@@ -146,6 +146,11 @@ impl Spaces {
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         };
+        let environments = Environments::of_space(
+            (&self.paths, &space),
+            &sessions.environments,
+            self.config.inherited(),
+        );
         Ok(SessionSource {
             session: FollowedSession {
                 session: reported,
@@ -153,11 +158,7 @@ impl Spaces {
                 space,
             },
             store,
-            environments: Arc::new(Environments::new(
-                &self.paths.home,
-                &sessions.environments,
-                self.config.inherited(),
-            )),
+            environments: Arc::new(environments),
         })
     }
 

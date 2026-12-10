@@ -43,6 +43,7 @@ fn merge_with(
         configured,
         inherited: &crate::env::Environment::default(),
         removed: &Default::default(),
+        acp_sessions: None,
     };
     merge(args, &routing, &environment)
 }
@@ -201,6 +202,7 @@ fn an_inherited_credential_the_launch_removes_still_gets_the_placeholder() {
         configured: &Default::default(),
         inherited: &crate::env::Environment::from_iter([("ANTHROPIC_API_KEY", "sk-inherited")]),
         removed: &removed,
+        acp_sessions: None,
     };
     let mut given = args(&["claude", "--settings", "{}"]);
     merge(&mut given, &routing, &environment).unwrap();

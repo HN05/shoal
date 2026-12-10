@@ -164,10 +164,10 @@ them leaves them empty until the next. Codex records no cache lifetime, so its
 
 ## The daemon's reading
 
-The daemon reads a followed session once for all its followers. Its feed of
-the session reads what the tool appends to each file and parses it on the
-blocking thread pool, never on the async runtime or the store's thread. It
-sends the events to every follower. The feed runs while anyone follows the
+The daemon reads a followed session once for all the followers of the space
+that reported it. Its feed of the session reads what the tool appends to each
+file and parses it on the blocking thread pool, never on the async runtime or
+the store's thread. It sends the events to every follower. The feed runs while anyone follows the
 session.
 
 A follower first reads, for itself alone, each file's last page up to where

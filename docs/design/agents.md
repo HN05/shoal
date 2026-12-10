@@ -305,9 +305,15 @@ failure no integration can classify, so it takes the path of
 The wrapper sends the space's updates to the agent as prompts, as
 [Prompts to ACP agents](coordination.md#prompts-to-acp-agents) says.
 
-The wrapper writes the conversation to a session file beside the space's
-state, which goes with the space. Shoal stores no conversation otherwise; the
-file is what a view of the session reads.
+The wrapper writes the conversation to a session file under Shoal's state,
+named by the session's ID in a directory per space, which goes with the space.
+A lookup finds it only in the directory of the space that reported the
+session, so a space never reads another's conversation through an ID they
+share. A lookup that names no space, as an export does, finds none.
+Shoal stores no conversation otherwise. The file is the session's transcript,
+which `agent-sessions` reads as it reads Claude Code's and Codex's, so apps,
+usage and other machines follow it through the same paths. The wrapper joins
+the chunks of a streamed message into one line, so each message is one event.
 
 A stop cancels the agent's turn and closes its input before it stops the
 process, so the agent ends its turn cleanly. An interrupt reaches the wrapper

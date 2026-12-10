@@ -10,7 +10,7 @@ use std::{
 
 use agent_sessions::Page;
 use anyhow::{Context as _, Result};
-use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_protocol::{
     integrations::IntegrationKind,
     transcripts::{
@@ -35,8 +35,12 @@ pub struct Feeds {
     feeds: tokio::sync::Mutex<HashMap<FeedKey, Weak<Feed>>>,
 }
 
+/// A session as the space that reported it follows it: two spaces may
+/// report one ID for sessions whose files differ, as Shoal keeps each
+/// space's ACP sessions apart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct FeedKey {
+    space: SpaceId,
     integration: IntegrationKind,
     session: AgentSessionId,
 }
@@ -94,6 +98,7 @@ impl Feeds {
     /// The feed of `source`'s session, started when nobody follows it yet.
     pub(super) async fn feed(&self, source: &SessionSource) -> Result<Arc<Feed>> {
         let key = FeedKey {
+            space: source.session.space.clone(),
             integration: source.session.integration,
             session: source.session.session.session.clone(),
         };
