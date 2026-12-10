@@ -26,7 +26,6 @@ pub mod items;
 pub mod leases;
 pub mod menu;
 pub mod overviews;
-pub mod pause;
 pub mod priority;
 pub mod queue;
 pub mod removal;
