@@ -1,4 +1,3 @@
-//! What a start reports of the agent it started.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result, bail};
@@ -57,8 +56,6 @@ fn queued(space: &Space, entry: &QueueEntry, waiting: usize) -> String {
     )
 }
 
-/// Report the agent of `entry` queued in the space `name`, or without
-/// `name` after a line that named the space.
 pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     name: Option<&str>,
@@ -69,8 +66,6 @@ pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
     Ok(0)
 }
 
-/// Where the hub placed the start of `decision`, with the machines it
-/// skipped.
 pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     decision: &Decision,
@@ -79,8 +74,6 @@ pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
     ctx.emit(&text, Started::Placement(decision.clone()))
 }
 
-/// That the start `pooled` waits in the hub's pool, with the machines its
-/// placement skipped and what starting it warned of.
 pub(in crate::cli::commands) fn report_pooled<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     pooled: PooledLaunch,
@@ -100,7 +93,6 @@ pub(in crate::cli::commands) fn report_pooled<C: Prints<Started>>(
     Ok(0)
 }
 
-/// `first`, then a line for each machine `decision` skipped.
 fn placement_text(first: String, decision: &Decision) -> String {
     std::iter::once(first)
         .chain(decision.skipped.iter().map(|skipped| {
@@ -111,7 +103,6 @@ fn placement_text(first: String, decision: &Decision) -> String {
         .join("\n")
 }
 
-/// What a start that waits in the hub's pool reports first.
 const UNPLACED: &str = "waits in the hub's pool: no machine has room now";
 
 fn placed(decision: &Decision) -> String {
@@ -168,7 +159,6 @@ fn unanswered_why(unanswered: Unanswered) -> &'static str {
     }
 }
 
-/// Why a start of `agent` skipped a machine as `why`.
 fn skipped_why(why: SkippedBy, agent: Option<&str>) -> Cow<'static, str> {
     Cow::Borrowed(match why {
         SkippedBy::NoRepository => "repository not registered; `shoal repo add` there registers it",

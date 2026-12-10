@@ -1,5 +1,3 @@
-//! The spaces a command that acts on several selects, on this machine and the
-//! other joined machines.
 use anyhow::Result;
 use shoal_protocol::hub::{MachineSelector, Member, directory::Listed};
 use shoal_protocol::model::Located;

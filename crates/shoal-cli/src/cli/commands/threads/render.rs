@@ -1,4 +1,3 @@
-//! How a thread reads on the terminal.
 use shoal_protocol::{
     code::CodeRef,
     edits::{EditDiff, EditEntry, EditKind, EditSize},

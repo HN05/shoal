@@ -1,4 +1,3 @@
-//! `shoal reparent`.
 use anyhow::Result;
 
 use crate::cli::{args::space::ReparentArgs, context::CommandContext, leaf::LeafCommand};
@@ -20,7 +19,6 @@ pub(in crate::cli::commands) async fn reparent(
     Ok(0)
 }
 
-/// Where the space was and is, or that it was there already.
 fn moved_line(moved: &Reparented) -> String {
     let name = &moved.space.name;
     match (moved.changed, &moved.to) {

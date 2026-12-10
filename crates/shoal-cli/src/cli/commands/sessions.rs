@@ -1,5 +1,3 @@
-//! `shoal attach`, and what the CLI does its own way in the attach steps
-//! [`shoal_workers::attach`] takes.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use shoal_protocol::reach::Question;
 
@@ -56,7 +54,6 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
     Ok(0)
 }
 
-/// Refuse an attach from a scoped execution, or without a terminal.
 fn require_attachable(ctx: &Context) -> Result<()> {
     ensure!(
         !ctx.inherits_scope(),
@@ -205,8 +202,6 @@ fn chosen_elsewhere(space: SpaceId, machine: String) -> Chosen {
     Chosen::Elsewhere { space, machine }
 }
 
-/// The space whose session this terminal last left running, other than
-/// the current one, on this machine or another joined one.
 async fn previous(ctx: &Context) -> Result<Chosen> {
     let everywhere =
         crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left, Question::Control).await?;
@@ -311,8 +306,6 @@ pub(in crate::cli) async fn chat_places(
         .collect()
 }
 
-/// The only running chat of the registered checkout the current directory
-/// is in.
 pub(in crate::cli::commands) async fn checkout_chat(
     ctx: &Context,
     chats: &[Space],

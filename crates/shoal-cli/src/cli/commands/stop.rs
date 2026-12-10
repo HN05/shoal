@@ -1,4 +1,3 @@
-//! `shoal stop`.
 use anyhow::{Result, ensure};
 use shoal_selectors::Selector;
 

@@ -5,8 +5,6 @@ use crate::cli::list_status::ListStatus;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::test_support;
 
-/// The rows `shoal list` prints of space 0, hidden, and a chat beside it,
-/// showing `hidden`.
 fn rows(hidden: HiddenSpaces) -> Vec<String> {
     let mut zero = test_support::chat(SpaceId::ROOT, None, "root", Path::new("/root"));
     (zero.number, zero.name, zero.hidden) = (0.into(), "user".into(), true);
@@ -43,7 +41,6 @@ fn a_list_leaves_space_0_out_unless_it_shows_hidden_spaces() {
     );
 }
 
-/// A waiting seed build's task space, `task`, and its queue entry.
 fn waiting_seed_build() -> (Space, QueueEntry) {
     let mut task = test_support::chat("task", Some("repo"), "chat", Path::new("/repo"));
     (task.number, task.name, task.hidden) = (9.into(), "seed build".into(), true);

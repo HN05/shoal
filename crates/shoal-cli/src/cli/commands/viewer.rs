@@ -54,8 +54,6 @@ pub(in crate::cli::commands) async fn session(
     Followed::Session { space, viewer }
 }
 
-/// The session of the agent the start of `entry`, in the space `space`,
-/// starts, once it runs there.
 pub(in crate::cli::commands) async fn started(
     env: &Environment,
     space: SpaceId,
@@ -83,7 +81,6 @@ pub(in crate::cli::commands) async fn demo(
     }
 }
 
-/// What an earlier release viewed before an update.
 pub(in crate::cli::commands) async fn resumed(
     env: &Environment,
     space: SpaceId,
@@ -197,8 +194,6 @@ async fn keep_attached(
     }
 }
 
-/// What this terminal shows of the follower, and where the installed
-/// release takes the view up.
 struct Shown<'a> {
     machine: &'a str,
     link: Link,
@@ -230,7 +225,6 @@ impl<'a> Shown<'a> {
         }
     }
 
-    /// The attach's end once `event` ends it.
     fn show(&mut self, event: Option<Event>) -> Result<Option<Ended>> {
         let Some(event) = event else {
             bail!("stopped following machine {}", self.machine);
@@ -277,7 +271,6 @@ struct Resume {
 }
 
 impl Resume {
-    /// Returning to the session the machine chose, at `place`.
     fn chosen(&self, place: Origin) {
         self.register(View::Session { place });
     }
@@ -342,7 +335,6 @@ fn typed_keys() -> mpsc::UnboundedReceiver<Vec<u8>> {
     receiver
 }
 
-/// `shoal attach` of `again`, in the state directory `state`.
 fn resume_arguments(state: &Path, again: &ViewedAgain) -> Vec<OsString> {
     let again = serde_json::to_string(again).expect("a view serializes");
     let state = state.as_os_str().to_owned();
@@ -374,7 +366,6 @@ fn show_bytes(bytes: &[u8]) -> Result<()> {
     Ok(stdout.flush()?)
 }
 
-/// This terminal, as the process that inherited `env` sees it.
 async fn this_terminal(env: &Environment) -> Terminal {
     Terminal {
         size: terminal_size(),

@@ -1,4 +1,3 @@
-//! `shoal list --print`.
 use crate::cli::{args::space::ListArgs, context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_protocol::hub::directory::{HubView, Listed};

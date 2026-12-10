@@ -1,6 +1,5 @@
 use super::*;
 
-/// The chat `3 talk`, reading the worktrees `reads` lists.
 fn reader(reads: serde_json::Value) -> Reads {
     let reader = serde_json::from_value(serde_json::json!({
         "id": "talk", "number": 3, "name": "talk", "repository_id": "repo",

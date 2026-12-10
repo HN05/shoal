@@ -1,4 +1,3 @@
-//! Commands that act on any space, a workspace or a chat.
 mod done;
 mod list;
 mod open;

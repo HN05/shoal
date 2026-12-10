@@ -23,7 +23,6 @@ mod machine;
 
 pub(in crate::cli::commands) use located::{launch_args, starting};
 
-/// Refuse what `args` alone refuse, then [`settle`] the launch.
 pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     ctx: &CommandContext<C>,
     args: StartArgs,
@@ -86,7 +85,6 @@ pub(in crate::cli::commands) async fn settle_new<C: Starts>(
     }
 }
 
-/// How sending a settled start ended.
 enum Sent {
     Done(i32),
     /// The machine the hub's placement chose dropped out before the start

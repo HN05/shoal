@@ -1,4 +1,3 @@
-//! Shoal's own status, and `shoal daemon start`, `stop` and `restart`.
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_selectors::Selector;
@@ -103,9 +102,6 @@ fn status_message(status: &crate::protocol::DaemonStatus) -> String {
     message
 }
 
-/// The limit on Shoal's work memory and what sets it, such as
-/// `Work memory limit: 22.5 GiB, 75% of RAM, from load`, with the work
-/// slice's cap where it differs.
 fn work_memory_line(limit: &WorkMemoryLimit) -> String {
     let line = limit_line(limit);
     match limit.slice {
@@ -118,7 +114,6 @@ fn work_memory_line(limit: &WorkMemoryLimit) -> String {
     }
 }
 
-/// The limit on Shoal's work memory and what sets it.
 fn limit_line(limit: &WorkMemoryLimit) -> String {
     let mut parts: Vec<String> = limit.bytes.map(ui::size_label).into_iter().collect();
     parts.extend(limit.percent.map(|percent| format!("{percent}% of RAM")));
@@ -188,7 +183,6 @@ pub(super) async fn restart(
 }
 
 pub(super) enum Left {
-    /// The stopped work of these spaces, by number, which the exit stopped.
     Spaces(Vec<SpaceNumber>),
     /// Not known, as from a daemon that does not say.
     Unknown,
@@ -294,8 +288,10 @@ async fn start_service(ctx: &Context, paths: &CommandPaths) -> Result<()> {
 pub(super) enum Stopping {
     /// It exited, after the work in progress it waited for, leaving what it
     /// says it stopped.
-    Stopped { left: Left, waited_for: Vec<Work> },
-    /// It runs work in progress its exit would cut off, and keeps running.
+    Stopped {
+        left: Left,
+        waited_for: Vec<Work>,
+    },
     Refused(Vec<Work>),
 }
 

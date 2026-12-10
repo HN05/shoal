@@ -1,4 +1,3 @@
-//! `shoal done` and `shoal done --undo`.
 use crate::cli::args::coordination::DoneArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use crate::client::output::spaces::Done as Finished;

@@ -1,4 +1,3 @@
-//! `shoal open`.
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
 use crate::cli::{args::space::OpenArgs, leaf::LeafCommand};

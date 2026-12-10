@@ -1,5 +1,3 @@
-//! The text `shoal skill ls` prints: each source with its state, then each
-//! skill with its origin and the AI tools that hold it.
 use shoal_protocol::skills::{SkillListing, SkillOrigin, SkillStatus, SourceStatus};
 
 use crate::{

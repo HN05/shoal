@@ -1,4 +1,3 @@
-//! `shoal config install` and `shoal config reset`.
 use anyhow::Result;
 
 use crate::cli::{

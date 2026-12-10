@@ -1,4 +1,3 @@
-//! Where `shoal move` takes spaces.
 use shoal_protocol::reach::Question;
 use std::{
     io::IsTerminal,
@@ -21,8 +20,6 @@ enum Named {
     File(PathBuf),
 }
 
-/// The destination a move goes to, with the temporary directory the
-/// package that goes to standard output waits in.
 pub(super) struct Chosen {
     pub(super) destination: MoveDestination,
     _stream: Option<tempfile::TempDir>,

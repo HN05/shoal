@@ -1,4 +1,3 @@
-//! `shoal rename`.
 use crate::cli::{
     args::{space::RenameArgs, space_arg::SpaceArg},
     context::CommandContext,
@@ -32,7 +31,6 @@ impl LeafCommand for RenameArgs {
     type Output = Renamed;
 }
 
-/// What `shoal rename`'s arguments ask for.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::cli::commands) enum Asked {
     /// Name the space given, else the one this runs in.
@@ -43,7 +41,6 @@ pub(in crate::cli::commands) enum Asked {
     /// Ask for a name for the space an issue or PR selects, else for one
     /// picked among every space.
     Pick(Option<SpaceArg>),
-    /// Ask the space's agent to name it.
     Request(Option<SpaceArg>),
 }
 

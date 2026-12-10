@@ -2,8 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// The hub's view from the machine `here`, numbered 1, beside `desk`,
-/// numbered 2.
 fn view() -> HubView {
     let member = |id: &str, number: u32| {
         json!({

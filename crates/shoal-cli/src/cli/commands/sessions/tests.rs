@@ -5,7 +5,6 @@ use shoal_protocol::test_support::{self, states};
 
 use super::*;
 
-/// The chat `id` whose state `snapshot` records.
 fn chat(id: &str, snapshot: &shoal_protocol::space_state::SpaceSnapshot) -> Space {
     let mut chat = test_support::chat(id, Some("repo"), "chat", Path::new("/repo"));
     chat.space_state = SpaceState::of(snapshot);

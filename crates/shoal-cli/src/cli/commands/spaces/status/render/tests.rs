@@ -19,8 +19,6 @@ fn from<T: DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).unwrap()
 }
 
-/// The ready workspace `fix-login`, numbered 7, whose setup finished, with
-/// nothing else to show.
 fn workspace_view() -> StatusView {
     let path = Path::new("/work/fix-login");
     let mut workspace = test_support::workspace("ws-7", "repo", "fix-login", path);
@@ -45,7 +43,6 @@ fn workspace_view() -> StatusView {
     })))
 }
 
-/// The stopped chat `notes` in plan mode, numbered 8.
 fn chat_view() -> StatusView {
     let mut chat = test_support::chat("notes", Some("repo"), "plan", Path::new("/repo"));
     chat.number = 8.into();
@@ -104,7 +101,6 @@ fn shown(view: &StatusView) -> String {
     status_text(view, Palette::stdout(true), NOW)
 }
 
-/// The values of the unindented lines that start with `label`.
 fn fields<'a>(text: &'a str, label: &str) -> Vec<&'a str> {
     (text.lines())
         .filter_map(|line| line.strip_prefix(label))
@@ -112,18 +108,14 @@ fn fields<'a>(text: &'a str, label: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The value of the first unindented line that starts with `label`.
 fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
     fields(text, label).into_iter().next()
 }
 
-/// The indented lines below the first line that starts with `label`,
-/// trimmed.
 fn below<'a>(text: &'a str, label: &str) -> Vec<&'a str> {
     below_line(text, |line| line.starts_with(label))
 }
 
-/// The indented lines below the first line `heads` accepts, trimmed.
 fn below_line(text: &str, heads: impl Fn(&str) -> bool) -> Vec<&str> {
     (text.lines())
         .skip_while(|line| !heads(line))
@@ -947,7 +939,6 @@ fn a_space_on_another_machine_names_the_machine() {
     assert!(last.starts_with("Runs on machine laptop"), "{text}");
 }
 
-/// The view `shoal status` gets of `space`.
 fn view_of(space: &Space) -> StatusView {
     match space.clone().into_workspace() {
         Ok(workspace) => {

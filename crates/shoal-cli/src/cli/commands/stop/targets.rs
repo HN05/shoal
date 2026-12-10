@@ -1,4 +1,3 @@
-//! Which spaces a stop takes, and refusing them before any stops.
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
 

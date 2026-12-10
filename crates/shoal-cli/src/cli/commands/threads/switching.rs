@@ -1,4 +1,3 @@
-//! `shoal thread switch`, `add` and `remove`.
 use crate::cli::args::threads::{ThreadAddArgs, ThreadRemoveArgs, ThreadSwitchArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

@@ -1,5 +1,3 @@
-//! Sending a start whose agent runs in its caller, and the place worker that
-//! carries out its plan; [`shoal_workers::starts`] runs them.
 use crate::cli::context::{CommandContext, Context};
 use anyhow::Result;
 use shoal_workers::starts::{self, Placed};
@@ -58,7 +56,6 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     with_placement(ctx, placement, run_here(ctx, launched, attach, agent)).await
 }
 
-/// A launch to send, with where the hub placed it as it settled.
 pub(in crate::cli::commands) struct Sending {
     pub launch: Launch,
     pub placement: Option<Box<Decision>>,

@@ -1,5 +1,3 @@
-//! `shoal send`: an alert, or with a thread's number a post in that thread (see
-//! [`super::threads`]).
 use crate::cli::args::coordination::SendArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
@@ -200,7 +198,6 @@ fn show_refused(refused: &[RefusedSpace]) {
     }
 }
 
-/// A space's label, marked as a chat when it has no worktree.
 fn reached_label(reached: &ReachedSpace) -> String {
     match reached.worktree {
         true => reached.space.label(),

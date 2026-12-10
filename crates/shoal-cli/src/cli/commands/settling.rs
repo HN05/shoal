@@ -1,6 +1,3 @@
-//! The dialogue in which the daemon settles a start or creation, which a
-//! terminal answers by picking what the daemon leaves open.
-//! `docs/design/spaces.md` (Settling a start) describes it.
 use anyhow::{Result, bail};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::launches::placing::Terminal;
@@ -22,7 +19,6 @@ use crate::{
     },
 };
 
-/// How the dialogue ended.
 pub(in crate::cli::commands) enum Outcome {
     Settled(Box<Settled>),
     /// The user resumed the stopped agent of this workspace instead.
@@ -90,7 +86,6 @@ pub(in crate::cli::commands) fn forget_settled_answers(launch: &mut Launch, give
     launch.replace = given.replace;
 }
 
-/// The answer to an open choice, or the stopped agent resumed instead.
 enum Answered {
     Answer(Answer),
     Resume(SpaceId),

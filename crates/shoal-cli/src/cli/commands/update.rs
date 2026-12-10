@@ -1,4 +1,3 @@
-//! `shoal update`.
 use anyhow::Result;
 use shoal_protocol::hub::{HubUpdate, Updating};
 
@@ -30,15 +29,12 @@ pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String
     }
 }
 
-/// Report the rollout the hub recorded.
 fn report_hub(ctx: &CommandContext<UpdateArgs>, updated: HubUpdate) -> Result<i32> {
     let message = hub_update_message(&updated);
     ctx.emit_styled(Style::Success, &message, Update::Hub(updated))?;
     Ok(0)
 }
 
-/// What `shoal update` says of the rollout `updated` names: where it
-/// stands, then each machine's stage.
 fn hub_update_message(updated: &HubUpdate) -> String {
     let Some(rollout) = &updated.rollout else {
         return format!("The hub's Shoal {} is up to date", updated.running);
@@ -115,8 +111,6 @@ async fn install_here(
     Ok(0)
 }
 
-/// The line that says the hub, which runs `hub_release`, still refuses this
-/// machine at `version`; empty when it does not.
 fn hub_refusal(hub_release: Option<&str>, version: &str) -> String {
     match hub_release {
         Some(hub) if hub != version => format!(

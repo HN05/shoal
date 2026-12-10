@@ -1,4 +1,3 @@
-//! `shoal stop --processes` and `--leftovers`.
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
 

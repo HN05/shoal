@@ -1,4 +1,3 @@
-//! `shoal send <thread>`.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use shoal_protocol::chat_marks::ChatMarked;
 use std::path::PathBuf;

@@ -1,4 +1,3 @@
-//! The launch a start's arguments ask for, made where the start is made.
 use crate::cli::ui::Acting;
 use std::ffi::OsString;
 
@@ -34,8 +33,6 @@ fn made_here(ctx: &Context, launch: &mut Launch) -> Result<()> {
     Ok(())
 }
 
-/// Agent arguments as a queued launch carries them, refusing one that is
-/// not UTF-8.
 pub(in crate::cli::commands) fn launch_args(args: Vec<OsString>) -> Result<Vec<String>> {
     (args.into_iter())
         .map(|arg| {

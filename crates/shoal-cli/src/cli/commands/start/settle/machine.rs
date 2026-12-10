@@ -1,4 +1,3 @@
-//! A start whose `--machine` names this machine, which starts here.
 use shoal_protocol::reach::Question;
 use shoal_protocol::{hub::directory::HubView, launches::Launch, model::HiddenSpaces};
 

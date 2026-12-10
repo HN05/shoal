@@ -1,4 +1,3 @@
-//! Stopping several spaces at once.
 use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_selectors::Selector;
@@ -128,15 +127,11 @@ async fn stop(ctx: &Context, space: &Space, acknowledge_unproven: bool) -> Resul
 }
 
 enum Stop {
-    /// A space's agents and commands stopped, with how many untracked
-    /// processes, the launches the stop removed from the queue, and whether
-    /// it saved work for `shoal resume`.
     Space {
         other_processes: usize,
         cancelled: Vec<QueueEntry>,
         saved: bool,
     },
-    /// A CI job's workspace, whose run the forge was asked to cancel.
     CancelledRun(String),
 }
 
@@ -172,6 +167,5 @@ impl Stop {
 
 enum Outcome {
     Stopped(SpaceName),
-    /// A CI job's workspace, whose run the forge was asked to cancel.
     Cancelled(CancelledRun),
 }

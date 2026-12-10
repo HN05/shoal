@@ -2,8 +2,6 @@ use shoal_protocol::launches::Launch;
 
 use super::forget_settled_answers;
 
-/// A start placed again takes back what the machine that dropped out
-/// offered, and keeps what every machine reads alike.
 #[test]
 fn a_start_placed_again_forgets_the_answers_of_the_machine_that_dropped_out() {
     let given = Launch {

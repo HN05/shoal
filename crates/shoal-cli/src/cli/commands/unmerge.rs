@@ -1,4 +1,3 @@
-//! `shoal unmerge`.
 use crate::cli::args::changes::UnmergeArgs;
 use crate::cli::ui::Acting;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};

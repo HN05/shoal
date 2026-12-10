@@ -88,7 +88,6 @@ async fn read_to_stdout(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
     }
 }
 
-/// Whether `error` is standard output's reader going away.
 fn stdout_closed(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause
@@ -97,7 +96,6 @@ fn stdout_closed(error: &anyhow::Error) -> bool {
     })
 }
 
-/// Standard output, which a package read writes into as it arrives.
 struct Stdout;
 
 impl std::io::Write for Stdout {

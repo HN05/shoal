@@ -1,4 +1,3 @@
-//! `shoal thread`.
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::args::threads::{ThreadForwardArgs, ThreadOpenArgs, ThreadResolveArgs};
 use crate::cli::ui::Acting;

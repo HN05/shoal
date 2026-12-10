@@ -1,4 +1,3 @@
-//! `shoal rm`.
 use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 

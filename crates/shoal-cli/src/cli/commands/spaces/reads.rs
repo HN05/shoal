@@ -1,4 +1,3 @@
-//! `shoal read` and `shoal unread`.
 use anyhow::Result;
 
 use crate::cli::{
@@ -23,15 +22,12 @@ impl LeafCommand for UnreadArgs {
     type Output = Reads;
 }
 
-/// Whether a command starts or ends reading.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::cli::commands) enum Reading {
     Read,
     Unread,
 }
 
-/// Make the reader `args` names start or stop reading the worktrees of the
-/// spaces it names, and show what it reads then.
 pub(in crate::cli::commands) async fn read<C: Prints<Reads>>(
     ctx: &CommandContext<C>,
     reading: Reading,
@@ -48,7 +44,6 @@ pub(in crate::cli::commands) async fn read<C: Prints<Reads>>(
     Ok(0)
 }
 
-/// What `reading` sends for the reader a picker offers.
 pub(in crate::cli::commands) fn acting(reading: Reading, reads: Vec<SpaceSelector>) -> Acting {
     Acting::request(move |space| match reading {
         Reading::Read => spaces::read(space, reads.clone()),
@@ -56,7 +51,6 @@ pub(in crate::cli::commands) fn acting(reading: Reading, reads: Vec<SpaceSelecto
     })
 }
 
-/// The worktrees the reader reads, one line each.
 fn text(reads: &Reads) -> String {
     let reader = &reads.reader;
     let read: Vec<&WorktreeAccess> = (reader.accesses.iter())

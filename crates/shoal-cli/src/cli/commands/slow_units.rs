@@ -1,4 +1,3 @@
-//! `shoal daemon slow`: the daemon's slow record.
 use anyhow::Result;
 use shoal_protocol::{hub::MachineSelector, slow_units::SlowUnit};
 
@@ -30,8 +29,6 @@ pub(super) async fn run(ctx: &CommandContext<DaemonSlowArgs>, args: DaemonSlowAr
     Ok(0)
 }
 
-/// The rows of `unit`, which ended at `ended`: what it was and how long it
-/// took, its time per kind, then its slowest steps.
 fn rows(unit: &SlowUnit, ended: &str) -> Vec<String> {
     let mut heading = format!(
         "{ended} {} {} {:.1}ms",

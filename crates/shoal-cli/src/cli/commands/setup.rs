@@ -1,4 +1,3 @@
-//! `shoal setup`, and the CLI's side of every workspace's preparation.
 use anyhow::{Result, ensure};
 use shoal_workers::{
     following::Display,
@@ -172,9 +171,6 @@ impl<C> Frontend for CommandContext<C> {
     }
 }
 
-/// Whether the user confirms deleting the workspace whose setup `failed`
-/// with its setup's changes, naming the machine its worktree is on when
-/// another runs it.
 fn deletes(ctx: &Context, failed: &FailedSetup<'_>) -> Result<bool> {
     let workspace = failed.workspace;
     let on = (failed.machine).map_or_else(String::new, |machine| format!(" on {}", machine.name));

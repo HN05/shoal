@@ -1,5 +1,3 @@
-//! A shell inside the worktree of a workspace a move ended goes elsewhere once
-//! it is gone.
 use anyhow::Result;
 use shoal_protocol::reach::Question;
 use std::path::PathBuf;

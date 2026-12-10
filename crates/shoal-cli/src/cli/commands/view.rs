@@ -1,4 +1,3 @@
-//! `shoal view`.
 use crate::cli::{
     context::CommandContext,
     leaf::{LeafCommand, Prints},
@@ -221,7 +220,6 @@ fn relation_line(relations: &[Relation]) -> Option<String> {
     Some(format!("Relation: {}", names.join(", ")))
 }
 
-/// A line for each other worker of an issue, as `status` names them.
 fn worker_lines(workers: &[Worker]) -> Vec<String> {
     (workers.iter())
         .map(|worker| format!("Also worked by {worker}"))

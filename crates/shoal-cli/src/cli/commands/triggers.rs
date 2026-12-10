@@ -1,4 +1,3 @@
-//! `shoal trigger`.
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
@@ -119,8 +118,6 @@ async fn fire(
     Ok(i32::from(failed))
 }
 
-/// What became of one firing of the trigger `name`, naming the issue or PR
-/// it fired for.
 fn fired_text(name: &str, fired: &Fired) -> String {
     let (item, text) = match fired {
         Fired::Ran { run } => (run.item.as_ref(), run_text(run)),
@@ -208,7 +205,6 @@ fn trigger_rows(
         .collect()
 }
 
-/// An issue a trigger waits to fire for, under the trigger's row.
 fn pending_row(issue: &PendingIssue, palette: Palette) -> String {
     let text = format!(
         "  {} unowned since {}, fires {}",

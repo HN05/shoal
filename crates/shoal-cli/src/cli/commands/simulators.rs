@@ -1,4 +1,3 @@
-//! `shoal acquire sim` and the simulator listing.
 use crate::cli::args::resources::{AcquireSimArgs, HistorySimArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::LeafCommand;

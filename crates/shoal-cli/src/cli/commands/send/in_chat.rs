@@ -1,4 +1,3 @@
-//! What `shoal send --in-chat` tells the agent it marked.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 use shoal_protocol::chat_marks::{ChatMark, ChatMarked};

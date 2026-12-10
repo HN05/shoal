@@ -1,6 +1,3 @@
-//! The status of a space whose machine is offline, as that machine last
-//! reported it, or of one that waits in the hub's pool, as the pool keeps
-//! it.
 use anyhow::Result;
 use shoal_protocol::{status::ReportedStatus, time::UnixTime};
 use shoal_selectors::Selector;
@@ -19,7 +16,6 @@ pub(super) fn show(ctx: &CommandContext<StatusArgs>, reported: ReportedStatus) -
     ctx.show(reported, |reported| out!("{}", text(reported, palette)))
 }
 
-/// What the status of a space that waits in the hub's pool notes.
 const POOLED: &str = "The first machine with room claims it, and records the space then";
 
 fn text(reported: &ReportedStatus, palette: Palette) -> String {

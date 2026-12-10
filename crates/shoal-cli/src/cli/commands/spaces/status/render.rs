@@ -1,4 +1,3 @@
-//! How text shows a space's status.
 use super::StatusView;
 use crate::{
     cli::{
@@ -23,7 +22,6 @@ pub(super) fn render_status(view: &StatusView, json: bool) {
     );
 }
 
-/// The text `shoal status` shows for `view` at the time `now`.
 fn status_text(view: &StatusView, palette: Palette, now: UnixTime) -> String {
     let mut text = Text::default();
     let out = &mut text;
@@ -198,8 +196,6 @@ fn task_text(space: &Space, task: SpaceTask, palette: Palette) -> String {
     text.into_string()
 }
 
-/// The worktrees the space reads, each by the names of the spaces that
-/// write it.
 fn render_reads<R: RepositoryPart>(out: &mut Text, space: &Space<R>) {
     let reads: Vec<String> = (space.accesses.iter())
         .filter(|access| access.access == Access::Read)

@@ -1,5 +1,3 @@
-//! Stopping the spaces other joined machines run. The hub holds a stop while
-//! the machine is offline.
 use anyhow::Result;
 use shoal_protocol::{
     hub::{

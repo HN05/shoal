@@ -1,5 +1,3 @@
-//! What this terminal reports for the daemon to place a start's agent by,
-//! and whether it runs or attaches to an agent the launch placed.
 use std::io::IsTerminal;
 
 use crate::cli::context::Context;
@@ -7,11 +5,8 @@ use shoal_protocol::launches::placing::Terminal;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(in crate::cli::commands) struct StartOptions {
-    /// Run in this terminal instead of a new tab or detached session.
     pub here: bool,
-    /// Focus the new tab or session whatever the `focus` setting says.
     pub focus: bool,
-    /// Wait for a new workspace's preparation before returning.
     pub wait: bool,
 }
 
@@ -27,7 +22,6 @@ impl StartOptions {
 
 pub(in crate::cli::commands) use shoal_workers::starts::Attach;
 
-/// What only this process's terminal holds of a start `options` make.
 pub(in crate::cli::commands) fn terminal(ctx: &Context, options: &StartOptions) -> Terminal {
     Terminal {
         here: options.here,

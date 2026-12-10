@@ -1,4 +1,3 @@
-//! `shoal sleep`.
 use crate::cli::args::coordination::SleepArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

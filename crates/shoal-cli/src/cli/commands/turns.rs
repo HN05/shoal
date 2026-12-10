@@ -70,7 +70,6 @@ async fn check_each(ctx: &Context, spaces: &[TargetSpace]) -> Result<()> {
     Ok(())
 }
 
-/// A selected space, with the other joined machine it runs on.
 struct TargetSpace {
     id: SpaceId,
     name: SpaceName,
@@ -99,7 +98,6 @@ impl TargetSpace {
             .await
     }
 
-    /// Report the interrupt of `turn`, done or failed.
     fn report(&self, ctx: &Context, report: &mut ui::Report<Agent>, turn: TurnInterruption) {
         let described = format!("{} in {}", turn.agent, self.described());
         match turn.error {

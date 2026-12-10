@@ -1,4 +1,3 @@
-//! The spaces `shoal move` takes.
 use crate::cli::ui::Acting;
 use crate::transfer::{MoveDestination, MoveOrder};
 use anyhow::{Context as _, Result, ensure};

@@ -1,4 +1,3 @@
-//! `shoal thread list` and `shoal view thread`.
 use crate::cli::args::threads::ThreadListArgs;
 use crate::cli::{
     context::CommandContext,

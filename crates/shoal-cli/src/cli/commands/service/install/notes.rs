@@ -1,5 +1,3 @@
-//! What `shoal daemon install` points out once the service runs: what the
-//! machine still lacks, and what the user still has to do.
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
@@ -17,8 +15,6 @@ use crate::{
 };
 
 pub(super) struct Notes {
-    /// Whether the install changed the definition of a daemon that kept
-    /// running.
     pub(super) restart_needed: bool,
     hosts: TerminalHosts,
     /// None while the global config does not load.
@@ -46,8 +42,6 @@ impl Notes {
         self.hosts.installed.clone()
     }
 
-    /// Print each note that applies, after the install wrote the global
-    /// `config` when `config_created`, for the process that inherited `env`.
     pub(super) fn print(
         &self,
         (paths, env): (&Paths, &Environment),
@@ -98,8 +92,6 @@ impl TerminalHosts {
         }
     }
 
-    /// What to install, or which default host to set in `config`, when the
-    /// default host is not installed.
     pub(super) fn missing_default(&self, config: &Path) -> Option<String> {
         let default = self.default.filter(|host| !self.installed.contains(host))?;
         Some(match self.installed.first() {
@@ -115,8 +107,6 @@ impl TerminalHosts {
     }
 }
 
-/// The agents the global config defines whose tools the `PATH` the service
-/// gives the daemon finds.
 pub(super) struct AgentTools {
     pub(super) path: String,
     pub(super) found: Vec<String>,
@@ -133,8 +123,6 @@ impl AgentTools {
         }
     }
 
-    /// That the daemon cannot launch an agent, when `PATH` finds none of
-    /// their tools.
     pub(super) fn missing(&self) -> Option<String> {
         self.found.is_empty().then(|| {
             format!(

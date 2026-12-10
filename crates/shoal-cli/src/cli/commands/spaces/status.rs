@@ -1,4 +1,3 @@
-//! `shoal status` of a space.
 mod render;
 mod reported;
 
@@ -60,8 +59,6 @@ pub(in crate::cli::commands) async fn status(
     Ok(0)
 }
 
-/// The spaces `target` finds, one line each, warning when the other
-/// machines' are left out.
 async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Result<()> {
     let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
     ui::warn_left_out(&found);

@@ -1,4 +1,3 @@
-//! `shoal daemon install`.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
@@ -38,7 +37,6 @@ pub(super) async fn install(
     show_definition(ctx, &executable, Platform::current()?)
 }
 
-/// Install the daemon service and start it.
 pub(super) async fn set_up<C: Prints<Installed>>(
     ctx: &CommandContext<C>,
     executable: Option<PathBuf>,
@@ -81,7 +79,6 @@ pub(super) async fn set_up<C: Prints<Installed>>(
     Ok(0)
 }
 
-/// Print the definition install would write, writing nothing.
 fn show_definition(
     ctx: &CommandContext<DaemonInstallArgs>,
     executable: &Path,

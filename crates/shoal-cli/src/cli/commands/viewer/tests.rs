@@ -16,8 +16,6 @@ fn entry() -> QueueEntry {
     .unwrap()
 }
 
-/// A session followed in the space `ui`, following the start of `entry`
-/// when given, else returning to the place `again` when given.
 fn followed(started: Option<QueueEntry>, again: Option<Origin>) -> Followed {
     let viewer = Viewer {
         started: started.map(Box::new),
