@@ -28,7 +28,6 @@ fn subagents(count: u64) -> BTreeMap<PathBuf, EventsRead> {
     (0..count).map(file).collect()
 }
 
-/// The events of records of `file` at `offsets`, from `from` to `to`.
 fn events(file: &str, identity: FileIdentity, from: u64, offsets: &[u64]) -> SessionEvents {
     let event = |&offset| Event {
         file: file.into(),

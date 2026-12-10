@@ -1,6 +1,3 @@
-//! Following a space's agent session as the events the daemon parses from
-//! its files, reading a file's earlier events by page, and fetching the
-//! bodies the events name.
 mod cursor;
 
 use std::{ops::Range, path::PathBuf};
@@ -33,15 +30,11 @@ pub struct EventFollow<D> {
     /// The session it was asked for, none for the space's current one.
     named: Option<AgentSessionId>,
     responses: Option<Responses<BufReader<UnixStream>>>,
-    /// The session it follows now.
     session: FollowedSession,
-    /// Where it read each of the session's files to.
     cursor: Cursor,
-    /// The session followed, until [`Self::next`] returns it.
     first: Option<FollowedSession>,
 }
 
-/// What a follow of a session's events brings.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FollowedEvents {
     /// The session whose events come next: the one followed, and once the
@@ -192,8 +185,6 @@ pub async fn read_session_page(
     request(daemon, method).await
 }
 
-/// Where a body an event names lies: its range of the event's file, or a
-/// file of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BodyAt {
     pub file: PathBuf,

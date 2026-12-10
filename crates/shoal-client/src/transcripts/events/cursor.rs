@@ -22,7 +22,6 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
-    /// A cursor that read each file to where `from` says.
     pub(super) fn holding(from: BTreeMap<PathBuf, EventsRead>) -> Self {
         Self {
             read: from,

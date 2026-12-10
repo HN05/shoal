@@ -1,6 +1,3 @@
-//! Following a terminal on another machine, a session's or a terminal
-//! demo's, across dropped links: a task attaches, shows what it sends and
-//! attaches again once the machine answers, until its caller stops it.
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -25,12 +22,12 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// screen.
 const EVENTS: usize = 64;
 
-/// What a follower shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Followed {
-    /// A session of a space, as an attach there chooses it.
-    Session { space: SpaceId, viewer: Viewer },
-    /// A space's terminal demo.
+    Session {
+        space: SpaceId,
+        viewer: Viewer,
+    },
     Demo {
         space: SpaceId,
         name: String,
@@ -38,7 +35,6 @@ pub enum Followed {
     },
 }
 
-/// Which lost links the follower attaches again after.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Again {
     /// Only one that dropped once attached; a first attach that loses the
@@ -49,18 +45,18 @@ pub enum Again {
     Always,
 }
 
-/// What the follower reports, in order.
 #[derive(Debug)]
 pub enum Event {
-    /// The attach got through, the first time or again after a lost link.
     Attached,
-    /// Bytes the terminal there wrote.
     Screen(Vec<u8>),
     /// The session the machine chose, whose place attaching again names.
     Chosen(ChosenSession),
     /// The link dropped. `running`, such as the session, keeps running
     /// there, and the follower attaches again after `wait`.
-    Lost { running: String, wait: Duration },
+    Lost {
+        running: String,
+        wait: Duration,
+    },
     /// The attach ended there; the last event.
     Ended(Ended),
     /// The follower failed; the last event.
@@ -69,9 +65,7 @@ pub enum Event {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ended {
-    /// The attach's exit code.
     pub code: i32,
-    /// Whether it left its session running.
     pub open: bool,
 }
 
@@ -204,9 +198,7 @@ impl Waits {
 
 #[derive(Debug, Default)]
 struct Reported {
-    /// The session it chose, once it says.
     chosen: Option<ChosenSession>,
-    /// Whether it left that session running, once it says so.
     left_open: bool,
 }
 
@@ -299,7 +291,6 @@ async fn show_screen(
     }
 }
 
-/// The caller's keys and sizes, with the last size it sent.
 struct Input {
     frames: mpsc::UnboundedReceiver<ToSession>,
     size: Option<TerminalSize>,

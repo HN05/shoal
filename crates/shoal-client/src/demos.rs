@@ -1,4 +1,3 @@
-//! Requests about a workspace's demos, and the streams to a running one.
 mod forwarding;
 
 pub use forwarding::{Forward, forward, start_viewer};
@@ -15,8 +14,6 @@ use crate::leases::Acquisition;
 use shoal_protocol::protocol::DemoMethod;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The demos running in `workspace`, or in every workspace, for the caller
-/// to do what `purpose` says with them.
 pub async fn running(
     daemon: &impl Daemon,
     workspace: Option<SpaceSelector>,
@@ -25,8 +22,6 @@ pub async fn running(
     request(daemon, listing(workspace, purpose)).await
 }
 
-/// The listing of the demos running in `workspace` that [`running`] sends,
-/// which a picker offers the workspaces of.
 pub fn listed(workspace: SpaceSelector, purpose: DemoUse) -> Prepared<Vec<Running>> {
     Prepared::new(listing(Some(workspace), purpose))
 }
@@ -51,8 +46,6 @@ pub async fn start(
     Acquisition::try_from(await_reply(daemon, method, false).await?)
 }
 
-/// Tell the daemon the place a host opened for `workspace`'s demo start
-/// `launch`.
 pub async fn record_place(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -67,8 +60,6 @@ pub async fn record_place(
     request(daemon, method).await
 }
 
-/// Tell the daemon that placing `workspace`'s demo start `launch` failed
-/// with `error`.
 pub async fn fail_start(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -83,7 +74,6 @@ pub async fn fail_start(
     request(daemon, method).await
 }
 
-/// Stop `workspace`'s demo `name`, or all of them.
 pub async fn stop(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -100,11 +90,9 @@ pub struct DemoStream {
     pub connection: BufReader<UnixStream>,
 }
 
-/// Open a stream to `workspace`'s running demo `name`, on whichever
-/// machine it runs. Fails at once when the daemon refuses, as for a demo
-/// outside the caller's scope, one that takes no connection, such as a
-/// simulator demo whose viewer is off, or one on a machine that is
-/// offline.
+/// Fails at once when the daemon refuses, as for a demo outside the
+/// caller's scope, one that takes no connection, such as a simulator demo
+/// whose viewer is off, or one on a machine that is offline.
 pub async fn open_stream(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -113,8 +101,6 @@ pub async fn open_stream(
     open(daemon, workspace, name, Terminal::default()).await
 }
 
-/// [`open_stream`], showing a terminal demo on a terminal made like
-/// `terminal` there.
 async fn open(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -133,8 +119,6 @@ async fn open(
     })
 }
 
-/// A stream to a running terminal demo: the demo, what its terminal shows
-/// and where the viewer's keys and size go.
 pub struct TerminalStream {
     pub demo: Running,
     pub screen: Screen,

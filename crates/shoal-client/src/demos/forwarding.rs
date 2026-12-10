@@ -1,6 +1,3 @@
-//! Forwarding a `server`, `web` or `simulator` demo, which may run on
-//! another machine, to a loopback port of this one. See
-//! `docs/design/demos.md`.
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::demos::{Kind, Running};
 use shoal_protocol::space_names::SpaceSelector;
@@ -15,9 +12,7 @@ use crate::connection::Daemon;
 /// A demo forwarded to a port of this machine's loopback, which serves no
 /// connection until [`Forward::serve`] runs and listens until it ends.
 pub struct Forward<D> {
-    /// The demo as it was when the forward began.
     pub demo: Running,
-    /// The port of this machine's loopback it listens on.
     pub port: u16,
     /// Where the user reaches the demo here: a simulator demo's viewer, a
     /// web demo's URL, otherwise its address.
@@ -87,7 +82,6 @@ pub async fn start_viewer(daemon: &impl Daemon, demo: &Running) -> Result<(Runni
     Ok((opened.demo, port))
 }
 
-/// The demo as it serves, and the port it serves on on its machine.
 async fn served(daemon: &impl Daemon, demo: Running) -> Result<(Running, u16)> {
     let port = match demo.kind {
         Kind::Server | Kind::Web => demo.launch.port(),

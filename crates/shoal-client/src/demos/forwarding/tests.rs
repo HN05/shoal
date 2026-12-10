@@ -11,7 +11,6 @@ use tokio::{
 
 use crate::{demos, test_daemon::Connect as _};
 
-/// A demo `name` of `preset`, served on `port` when it serves.
 fn launch(name: &str, preset: Option<Preset>, port: Option<u16>) -> Launch {
     Launch {
         id: name.into(),
@@ -27,7 +26,6 @@ fn launch(name: &str, preset: Option<Preset>, port: Option<u16>) -> Launch {
     }
 }
 
-/// The demo `launch`, running in a new workspace of `daemon`.
 async fn running(daemon: &TestDaemon, launch: Launch) -> Running {
     let workspace = daemon.workspace("tried").await;
     daemon.run_demo(&workspace, launch).await;
@@ -38,7 +36,6 @@ async fn running(daemon: &TestDaemon, launch: Launch) -> Running {
     demos.remove(0)
 }
 
-/// A port that sends back whatever each connection to it sends.
 async fn echo() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -54,7 +51,6 @@ async fn echo() -> u16 {
     port
 }
 
-/// What `connection` sends back for `bytes`.
 async fn exchange(connection: &mut TcpStream, bytes: &[u8]) -> Vec<u8> {
     connection.write_all(bytes).await.unwrap();
     let mut answer = vec![0; bytes.len()];

@@ -1,6 +1,3 @@
-//! Finding and following the files of a space's agent sessions, such as
-//! transcripts: their bytes as their tools wrote them, or their
-//! [`events`] as the daemon parses them.
 pub mod events;
 
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -26,7 +23,6 @@ pub async fn space_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Resul
     request(daemon, SpaceMethod::SpaceSessions { space }).await
 }
 
-/// [`space_sessions`], each with its files on this machine.
 pub async fn space_transcripts(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -73,15 +69,11 @@ pub struct SessionFollow<D> {
     /// Where it starts each file of a session it follows anew.
     tail: Option<u64>,
     responses: Option<Responses<BufReader<UnixStream>>>,
-    /// The session it follows now.
     session: FollowedSession,
-    /// Where it read each of the session's files to.
     cursor: Cursor,
-    /// The session followed, until [`Self::next`] returns it.
     first: Option<FollowedSession>,
 }
 
-/// What a follow of a session brings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Followed {
     /// The session whose files' bytes come next: the one followed, and
@@ -247,7 +239,6 @@ impl<D: Daemon> SessionFollow<D> {
     }
 }
 
-/// Bytes of a session's file and its length when they were read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileBytes {
     pub offset: u64,
@@ -281,8 +272,6 @@ pub async fn read_session_file(
     })
 }
 
-/// Where a chunk of a session file starts, how long the file was then, and
-/// whether the daemon sends it again from 0 as written anew.
 #[derive(Debug, Clone, Copy)]
 struct Chunk {
     offset: u64,
@@ -290,8 +279,6 @@ struct Chunk {
     reset: bool,
 }
 
-/// Bytes of a file a follow had not read, from `offset`; with `reset`, of a
-/// file its tool wrote anew.
 #[derive(Debug, PartialEq, Eq)]
 struct Unread {
     offset: u64,
@@ -314,7 +301,6 @@ struct Cursor {
 }
 
 impl Cursor {
-    /// A cursor that read each file to where `from` says.
     fn holding(from: BTreeMap<PathBuf, ReadTo>) -> Self {
         Self {
             read: from,

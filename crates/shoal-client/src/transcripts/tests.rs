@@ -8,7 +8,6 @@ use shoal_protocol::{
 
 use super::{Chunk, Cursor, Unread};
 
-/// A chunk from `offset` of a file then `size` long.
 fn chunk(offset: u64, size: u64) -> Chunk {
     Chunk {
         offset,
@@ -17,7 +16,6 @@ fn chunk(offset: u64, size: u64) -> Chunk {
     }
 }
 
-/// Bytes the follow had not read, from `offset`.
 fn unread(offset: u64, bytes: Vec<u8>) -> Option<Unread> {
     Some(Unread {
         offset,
@@ -26,7 +24,6 @@ fn unread(offset: u64, bytes: Vec<u8>) -> Option<Unread> {
     })
 }
 
-/// Bytes of a file its tool wrote anew, from `offset`.
 fn anew(offset: u64, bytes: Vec<u8>) -> Option<Unread> {
     Some(Unread {
         offset,
@@ -59,7 +56,6 @@ fn following_again_after_many_files_fits_in_a_frame_and_keeps_the_furthest_read(
     assert_fits_in_a_frame(from);
 }
 
-/// Check that a follow from `from` fits in a frame.
 fn assert_fits_in_a_frame(from: BTreeMap<PathBuf, ReadTo>) {
     let method = SpaceMethod::FollowSession {
         space: SpaceSelector::id(&"space".into()),

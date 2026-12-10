@@ -11,8 +11,6 @@ use tokio_util::{
 
 use super::*;
 
-/// `frames` encoded one after another, then decoded from pieces of `piece`
-/// bytes as a connection's reads would bring them.
 fn read_back<F: AttachFrame + Clone>(frames: &[F], piece: usize) -> Vec<F> {
     let mut codec = AttachCodec::<F>::default();
     let mut encoded = BytesMut::new();
@@ -34,15 +32,11 @@ fn read_back<F: AttachFrame + Clone>(frames: &[F], piece: usize) -> Vec<F> {
 proptest! {
     #![proptest_config(config())]
 
-    /// The viewer's frames reach the session as it sent them, however its
-    /// connection splits them.
     #[test]
     fn keys_read_back_as_sent(frames in vec(to_session(), 0..8), piece in 1..32usize) {
         prop_assert_eq!(read_back(&frames, piece), frames);
     }
 
-    /// The session's frames reach the viewer as it sent them, however its
-    /// connection splits them.
     #[test]
     fn screens_read_back_as_sent(frames in vec(from_session(), 0..8), piece in 1..32usize) {
         prop_assert_eq!(read_back(&frames, piece), frames);

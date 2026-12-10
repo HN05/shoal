@@ -1,6 +1,3 @@
-//! Attaching a terminal to an agent's session on whichever machine its
-//! space runs. What the session's terminal shows comes back as frames, and
-//! the viewer's keys and size go there.
 use anyhow::Result;
 use futures_util::{SinkExt as _, StreamExt as _};
 use shoal_protocol::{
@@ -18,13 +15,10 @@ use crate::connection::{Daemon, Prepared, Sendable as _, open_buffered};
 
 type Connection = BufReader<UnixStream>;
 
-/// What the attach's terminal shows, as its machine sends it.
 pub struct Screen(FramedRead<ReadHalf<Connection>, AttachCodec<FromSession>>);
 
-/// Where the viewer's keys and size go.
 pub struct Keys(FramedWrite<WriteHalf<Connection>, AttachCodec<ToSession>>);
 
-/// Attach `viewer` to a session of `space` on the machine that has it.
 /// Fails at once when the daemon refuses, as for a space's process, or a
 /// space on a machine that is offline.
 pub async fn attach(
@@ -41,8 +35,6 @@ pub async fn attach(
     Ok(split(connection))
 }
 
-/// What [`attach`] sends for `viewer` to attach to `space`, as the picker
-/// that chooses the space judges it.
 pub fn attach_request(space: SpaceSelector, viewer: Viewer) -> Prepared<()> {
     Prepared::new(SpaceMethod::AttachSession { space, viewer })
 }

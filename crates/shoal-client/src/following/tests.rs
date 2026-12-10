@@ -32,8 +32,6 @@ fn entry() -> QueueEntry {
     .unwrap()
 }
 
-/// A session followed in the space `ui`, following the start of `entry`
-/// when given.
 fn followed(started: Option<QueueEntry>) -> Followed {
     let viewer = Viewer {
         started: started.map(Box::new),
@@ -139,14 +137,11 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
         .expect("the follower stalled")
 }
 
-/// The machine's side of an attach: the viewer's frames, and its screen.
 struct Attached {
     keys: FramedRead<OwnedReadHalf, AttachCodec<ToSession>>,
     screen: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
 }
 
-/// Answer the next attach on `listener`, returning where it attaches again
-/// and the connection.
 async fn answer(listener: &UnixListener) -> anyhow::Result<(Option<Origin>, Attached)> {
     let (mut stream, _) = bounded(listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
