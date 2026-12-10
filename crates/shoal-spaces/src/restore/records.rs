@@ -112,6 +112,7 @@ impl Spaces {
             None => daemon.hub().parent_elsewhere(&space.id).await?,
         };
         let repository_id = space.repository_id().cloned();
+        let priority = self.priority_set_on(&space.id);
         Ok(RemovedSpace {
             space_id: space.id,
             repository_id,
@@ -127,6 +128,7 @@ impl Spaces {
             expires_at,
             mode: space.mode,
             narrowing: space.narrowing,
+            priority,
             root_dir: space.workdir.root_dir().map(Into::into),
             worktree,
         })

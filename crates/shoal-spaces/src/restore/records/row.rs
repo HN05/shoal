@@ -8,6 +8,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
 use shoal_store::records::Json;
@@ -53,6 +54,7 @@ impl Columns {
             expires_at,
             mode,
             narrowing,
+            priority,
             root_dir,
             worktree,
         } = removed.clone();
@@ -68,6 +70,7 @@ impl Columns {
             removed_at,
             mode,
             narrowing,
+            priority,
             root_dir,
             worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
         };
@@ -105,6 +108,7 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         removed_at,
         mode,
         narrowing,
+        priority,
         root_dir,
         worktree,
     } = record.into_inner();
@@ -123,6 +127,7 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         expires_at: row.get("expires_at")?,
         mode,
         narrowing,
+        priority,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
     })
@@ -149,6 +154,8 @@ pub(super) struct StoredRemoval {
     mode: Option<ModeName>,
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     narrowing: PermissionsConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    priority: Option<Priority>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     root_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -815,6 +815,40 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
 }
 
 #[tokio::test]
+async fn a_restored_workspace_keeps_the_priority_set_on_it() {
+    use shoal_protocol::priority::Priority;
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "urgent".into(), None, None, None)
+        .await
+        .unwrap();
+    let spaces = &manager.spaces;
+    (spaces.give_priority(&workspace.id, Some(Priority::URGENT)))
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    (spaces.remove_selected(
+        &*manager.daemon,
+        &selector,
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    let removed = spaces.removed_workspaces().await.unwrap();
+    assert_eq!(removed[0].priority, Some(Priority::URGENT));
+
+    manager.restore_workspace(&selector).await.unwrap();
+    let priority = spaces.priority_set_on(&workspace.id);
+    assert_eq!(priority, Some(Priority::URGENT));
+}
+
+#[tokio::test]
 async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved_files() {
     let manager = Fixture::new().await;
     let root = &manager.root;

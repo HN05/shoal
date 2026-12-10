@@ -173,7 +173,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         }),
         json!({
             "links": links(), "cause": "absorbed", "removed_at": 47,
-            "mode": "chat", "narrowing": {"merge": "direct"},
+            "mode": "chat", "narrowing": {"merge": "direct"}, "priority": 75,
         }),
         json!({
             "links": links(), "cause": "blocker", "removed_at": 48,

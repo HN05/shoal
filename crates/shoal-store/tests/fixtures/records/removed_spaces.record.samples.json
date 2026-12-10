@@ -483,6 +483,7 @@
     "narrowing": {
       "merge": "direct"
     },
+    "priority": 75,
     "removed_at": 47
   },
   {

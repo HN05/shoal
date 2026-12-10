@@ -83,6 +83,9 @@ pub struct RemovedSpace {
         skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
     )]
     pub narrowing: crate::config::permissions::PermissionsConfig,
+    /// The priority set on the space, which its restore sets again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<crate::priority::Priority>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_dir: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

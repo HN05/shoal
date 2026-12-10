@@ -71,6 +71,7 @@ impl Spaces {
         let parent = (self.restored_parent(daemon, &removed, caller, &mut warnings)).await?;
         (self.reopen_record(daemon, &removed, parent, &mut warnings)).await?;
         let id = &removed.space_id;
+        self.give_priority(id, removed.priority).await?;
         if let Err(error) = daemon
             .coordination()
             .reopen_threads(daemon.coordination_daemon(), id, CloseCause::Removal)

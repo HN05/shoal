@@ -205,15 +205,16 @@ A scoped caller lists the checkpoints of any workspace it
 Removal stops agents as `shoal stop` does and keeps their recovery records in
 the removal record. It saves no interrupted commands.
 
-A workspace's removal records its branch, base, parent, links, stopped agents,
-last sessions and the launch of its agent that had yet to start, waiting or
-failed, with its checkpoint. The record lasts until the checkpoint expires.
+A workspace's removal records its branch, base, parent, links, priority,
+stopped agents, last sessions and the launch of its agent that had yet to
+start, waiting or failed, with its checkpoint. The record lasts until the
+checkpoint expires.
 
 Every removal of a chat, by cleanup too, records its name, parent, links, mode,
-the permissions given to its agent, where it ran, its session, its stopped
-agent and last session, and the launch of its agent that had yet to start.
-The record lasts `retention_days` after the removal, as the chat's attached
-files do.
+priority, the permissions given to its agent, where it ran, its session, its
+stopped agent and last session, and the launch of its agent that had yet to
+start. The record lasts `retention_days` after the removal, as the chat's
+attached files do.
 
 Links cannot change once removal starts. The record therefore holds the final
 ones.
@@ -226,10 +227,10 @@ workspace's entry gives the number of its removal's checkpoint. Only the JSON
 listing gives the ID that selects a space. A space that is not removed is refused, naming the
 [`shoal resume`](load.md#shoal-resume) that brings its agent back.
 
-A restored space keeps its ID and takes a new number. It goes below the space
-it was below while that space exists and takes it as a child, as a start
-places one. Otherwise it opens at the top level, with a warning naming that
-space and [`shoal reparent`](create.md#move-a-space-in-the-tree), which places
+A restored space keeps its ID and its priority, and takes a new number. It
+goes below the space it was below while that space exists and takes it as a
+child, as a start places one. Otherwise it opens at the top level, with a
+warning naming that space and [`shoal reparent`](create.md#move-a-space-in-the-tree), which places
 it below another. It restores alone: the spaces removed with it keep
 their records.
 
