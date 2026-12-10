@@ -1,18 +1,12 @@
-//! The sections Shoal keeps in issue and PR bodies for the blockers no
-//! dependency records: "Blocked by" in the body of the assigned issue a
-//! blocker holds back, whose lines deleting lifts, and "Blocks" in the body
-//! of a blocking issue or PR of that issue's repository, a notice of what
-//! it holds back. `docs/design/progress.md` says why.
-use shoal_selectors::Selector;
-use std::collections::{BTreeSet, HashMap};
+//! The sections Shoal keeps in issue and PR bodies for the issue blockers
+//! no dependency records: "Blocked by" in the body of the blocked issue,
+//! whose lines deleting drops, and "Blocks" in the body of a blocking issue
+//! or PR of that issue's repository, a notice of what it holds back.
+//! `docs/design/progress.md` says why.
+use std::collections::BTreeSet;
 
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::progress::{Recording, SectionState};
-
-use super::blockers::Stored;
 use super::issue_blockers::lines::IssueLine;
-use super::section::{Markers, escaped};
-use crate::state::BlockerKind;
+use super::section::Markers;
 use shoal_forge_types::items::reference::ItemRef;
 
 mod forge;
@@ -36,81 +30,6 @@ pub const BLOCKS: Markers = Markers {
 /// identity and its blocker's target.
 pub type DeletedLines = BTreeSet<(String, String)>;
 
-/// A blocker of the space `space` that a "Blocked by" section lists.
-#[derive(Debug, Clone)]
-pub struct Listed {
-    pub space: SpaceId,
-    pub stored: Stored,
-}
-
-impl Stored {
-    /// The assigned issue whose section lists the blocker, with where
-    /// Shoal's part in its line stands.
-    pub(super) fn section(&self) -> Option<(&ItemRef, SectionState)> {
-        match &self.blocker.recorded {
-            Some(Recording::Section { issue, state }) => Some((issue, *state)),
-            _ => None,
-        }
-    }
-
-    /// The issue or PR the blocker names whose "Blocks" section lists the
-    /// assigned issue `issue`: one of that issue's repository, since agents
-    /// change no other repository's items.
-    fn blocking(&self, issue: &ItemRef) -> Option<&ItemRef> {
-        (self.item.as_ref()).filter(|item| item.belongs_to(issue.repository()).is_ok())
-    }
-
-    /// What the blocker's line in a section is made of, so a change of it
-    /// changes what Shoal writes.
-    fn section_facts(&self) -> Option<(String, &str, &str, &str)> {
-        let (issue, _) = self.section()?;
-        let blocker = &self.blocker;
-        Some((
-            issue.identity(),
-            &blocker.target,
-            &blocker.name,
-            &blocker.reason,
-        ))
-    }
-}
-
-/// The URLs of the items whose sections the change from the blockers
-/// `before` to `after` changes: the assigned issues whose "Blocked by"
-/// sections list them, and the items they name, whose "Blocks" sections
-/// may. A blocker that newly waits for its line, as one added again does,
-/// changes them too, since only a write lists it, and so does a listed one
-/// that goes, which may leave another of its line waiting.
-pub(super) fn changed_items(before: &[Stored], after: &[Stored]) -> BTreeSet<String> {
-    fn facts(blockers: &[Stored]) -> BTreeSet<(String, &str, &str, &str)> {
-        blockers.iter().filter_map(Stored::section_facts).collect()
-    }
-    fn in_state(blockers: &[Stored], wanted: SectionState) -> BTreeSet<(String, &str, &str, &str)> {
-        (blockers.iter())
-            .filter(|stored| stored.section().is_some_and(|(_, state)| state == wanted))
-            .filter_map(Stored::section_facts)
-            .collect()
-    }
-    let (was, is) = (facts(before), facts(after));
-    let mut changed: BTreeSet<_> = was.symmetric_difference(&is).cloned().collect();
-    let (listing, listed) = (SectionState::Listing, SectionState::Listed);
-    changed.extend(&in_state(after, listing) - &in_state(before, listing));
-    changed.extend(&in_state(before, listed) - &in_state(after, listed));
-    let mut items = BTreeSet::new();
-    for stored in before.iter().chain(after) {
-        let Some(facts) = stored.section_facts() else {
-            continue;
-        };
-        if !changed.contains(&facts) {
-            continue;
-        }
-        if let Some((issue, _)) = stored.section() {
-            items.insert(issue.url().to_owned());
-            items.extend(stored.blocking(issue).map(|item| item.url().to_owned()));
-        }
-    }
-    items
-}
-
 /// A line of a "Blocked by" section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
@@ -126,36 +45,17 @@ pub struct Line {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Sections {
     pub blocked_by: Vec<Line>,
-    /// The URLs of the assigned issues the item blocks.
+    /// The URLs of the issues the item blocks.
     pub blocks: Vec<String>,
 }
 
 /// What the sections of the item whose identity is `item` show, as the
-/// blockers of every space `listed` holds and the issues' own `lines` list
-/// them. `numbers` gives each space blocker's space its number.
-pub fn sections(
-    item: &str,
-    listed: &[Listed],
-    lines: &[IssueLine],
-    numbers: &HashMap<SpaceId, SpaceNumber>,
-) -> Sections {
+/// issues' own `lines` list them.
+pub fn sections(item: &str, lines: &[IssueLine]) -> Sections {
     let mut sections = Sections::default();
-    for stored in listed.iter().map(|listed| &listed.stored) {
-        let Some((issue, state)) = stored.section() else {
-            continue;
-        };
-        if issue.identity() == item {
-            let listed = state == SectionState::Listed;
-            sections.list(&stored.blocker.target, || line(stored, numbers), listed);
-        }
-        if (stored.blocking(issue)).is_some_and(|named| named.identity() == item) {
-            sections.blocks(issue);
-        }
-    }
     for issue_line in lines {
         if issue_line.issue.identity() == item {
-            let text = || format!("- {}", issue_line.target());
-            sections.list(issue_line.target(), text, issue_line.listed);
+            sections.list(issue_line.target(), issue_line.listed);
         }
         if (issue_line.blocking()).is_some_and(|named| named.identity() == item) {
             sections.blocks(&issue_line.issue);
@@ -165,14 +65,14 @@ pub fn sections(
 }
 
 impl Sections {
-    /// List the line of `target`, as `text` writes it, unless a line lists
-    /// it already; `listed` says whether a section Shoal wrote showed it.
-    fn list(&mut self, target: &str, text: impl FnOnce() -> String, listed: bool) {
+    /// List the line of `target` unless a line lists it already; `listed`
+    /// says whether a section Shoal wrote showed it.
+    fn list(&mut self, target: &str, listed: bool) {
         match (self.blocked_by.iter_mut()).find(|line| line.target == target) {
             Some(line) => line.listed |= listed,
             None => self.blocked_by.push(Line {
                 target: target.to_owned(),
-                text: text(),
+                text: format!("- {target}"),
                 listed,
             }),
         }
@@ -184,26 +84,6 @@ impl Sections {
         if !self.blocks.contains(&url) {
             self.blocks.push(url);
         }
-    }
-}
-
-/// The line that lists `stored`: the item it names by its URL, or the
-/// space by its number and name, with a hidden mark of its ID that tells
-/// its line apart.
-fn line(stored: &Stored, numbers: &HashMap<SpaceId, SpaceNumber>) -> String {
-    let blocker = &stored.blocker;
-    let reason = escaped(&blocker.reason);
-    match blocker.kind {
-        BlockerKind::Space | BlockerKind::Launch => {
-            let name = escaped(&blocker.name);
-            let id = &blocker.target;
-            let space = match numbers.get(&SpaceId::from(id.clone())) {
-                Some(number) => format!("Space {number} ({name})", number = Selector::from(number)),
-                None => format!("Space {name}"),
-            };
-            format!("- {space}: {reason} <!-- shoal:space {id} -->")
-        }
-        _ => format!("- {}: {reason}", blocker.target),
     }
 }
 

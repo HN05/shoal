@@ -8,7 +8,6 @@ use shoal_protocol::progress::{RecordedBlocker, Recording, SectionState};
 use super::*;
 use crate::follow_ups::FollowUp;
 use crate::progress::Plan;
-use crate::progress::blockers::Stored;
 use crate::progress::rows;
 use crate::state::BlockerKind;
 use crate::time::UnixTime;
@@ -45,8 +44,7 @@ fn line_of(number: u64) -> Recording {
 fn plan(blockers: Vec<RecordedBlocker>) -> Plan {
     let mut plan = Plan::default();
     for blocker in blockers {
-        let item = Stored::item_of(&blocker);
-        plan = plan.with_blocker(blocker, item, None).unwrap().0;
+        plan = plan.with_blocker(blocker, None).unwrap().0;
     }
     plan
 }

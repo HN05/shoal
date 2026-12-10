@@ -49,11 +49,7 @@ fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
         lookup_failed: (kind == BlockerKind::Pr).then(|| "503".into()),
         recorded: None,
     };
-    Stored {
-        item: Stored::item_of(&blocker),
-        blocker,
-        step,
-    }
+    Stored { blocker, step }
 }
 
 #[test]

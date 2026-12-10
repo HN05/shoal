@@ -1,7 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
-
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::progress::{RecordedBlocker, Recording, SectionState};
+use std::collections::BTreeSet;
 
 use super::*;
 use crate::progress::issue_blockers::lines::IssueLine;
@@ -12,96 +9,8 @@ fn issue(number: u64) -> ItemRef {
     format!("{REPO}/issues/{number}").parse().unwrap()
 }
 
-fn blocker(kind: BlockerKind, target: &str, state: SectionState) -> Stored {
-    let blocker = RecordedBlocker {
-        kind,
-        target: target.into(),
-        name: if kind == BlockerKind::Space {
-            "api <!-- x".into()
-        } else {
-            target.into()
-        },
-        reason: "Needs the API".into(),
-        lookup_failed: None,
-        recorded: Some(Recording::Section {
-            issue: issue(42),
-            state,
-        }),
-    };
-    Stored {
-        item: Stored::item_of(&blocker),
-        blocker,
-        step: None,
-    }
-}
-
 fn pr(number: u64) -> String {
     format!("{REPO}/pulls/{number}")
-}
-
-fn listed(stored: Stored) -> Listed {
-    Listed {
-        space: SpaceId::from("blocked"),
-        stored,
-    }
-}
-
-fn numbers() -> HashMap<SpaceId, SpaceNumber> {
-    HashMap::from([(SpaceId::from("space-id"), SpaceNumber::new(12))])
-}
-
-#[test]
-fn the_assigned_issue_lists_each_blocker_once_and_the_blocking_pr_the_issue() {
-    let listed = [
-        listed(blocker(BlockerKind::Pr, &pr(5), SectionState::Listing)),
-        listed(blocker(BlockerKind::Pr, &pr(5), SectionState::Listed)),
-        listed(blocker(
-            BlockerKind::Space,
-            "space-id",
-            SectionState::Listing,
-        )),
-        listed(blocker(
-            BlockerKind::CiRun,
-            &format!("{REPO}/actions/runs/9"),
-            SectionState::Listing,
-        )),
-    ];
-    let shown = sections(&issue(42).identity(), &listed, &[], &numbers());
-    let lines: Vec<_> = (shown.blocked_by.iter())
-        .map(|line| (line.text.as_str(), line.listed))
-        .collect();
-    assert_eq!(
-        lines,
-        [
-            (format!("- {}: Needs the API", pr(5)).as_str(), true),
-            (
-                "- Space s12 (api &lt;!-- x): Needs the API <!-- shoal:space space-id -->",
-                false
-            ),
-            (
-                format!("- {REPO}/actions/runs/9: Needs the API").as_str(),
-                false
-            ),
-        ]
-    );
-    assert!(shown.blocks.is_empty(), "{:?}", shown.blocks);
-    let blocking: ItemRef = pr(5).parse().unwrap();
-    let shown = sections(&blocking.identity(), &listed, &[], &numbers());
-    assert!(shown.blocked_by.is_empty(), "{:?}", shown.blocked_by);
-    assert_eq!(shown.blocks, [issue(42).url()]);
-}
-
-#[test]
-fn a_blocking_item_of_another_repository_lists_nothing() {
-    let other = "https://forge.example/team/other/pulls/5";
-    let listed = [listed(blocker(
-        BlockerKind::Pr,
-        other,
-        SectionState::Listed,
-    ))];
-    let blocking: ItemRef = other.parse().unwrap();
-    let shown = sections(&blocking.identity(), &listed, &[], &numbers());
-    assert_eq!(shown, Sections::default());
 }
 
 fn line(target: &str, listed: bool) -> Line {
@@ -170,42 +79,6 @@ fn a_line_someone_deleted_stays_out_until_the_check_lifts_it() {
 }
 
 #[test]
-fn a_changed_reason_queues_the_assigned_issue_and_the_blocking_item() {
-    let before = [blocker(BlockerKind::Pr, &pr(5), SectionState::Listing)];
-    let mut after = before.clone();
-    after[0].blocker.reason = "Needs the fix".into();
-    assert_eq!(
-        changed_items(&before, &after),
-        BTreeSet::from([issue(42).url().to_owned(), pr(5)])
-    );
-    let mut listed = before.clone();
-    listed[0].blocker.recorded = Some(Recording::Section {
-        issue: issue(42),
-        state: SectionState::Listed,
-    });
-    assert!(changed_items(&before, &listed).is_empty());
-    // Added again, a listed blocker waits for its line anew.
-    assert_eq!(
-        changed_items(&listed, &before),
-        BTreeSet::from([issue(42).url().to_owned(), pr(5)])
-    );
-}
-
-#[test]
-fn a_listed_blocker_that_goes_queues_the_one_its_line_still_waits_for() {
-    let waiting = blocker(BlockerKind::Pr, &pr(5), SectionState::Listing);
-    let listed = Stored {
-        step: Some(crate::progress::blockers::StepRef::Name("Fix".into())),
-        ..blocker(BlockerKind::Pr, &pr(5), SectionState::Listed)
-    };
-    let before = [listed, waiting.clone()];
-    assert_eq!(
-        changed_items(&before, &[waiting]),
-        BTreeSet::from([issue(42).url().to_owned(), pr(5)])
-    );
-}
-
-#[test]
 fn a_section_lists_the_items_its_lines_name_whoever_wrote_them() {
     let body = format!(
         "Intro\n\n{}\n**Blocked by**\n\n- {REPO}/issues/12: Needs the API\n* {REPO}/pulls/13\n\
@@ -237,7 +110,7 @@ fn issue_line(blocker: &str, listed: bool) -> IssueLine {
 #[test]
 fn an_issue_s_own_line_names_only_its_blocker() {
     let lines = [issue_line(&pr(13), true)];
-    let shown = sections(&issue(42).identity(), &[], &lines, &numbers());
+    let shown = sections(&issue(42).identity(), &lines);
     let texts: Vec<_> = (shown.blocked_by.iter())
         .map(|line| (line.text.as_str(), line.listed))
         .collect();
@@ -245,27 +118,34 @@ fn an_issue_s_own_line_names_only_its_blocker() {
 }
 
 #[test]
-fn a_blocking_item_of_the_issue_s_repository_shows_the_issue_its_line_blocks() {
-    let lines = [issue_line(&pr(13), false)];
-    let blocking: ItemRef = pr(13).parse().unwrap();
-    let shown = sections(&blocking.identity(), &[], &lines, &numbers());
-    assert_eq!(shown.blocks, [issue(42).url()]);
+fn a_target_two_lines_name_shows_once_and_listed_if_either_was() {
+    let lines = [issue_line(&pr(13), false), issue_line(&pr(13), true)];
+    let shown = sections(&issue(42).identity(), &lines);
+    assert_eq!(shown.blocked_by, [line_of(&pr(13), true)]);
+}
+
+fn line_of(target: &str, listed: bool) -> Line {
+    Line {
+        target: target.into(),
+        text: format!("- {target}"),
+        listed,
+    }
 }
 
 #[test]
-fn a_space_s_line_and_the_issue_s_own_share_one_line() {
-    let listed = [listed(blocker(
-        BlockerKind::Pr,
-        &pr(13),
-        SectionState::Listed,
-    ))];
+fn a_blocking_item_of_another_repository_shows_nothing() {
+    let other = "https://forge.example/team/other/pulls/5";
+    let lines = [issue_line(other, true)];
+    let blocking: ItemRef = other.parse().unwrap();
+    assert_eq!(sections(&blocking.identity(), &lines), Sections::default());
+}
+
+#[test]
+fn a_blocking_item_of_the_issue_s_repository_shows_the_issue_its_line_blocks() {
     let lines = [issue_line(&pr(13), false)];
-    let shown = sections(&issue(42).identity(), &listed, &lines, &numbers());
-    let texts: Vec<_> = (shown.blocked_by.iter())
-        .map(|line| line.text.as_str())
-        .collect();
-    assert_eq!(texts.len(), 1, "{texts:?}");
-    assert!(texts[0].contains("Needs the API"), "{}", texts[0]);
+    let blocking: ItemRef = pr(13).parse().unwrap();
+    let shown = sections(&blocking.identity(), &lines);
+    assert_eq!(shown.blocks, [issue(42).url()]);
 }
 
 fn section(lines: &[String]) -> String {
@@ -295,4 +175,22 @@ fn removing_a_line_the_section_lacks_changes_nothing() {
     let body = section(&[format!("- {}5", pr(13))]);
     assert_eq!(without_line(&body, &pr(13)), None);
     assert_eq!(without_line("Intro", &pr(13)), None);
+}
+
+#[test]
+fn a_rewrite_keeps_only_the_issue_s_own_lines() {
+    let space_line = "- Space s4 (api): Waits <!-- shoal:space x -->";
+    let body = section(&[space_line.to_owned(), format!("- {}", pr(13))]);
+    let own = Sections {
+        blocked_by: vec![line_of(&pr(13), true)],
+        blocks: Vec::new(),
+    };
+    let rewritten = rewritten(&body, &own).body;
+    let own_line = format!("- {}\n", pr(13));
+    assert!(
+        rewritten.contains(&own_line) && !rewritten.contains("shoal:space"),
+        "{rewritten}"
+    );
+    let emptied = super::rewritten(&body, &Sections::default());
+    assert_eq!(emptied.body, "Intro");
 }

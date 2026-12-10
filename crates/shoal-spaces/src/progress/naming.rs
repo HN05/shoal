@@ -6,10 +6,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::progress::Blocker;
 
-use super::{
-    Change,
-    blockers::{self, Named},
-};
+use super::{Change, blockers::Named};
 use crate::{
     forge::{
         ForgeRepo,
@@ -40,12 +37,7 @@ impl Spaces {
                 reason,
             } => {
                 let blocker = (self.recorded_blocker(daemon, space, blocker, reason)).await?;
-                let item = blockers::Stored::item_of(&blocker);
-                Change::AddBlocker {
-                    blocker,
-                    item,
-                    step,
-                }
+                Change::AddBlocker { blocker, step }
             }
             ProgressChange::RemoveBlocker { blocker, step } => Change::RemoveBlocker {
                 named: self.named_blocker(daemon, space, blocker).await,

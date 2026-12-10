@@ -3,16 +3,14 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::among::Among;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::Plan;
-use super::blocker_sections::Listed;
 use super::blockers::{StepRef, Stored};
 use crate::{state::BlockerKind, time::UnixTime};
 use shoal_protocol::progress::{RecordedBlocker, Recording};
@@ -123,10 +121,8 @@ impl StoredBlocker {
     }
 
     fn stored(&self) -> Stored {
-        let blocker = RecordedBlocker::from(self.blocker.clone());
         Stored {
-            item: Stored::item_of(&blocker),
-            blocker,
+            blocker: RecordedBlocker::from(self.blocker.clone()),
             step: self.step.clone(),
         }
     }
@@ -220,30 +216,6 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) {
         published: false,
     };
     db.put(&ProgressWriter::new(), progress);
-}
-
-/// The blockers of every space that a "Blocked by" section lists, each
-/// space's in order.
-pub(super) fn listed_blockers(state: &State) -> Vec<Listed> {
-    let mut spaces: Vec<_> = state.all::<ProgressKind>().collect();
-    spaces.sort_by(|a, b| a.space_id.cmp(&b.space_id));
-    (spaces.into_iter())
-        .flat_map(|progress| {
-            (progress.blockers.iter()).map(|blocker| Listed {
-                space: progress.space_id.clone(),
-                stored: blocker.stored(),
-            })
-        })
-        .filter(|listed| listed.stored.section().is_some())
-        .collect()
-}
-
-/// The number of each space that has one.
-pub(super) fn space_numbers(db: &Connection) -> Result<HashMap<SpaceId, SpaceNumber>> {
-    Ok(db
-        .prepare_cached("SELECT id,number FROM spaces WHERE number IS NOT NULL")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Record that the PRs show the plan the space's record keeps.

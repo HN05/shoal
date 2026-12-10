@@ -34,7 +34,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 29,
+    version: 30,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -143,6 +143,11 @@ const MIGRATIONS: &[Migration] = &[
         29,
         include_str!("migrations/0029_no_blocker_dependencies.sql"),
         Some(Step::Before(space_blockers::forget_dependency_writes)),
+    ),
+    (
+        30,
+        include_str!("migrations/0030_no_space_blocker_lines.sql"),
+        Some(Step::Before(space_blockers::rewrite_space_blocker_sections)),
     ),
 ];
 

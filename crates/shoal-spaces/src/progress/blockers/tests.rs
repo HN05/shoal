@@ -36,9 +36,8 @@ fn issue(number: u64) -> RecordedBlocker {
 
 /// `plan` with `blocker` on the space, or on its step numbered `step`.
 fn blocked(plan: Plan, blocker: RecordedBlocker, step: Option<usize>) -> Plan {
-    let item = Stored::item_of(&blocker);
     let step = step.map(step_number);
-    plan.with_blocker(blocker, item, step).unwrap().0
+    plan.with_blocker(blocker, step).unwrap().0
 }
 
 fn step_blockers(plan: &Plan) -> Vec<(String, usize)> {

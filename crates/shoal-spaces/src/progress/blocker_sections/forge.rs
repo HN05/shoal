@@ -4,7 +4,7 @@
 //! assignees, and reads as the user. Both hold the item's
 //! `BlockerSections` claim, which a watch's poll reads as Shoal's own
 //! change under way, and a write records its edit as Shoal's.
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -17,18 +17,12 @@ use shoal_forge_types::items::{
     link::ItemKind,
     reference::ItemRef,
 };
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::progress::{Recording, SectionState};
-use shoal_store::Write;
 
-use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections, without_line};
+use super::{DeletedLines, Sections, deleted, queue, rewritten, sections, without_line};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::follow_ups::FollowUps;
 use crate::progress::issue_blockers::lines::{self, IssueLine};
-use crate::progress::issue_forge::IssueForge;
-use crate::progress::{issue_forge::worked_elsewhere, rows, stored, write};
-use crate::time::UnixTime;
+use crate::progress::issue_forge::{IssueForge, worked_elsewhere};
 
 impl Spaces {
     /// The items whose sections wait to be written.
@@ -37,8 +31,8 @@ impl Spaces {
     }
 
     /// Write the sections of the queued item at the URL `item` as the
-    /// blockers of every space list them, and record which lines it shows.
-    /// One that fails stays queued.
+    /// issues' own lines list them, and record which lines it shows. One
+    /// that fails stays queued.
     pub async fn write_item_sections(&self, daemon: &dyn Daemon, item: &str) -> Result<()> {
         let target: ItemRef = item.parse().context("read the item's URL")?;
         let identity = target.identity();
@@ -46,25 +40,20 @@ impl Spaces {
         // sections' tells watches the change is Shoal's.
         let _body = self.claims.item_body(&identity).await?;
         let _claim = self.claim_sections([identity.clone()]).await?;
-        let listing = self.start_sections(item).await?;
-        let sections = sections(&identity, &listing.listed, &listing.lines, &listing.numbers);
+        let lines = self.start_sections(item).await?;
+        let sections = sections(&identity, &lines);
         let shown = self.rewrite_body(daemon, &target, &sections).await?;
-        self.finish_sections(daemon, item, listing.listed, shown)
-            .await
+        self.finish_sections(item, shown).await
     }
 
-    /// Start the write of the queued item `item`, and read what its
+    /// Start the write of the queued item `item`, and read the lines its
     /// sections list.
-    async fn start_sections(&self, item: &str) -> Result<Listing> {
+    async fn start_sections(&self, item: &str) -> Result<Vec<IssueLine>> {
         let item = item.to_owned();
         (self.store)
             .write(move |tx| {
                 queue::start(tx, &item);
-                Ok(Listing {
-                    listed: rows::listed_blockers(&tx.state()),
-                    lines: lines::all(&tx.state()),
-                    numbers: rows::space_numbers(tx)?,
-                })
+                Ok(lines::all(&tx.state()))
             })
             .await
     }
@@ -96,26 +85,18 @@ impl Spaces {
     }
 
     /// Record which lines of the section of the queued item `item` now
-    /// shows, of the blockers `listed`, and forget the item unless a change
-    /// queued it again meanwhile.
-    async fn finish_sections(
-        &self,
-        daemon: &dyn Daemon,
-        item: &str,
-        listed: Vec<Listed>,
-        shown: BTreeSet<String>,
-    ) -> Result<()> {
-        let (item, now) = (item.to_owned(), UnixTime::now());
-        let follow_ups = (self.store)
+    /// shows, as `shown` names their targets, and forget the item unless a
+    /// change queued it again meanwhile.
+    async fn finish_sections(&self, item: &str, shown: BTreeSet<String>) -> Result<()> {
+        let item = item.to_owned();
+        (self.store)
             .write(move |tx| {
                 let identity = item.parse::<ItemRef>()?.identity();
-                let follow_ups = mark_listed(tx, &identity, &listed, &shown, now)?;
                 lines::mark_listed(tx, &identity, &shown);
                 queue::written(tx, &item);
-                Ok(follow_ups)
+                Ok(())
             })
-            .await?;
-        self.follow_up(daemon, follow_ups).await
+            .await
     }
 
     /// Claim the body and the sections of `issue`, for an edit of its
@@ -252,55 +233,4 @@ fn listed_by_issue(lines: &[IssueLine]) -> BTreeMap<String, (ItemRef, BTreeSet<S
         entry.1.insert(target.to_owned());
     }
     by_issue
-}
-
-/// What the sections of an item list.
-struct Listing {
-    /// The blockers of every space a section lists.
-    listed: Vec<Listed>,
-    lines: Vec<IssueLine>,
-    /// The number of each space a line may name.
-    numbers: HashMap<SpaceId, SpaceNumber>,
-}
-
-/// Mark each blocker of `listed` whose line the section of the item whose
-/// identity is `item` now shows, as `shown` names them, as listed.
-/// Returns what follows the progress it changes.
-fn mark_listed(
-    tx: &Write<'_>,
-    item: &str,
-    listed: &[Listed],
-    shown: &BTreeSet<String>,
-    now: UnixTime,
-) -> Result<FollowUps> {
-    let spaces: BTreeSet<_> = (listed.iter())
-        .filter(|listed| {
-            let section = listed.stored.section();
-            section.is_some_and(|(issue, state)| {
-                state == SectionState::Listing
-                    && issue.identity() == item
-                    && shown.contains(&listed.stored.blocker.target)
-            })
-        })
-        .map(|listed| listed.space.clone())
-        .collect();
-    let mut follow_ups = FollowUps::default();
-    for id in spaces {
-        let Some((before, _)) = stored(&tx.state(), &id) else {
-            continue;
-        };
-        let mut after = before.clone();
-        for stored in &mut after.blockers {
-            let target = stored.blocker.target.clone();
-            if let Some(Recording::Section { issue, state }) = &mut stored.blocker.recorded
-                && issue.identity() == item
-                && shown.contains(&target)
-            {
-                *state = SectionState::Listed;
-            }
-        }
-        let (_, written) = write(tx, &id, &before, after, &[], now)?;
-        follow_ups = follow_ups.and(written);
-    }
-    Ok(follow_ups)
 }
