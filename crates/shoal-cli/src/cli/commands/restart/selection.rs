@@ -1,4 +1,3 @@
-//! The spaces a restart selects, on this machine and the other joined machines.
 use std::collections::HashMap;
 
 use anyhow::{Result, ensure};

@@ -1,4 +1,3 @@
-//! `shoal refresh`.
 use anyhow::{Result, bail};
 
 use crate::{

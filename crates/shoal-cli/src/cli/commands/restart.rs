@@ -1,4 +1,3 @@
-//! `shoal restart`.
 use anyhow::Result;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use shoal_selectors::Selector;

@@ -1,5 +1,3 @@
-//! Starting the agent of a space whose saved session is gone, which its tool
-//! cannot resume, in a new session as its first launch started one.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result};

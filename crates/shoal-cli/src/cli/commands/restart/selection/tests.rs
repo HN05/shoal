@@ -32,7 +32,6 @@ fn names(spaces: &[Target]) -> Vec<&str> {
     spaces.iter().map(|space| space.name.as_str()).collect()
 }
 
-/// The joined machine `name`, connected or not.
 fn machine(name: &str, connected: bool) -> Member {
     serde_json::from_value(serde_json::json!({
         "id": name, "number": 1, "kind": "machine", "name": name, "joined_at": 0,
@@ -41,7 +40,6 @@ fn machine(name: &str, connected: bool) -> Member {
     .unwrap()
 }
 
-/// The space `name` of `machine`, which reports `running` running there.
 fn listed(name: &str, running: Option<&str>, machine: &Member) -> (Listed, Member) {
     let listed = serde_json::from_value(serde_json::json!({
         "machine": machine.id,
@@ -56,7 +54,6 @@ fn listed(name: &str, running: Option<&str>, machine: &Member) -> (Listed, Membe
     (listed.unwrap(), machine.clone())
 }
 
-/// What a selection takes of `elsewhere`, other machines' spaces.
 fn elsewhere(elsewhere: Vec<(Listed, Member)>, agent: Option<&str>, named: bool) -> Selection {
     let mut selection = select(Vec::new(), &[], None, false);
     let agent = agent.map(Agent::from);

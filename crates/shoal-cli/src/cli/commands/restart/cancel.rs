@@ -1,4 +1,3 @@
-//! `shoal restart --cancel`.
 use anyhow::Result;
 
 use super::selection;

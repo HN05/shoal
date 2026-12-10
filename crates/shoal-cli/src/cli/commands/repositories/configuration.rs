@@ -1,4 +1,3 @@
-//! Where a repository's local config lives, and what it holds.
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};

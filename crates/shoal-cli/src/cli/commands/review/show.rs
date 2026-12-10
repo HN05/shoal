@@ -1,5 +1,3 @@
-//! `review ls`, `view review`, `watch review`, and the latest review `shoal
-//! view` shows.
 use crate::cli::args::changes::ReviewLsArgs;
 use crate::cli::{
     context::CommandContext,
@@ -237,8 +235,6 @@ fn render_thread(thread: &Thread, palette: Palette) {
     }
 }
 
-/// Who reviewed, as a listing names them: a reviewer's agent and space,
-/// else whoever wrote the review.
 fn reviewed_by(review: &Review) -> String {
     match &review.author {
         Author::Reviewer { space, agent } => format!("{agent} in {}", space.label()),

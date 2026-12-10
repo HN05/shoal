@@ -1,4 +1,3 @@
-//! Resuming one space's stopped agent or last session in this terminal.
 use super::Resumes;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
@@ -82,8 +81,6 @@ async fn restore_claimed<C: Prints<Started>>(
     restored
 }
 
-/// Tell the user which agent the restore brings back: a stopped one with
-/// why it stopped, or the `last_session` of one, unless its space changed.
 fn tell_restoring(agent: &LastSession, last_session: bool) {
     let cause = (agent.stop.as_ref()).and_then(|stop| stop.cause.as_ref());
     match (last_session, cause) {

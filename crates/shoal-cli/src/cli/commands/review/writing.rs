@@ -1,4 +1,3 @@
-//! `shoal review submit`.
 use crate::cli::args::changes::ReviewSubmitArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
@@ -53,8 +52,6 @@ async fn pending_here(ctx: &Context, approves: bool) -> Result<Option<SpaceSelec
     Ok(submits_here(&pending, &here, approves).then_some(SpaceSelector::Id(here)))
 }
 
-/// Whether a submit without a space, run in the space `here`, submits a
-/// review of it, given the caller's `pending` reviews.
 fn submits_here(pending: &[Review], here: &SpaceId, approves: bool) -> bool {
     let reviewed = pending.iter().any(|review| review.workspace_id == *here);
     reviewed || (approves && pending.is_empty())

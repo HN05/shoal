@@ -1,4 +1,3 @@
-//! What `shoal resume` tells the user.
 use crate::execution::recovery::changes::Change;
 use anyhow::{Result, ensure};
 use shoal_selectors::Selector;
@@ -76,8 +75,6 @@ pub(super) fn resumed<C: Prints<Queued>>(ctx: &CommandContext<C>, resumed: &Queu
     Ok(code)
 }
 
-/// Tell why each of the `skipped` spaces was left, as of an offline
-/// machine.
 pub(in crate::cli::commands) fn skipped_lines(skipped: &[Skipped]) {
     for skipped in skipped {
         let space = on_machine(&skipped.space, skipped.machine.as_deref());

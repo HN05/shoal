@@ -1,4 +1,3 @@
-//! `shoal review`.
 use crate::cli::ui::Acting;
 use anyhow::Result;
 use shoal_protocol::reach::Question;

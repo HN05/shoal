@@ -1,5 +1,3 @@
-//! What commands that remove spaces share: leaving the removed directory
-//! and refusing a batch member.
 use std::path::PathBuf;
 
 use anyhow::{Result, ensure};

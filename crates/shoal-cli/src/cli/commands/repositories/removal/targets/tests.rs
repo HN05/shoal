@@ -6,7 +6,6 @@ fn named(machine: &str) -> MachineSelector {
     MachineSelector::Named(machine.into())
 }
 
-/// A machine `id`, named as its ID, online unless `offline`.
 fn member(id: &str, offline: bool) -> serde_json::Value {
     json!({
         "id": id, "number": 1, "kind": "machine", "name": id, "joined_at": 0,
@@ -14,8 +13,6 @@ fn member(id: &str, offline: bool) -> serde_json::Value {
     })
 }
 
-/// The hub's view from the machine `here`, with `desk` and `laptop`, of
-/// which `offline` are offline.
 fn view(offline: &[&str]) -> HubView {
     let machines: Vec<_> = (["here", "desk", "laptop"].into_iter())
         .map(|id| member(id, offline.contains(&id)))
@@ -23,8 +20,6 @@ fn view(offline: &[&str]) -> HubView {
     serde_json::from_value(json!({"machine": "here", "machines": machines, "spaces": []})).unwrap()
 }
 
-/// The registration `id` of `machine`, named `name`, of `origin`, which
-/// the hub numbers `number`.
 fn other(
     machine: &str,
     id: &str,
@@ -47,7 +42,6 @@ fn local(name: &str) -> Repository {
     .unwrap()
 }
 
-/// Where each target acts, as "here" or the machine and the ID there.
 fn places(resolved: Result<Resolved>) -> Vec<String> {
     match resolved.unwrap() {
         Resolved::Targets(targets) => (targets.into_iter())

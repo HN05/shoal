@@ -28,7 +28,6 @@ impl Machines {
         }
     }
 
-    /// Whether it names only this machine, which needs no hub.
     pub fn only_this(&self) -> bool {
         matches!(self, Self::Named(named) if named.iter().all(|machine| *machine == MachineSelector::This))
     }
@@ -42,7 +41,6 @@ pub(super) enum Target {
 
 pub(super) struct Registered<'a> {
     pub here: Option<&'a Repository>,
-    /// The key of that repository's origin.
     pub here_origin: Option<String>,
     pub elsewhere: &'a [RepositoryElsewhere],
     /// The hub's view of its machines; none on a machine in no hub.

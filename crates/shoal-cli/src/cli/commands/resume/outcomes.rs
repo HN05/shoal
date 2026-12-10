@@ -1,5 +1,3 @@
-//! Asking each selected space's daemon to resume its agent, and gathering what
-//! each did into one report.
 use anyhow::Result;
 
 use super::{Chosen, Resuming, targets::Target};

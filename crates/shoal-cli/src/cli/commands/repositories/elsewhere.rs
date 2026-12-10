@@ -1,11 +1,8 @@
-//! The repositories the other joined machines register.
 use anyhow::{Context as _, Result};
 use shoal_protocol::hub::{directory::HubView, repository_listing::RepositoryElsewhere};
 
 use crate::cli::context::Context;
 
-/// The repositories the other joined machines register, with the hub's
-/// view of those machines; none on a machine in no hub.
 pub(super) async fn registered(
     ctx: &Context,
 ) -> Result<(Vec<RepositoryElsewhere>, Option<HubView>)> {

@@ -1,4 +1,3 @@
-//! `shoal repo setup`.
 use crate::cli::{args::repository::RepoSetupArgs, context::CommandContext};
 use std::{
     ffi::OsString,
@@ -24,13 +23,9 @@ use crate::{
 const BRANCH: &str = "shoal-setup";
 
 pub(super) struct Options {
-    /// Run in this terminal instead of a new tab or detached session.
     pub here: bool,
-    /// Agent to start; defaults to `agent.default`, otherwise a picker.
     pub agent: Option<Agent>,
-    /// The model and effort requested over the configured ones.
     pub model: ModelChoice,
-    /// Arguments forwarded to the agent.
     pub args: Vec<OsString>,
 }
 

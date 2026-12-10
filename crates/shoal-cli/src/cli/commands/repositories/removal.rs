@@ -1,4 +1,3 @@
-//! `shoal repo rm`, here or on other joined machines.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_client::output::repositories::RemovedRepository;
 use shoal_protocol::hub::{MachineSelector, repository_listing::RepositoryElsewhere};
@@ -27,12 +26,9 @@ impl LeafCommand for RepoRmArgs {
     type Output = Vec<RemovedRepository>;
 }
 
-/// How `shoal repo rm` removes the repositories it finds.
 #[derive(Clone, Copy)]
 pub(super) struct Options {
-    /// Delete the worktrees outside Shoal of each checkout.
     pub force: bool,
-    /// The user confirmed the removal with `--yes`.
     pub confirmed: bool,
 }
 

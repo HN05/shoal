@@ -1,5 +1,3 @@
-//! The bare `shoal repo` picker. A repository and key become an ordinary
-//! [`Command`].
 use anyhow::{Result, ensure};
 
 use crate::cli::{

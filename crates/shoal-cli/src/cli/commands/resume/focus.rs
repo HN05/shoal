@@ -1,4 +1,3 @@
-//! `--focus`: resuming one space's agent in this terminal.
 use super::Resumes;
 use crate::cli::context::CommandContext;
 use anyhow::{Result, bail};

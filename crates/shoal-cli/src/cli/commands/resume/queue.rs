@@ -1,4 +1,3 @@
-//! Restoring the agents a move stopped, through their space's daemon.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 

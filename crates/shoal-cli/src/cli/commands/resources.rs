@@ -1,4 +1,3 @@
-//! `shoal acquire resource` and the resource listing.
 use crate::cli::args::resources::{AcquireRepoArgs, AcquireResourceArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::{LeafCommand, Prints};

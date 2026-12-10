@@ -1,5 +1,3 @@
-//! The registered repositories of the hub's machines, one row per
-//! repository, this machine's first.
 use anyhow::Result;
 use shoal_protocol::hub::repository_listing::RepositoryEntry as Entry;
 use shoal_selectors::Selector;
@@ -31,9 +29,6 @@ pub(super) async fn list(ctx: &CommandContext<RepoLsArgs>) -> Result<i32> {
     Ok(0)
 }
 
-/// A row for each of `entries`: its number, its name and source, the
-/// machines that register it, `here` first, where another machine does,
-/// and whether it is shared.
 fn rows(entries: &[Entry], here: &str, palette: Palette) -> Vec<String> {
     let rows = (entries.iter()).map(|entry| {
         let (name, source) = label(entry);
@@ -65,8 +60,6 @@ fn number(entry: &Entry) -> String {
         .unwrap_or_default()
 }
 
-/// The name and source of `entry`'s registration here, or else of another
-/// machine's.
 fn label(entry: &Entry) -> (String, String) {
     match (&entry.here, entry.elsewhere.first()) {
         (Some(repository), _) => (
@@ -78,8 +71,6 @@ fn label(entry: &Entry) -> (String, String) {
     }
 }
 
-/// The machines that register `entry`, `here` first, where another machine
-/// does.
 fn machines(entry: &Entry, here: &str) -> Option<String> {
     if entry.elsewhere.is_empty() {
         return None;

@@ -1,4 +1,3 @@
-//! `shoal forge reactions`.
 use anyhow::Result;
 
 use crate::{

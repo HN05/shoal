@@ -1,4 +1,3 @@
-//! Reconciling a workspace's record with its worktree and processes.
 use anyhow::Result;
 
 use crate::{cli::context::Context, model::Workspace};

@@ -15,7 +15,6 @@ pub(super) struct Target {
     pub id: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
-    /// The other machine it runs on; none for this machine's.
     pub machine: Option<Member>,
     /// For a space of this machine, which checks the permissions a restart
     /// gives there; another machine checks its own.
@@ -46,7 +45,6 @@ impl Target {
         self.machine.as_ref().map(|machine| machine.name.clone())
     }
 
-    /// Its name, with the other machine it runs on, as reports show it.
     pub(super) fn shown(&self) -> String {
         on_machine(&self.name, self.machine_name().as_deref())
     }

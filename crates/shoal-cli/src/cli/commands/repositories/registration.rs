@@ -1,4 +1,3 @@
-//! Register repositories and offer registration to other commands.
 use std::path::PathBuf;
 
 use anyhow::Result;

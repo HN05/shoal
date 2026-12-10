@@ -1,4 +1,3 @@
-//! `shoal review request`.
 use anyhow::{Result, bail};
 
 use crate::cli::args::changes::ReviewRequestArgs;
@@ -35,7 +34,6 @@ pub(super) async fn request(
     Ok(0)
 }
 
-/// What a request prints of the review it asked for.
 fn requested(review: &Review) -> String {
     let head = review.head.as_ref().map_or("", |head| head.short());
     format!(
@@ -47,12 +45,10 @@ fn requested(review: &Review) -> String {
     )
 }
 
-/// How the command acts on a space a picker offers.
 pub(super) fn requesting() -> Acting {
     Acting::request(|space| reviews::request_review(space_request(space)))
 }
 
-/// A request of a review of the work of `space`.
 fn space_request(space: SpaceSelector) -> ReviewRequest {
     ReviewRequest {
         target: RequestTarget::Space { space },

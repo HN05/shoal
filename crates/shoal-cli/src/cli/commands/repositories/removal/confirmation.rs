@@ -1,4 +1,3 @@
-//! What `shoal repo rm` asks the user to confirm.
 use shoal_selectors::Selector;
 use std::path::PathBuf;
 
@@ -39,8 +38,6 @@ pub(super) async fn describe(ctx: &Context, targets: &[Target], force: bool) -> 
     Ok(blocks.join("\n\n"))
 }
 
-/// The removal of `targets` in one line, for a refusal that asks for
-/// `--yes`.
 pub(super) fn briefly(targets: &[Target]) -> String {
     let named: Vec<String> = (targets.iter())
         .map(|target| match target {
@@ -69,8 +66,6 @@ fn unread(target: &Target, error: &anyhow::Error) -> String {
     format!("{named}\nSpaces: not listed: {error:#}")
 }
 
-/// Refused with the refusal the preview of `machine`, or of this one,
-/// reports.
 fn ensure_unrefused(preview: &RepositoryRemovalPreview, machine: Option<&str>) -> Result<()> {
     let Some(refusal) = &preview.refusal else {
         return Ok(());

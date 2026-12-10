@@ -1,4 +1,3 @@
-//! `shoal repo move`.
 use super::super::resume::queue::{restore_stopped, saved_agents};
 use crate::cli::commands::resume::reports::QueuedExt;
 use crate::client::output::resume::Queued;
@@ -134,7 +133,6 @@ async fn space_listed(ctx: &Context, id: &SpaceId) -> Result<bool> {
     )
 }
 
-/// How long a move waits for a cancelled CI job's runner to stop it.
 const JOB_END: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// Wait until the workspace of a CI job whose run was cancelled is gone,

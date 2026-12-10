@@ -1,5 +1,3 @@
-//! What a restart tells the user, a line for each selected agent as the daemon
-//! answers for it.
 use shoal_selectors::Selector;
 use std::collections::HashMap;
 
@@ -26,8 +24,6 @@ pub(super) struct Progress<'a> {
     report: ui::Report<RestartedAgent>,
     pending: Vec<PendingAgent>,
     skipped: Vec<Skipped>,
-    /// How many agents the command reported on so far, and how many it
-    /// selected.
     position: usize,
     total: usize,
     places: HashMap<SpaceId, Origin>,
@@ -50,7 +46,6 @@ impl<'a> Progress<'a> {
         }
     }
 
-    /// The next agent's place among those selected, as `(n/total)`.
     fn next(&mut self) -> String {
         self.position += 1;
         format!("({}/{})", self.position, self.total)

@@ -1,4 +1,3 @@
-//! `shoal review cancel`.
 use crate::cli::args::changes::ReviewCancelArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::{Context as _, Result};
@@ -58,9 +57,6 @@ async fn cancelled(
     })
 }
 
-/// What a cancellation of `chat` sends: for the queued or running review
-/// of its linked PRs, else, `here` in the chat, for the caller's only
-/// pending review.
 async fn chat_cancelled(ctx: &Context, chat: &Space, here: bool) -> Result<PreparedReview<Review>> {
     if let Some(id) = active_review(ctx, chat).await? {
         return Ok(reviews::cancel(None, Some(id)));

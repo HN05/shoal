@@ -1,4 +1,3 @@
-//! `shoal checkpoint` and `shoal restore --checkpoint`.
 use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::ui::Acting;
 use anyhow::{Context as _, Result, ensure};
@@ -90,8 +89,6 @@ async fn choose(ctx: &CommandContext<RestoreArgs>, workspace: SpaceSelector) -> 
     restore(ctx, workspace, checkpoint).await
 }
 
-/// Every checkpoint of an existing workspace, requested page by page;
-/// `None` when no workspace matches.
 async fn list(ctx: &Context, workspace: &SpaceSelector) -> Result<Option<Vec<Checkpoint>>> {
     recovery::checkpoints(&ctx.paths, workspace).await
 }

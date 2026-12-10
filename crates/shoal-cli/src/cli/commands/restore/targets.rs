@@ -1,4 +1,3 @@
-//! What `shoal restore` reopens.
 use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, bail};
 use shoal_protocol::reach::Question;

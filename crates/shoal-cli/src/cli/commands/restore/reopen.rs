@@ -1,4 +1,3 @@
-//! Opening removed spaces again from their removal records.
 use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::commands::resume::reports::QueuedExt;
 use shoal_selectors::Selector;

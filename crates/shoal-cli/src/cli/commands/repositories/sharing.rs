@@ -1,4 +1,3 @@
-//! `shoal repo share`.
 use anyhow::Result;
 
 use super::selection::chosen;

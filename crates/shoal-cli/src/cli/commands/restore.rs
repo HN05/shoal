@@ -1,4 +1,3 @@
-//! `shoal restore`.
 use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, ensure};
 
@@ -14,11 +13,12 @@ impl crate::cli::leaf::LeafCommand for RestoreArgs {
 }
 
 pub(super) enum Action {
-    /// Return the workspace to this checkpoint, or to one picked.
     Checkpoint(Option<CheckpointNumber>),
     /// Reopen the removed spaces named, or picked, resuming their agents as
     /// `resume` says, or leaving them saved without it.
-    Reopen { resume: Option<resume::Options> },
+    Reopen {
+        resume: Option<resume::Options>,
+    },
 }
 
 pub(super) async fn run(

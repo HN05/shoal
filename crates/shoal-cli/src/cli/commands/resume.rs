@@ -25,8 +25,6 @@ impl LeafCommand for ResumeArgs {
     type Output = Resumed;
 }
 
-/// What a command that resumes agents prints of them, as `shoal resume` and
-/// `shoal restore` do.
 pub(in crate::cli::commands) trait Resumes:
     Prints<Queued> + Prints<StoppedCommands> + Prints<Resumable> + Prints<Started>
 {

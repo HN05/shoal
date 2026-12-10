@@ -1,7 +1,5 @@
 use super::*;
 
-/// A finished review whose reviewer a message steered, vouched for when
-/// `vouched`.
 fn influenced(vouched: bool) -> Review {
     serde_json::from_value(serde_json::json!({
         "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},

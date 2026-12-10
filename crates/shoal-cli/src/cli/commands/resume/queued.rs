@@ -1,5 +1,3 @@
-//! A queued restore the daemon started: the restored agent takes over the
-//! entry's slot.
 use crate::cli::{args::sessions::ResumeArgs, context::CommandContext};
 use anyhow::{Result, ensure};
 use shoal_workers::hosting;

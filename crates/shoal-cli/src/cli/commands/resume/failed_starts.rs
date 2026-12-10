@@ -1,5 +1,3 @@
-//! `--focus` on a space whose agent's launch failed: the launch queues again as
-//! it was and starts in this terminal.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::Result;

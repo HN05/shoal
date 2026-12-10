@@ -1,4 +1,3 @@
-//! What `shoal resume` and `restore --discard-agent` act on.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 use shoal_protocol::reach::Question;
@@ -47,7 +46,6 @@ pub(in crate::cli::commands) enum Selected {
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::cli::commands) struct Target {
     pub selector: SpaceSelector,
-    /// Its number and name, where a machine has it.
     pub space: Option<(SpaceNumber, SpaceName)>,
     pub machine: Option<Member>,
 }
@@ -181,7 +179,6 @@ impl Taking {
         }
     }
 
-    /// The spaces of this machine in reach that its `--all` takes.
     pub(in crate::cli::commands) async fn in_reach(self, ctx: &Context) -> Result<Vec<Target>> {
         match self {
             Self::Resumes => resumable_in_reach(ctx).await,
@@ -230,8 +227,6 @@ impl Target {
         self.machine.as_ref().map(|machine| machine.name.clone())
     }
 
-    /// Its name, or else as given, with the other machine it runs on, as
-    /// reports show it.
     pub(in crate::cli::commands) fn shown(&self) -> String {
         let name = match &self.space {
             Some((_, name)) => name.to_string(),

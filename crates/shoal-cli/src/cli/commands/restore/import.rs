@@ -1,4 +1,3 @@
-//! `shoal restore --from`.
 use super::reopen::ReopenedExt;
 use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use std::{
@@ -28,8 +27,6 @@ use super::reopen;
 use shoal_workers::reopening;
 
 pub(in crate::cli::commands) struct ImportOptions {
-    /// The repository to import into instead of the one with the export's
-    /// origin.
     pub(in crate::cli::commands) repository: Option<String>,
     /// Whether the agents keep their sessions; `None` keeps those on the
     /// machine that exported the space or whose files it carries.

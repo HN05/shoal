@@ -1,4 +1,3 @@
-//! `shoal review vouch`.
 use crate::cli::args::changes::ReviewVouchArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
@@ -6,8 +5,6 @@ use anyhow::Result;
 use crate::client::reviews;
 use crate::reviews::ReviewId;
 
-/// Vouch for review `id` over the influences on its reviewer so far, or
-/// withdraw that vouch when `undo`.
 impl LeafCommand for ReviewVouchArgs {
     const PATH: &'static [&'static str] = &["review", "vouch"];
     type Output = shoal_protocol::reviews::Review;
