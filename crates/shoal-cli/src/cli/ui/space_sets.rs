@@ -3,7 +3,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_selectors::{Query, Set};
 
-use super::pick;
+use super::{
+    offers::{Offers, Shown},
+    pick,
+};
 use crate::cli::{context::Context, leaf::Effect};
 
 /// The spaces a set names, as the daemon resolves it for the caller, each
@@ -41,25 +44,55 @@ pub(super) async fn resolve(ctx: &Context, set: Set) -> Result<SetSpaces> {
 
 impl SetSpaces {
     /// The one space it selects where a command takes one: its only member,
-    /// or one picked on a terminal. None, or several without a terminal,
-    /// are refused, listing each.
-    pub fn one(self, ctx: &Context) -> Result<SpaceId> {
-        let Self { set, mut members } = self;
-        match members.len() {
-            0 => bail!("{set} names no space you read"),
-            1 => Ok(members.remove(0).id),
-            _ if ctx.interactive() => {
-                let entries = (members.iter())
-                    .map(|member| (member.id.to_string(), member.line.clone()))
-                    .collect();
-                Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
-            }
+    /// or none where several leave a picker to choose on a terminal. None,
+    /// or several without a terminal, are refused, listing each.
+    pub fn only(&self, interactive: bool) -> Result<Option<SpaceId>> {
+        let Self { set, members } = self;
+        match members.as_slice() {
+            [] => bail!("{set} names no space you read"),
+            [only] => Ok(Some(only.id.clone())),
+            _ if interactive => Ok(None),
             _ => bail!(
                 "{set} names several spaces, where one belongs; name one:\n  {}",
-                lines(&members).join("\n  ")
+                lines(members).join("\n  ")
             ),
         }
     }
+}
+
+/// The members of a set a picker offers, as the daemons judge them by the
+/// command's request: those it takes first, then those it refuses, with
+/// the reason. Those without what it acts on are left out, and for a
+/// command that acts `here`, those this machine's daemon did not judge.
+pub(super) fn offered(
+    members: Vec<Member>,
+    offers: &Offers,
+    here: bool,
+) -> Vec<(Member, Option<String>)> {
+    let mut offered: Vec<_> = (members.into_iter())
+        .filter(|member| !here || offers.judged(&member.id))
+        .filter_map(|member| match offers.shown(&member.id)? {
+            Shown::Taken => Some((member, None)),
+            Shown::Refused(reason) => Some((member, Some(reason.to_owned()))),
+        })
+        .collect();
+    offered.sort_by_key(|(_, refusal)| refusal.is_some());
+    offered
+}
+
+/// The space picked among `offered`, each shown with the reason the command
+/// refuses it, if it does.
+pub(super) fn pick_offered(ctx: &Context, offered: &[(Member, Option<String>)]) -> Result<SpaceId> {
+    let entries = (offered.iter())
+        .map(|(member, refusal)| {
+            let line = match refusal {
+                Some(reason) => format!("{}  (refused: {reason})", member.line),
+                None => member.line.clone(),
+            };
+            (member.id.to_string(), line)
+        })
+        .collect();
+    Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
 }
 
 fn lines(members: &[Member]) -> Vec<String> {

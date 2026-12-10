@@ -25,3 +25,26 @@ fn a_listing_names_each_set_with_every_member() {
         "m1/s:-done names 2 spaces:\n  s6  six\n  s3  three\ni42/s names 1 space:\n  s5  five\n"
     );
 }
+
+#[test]
+fn a_picker_offers_the_members_the_command_takes_then_those_it_refuses() {
+    use std::collections::HashMap;
+
+    use shoal_protocol::model::Offer;
+
+    let members = set("m1/s", &[("six", "s6"), ("five", "s5"), ("three", "s3")]).members;
+    let id = |id: &str| SpaceId::from(id.to_owned());
+    let refused = Offer::Refused {
+        reason: "it runs no agent".into(),
+    };
+    let judged = HashMap::from([
+        (id("six"), refused),
+        (id("five"), Offer::Lacking),
+        (id("three"), Offer::Accepted),
+    ]);
+    let offered = offered(members, &Offers::new(judged, None), false);
+    let shown: Vec<(&str, Option<&str>)> = (offered.iter())
+        .map(|(member, refusal)| (member.line.as_str(), refusal.as_deref()))
+        .collect();
+    assert_eq!(shown, [("s3", None), ("s6", Some("it runs no agent"))]);
+}

@@ -294,7 +294,7 @@ impl LookedUp {
             Target::Item(_, Choice::Offered(offered)) => {
                 SpaceSelector::Id(pick_offered(ctx, &offered)?)
             }
-            Target::Set(set) => SpaceSelector::Id(set.one(ctx)?),
+            Target::Set(set) => SpaceSelector::Id(set_space(ctx, set).await?),
         })
     }
 }
@@ -398,7 +398,7 @@ pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     match space {
         SpaceArg::Space(selector) => Ok(selector),
         SpaceArg::Set(set) => Ok(SpaceSelector::Id(
-            space_sets::resolve(ctx, set).await?.one(ctx)?,
+            set_space(ctx, space_sets::resolve(ctx, set).await?).await?,
         )),
         SpaceArg::Item(item) => item_space(ctx, &item).await.map(SpaceSelector::Id),
     }
@@ -452,6 +452,23 @@ fn taken_among(
         "{item} selects no space this command takes"
     );
     Ok(offered.into_iter().map(|(space, _)| space).collect())
+}
+
+/// The space `set` selects where a command takes one: its only member, or
+/// one picked among those the command's request takes, as the daemons
+/// judge them.
+async fn set_space(ctx: &Context, set: SetSpaces) -> Result<SpaceId> {
+    if let Some(only) = set.only(ctx.interactive())? {
+        return Ok(only);
+    }
+    let (offers, here) = offers_for(ctx).await;
+    let offered = space_sets::offered(set.members, &offers, here);
+    ensure!(
+        !offered.is_empty(),
+        "{} names no space this command takes",
+        set.set
+    );
+    space_sets::pick_offered(ctx, &offered)
 }
 
 async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) -> Result<SpaceId> {
