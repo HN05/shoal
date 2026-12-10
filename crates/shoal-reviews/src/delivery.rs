@@ -138,7 +138,7 @@ fn findings_message(review: &Review) -> String {
          user's decision unresolved and ask in a thread with shoal thread open.\n\n\
          {AUTOMATED_NOTE}"
     );
-    listed(message, id, &raised(review), "findings", &ending)
+    listed(message, &raised(review), "findings", &ending)
 }
 
 /// The threads `review` opened, then those it reopened, as an alert lists
@@ -150,6 +150,7 @@ fn raised(review: &Review) -> Vec<Listed<'_>> {
             thread,
             reopened,
             commit,
+            review: review.id,
         }
     };
     (review.threads.iter().map(listed(false)))
@@ -198,7 +199,7 @@ fn series_message(series: &[Review]) -> String {
          reviewer with shoal send <thread>; leave one that needs the user's decision unresolved \
          and ask in a thread with shoal thread open.\n\n{AUTOMATED_NOTE}"
     );
-    listed(message, first_id, &entries, "findings", &ending)
+    listed(message, &entries, "findings", &ending)
 }
 
 /// What the workspace's agents receive of a review the user or a space
@@ -227,41 +228,57 @@ fn comments_message(review: &Review) -> String {
          shoal thread switch <thread> so the edits you make are its; then say what you did \
          with shoal send <thread> \"<text>\", or there why you would not change it."
     );
-    listed(message, id, &raised(review), "comments", &ending)
+    listed(message, &raised(review), "comments", &ending)
 }
 
-/// A thread an alert lists: one a review opened, or `reopened`, and the
-/// commit it is on for a review of one commit of a series.
+/// A thread an alert lists: one a review opened, or `reopened`, the review
+/// that holds it, and the commit it is on for a review of one commit of a
+/// series.
 struct Listed<'a> {
     thread: &'a Thread,
     reopened: bool,
     commit: Option<&'a CommitId>,
+    review: ReviewId,
 }
 
 /// `message` followed by as many of the threads `entries` as fit, then
-/// `ending`, saying how many `things` of review `id` are left out.
-fn listed(
-    mut message: String,
-    id: ReviewId,
-    entries: &[Listed<'_>],
-    things: &str,
-    ending: &str,
-) -> String {
-    let omitted = format!("\n\nshoal view review{id} shows the remaining {things}.");
+/// `ending`, saying how many `things` are left out and which reviews show
+/// them.
+fn listed(mut message: String, entries: &[Listed<'_>], things: &str, ending: &str) -> String {
     for (shown, listed) in entries.iter().enumerate() {
         let entry = entry(listed);
-        // What is left once the ending, the pointer to the rest and the
-        // count of entries left out fit.
-        let room = MAX_AGENT_MESSAGE_LEN - ending.len() - omitted.len() - 64;
+        // What is left once the ending and the pointer to the rest fit.
+        let room = MAX_AGENT_MESSAGE_LEN - ending.len() - OMITTED_ROOM;
         if message.len() + entry.len() > room {
-            let left = entries.len() - shown;
-            let _ = write!(message, "\n\n{left} more {things} are not shown.{omitted}");
+            let rest = &entries[shown..];
+            let _ = write!(
+                message,
+                "\n\n{} more {things} are not shown; {}",
+                rest.len(),
+                where_shown(rest)
+            );
             break;
         }
         message.push_str(&entry);
     }
     message.push_str(ending);
     message
+}
+
+/// The room an alert keeps for the count of the threads it leaves out and
+/// [`where_shown`].
+const OMITTED_ROOM: usize = 192;
+
+/// Which reviews show the threads `rest`, which an alert leaves out.
+fn where_shown(rest: &[Listed<'_>]) -> String {
+    let ids = rest.iter().map(|listed| listed.review);
+    match (ids.clone().min(), ids.max()) {
+        (Some(first), Some(last)) if first != last => {
+            format!("reviews {first} to {last} hold them, and shoal view review<ID> shows each.")
+        }
+        (Some(id), _) => format!("shoal view review{id} shows them."),
+        (None, _) => String::new(),
+    }
 }
 
 /// A finding's thread as the alert lists it: its number, severity, place
@@ -298,9 +315,11 @@ fn commit_lines(series: &[Review], written: usize) -> String {
             .collect();
         if written + lines.len() + line.len() > MAX_AGENT_MESSAGE_LEN / 2 {
             let left = series.len() - shown;
+            let last = series.last().map_or(part.id, |last| last.id);
             let _ = write!(
                 lines,
-                "\n- {left} more are not shown; shoal view review{} shows each.",
+                "\n- {left} more are not shown: reviews {} to {last}, which shoal view \
+                 review<ID> shows.",
                 part.id
             );
             break;

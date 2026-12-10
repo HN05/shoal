@@ -172,7 +172,9 @@ fn a_long_series_with_long_summaries_fits_one_agent_message() {
         .collect();
     let message = series_message(&series);
     assert!(message.len() <= MAX_AGENT_MESSAGE_LEN, "{}", message.len());
-    assert!(message.contains("more are not shown"), "{message}");
+    assert!(message.contains("more are not shown: reviews"), "{message}");
     assert!(message.contains("Problem 1"), "{message}");
+    // The findings left out are those of the later reviews.
+    assert!(message.contains("to 46 hold them"), "{message}");
     assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
 }
