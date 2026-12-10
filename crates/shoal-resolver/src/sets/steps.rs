@@ -2,6 +2,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use anyhow::{Result, bail};
+use futures_util::future::{BoxFuture, FutureExt as _};
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::{
@@ -472,15 +473,13 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
         let registered = (at.graph.repository(number)).ok_or_else(|| unregistered(&url))?;
         linked.push((registered, url));
     }
-    let states = stream::iter(&linked)
-        .map(|(registered, url)| async move {
-            match at.names_state() {
-                true => linked_states(at, registered, url).await,
-                false => Ok(Vec::new()),
-            }
-        })
+    // Boxed, each read is a `Send` future the daemon's tasks can hold.
+    let reads: Vec<BoxFuture<'_, Result<Vec<Filter>>>> = (linked.iter())
+        .map(|(registered, url)| own_states(at, registered, url).boxed())
+        .collect();
+    let states: Vec<Vec<Filter>> = stream::iter(reads)
         .buffered(CONCURRENT_READS)
-        .try_collect::<Vec<_>>()
+        .try_collect()
         .await?;
     let mut checked: HashMap<RepositoryNumber, HashMap<u64, Filter>> = HashMap::new();
     let mut found = Vec::new();
@@ -496,6 +495,18 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
         found.push(graph::item_candidate(number, url, holds));
     }
     Ok(found)
+}
+
+/// The state the forge reports of `url`, where a filter names one.
+async fn own_states(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<Vec<Filter>> {
+    match at.names_state() {
+        true => linked_states(at, registered, url).await,
+        false => Ok(Vec::new()),
+    }
 }
 
 /// The state the forge reports of the issue, PR or run `url`.
