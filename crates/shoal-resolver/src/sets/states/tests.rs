@@ -117,3 +117,11 @@ fn a_listed_head_commit_counts_only_its_own_runs() {
         None
     );
 }
+
+#[test]
+fn a_run_reported_failed_but_cancelled_is_cancelled() {
+    let mut cancelled = run("ci.yml", "failed");
+    cancelled.result = Some(shoal_forge_types::ci::check_state::CheckState::Cancelled);
+    assert_eq!(of_run(&cancelled), Filter::Cancelled);
+    assert_eq!(of_run(&run("ci.yml", "failed")), Filter::Failed);
+}

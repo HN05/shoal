@@ -128,8 +128,9 @@ default filter, which an explicit one replaces: `r12/pr` is `r12/pr:open`,
 default.
 
 Several selectors given together name one set, each entity once. A set
-lists by kind, then by owner, then newest first, which for numbers that only
-grow is the highest first. A request asks for a page of it: at most
+lists by kind, then by owner, then by number, highest first. For issues,
+PRs, CI runs and threads, whose numbers only grow, that is newest first;
+spaces and alerts reuse freed numbers, so theirs is not. A request asks for a page of it: at most
 `--limit` members, those after the member `--after` names. The answer says
 how many there are and where the next page starts. A source whose listing
 reaches its cap, such as a forge's newest runs, lists only its newest

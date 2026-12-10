@@ -1,5 +1,6 @@
 //! The filters each kind's members match, from what their records report.
 use shoal_forge_types::ci::JobState;
+use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::item::{Item, ItemState, PrSummary};
 use shoal_protocol::list_status::ListStatus;
@@ -126,10 +127,13 @@ fn run_commit(run: &Run) -> Option<&str> {
 }
 
 /// A run that waits for a maintainer's approval is queued, whatever the
-/// forge reports of its jobs.
+/// forge reports of its jobs, and one its result says was cancelled is
+/// cancelled.
 pub(crate) fn of_run(run: &Run) -> Filter {
     match run.state {
         _ if run.waiting => Filter::Queued,
+        // Forges that report a cancelled run as failed keep why in its result.
+        _ if run.result == Some(CheckState::Cancelled) => Filter::Cancelled,
         JobState::Waiting => Filter::Queued,
         JobState::Running => Filter::Running,
         JobState::Finished => Filter::Passed,
