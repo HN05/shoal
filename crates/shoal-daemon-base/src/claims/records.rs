@@ -74,6 +74,13 @@ pub fn release_other_runs(tx: &Write, run: &DaemonRun) -> Result<Wakes> {
     Ok(Wake::Claims.into())
 }
 
+/// The subjects the claim `id` holds.
+pub fn subjects(db: &Connection, ClaimId(id): ClaimId) -> Result<Vec<String>> {
+    let mut query = db.prepare_cached("SELECT subject FROM claim_subjects WHERE claim = ?1")?;
+    let subjects = query.query_map([id], |row| row.get(0))?;
+    Ok(subjects.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Every recorded claim's state, by its ID.
 fn states(db: &Connection) -> Result<Vec<(i64, StoredState)>> {
     let mut statement = db.prepare("SELECT id, record FROM claim_states")?;

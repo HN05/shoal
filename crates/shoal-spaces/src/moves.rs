@@ -1,18 +1,20 @@
 //! Moves the daemon runs as operations, so a move goes on when its caller
 //! goes. See `docs/design/moves.md`.
 use crate::Spaces;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Records};
 use anyhow::{Context as _, Result, ensure};
-use shoal_daemon_base::claims::{Claim, ClaimId, ClaimKind, Wanted};
+use rusqlite::Connection;
+use shoal_daemon_base::claims::{self, Claim, ClaimId, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::{sync::Arc, time::Duration};
 
 use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, scope::Caller};
 use crate::protocol::operations::{Ended, OperationSpec, Outcome};
 use crate::refusal::{Reason, Refusal};
-use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport};
+use crate::transfer::{Carrying, DeferredMove, MoveDestination, MoveOrder, MoveRecord, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
+use shoal_store::Read;
 
 mod steps;
 mod waits;
@@ -20,6 +22,29 @@ pub use steps::{MoveStep, WorkerSteps};
 pub use waits::{SpaceWait, WaitedFor};
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Refuses a move of the `moved` spaces that would clear a queued agent's
+/// wait, as [`waits::parted`] decides, naming each space by `names`.
+pub(crate) fn refuse_parted_waits(
+    db: &Read<'_>,
+    records: &dyn Records,
+    moved: &HashSet<SpaceId>,
+    names: &HashMap<SpaceId, String>,
+) -> Result<()> {
+    let waits = records.queue().space_waits(db)?;
+    let name = |id: &SpaceId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    waits::ensure_none_parted(&waits::parted(moved, waits), name)
+}
+
+/// The spaces the claim of a move's step on `space` holds, which its order
+/// names; none without such a claim.
+fn ordered_with(db: &Connection, space: &SpaceId) -> Result<Vec<SpaceId>> {
+    let Some(claim) = claims::records::holder(db, ClaimKind::OperationStep, space.as_str())? else {
+        return Ok(Vec::new());
+    };
+    let subjects = claims::records::subjects(db, claim)?;
+    Ok(subjects.into_iter().map(SpaceId::from).collect())
+}
 
 /// Runs at startup and then every [`INTERRUPTED_MOVES_INTERVAL`].
 pub async fn finish_interrupted(daemon: Arc<dyn Daemon>) {
@@ -256,33 +281,61 @@ impl Spaces {
         if order.keep {
             return Ok(());
         }
-        let moved = self.moved_spaces(daemon, order).await?;
+        let carrying = order.carrying();
+        let moved = self.moved_spaces(daemon, &order.spaces, &carrying).await?;
+        let names = self.space_names(daemon).await?;
         let records = self.records.clone();
-        let waits = (self.store)
-            .read(move |db| records.queue().space_waits(db))
-            .await?;
-        let spaces = self.present_spaces(daemon).await?;
-        let name = |id: &SpaceId| match spaces.iter().find(|space| &space.id == id) {
-            Some(space) => space.name.to_string(),
-            None => id.to_string(),
-        };
-        waits::ensure_none_parted(&waits::parted(&moved, waits), name)
+        (self.store)
+            .read(move |db| refuse_parted_waits(db, &*records, &moved, &names))
+            .await
     }
 
-    /// The spaces `order` takes: those it names and those they carry.
+    /// The spaces the move that records `record` takes: those the claim of
+    /// its step holds, which its order names, the spaces each carries, and
+    /// those `record` takes.
+    pub(crate) async fn recorded_move_takes(
+        &self,
+        daemon: &dyn Daemon,
+        record: &MoveRecord,
+    ) -> Result<HashSet<SpaceId>> {
+        let space = record.space.clone();
+        let ordered = (self.store)
+            .read(move |db| ordered_with(db, &space))
+            .await?;
+        let mut moved = self
+            .moved_spaces(daemon, &ordered, &record.carrying)
+            .await?;
+        let recorded = std::iter::once(&record.space).chain(record.saved_before.keys());
+        moved.extend(recorded.cloned());
+        Ok(moved)
+    }
+
+    /// The spaces a move of `spaces` takes: those and the spaces each
+    /// carries.
     pub(crate) async fn moved_spaces(
         &self,
         daemon: &dyn Daemon,
-        order: &MoveOrder,
+        spaces: &[SpaceId],
+        carrying: &Carrying,
     ) -> Result<HashSet<SpaceId>> {
-        let carrying = order.carrying();
         let mut moved = HashSet::new();
-        for id in &order.spaces {
-            let carried = self.carried_by(daemon, id, &carrying).await?;
+        for id in spaces {
+            let carried = self.carried_by(daemon, id, carrying).await?;
             moved.extend(carried.into_iter().map(|space| space.id));
             moved.insert(id.clone());
         }
         Ok(moved)
+    }
+
+    /// Each present space's name, by its ID.
+    pub(crate) async fn space_names(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> Result<HashMap<SpaceId, String>> {
+        let spaces = self.present_spaces(daemon).await?;
+        Ok((spaces.into_iter())
+            .map(|space| (space.id, space.name.to_string()))
+            .collect())
     }
 
     /// None when the hub lists neither or cannot be asked. The space comes

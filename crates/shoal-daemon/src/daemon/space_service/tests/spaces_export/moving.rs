@@ -726,6 +726,55 @@ async fn a_move_refuses_to_take_a_space_a_queued_agent_here_waits_for() {
     assert_eq!(state, QueueState::Queued);
 }
 
+/// A wait queued after the move's start checked the queue, before its
+/// worker recorded the move, still refuses the move, in the write that
+/// would take the space.
+#[tokio::test]
+async fn a_move_s_record_refuses_a_wait_queued_since_its_start() {
+    let (source, exporting, repo, _origin) = exporter().await;
+    let mut created = Vec::new();
+    for name in ["blocking", "waiting"] {
+        let creating = exporting.create_workspace(&repo.id, name.into(), None, None, None);
+        created.push(creating.await.unwrap());
+    }
+    let [blocking, waiting] = <[Workspace; 2]>::try_from(created).unwrap();
+    let request = crate::model::QueueRequest {
+        blockers: vec![shoal_protocol::progress::Blocker::Space(
+            blocking.id.to_string(),
+        )],
+        ..launch_in(&waiting, false)
+    };
+    exporting
+        .agents
+        .queue_add(&*exporting, request)
+        .await
+        .unwrap();
+    let packing = MovePacking {
+        unsaved: UnsavedWork::default(),
+        destination: MoveDestination::File {
+            path: source.path().join("blocking.shoal"),
+        },
+        carrying: Carrying::Subtree,
+        again: false,
+        ticket: MoveTicket::generate(),
+    };
+
+    let selector = SpaceSelector::id(&blocking.id);
+    let refused = (exporting.spaces)
+        .export_moving_space(&*exporting, &selector, packing)
+        .await;
+
+    let Err(error) = refused else {
+        panic!("the move is refused");
+    };
+    let error = format!("{error:#}");
+    assert!(
+        error.contains("the agent queued in waiting waits for blocking"),
+        "{error}"
+    );
+    assert!(recorded(&exporting, &blocking.id).await.is_none());
+}
+
 /// A queued agent cannot start to wait for a space a move takes, which
 /// the move would end here and so clear the wait.
 #[tokio::test]

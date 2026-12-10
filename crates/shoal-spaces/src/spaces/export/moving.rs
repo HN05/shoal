@@ -263,6 +263,8 @@ impl Spaces {
             checkpoints: Default::default(),
             saved_before,
         };
+        let moved = self.recorded_move_takes(daemon, &record).await?;
+        let names = self.space_names(daemon).await?;
         let (recorded, pool) = (record.clone(), self.records.clone());
         (self.store)
             .write(move |tx| {
@@ -271,6 +273,9 @@ impl Spaces {
                 for moving in std::iter::once(&recorded.space).chain(recorded.saved_before.keys()) {
                     crate::spaces::pooled::ensure_staying(&tx.read(), &*pool, moving)?;
                 }
+                // Checked in the write that takes the spaces, after which
+                // the queue refuses a new wait for them.
+                crate::moves::refuse_parted_waits(&tx.read(), &*pool, &moved, &names)?;
                 records::insert(tx, &recorded)
             })
             .await?;

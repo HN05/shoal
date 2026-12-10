@@ -26,7 +26,8 @@ impl Spaces {
         if order.keep {
             return Ok(false);
         }
-        let moved = self.moved_spaces(daemon, order).await?;
+        let carrying = order.carrying();
+        let moved = self.moved_spaces(daemon, &order.spaces, &carrying).await?;
         Ok(moved.contains(&caller.space_id))
     }
 
