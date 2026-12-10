@@ -284,7 +284,9 @@ back in time:
   then hold for as long as it runs.
 
 A build that fits beside the head leaves it more than its estimate, as its
-start needs. Only the head books, so the head's wait is bounded by its booking
+start needs. Below a CI job under `machine.max_jobs`, a CI job passes only by
+ending first, since one beside it would still hold a job slot at the
+booking. Only the head books, so the head's wait is bounded by its booking
 and the builds below it never push it back. A build without an expected duration
 never passes by its end, and a booking that is unknown leaves nothing beside
 it, so no build passes it.

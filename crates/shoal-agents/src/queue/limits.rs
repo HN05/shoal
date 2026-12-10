@@ -354,7 +354,7 @@ impl<'a> AdmissionPass<'a> {
             jobs: limits.jobs.running,
             rooms: Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced),
             target,
-            builds: Builds::new(&limits.timeline),
+            builds: Builds::new(&limits.timeline, limits.jobs.fixed.is_some()),
             recovered,
             admission,
         }
@@ -379,7 +379,7 @@ impl<'a> AdmissionPass<'a> {
         let pass = match self.build_fit(entry) {
             Ok(pass) => pass,
             Err(held) => {
-                let held = self.builds.held(memory, *held);
+                let held = self.builds.held((memory, slotted), *held);
                 self.admission.hold(entry, held);
                 return;
             }
@@ -529,6 +529,20 @@ struct Builds<'a> {
     /// When the highest-ranked one that waits for memory starts, once the
     /// pass weighed it.
     booking: Option<Booking>,
+    /// Whether `machine.max_jobs` caps the CI jobs' count.
+    capped_jobs: bool,
+    /// Whether the booked build is a CI job, which takes one of those
+    /// slots at its booking.
+    booked_job: bool,
+}
+
+/// A build as a booking weighs it: what it is expected to use and to take,
+/// none while unknown, and whether it is a CI job, which takes a job slot.
+#[derive(Debug, Clone, Copy)]
+struct Build {
+    memory: Option<u64>,
+    runs_for: Option<Duration>,
+    job: bool,
 }
 
 /// What holds back a build, and where its memory stands in the target set.
@@ -560,46 +574,55 @@ impl From<Unfit> for Box<Held> {
 }
 
 impl<'a> Builds<'a> {
-    fn new(timeline: &'a Timeline) -> Self {
+    fn new(timeline: &'a Timeline, capped_jobs: bool) -> Self {
         Self {
             timeline,
             waiting: false,
             unestimated_waits: false,
             booking: None,
+            capped_jobs,
+            booked_job: false,
         }
     }
 
-    /// What holds back a build expected to use `memory` and to take
-    /// `runs_for`, or how it passes a booking: while its estimate is
-    /// unknown, a build that ranks ahead of it and waits; any build ranked
-    /// below one that waits without an estimate, so that one starts once
-    /// room for it frees; and below a booked one, a build that neither ends
-    /// before the booking nor fits beside it.
-    fn fits(&self, memory: Option<u64>, runs_for: Option<Duration>) -> Result<Option<Pass>, Unfit> {
-        if memory.is_none() && self.waiting {
+    /// What holds back `build`, or how it passes a booking: while its
+    /// estimate is unknown, a build that ranks ahead of it and waits; any
+    /// build ranked below one that waits without an estimate, so that one
+    /// starts once room for it frees; and below a booked one, a build that
+    /// neither ends before the booking nor fits beside it.
+    fn fits(&self, build: Build) -> Result<Option<Pass>, Unfit> {
+        if build.memory.is_none() && self.waiting {
             return Err(Some(HeldBy::Unestimated));
         }
         if self.unestimated_waits {
             return Err(Some(HeldBy::BehindUnestimated));
         }
-        let (Some(booking), Some(memory)) = (self.booking, memory) else {
+        let (Some(booking), Some(memory)) = (self.booking, build.memory) else {
             return Ok(None);
         };
-        match booking.passes(memory, runs_for) {
-            Some(pass) => Ok(Some(pass)),
-            None => Err(Some(HeldBy::BehindBooking {
+        match booking.passes(memory, build.runs_for) {
+            Some(pass) if !self.takes_booked_slot(build, pass) => Ok(Some(pass)),
+            _ => Err(Some(HeldBy::BehindBooking {
                 booked: self.booked_at(booking),
-                ends: runs_for.map(|runs_for| self.timeline.at(runs_for)),
+                ends: (build.runs_for).map(|runs_for| self.timeline.at(runs_for)),
             })),
         }
     }
 
-    /// A build expected to use `memory`, none while unknown, waits for
-    /// `held`, which this returns, with its booking for the first that
-    /// waits for memory with an estimate. A build counts as waiting only
-    /// for memory, which every build takes, rather than a limit of its
-    /// kind, such as `machine.max_jobs`.
-    fn held(&mut self, memory: Option<u64>, held: Held) -> Unfit {
+    /// Whether `build`, passing the booking as `pass` says, would still
+    /// hold a CI job slot the booked CI job needs at its booking: a job
+    /// beside it under `machine.max_jobs` holds one past the booking.
+    fn takes_booked_slot(&self, build: Build, pass: Pass) -> bool {
+        let beside = matches!(pass, Pass::Beside(_));
+        beside && build.job && self.booked_job && self.capped_jobs
+    }
+
+    /// A build expected to use `memory`, none while unknown, which is a CI
+    /// `job` or not, waits for `held`, which this returns, with its booking
+    /// for the first that waits for memory with an estimate. A build counts
+    /// as waiting only for memory, which every build takes, rather than a
+    /// limit of its kind, such as `machine.max_jobs`.
+    fn held(&mut self, (memory, job): (Option<u64>, bool), held: Held) -> Unfit {
         let for_memory = matches!(
             held.unfit,
             Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
@@ -611,6 +634,7 @@ impl<'a> Builds<'a> {
         self.unestimated_waits |= memory.is_none();
         match (held.unfit, memory, self.booking) {
             (Some(HeldBy::Memory { needed, left }), Some(_), None) => {
+                self.booked_job = job;
                 self.book(needed, left, held.target)
             }
             (unfit, ..) => unfit,
@@ -662,7 +686,12 @@ fn measured_fit(
     entry: &Waiting,
     (expected, runs_for): (Option<u64>, Option<Duration>),
 ) -> Result<Option<Pass>, Box<Held>> {
-    let pass = builds.fits(expected, runs_for)?;
+    let build = Build {
+        memory: expected,
+        runs_for,
+        job: false,
+    };
+    let pass = builds.fits(build)?;
     claimed(target, entry, expected)?;
     (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(pass)
@@ -678,8 +707,12 @@ fn job_fits(
     entry: &Waiting,
     cost: capacity::JobCost,
 ) -> Result<Option<Pass>, Box<Held>> {
-    let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
-    let pass = builds.fits(cost.memory(), runs_for)?;
+    let build = Build {
+        memory: cost.memory(),
+        runs_for: cost.estimate.and_then(|estimate| estimate.runs_for()),
+        job: true,
+    };
+    let pass = builds.fits(build)?;
     job_fit(limits, running)?;
     claimed(target, entry, cost.memory())?;
     (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;

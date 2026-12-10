@@ -1529,3 +1529,53 @@ fn an_agent_ranked_above_a_waiting_build_starts_ahead_of_it() {
 
     assert_eq!(admit(&[], &waiting, &limits, false), ["agent"]);
 }
+
+/// A CI job expected to use `memory` and to take `runs_for`.
+fn timed_job(id: &str, memory: u64, runs_for: Duration) -> Waiting {
+    let mut cost = capacity::JobCost::counted_at(memory);
+    if let Some(estimate) = cost.estimate.as_mut() {
+        estimate.duration = Some(shoal_protocol::runs::ExpectedDuration {
+            seconds: runs_for.as_secs(),
+            margin: 0,
+            source: shoal_protocol::runs::EstimateSource::Own,
+            errors: shoal_protocol::runs::EstimateSource::Own,
+        });
+    }
+    Waiting {
+        work: Work::Job { cost },
+        ..job(id, 0)
+    }
+}
+
+#[test]
+fn a_job_beside_a_booked_job_leaves_it_the_only_job_slot() {
+    // One job may run: a long job beside the booked one would still hold
+    // that slot when the command it waits for ends.
+    let limits = Limits {
+        jobs: JobLimits {
+            fixed: Some(1),
+            ..JobLimits::default()
+        },
+        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
+    };
+    let waiting = [
+        timed_job("head", 10 * GIB, 30 * MINUTE),
+        timed_job("long", GIB, 30 * MINUTE),
+        timed_job("short", GIB, 5 * MINUTE),
+    ];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert_eq!(pass.admitted, ["short"]);
+    let behind = HeldBy::BehindBooking {
+        booked: at(10 * MINUTE),
+        ends: at(30 * MINUTE),
+    };
+    assert_eq!(pass.held.get("long"), Some(&behind));
+    // A command beside it takes no job slot.
+    let command = [
+        timed_job("head", 10 * GIB, 30 * MINUTE),
+        command("beside", GIB),
+    ];
+    assert_eq!(admit(&[], &command, &limits, false), ["beside"]);
+}
