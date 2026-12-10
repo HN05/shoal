@@ -111,9 +111,10 @@ repository's local config and its checkout's committed file.
 
 `config check FILE` checks one file in the place it sits: the global or
 shared config, a worktree's `.shoal.toml` or `.shoal/config.toml`, or a
-repository's local config. The mode and rule files beside it count, as they
-would when Shoal loads it. A repository's CI can thus check its committed
-file.
+repository's local config. A `.shoal/config.toml` counts as a worktree's
+when its directory holds `.git`, else as a repository's local config. The
+mode and rule files beside it count, as they would when Shoal loads it. A
+repository's CI can thus check its committed file.
 
 Only `--repo` needs a daemon. Without one, `config check` checks no
 repository's files unless you name one.
