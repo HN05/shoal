@@ -110,8 +110,15 @@ async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {
     Ok(Entity::Machine { id, name })
 }
 
+/// The repository numbered `number`, registered here or on another
+/// machine of the hub.
 async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Entity> {
-    let found = daemon.repositories().numbered(number).await?;
+    let found = match daemon.repositories().numbered(number).await? {
+        Some(found) => Some(found),
+        None => (daemon.repositories().registered().await?.into_iter())
+            .map(|registered| registered.repository)
+            .find(|repository| repository.number == number),
+    };
     let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
     let (id, name) = (found.id, found.name);
     Ok(Entity::Repository { id, name })

@@ -73,21 +73,29 @@ pub(crate) fn of_item(item: &Item) -> Vec<Filter> {
 /// Whether a PR's checks pass, fail or are pending, from its `runs`, newest
 /// first: the newest run of each workflow counts.
 pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
+    let at_head = at_newest_commit(runs);
     let mut seen = std::collections::HashSet::new();
-    let latest: Vec<&Run> = (runs.iter())
+    let latest: Vec<Filter> = (at_head.into_iter())
         .filter(|run| seen.insert(run.workflow.clone()))
+        .map(of_run)
         .collect();
-    if latest.is_empty() {
-        return None;
+    let any = |states: &[Filter]| latest.iter().any(|state| states.contains(state));
+    match latest.is_empty() {
+        true => None,
+        false if any(&[Filter::Failed, Filter::Cancelled]) => Some(Filter::Failing),
+        false if any(&[Filter::Queued, Filter::Running]) => Some(Filter::Pending),
+        false => Some(Filter::Passing),
     }
-    let any = |states: &[JobState]| latest.iter().any(|run| states.contains(&run.state));
-    Some(if any(&[JobState::Failed, JobState::Cancelled]) {
-        Filter::Failing
-    } else if any(&[JobState::Waiting, JobState::Running]) {
-        Filter::Pending
-    } else {
-        Filter::Passing
-    })
+}
+
+/// The runs of `runs`, newest first, at the commit the newest of them ran
+/// on, which is the PR's head as far as its runs tell: those at an earlier
+/// head no longer count.
+fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
+    let commit = |run: &Run| run.pull_head.clone().or_else(|| run.commit.clone());
+    let head = runs.iter().find_map(commit);
+    let at_head = |run: &&Run| head.is_none() || commit(run).is_none() || commit(run) == head;
+    runs.iter().filter(at_head).collect()
 }
 
 /// The checks state of the PR numbered `pull` on the branch `head`, from
@@ -102,8 +110,11 @@ pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, head: Option<&str>) -> Optio
     of_checks(&runs)
 }
 
+/// A run that waits for a maintainer's approval is queued, whatever the
+/// forge reports of its jobs.
 pub(crate) fn of_run(run: &Run) -> Filter {
     match run.state {
+        _ if run.waiting => Filter::Queued,
         JobState::Waiting => Filter::Queued,
         JobState::Running => Filter::Running,
         JobState::Finished => Filter::Passed,

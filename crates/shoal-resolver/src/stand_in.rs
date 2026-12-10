@@ -203,16 +203,28 @@ pub(crate) fn stand_in() -> StandIn {
         threads,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
-        repositories: vec![RegisteredRepository {
-            repository: FoundRepository {
-                id: RepositoryId::from("repo".to_owned()),
-                number: RepositoryNumber::new(12),
-                name: "shoal".into(),
+        repositories: vec![
+            RegisteredRepository {
+                repository: FoundRepository {
+                    id: RepositoryId::from("repo".to_owned()),
+                    number: RepositoryNumber::new(12),
+                    name: "shoal".into(),
+                },
+                origin: Some(format!("{FORGE}.git")),
+                machines: vec![MemberId::from("m-one".to_owned())],
+                here: true,
             },
-            origin: Some(format!("{FORGE}.git")),
-            machines: vec![MemberId::from("m-one".to_owned())],
-            here: true,
-        }],
+            RegisteredRepository {
+                repository: FoundRepository {
+                    id: RepositoryId::from("elsewhere".to_owned()),
+                    number: RepositoryNumber::new(9),
+                    name: "site".into(),
+                },
+                origin: Some("https://forge.example/team/site.git".to_owned()),
+                machines: vec![MemberId::from("m-two".to_owned())],
+                here: false,
+            },
+        ],
         numbered: HashMap::from([
             (number(3, 2), ItemKind::Thread),
             (number(3, 5), ItemKind::Approval),
@@ -322,8 +334,12 @@ impl Repositories for StandIn {
         ready(self.repositories.clone())
     }
 
+    /// Only this machine's registrations, as the daemon's lookup reads them.
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>> {
-        let found = (self.repositories.iter()).find(|found| found.repository.number == number);
+        let here = (self.repositories.iter()).filter(|found| found.here);
+        let found = here
+            .into_iter()
+            .find(|found| found.repository.number == number);
         ready(found.map(|found| found.repository.clone()))
     }
 

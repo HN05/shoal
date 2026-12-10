@@ -153,3 +153,16 @@ async fn a_set_names_each_source_that_listed_only_its_newest() {
     let members = members_in(None, &["m1/s"], Page::default()).await.unwrap();
     assert!(members.partial.is_empty(), "{:?}", members.partial);
 }
+
+#[tokio::test]
+async fn a_repository_only_another_machine_registers_steps_from_the_hub() {
+    assert_eq!(named(&["r9/m"]).await, "m2");
+    let refused = members_in(None, &["r9/pr"], Page::default())
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("registered on another machine"),
+        "{refused}"
+    );
+}

@@ -59,3 +59,33 @@ fn a_pr_s_checks_come_from_its_runs_or_those_on_its_branch() {
     );
     assert_eq!(of_pr_checks(&runs, 51, None), None);
 }
+
+fn at(workflow: &str, state: &str, commit: char) -> Run {
+    let mut run: Run = serde_json::from_value(json!({
+        "url": "https://forge.example/team/shoal/actions/runs/1",
+        "workflow": workflow,
+        "state": state,
+        "commit": commit.to_string().repeat(40),
+    }))
+    .unwrap();
+    run.pull_head = run.commit.clone();
+    run
+}
+
+#[test]
+fn only_the_runs_at_a_pr_s_newest_commit_count() {
+    let runs = [
+        at("ci.yml", "finished", 'b'),
+        at("deploy.yml", "failed", 'a'),
+        at("ci.yml", "failed", 'a'),
+    ];
+    assert_eq!(of_checks(&runs), Some(Filter::Passing));
+}
+
+#[test]
+fn a_run_that_waits_for_approval_is_queued_not_passed() {
+    let mut held = run("ci.yml", "finished");
+    held.waiting = true;
+    assert_eq!(of_run(&held), Filter::Queued);
+    assert_eq!(of_checks(&[held]), Some(Filter::Pending));
+}
