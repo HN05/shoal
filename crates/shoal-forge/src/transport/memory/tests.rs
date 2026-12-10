@@ -62,7 +62,6 @@ fn requests_wait_until_a_refusal_or_exhausted_limit_resets() {
         memory.check_limit("forge.example", None, now + seconds(30)),
         Ok(())
     );
-    // The last request before the reset succeeds; the next one waits.
     let exhausted = response(&[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "60")]);
     assert_eq!(
         memory.observe_limit("forge.example", None, &exhausted, now),
@@ -98,7 +97,6 @@ fn a_limit_of_its_own_holds_back_only_the_requests_it_counts() {
         refused.map_err(|limited| limited.limit),
         Err(Some("search"))
     );
-    // The limit every request shares holds back those with one of their own.
     memory
         .observe_limit("forge.example", None, &exhausted, now)
         .unwrap();

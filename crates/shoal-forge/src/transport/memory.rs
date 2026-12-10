@@ -1,8 +1,3 @@
-//! What a long-lived caller remembers of one account's forge responses: the
-//! last body of each read, with the validators that let the forge answer
-//! `304 Not Modified`, until when each forge limits its requests, and when
-//! each forge last refused the account's login. It also keeps the [`Turns`]
-//! the account's work takes, which other accounts' memories may share.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -16,19 +11,15 @@ use crate::transport::{
     response::{Headed, Response},
 };
 
-/// Reads remembered before the least recently used is forgotten.
 const REMEMBERED_READS: usize = 512;
-/// A longer body is read again instead of remembered.
 const MAX_REMEMBERED_BYTES: usize = 1024 * 1024;
-/// How long a refused login keeps the account from polling its host for
-/// others: a token may be replaced meanwhile, so the account tries again.
+/// A token may be replaced meanwhile, so the account tries its host again.
 const REFUSAL_HOLD_SECONDS: i64 = 10 * 60;
 
 pub use turns::{Turn, Turns};
 
 mod turns;
 
-/// One account's memory; clones share it.
 #[derive(Clone, Default)]
 pub struct Memory {
     state: Arc<Mutex<State>>,
@@ -38,26 +29,18 @@ pub struct Memory {
 #[derive(Default)]
 struct State {
     reads: HashMap<String, Read>,
-    /// Counts recalls and reads, ordering them by last use.
     uses: u64,
-    /// Until when each host limits requests: all of them, or those that
-    /// count against a limit of their own.
     limits: HashMap<(String, Option<&'static str>), UnixTime>,
-    /// When each host last refused the account's login, until a later
-    /// response from it accepts the login.
     refusals: HashMap<String, UnixTime>,
 }
 
 struct Read {
-    /// The conditional request headers that stand for `body`.
     conditions: Vec<String>,
     body: Value,
     used: u64,
 }
 
 impl Memory {
-    /// Refuse a request to `host` that counts against `limit`, besides the
-    /// limit every request shares, at `now` while the forge limits either.
     pub(crate) fn check_limit(
         &self,
         host: &str,
@@ -84,10 +67,6 @@ impl Memory {
         Ok(())
     }
 
-    /// Record the limit `response` from `host` reports at `now`: for the
-    /// requests that count against `limit`, or for all of them when the
-    /// forge pauses the account. Refuse the response when the forge refused
-    /// the request.
     pub(crate) fn observe_limit(
         &self,
         host: &str,
@@ -113,8 +92,6 @@ impl Memory {
         }
     }
 
-    /// Record whether `host` accepted the account's login at `now`, as a
-    /// response's status says.
     pub(crate) fn observe_login(&self, host: &str, refused: bool, now: UnixTime) {
         let mut state = self.lock();
         match refused {
@@ -123,8 +100,6 @@ impl Memory {
         };
     }
 
-    /// Whether the account reads `host` for others at `now`: the forge
-    /// neither limits all its requests nor refused its login lately.
     pub(crate) fn reads_for_others(&self, host: &str, now: UnixTime) -> bool {
         let state = self.lock();
         let limited =
@@ -134,8 +109,6 @@ impl Memory {
         !limited && !refused
     }
 
-    /// The conditional headers for the read of `url`, and the body the
-    /// forge last sent for it.
     pub(crate) fn recall(&self, url: &str) -> Option<(Vec<String>, Value)> {
         let mut state = self.lock();
         state.uses += 1;
@@ -145,8 +118,6 @@ impl Memory {
         Some((read.conditions.clone(), read.body.clone()))
     }
 
-    /// Remember `body`, which a successful read of `url` sent in `response`,
-    /// when the forge gave validators for it.
     pub(crate) fn remember(&self, url: &str, response: &Response, body: &Value) {
         let mut state = self.lock();
         let conditions = conditions(response);
@@ -175,7 +146,6 @@ impl Memory {
 }
 
 impl Memory {
-    /// A memory whose account takes `turns`, which other memories may share.
     pub fn taking(turns: Turns) -> Self {
         Self {
             state: Default::default(),
@@ -183,7 +153,6 @@ impl Memory {
         }
     }
 
-    /// The turns the account's work takes.
     pub fn turns(&self) -> &Turns {
         &self.turns
     }
@@ -195,7 +164,6 @@ impl Memory {
     }
 }
 
-/// The conditional request headers for the validators `response` carries.
 fn conditions(response: &Response) -> Vec<String> {
     [
         ("etag", "If-None-Match"),

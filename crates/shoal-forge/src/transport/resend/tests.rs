@@ -6,8 +6,6 @@ use tokio::time::Instant;
 
 use super::*;
 
-/// Send with `resend` through scripted results, the last repeating,
-/// returning the result, the attempts made and the time waited.
 async fn script(
     resend: Resend,
     results: Vec<fn() -> Result<Value>>,

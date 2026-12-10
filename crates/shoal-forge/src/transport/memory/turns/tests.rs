@@ -8,7 +8,6 @@ async fn turns_on_one_key_wait_for_each_other_and_leave_no_lock_behind() {
     let first = turns.take(key.into()).await;
     let mut second = Box::pin(turns.take(key.into()));
     assert!((&mut second).now_or_never().is_none());
-    // A turn on another key does not wait.
     let other = turns.take(format!("{key}0")).now_or_never();
     assert!(other.is_some());
     drop(other);
