@@ -474,6 +474,40 @@ fn a_coordinator_opens_a_thread_with_its_child_on_another_machine() {
 }
 
 #[test]
+fn a_thread_resolves_as_a_duplicate_of_one_on_another_machine() {
+    let Tree {
+        hub,
+        laptop,
+        coordinator,
+        child,
+        ..
+    } = tree_across_machines();
+    working(&laptop, &child);
+    let asked = ask(&laptop, &child);
+    let open = ["thread", "open", "Which store?", "--body", "Postgres?"];
+    let own = ok_in(&hub, &coordinator, &open)["selector"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // A thread the laptop does not have is refused by its own number.
+    let unknown = format!("s{}/t9", listed_number(&hub, &child));
+    let mut command = hub.command();
+    command.args(["run", "--workspace", &coordinator, "--", shoal_binary()]);
+    let refused = ["thread", "resolve", &own, "duplicate", "--of", &unknown];
+    let output = hub.output(command.args(["--json"]).args(refused));
+    let text = printed(&output).to_string();
+    assert!(!output.status.success(), "{text}");
+    assert!(
+        text.contains(&format!("--of names thread {unknown}")),
+        "{text}"
+    );
+    assert!(!text.contains(&format!("unknown thread {own}")), "{text}");
+    let resolve = ["thread", "resolve", &own, "duplicate", "--of", &asked];
+    let resolved = ok_in(&hub, &coordinator, &resolve);
+    assert_eq!(resolved["resolution"]["outcome"], "duplicate", "{resolved}");
+}
+
+#[test]
 fn a_coordinator_reviews_its_child_on_another_machine() {
     let Tree {
         hub,

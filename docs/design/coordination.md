@@ -277,6 +277,10 @@ A thread has a typed kind, which decides the outcomes it takes:
 - Every kind may end `duplicate` of another thread, `withdrawn`, or `closed`,
   which only Shoal sets.
 
+A thread is a duplicate of any thread its resolver reads, on any machine of
+the hub. The resolving thread's machine reads the other thread from the
+machine it lives on, and a refusal names the other thread.
+
 Shoal refuses unknown kinds and outcomes rather than keeping them as text.
 
 ### State in editors

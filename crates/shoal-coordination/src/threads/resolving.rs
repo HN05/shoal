@@ -2,8 +2,12 @@
 //! the other side.
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
+use crate::refusal::{Reason, Refusal};
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
+use shoal_protocol::model::Located;
+use shoal_protocol::protocol::{Body, Operation, ThreadMethod};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{
     Outcome, OutcomeKind, Post, Resolution, Resolving, Sender, Side, Thread, ThreadNumber,
 };
@@ -14,6 +18,7 @@ use super::{
     rechecks::{self, Seen},
     records, settling,
 };
+use crate::item_numbers::ItemNumber;
 use crate::scope::{Caller, Requester as _};
 
 impl Coordination {
@@ -108,11 +113,7 @@ impl Coordination {
             of, reason, issue, ..
         } = resolving;
         let of = match of {
-            Some(of) => {
-                let of = self.readable_thread(daemon, caller, of).await?;
-                ensure!(of.id != thread.id, "a thread is no duplicate of itself");
-                Some(of.number)
-            }
+            Some(of) => Some(self.duplicated(daemon, caller, thread, of).await?),
             None => None,
         };
         for (field, text) in [("reason", &reason), ("issue", &issue)] {
@@ -127,6 +128,67 @@ impl Coordination {
             by_space: caller.space_id.clone().unless_root(),
             resolved_at: crate::time::UnixTime::now(),
         })
+    }
+
+    /// The thread `of`, which `caller` reads, that `thread` duplicates:
+    /// one here, else one on the machine that has its space. Its refusal
+    /// names no absent space, so the daemon sends the request to no other
+    /// machine, where `thread` is unknown.
+    async fn duplicated(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        thread: &Thread,
+        of: ThreadNumber,
+    ) -> Result<ItemNumber> {
+        let of = self.thread_number(daemon, caller, of).await?;
+        ensure!(of != thread.number, "a thread is no duplicate of itself");
+        let read = match self
+            .readable_thread(daemon, caller, ThreadNumber::Full(of))
+            .await
+        {
+            Err(error) if Refusal::absent_space(&error).is_some() => {
+                thread_elsewhere(daemon, caller, of).await
+            }
+            read => read,
+        };
+        read.map(|_| of)
+            .map_err(|error| refused_duplicate(of, error))
+    }
+}
+
+/// The refusal of `of` as the thread another duplicates, for `error`: one
+/// that names `--of` and keeps the reason, but names no absent space.
+fn refused_duplicate(of: ItemNumber, error: anyhow::Error) -> anyhow::Error {
+    let reason = Reason::of(&error).unwrap_or(Reason::NotFound);
+    let error = error.context(format!("--of names thread {}", of.thread()));
+    Refusal::wrap(reason, error)
+}
+
+/// The thread `number`, which `caller` reads, from the machine of the hub
+/// that has its space.
+async fn thread_elsewhere(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    number: ItemNumber,
+) -> Result<Thread> {
+    let located = daemon
+        .spaces()
+        .space_anywhere(&SpaceSelector::Number(number.space))
+        .await?;
+    let Located::Elsewhere { machine, .. } = located else {
+        bail!("no thread {} here", number.thread());
+    };
+    let operation = Operation::Thread(ThreadMethod::ShowThread {
+        thread: ThreadNumber::Full(number),
+    });
+    match daemon
+        .relay()
+        .ask_machine(&machine, operation, caller)
+        .await?
+    {
+        Body::SpaceThread(thread) => Ok(*thread),
+        body => bail!("machine {} answered a thread with {body:?}", machine.name),
     }
 }
 
