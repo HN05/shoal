@@ -201,7 +201,11 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
     };
     let tmp = fs::canonicalize("/tmp").unwrap();
     let master = chat(crate::config::modes::ModeName::ORCHESTRATE, None, None);
-    assert_eq!(given(&master), [tmp.clone(), shoal.clone(), other.clone()]);
+    let config_dir = root.join(".config/shoal");
+    assert_eq!(
+        given(&master),
+        [tmp.clone(), shoal.clone(), other.clone(), config_dir]
+    );
     let of_other = chat("chat", Some("other"), None);
     assert_eq!(given(&of_other), [tmp, other]);
     let gone = chat("chat", Some("gone"), None);
@@ -284,4 +288,30 @@ fn a_workspace_agent_gets_the_worktrees_it_reads_but_not_its_own() {
     );
     assert!(dirs.contains(&PathBuf::from("/work/read")), "{dirs:?}");
     assert!(!dirs.contains(&PathBuf::from("/work/topic")), "{dirs:?}");
+}
+
+#[test]
+fn an_agent_whose_mode_administers_shoal_may_write_the_global_config() {
+    let defaults = crate::config::Config::from_toml("")
+        .unwrap()
+        .resolve(&crate::config::repo::ConfigLayers::default())
+        .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let config_home = home.path().join(".config");
+    let given = PermissionsConfig::default();
+    let dir = |mode: &ModeName, given: &PermissionsConfig| {
+        config_dir(&defaults, (Some(mode), given), &config_home)
+    };
+    let file = Config::path_in(&config_home);
+    let expected = file.parent().unwrap().to_path_buf();
+    assert_eq!(
+        dir(&ModeName::CONFIGURE, &given),
+        Some(fs::canonicalize(&expected).unwrap())
+    );
+    assert_eq!(dir(&ModeName::CHAT, &given), None);
+    let proposing = PermissionsConfig {
+        admin: Some(Acting::Propose),
+        ..PermissionsConfig::default()
+    };
+    assert_eq!(dir(&ModeName::CONFIGURE, &proposing), None);
 }

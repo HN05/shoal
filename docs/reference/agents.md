@@ -624,8 +624,9 @@ it work there:
 - a chat without a repository gets the workspaces directory of every
   repository registered on its machine, as of its latest launch;
 - a chat gets its temporary directory;
-- a [setup](config.md#set-up-config) chat without a repository also gets the
-  global config's directory.
+- an agent whose mode, with its `--permission`, holds `admin` at `direct`,
+  such as a [configure](config.md#set-up-config) chat's, also gets the global
+  config's directory.
 
 ## Gate runs
 

@@ -210,6 +210,10 @@ directories it gets so. Shoal reads the repositories at each launch, restart
 and resume, so a chat gets a repository registered while it runs at its next
 restart. The scope rules, not these directories, decide what a chat may do to
 a space.
+
+An agent whose mode holds `admin` at `direct` also gets the global config's
+directory. It changes the config without asking, and `config set` writes the
+file from the agent's own process, which a sandbox would keep out.
 [Working directories](../reference/agents.md#working-directories) lists what
 each kind of space gets.
 

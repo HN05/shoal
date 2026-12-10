@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use super::{agent_integration, args, delivery};
 use crate::{
     agent::Agent,
-    config::{Effective, templates},
+    config::{Effective, modes::ModeName, permissions::PermissionsConfig, templates},
     env::Environment,
     model::{ChatHome, Repository, Space, SpaceLinks, Workspace},
     named_commands,
@@ -140,8 +140,9 @@ impl<'a> AgentHome<'a> {
     /// The other working directories agent `name` may use here, as the
     /// user's home and config directory `paths` names resolve the configured
     /// ones: `workspaces_dirs`, which [`Self::workspaces_dirs`] gives, among
-    /// them, so it works in the workspaces there, and the worktrees its
-    /// space reads.
+    /// them, so it works in the workspaces there, the worktrees its space
+    /// reads, and the global config's directory where its mode administers
+    /// Shoal.
     pub fn dirs(
         self,
         settings: &Effective,
@@ -149,12 +150,26 @@ impl<'a> AgentHome<'a> {
         paths: &Paths,
         workspaces_dirs: &[PathBuf],
     ) -> Vec<PathBuf> {
+        let (mode, narrowing) = self.mode();
         let extra: Vec<PathBuf> = (workspaces_dirs.iter().cloned())
             .chain(self.read_dirs())
+            .chain(args::config_dir(
+                settings,
+                (mode, narrowing),
+                &paths.config_home,
+            ))
             .collect();
         match self {
             Self::Workspace(_) => args::dirs(settings, name, &paths.home, &extra),
             Self::Chat { chat, .. } => args::chat_dirs(settings, name, &paths.home, chat, &extra),
+        }
+    }
+
+    /// The mode its agent works in, with the permissions given to it.
+    fn mode(self) -> (Option<&'a ModeName>, &'a PermissionsConfig) {
+        match self {
+            Self::Workspace(workspace) => (workspace.mode.as_ref(), &workspace.narrowing),
+            Self::Chat { chat, .. } => (chat.mode.as_ref(), &chat.narrowing),
         }
     }
 

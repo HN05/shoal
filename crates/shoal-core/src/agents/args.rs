@@ -4,12 +4,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use super::{AgentHome, AgentSpace, hook_args, mcp_args};
 use crate::{
     agent::{Agent, ModelChoice},
-    config::{Effective, modes},
+    config::{
+        Config, Effective,
+        modes::{self, ModeName},
+        permissions::{self, Acting, PermissionsConfig},
+    },
     fsutil,
     model::Space,
 };
@@ -145,6 +149,36 @@ pub(super) fn chat_dirs(
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
     let extra: Vec<_> = (extra.iter().cloned()).chain(tmp_dir).collect();
     dirs(settings, name, home, &extra)
+}
+
+/// The directory of the global config under `config_home`, created when
+/// missing, for an agent whose `mode` with the permissions it was given
+/// holds `admin` at `direct`: it changes the config without asking, and
+/// `config set` writes the file from the agent's own process, which a
+/// sandbox otherwise keeps out of that directory.
+pub(super) fn config_dir(
+    settings: &Effective,
+    (mode, narrowing): (Option<&ModeName>, &PermissionsConfig),
+    config_home: &Path,
+) -> Option<PathBuf> {
+    let permissions = permissions::resolve(settings, mode).ok()?.given(narrowing);
+    if permissions.admin.value != Acting::Direct {
+        return None;
+    }
+    let file = Config::path_in(config_home);
+    writable_dir(&file)
+        .map_err(|error| eprintln!("warning: the agent may not write its config: {error:#}"))
+        .ok()
+}
+
+/// The directory of the config file `file`, created when missing and
+/// resolved as agents compare paths.
+fn writable_dir(file: &Path) -> Result<PathBuf> {
+    crate::config_file::refuse_user_config(file)?;
+    let directory = file.parent().context("the config file has no directory")?;
+    std::fs::create_dir_all(directory)
+        .and_then(|()| std::fs::canonicalize(directory))
+        .with_context(|| format!("create {}", directory.display()))
 }
 
 /// The configured agent directories, `~/` naming a path under `home`,
