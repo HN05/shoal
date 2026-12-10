@@ -10,6 +10,7 @@ use shoal_protocol::space_state::PendingStart;
 use shoal_store::among::Among;
 
 use crate::daemon::QueueRecords;
+use crate::moves::SpaceWait;
 
 /// Spaces with no entry in the agent queue.
 pub(crate) struct Unqueued;
@@ -29,6 +30,10 @@ impl QueueRecords for Unqueued {
 
     fn queued_launches(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
+    }
+
+    fn space_waits(&self, _: &Read<'_>) -> Result<Vec<SpaceWait>> {
+        Ok(Vec::new())
     }
 }
 
@@ -50,5 +55,9 @@ impl QueueRecords for Launching {
 
     fn queued_launches(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
+    }
+
+    fn space_waits(&self, _: &Read<'_>) -> Result<Vec<SpaceWait>> {
+        Ok(Vec::new())
     }
 }

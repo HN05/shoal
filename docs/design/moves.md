@@ -162,6 +162,16 @@ had yet to start, as a [removal record](../reference/removal.md#removal-records)
 keeps it, and the destination's restore keeps it as the record says. A copy
 carries none, since the original still starts it.
 
+The launch goes with its priority and the issues, PRs and CI runs it waits
+for, which every machine's queue can follow. A wait for a space or a queued
+agent cannot go: a machine's queue waits only for its own spaces, and an
+import opens its spaces one by one, so a space waited for may arrive after
+the agent that waits for it. A move, other than a copy, therefore refuses
+before anything stops when a launch of a space it takes waits for a space or
+a queued agent, or a launch it leaves here waits for a space it takes or the
+agent queued there. The refusal names each wait. Ending the space here would
+otherwise clear the wait as if the space were removed.
+
 ### Recovery
 
 Each side of a move records its part as one state, before the effect that its

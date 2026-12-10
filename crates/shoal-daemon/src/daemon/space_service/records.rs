@@ -4,6 +4,7 @@ use shoal_store::{Read, State, Write};
 use std::path::PathBuf;
 
 use anyhow::Result;
+use shoal_agents::queue::blockers;
 use shoal_core::execution::recovery::{Carried, SavedEntry};
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
@@ -16,12 +17,13 @@ use shoal_protocol::executions::TurnRetry;
 use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
-use shoal_protocol::state::ExecutionState;
+use shoal_protocol::state::{BlockerKind, ExecutionState};
 use shoal_spaces::daemon::{
     AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords,
     NumberRecords, PoolRecords, QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords,
     TurnRecords, WakeRecords,
 };
+use shoal_spaces::moves::{SpaceWait, WaitedFor};
 use shoal_store::among::Among;
 use std::collections::{HashMap, HashSet};
 
@@ -259,6 +261,24 @@ impl QueueRecords for SpaceRecords {
 
     fn queued_launches(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
         shoal_agents::queue::store::queued_launches(db, among)
+    }
+
+    fn space_waits(&self, db: &Read<'_>) -> Result<Vec<SpaceWait>> {
+        let mut waits = Vec::new();
+        for blocker in blockers::waiting_on(db)? {
+            let on = match blocker.kind {
+                BlockerKind::Space => WaitedFor::Space(SpaceId::from(blocker.target)),
+                BlockerKind::Launch => {
+                    WaitedFor::QueuedAgent(blockers::launch_space(db, &blocker.target)?)
+                }
+                _ => continue,
+            };
+            waits.push(SpaceWait {
+                waiting: blocker.space,
+                on,
+            });
+        }
+        Ok(waits)
     }
 }
 

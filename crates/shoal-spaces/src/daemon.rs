@@ -1361,6 +1361,9 @@ pub trait QueueRecords: Send + Sync {
     /// its scoped process queued that has not recorded the chat, waits in
     /// the queue or starts.
     fn queued_launches(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
+
+    /// What each waiting launch waits for that is a space or a queued agent.
+    fn space_waits(&self, db: &Read<'_>) -> Result<Vec<crate::moves::SpaceWait>>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,

@@ -443,6 +443,18 @@ pub fn waiting_on(db: &Connection) -> Result<Vec<WaitingBlocker>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// The space the queued launch `id` starts its agent in, once it has one.
+pub fn launch_space(db: &Connection, id: &str) -> Result<Option<SpaceId>> {
+    let space: Option<Option<SpaceId>> = db
+        .query_row(
+            "SELECT space_id FROM agent_queue WHERE id=?1 AND kind=?2",
+            params![id, QueueKind::Launch],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(space.flatten())
+}
+
 /// The blockers besides its setup of the launch waiting to open
 /// `workspace`, if one does.
 fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {

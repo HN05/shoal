@@ -729,7 +729,9 @@ work clears, since nothing is left to wait for.
 
 A machine's queue waits only for its own spaces, so a start held on spaces of
 another machine goes to that machine by the rules of
-[Placement](hub.md#placement), which refuse blockers on several machines.
+[Placement](hub.md#placement), which refuse blockers on several machines. A
+move refuses to part such a wait, as [Agents during a
+move](moves.md#agents-during-a-move) says.
 
 ## Order
 

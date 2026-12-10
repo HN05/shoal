@@ -94,6 +94,20 @@ rebuilds what the workspace needs.
 A space whose agent reported no session moves with a warning. Its agent starts
 as a new one where the space arrives.
 
+### Queued agents
+
+A space whose agent waits in the queue to start takes its launch along, with
+its priority and the issues, PRs and CI runs it waits for. The agent waits
+there for its space's preparation and those blockers, unless `--no-resume`
+leaves it for `shoal resume`.
+
+A queued agent's wait for a space or a queued agent stays with this
+machine's queue. So a move, other than a copy, is refused before it stops
+anything when an agent queued in a space it takes waits for a space or a
+queued agent, or an agent queued here waits for a space it takes or the
+agent queued there. The refusal names each wait. Move the spaces once those agents have started, or
+cancel their launches with `shoal queue cancel`.
+
 ### Spaces that stay
 
 `--no-recursive` leaves the spaces below here, with any destination.

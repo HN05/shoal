@@ -5,16 +5,19 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::claims::{Claim, ClaimId, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::collections::{BTreeMap, HashSet};
+use std::{sync::Arc, time::Duration};
 
 use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, scope::Caller};
 use crate::protocol::operations::{Ended, OperationSpec, Outcome};
 use crate::refusal::{Reason, Refusal};
-use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport};
+use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport, Placed};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
 
 mod steps;
+mod waits;
 pub use steps::{MoveStep, WorkerSteps};
+pub use waits::{SpaceWait, WaitedFor};
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -54,6 +57,9 @@ impl Spaces {
         for ordered in &order.spaces {
             self.ensure_movable(daemon, ordered, &order.destination)
                 .await?;
+        }
+        if !order.keep {
+            self.ensure_waits_stay(daemon, &order).await?;
         }
         if let MoveDestination::Machine(destination) = &mut order.destination {
             let machine = self
@@ -240,6 +246,29 @@ impl Spaces {
                 machine.name
             ),
         }
+    }
+
+    /// Refuses a move that would part a queued agent from the work it waits
+    /// for, as [`waits::parted`] decides.
+    async fn ensure_waits_stay(&self, daemon: &dyn Daemon, order: &MoveOrder) -> Result<()> {
+        let spaces = self.present_spaces(daemon).await?;
+        let placed: Vec<Placed<'_>> = spaces.iter().map(Placed::space).collect();
+        let carrying = order.carrying();
+        let moved: HashSet<SpaceId> = (order.spaces.iter())
+            .flat_map(|id| {
+                let carried = crate::transfer::carried_spaces(&placed, id, &carrying);
+                carried.into_iter().chain([id.clone()])
+            })
+            .collect();
+        let records = self.records.clone();
+        let waits = (self.store)
+            .read(move |db| records.queue().space_waits(db))
+            .await?;
+        let name = |id: &SpaceId| match spaces.iter().find(|space| &space.id == id) {
+            Some(space) => space.name.to_string(),
+            None => id.to_string(),
+        };
+        waits::ensure_none_parted(&waits::parted(&moved, waits), name)
     }
 
     /// None when the hub lists neither or cannot be asked. The space comes

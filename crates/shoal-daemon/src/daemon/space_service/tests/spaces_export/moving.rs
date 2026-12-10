@@ -682,6 +682,52 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     );
 }
 
+/// A move refuses, before anything stops, to part a queued agent from the
+/// space it waits for, whichever of the two it takes.
+#[tokio::test]
+async fn a_move_refuses_to_part_a_queued_agent_from_the_space_it_waits_for() {
+    let (source, exporting, repo, _origin) = exporter().await;
+    let mut created = Vec::new();
+    for name in ["blocking", "waiting"] {
+        let creating = exporting.create_workspace(&repo.id, name.into(), None, None, None);
+        created.push(creating.await.unwrap());
+    }
+    let [blocking, waiting] = <[Workspace; 2]>::try_from(created).unwrap();
+    let request = crate::model::QueueRequest {
+        blockers: vec![shoal_protocol::progress::Blocker::Space(
+            blocking.id.to_string(),
+        )],
+        ..launch_in(&waiting, false)
+    };
+    let queued = exporting.agents.queue_add(&*exporting, request).await;
+    let queued = queued.unwrap().entry.unwrap().id;
+
+    for moved in [&waiting, &blocking] {
+        let order = crate::transfer::MoveOrder {
+            spaces: vec![moved.id.clone()],
+            destination: MoveDestination::File {
+                path: source.path().join(format!("{}.shoal", moved.name)),
+            },
+            recursive: true,
+            keep: false,
+            checkpoint: None,
+            consent: None,
+            check_only: false,
+        };
+        let caller = crate::daemon::scope::Caller::root();
+        let refused = exporting
+            .spaces
+            .start_move(&*exporting, order, None, caller);
+        let error = format!("{:#}", refused.await.err().expect("the move is refused"));
+        assert!(
+            error.contains("the agent queued in waiting waits for blocking"),
+            "{error}"
+        );
+    }
+    let [(state, _)] = <[_; 1]>::try_from(queue_states(&exporting, &[&queued]).await).unwrap();
+    assert_eq!(state, QueueState::Queued);
+}
+
 /// The move of the space `id` that `manager` records.
 async fn recorded(manager: &Manager, id: &SpaceId) -> Option<MoveRecord> {
     let id = id.clone();
