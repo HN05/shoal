@@ -203,6 +203,39 @@
     "ended_at": 1795900060,
     "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
     "id": 4,
+    "influences": [
+      {
+        "at": 1795900000,
+        "by": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+          "name": "fix-login",
+          "number": 3
+        },
+        "kind": "message",
+        "vouched": true
+      },
+      {
+        "at": 1795900000,
+        "by": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        },
+        "kind": "task"
+      },
+      {
+        "at": 1795900000,
+        "by": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        },
+        "kind": "conversion"
+      },
+      {
+        "at": 1795900000,
+        "by": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+        },
+        "kind": "permissions"
+      }
+    ],
     "posted": {
       "error": "error 1",
       "posted": "failed"

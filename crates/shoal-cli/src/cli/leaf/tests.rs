@@ -206,6 +206,7 @@ pins! {
     review_ls: changes::ReviewLsArgs,
     review_request: changes::ReviewRequestArgs,
     review_submit: changes::ReviewSubmitArgs,
+    review_vouch: changes::ReviewVouchArgs,
     rm: lifecycle::RmArgs,
     run: run::RunArgs,
     send: coordination::SendArgs,

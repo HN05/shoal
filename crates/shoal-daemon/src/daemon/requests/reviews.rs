@@ -2,7 +2,8 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::Requester as _;
 use shoal_daemon_base::callers::reach::Question;
 
 use super::super::{
@@ -94,6 +95,17 @@ pub(super) async fn handle(
             }
             .await,
         ),
+        ReviewMethod::VouchReview { id, undo, .. } => pieces(
+            async {
+                ensure!(
+                    caller.vouches_for_reviews(),
+                    "only the user vouches for review {id}, since it then attests the work of \
+                     whoever influenced its reviewer"
+                );
+                seen_by(manager, caller, reviews.vouch(daemon, id, undo).await?).await
+            }
+            .await,
+        ),
         ReviewMethod::ShowReview { workspace, id } => pieces(
             async {
                 let review = match id {
@@ -164,7 +176,8 @@ impl Checked for ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. } => Some(TargetCheck::Space),
+            | Self::CheckPrGate { .. }
+            | Self::VouchReview { .. } => Some(TargetCheck::Space),
         }
     }
 }
@@ -184,6 +197,10 @@ impl Scoped for ReviewMethod {
                     *workspace = Some(SpaceSelector::id(&manager.reviews.workspace_of(*id).await?));
                 }
                 Some(caller.own_by_default(workspace))
+            }
+            ReviewMethod::VouchReview { workspace, id, .. } => {
+                *workspace = Some(SpaceSelector::id(&manager.reviews.workspace_of(*id).await?));
+                workspace.as_mut()
             }
             ReviewMethod::CheckPrGate { workspace } => Some(workspace),
             ReviewMethod::RequestReview { request } => match &mut request.target {
@@ -220,7 +237,8 @@ impl Scoped for ReviewMethod {
             | ReviewMethod::PendingReviews
             | ReviewMethod::SubmitReview { .. }
             | ReviewMethod::CancelReview { .. }
-            | ReviewMethod::CheckPrGate { .. } => Question::Control,
+            | ReviewMethod::CheckPrGate { .. }
+            | ReviewMethod::VouchReview { .. } => Question::Control,
         }
     }
 }

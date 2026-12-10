@@ -56,6 +56,16 @@ pub fn cancel_here(workspace: SpaceSelector) -> PreparedReview<Review> {
     })
 }
 
+/// Vouch for the review `id` over the influences on its reviewer so far,
+/// or withdraw that vouch when `undo`.
+pub fn vouch(id: ReviewId, undo: bool) -> PreparedReview<Review> {
+    PreparedReview::new(ReviewMethod::VouchReview {
+        workspace: None,
+        id,
+        undo,
+    })
+}
+
 /// The reviews of `workspace` or `repository`, or every review, newest first.
 pub fn list(
     workspace: Option<SpaceSelector>,

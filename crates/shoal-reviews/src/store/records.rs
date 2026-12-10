@@ -48,6 +48,14 @@ pub(crate) struct StoredReview {
     /// between tells it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untold: bool,
+    /// How many of the influences on its reviewer while it was pending,
+    /// the earliest first, the user vouched for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub vouched: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 impl StoredReview {
@@ -61,6 +69,7 @@ impl StoredReview {
             summary: None,
             cancelled_by: None,
             untold: false,
+            vouched: 0,
         }
     }
 }

@@ -252,7 +252,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("edits", "edits", "claim" | "unclaim")
         | ("edits", "thread", "add" | "remove")
         | ("edits", "", "send") => Some(Target::Edits),
-        ("id", "review", "cancel") => Some(Target::Reviews),
+        ("id", "review", "cancel" | "vouch") => Some(Target::Reviews),
         // A space starts work on an issue it links, or a child on its parent's.
         ("issue", "", "start" | "create" | "progress") | ("issue", "convert", "workspace") => {
             Some(Target::LinkedIssues)

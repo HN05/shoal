@@ -67,12 +67,15 @@ states!(
     }
 );
 
-/// One influence on a reviewer: how, by which space, and when.
+/// One influence on a reviewer: how, by which space, when, and whether the
+/// user vouched for the review over it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Influence {
     pub kind: InfluenceKind,
     pub by: ThreadSpace,
     pub at: crate::time::UnixTime,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vouched: bool,
 }
 
 #[derive(
@@ -249,12 +252,21 @@ impl Review {
         self.threads.iter().chain(&self.reopened)
     }
 
+    /// Whether a party other than the user steered its reviewer while it
+    /// was pending, in a way the user has not vouched for.
+    pub fn steered(&self) -> bool {
+        self.influences.iter().any(|influence| !influence.vouched)
+    }
+
     /// How parties other than the user steered its reviewer while it was
-    /// pending, as one line, such as "message by 3 fix-login"; none when
-    /// nobody did.
+    /// pending, as one line, such as "message by 3 fix-login (vouched)";
+    /// none when nobody did.
     pub fn influenced(&self) -> Option<String> {
         let each: Vec<String> = (self.influences.iter())
-            .map(|influence| format!("{} by {}", influence.kind, influence.by.label()))
+            .map(|influence| {
+                let vouched = if influence.vouched { " (vouched)" } else { "" };
+                format!("{} by {}{vouched}", influence.kind, influence.by.label())
+            })
             .collect();
         (!each.is_empty()).then(|| each.join(", "))
     }

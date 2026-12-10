@@ -9,7 +9,8 @@ pub enum Attestation<'a> {
     Failure(&'a Review),
     /// A reviewer still writes a review of it.
     Pending(&'a Review),
-    /// A finished review covers it that nobody but the user influenced.
+    /// A finished review covers it that nobody but the user influenced, or
+    /// that the user vouched for.
     Success(&'a Review),
     /// No review attests it. `influenced` is the newest that would cover
     /// it had nobody steered its reviewer; none when no review would.
@@ -19,7 +20,8 @@ pub enum Attestation<'a> {
 /// What `reviews`, those of one commit oldest first, attest of it: any with
 /// unresolved findings gives failure, since a later review settles none of
 /// them; else any a reviewer still writes gives pending; else success when
-/// a review covers it that nobody but the user influenced.
+/// a review covers it that nobody but the user influenced, or that the user
+/// vouched for.
 pub fn attest(reviews: &[Review]) -> Attestation<'_> {
     if let Some(review) = reviews.iter().find(|review| has_unresolved(review)) {
         return Attestation::Failure(review);
@@ -28,7 +30,7 @@ pub fn attest(reviews: &[Review]) -> Attestation<'_> {
         return Attestation::Pending(review);
     }
     let covering = || reviews.iter().rev().filter(|review| review.covers());
-    match covering().find(|review| review.influences.is_empty()) {
+    match covering().find(|review| !review.steered()) {
         Some(review) => Attestation::Success(review),
         None => Attestation::Unattested {
             influenced: covering().next(),
@@ -45,7 +47,7 @@ pub fn may_carry_over(review: &Review, head: &CommitId) -> bool {
         .head
         .as_ref()
         .is_some_and(|reviewed| reviewed != head);
-    elsewhere && review.base.is_some() && review.covers() && review.influences.is_empty()
+    elsewhere && review.base.is_some() && review.covers() && !review.steered()
 }
 
 /// Whether `review` ended with threads it opened or reopened still open.

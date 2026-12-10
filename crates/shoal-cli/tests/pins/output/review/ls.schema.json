@@ -454,6 +454,37 @@
         }
       ]
     },
+    "Influence": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "by": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "kind": {
+          "$ref": "#/$defs/InfluenceKind"
+        },
+        "vouched": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "by",
+        "at"
+      ],
+      "type": "object"
+    },
+    "InfluenceKind": {
+      "enum": [
+        "message",
+        "task",
+        "conversion",
+        "permissions"
+      ],
+      "type": "string"
+    },
     "ItemNumber": {
       "properties": {
         "item": {
@@ -884,6 +915,12 @@
         "id": {
           "format": "int64",
           "type": "integer"
+        },
+        "influences": {
+          "items": {
+            "$ref": "#/$defs/Influence"
+          },
+          "type": "array"
         },
         "outdated": {
           "type": [

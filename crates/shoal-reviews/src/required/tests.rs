@@ -134,6 +134,32 @@ async fn a_review_the_reviewed_agent_messaged_leaves_its_commit_unattested() {
 }
 
 #[tokio::test]
+async fn the_users_vouch_covers_the_influences_before_it() {
+    let fixture = fixture().await;
+    let head = fixture.commit_file("login");
+    let review = fixture.requested(&head).await;
+    let (agent, reviewer) = (
+        Caller::of_space(fixture.workspace.id.clone()),
+        REVIEWER.into(),
+    );
+    let influence =
+        || (fixture.reviews).record_influence_on(&agent, &reviewer, InfluenceKind::Message);
+    influence().await.unwrap();
+    fixture.submit_review(review).await;
+    let vouched = fixture.reviews.vouch(&*fixture.daemon, review, false);
+    assert!(!vouched.await.unwrap().steered());
+    assert_eq!(fixture.refusal(&head).await, None);
+
+    // The reviewer still writes no review, so a later influence counts
+    // against none.
+    influence().await.unwrap();
+    assert_eq!(fixture.refusal(&head).await, None);
+    let withdrawn = fixture.reviews.vouch(&*fixture.daemon, review, true);
+    assert!(withdrawn.await.unwrap().steered());
+    assert!(fixture.refusal(&head).await.is_some());
+}
+
+#[tokio::test]
 async fn what_the_user_tells_a_reviewer_leaves_its_review_attesting() {
     let fixture = fixture().await;
     let head = fixture.commit_file("login");

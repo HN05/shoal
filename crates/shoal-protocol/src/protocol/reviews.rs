@@ -68,6 +68,16 @@ pub enum ReviewMethod {
     /// Refuse `shoal pr open` of a new PR before it pushes when the
     /// workspace's review gate would hold the caller.
     CheckPrGate { workspace: SpaceSelector },
+    /// The user vouches for review `id` over the influences on its
+    /// reviewer so far, or withdraws that with `undo`. The daemon fills in
+    /// its workspace.
+    VouchReview {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workspace: Option<SpaceSelector>,
+        id: ReviewId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        undo: bool,
+    },
 }
 
 impl ReviewMethod {
@@ -80,7 +90,8 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. } => Lifetime::Reply,
+            | Self::CheckPrGate { .. }
+            | Self::VouchReview { .. } => Lifetime::Reply,
         }
     }
 }
@@ -99,7 +110,8 @@ impl ReviewMethod {
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
-            | Self::CheckPrGate { .. } => false,
+            | Self::CheckPrGate { .. }
+            | Self::VouchReview { .. } => false,
         }
     }
 
@@ -110,9 +122,10 @@ impl ReviewMethod {
             | Self::ShowReview { .. }
             | Self::AwaitReview { .. }
             | Self::CheckPrGate { .. } => true,
-            Self::RequestReview { .. } | Self::SubmitReview { .. } | Self::CancelReview { .. } => {
-                false
-            }
+            Self::RequestReview { .. }
+            | Self::SubmitReview { .. }
+            | Self::CancelReview { .. }
+            | Self::VouchReview { .. } => false,
         }
     }
 }
@@ -127,7 +140,8 @@ impl ReviewMethod {
             | Self::CancelReview { .. }
             | Self::ListReviews { .. }
             | Self::ShowReview { .. }
-            | Self::CheckPrGate { .. } => Forwarding::Online,
+            | Self::CheckPrGate { .. }
+            | Self::VouchReview { .. } => Forwarding::Online,
             Self::AwaitReview { .. } => Forwarding::Streamed,
             // Without a target, it goes only where the caller's machine
             // asks each machine for those it keeps.
@@ -157,7 +171,8 @@ impl ReviewMethod {
             | Self::SubmitReview { workspace, .. }
             | Self::ListReviews { workspace, .. }
             | Self::ShowReview { workspace, .. }
-            | Self::AwaitReview { workspace, .. } => workspace.as_ref().map(Target::Space),
+            | Self::AwaitReview { workspace, .. }
+            | Self::VouchReview { workspace, .. } => workspace.as_ref().map(Target::Space),
         }
     }
 }

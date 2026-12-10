@@ -23,3 +23,8 @@ INSERT INTO reviews(workspace_id,target,opener,opener_id,state,record)
 INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
     VALUES ('work','{"kind":"workspace"}','reviewer','waking','claude','pending',
         '{"created_at":1,"untold":true}');
+-- At reviews migration 7, after which the user vouches for a reviewer's
+-- review over the influences on its reviewer:
+INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
+    VALUES ('work','{"kind":"workspace"}','reviewer','reviewer','claude','finished',
+        '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","ended_at":3,"vouched":2}');

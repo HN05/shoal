@@ -529,24 +529,34 @@ fn with_threads(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Res
     review.reopened = records.threads().threads(db, &reopened)?;
     if let Some(reviewer) = review.reviewer() {
         let influences = influences::of_reviewer(db.state(), &reviewer.id);
-        review.influences = (influences::during(influences, review.id))
-            .map(|influence| influence_named(db, records, influence))
+        let vouched = record(db, review.id)?.map_or(0, |record| record.vouched);
+        review.influences = (influences::during(influences, review.id).enumerate())
+            .map(|(at, influence)| influence_named(db, records, influence, at < vouched))
             .collect::<Result<_>>()?;
     }
     Ok(review)
 }
 
-/// `influence` with the space that made it, by its number and name.
+/// `influence` with the space that made it, by its number and name, and
+/// whether the user `vouched` for the review over it.
 fn influence_named(
     db: &Connection,
     records: &dyn Records,
     influence: influences::StoredInfluence,
+    vouched: bool,
 ) -> Result<Influence> {
     Ok(Influence {
         kind: influence.kind,
         by: records.spaces().thread_space(db, &influence.by)?,
         at: influence.at,
+        vouched,
     })
+}
+
+/// Record that the user vouched for review `id` over its first `count`
+/// influences, none to withdraw a vouch.
+pub(crate) fn set_vouched(db: &Write<'_>, id: ReviewId, count: usize) -> Result<()> {
+    change_record(db, id, |record| record.vouched = count)
 }
 
 #[cfg(test)]

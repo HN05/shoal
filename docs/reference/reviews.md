@@ -220,6 +220,17 @@ other than a finding, started it with a task, converted it or changed its
 permissions. What you do never influences it. A request then starts a new
 reviewer instead of waking the influenced one.
 
+`shoal view review` names each influence. Only you vouch for such a review,
+which then opens the gate again:
+
+```sh
+shoal review vouch 17          # Over the influences so far
+shoal review vouch 17 --undo   # Withdraw the vouch
+```
+
+A vouch covers the influences made before it. A later one closes the gate
+until you vouch again.
+
 Otherwise the command is refused. The refusal names what is missing and lists
 the unresolved threads. It starts no review: request one with
 `shoal review request`, or for a PR merge with `shoal review request

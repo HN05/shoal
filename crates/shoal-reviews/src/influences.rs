@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::{Caller, Requester as _};
@@ -8,7 +8,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
-use crate::reviews::{InfluenceKind, ReviewId};
+use crate::reviews::{InfluenceKind, Review, ReviewId};
 use crate::{Reviews, daemon::Daemon, store};
 
 shoal_store::stored_record! {
@@ -87,6 +87,25 @@ impl Reviews {
                 Ok(())
             })
             .await
+    }
+}
+
+impl Reviews {
+    /// Vouch for review `id` over the influences on its reviewer so far,
+    /// or withdraw the vouch when `undo`: the review attests again until
+    /// another influence. A review the user or a space wrote has no
+    /// reviewer to influence.
+    pub async fn vouch(&self, daemon: &dyn Daemon, id: ReviewId, undo: bool) -> Result<Review> {
+        self.store
+            .write(move |tx| {
+                let reviewer = store::reviewer(tx, id)?.with_context(|| {
+                    format!("review {id} has no reviewer that anyone could influence")
+                })?;
+                let count = during(of_reviewer(&tx.state(), &reviewer), id).count();
+                store::set_vouched(tx, id, if undo { 0 } else { count })
+            })
+            .await?;
+        self.review(daemon, id).await
     }
 }
 

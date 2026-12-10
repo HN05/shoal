@@ -201,6 +201,14 @@ before the request acts. A crash then never leaves an influence unrecorded. A
 message to every agent names no space, so Shoal records it on each reviewer it
 reached.
 
+### The user vouches for an influenced review
+
+The user may vouch for a review whose reviewer was influenced, with
+`shoal review vouch`, after reading what the influence was. The review then
+attests again. A vouch covers the influences made before it, so a later one
+leaves the review unattested until the user vouches again. No agent vouches,
+since the vouch attests the work of whoever influenced the reviewer.
+
 ### An influenced reviewer is not woken again
 
 A request never wakes an influenced reviewer, and starts a new one instead. So
@@ -225,8 +233,8 @@ gate nor closes one that a covering review opened.
 One pure decision gives a commit's attestation from its reviews. Any review of
 the commit with unresolved threads gives failure, since a later review
 settles none of them. Else a review a reviewer still writes gives pending.
-Else a covering review whose reviewer nobody but the user influenced gives
-success. An approval thus leaves the reviewer's findings to be resolved, and
+Else a covering review whose reviewer nobody but the user influenced, or
+that the user vouched for, gives success. An approval thus leaves the reviewer's findings to be resolved, and
 a reviewer's review the writer's comments.
 
 ### An attestation carries over to a replayed series

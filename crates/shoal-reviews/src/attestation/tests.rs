@@ -56,6 +56,7 @@ fn influenced(mut review: Review) -> Review {
         kind: InfluenceKind::Message,
         by: ThreadSpace::here("work".into()),
         at: UnixTime::from_seconds(1),
+        vouched: false,
     });
     review
 }
@@ -108,6 +109,13 @@ fn an_influenced_review_attests_nothing_and_an_uninfluenced_one_still_does() {
         review(2, reviewer(), ReviewState::Finished, (1, 1)),
     ];
     assert_eq!(id(attest(&both)), ("success", Some(2)));
+}
+
+#[test]
+fn a_review_the_user_vouched_for_attests_again() {
+    let mut vouched = influenced(review(1, reviewer(), ReviewState::Finished, (0, 0)));
+    vouched.influences[0].vouched = true;
+    assert_eq!(id(attest(&[vouched])), ("success", Some(1)));
 }
 
 #[test]

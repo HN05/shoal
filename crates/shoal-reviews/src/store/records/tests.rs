@@ -19,6 +19,7 @@ pub(super) fn reviews() -> Vec<StoredReview> {
         },
         {"created_at": 1, "cancelled_by": "work", "ended_at": 3},
         {"created_at": 1, "untold": true},
+        {"created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c", "ended_at": 3, "vouched": 2},
     ]);
     serde_json::from_value(reviews).unwrap()
 }

@@ -59,6 +59,11 @@ pub trait Requester: Copy {
     /// user's does not.
     fn influences_reviewers(self) -> bool;
 
+    /// Whether it vouches for a review a reviewer wrote though someone
+    /// influenced the reviewer: the user does, and no space's process,
+    /// since the review then attests the influencer's work.
+    fn vouches_for_reviews(self) -> bool;
+
     /// Whether its terminal attaches to an agent that runs on another
     /// machine, which lets placement start its `--here` launch there: the
     /// user's does, and a space's process cannot.
@@ -178,6 +183,10 @@ impl Requester for &Caller {
 
     fn influences_reviewers(self) -> bool {
         !self.is_root()
+    }
+
+    fn vouches_for_reviews(self) -> bool {
+        self.is_root()
     }
 
     fn attaches_elsewhere(self) -> bool {

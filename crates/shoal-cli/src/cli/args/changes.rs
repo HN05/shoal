@@ -257,6 +257,12 @@ pub enum ReviewCommand {
     /// Cancel a queued or running review, or drop a pending one with its
     /// comments; defaults to the space's, else your only pending review.
     Cancel(ReviewCancelArgs),
+    /// Vouch for a review whose reviewer an agent influenced, so it attests
+    /// its commit again; only you vouch.
+    ///
+    /// The vouch covers the influences so far. A later one leaves the
+    /// review unattested until you vouch again.
+    Vouch(ReviewVouchArgs),
 }
 
 #[derive(Debug, Args)]
@@ -308,6 +314,15 @@ pub struct ReviewLsArgs {
     /// List the reviews of this registered repository's workspaces.
     #[arg(short = 'r', long = "repo", conflicts_with_all = ["space", "ItemSpace"])]
     pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewVouchArgs {
+    /// Review ID.
+    pub id: ReviewId,
+    /// Withdraw your vouch.
+    #[arg(long)]
+    pub undo: bool,
 }
 
 #[derive(Debug, Args)]

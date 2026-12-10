@@ -17,6 +17,7 @@ use shoal_protocol::space_names::SpaceSelector;
 mod cancel;
 mod request;
 pub(super) mod show;
+mod vouch;
 mod writing;
 
 pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
@@ -40,13 +41,20 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
             cancel::cancel(&ctx, args.id, space).await
         }
+        ReviewCommand::Vouch(args) => {
+            let ctx = ctx.typed(&args);
+            vouch::vouch(&ctx, args.id, args.undo).await
+        }
     }
 }
 
 pub(super) fn acting(command: &ReviewCommand) -> Acting {
     match command {
         ReviewCommand::Request(_) => request::requesting(),
-        ReviewCommand::Submit(_) | ReviewCommand::Ls(_) | ReviewCommand::Cancel(_) => showing(),
+        ReviewCommand::Submit(_)
+        | ReviewCommand::Ls(_)
+        | ReviewCommand::Cancel(_)
+        | ReviewCommand::Vouch(_) => showing(),
     }
 }
 

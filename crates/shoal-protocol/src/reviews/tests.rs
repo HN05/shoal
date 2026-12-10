@@ -82,17 +82,41 @@ fn influences_read_as_one_line_naming_who_made_each() {
         name: Some("cache".into()),
         number: Some(3.into()),
     };
-    for kind in [InfluenceKind::Message, InfluenceKind::Permissions] {
+    for (kind, vouched) in [
+        (InfluenceKind::Message, true),
+        (InfluenceKind::Permissions, false),
+    ] {
         let at = crate::time::UnixTime::from_seconds(1);
+        let by = by.clone();
         review.influences.push(Influence {
             kind,
-            by: by.clone(),
+            by,
             at,
+            vouched,
         });
     }
     let line = review.influenced().unwrap();
-    assert_eq!(
-        line,
-        format!("message by {0}, permissions by {0}", by.label())
-    );
+    let expected = format!("message by {0} (vouched), permissions by {0}", by.label());
+    assert_eq!(line, expected);
+}
+
+#[test]
+fn a_review_is_steered_while_an_influence_lacks_the_users_vouch() {
+    let influence = |vouched| Influence {
+        kind: InfluenceKind::Message,
+        by: ThreadSpace::here("w1".into()),
+        at: crate::time::UnixTime::from_seconds(1),
+        vouched,
+    };
+    let mut review: Review = serde_json::from_value(serde_json::json!({
+        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
+        "state": "finished", "created_at": 0,
+    }))
+    .unwrap();
+    assert!(!review.steered());
+    review.influences.push(influence(true));
+    assert!(!review.steered());
+    review.influences.push(influence(false));
+    assert!(review.steered());
 }

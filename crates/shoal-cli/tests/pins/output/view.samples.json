@@ -251,6 +251,39 @@
       "ended_at": 1795900120,
       "head": "4083579493ce993013b9bfcee66789b25d020efb",
       "id": 5,
+      "influences": [
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "fix-login",
+            "number": 3
+          },
+          "kind": "message",
+          "vouched": true
+        },
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+          },
+          "kind": "task"
+        },
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+          },
+          "kind": "conversion"
+        },
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0"
+          },
+          "kind": "permissions"
+        }
+      ],
       "kind": "kind 2",
       "posted": {
         "posted": "posted",
@@ -818,6 +851,18 @@
       },
       "created_at": 1795900300,
       "id": 8,
+      "influences": [
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "fix-login",
+            "number": 3
+          },
+          "kind": "message",
+          "vouched": true
+        }
+      ],
       "kind": "kind 5",
       "outdated": true,
       "state": "pending",
@@ -980,6 +1025,18 @@
       },
       "created_at": 1795900420,
       "id": 10,
+      "influences": [
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "fix-login",
+            "number": 3
+          },
+          "kind": "message",
+          "vouched": true
+        }
+      ],
       "kind": "kind 7",
       "state": "finished",
       "target": {
@@ -1041,6 +1098,18 @@
       },
       "created_at": 1795900600,
       "id": 13,
+      "influences": [
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "fix-login",
+            "number": 3
+          },
+          "kind": "message",
+          "vouched": true
+        }
+      ],
       "kind": "kind 10",
       "state": "cancelled",
       "target": {
@@ -1080,6 +1149,18 @@
       },
       "created_at": 1795900720,
       "id": 15,
+      "influences": [
+        {
+          "at": 1795900000,
+          "by": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "fix-login",
+            "number": 3
+          },
+          "kind": "message",
+          "vouched": true
+        }
+      ],
       "kind": "kind 12",
       "state": "pending",
       "target": {
@@ -1113,6 +1194,18 @@
     },
     "created_at": 1795900420,
     "id": 10,
+    "influences": [
+      {
+        "at": 1795900000,
+        "by": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+          "name": "fix-login",
+          "number": 3
+        },
+        "kind": "message",
+        "vouched": true
+      }
+    ],
     "outdated": true,
     "reopened": [
       {
