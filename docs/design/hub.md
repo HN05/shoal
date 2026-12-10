@@ -677,7 +677,11 @@ report. That is single-user trust, as [scope](permissions.md) is cooperative.
 
 The owning machine answers on its own socket, under a token that stands for
 that caller. The token's vouch decides that one request, never another of the
-same space's. The owning machine never forwards a forwarded request again.
+same space's. A start the request makes is part of it. A start a blocker
+holds keeps the vouch with its waiting preparation, which runs under it once
+the blocker clears. It acts with the permissions the space had when it sent
+the start, which a later change to them does not reach. The owning machine
+never forwards a forwarded request again.
 
 ### What a request names
 
