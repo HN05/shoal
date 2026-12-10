@@ -7,7 +7,8 @@ use std::{fs, path::Path, process::Output};
 use serde_json::{Value, json};
 use shoal_forge::test_support::Server;
 use support::{
-    cli, daemon::DaemonGuard, git, install_test_script, repository_with, wait::wait_until,
+    cli, daemon::DaemonGuard, fixture::NO_HOST_LOAD, git, install_test_script, repository_with,
+    wait::wait_until,
 };
 
 /// A Forgejo whose `team/repo` holds job `h1` waiting in run 1, a push to
@@ -67,6 +68,23 @@ fn workspaces(root: &Path) -> Vec<Value> {
     serde_json::from_slice(&run(root, &["--json", "list"]).stdout).unwrap()
 }
 
+/// What the daemon and the forge show of a job whose runner never started:
+/// the queue, whose `held_by` names what holds the job back, the spaces, the
+/// forge's requests and the unread alerts.
+fn unstarted_job(root: &Path, server: &Server) -> String {
+    let printed = |args: &[&str]| {
+        let output = cli(root).args(args).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let requests: Vec<String> = server.received().into_iter().map(|r| r.line).collect();
+    format!(
+        "queue: {}; spaces: {}; the forge saw {requests:?}; alerts: {}",
+        printed(&["--json", "queue"]),
+        printed(&["--json", "list"]),
+        printed(&["--json", "alert", "list", "--unread"]),
+    )
+}
+
 #[test]
 fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_turned_off() {
     let root = support::home::Home::new();
@@ -107,7 +125,7 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     fs::write(
         &config,
         format!(
-            "[cleanup]\ngrace_minutes = 0\n[machine]\nmax_jobs = 1\n[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
+            "{NO_HOST_LOAD}machine.max_jobs = 1\n[cleanup]\ngrace_minutes = 0\n[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
             server.host
         ),
     )
@@ -126,17 +144,9 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
         written.ends_with('\n').then(|| written.trim().to_owned())
     });
     let Some(workspace_id) = workspace_id else {
-        let alerts = cli(root)
-            .args(["--json", "alert", "list", "--unread"])
-            .output()
-            .unwrap();
-        let queue = cli(root).args(["--json", "queue"]).output().unwrap();
-        eprintln!("queue: {}", String::from_utf8_lossy(&queue.stdout));
-        eprintln!("list: {:?}", workspaces(root));
-        let requests: Vec<String> = server.received().into_iter().map(|r| r.line).collect();
         panic!(
-            "the stub runner did not start; the forge saw {requests:?}; alerts: {}",
-            String::from_utf8_lossy(&alerts.stdout)
+            "the stub runner did not start; {}",
+            unstarted_job(root, &server)
         );
     };
     let args = fs::read_to_string(calls.join("args")).unwrap();
