@@ -20,18 +20,18 @@ use crate::{
 };
 
 /// Names the state directory whose rerun the session waits for, and the
-/// shell that waits, as `<digest>:<pid>`. A session keeps it only from the
+/// shell that waits, as `<digest>.<pid>`. A session keeps it only from the
 /// stop until the rerun types into it.
 const AWAITS_RERUN: &str = "shoal.rerun";
+
+/// Separates the digest from the shell's process ID: zmx takes a label value
+/// only of ASCII letters, digits, `-`, `_` and `.`.
+const SHELL_SEPARATOR: char = '.';
 
 /// Label `session` as waiting for a rerun from `state` at the shell this
 /// process, which inherited `env`, becomes, which keeps its process ID.
 pub(super) async fn mark_awaiting(state: &Path, session: &str, env: &Environment) -> Result<bool> {
-    let label = format!(
-        "{AWAITS_RERUN}={}:{}",
-        state_digest(state)?,
-        std::process::id()
-    );
+    let label = awaiting_label(&state_digest(state)?, std::process::id());
     let _server = ownership_lock(env).await?;
     set_labels(session, &[label]).await?;
     Ok(true)
@@ -78,8 +78,12 @@ async fn marked_shell(place: &Origin, digest: &str) -> Result<Option<u32>> {
         .and_then(|fields| waiting_shell(fields, digest)))
 }
 
+fn awaiting_label(digest: &str, shell: u32) -> String {
+    format!("{AWAITS_RERUN}={digest}{SHELL_SEPARATOR}{shell}")
+}
+
 fn waiting_shell(fields: &Fields, digest: &str) -> Option<u32> {
-    let (marked, shell) = field(fields, AWAITS_RERUN)?.split_once(':')?;
+    let (marked, shell) = field(fields, AWAITS_RERUN)?.split_once(SHELL_SEPARATOR)?;
     (marked == digest).then(|| shell.parse().ok()).flatten()
 }
 

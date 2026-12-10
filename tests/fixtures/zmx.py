@@ -31,7 +31,7 @@ list/1)
 esac
 exec python3 "$0" "$@"
 '''
-import fcntl, json, os, subprocess, sys, time
+import fcntl, json, os, re, subprocess, sys, time
 from pathlib import Path
 root = Path(os.environ.get('ZMX_TEST_ROOT', os.environ['HOME']))
 args = sys.argv[1:]
@@ -60,6 +60,9 @@ if args[:1] == ['version']:
 log = 'zmx-watch-calls' if ' place-watch ' in parent else 'zmx-calls'
 with (root / log).open('a') as calls:
     calls.write(json.dumps(args) + '\n')
+if args[:1] == ['set'] and not all(re.fullmatch(r'[A-Za-z0-9_.-]*', label.split('=', 1)[1])
+                                  for label in args[2:]):
+    sys.exit('error: key-value kvs can only contain [a-z, A-Z, 0-9, -_.] characters')
 if args[:1] == ['set'] and (root / 'zmx-label-fails').exists():
     sys.exit('ownership update failed')
 if args[:1] == ['set'] and (root / 'zmx-keep-sessions').exists():
