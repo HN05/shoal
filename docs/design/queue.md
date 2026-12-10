@@ -1053,6 +1053,33 @@ how far each prediction missed. A CI job records the estimate its job had as it
 ended, before its own run counts, which is the one admission read unless
 another run of the job ended in between.
 
+### Curves
+
+Each run a key's record keeps, of a CI job, a command or a seed build, whole
+or cut short, also records its curve: its memory and CPU over time. A
+prediction of what a running run has yet to use can then match it against
+the curves of earlier runs of its key. The estimate reads only the peaks.
+
+A curve is a series of steps of equal length from the run's start. A step
+holds the highest memory a reading in it found and the mean CPU over it. A
+command's and a seed build's step is 5 seconds, from the reads each second
+that the wrapper and the daemon make for the peak. A command's CPU is its
+scope's CPU time where it runs in a scope of its own, and its process tree's
+elsewhere, as its memory is. A CI job's step is 10 seconds, from its
+workspace's usage samples, and counts from its claim.
+
+A curve holds at most 720 steps, whatever the run's length. Once a reading
+falls past the last step, the step doubles and each pair of steps merges into
+one, keeping the higher memory and the mean CPU of both. A curve thus keeps
+every peak a step held.
+
+A step without a reading holds none. A [paused command](#paused-commands)
+takes no reading, and its next reading counts its CPU from its resume, so its
+curve stays comparable with those of runs that were never paused.
+
+`scripts/run_curves.py` writes one key's runs, with their curves, from a copy
+of a machine's store, as a fixture for tests that replay them.
+
 ### Replay
 
 A replay runs recorded work through the queue's own ranking and admission
