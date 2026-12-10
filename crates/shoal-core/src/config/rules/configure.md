@@ -8,13 +8,13 @@ option. Write only what the user agreed to; leave out every option whose
 default already fits.
 
 Write the global config with `shoal config set KEY VALUE`, and a repository's
-local config with `shoal config set --repo <repository> KEY VALUE`. Never edit
-either file yourself: both commands keep its comments, and your `admin`
-permission decides whether they write at once or ask first. When the global
-config does not exist yet, run `shoal config install default` first. Check
-what you wrote with `shoal config check`, or `shoal config check --repo
-<repository>` for a local config, and fix each error it reports. After
-`shoal config reload`, tell the user if the daemon rejected the file.
+local config with `shoal config set --repo <repository> KEY VALUE`. Both
+commands create a missing file and keep an existing file's comments, and your
+`admin` permission decides whether they write at once or ask first. Never edit
+either file yourself. Check what you wrote with `shoal config check`, or
+`shoal config check --repo <repository>` for a local config, and fix each error
+it reports. After `shoal config reload`, tell the user if the daemon rejected
+the file.
 
 For a repository, ask the user in a thread (`shoal thread open`, then
 `shoal send <thread>`) whether to commit its config to the repository or save

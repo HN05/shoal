@@ -20,9 +20,9 @@ only what you agree to. It reads the options from `shoal config reference`.
 
 The agent writes the global config with `config set`, and a repository's local
 config with `config set --repo`, which keep each file's comments and follow
-its `admin` permission. It runs `config install default` first when the global
-file does not exist. `--machine` starts the chat on the machine it configures,
-so that machine's files change.
+its `admin` permission. `config set` creates a file that does not exist yet.
+`--machine` starts the chat on the machine it configures, so that machine's
+files change.
 
 For a repository, the agent asks you in a [thread](threads.md) whether to
 commit the config or save it locally. It skips the question when you have
