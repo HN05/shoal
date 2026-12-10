@@ -1,6 +1,3 @@
-//! Placement: a start that names no machine goes where the hub's placement
-//! policy puts it, among the machines that have its repository and agent
-//! tool.
 use serde_json::Value;
 use shoal_client::{
     connection::Connector,
@@ -30,18 +27,12 @@ use super::{
     },
 };
 
-/// An agent that runs until its space stops it.
 const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// A heavy limit of two, with no disk reading to hold it back; the base
-/// config already turns memory readings off.
 const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enabled = false\n";
 
-/// An intermittent hub with a coordinator workspace in a repository with an
-/// origin, and an always_on server joined to it that registered a clone of
-/// that repository. The hub keeps a heavy slot free whatever memory and
-/// disk the runner has, since it reads neither, for lasting work that
-/// overflows there.
+/// The hub keeps a heavy slot free whatever memory and disk the runner has,
+/// since it reads neither.
 struct Machines {
     hub: Base,
     server: Base,
@@ -49,13 +40,10 @@ struct Machines {
     coordinator: String,
 }
 
-/// The [`Machines`], with the `server` settings, which set the server's
-/// `machine` keys, once the hub has the server's capacity.
 fn machines(server: &str) -> Machines {
     machines_with("", server)
 }
 
-/// The [`machines`], with `hub` added to the hub's `[machine.hub]` table.
 fn machines_with(hub: &str, server: &str) -> Machines {
     let hub = Base::start(
         home(),
@@ -95,8 +83,6 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     }
 }
 
-/// The start that `args` make in the coordinator, under its scope, which
-/// starts its agent detached.
 fn started(machines: &Machines, args: &[&str]) -> std::process::Output {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
@@ -108,7 +94,6 @@ fn started(machines: &Machines, args: &[&str]) -> std::process::Output {
     machines.hub.output(&mut command)
 }
 
-/// Where the hub placed the [`started`] start, as it printed it.
 fn placed(machines: &Machines, args: &[&str]) -> Value {
     let started = started(machines, args);
     assert!(started.status.success(), "{}", printed(&started));
@@ -124,8 +109,6 @@ fn placed(machines: &Machines, args: &[&str]) -> Value {
 
 #[test]
 fn a_heavy_start_goes_to_an_always_on_machine_with_a_free_heavy_slot() {
-    // Without memory readings, the slot stays free whatever memory the
-    // runner has.
     let machines = machines("machine.max_heavy_agents = 2\n");
     let placement = placed(&machines, &["--branch", "child"]);
     assert_eq!(
@@ -148,16 +131,12 @@ fn a_start_whose_agent_would_run_in_the_users_terminal_goes_to_an_always_on_mach
     created_on_server(&machines, "child");
 }
 
-/// A server with a heavy slot free beside one agent, whose repository's
-/// limit holds every further one there.
 const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagent.max_heavy_running = 1\n";
 
 #[test]
 fn a_start_from_a_terminal_on_an_issue_waits_in_the_queue_of_the_machine_it_is_placed_on() {
     let machines = machines(ONE_PER_REPOSITORY);
     held_on_server(&machines);
-    // As the terminal sends a start on an issue, which the user does not
-    // wait for, so it takes its turn.
     let launched = from_terminal(&machines, "child", false);
     assert!(launched.machine.is_some(), "{:?}", launched.start);
     let space = launched.space.id.to_string();
@@ -175,14 +154,11 @@ fn a_start_from_a_terminal_on_an_issue_waits_in_the_queue_of_the_machine_it_is_p
 fn an_interactive_start_placed_on_another_machine_starts_at_once() {
     let machines = machines(ONE_PER_REPOSITORY);
     held_on_server(&machines);
-    // As the terminal sends a start the user waits for, which it attaches to.
     let launched = from_terminal(&machines, "child", true);
     assert!(launched.machine.is_some(), "{:?}", launched.start);
     running_on_server(&machines, "child");
 }
 
-/// A launch as the user's terminal sends a start whose agent would run in
-/// it, skipping the queue when `now`.
 fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
     let launch = terminal_launch(machines, branch, now);
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -205,8 +181,6 @@ fn terminal_launch(machines: &Machines, branch: &str, now: bool) -> Launch {
     }
 }
 
-/// An agent running on the server, in a session of its zmx, in the
-/// repository the tests start in.
 fn held_on_server(machines: &Machines) {
     let server = machines.server.root.path();
     install_test_script(server.join("bin/zmx"), zmx::terminal_zmx());
@@ -235,7 +209,6 @@ fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
-    // A space of the hub outside the coordinator's scope.
     let outside = workspace(&machines.hub, "outside");
     let args = ["--branch", "later", "--add-blocker", &child];
     let started = started(
@@ -243,8 +216,6 @@ fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
         &[&args[..], &["--add-blocker", &outside]].concat(),
     );
     assert!(!started.status.success(), "{}", printed(&started));
-    // The server, which the start followed the coordinator's space to, has
-    // no such space.
     let refusal = printed(&started).to_string();
     assert!(refusal.contains("neither a space"), "{refusal}");
     assert!(!refusal.contains("this machine"), "{refusal}");
@@ -255,8 +226,6 @@ fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
-    // Settling the start reads the modes of the machine its blockers run
-    // on, whose mode this one lacks.
     let named = Launch {
         mode: Some("remote".into()),
         blockers: vec![child.clone()],
@@ -301,7 +270,6 @@ fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blocke
     machines
         .hub
         .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
-    // A new name applies to a new workspace only.
     let args = ["--branch", "topic", "--name", "other"];
     let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     assert!(!started.status.success(), "{}", printed(&started));
@@ -320,8 +288,6 @@ fn a_start_follows_its_blocking_spaces_with_a_git_profile_only_their_machine_has
     created_on_server(&machines, "later");
 }
 
-/// The start `launch` settles into from the app's caller answering
-/// `answers`, which leaves nothing open.
 fn settled(
     runtime: &tokio::runtime::Runtime,
     machines: &Machines,
@@ -338,7 +304,6 @@ fn settled(
     }
 }
 
-/// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
         let listed = machines.hub.ok(&["list"]);
@@ -353,15 +318,12 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
-    // Settling the start leaves the blocker to that machine.
     let blocked = Launch {
         blockers: vec![child.clone()],
         ..terminal_launch(&machines, "later", false)
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
     settled(&runtime, &machines, blocked, Answers::Nothing);
-    // So does a terminal's settling of one whose repository and mode it
-    // has yet to pick.
     let unsettled = Launch {
         agent: Some(Agent::unchecked("pi".into())),
         blockers: vec![child.clone()],
@@ -387,8 +349,6 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
 fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_stays() {
     let machines = machines("machine.max_heavy_agents = 0\n");
     let heavy = placed(&machines, &["--branch", "child"]);
-    // The intermittent hub takes it as overflow, since the server admits no
-    // heavy agent.
     assert_eq!(heavy["machine"], hub_machine(&machines.hub), "{heavy}");
     assert_eq!(heavy["reason"], "overflow", "{heavy}");
     let light = placed(&machines, &["--mode", "chat", "--name", "notes"]);
@@ -396,7 +356,6 @@ fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_stays() 
     assert_eq!(light["reason"], "no_heavy_agents", "{light}");
 }
 
-/// The hub's daemon as an app on its machine reaches it, as the user.
 fn app(machines: &Machines) -> Connector {
     let state = machines.hub.root.path().join("state");
     Connector {
@@ -430,7 +389,6 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     let asked = asked.unwrap();
     let snapshot = &asked.snapshot;
     assert_eq!(snapshot.machines.len(), 2);
-    // The server's report carries its modes, which weigh the start there.
     let server = (snapshot.machines.iter()).find(|machine| machine.id == *machines.server_id);
     let weight = snapshot.request.weight_on(server.unwrap());
     assert_eq!(weight, Ok(Weight::Heavy));
@@ -438,8 +396,6 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     assert!(refused.is_err(), "{refused:?}");
 }
 
-/// The machine that registers `name` and has the agent, as the hub lists
-/// its repositories, once it lists one of that name with an origin.
 fn listed_elsewhere(machines: &Machines, name: &str) {
     wait_for("the server's repository on the hub", || {
         let listed = machines.hub.ok(&["repo", "ls"]);
@@ -478,8 +434,6 @@ fn a_start_in_a_repository_only_another_machine_registers_goes_there() {
     created_on_server(&machines, "there");
 }
 
-/// A start of the hub's repository that names a branch and a task, which
-/// placement sends to the server.
 fn heavy_launch(machines: &Machines, branch: &str) -> Launch {
     Launch {
         task: vec!["work".into()],
@@ -499,7 +453,6 @@ fn round(
         .unwrap()
 }
 
-/// The server's daemon stops, and the hub lists it disconnected.
 fn server_drops_out(machines: &Machines) {
     machines.server.ok(&["daemon", "stop"]);
     wait_for("the server's disconnection", || {
@@ -547,8 +500,6 @@ fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
         shoal_client::connection::dropped_out(&refused),
         "{refused:#}"
     );
-    // Placed again without the server, it settles on the hub, which
-    // placement then keeps for its launch.
     let again = Dialogue {
         skipped: vec![machine.clone()],
         ..dialogue
