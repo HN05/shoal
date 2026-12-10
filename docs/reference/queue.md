@@ -142,9 +142,14 @@ holds what it has yet to use of its estimate.
   starts whatever it needs, since the agents beside it free no memory by its
   waiting.
 - A waiting command ranks with its workspace.
-- A seed build ranks ahead of every other entry, whatever its priority, since
-  CI jobs and new workspaces start from the seed. Seed builds go in the order
-  they arrived.
+- A seed build prepares the launches of new workspaces and the CI jobs of
+  its repository, which start from the seed. It waits just ahead of the first
+  of them in the queue, at its priority and tier, and takes memory from
+  running work only where that entry would. A merge thus pauses or stops no
+  running work unless the work that needs the seed outranks it.
+- A seed build that no waiting work needs waits after every other entry, and
+  starts in memory nothing ranked above it takes, pausing or stopping
+  nothing. Seed builds go in the order they arrived.
 
 Protection stops them in the [stop order](load.md#stop-order), the reverse of
 the queue's: below their space's working agent and above its idle one. Each
@@ -277,10 +282,10 @@ and tier:
   [pauses](run.md#paused-commands), or stops where a pause frees no memory.
   A paused command resumes once it fits again.
 
-Only work of a higher priority or tier takes memory from running work, and a
-[seed build](#commands-and-seed-builds) takes it from every priority and tier.
-For example, a CI job of an open PR stops the build of a new workspace's agent
-to take its memory.
+Only work of a higher priority or tier takes memory from running work. For
+example, a CI job of an open PR stops the build of a new workspace's agent to
+take its memory. A [seed build](#commands-and-seed-builds) takes the rank of
+the work that needs it, and takes none where no waiting work needs it.
 
 These never give memory back: a working agent itself, an agent you are engaged
 with, a light agent, an agent with a running agent below it, a demo, a review,
@@ -635,8 +640,10 @@ Each `entry` gives:
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,
-  `thread`, `stacked`, `lease` or `serves`. A seed build's rank has `first`
-  set to `seed_build`, which puts it ahead of every priority.
+  `thread`, `stacked`, `lease` or `serves`. A seed build takes its priority
+  and tier with `serves` from the work that starts from its seed. One that no
+  waiting work needs has `last` set to `seed_build`, which puts it after
+  every priority.
 
 `shoal list --json` stays a list of workspaces.
 
@@ -719,8 +726,9 @@ every space, set any.
 
 ## Queue order
 
-Waiting [seed builds](#commands-and-seed-builds) start first. Other waiting
-entries start by priority, highest first. A space's priority, from 0 to 100,
+Waiting entries start by priority, highest first, and a [seed
+build](#commands-and-seed-builds) just ahead of the first entry that needs
+it. A space's priority, from 0 to 100,
 is:
 
 1. the one set on it,
@@ -786,6 +794,9 @@ on:
 - the workspace a stacked one builds on;
 - the spaces holding a lease another space queues for.
 
+A seed build takes the priority and tier of the first waiting entry that
+starts from its seed, and nothing else's.
+
 A chat passes its children only a priority of its own: one set on it, from its
 issues' labels, or passed down to it. Its children otherwise compete with
 every other worker.
@@ -797,5 +808,5 @@ space's priority even when it is below 50.
 from waiting work, it shows that work and why, as in `priority urgent (from 7,
 its parent), finishing (from 12, blocked on this)`. It then shows each area a
 launch shares with the spaces holding it, as in `sharing area/daemon: 12, 15;
-area/cli: 3`. A seed build shows `ahead of every priority, as a seed build`
-instead.
+area/cli: 3`. A seed build that no waiting work needs shows `after every
+priority, as a seed build no waiting work needs` instead.

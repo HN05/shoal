@@ -163,8 +163,11 @@ never takes memory from each other, and displacement cannot repeat back and
 forth. Admission does not rely on the policy ordering waiting work by band.
 Where waiting work of a lower band goes first, a claim that does not fit takes
 back memory that running work below its own band kept for an earlier claim,
-where that lets it fit. A seed build, which goes ahead of every priority, takes memory from
-every band.
+where that lets it fit.
+
+A seed build takes memory from running work only where the waiting work that
+needs it would, as [Waiting commands](#waiting-commands) says. One that no
+waiting work needs takes none.
 
 The budget holds whatever lets a start through an idle machine or the stagger,
 so idle agents give memory back while no command runs too. Reservations that
@@ -195,7 +198,7 @@ limit, since every start but a light agent's measures memory.
 | Idle agent | Sleeps, as [making room](agent-lifecycle.md#making-room) puts it to sleep |
 | Working agent | Keeps running; its commands give the memory back |
 | `shoal run` command | Pauses, and on Linux pushes its memory to swap on disk. Stops where a pause frees no memory |
-| Seed build | Never; nothing ranks above it |
+| Seed build | Never; the work that needs it waits for it |
 | CI job | Never. Once started, it runs to the end |
 
 An idle agent gives what its sleep frees: what its own processes hold, those
@@ -547,21 +550,27 @@ writes much of what it uses to disk.
 
 A waiting command is a queue entry ranked with its workspace.
 
-A seed build goes ahead of every entry of every priority, `urgent` included.
-CI jobs and every workspace prepared after it start from the seed, and each
-would otherwise rebuild what the seed builds once. A seed that falls behind
-the default branch thus costs every job.
+A seed build prepares the work that starts from its seed: the waiting
+launches of new workspaces and the waiting CI jobs of its repository. Each
+would otherwise rebuild what the seed builds once, so a seed that falls behind
+the default branch costs every such job.
 
-It goes first by its kind, not by a priority value. A priority would tie with
-`urgent` work, and show as a priority nobody gave it. Several waiting seed
-builds, of different repositories, go in arrival order. Its entry names its
-[task space](spaces.md#task-spaces), whose priority it never takes.
+It therefore goes just ahead of the first waiting entry that starts from its
+seed, at that entry's priority and tier, as [Rank taken from other
+work](#rank-taken-from-other-work) says. It takes memory from running work
+only where that entry would. A merge that moves the default branch thus
+pauses or stops no running work, unless the work that needs the seed
+outranks it.
 
-Its wait stays bounded. It takes memory from every command and idle agent, as
-[The target set](#the-target-set) says, and once no job, command or seed build
-runs, it starts whatever its estimate. It thus starts within about one job's
-duration. On a small machine its estimate fills memory, so agents' commands
-wait while it builds.
+A seed build that no waiting work needs goes after every entry. It takes
+memory from no running work, and starts once memory that nothing ranked
+above it takes fits it. Once no job, command or seed build runs, it starts
+whatever its estimate, as any first one does. On a small machine its estimate
+fills memory, so agents' commands wait while it builds.
+
+Several seed builds, of different repositories, go in arrival order. Its
+entry names its [task space](spaces.md#task-spaces), whose priority it never
+takes.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon
@@ -853,6 +862,9 @@ thus compete with every other worker.
 CI jobs and reviews have no rank of their own beyond a job's tier. Each takes
 the rank of the spaces it serves and goes ahead of their agents, which wait on
 it. A `checking` job keeps its own tier above theirs.
+
+A seed build takes the rank of the first waiting entry that starts from its
+seed, and goes just ahead of it.
 
 ### Areas
 

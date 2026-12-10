@@ -1717,12 +1717,6 @@
       ],
       "type": "object"
     },
-    "First": {
-      "enum": [
-        "seed_build"
-      ],
-      "type": "string"
-    },
     "HandedBack": {
       "properties": {
         "id": {
@@ -2277,6 +2271,12 @@
         "checkpoint"
       ],
       "type": "object"
+    },
+    "Last": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "LastSession": {
       "properties": {
@@ -3386,10 +3386,10 @@
     },
     "QueueRank": {
       "properties": {
-        "first": {
+        "last": {
           "anyOf": [
             {
-              "$ref": "#/$defs/First"
+              "$ref": "#/$defs/Last"
             },
             {
               "type": "null"

@@ -128,12 +128,6 @@
       ],
       "type": "object"
     },
-    "First": {
-      "enum": [
-        "seed_build"
-      ],
-      "type": "string"
-    },
     "HeldBy": {
       "oneOf": [
         {
@@ -416,6 +410,12 @@
         "trigger"
       ],
       "type": "object"
+    },
+    "Last": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Margin": {
       "properties": {
@@ -822,10 +822,10 @@
     },
     "QueueRank": {
       "properties": {
-        "first": {
+        "last": {
           "anyOf": [
             {
-              "$ref": "#/$defs/First"
+              "$ref": "#/$defs/Last"
             },
             {
               "type": "null"

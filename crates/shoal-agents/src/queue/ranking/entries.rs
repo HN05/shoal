@@ -103,7 +103,7 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         work: oneshot_work(oneshot),
         queued_at: oneshot.requested_at,
         arrival: 0,
-        repository: None,
+        repository: Some(oneshot.repository.clone()),
         areas: Vec::new(),
         scarcity: PINNED,
     };

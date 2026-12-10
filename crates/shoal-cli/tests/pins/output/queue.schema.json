@@ -70,12 +70,6 @@
     "ExecutionId": {
       "type": "string"
     },
-    "First": {
-      "enum": [
-        "seed_build"
-      ],
-      "type": "string"
-    },
     "Granted": {
       "properties": {
         "machine": {
@@ -374,6 +368,12 @@
         "trigger"
       ],
       "type": "object"
+    },
+    "Last": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Machine": {
       "properties": {
@@ -872,10 +872,10 @@
     },
     "QueueRank": {
       "properties": {
-        "first": {
+        "last": {
           "anyOf": [
             {
-              "$ref": "#/$defs/First"
+              "$ref": "#/$defs/Last"
             },
             {
               "type": "null"

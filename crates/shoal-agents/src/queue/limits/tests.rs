@@ -867,13 +867,23 @@ fn an_idle_machine_starts_its_first_agent_whatever_the_budget() {
 }
 
 #[test]
-fn a_seed_build_takes_memory_from_every_band() {
-    let urgent = band(Priority::URGENT, Tier::Checking);
-    let limits = one_gib_beside(vec![command_giver("build", urgent, 4 * GIB)]);
-    let mut seed = command("seed", 4 * GIB);
-    seed.band = Band::First;
-    let pass = super::admit(&[], &[seed], &limits, false);
-    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+fn a_seed_build_nothing_needs_takes_memory_from_no_running_work() {
+    let low = band(Priority::LOW, Tier::Conflicting);
+    let givers = vec![
+        command_giver("build", low, 4 * GIB),
+        Giver {
+            work: Giving::Agent("idle".into()),
+            band: low,
+            cost: 4 * GIB,
+        },
+    ];
+    let seed = Waiting {
+        band: Band::Unranked,
+        ..command("seed", 4 * GIB)
+    };
+    let pass = super::admit(&[], &[seed], &one_gib_beside(givers), false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert_eq!(displaced(&pass), []);
 }
 
 #[test]

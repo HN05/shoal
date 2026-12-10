@@ -1,5 +1,6 @@
 use super::*;
 use crate::snapshot::PINNED;
+use shoal_protocol::rank::{Band, Last};
 
 const NOW: i64 = 100_000;
 
@@ -81,7 +82,7 @@ fn tiered(tier: Tier, tier_from: Option<InheritedRank>) -> QueueRank {
         tier,
         tier_from,
         shared_areas: Vec::new(),
-        first: None,
+        last: None,
     }
 }
 
@@ -439,7 +440,7 @@ fn priority_and_tier_flow_to_waited_on_work_each_from_where_it_is_highest() {
             tier: Tier::Finishing,
             tier_from: inherited("#reviewed", Dependency::Stacked),
             shared_areas: Vec::new(),
-            first: None,
+            last: None,
         }
     );
 }
@@ -674,28 +675,76 @@ fn shared_areas_order_only_launches_of_new_workspaces_by_the_others_areas() {
     assert!(rank_of(&snapshot, "alone").shared_areas.is_empty());
 }
 
+/// Put the snapshot's entry `id` in `repository`.
+fn in_repository(snapshot: &mut Snapshot, id: &str, repository: &str) {
+    let entry = (snapshot.entries.iter_mut()).find(|entry| entry.id.as_str() == id);
+    entry.unwrap().repository = Some(repository.into());
+}
+
+/// A CI job of `tier` that serves no space.
+fn spaceless_job(tier: Tier) -> Work {
+    Work::Job {
+        tier,
+        spaces: Vec::new(),
+    }
+}
+
 #[test]
-fn a_seed_build_goes_ahead_of_every_priority_and_says_so() {
+fn a_seed_build_nothing_needs_ranks_last_and_says_so() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "seed", Work::SeedBuild);
+    in_repository(&mut snapshot, "seed", "a");
+    space(&mut snapshot, "fresh", Tier::New, 1);
+    prioritize(&mut snapshot, "fresh", Priority::LOW);
+    entry(&mut snapshot, "launch", launch(Some("fresh")));
+    in_repository(&mut snapshot, "launch", "b");
+    assert_eq!(order(&snapshot), ["launch", "seed"]);
+    let rank = rank_of(&snapshot, "seed");
+    assert_eq!(rank.last, Some(Last::SeedBuild), "the rank names why");
+    assert_eq!(rank.band(), Band::Unranked);
+}
+
+#[test]
+fn a_seed_build_goes_just_ahead_of_the_first_work_that_needs_it_at_its_rank() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "pr", Tier::Finishing, 1);
     prioritize(&mut snapshot, "pr", Priority::URGENT);
-    entry(
-        &mut snapshot,
-        "job",
-        Work::Job {
-            tier: Tier::Finishing,
-            spaces: vec!["pr".into()],
-        },
-    );
     entry(&mut snapshot, "pr", restore("pr"));
+    space(&mut snapshot, "fresh", Tier::New, 2);
+    entry(&mut snapshot, "launch", launch(Some("fresh")));
+    entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
     entry(&mut snapshot, "seed", Work::SeedBuild);
-    assert_eq!(order(&snapshot), ["seed", "job", "pr"]);
-    assert_eq!(
-        rank_of(&snapshot, "seed").first,
-        Some(First::SeedBuild),
-        "the rank names why it goes first"
-    );
-    assert_eq!(rank_of(&snapshot, "job").first, None);
+    for id in ["pr", "launch", "job", "seed"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+    assert_eq!(order(&snapshot), ["pr", "seed", "job", "launch"]);
+    let rank = rank_of(&snapshot, "seed");
+    let checking = Band::Ranked {
+        priority: Priority::NORMAL,
+        tier: Tier::Checking,
+    };
+    assert_eq!(rank.band(), checking, "it displaces what the job would");
+    assert_eq!(rank.priority_from, inherited("job", Dependency::Serves));
+    assert_eq!(rank.tier_from, inherited("job", Dependency::Serves));
+    assert_eq!(rank.last, None);
+}
+
+#[test]
+fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "seed", Work::SeedBuild);
+    space(&mut snapshot, "started", Tier::Started, 1);
+    prioritize(&mut snapshot, "started", Priority::URGENT);
+    entry(&mut snapshot, "restore", restore("started"));
+    entry(&mut snapshot, "relaunch", launch(Some("started")));
+    entry(&mut snapshot, "chat", launch(None));
+    for id in ["seed", "restore", "relaunch", "chat"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+    entry(&mut snapshot, "other", spaceless_job(Tier::Checking));
+    in_repository(&mut snapshot, "other", "b");
+    assert_eq!(order(&snapshot).last().map(String::as_str), Some("seed"));
+    assert_eq!(rank_of(&snapshot, "seed").last, Some(Last::SeedBuild));
 }
 
 #[test]
@@ -703,9 +752,13 @@ fn seed_builds_go_in_the_order_they_arrived() {
     let mut snapshot = snapshot();
     entry(&mut snapshot, "earlier", Work::SeedBuild);
     entry(&mut snapshot, "later", Work::SeedBuild);
+    entry(&mut snapshot, "job", spaceless_job(Tier::New));
+    for id in ["earlier", "later", "job"] {
+        in_repository(&mut snapshot, id, "a");
+    }
     // An earlier queued time orders no seed build.
     snapshot.entries[1].queued_at = at(NOW - 3 * 3600);
-    assert_eq!(order(&snapshot), ["earlier", "later"]);
+    assert_eq!(order(&snapshot), ["earlier", "later", "job"]);
 }
 
 #[test]

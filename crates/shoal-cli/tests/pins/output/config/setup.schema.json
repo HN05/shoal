@@ -1537,12 +1537,6 @@
     "ExecutionId": {
       "type": "string"
     },
-    "First": {
-      "enum": [
-        "seed_build"
-      ],
-      "type": "string"
-    },
     "HandedBack": {
       "properties": {
         "id": {
@@ -1902,6 +1896,12 @@
         "kind"
       ],
       "type": "object"
+    },
+    "Last": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Launched": {
       "properties": {
@@ -2793,10 +2793,10 @@
     },
     "QueueRank": {
       "properties": {
-        "first": {
+        "last": {
           "anyOf": [
             {
-              "$ref": "#/$defs/First"
+              "$ref": "#/$defs/Last"
             },
             {
               "type": "null"

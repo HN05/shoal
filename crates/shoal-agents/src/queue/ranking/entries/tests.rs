@@ -61,7 +61,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
 }
 
 #[test]
-fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
+fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
     let waiting = |work| WaitingOneShot {
         id: String::from("oneshot:0").into(),
         repository: "repo".into(),
@@ -78,6 +78,7 @@ fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
     }));
     let (_, entry) = oneshot(&seed);
     assert!(matches!(entry.work, Work::SeedBuild), "{entry:?}");
+    assert_eq!(entry.repository, Some("repo".into()));
     assert_eq!(entry.priority, None);
     let (_, entry) = oneshot(&waiting(OneShotWork::Review));
     assert!(

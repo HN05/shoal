@@ -41,7 +41,7 @@ use crate::{
 use shoal_protocol::{
     model::PooledEntry,
     progress::Progress,
-    rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier},
+    rank::{Dependency, InheritedRank, Last, QueueRank, SharedArea, Tier},
 };
 
 /// `items` joined by `separator` into lines no wider than `width`, where
@@ -361,11 +361,11 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
 /// A waiting entry's rank: its priority and tier, each with the work it
 /// took that from and why, as in `priority urgent (from 7, its parent),
 /// finishing (from 12, blocked on this)`, then the areas it shares, as in
-/// `, sharing area/daemon: 12, 15; area/cli: 3`. Work that its kind puts
-/// first says that instead.
+/// `, sharing area/daemon: 12, 15; area/cli: 3`. Work that ranks last
+/// says that instead.
 fn rank_label(rank: &QueueRank) -> String {
-    if let Some(first) = rank.first {
-        return first_label(first);
+    if let Some(last) = rank.last {
+        return last_label(last);
     }
     let tier = match rank.tier {
         Tier::Conflicting => "conflicting",
@@ -383,11 +383,11 @@ fn rank_label(rank: &QueueRank) -> String {
     )
 }
 
-fn first_label(first: First) -> String {
-    let kind = match first {
-        First::SeedBuild => "a seed build",
+fn last_label(last: Last) -> String {
+    let kind = match last {
+        Last::SeedBuild => "a seed build",
     };
-    format!("ahead of every priority, as {kind}")
+    format!("after every priority, as {kind} no waiting work needs")
 }
 
 fn shared_areas_label(shared: &[SharedArea]) -> String {

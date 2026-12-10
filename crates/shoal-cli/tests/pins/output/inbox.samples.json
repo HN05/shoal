@@ -932,7 +932,7 @@
         "position": 7,
         "queued_by": "queued_by 4",
         "rank": {
-          "first": "seed_build",
+          "last": "seed_build",
           "priority": 7,
           "priority_from": {
             "dependency": "lease",

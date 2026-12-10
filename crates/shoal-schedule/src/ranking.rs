@@ -8,7 +8,7 @@ use std::{
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{
     priority::Priority,
-    rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier},
+    rank::{Dependency, InheritedRank, Last, QueueRank, SharedArea, Tier},
 };
 use shoal_time::UnixTime;
 
@@ -24,12 +24,12 @@ pub struct Ranking;
 impl Scheduler for Ranking {
     fn rank(&self, snapshot: &Snapshot) -> Vec<Ranked> {
         let standing = standing(snapshot);
-        let mut placed: Vec<Placed> = (snapshot.entries.iter())
-            .map(|entry| place(entry, &standing, snapshot))
-            .collect();
-        placed.sort_by(Placed::order);
-        placed
-            .into_iter()
+        let placed =
+            (snapshot.entries.iter()).map(|entry| (entry, place(entry, &standing, snapshot)));
+        let (seed_builds, mut ranked): (Vec<_>, Vec<_>) =
+            placed.partition(|(entry, _)| matches!(entry.work, Work::SeedBuild));
+        ranked.sort_by(|(_, a), (_, b)| a.order(b));
+        (seeds::with_seed_builds(ranked, seed_builds, snapshot).into_iter())
             .map(|placed| Ranked {
                 id: placed.id,
                 name: placed.name,
@@ -99,7 +99,7 @@ fn own(priority: Priority, tier: Tier) -> QueueRank {
         tier,
         tier_from: None,
         shared_areas: Vec::new(),
-        first: None,
+        last: None,
     }
 }
 
@@ -269,21 +269,10 @@ struct Placed {
 }
 
 impl Placed {
-    /// Work that its kind puts first goes ahead of the rest, in the order
-    /// it arrived, whatever else its rank says.
+    /// The order of two entries. Within a priority, work fewer machines
+    /// could start goes first, so a machine takes what only it can run
+    /// before what another could take.
     fn order(&self, other: &Self) -> Ordering {
-        match (self.rank.first, other.rank.first) {
-            (Some(_), Some(_)) => self.arrival.cmp(&other.arrival),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => self.by_rank(other),
-        }
-    }
-
-    /// The order of two entries that no kind puts first. Within a
-    /// priority, work fewer machines could start goes first, so a machine
-    /// takes what only it can run before what another could take.
-    fn by_rank(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
             .then_with(|| self.scarcity.cmp(&other.scarcity))
             .then_with(|| other.rank.tier.cmp(&self.rank.tier))
@@ -306,10 +295,10 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         // left running, keeps its own priority.
         Work::OneShot { space: None } => (own(entry.priority.unwrap_or_default(), tier), None),
         Work::SeedBuild => {
-            let first = Some(First::SeedBuild);
+            let last = Some(Last::SeedBuild);
             (
                 QueueRank {
-                    first,
+                    last,
                     ..own(Priority::default(), tier)
                 },
                 None,
@@ -443,6 +432,8 @@ fn first_space(a: (&QueueRank, Option<&Space>), b: (&QueueRank, Option<&Space>))
         .then_with(|| steps(b.1).cmp_share(steps(a.1)))
         .then_with(|| created(a.1).cmp(&created(b.1)))
 }
+
+mod seeds;
 
 #[cfg(test)]
 mod tests;

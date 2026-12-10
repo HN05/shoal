@@ -14,12 +14,14 @@ pub struct QueueRank {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_areas: Vec<SharedArea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub first: Option<First>,
+    pub last: Option<Last>,
 }
 
+/// Work that ranks after every priority while no waiting work needs it,
+/// and starts only in memory nothing else takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum First {
+pub enum Last {
     SeedBuild,
 }
 
@@ -50,14 +52,21 @@ pub enum Tier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Band {
     Unranked,
-    Ranked { priority: Priority, tier: Tier },
+    Ranked {
+        priority: Priority,
+        tier: Tier,
+    },
+    /// A running seed build, which protection stops after every space's
+    /// work.
     First,
 }
 
 impl QueueRank {
+    /// Its band: none for work that ranks last, which takes memory from no
+    /// running work.
     pub fn band(&self) -> Band {
-        match self.first {
-            Some(_) => Band::First,
+        match self.last {
+            Some(_) => Band::Unranked,
             None => Band::Ranked {
                 priority: self.priority,
                 tier: self.tier,
@@ -84,3 +93,6 @@ pub enum Dependency {
     Lease,
     Serves,
 }
+
+#[cfg(test)]
+mod tests;
