@@ -1,4 +1,3 @@
-//! Reading CI workflow runs and their jobs.
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::StreamExt;
 use shoal_refs::CommitId;
@@ -22,17 +21,11 @@ use shoal_forge_types::{
     },
 };
 
-/// The most runs one list returns.
 pub const MAX_RUNS: usize = 100;
-/// How many of the newest runs of a workflow on a branch a lookup of the
-/// newest finished one reads.
 const FINISHED_LOOKUP: usize = 20;
-/// The jobs one page of a run's jobs holds.
 pub(crate) const JOBS_PAGE: usize = 100;
-/// How many listed failed runs have their jobs read at once.
 const JOB_READS: usize = 8;
 
-/// Refuse a filter no forge lists runs by, before any lookup.
 pub fn validate_filter(filter: &RunFilter) -> Result<()> {
     ensure!(
         (1..=MAX_RUNS).contains(&filter.limit),
@@ -51,7 +44,6 @@ pub fn validate_filter(filter: &RunFilter) -> Result<()> {
     Ok(())
 }
 
-/// The job `job` selects among `run`'s `jobs`.
 fn find_job<'a>(run: &Run, jobs: &'a [RunJob], job: &JobRef) -> Result<&'a RunJob> {
     let job = &numbered_job(jobs, job);
     let matching = jobs
@@ -76,7 +68,6 @@ fn find_job<'a>(run: &Run, jobs: &'a [RunJob], job: &JobRef) -> Result<&'a RunJo
     }
 }
 
-/// `job`, or the ID a name that no job of `jobs` has spells.
 fn numbered_job(jobs: &[RunJob], job: &JobRef) -> JobRef {
     match job {
         JobRef::Name(name) if !jobs.iter().any(|candidate| candidate.name == *name) => {
@@ -86,10 +77,8 @@ fn numbered_job(jobs: &[RunJob], job: &JobRef) -> JobRef {
     }
 }
 
-/// Reading runs, their jobs and logs.
 #[shoal_forge_derive::extension(pub RunViewRequests, pub(crate) RunViewSteps)]
 impl ForgeRepo {
-    /// The run `run`.
     pub async fn view_run(
         &self,
         account: &Account,
@@ -99,7 +88,6 @@ impl ForgeRepo {
         self.read_run(account, run).await
     }
 
-    /// The jobs of the run `run`.
     pub async fn run_jobs(
         &self,
         account: &Account,
@@ -109,7 +97,6 @@ impl ForgeRepo {
         self.jobs_of(account, &run).await
     }
 
-    /// The whole log of the job `job` of the run `run`.
     pub async fn run_job_log(
         &self,
         account: &Account,
@@ -133,7 +120,6 @@ impl ForgeRepo {
         })
     }
 
-    /// Every job of `run`, reading page after page while pages are full.
     pub(crate) async fn jobs_of(&self, account: &Account, run: &Run) -> Result<Vec<RunJob>> {
         let mut jobs = Vec::new();
         for page in 1.. {
@@ -153,8 +139,6 @@ impl ForgeRepo {
         Ok(jobs)
     }
 
-    /// The newest runs `filter` selects, newest first, each failed one in
-    /// the state its jobs show.
     pub async fn list_runs(&self, account: &Account, filter: &RunFilter) -> Result<Vec<Run>> {
         let runs = self.read_runs(account, filter).await?;
         Ok(futures_util::stream::iter(runs)
@@ -164,8 +148,6 @@ impl ForgeRepo {
             .await)
     }
 
-    /// `run`, once failed, in the state its jobs show; one whose jobs cannot
-    /// be read stays failed.
     async fn settled(&self, account: &Account, run: Run) -> Run {
         if run.state != JobState::Failed {
             return run;
@@ -176,8 +158,6 @@ impl ForgeRepo {
         }
     }
 
-    /// The newest runs `filter` selects, newest first, as the forge lists
-    /// them.
     async fn read_runs(&self, account: &Account, filter: &RunFilter) -> Result<Vec<Run>> {
         self.require(Capability::ReadRuns)?;
         validate_filter(filter)?;
@@ -193,9 +173,6 @@ impl ForgeRepo {
             .collect()
     }
 
-    /// The newest finished run of `workflow` on `branch`, or of the
-    /// branch's pipeline on a forge that runs one per branch; none while
-    /// every recent run has yet to finish.
     pub async fn newest_finished_run(
         &self,
         account: &Account,
@@ -212,8 +189,6 @@ impl ForgeRepo {
     }
 }
 
-/// The first finished run of `runs`, newest first; a run held for approval
-/// has yet to run.
 fn newest_finished(runs: Vec<Run>) -> Option<Run> {
     runs.into_iter()
         .find(|run| !run.waiting && !run.state.unfinished())

@@ -18,7 +18,6 @@ fn a_forgejo_check_goes_by_its_job_name_with_or_without_workflow_and_event() {
     ] {
         assert_eq!(select(&Forgejo, &names, wanted).unwrap(), RUST, "{wanted}");
     }
-    // A part of a job's name selects nothing.
     assert!(select(&Forgejo, &names, "rust").is_err());
 }
 

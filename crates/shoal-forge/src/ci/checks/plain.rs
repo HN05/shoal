@@ -1,9 +1,5 @@
-//! Job logs as plain text, without what forges and runners write for a
-//! terminal to draw.
 use std::{iter::Peekable, str::Chars};
 
-/// `log` without terminal escape sequences or other control characters, each
-/// line keeping only its last text a carriage return redrew it with.
 pub(crate) fn readable(log: &str) -> String {
     without_escapes(log)
         .split_inclusive('\n')
@@ -26,8 +22,6 @@ fn without_escapes(log: &str) -> String {
     plain
 }
 
-/// Skip an escape sequence after its ESC, ending a string sequence at the end
-/// of its line when nothing terminates it.
 fn skip_escape(chars: &mut Peekable<Chars>) {
     match chars.next_if(|c| matches!(c, ' '..='~')) {
         Some('[') => skip_control_sequence(chars),
@@ -46,14 +40,11 @@ fn skip_escape(chars: &mut Peekable<Chars>) {
     }
 }
 
-/// Skip a control sequence's parameters, intermediates and final byte.
 fn skip_control_sequence(chars: &mut Peekable<Chars>) {
     while chars.next_if(|c| matches!(c, ' '..='?')).is_some() {}
     chars.next_if(|c| matches!(c, '@'..='~'));
 }
 
-/// The last nonempty text of `line` after the carriage returns that redrew it,
-/// keeping its line feed.
 fn redrawn(line: &str) -> String {
     let (text, end) = match line.strip_suffix('\n') {
         Some(text) => (text, "\n"),
@@ -66,7 +57,7 @@ fn redrawn(line: &str) -> String {
     format!("{last}{end}")
 }
 
-/// `log` without the timestamp GitHub and Forgejo start each line with,
+/// GitHub and Forgejo start each line with a time such as
 /// `2024-05-01T12:00:00.1234567Z `.
 pub(crate) fn without_timestamps(log: &str) -> String {
     log.split_inclusive('\n')
@@ -81,7 +72,6 @@ pub(crate) fn without_timestamps(log: &str) -> String {
         .collect()
 }
 
-/// Whether `word` is a UTC time to at least the second.
 fn is_timestamp(word: &str) -> bool {
     let Some(seconds) = word.strip_suffix('Z').and_then(|time| time.get(..19)) else {
         return false;
@@ -100,11 +90,10 @@ fn is_timestamp(word: &str) -> bool {
     fields_match && fraction_matches
 }
 
-/// What starts the marker GitLab writes at each end of a collapsible section,
+/// GitLab writes a marker at each end of a collapsible section, such as
 /// `\e[0Ksection_start:1700000000:name[collapsed=true]\r\e[0K`.
 const SECTION_MARKER: &str = "\x1b[0Ksection_";
 
-/// `log` without GitLab's section markers, or the lines that held nothing else.
 pub(crate) fn without_sections(log: &str) -> String {
     log.split_inclusive('\n')
         .filter_map(|line| {
@@ -133,8 +122,6 @@ fn without_markers(line: &str) -> String {
     plain
 }
 
-/// The length of a section marker after its `section_`, through the escape
-/// that follows its carriage return.
 fn marker_len(marker: &str) -> Option<usize> {
     let fields = marker
         .strip_prefix("start:")

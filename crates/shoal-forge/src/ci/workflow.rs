@@ -1,5 +1,3 @@
-//! Workflows named by their web URLs: a workflow's page, or its file on a
-//! branch, which a run then starts on by default.
 use anyhow::{Context, Result, ensure};
 
 use crate::{RepoRequests, ci::run::workflow_segment, hosts::HostTypes};
@@ -8,8 +6,6 @@ use shoal_forge_types::{ForgeRepo, IssueInput, items::link::decode_branch};
 const WORKFLOW_URL: &str = "expected a workflow URL ending in /actions/workflows/<file> or \
     /actions?workflow=<file>, or a workflow file's URL";
 
-/// What precedes the branch in a file's web URL, and the directories that
-/// forge reads workflow files from.
 const FILE_ROUTES: &[(&str, &[&str])] = &[
     ("/blob/", &["/.github/workflows/"]),
     (
@@ -22,23 +18,17 @@ const FILE_ROUTES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// A workflow its web URL names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkflowLink {
-    /// The workflow's file name.
     pub workflow: String,
-    /// The branch a workflow file's URL names.
     pub branch: Option<String>,
 }
 
-/// Whether `input` names a workflow by its web URL rather than by its file
-/// name or ID.
 pub fn is_workflow_url(input: &str) -> bool {
     IssueInput::parse(input) == IssueInput::Url
 }
 
 impl WorkflowLink {
-    /// The workflow `url` names, with its repository's URL.
     pub(crate) fn parse(url: &str) -> Result<(&str, Self)> {
         ensure!(is_workflow_url(url), WORKFLOW_URL);
         let url = url.split('#').next().unwrap_or_default();
@@ -62,8 +52,8 @@ impl WorkflowLink {
     }
 }
 
-/// The repository URL and workflow of a workflow's page: GitHub's
-/// `…/actions/workflows/<file>`, or Forgejo's `…/actions?workflow=<file>`.
+/// GitHub's `…/actions/workflows/<file>`, or Forgejo's
+/// `…/actions?workflow=<file>`.
 fn page<'a>(path: &'a str, query: &'a str) -> Option<(&'a str, &'a str, Option<&'a str>)> {
     if let Some((repository, workflow)) = path.rsplit_once("/actions/workflows/") {
         return (!workflow.contains('/')).then_some((repository, workflow, None));
@@ -75,7 +65,6 @@ fn page<'a>(path: &'a str, query: &'a str) -> Option<(&'a str, &'a str, Option<&
     Some((repository, workflow, None))
 }
 
-/// The repository URL, workflow and branch of a workflow file's URL.
 fn file(path: &str) -> Option<(&str, &str, Option<&str>)> {
     FILE_ROUTES.iter().find_map(|(marker, directories)| {
         let (repository, rest) = path.split_once(marker)?;
@@ -86,11 +75,8 @@ fn file(path: &str) -> Option<(&str, &str, Option<&str>)> {
     })
 }
 
-/// Reading the repository's workflows.
 #[shoal_forge_derive::extension(pub WorkflowRequests)]
 impl ForgeRepo {
-    /// The repository a workflow's web URL belongs to, on the forge `hosts`
-    /// says its host serves, and the workflow it names.
     pub async fn resolve_workflow_url(
         url: &str,
         hosts: &impl HostTypes,

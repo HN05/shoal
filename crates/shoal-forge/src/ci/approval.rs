@@ -1,4 +1,3 @@
-//! Approving the CI runs a forge holds until a maintainer approves them.
 use anyhow::{Context, Result, ensure};
 use shoal_forge_types::{
     ForgeRepo,
@@ -18,15 +17,10 @@ use crate::{
     },
 };
 
-/// The runs one page of a commit's runs holds.
 pub(crate) const RUNS_PAGE: usize = 50;
 
-/// Reading and approving runs that wait for approval.
 #[shoal_forge_derive::extension(pub ApprovalRequests)]
 impl ForgeRepo {
-    /// The runs on the commit `head` that wait for approval, reading page
-    /// after page while pages are full; none where the forge holds no runs
-    /// for it.
     pub async fn waiting_runs(&self, account: &Account, head: &str) -> Result<Vec<WaitingRun>> {
         let mut waiting = Vec::new();
         for page in 1.. {
@@ -56,8 +50,6 @@ impl ForgeRepo {
         Ok(waiting)
     }
 
-    /// The run `run`, once the forge approves runs and the run waits for
-    /// approval, which [`Self::approve_waiting`] approves.
     pub async fn waiting_run(&self, account: &Account, run: &ItemRef) -> Result<Run> {
         self.require(Capability::ApproveRuns)?;
         let run = self.read_run(account, run).await?;
@@ -65,15 +57,11 @@ impl ForgeRepo {
         Ok(run)
     }
 
-    /// Approve the run `run`, which must wait for approval, and return its
-    /// URL.
     pub async fn approve_run(&self, account: &Account, run: &ItemRef) -> Result<String> {
         let run = self.waiting_run(account, run).await?;
         self.approve_waiting(account, run).await
     }
 
-    /// Approve the run `run`, which [`Self::waiting_run`] read, and return
-    /// its URL.
     pub async fn approve_waiting(&self, account: &Account, run: Run) -> Result<String> {
         let endpoint = self.repo_endpoint(&self.kind().approve_endpoint(&run)?);
         self.send(account, &Request::new(HttpMethod::Post, endpoint, None))
@@ -81,8 +69,6 @@ impl ForgeRepo {
         Ok(run.url)
     }
 
-    /// Approve each of the `waiting` runs in turn, stopping at the first
-    /// that fails: the URLs of those approved, and the failure, if any.
     pub async fn approve_runs(
         &self,
         account: &Account,
@@ -98,8 +84,6 @@ impl ForgeRepo {
         (approved, Ok(()))
     }
 
-    /// The runs on the head of the open PR numbered `number` that wait for
-    /// approval, of which there must be one.
     pub async fn pr_waiting_runs(
         &self,
         account: &Account,

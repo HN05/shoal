@@ -266,8 +266,6 @@ fn jobs_are_selected_by_id_or_by_a_name_no_other_job_has() -> Result<()> {
     );
     assert!(find_job(&run, &jobs, &JobRef::Name("test".into())).is_err());
     assert!(find_job(&run, &jobs, &JobRef::Id(JobId::new(4))).is_err());
-    // A name no job has may be the ID listed beside one, and a job's name
-    // comes before another's ID.
     assert_eq!(
         find_job(&run, &jobs, &JobRef::Name("2".into()))?.id,
         JobId::new(2)
@@ -322,7 +320,6 @@ async fn a_listed_failed_run_takes_the_state_its_jobs_show() -> Result<()> {
         .list_runs(&account, &filter(Some("main"), None))
         .await?;
     let states = runs.iter().map(|run| run.state).collect::<Vec<_>>();
-    // Run 2's jobs cannot be read, so it stays as the forge lists it.
     assert_eq!(
         states,
         [

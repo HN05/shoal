@@ -12,7 +12,6 @@ fn run(workflow: Option<&str>) -> NewRun {
     }
 }
 
-/// The method, endpoint and body of the request that starts `run`.
 fn request(remote: &str, run: &NewRun) -> Result<(HttpMethod, String, serde_json::Value)> {
     let repo = ForgeRepo::parse(remote)?;
     let request = repo.kind().start_run(&repo, run)?;
