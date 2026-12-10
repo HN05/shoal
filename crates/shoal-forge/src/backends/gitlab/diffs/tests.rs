@@ -115,7 +115,7 @@ fn git_apply_check(directory: &std::path::Path, diff: &str) -> Result<std::proce
     git.args(["apply", "--check"])
         .arg(&patch)
         .current_dir(directory)
-        .env("HOME", directory)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CEILING_DIRECTORIES", parent);
     Ok(git.output()?)
