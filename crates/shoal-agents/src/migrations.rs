@@ -31,7 +31,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 23,
+    version: 24,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -158,6 +158,15 @@ const MIGRATIONS: &[Migration] = &[
         23,
         include_str!("migrations/0023_operation_records.sql"),
         Some(Step::Before(records::operations::move_into_records)),
+    ),
+    (
+        24,
+        include_str!("migrations/0024_no_first_seed_builds.sql"),
+        Some(Step::Fields(&[FieldEdit::drop(
+            "queue_waits",
+            "record",
+            &["rank", "first"],
+        )])),
     ),
 ];
 

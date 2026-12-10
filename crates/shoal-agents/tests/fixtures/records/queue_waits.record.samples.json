@@ -13,7 +13,6 @@
     "queued_at": 10,
     "rank": {
       "base": "new",
-      "first": null,
       "priority": 50,
       "tier": "finishing"
     },
@@ -35,7 +34,6 @@
     "queued_at": 10,
     "rank": {
       "base": "conflicting",
-      "first": null,
       "priority": 25,
       "tier": "started"
     },
@@ -57,7 +55,6 @@
     "queued_at": 10,
     "rank": {
       "base": "checking",
-      "first": null,
       "priority": 75,
       "tier": "checking"
     },
@@ -84,7 +81,6 @@
     "queued_at": 10,
     "rank": {
       "base": "new",
-      "first": null,
       "priority": 50,
       "tier": "finishing"
     },
@@ -106,7 +102,6 @@
     "queued_at": 10,
     "rank": {
       "base": "new",
-      "first": null,
       "priority": 50,
       "tier": "finishing"
     },
@@ -132,7 +127,6 @@
     "queued_at": 10,
     "rank": {
       "base": "new",
-      "first": "seed_build",
       "priority": 50,
       "tier": "finishing"
     },
@@ -154,7 +148,6 @@
     "queued_at": 10,
     "rank": {
       "base": "new",
-      "first": null,
       "priority": 50,
       "tier": "finishing"
     },

@@ -31,12 +31,6 @@
         }
       ]
     },
-    "First": {
-      "enum": [
-        "seed_build"
-      ],
-      "type": "string"
-    },
     "Hold": {
       "properties": {
         "reason": {
@@ -143,16 +137,6 @@
         "base": {
           "$ref": "#/$defs/Tier"
         },
-        "first": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/First"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "priority": {
           "$ref": "#/$defs/Priority"
         },
@@ -163,8 +147,7 @@
       "required": [
         "priority",
         "tier",
-        "base",
-        "first"
+        "base"
       ],
       "type": "object"
     },

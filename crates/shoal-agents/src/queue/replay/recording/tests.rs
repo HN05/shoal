@@ -32,7 +32,6 @@ fn started(kind: WaitKind, space: &str, start: i64) -> Started {
                 priority: Priority::URGENT,
                 tier: Tier::Finishing,
                 base: Tier::Started,
-                first: None,
             }),
             light: false,
             memory: Some(2 * GIB),

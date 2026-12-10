@@ -1,11 +1,7 @@
 use super::*;
 use crate::queue::waits::{Hold, WaitKind, WaitRank, WaitReason};
 use shoal_daemon_base::run_usage::RunKey;
-use shoal_protocol::{
-    priority::Priority,
-    rank::{First, Tier},
-    runs::CommandKey,
-};
+use shoal_protocol::{priority::Priority, rank::Tier, runs::CommandKey};
 
 const REASONS: [WaitReason; 16] = [
     WaitReason::Memory,
@@ -42,7 +38,6 @@ fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
             priority: Priority::NORMAL,
             tier: Tier::Finishing,
             base: Tier::New,
-            first: None,
         }),
         light: false,
         memory: Some(1 << 30),
@@ -74,17 +69,11 @@ pub(super) fn waits() -> Vec<QueueWait> {
         priority: Priority::URGENT,
         tier: Tier::Checking,
         base: Tier::Checking,
-        first: None,
-    });
-    waits[5].rank = Some(WaitRank {
-        first: Some(First::SeedBuild),
-        ..waits[5].rank.unwrap()
     });
     waits[1].rank = Some(WaitRank {
         priority: Priority::LOW,
         tier: Tier::Started,
         base: Tier::Conflicting,
-        first: None,
     });
     let argv = RunKey::Command(CommandKey::Argv(vec!["cargo".into(), "test".into()]));
     waits.push(wait(7, WaitKind::Command, Some(argv)));

@@ -10,11 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    priority::Priority,
-    rank::{First, Tier},
-    time::UnixTime,
-};
+use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 use crate::model::HeldBy;
 
@@ -190,8 +186,6 @@ pub struct WaitRank {
     pub tier: Tier,
     /// The tier it had before it took rank from other work.
     pub base: Tier,
-    /// The kind of work that put it ahead of every priority.
-    pub first: Option<First>,
 }
 
 /// What an entry waited for until admission started it.

@@ -33,7 +33,6 @@ pub fn wait_rank(ranked: Ranked) -> (QueueEntryId, WaitRank) {
         priority: ranked.rank.priority,
         tier: ranked.rank.tier,
         base: ranked.base,
-        first: ranked.rank.first,
     };
     (ranked.id, rank)
 }

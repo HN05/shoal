@@ -271,7 +271,6 @@ fn recorded_waits_count_by_the_tier_their_rank_rose_from() {
             priority: Priority::NORMAL,
             tier: Tier::Finishing,
             base,
-            first: None,
         }),
         light: false,
         memory: None,
