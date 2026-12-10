@@ -53,7 +53,7 @@ impl Agents {
     /// and answer the requests whose restart went with its space.
     pub async fn restart_finished_turns(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
         self.answer_orphaned_waiters().await?;
-        let recorded = self.store.read(|db| super::record::all(db)).await?;
+        let recorded = super::record::all(&self.store.state())?;
         let agents = self.running_agents().await?;
         for recorded in recorded {
             let id = &recorded.space_id;
@@ -159,9 +159,8 @@ impl Agents {
         let Some(acting) = self.claims.try_take(acting).await? else {
             return Ok(None);
         };
-        let space = id.to_owned();
-        let found = (self.store).read(move |tx| super::record::find_generation(tx, &space));
-        let Some((recorded, generation)) = found.await? else {
+        let found = super::record::find_generation(&self.store.state(), id)?;
+        let Some((recorded, generation)) = found else {
             return Ok(None);
         };
         let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
@@ -225,10 +224,7 @@ impl Agents {
             if acting.await? {
                 continue;
             }
-            let space = id.clone();
-            let recorded = (self.store)
-                .read(move |db| super::record::generations(db, &space))
-                .await?;
+            let recorded = super::record::generations(&self.store.state(), &id)?;
             for generation in generations.difference(&recorded) {
                 let skipped = RestartOutcome::Skipped {
                     agent: None,

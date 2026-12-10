@@ -252,7 +252,8 @@ impl Agents {
         let recorded = self
             .store
             .read(move |db| {
-                let restarting = crate::restarts::record::under_way(db, &execution)?.is_some();
+                let restarting =
+                    crate::restarts::record::under_way(db.state(), &execution)?.is_some();
                 let stopped = stop_requests::get(db.state(), &execution).is_some();
                 Ok(awaited(get(db.state(), &execution), stopped, restarting))
             })

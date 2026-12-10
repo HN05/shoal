@@ -185,7 +185,7 @@ async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settl
     });
     let kept = || {
         let id = workspace.id.clone();
-        (reopened.store).read(move |db| shoal_agents::restarts::record::current(db, &id))
+        (reopened.store).read(move |db| shoal_agents::restarts::record::current(db.state(), &id))
     };
     while kept().await.unwrap().is_none() {
         tokio::task::yield_now().await;
@@ -221,7 +221,7 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
         .continue_interrupted_renewals(&*reopened)
         .await;
     let renewals = (reopened.store)
-        .read(|db| shoal_agents::restarts::record::renewals(db))
+        .read(|db| shoal_agents::restarts::record::renewals(db.state()))
         .await
         .unwrap();
     let [renewal] = renewals.as_slice() else {

@@ -6,6 +6,7 @@ use shoal_store::kinds::OnRemove::Cascade;
 use shoal_store::repositories::table_reference;
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step, TableReference};
 
+use crate::agent_operations::AgentOperations;
 use crate::caffeine::CaffeineKind;
 use crate::control::stops::StopKind;
 use crate::engagement::{EngagementKind, ReplyKind};
@@ -30,7 +31,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 22,
+    version: 23,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -55,6 +56,7 @@ pub static SCHEMA: Schema = Schema {
         RequestKind::INFO,
         ResetKind::INFO,
         UnretriedKind::INFO,
+        AgentOperations::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
@@ -151,6 +153,11 @@ const MIGRATIONS: &[Migration] = &[
         22,
         include_str!("migrations/0022_execution_records.sql"),
         Some(Step::Before(records::executions::move_into_records)),
+    ),
+    (
+        23,
+        include_str!("migrations/0023_operation_records.sql"),
+        Some(Step::Before(records::operations::move_into_records)),
     ),
 ];
 

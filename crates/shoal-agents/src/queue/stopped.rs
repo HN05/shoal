@@ -845,7 +845,7 @@ impl Agents {
         (self.store)
             .read(move |db| {
                 let mut pending = restoring_workspaces(db)?;
-                pending.extend(crate::restarts::record::renewing_spaces(db)?);
+                pending.extend(crate::restarts::record::renewing_spaces(db.state())?);
                 for space in shoal_store::spaces::all_facts(db)? {
                     if !crate::saved_agents::rows::restore_requests(db, &space.id)?.is_empty() {
                         pending.insert(space.id);

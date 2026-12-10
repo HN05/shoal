@@ -168,8 +168,8 @@ impl TurnRecords for SpaceRecords {
             sleep: idle_wakes::sleep::current(db.state(), id),
             wake_at: wake_timers::due_at(db.state(), id),
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
-            restart: restarts::record::current(db, id)?,
-            restarting: restarts::record::restarting(db, id)?,
+            restart: restarts::record::current(db.state(), id)?,
+            restarting: restarts::record::restarting(db.state(), id)?,
             untracked: turn_state::untracked(db, id)?,
         })
     }
@@ -179,7 +179,7 @@ impl TurnRecords for SpaceRecords {
         for (id, status) in turn_state::current_among(db, among)? {
             turns.entry(id).or_default().turn = Some(status.state);
         }
-        for id in restarts::record::restarting_among(db, among)? {
+        for id in restarts::record::restarting_among(db.state(), among)? {
             turns.entry(id).or_default().restarting = true;
         }
         for id in turn_state::untracked_among(db, among)? {

@@ -1,6 +1,7 @@
 use shoal_selectors::Selector;
 use std::{sync::Arc, time::Duration};
 
+use crate::agent_operations::AgentOperations;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -219,7 +220,7 @@ async fn recorded(fixture: &Fixture) -> Vec<Recorded> {
     fixture
         .agents
         .store
-        .read(|db| record::all(db))
+        .read(|db| record::all(db.state()))
         .await
         .unwrap()
 }
@@ -257,7 +258,7 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     // The space shows how its agent restarts.
     let id = workspace.id.clone();
     let listed = (fixture.agents.store)
-        .write(move |db| record::current(db, &id))
+        .write(move |db| record::current(&db.state(), &id))
         .await
         .unwrap();
     assert_eq!(listed, Some(waiting()));
@@ -757,7 +758,13 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     }
     // As the removal of the space deletes its record.
     (fixture.agents.store)
-        .write(|db| Ok(db.execute("DELETE FROM agent_operations", [])?))
+        .write(|tx| {
+            let state = tx.state();
+            for operation in shoal_store::operation_kinds::all::<AgentOperations>(&state) {
+                AgentOperations::finish(tx, operation.id);
+            }
+            Ok(())
+        })
         .await
         .unwrap();
     fixture
@@ -871,20 +878,19 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
     );
     let deciding = fixture.agents.claims.take(deciding).await.unwrap();
     let claim = deciding.id();
-    let claimed =
-        fixture
-            .agents
-            .store
-            .write(move |tx| {
-                shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
-                let generation = begin_recorded(tx, &old, Some(claim))?.generation;
-                let operation = shoal_store::operations::get::<
-                    crate::agent_operations::AgentOperations,
-                >(tx, generation)?;
-                Ok(operation.is_some_and(|operation| operation.claimed))
-            })
-            .await
-            .unwrap();
+    let claimed = fixture
+        .agents
+        .store
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
+            let generation = begin_recorded(tx, &old, Some(claim))?.generation;
+            let state = tx.state();
+            let operation =
+                shoal_store::operation_kinds::get::<AgentOperations>(&state, generation);
+            Ok(operation.is_some_and(|operation| operation.claimed()))
+        })
+        .await
+        .unwrap();
     assert!(claimed);
 }
 
@@ -1435,7 +1441,7 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
     .unwrap();
     let id = workspace.id.clone();
     let found = (fixture.agents.store)
-        .read(move |db| record::find_generation(db, &id))
+        .read(move |db| record::find_generation(db.state(), &id))
         .await
         .unwrap();
     let (_, generation) = found.unwrap();

@@ -579,7 +579,7 @@ async fn hand_over(
     // A stop sees the restart before the execution's record goes, so no
     // moment shows it neither.
     let renewing = (fixture.agents.store)
-        .read(|db| crate::restarts::record::renewing_spaces(db))
+        .read(|db| crate::restarts::record::renewing_spaces(db.state()))
         .await
         .unwrap();
     assert!(renewing.contains(&workspace.id), "{renewing:?}");
@@ -819,7 +819,7 @@ async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
     });
     let kept = || {
         let id = workspace.id.clone();
-        (fixture.agents.store).read(move |db| crate::restarts::record::current(db, &id))
+        (fixture.agents.store).read(move |db| crate::restarts::record::current(db.state(), &id))
     };
     while kept().await.unwrap().is_none() {
         assert!(!newer.is_finished(), "{:?}", newer.await);
@@ -926,7 +926,7 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
         .restart_in_new_wrapper(daemon, &space, &first.plan.id, true))
     .await;
     let renewals = (fixture.agents.store)
-        .read(|db| crate::restarts::record::renewals(db))
+        .read(|db| crate::restarts::record::renewals(db.state()))
         .await
         .unwrap();
     let entry = renewals[0].entry.clone().unwrap();

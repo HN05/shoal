@@ -15,7 +15,8 @@ pub(super) fn recorded(db: &Read<'_>, id: &ExecutionId, space: &SpaceId) -> Resu
     Ok(Records {
         stop: crate::executions::stop_requests::get(db.state(), id),
         protection: crate::control::stops::get(db.state(), id),
-        restart: (crate::restarts::record::under_way(db, id)?).map(|under_way| under_way.state),
+        restart: (crate::restarts::record::under_way(db.state(), id)?)
+            .map(|under_way| under_way.state),
         saved: saved.map_or(SavedStop::None, |(_, entry)| saved_stop(&entry.value)),
         space_number: shoal_store::spaces::number(db, space)?,
         ..Records::default()

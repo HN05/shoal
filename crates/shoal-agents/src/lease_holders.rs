@@ -17,7 +17,7 @@ impl Agents {
     pub async fn agent_spaces(&self) -> Result<HashSet<SpaceId>> {
         (self.store)
             .read(|db| {
-                let mut spaces = crate::restarts::record::renewing_spaces(db)?;
+                let mut spaces = crate::restarts::record::renewing_spaces(db.state())?;
                 spaces.extend(recorded_agent_spaces(db)?);
                 Ok(spaces)
             })

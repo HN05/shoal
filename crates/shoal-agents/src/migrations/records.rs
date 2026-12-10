@@ -10,6 +10,7 @@ use shoal_store::{Key, kinds::put_moved};
 
 pub(super) mod executions;
 pub(super) mod machine;
+pub(super) mod operations;
 pub(super) mod spaces;
 
 /// A table whose rows become records of a kind.

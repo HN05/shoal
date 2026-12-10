@@ -86,7 +86,7 @@ impl Agents {
         let unstarted = (self.store)
             .read(|db| {
                 let mut unstarted = Vec::new();
-                for renewal in record::renewals(db)? {
+                for renewal in record::renewals(db.state())? {
                     let finished = shoal_store::find_execution(db, &renewal.execution)?.is_none();
                     if renewal.entry.is_none() && finished {
                         unstarted.push(renewal);
@@ -207,7 +207,7 @@ fn end_renewals(
     ends: impl Fn(&Renewal) -> bool,
     reason: &str,
 ) -> Result<crate::follow_ups::FollowUps> {
-    let mut renewals = record::renewals(tx)?
+    let mut renewals = record::renewals(&tx.state())?
         .into_iter()
         .filter(|renewal| ends(renewal));
     renewals.try_fold(Default::default(), |follow_ups, renewal| {
@@ -226,7 +226,7 @@ fn record_start(
     entry: &QueueEntryId,
 ) -> Result<crate::follow_ups::FollowUps> {
     let follow_ups = record::step(tx, execution, &Event::Starts(entry))?;
-    let renewal = renewal_of(tx, execution)?;
+    let renewal = renewal_of(&tx.state(), execution)?;
     if !renewal.is_some_and(|renewal| renewal.entry.as_ref() == Some(entry)) {
         return Err(NotStarted.into());
     }
@@ -247,8 +247,8 @@ impl std::fmt::Display for NotStarted {
 impl std::error::Error for NotStarted {}
 
 /// The restart in a new wrapper of the agent that ran as `execution`.
-fn renewal_of(db: &rusqlite::Connection, execution: &ExecutionId) -> Result<Option<Renewal>> {
-    let mut renewals = record::renewals(db)?.into_iter();
+fn renewal_of(state: &shoal_store::State, execution: &ExecutionId) -> Result<Option<Renewal>> {
+    let mut renewals = record::renewals(state)?.into_iter();
     Ok(renewals.find(|renewal| renewal.execution == *execution))
 }
 

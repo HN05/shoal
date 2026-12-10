@@ -1,8 +1,6 @@
 //! Where a restart stands: its closed set of states, and the moves its
 //! operation's state may make.
-use shoal_store::operations::OperationId;
-
-use crate::agent_operations::AgentOperationKind;
+use crate::agent_operations::{AgentOperationKind, AgentOperations};
 
 shoal_states::states! {
     /// Where a restart the daemon recorded stands.
@@ -36,16 +34,14 @@ impl RestartState {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A restart of a space's agent. One that was not delivered, or that
     /// the restart under way settled first, waits again.
-    pub RestartSteps(RestartState) in agent_operations.state by id: OperationId
-    where kind = AgentOperationKind::Restart {
+    pub RestartSteps(RestartState) of AgentOperations where kind = AgentOperationKind::Restart {
         Waiting => Begun;
         Begun => Waiting, Settled, Resumed;
         Settled => Renewing, Resumed;
         Renewing => Resumed;
         Resumed => Settled;
     }
-    schema = crate::SCHEMA;
 }

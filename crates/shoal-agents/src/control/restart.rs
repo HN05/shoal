@@ -47,7 +47,7 @@ impl Agents {
                     shoal_store::all_executions(db)?,
                     turn_state::reported_turns(db)?,
                     stops::all(db.state()),
-                    record::renewals(db)?,
+                    record::renewals(db.state())?,
                     crate::executions::registrations::restarted_from(db.state()),
                 ))
             })
@@ -284,10 +284,7 @@ impl Agents {
     /// before a new wrapper took it over. One the store cannot read is
     /// logged, and reads as none.
     pub async fn restart_under_way(&self, id: &ExecutionId) -> Option<UnderWay> {
-        let execution = id.to_owned();
-        let read = (self.store)
-            .read(move |db| record::under_way(db, &execution))
-            .await;
+        let read = record::under_way(&self.store.state(), id);
         read.unwrap_or_else(|error| {
             log!("restart of execution {id} unreadable: {error:#}");
             None
@@ -332,10 +329,7 @@ impl Agents {
     /// its reset leaves a restart begun, or begun again, on that connection
     /// alone. One the store cannot read is logged, and reads as none.
     pub async fn restart_attempt(&self, id: &ExecutionId) -> Option<Attempt> {
-        let execution = id.to_owned();
-        let read = (self.store)
-            .read(move |db| record::under_way_attempt(db, &execution))
-            .await;
+        let read = record::under_way_attempt(&self.store.state(), id);
         read.unwrap_or_else(|error| {
             log!("restart of execution {id} unreadable: {error:#}");
             None

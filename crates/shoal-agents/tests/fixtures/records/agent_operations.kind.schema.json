@@ -11,6 +11,19 @@
     "Agent": {
       "type": "string"
     },
+    "AgentOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RestartRecord"
+        }
+      ]
+    },
+    "AgentOperationKind": {
+      "enum": [
+        "restart"
+      ],
+      "type": "string"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -29,6 +42,10 @@
         "direct"
       ],
       "type": "string"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
     },
     "OtherRepositories": {
       "enum": [
@@ -362,13 +379,48 @@
         }
       },
       "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "anyOf": [
-    {
-      "$ref": "#/$defs/RestartRecord"
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/AgentOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/AgentOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/SpaceId"
     }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
   ],
-  "title": "AgentOperation"
+  "title": "StoredOperation",
+  "type": "object"
 }

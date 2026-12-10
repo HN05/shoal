@@ -1,11 +1,10 @@
-//! The agents' operations table, which records where each multi-step
+//! The agents' operations kind, which records where each multi-step
 //! operation on a space's agent stands, so that it resumes after a restart.
 //! [`docs/design/daemon.md`](../../../../docs/design/daemon.md#operations-recorded-in-the-store)
 //! says when a workflow keeps one.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::operations::OperationsTable;
 
 use crate::restarts::record::RestartRecord;
 
@@ -17,18 +16,17 @@ shoal_states::states! {
     }
 }
 
-/// The table, which the agents schema holds.
-pub enum AgentOperations {}
-
-impl OperationsTable for AgentOperations {
-    const TABLE: &'static str = "agent_operations";
-    type Subject = SpaceId;
-    type Kind = AgentOperationKind;
-    type Record = AgentOperationRecord;
+shoal_store::operations_kind! {
+    /// The operations on spaces' agents, each of which goes with its space.
+    pub AgentOperations(SpaceId, AgentOperationKind, AgentOperation) kind agent_operations;
+    subjects = table("spaces", "id");
+    schema = crate::SCHEMA;
+    writer = AgentOperationWriter;
+    samples = crate::restarts::record::tests::operations();
 }
 
 /// The record of an operation on a space's agent, one variant by kind. Its
-/// operation keeps its kind in a column.
+/// operation keeps its kind beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum AgentOperation {
@@ -42,11 +40,4 @@ impl AgentOperation {
             Self::Restart(_) => AgentOperationKind::Restart,
         }
     }
-}
-
-shoal_store::stored_record! {
-    /// The record of an operation on a space's agent.
-    pub AgentOperationRecord(AgentOperation) in agent_operations.record;
-    schema = crate::SCHEMA;
-    samples = crate::restarts::record::tests::samples();
 }

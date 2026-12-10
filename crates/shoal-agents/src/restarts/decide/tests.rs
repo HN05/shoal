@@ -3,7 +3,7 @@ use crate::agent_operations::AgentOperation;
 use crate::restarts::steps::RestartSteps;
 use RestartState::{Begun, Renewing, Resumed, Settled, Waiting};
 use shoal_protocol::config::permissions::PermissionChange;
-use shoal_store::transitions::LifecycleColumn;
+use shoal_store::operation_kinds::OperationLifecycle;
 
 fn record() -> RestartRecord {
     let AgentOperation::Restart(record) = serde_json::from_value(serde_json::json!({

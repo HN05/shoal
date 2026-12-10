@@ -24,16 +24,6 @@ CREATE TABLE "space_turns" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE agent_operations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    subject TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
-    kind TEXT NOT NULL,
-    state TEXT NOT NULL,
-    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-
 CREATE TABLE saved_work (
     execution_id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
@@ -74,10 +64,6 @@ CREATE TABLE "failed_launches" (
     source TEXT CHECK (json_valid(source)),
     record TEXT NOT NULL CHECK (json_valid(record))
 );
-
-CREATE INDEX agent_operations_subjects ON agent_operations(subject, kind);
-
-CREATE INDEX agent_operations_ages ON agent_operations(created_at);
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
