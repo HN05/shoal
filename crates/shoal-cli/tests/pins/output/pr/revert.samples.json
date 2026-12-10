@@ -10,7 +10,8 @@
     "pr": {
       "base": "base 0",
       "draft": true,
-      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+      "head": "4083579493ce993013b9bfcee66789b25d020efb",
+      "head_commit": "4083579493ce993013b9bfcee66789b25d020efb"
     },
     "state": "open",
     "title": "title 0",

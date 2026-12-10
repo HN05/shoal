@@ -98,6 +98,7 @@ impl ForgeRepo {
             head: pull.head,
             base: pull.base,
             draft: pull.draft,
+            head_commit: None,
         };
         let posted = Item {
             pr: Some(summary),

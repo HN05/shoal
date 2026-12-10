@@ -510,8 +510,7 @@ async fn item_candidates(
         .map(|item| {
             let mut holds = states::of_item(&item);
             if kind == ForgeKind::Pr && at.names_checks() {
-                let head = item.pr.as_ref().map(|pr| pr.head.as_str());
-                holds.extend(states::of_pr_checks(&runs, item.number, head));
+                holds.extend(states::of_pr_checks(&runs, item.number, item.pr.as_ref()));
             }
             graph::item_candidate(number, item.url, holds)
         })

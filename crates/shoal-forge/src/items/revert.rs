@@ -124,6 +124,7 @@ impl ForgeRepo {
                 head,
                 base,
                 draft: posted.draft,
+                head_commit: None,
             }),
         };
         let follow_up = Edit {

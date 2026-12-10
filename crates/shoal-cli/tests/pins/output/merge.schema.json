@@ -157,6 +157,16 @@
         },
         "head": {
           "$ref": "#/$defs/BranchName"
+        },
+        "head_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

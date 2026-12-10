@@ -27,6 +27,7 @@ fn pr(forge: &ForgeRepo, draft: bool, labels: &[&str]) -> Current {
                 head: "topic".into(),
                 base: "main".into(),
                 draft,
+                head_commit: None,
             }),
         },
         node_id: Some("PR_1".into()),

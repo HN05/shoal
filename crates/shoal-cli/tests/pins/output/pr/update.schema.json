@@ -3,6 +3,9 @@
     "BranchName": {
       "type": "string"
     },
+    "CommitId": {
+      "type": "string"
+    },
     "ItemKind": {
       "enum": [
         "issue",
@@ -31,6 +34,16 @@
         },
         "head": {
           "$ref": "#/$defs/BranchName"
+        },
+        "head_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

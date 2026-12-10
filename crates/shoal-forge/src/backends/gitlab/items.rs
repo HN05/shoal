@@ -252,6 +252,7 @@ impl ItemShapes for GitLab {
                     .as_bool()
                     .or(value["work_in_progress"].as_bool())
                     .unwrap_or_default(),
+                head_commit: text(&value["sha"]).map(Into::into),
             }),
         };
         let merge_status = value["detailed_merge_status"].as_str().unwrap_or_default();

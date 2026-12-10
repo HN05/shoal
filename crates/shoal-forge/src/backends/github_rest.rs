@@ -109,6 +109,7 @@ impl<T: GitHubShapes> ItemShapes for T {
                     Some(marker) => marker.prefix_len(&title).is_some(),
                     None => value["draft"].as_bool().unwrap_or_default(),
                 },
+                head_commit: text(&value["head"]["sha"]).map(Into::into),
             }),
         };
         let conflict = pr

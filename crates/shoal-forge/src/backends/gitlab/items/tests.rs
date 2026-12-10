@@ -103,6 +103,7 @@ fn merge_requests_read_branches_drafts_and_conflicts() {
                 head: "topic".into(),
                 base: "main".into(),
                 draft: true,
+                head_commit: Some("abc".into()),
             }),
         }
     );

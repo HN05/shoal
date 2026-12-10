@@ -204,6 +204,7 @@ impl ItemShapes for Bitbucket {
                     .map(BranchName::from)
                     .context("pull request has no destination branch")?,
                 draft: value["draft"].as_bool().unwrap_or_default(),
+                head_commit: text(&value["source"]["commit"]["hash"]).map(Into::into),
             }),
         };
         let body = match kind {

@@ -42,6 +42,9 @@ pub struct PrSummary {
     pub head: BranchName,
     pub base: BranchName,
     pub draft: bool,
+    /// The commit its head branch points to, where the listing reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_commit: Option<CommitId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

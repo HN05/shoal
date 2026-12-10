@@ -8,7 +8,8 @@
     "pr": {
       "base": "base 0",
       "draft": true,
-      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+      "head": "4083579493ce993013b9bfcee66789b25d020efb",
+      "head_commit": "4083579493ce993013b9bfcee66789b25d020efb"
     },
     "state": "open",
     "title": "title 0",
@@ -33,5 +34,20 @@
     "state": "merged",
     "title": "title 2",
     "url": "https://git.example.com/owner/repo/issues/14"
+  },
+  {
+    "assignees": [],
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 0",
+    "number": 3,
+    "pr": {
+      "base": "base 0",
+      "draft": true,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+    },
+    "state": "open",
+    "title": "title 0",
+    "url": "https://git.example.com/owner/repo/issues/12"
   }
 ]

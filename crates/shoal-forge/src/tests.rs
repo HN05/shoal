@@ -22,6 +22,7 @@ fn pull(head_repository: Option<&str>) -> Current {
                 head: "topic".into(),
                 base: "main".into(),
                 draft: false,
+                head_commit: None,
             }),
         },
         node_id: None,

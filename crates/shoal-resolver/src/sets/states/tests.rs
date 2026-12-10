@@ -48,13 +48,16 @@ fn a_pr_s_checks_come_from_its_runs_or_those_on_its_branch() {
         on("finished", None, "other"),
         on("failed", None, "unnumbered"),
     ];
-    assert_eq!(of_pr_checks(&runs, 42, Some("fix")), Some(Filter::Failing));
     assert_eq!(
-        of_pr_checks(&runs, 43, Some("fix-ui")),
+        of_pr_checks(&runs, 42, Some(&summary("fix", None))),
+        Some(Filter::Failing)
+    );
+    assert_eq!(
+        of_pr_checks(&runs, 43, Some(&summary("fix-ui", None))),
         Some(Filter::Pending)
     );
     assert_eq!(
-        of_pr_checks(&runs, 50, Some("unnumbered")),
+        of_pr_checks(&runs, 50, Some(&summary("unnumbered", None))),
         Some(Filter::Failing)
     );
     assert_eq!(of_pr_checks(&runs, 51, None), None);
@@ -88,4 +91,29 @@ fn a_run_that_waits_for_approval_is_queued_not_passed() {
     held.waiting = true;
     assert_eq!(of_run(&held), Filter::Queued);
     assert_eq!(of_checks(&[held]), Some(Filter::Pending));
+}
+
+fn summary(head: &str, commit: Option<char>) -> PrSummary {
+    serde_json::from_value(json!({
+        "head": head,
+        "base": "main",
+        "draft": false,
+        "head_commit": commit.map(|commit| commit.to_string().repeat(40)),
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_listed_head_commit_counts_only_its_own_runs() {
+    let mut old = at("ci.yml", "finished", 'a');
+    old.pull = Some(serde_json::from_value(json!(42)).unwrap());
+    let runs = [old];
+    assert_eq!(
+        of_pr_checks(&runs, 42, Some(&summary("fix", Some('a')))),
+        Some(Filter::Passing)
+    );
+    assert_eq!(
+        of_pr_checks(&runs, 42, Some(&summary("fix", Some('b')))),
+        None
+    );
 }

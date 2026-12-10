@@ -192,7 +192,7 @@ fn item_actions_send_rest_requests_and_record_events() {
             response["data"],
             json!({"kind": "pr", "number": 8, "url": url, "title": "Fix", "state": "open",
                 "labels": ["bug", "ready"], "assignees": [], "milestone": null,
-                "pr": {"head": "topic", "base": "main", "draft": false}})
+                "pr": {"head": "topic", "base": "main", "draft": false, "head_commit": "head"}})
         );
         let auth = match forge {
             Forge::GitHub => json!("Bearer usertoken"),
@@ -3285,7 +3285,7 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
     assert_eq!(listed[0]["state"], "merged");
     assert_eq!(
         listed[0]["pr"],
-        json!({"head": "topic", "base": "main", "draft": false})
+        json!({"head": "topic", "base": "main", "draft": false, "head_commit": "head"})
     );
     let requests = fixture.requests();
     assert_eq!(requests.len(), 2, "{requests:?}");

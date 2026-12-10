@@ -51,6 +51,7 @@ fn pull_requests_read_branches_drafts_and_reviewers() {
                 head: "topic".into(),
                 base: "main".into(),
                 draft: true,
+                head_commit: Some("abc123".into()),
             }),
         }
     );

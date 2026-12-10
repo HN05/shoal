@@ -28,6 +28,7 @@ fn pulls_read_the_same_from_both_forges() {
                 head: "topic".into(),
                 base: "main".into(),
                 draft: false,
+                head_commit: None,
             }),
         }
     );

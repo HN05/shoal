@@ -1,7 +1,7 @@
 //! The filters each kind's members match, from what their records report.
 use shoal_forge_types::ci::JobState;
 use shoal_forge_types::ci::run_action::Run;
-use shoal_forge_types::items::item::{Item, ItemState};
+use shoal_forge_types::items::item::{Item, ItemState, PrSummary};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::space_state::{AgentStage, SpaceState};
 use shoal_protocol::state::AgentState;
@@ -92,22 +92,37 @@ pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
 /// on, which is the PR's head as far as its runs tell: those at an earlier
 /// head no longer count.
 fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
-    let commit = |run: &Run| run.pull_head.clone().or_else(|| run.commit.clone());
-    let head = runs.iter().find_map(commit);
-    let at_head = |run: &&Run| head.is_none() || commit(run).is_none() || commit(run) == head;
+    let head = runs.iter().find_map(run_commit);
+    let at_head =
+        |run: &&Run| head.is_none() || run_commit(run).is_none() || run_commit(run) == head;
     runs.iter().filter(at_head).collect()
 }
 
-/// The checks state of the PR numbered `pull` on the branch `head`, from
-/// a repository's `runs`, newest first: those that ran for it, or, where
-/// the forge names no PR of a run, those on its head branch.
-pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, head: Option<&str>) -> Option<Filter> {
-    let ran_for = |run: &&Run| match run.pull {
-        Some(number) => number.get() == pull,
-        None => head.is_some() && run.branch.as_deref() == head,
+/// The checks state of the PR numbered `pull`, from a repository's `runs`,
+/// newest first. Where the listing names its head commit, only the runs on
+/// that commit count, so a head no workflow has run on yet has none.
+/// Otherwise those that ran for it count, or, where the forge names no PR
+/// of a run, those on its head branch.
+pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> Option<Filter> {
+    let head_commit = pr
+        .and_then(|pr| pr.head_commit.as_ref())
+        .map(|commit| commit.as_str());
+    let branch = pr.map(|pr| pr.head.as_str());
+    let ran_for = |run: &&Run| match (head_commit, run_commit(run)) {
+        (Some(head), Some(commit)) => commit == head,
+        _ => match run.pull {
+            Some(number) => number.get() == pull,
+            None => branch.is_some() && run.branch.as_deref() == branch,
+        },
     };
     let runs: Vec<Run> = runs.iter().filter(ran_for).cloned().collect();
     of_checks(&runs)
+}
+
+/// The commit a run reports its checks on.
+fn run_commit(run: &Run) -> Option<&str> {
+    let commit = run.pull_head.as_ref().or(run.commit.as_ref());
+    commit.map(|commit| commit.as_str())
 }
 
 /// A run that waits for a maintainer's approval is queued, whatever the
