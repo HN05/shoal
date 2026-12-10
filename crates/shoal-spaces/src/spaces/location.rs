@@ -2,7 +2,7 @@
 //! where those a request names run.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_daemon_base::callers::reach::{Answer, Question};
+use shoal_daemon_base::callers::reach::{Answer, Need, Question};
 use std::collections::{HashSet, VecDeque};
 
 use anyhow::{Context as _, Result};
@@ -12,7 +12,7 @@ use shoal_protocol::{
         MachineSelector, Member,
         directory::{HubView, Listed},
     },
-    model::{Everywhere, HiddenSpaces, Located, Space, Spaces as Listing},
+    model::{Everywhere, HiddenSpaces, Located, Offer, Space, Spaces as Listing},
     protocol::Operation,
     space_names::SpaceSelector,
 };
@@ -75,6 +75,8 @@ impl Spaces {
         if let (Some(acting), Some(view)) = (acting, &everywhere.elsewhere) {
             let judged = self.offers_elsewhere(daemon, caller, acting, view).await;
             everywhere.offers.extend(judged);
+            let need = daemon.operations().need(acting);
+            lacking_where_unjudged(&mut everywhere, need);
         }
         Ok(everywhere)
     }
@@ -341,6 +343,27 @@ async fn asking_to_reach(
         }
     }
     Ok(None)
+}
+
+/// Mark as lacking each other machine's space of `everywhere` that no
+/// daemon judged, as while its machine is offline, where a request that
+/// needs `need` could not take it: one the caller does not control, for a
+/// request that asks the control question.
+fn lacking_where_unjudged(everywhere: &mut Everywhere, need: Need) {
+    if need.question() != Question::Control {
+        return;
+    }
+    let Some(view) = &everywhere.elsewhere else {
+        return;
+    };
+    let unjudged: Vec<SpaceId> = (view.directory.spaces.iter())
+        .map(|listed| &listed.space.id)
+        .filter(|id| !everywhere.offers.contains_key(*id) && !everywhere.controlled.contains(*id))
+        .cloned()
+        .collect();
+    for id in unjudged {
+        everywhere.offers.insert(id, Offer::Lacking);
+    }
 }
 
 /// Mark the other machines' spaces of `everywhere` that `caller` controls,

@@ -208,3 +208,35 @@ fn a_listing_keeps_the_threads_of_only_the_spaces_the_caller_controls() {
         [("controlled".to_owned(), 1), ("read".to_owned(), 0)]
     );
 }
+
+/// A listing whose other machine's spaces no daemon judged, with `own`
+/// controlled and `read` only read.
+fn unjudged_listing() -> shoal_protocol::model::Everywhere {
+    let view = serde_json::from_value(serde_json::json!({
+        "machine": "desk",
+        "machines": [],
+        "spaces": [listed_asking("own"), listed_asking("read")],
+    }))
+    .unwrap();
+    shoal_protocol::model::Everywhere {
+        elsewhere: Some(view),
+        controlled: [SpaceId::from("own".to_owned())].into(),
+        ..Default::default()
+    }
+}
+
+/// A control command's picker leaves out another machine's space no daemon
+/// judged that the caller only reads, and a read command's offers it.
+#[test]
+fn an_unjudged_space_the_caller_only_reads_is_lacking_for_control() {
+    use shoal_daemon_base::callers::reach::Need;
+    use shoal_protocol::model::Offer;
+    let mut control = unjudged_listing();
+    super::lacking_where_unjudged(&mut control, Need::Control);
+    let read_id = SpaceId::from("read".to_owned());
+    assert_eq!(control.offers.get(&read_id), Some(&Offer::Lacking));
+    assert_eq!(control.offers.get(&SpaceId::from("own".to_owned())), None);
+    let mut read = unjudged_listing();
+    super::lacking_where_unjudged(&mut read, Need::Read);
+    assert!(read.offers.is_empty(), "{:?}", read.offers);
+}
