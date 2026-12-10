@@ -1,4 +1,3 @@
-//! Implementing a trait for a type that names one of its implementations.
 use proc_macro2::TokenStream as Tokens;
 use quote::quote;
 use syn::{

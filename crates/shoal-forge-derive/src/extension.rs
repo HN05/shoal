@@ -1,4 +1,3 @@
-//! Turning an inherent impl into the traits that declare its methods.
 use proc_macro2::TokenStream as Tokens;
 use quote::quote;
 use syn::{
@@ -7,9 +6,6 @@ use syn::{
     parse::{Parse, ParseStream},
 };
 
-/// The traits an impl's methods go to: the first takes its `pub` methods
-/// and the second, where there is one, the others; else the first takes
-/// them all.
 pub(crate) struct Traits {
     public: Declared,
     rest: Option<Declared>,
@@ -69,7 +65,6 @@ impl Traits {
         let attributes = &implementation.attrs;
         let mut tokens = self.public.extension(attributes, self_type, public)?;
         if let Some(steps) = &self.rest {
-            // The impl's documentation describes the public trait.
             let undocumented: Vec<_> = attributes
                 .iter()
                 .filter(|attribute| !attribute.path().is_ident("doc"))
@@ -103,9 +98,7 @@ impl Declared {
         let applied = attributes
             .iter()
             .filter(|attribute| !attribute.path().is_ident("doc"));
-        // Callers call the methods on the one type that implements the
-        // trait, whose futures they see whole, so no bound on them is lost.
-        // An expectation would fail on a trait without public async methods.
+        // `expect` would fail on a trait without public async methods.
         Ok(quote! {
             #(#attributes)*
             #[allow(
@@ -124,8 +117,6 @@ impl Declared {
     }
 }
 
-/// The declaration of `method` in its trait, with its attributes and
-/// without patterns, which a method without a body cannot have.
 fn declaration(method: &ImplItemFn) -> Tokens {
     let attributes = &method.attrs;
     let mut signature = method.sig.clone();

@@ -8,9 +8,8 @@ mod extension;
 mod forwarded;
 
 /// `#[forwarded(Kind, dispatch)]` on a trait implements it for `Kind`, a
-/// type that names one of the trait's implementations. Each method calls
-/// the same method of the implementation `dispatch!(self, backend => body)`
-/// binds to `backend`, so a new method of the trait needs no forwarder.
+/// type that names one of the trait's implementations, through
+/// `dispatch!(self, backend => body)`.
 #[proc_macro_attribute]
 pub fn forwarded(attribute: TokenStream, item: TokenStream) -> TokenStream {
     let target = parse_macro_input!(attribute as forwarded::Target);
@@ -22,10 +21,9 @@ pub fn forwarded(attribute: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// `#[extension(pub Name)]` on an inherent `impl Type` declares the trait
-/// `Name` with each method's signature and documentation, and implements it
-/// for `Type`. A crate adds methods to another crate's type this way.
-/// `#[extension(pub Name, pub(crate) Steps)]` puts the methods the impl
-/// marks `pub` in `Name` and the others in `Steps`.
+/// `Name` with each method's signature, and implements it for `Type`.
+/// `#[extension(pub Name, pub(crate) Steps)]` puts the impl's `pub` methods
+/// in `Name` and the others in `Steps`.
 #[proc_macro_attribute]
 pub fn extension(attribute: TokenStream, item: TokenStream) -> TokenStream {
     let traits = parse_macro_input!(attribute as extension::Traits);
