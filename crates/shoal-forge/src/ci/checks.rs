@@ -1,4 +1,5 @@
 //! CI checks on a commit, the actions on their jobs, and their logs.
+pub(crate) mod job_log;
 pub(crate) mod plain;
 
 use anyhow::{Context, Result, ensure};
@@ -18,7 +19,11 @@ use shoal_refs::CommitId;
 
 use crate::{
     capability::{self, CapabilityRequests},
-    ci::{CiCheck, CiSteps, Endpoint, Job, Location, Operation, check_names::select_check},
+    ci::{
+        CiCheck, CiSteps, Endpoint, Job, Location, Operation,
+        check_names::select_check,
+        checks::job_log::{JobLog, MAX_LOG_BYTES},
+    },
     items::item::ItemRequests,
     transport::{
         account::Account,
@@ -114,9 +119,6 @@ pub(crate) trait Checks: Supports {
         Err(capability::unsupported(self, Capability::ReadJobLogs))
     }
 }
-
-/// The most of a job log Shoal downloads, in bytes.
-pub(crate) const MAX_LOG_BYTES: usize = 8 * 1024 * 1024;
 
 /// A check that reports no CI job in the repository, such as an external
 /// service's, so it has no log Shoal can read.
@@ -228,8 +230,10 @@ impl ForgeRepo {
         let checks = self.kind().ci_checks(self, account, head.as_str()).await?;
         let (name, location, target) = self.failed_job(&checks, name)?;
         let log = self.job_log(account, location).await?;
-        let step = self.kind().failed_step(&log);
-        Ok(CheckLog::from_text(pull.url(), &name, &log, step).with_job(target))
+        let step = self.kind().failed_step(&log.text);
+        Ok(CheckLog::from_text(pull.url(), &name, &log.text, step)
+            .lacking_start(log.start_left_out)
+            .with_job(target))
     }
 
     /// The head commit of PR `pull`, open or not.
@@ -251,17 +255,16 @@ impl ForgeRepo {
             .with_context(|| format!("read the head of {pull}"))
     }
 
-    /// The log of the job at `location` as plain text, refused beyond
-    /// [`MAX_LOG_BYTES`].
-    pub(crate) async fn job_log(&self, account: &Account, location: Location) -> Result<String> {
+    /// The log of the job at `location` as plain text.
+    pub(crate) async fn job_log(&self, account: &Account, location: Location) -> Result<JobLog> {
         let endpoint = self.repo_endpoint(&self.kind().job_log_endpoint(location)?);
         // GitHub answers with a redirect to where it keeps the log.
-        let request = Request::get(endpoint).limited(MAX_LOG_BYTES).redirected();
-        let log = self
+        let request = (Request::get(endpoint).tail_limited(MAX_LOG_BYTES)).redirected();
+        let served = self
             .read_text(account, &request)
             .await
-            .context("fetch job log (maximum 8 MiB)")?;
-        Ok(self.kind().plain_log(&log))
+            .context("fetch job log")?;
+        Ok(JobLog::served(&served, |log| self.kind().plain_log(log)))
     }
 
     /// The full name, job and web URL of the failed check that `name`

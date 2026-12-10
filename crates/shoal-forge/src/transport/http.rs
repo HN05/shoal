@@ -9,7 +9,7 @@ use shoal_http::{
 };
 
 use crate::transport::{
-    api::{Accepts, Request, Upload, size},
+    api::{Accepts, Excess, Request, Upload, size},
     resend::Transient,
     response::{Fetched, Response},
 };
@@ -33,6 +33,7 @@ pub(crate) async fn send(
         status: fetched.status,
         headers: fetched.headers,
         body: String::from_utf8_lossy(&fetched.body).into_owned(),
+        omitted: fetched.omitted,
     })
 }
 
@@ -168,7 +169,7 @@ async fn read(response: shoal_http::Response, request: &Request) -> Result<Fetch
             (name.as_str().to_owned(), value)
         })
         .collect();
-    let body = shoal_http::read_body(response, request.max_bytes)
+    let (body, omitted) = read_body(response, request)
         .await
         .map_err(|failure| match failure {
             Failure::TooLarge(bound) => oversized(bound, request.accepts),
@@ -178,7 +179,22 @@ async fn read(response: shoal_http::Response, request: &Request) -> Result<Fetch
         status,
         headers,
         body,
+        omitted,
     })
+}
+
+/// The body of `response` within `request`'s bound, and the bytes of its
+/// start the bound left out.
+async fn read_body(
+    response: shoal_http::Response,
+    request: &Request,
+) -> Result<(Vec<u8>, u64), Failure> {
+    match request.excess {
+        Excess::Refused => {
+            (shoal_http::read_body(response, request.max_bytes).await).map(|body| (body, 0))
+        }
+        Excess::StartLeftOut => shoal_http::read_body_tail(response, request.max_bytes).await,
+    }
 }
 
 /// The failure of a response longer than `bound` bytes.

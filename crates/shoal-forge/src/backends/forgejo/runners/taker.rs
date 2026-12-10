@@ -7,7 +7,7 @@ use serde_json::Value;
 use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 
 use crate::{
-    backends::forgejo::actions::job_log,
+    backends::forgejo::actions::whole_job_log,
     ci::{checks::plain, runner::JobTaker},
     transport::{
         account::Account,
@@ -29,7 +29,7 @@ pub(super) async fn job_taker(
     // The first step's log holds the line; a Forgejo that serves no steps
     // serves the whole log.
     let endpoint = repo.repo_endpoint(&format!("actions/jobs/{}/logs?step=0", job.id));
-    let log = job_log(repo, account, &endpoint).await?;
+    let log = whole_job_log(repo, account, &endpoint).await?;
     Ok(log_taker(&log))
 }
 

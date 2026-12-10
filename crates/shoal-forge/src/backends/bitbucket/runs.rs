@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use super::Bitbucket;
 use crate::{
     capability,
+    ci::checks::job_log::JobLog,
     ci::{
         run::NewRun,
         run_action::RunOperation,
@@ -85,7 +86,7 @@ impl Runs for Bitbucket {
         _account: &Account,
         _run: &Run,
         _job: &RunJob,
-    ) -> Result<String> {
+    ) -> Result<JobLog> {
         Err(capability::unsupported(self, Capability::ReadJobLogs))
     }
 

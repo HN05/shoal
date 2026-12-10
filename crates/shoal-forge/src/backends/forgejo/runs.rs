@@ -4,7 +4,8 @@ use shoal_refs::CommitId;
 
 use super::{Forgejo, actions};
 use crate::{
-    ci::{approval::RUNS_PAGE, checks::Checks, run::NewRun, run_action::RunOperation, runs::Runs},
+    ci::checks::job_log::JobLog,
+    ci::{approval::RUNS_PAGE, run::NewRun, run_action::RunOperation, runs::Runs},
     items::item::text,
     transport::{
         account::Account,
@@ -123,9 +124,9 @@ impl Runs for Forgejo {
         account: &Account,
         _run: &Run,
         job: &RunJob,
-    ) -> Result<String> {
+    ) -> Result<JobLog> {
         let endpoint = repo.repo_endpoint(&format!("actions/jobs/{}/logs", job.id));
-        Ok(self.plain_log(&actions::job_log(repo, account, &endpoint).await?))
+        actions::job_log(repo, account, &endpoint).await
     }
 
     /// Forgejo reruns failed jobs one by one; one run accepts several job

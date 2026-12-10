@@ -225,8 +225,10 @@ once it has finished.
 
 The view shows the log tails of the failed jobs as
 [`shoal view`](links.md#failed-job-logs) shows a PR's. `--job` shows one job's whole log
-instead, in any state, up to 8 MiB. It names the job by name, or by the ID the
-view lists beside it, since several jobs may share a name.
+instead, in any state. Of a longer log than 8 MiB, it shows the end that
+[`shoal view`](links.md#failed-job-logs) keeps, marked as such. It names the
+job by name, or by the ID the view lists beside it, since several jobs may share
+a name.
 
 `--json` returns the run's `url`, `state`, `result`, `branch` and `workflow`,
 its `jobs` with their `id`, `name`, `state`, `result` and `url`, the `logs` it

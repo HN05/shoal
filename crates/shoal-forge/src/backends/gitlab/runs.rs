@@ -4,6 +4,7 @@ use shoal_refs::CommitId;
 
 use super::{GitLab, status_state};
 use crate::{
+    ci::checks::job_log::JobLog,
     ci::{
         Location,
         checks::CheckSteps,
@@ -126,7 +127,7 @@ impl Runs for GitLab {
         account: &Account,
         _run: &Run,
         job: &RunJob,
-    ) -> Result<String> {
+    ) -> Result<JobLog> {
         repo.job_log(account, Location::GitLab { job: job.id })
             .await
     }

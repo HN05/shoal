@@ -122,10 +122,11 @@ impl ForgeRepo {
         let job = find_job(&run, &jobs, job)?;
         let log = self.kind().run_job_log(self, account, &run, job).await?;
         let step = match self.kind().listed_failed_step(self, account, job.id).await {
-            None => self.kind().failed_step(&log),
+            None => self.kind().failed_step(&log.text),
             listed => listed,
         };
-        let log = CheckLog::whole(&run.url, &job.name, log, step);
+        let log =
+            CheckLog::whole(&run.url, &job.name, log.text, step).lacking_start(log.start_left_out);
         Ok(match &job.url {
             Some(url) => log.with_job(url.clone()),
             None => log,

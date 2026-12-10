@@ -12,7 +12,7 @@ use crate::transport::{
     download::MAX_DOWNLOAD_BYTES,
     http,
     resend::{Resend, Transient, resending},
-    response::{Headed, Response},
+    response::{Headed, Response, Text},
 };
 use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::raw::HttpMethod;
@@ -42,6 +42,8 @@ pub(crate) struct Request {
     pub redirects: bool,
     /// The most of the response, in bytes, it may have.
     pub max_bytes: usize,
+    /// What a response longer than `max_bytes` gets.
+    pub excess: Excess,
     /// Whether it changes something on the forge, which needs a login.
     pub changes: bool,
     /// The rate limit of its own the forge counts it against besides the
@@ -69,6 +71,16 @@ impl Accepts {
             Self::File => None,
         }
     }
+}
+
+/// What a request gets from a response longer than its bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Excess {
+    /// A failure.
+    Refused,
+    /// The response's last bytes within the bound, such as a long job
+    /// log's end.
+    StartLeftOut,
 }
 
 /// A file a request sends: as a multipart form's `field`, or as the raw
@@ -103,6 +115,7 @@ impl Request {
             conditions: Vec::new(),
             redirects: false,
             max_bytes: MAX_RESPONSE_BYTES,
+            excess: Excess::Refused,
             changes,
             limit: None,
             accepts: Accepts::Json,
@@ -154,6 +167,14 @@ impl Request {
     pub fn limited(mut self, bytes: usize) -> Self {
         self.max_bytes = bytes;
         self
+    }
+
+    /// This request, keeping the last `bytes` of a longer response.
+    pub fn tail_limited(self, bytes: usize) -> Self {
+        Self {
+            excess: Excess::StartLeftOut,
+            ..self.limited(bytes)
+        }
     }
 
     /// Count it against the forge's rate limit `limit`, which limits it
@@ -292,10 +313,10 @@ impl ForgeRepo {
 
     /// The text of the response to `request`, which need not be JSON, such
     /// as a job log; it is not remembered for a conditional read.
-    pub(crate) async fn read_text(&self, account: &Account, request: &Request) -> Result<String> {
+    pub(crate) async fn read_text(&self, account: &Account, request: &Request) -> Result<Text> {
         resending(request.resend, || async {
             let response = self.within_limit(account, request).await?;
-            response.success_body().map(str::to_owned)
+            response.success_text()
         })
         .await
         .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))

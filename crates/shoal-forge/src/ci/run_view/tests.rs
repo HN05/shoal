@@ -341,3 +341,48 @@ async fn a_listed_failed_run_takes_the_state_its_jobs_show() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_job_log_over_the_bound_keeps_its_end() -> Result<()> {
+    use crate::{
+        ci::checks::job_log::MAX_LOG_BYTES,
+        test_support::{Server, agent_on, repo_on},
+    };
+    use shoal_forge_types::{
+        backends::ForgeKind,
+        ci::run_view::JobRef,
+        items::{link::LinkKind, reference::ItemRef},
+    };
+    let server = Server::start(|request| {
+        let body = match request.line.as_str() {
+            "GET /api/v1/repos/team/repo/actions/runs?run_number=7" => json!({"workflow_runs": [
+                {"id": 30, "index_in_repo": 7, "status": "failure", "prettyref": "main",
+                    "workflow_id": "ci.yml", "commit_sha": "abc"}
+            ]}),
+            "GET /api/v1/repos/team/repo/actions/runs/30/jobs" => json!([
+                {"id": 2, "name": "rust", "status": "failure", "run_id": 30, "task_id": 6}
+            ]),
+            "GET /api/v1/repos/team/repo/actions/jobs/2/logs" => {
+                let mut log = "PASS early\n".repeat(MAX_LOG_BYTES / 10);
+                log.push_str("FAIL late\n");
+                return (200, Vec::new(), log.into());
+            }
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let run = ItemRef::numbered(&forgejo, LinkKind::Ci, 7)?;
+    let log = forgejo
+        .run_job_log(&account, &run, &JobRef::Name("rust".into()))
+        .await?;
+    assert!(log.truncated);
+    assert!(
+        log.text.ends_with("FAIL late\n"),
+        "{}",
+        &log.text[log.text.len() - 100..]
+    );
+    assert!(log.text.starts_with("PASS early\n"), "{}", &log.text[..100]);
+    Ok(())
+}

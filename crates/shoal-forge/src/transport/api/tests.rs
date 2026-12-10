@@ -103,6 +103,7 @@ fn a_refusal_carries_the_message_of_its_body() {
             status: 400,
             headers: Vec::new(),
             body: body.into(),
+            omitted: 0,
         };
         Refusal::of(&response).message
     };

@@ -240,7 +240,7 @@ fn a_pr_ends_with_the_logs_of_its_failed_checks() {
     let text = plain(&pull);
     let log = format!(
         "\n{PR}: test\nJob: https://forge.example/team/app/actions/runs/9/jobs/1\n\
-         Failed step: cargo test\n[showing the last 8 KiB]\nassertion failed\n"
+         Failed step: cargo test\n[showing the end of the log]\nassertion failed\n"
     );
     assert!(text.ends_with(&log), "{text}");
 }

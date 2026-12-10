@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::{
     capability,
+    ci::checks::job_log::JobLog,
     ci::{run::NewRun, run_action::RunOperation},
     transport::{account::Account, api::Request},
 };
@@ -96,7 +97,7 @@ pub(crate) trait Runs: JobShapes {
         account: &Account,
         run: &Run,
         job: &RunJob,
-    ) -> Result<String>;
+    ) -> Result<JobLog>;
 
     /// The requests that apply `action` to `run`; `failed` reruns only its
     /// failed jobs.

@@ -150,7 +150,7 @@ impl ForgeRepo {
             .run_job_log(self, account, run, job)
             .await
             .ok()?;
-        self.kind().failed_step(&log)
+        self.kind().failed_step(&log.text)
     }
 }
 

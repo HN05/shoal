@@ -10,6 +10,7 @@ fn response(headers: &[(&str, &str)]) -> Response {
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         body: "{}".into(),
+        omitted: 0,
     }
 }
 

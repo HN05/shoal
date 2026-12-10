@@ -304,8 +304,8 @@ its start and end. Shoal takes the tail after removing:
 
 The tail comes with the job's URL, and with its failing step where the runner
 records it or Forgejo 17 and later lists it. Successful and pending checks show
-no log. The daemon fetches logs as the repository's agent account and
-downloads at most 8 MiB.
+no log. The daemon fetches logs as the repository's agent account. Of a log
+over 8 MiB, it keeps the last 8 MiB and starts at its first whole line there.
 
 `--check NAME` shows only that failed check's log, on one PR: the one given, or
 else the assigned one. It takes the names `ci rerun --check` does, which

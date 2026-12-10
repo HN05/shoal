@@ -116,7 +116,7 @@ impl Reviews for Bitbucket {
 /// destination, as Bitbucket shows it.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let request = Request::get(diff_endpoint(repo, current)?);
-    Diff::parse(&repo.read_text(account, &request).await?)
+    Diff::parse(&repo.read_text(account, &request).await?.body)
 }
 
 /// The endpoint of the diff from the merge base of the pull request's

@@ -66,6 +66,12 @@ impl CheckLog {
         self
     }
 
+    /// This log, marked truncated when it lacks the start of the job's log.
+    pub fn lacking_start(mut self, start_left_out: bool) -> Self {
+        self.truncated |= start_left_out;
+        self
+    }
+
     pub fn with_job(self, job_url: String) -> Self {
         Self {
             job_url: Some(job_url).filter(|url| url.len() <= JOB_URL_BYTES),

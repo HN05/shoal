@@ -126,7 +126,7 @@ impl Reviews for Forgejo {
 /// The PR's diff as Forgejo serves it.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let endpoint = repo.repo_endpoint(&format!("pulls/{}.diff", current.item.number));
-    Diff::parse(&repo.read_text(account, &Request::get(endpoint)).await?)
+    Diff::parse(&repo.read_text(account, &Request::get(endpoint)).await?.body)
 }
 
 /// The request that posts `review` of PR `number` with its line comments,

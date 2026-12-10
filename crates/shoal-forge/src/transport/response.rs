@@ -16,6 +16,8 @@ pub(crate) struct Response {
     /// Names in lowercase, in the order received.
     pub headers: Vec<(String, String)>,
     pub body: String,
+    /// The bytes before `body` that the request's bound left out.
+    pub omitted: u64,
 }
 
 impl Headed for Response {
@@ -33,6 +35,22 @@ impl Response {
     pub fn success_body(&self) -> Result<&str> {
         http_body(self.status, &self.body)
     }
+
+    /// The text of a successful response, or the error a failed one reports.
+    pub fn success_text(&self) -> Result<Text> {
+        Ok(Text {
+            body: self.success_body()?.to_owned(),
+            omitted: self.omitted,
+        })
+    }
+}
+
+/// A response's body read as text, which need not be JSON.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Text {
+    pub body: String,
+    /// The bytes before `body` that the request's bound left out.
+    pub omitted: u64,
 }
 
 /// A response whose body is a file, kept as bytes.
@@ -42,6 +60,8 @@ pub(crate) struct Fetched {
     /// Names in lowercase, in the order received.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// The bytes before `body` that the request's bound left out.
+    pub omitted: u64,
 }
 
 impl Headed for Fetched {

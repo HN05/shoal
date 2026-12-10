@@ -9,6 +9,7 @@ fn response(status: u16, headers: &[(&str, &str)]) -> Response {
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         body: String::new(),
+        omitted: 0,
     }
 }
 

@@ -4,6 +4,7 @@ use shoal_refs::CommitId;
 
 use super::{GitHub, actions};
 use crate::{
+    ci::checks::job_log::JobLog,
     ci::{
         Location,
         approval::RUNS_PAGE,
@@ -120,7 +121,7 @@ impl Runs for GitHub {
         account: &Account,
         run: &Run,
         job: &RunJob,
-    ) -> Result<String> {
+    ) -> Result<JobLog> {
         let location = Location::GitHub {
             run: run.id,
             job: job.id,

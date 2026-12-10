@@ -83,7 +83,7 @@ pub fn check_log(log: &CheckLog) -> String {
         let _ = writeln!(text, "Failed step: {step}");
     }
     if log.truncated {
-        text.push_str("[showing the last 8 KiB]\n");
+        text.push_str("[showing the end of the log]\n");
     }
     text.push_str(&log.text);
     if !log.text.ends_with('\n') {

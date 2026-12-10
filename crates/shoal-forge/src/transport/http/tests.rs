@@ -78,6 +78,15 @@ async fn a_response_over_the_bound_names_it() {
 }
 
 #[tokio::test]
+async fn a_request_keeping_the_tail_gets_the_end_of_a_longer_response() {
+    let forge = Server::start(|_| (200, Vec::new(), b"0123456789".to_vec()));
+    let url = format!("http://{}/api/v1/log", forge.host);
+    let request = Request::get("log".into()).tail_limited(4);
+    let response = send(&client(), &url, None, &request).await.unwrap();
+    assert_eq!((response.body.as_str(), response.omitted), ("6789", 6));
+}
+
+#[tokio::test]
 async fn an_upload_sends_the_file_raw_or_as_a_form_field() {
     let forge = Server::start(|_| (201, Vec::new(), b"{}".to_vec()));
     let dir = tempfile::tempdir().unwrap();

@@ -7,13 +7,17 @@ use crate::{
     ci::{
         Job, Location, Operation,
         check_names::select_check,
-        checks::{Checks, MAX_LOG_BYTES, NoJobLog},
+        checks::{
+            Checks, NoJobLog,
+            job_log::{JobLog, MAX_LOG_BYTES},
+        },
         run_action::Rerun,
     },
     items::item::ItemSteps,
     transport::{
         account::Account,
         api::{Request, TransportRequests},
+        response::Text,
     },
 };
 use shoal_forge_types::{
@@ -65,12 +69,13 @@ pub(crate) async fn failed_check_log(
         .id;
     let endpoint = repo.repo_endpoint(&format!("actions/jobs/{job_id}/logs"));
     let log = job_log(repo, account, &endpoint).await?;
-    let log = repo.kind().plain_log(&log);
     let step = match listed_failed_step(repo, account, job_id).await {
-        None => failed_step(&log),
+        None => failed_step(&log.text),
         listed => listed,
     };
-    Ok(CheckLog::from_text(url, name, &log, step).with_job(job_url(repo, target)))
+    Ok(CheckLog::from_text(url, name, &log.text, step)
+        .lacking_start(log.start_left_out)
+        .with_job(job_url(repo, target)))
 }
 
 /// The names that select the check Forgejo names `<workflow> / <job>
@@ -350,15 +355,36 @@ pub(crate) fn job_location(repo: &ForgeRepo, target: &str) -> Result<(RunNumber,
     Ok((RunNumber::new(run), job))
 }
 
-/// Read plaintext logs without following redirects or exposing the login.
-pub(crate) async fn job_log(repo: &ForgeRepo, account: &Account, endpoint: &str) -> Result<String> {
-    let url = format!("{}://{}/api/v1/{endpoint}", repo.web_scheme(), repo.host);
-    let request = Request::get(endpoint.to_owned())
-        .text()
-        .limited(MAX_LOG_BYTES);
-    let response = (repo.send_signed(account, &url, &request).await)
-        .context("fetch Forgejo job log (maximum 8 MiB)")?;
-    Ok(response.success_body()?.to_owned())
+/// The log at `endpoint` as plain text.
+pub(crate) async fn job_log(repo: &ForgeRepo, account: &Account, endpoint: &str) -> Result<JobLog> {
+    let request = (Request::get(endpoint.to_owned()).text()).tail_limited(MAX_LOG_BYTES);
+    let served = served_log(repo, account, &request).await?;
+    Ok(JobLog::served(&served, |log| repo.kind().plain_log(log)))
+}
+
+/// The whole log at `endpoint` as Forgejo serves it, refused beyond
+/// [`MAX_LOG_BYTES`].
+pub(crate) async fn whole_job_log(
+    repo: &ForgeRepo,
+    account: &Account,
+    endpoint: &str,
+) -> Result<String> {
+    let request = (Request::get(endpoint.to_owned()).text()).limited(MAX_LOG_BYTES);
+    Ok(served_log(repo, account, &request).await?.body)
+}
+
+/// The log `request` asks for, read without following redirects or
+/// exposing the login.
+async fn served_log(repo: &ForgeRepo, account: &Account, request: &Request) -> Result<Text> {
+    let url = format!(
+        "{}://{}/api/v1/{}",
+        repo.web_scheme(),
+        repo.host,
+        request.endpoint
+    );
+    let response =
+        (repo.send_signed(account, &url, request).await).context("fetch Forgejo job log")?;
+    response.success_text()
 }
 
 fn run_id(runs: &Value, number: RunNumber, head: Option<&str>) -> Result<RunId> {
