@@ -1,4 +1,3 @@
-//! `shoal view ci` and `shoal ci ls`.
 use crate::cli::args::ci::ListArgs as CiListArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{
@@ -152,8 +151,6 @@ fn render_runs(runs: &Vec<Run>) {
     }
 }
 
-/// What a run or job shows in a line: its result once it finished, else its
-/// state.
 fn shown_state(state: JobState, result: Option<CheckState>) -> &'static str {
     result.map_or(state.as_str(), CheckState::as_str)
 }

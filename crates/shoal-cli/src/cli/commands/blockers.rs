@@ -1,4 +1,3 @@
-//! Blockers that commands name by selector, which the daemon resolves.
 use anyhow::{Result, bail};
 use shoal_protocol::entities::Entity;
 use shoal_protocol::forge::items::reference::ItemInput;

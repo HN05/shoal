@@ -1,4 +1,3 @@
-//! `shoal diff --thread`.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 use shoal_protocol::{edits::EditDiff, protocol::EditFilter, threads::ThreadNumber};
@@ -31,9 +30,6 @@ pub(in crate::cli::commands) async fn thread<C: Prints<Vec<EditDiff>>>(
     Ok(0)
 }
 
-/// `diffs` as a unified diff: a header for each run of edits to one
-/// file, then each edit's hunk where it is now, or its kind and size for
-/// a file without hunks.
 fn lines(diffs: &[EditDiff], palette: Palette) -> Vec<String> {
     let mut lines = Vec::new();
     let mut file = None;

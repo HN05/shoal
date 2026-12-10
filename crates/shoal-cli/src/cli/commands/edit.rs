@@ -1,4 +1,3 @@
-//! `shoal edit`.
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};

@@ -1,4 +1,3 @@
-//! `shoal ci run`, `rerun`, `cancel` and `approve`.
 use crate::cli::args::ci::{CiApproveArgs, CiCancelArgs, CiRerunArgs, RunArgs as CiRunArgs};
 use crate::cli::{
     context::CommandContext,
@@ -113,8 +112,6 @@ pub(super) async fn approve(ctx: &CommandContext<CiApproveArgs>, subject: Subjec
     Ok(0)
 }
 
-/// The repository the subject's run or PR is acted on in with `acting`, as
-/// [`select_item_target`] finds it for the run or PR.
 async fn subject_target(ctx: &Context, subject: &Subject, acting: &Acting) -> Result<RepoTarget> {
     let item = subject.run.as_ref().or(subject.pr.as_ref());
     let space = ui::maybe_space_of(ctx, subject.space.clone()).await?;
@@ -145,7 +142,6 @@ async fn act_on_run<C: Prints<RunActed>>(
     Ok(0)
 }
 
-/// What an action on a run did, naming the jobs it reran one by one.
 fn run_acted_text(acted: &RunActed) -> String {
     match acted.jobs.as_slice() {
         [] => format!("{}: {}", outcome(acted.action), acted.url),

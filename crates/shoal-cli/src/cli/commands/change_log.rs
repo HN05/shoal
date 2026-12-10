@@ -1,4 +1,3 @@
-//! `shoal daemon dump`: the store's change log, as JSON lines.
 use crate::cli::args::space_arg::ItemSpace;
 use std::ffi::OsString;
 
@@ -37,7 +36,6 @@ pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpAr
     }
 }
 
-/// Print the live state's sequence number, then each record it holds.
 async fn print_records(ctx: &CommandContext<DaemonDumpArgs>) -> Result<i32> {
     for line in change_log::records(&ctx.paths).await? {
         let printed = match line {
@@ -49,7 +47,6 @@ async fn print_records(ctx: &CommandContext<DaemonDumpArgs>) -> Result<i32> {
     Ok(0)
 }
 
-/// Print the entries `args` selects, a page at a time.
 async fn print_entries(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpArgs) -> Result<i32> {
     let after = args.since.unwrap_or(Sequence::START);
     let space = ui::given_space(ctx, args.space, args.by_item).await?;

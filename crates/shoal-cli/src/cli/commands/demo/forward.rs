@@ -1,5 +1,3 @@
-//! `shoal demo` for a `server`, `web` or `simulator` demo another joined
-//! machine runs, which `shoal-client` forwards to a loopback port here.
 use anyhow::Result;
 use shoal_protocol::demos::Running;
 

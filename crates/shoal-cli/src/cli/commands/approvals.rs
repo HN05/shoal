@@ -1,5 +1,3 @@
-//! `shoal approvals`: listing, deciding, escalating and withdrawing approval
-//! requests.
 use anyhow::{Context as _, Result, ensure};
 use serde_json::Value;
 
@@ -95,8 +93,6 @@ async fn show_request(
     Ok(0)
 }
 
-/// Ask whether to approve `request` and submit the answer, returning the
-/// decided request; `None` when this process does not decide it.
 async fn prompt_decision(
     ctx: &Context,
     request: Box<ApprovalRequest>,
@@ -178,8 +174,6 @@ fn print_details(ctx: &Context, request: &ApprovalRequest) {
     }
 }
 
-/// What the gate did with the request: deciding it, allowing it, or the
-/// reason and case it passed it on for.
 fn gate_step(request: &ApprovalRequest) -> String {
     match &request.gate {
         None => String::new(),
@@ -263,8 +257,6 @@ fn settings(specification: &Specification) -> String {
     pairs.join("  ")
 }
 
-/// Approve or deny a request, choosing among pending ones when no number is
-/// given. Only proposals take `details`.
 async fn decide(
     ctx: &CommandContext<ApprovalsArgs>,
     number: Option<ApprovalNumber>,
@@ -346,7 +338,6 @@ async fn submit(
     Ok(request)
 }
 
-/// What a decision on `request` prints: its outcome and the item it opened.
 fn decided_message(request: &ApprovalRequest) -> String {
     match &request.url {
         Some(url) => format!("{}\n  {url}", outcome(request)),
@@ -431,8 +422,6 @@ fn outcome(request: &ApprovalRequest) -> String {
     )
 }
 
-/// One line with what the user needs to decide a request: the description
-/// and the exact settings an approval grants, or what a proposal opens.
 pub(in crate::cli) fn summary(request: &ApprovalRequest) -> String {
     if request.target.is_proposal() {
         return describe(request);
@@ -465,9 +454,6 @@ pub(in crate::cli) fn space_label(request: &ApprovalRequest) -> String {
     }
 }
 
-/// The lines below a request in a listing: a proposal's labels and
-/// description, which the user may edit before approving, or the exact
-/// settings an approval grants.
 fn details(request: &ApprovalRequest) -> Vec<String> {
     let (labels, body) = if let Some(proposed) = request.proposed_issue() {
         (&proposed.issue.labels, &proposed.issue.body)

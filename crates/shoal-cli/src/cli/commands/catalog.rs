@@ -1,4 +1,3 @@
-//! `shoal catalog`: what each lease kind offers.
 use crate::cli::ui::Acting;
 use anyhow::Result;
 

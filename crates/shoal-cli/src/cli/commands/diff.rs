@@ -1,4 +1,3 @@
-//! `shoal diff`.
 mod elsewhere;
 
 use crate::cli::{args::changes::DiffArgs, leaf::LeafCommand};

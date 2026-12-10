@@ -1,5 +1,3 @@
-//! Confirming a command that takes on an issue other spaces work, as
-//! `docs/design/links.md` says.
 use anyhow::{Result, ensure};
 use shoal_protocol::links::issue::Claim;
 
@@ -31,7 +29,6 @@ pub(super) async fn claimed<T>(
     send(Claim::Shared).await
 }
 
-/// The daemon's refusal in `error` of a claim of an issue other spaces work.
 fn refused_claim(error: &anyhow::Error) -> Option<RemoteError> {
     let remote = error.downcast_ref::<RemoteError>()?;
     (remote.code == ErrorCode::IssueWorked).then(|| RemoteError {

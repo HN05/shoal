@@ -1,4 +1,3 @@
-//! `shoal branch base`.
 use crate::cli::{
     args::changes::{BaseClearArgs, BaseSetArgs, BranchBaseArgs},
     context::CommandContext,
@@ -57,7 +56,6 @@ pub(super) async fn run(ctx: Context, mut args: BranchBaseArgs) -> Result<i32> {
     }
 }
 
-/// Make `change` to the base of `workspace`, if any, and show its base.
 async fn show<C: Prints<Bases>>(
     ctx: &CommandContext<C>,
     workspace: Option<SpaceSelector>,
@@ -105,8 +103,6 @@ enum Change {
     Clear,
 }
 
-/// The workspace `selector` selects among this machine's `workspaces`,
-/// which a picked base is one of.
 async fn find<'a>(
     ctx: &Context,
     workspaces: &'a [Workspace],
@@ -160,7 +156,6 @@ pub(super) fn render(out: &mut Text, workspace: &Workspace) {
     }
 }
 
-/// `space` by name, with a workspace's branch when it differs, or as a chat.
 pub(super) fn describe_space(space: &SpaceRef) -> String {
     match &space.worktree {
         None => format!("{} (chat)", space.name),
@@ -180,7 +175,6 @@ pub(super) fn describe(workspace: &WorkspaceRef) -> String {
     }
 }
 
-/// A base to record or clear, or without one a read of it.
 pub(super) fn basing(command: Option<&BaseCommand>) -> Acting {
     match command {
         Some(BaseCommand::Set(_)) => {

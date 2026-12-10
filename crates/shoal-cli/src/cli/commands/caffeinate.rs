@@ -1,4 +1,3 @@
-//! `shoal caffeinate`.
 use anyhow::Result;
 use shoal_protocol::{
     caffeine::{Caffeine, KeepAwakeState},
@@ -19,7 +18,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// The levels the picker offers, from the most awake.
 const PICKED: [KeepAwake; 4] = [
     KeepAwake::On,
     KeepAwake::Finish,
@@ -50,8 +48,6 @@ pub(super) async fn run(ctx: &CommandContext<CaffeinateArgs>, args: CaffeinateAr
     Ok(0)
 }
 
-/// The level to put in effect, picked with the one in effect and the
-/// config's marked.
 async fn pick_level(ctx: &Context, machine: Option<String>) -> Result<KeepAwake> {
     ui::require_argument(ctx, "keep_awake level", "level")?;
     let state = client::keep_awake(&ctx.paths, machine).await?;
@@ -64,8 +60,6 @@ async fn pick_level(ctx: &Context, machine: Option<String>) -> Result<KeepAwake>
     ui::pick_choice(ctx, "Keep awake> ", &choices)
 }
 
-/// A picker row: the level, what it does, and whether it is in effect or
-/// the config's.
 fn level_label(level: KeepAwake, state: &KeepAwakeState) -> String {
     let mut marks = Vec::new();
     if level == state.in_effect() {
@@ -84,7 +78,6 @@ fn level_label(level: KeepAwake, state: &KeepAwakeState) -> String {
     format!("{:<10}{}{marks}", level.as_str(), does(level))
 }
 
-/// What the machine does under `level`.
 fn does(level: KeepAwake) -> &'static str {
     match level {
         KeepAwake::On => "stays awake while agents have work",
@@ -94,7 +87,6 @@ fn does(level: KeepAwake) -> &'static str {
     }
 }
 
-/// When a caffeine ends, `until` a time or else at the next wake.
 fn ends(until: Option<UnixTime>) -> String {
     match until {
         Some(until) => format!("until {}", until.local_minutes()),
@@ -111,8 +103,6 @@ fn caffeinated_message(caffeine: &Caffeine, machine: Option<&str>) -> String {
     )
 }
 
-/// The `keep_awake` level in effect and what sets it, as `shoal status`
-/// shows it.
 pub(in crate::cli::commands) fn keep_awake_line(state: &KeepAwakeState) -> String {
     match state.caffeine {
         None => format!("Keep awake: {}, from the config", state.configured),

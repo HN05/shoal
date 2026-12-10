@@ -1,4 +1,3 @@
-//! `shoal run` with a command.
 use std::ffi::OsString;
 
 use anyhow::Result;

@@ -1,5 +1,3 @@
-//! What this process's permissions let it take. The daemon decides each action
-//! a permission key governs.
 use anyhow::{Result, ensure};
 
 use crate::{
@@ -31,8 +29,6 @@ pub(super) async fn authorize(ctx: &Context, command: &Command) -> Result<()> {
     }
 }
 
-/// Refuse a scoped process what the permission `key` governs, as
-/// [`authorize`] refuses a command, once the command knows it takes it.
 pub(in crate::cli::commands) async fn authorize_key(
     ctx: &Context,
     key: PermissionKey,
@@ -90,7 +86,6 @@ pub(in crate::cli::commands) async fn permits(ctx: &Context, key: PermissionKey)
     Ok(held.acting(key) != Acting::Deny)
 }
 
-/// This process's command, as an approval request shows it.
 pub(crate) fn command_line() -> String {
     let words: Vec<String> = std::iter::once("shoal".to_owned())
         .chain(std::env::args().skip(1))

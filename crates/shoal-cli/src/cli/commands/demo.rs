@@ -1,4 +1,3 @@
-//! `shoal demo`.
 mod forward;
 mod list;
 mod lookup;

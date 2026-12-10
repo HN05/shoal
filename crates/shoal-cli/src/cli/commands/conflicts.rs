@@ -1,4 +1,3 @@
-//! `shoal conflicts`: a workspace's conflicts with its base.
 use crate::cli::args::changes::ConflictsArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

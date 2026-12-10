@@ -1,4 +1,3 @@
-//! The picker `shoal alert list` opens on a terminal.
 use crate::cli::{args::coordination::AlertListArgs, context::CommandContext};
 use anyhow::{Context as _, Result};
 

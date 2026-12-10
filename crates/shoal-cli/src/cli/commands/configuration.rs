@@ -29,8 +29,6 @@ use shoal_protocol::config::check::ConfigCheck;
 use shoal_protocol::model::{LocalConfigEdit, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The configuration reference bundled with this release, readable without
-/// network access.
 const REFERENCE: &str = include_str!("configuration/reference.md");
 
 mod check;
@@ -91,7 +89,6 @@ pub(super) fn unsets(keys: Vec<String>) -> Vec<Change> {
 pub(super) enum EditedFile {
     Global,
     Shared,
-    /// The local config of the repository the selector names.
     Local(String),
 }
 

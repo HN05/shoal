@@ -1,4 +1,3 @@
-//! The `shoal approvals` picker.
 use anyhow::{Context as _, Result, ensure};
 use sha2::{Digest as _, Sha256};
 
@@ -41,8 +40,6 @@ pub(in crate::cli::commands) async fn print_rows(
     Ok(0)
 }
 
-/// Approve or deny the request the picker's `row` shows, and print the
-/// outcome for the picker to show.
 pub(in crate::cli::commands) async fn decide_row(
     ctx: &CommandContext<ApprovalDecideArgs>,
     row: &str,

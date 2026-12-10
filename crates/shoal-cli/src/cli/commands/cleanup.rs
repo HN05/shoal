@@ -1,4 +1,3 @@
-//! `shoal cleanup`.
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
 
@@ -143,8 +142,6 @@ struct Picked {
 }
 
 impl Picked {
-    /// Resolve the picker's row IDs, as [`choices`] made them, against the
-    /// listed kept branches.
     fn resolve(ids: &[String], kept: Vec<KeptBranch>) -> Self {
         let chosen = |prefix: &str| -> Vec<String> {
             ids.iter()

@@ -1,4 +1,3 @@
-//! `shoal edits`, `claim` and `unclaim`.
 use crate::cli::args::coordination::{EditsArgs, EditsClaimArgs, EditsUnclaimArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

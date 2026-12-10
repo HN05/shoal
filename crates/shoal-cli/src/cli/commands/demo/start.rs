@@ -1,4 +1,3 @@
-//! `shoal demo start`.
 use crate::cli::args::space_arg::ItemSpace;
 use crate::cli::args::space_arg::SpaceArg;
 use shoal_selectors::Selector;
@@ -102,7 +101,6 @@ fn resume_arguments(
     [kept, named, command].concat()
 }
 
-/// The demo's command, which the daemon receives as text.
 fn arguments(command: Vec<OsString>) -> Result<Vec<String>> {
     (command.into_iter())
         .map(|arg| {

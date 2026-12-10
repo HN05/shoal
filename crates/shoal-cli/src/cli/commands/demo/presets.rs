@@ -1,4 +1,3 @@
-//! How a demo's preset shows it.
 use anyhow::{Context as _, Result};
 
 use crate::{client::connection::CommandPaths, env::Environment};
@@ -37,7 +36,6 @@ struct Ssh<'a> {
 }
 
 impl<'a> Ssh<'a> {
-    /// The session `env`, the environment this process inherited, names.
     fn of(env: &'a Environment) -> Option<Self> {
         Some(Self {
             connection: env.var("SSH_CONNECTION")?,
@@ -45,7 +43,6 @@ impl<'a> Ssh<'a> {
         })
     }
 
-    /// The user and the host they connected to.
     fn login(self) -> Option<(&'a str, &'a str)> {
         let host = self.connection.split_whitespace().nth(2)?;
         Some((self.user, host))

@@ -1,4 +1,3 @@
-//! `shoal demo ls`.
 use std::collections::BTreeMap;
 
 use anyhow::Result;

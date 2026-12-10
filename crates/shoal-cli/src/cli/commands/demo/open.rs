@@ -1,4 +1,3 @@
-//! `shoal demo [name]`: opening a running demo.
 use anyhow::{Context as _, Result, ensure};
 use shoal_workers::hosting;
 

@@ -1,4 +1,3 @@
-//! `shoal absorb`.
 use anyhow::{Context as _, Result};
 
 use crate::cli::{
@@ -40,7 +39,6 @@ pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> R
     Ok(0)
 }
 
-/// What the absorb did, a line for each kind of thing that moved.
 fn report(absorbed: &Absorbed, palette: &Palette) -> String {
     let (space, into) = (&absorbed.space.name, &absorbed.into.name);
     let mut lines = vec![format!(

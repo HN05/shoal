@@ -1,4 +1,3 @@
-//! `shoal demo screen` and `shoal demo send`.
 use anyhow::Result;
 use shoal_workers::hosting;
 

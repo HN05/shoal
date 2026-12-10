@@ -1,5 +1,3 @@
-//! Branches Shoal kept when it removed their workspaces, because only they have
-//! some commits.
 use anyhow::{Result, bail, ensure};
 
 use crate::{
@@ -12,8 +10,6 @@ pub(super) async fn kept(ctx: &Context, repo: Option<&str>) -> Result<Vec<KeptBr
     crate::client::repositories::kept_branches(&ctx.paths, repository).await
 }
 
-/// The kept branches to delete: every one with `all`, the named ones, or
-/// those chosen in a picker.
 pub(super) fn select(
     ctx: &Context,
     kept: Vec<KeptBranch>,
@@ -30,7 +26,6 @@ pub(super) fn select(
     }
 }
 
-/// Ask before deleting `selected` and the commits only they have, unless `yes`.
 pub(super) fn confirm(ctx: &Context, selected: &[KeptBranch], yes: bool) -> Result<()> {
     if yes || selected.is_empty() {
         return Ok(());
@@ -96,8 +91,6 @@ fn pick(ctx: &Context, kept: Vec<KeptBranch>) -> Result<Vec<KeptBranch>> {
         .collect())
 }
 
-/// One aligned line per kept branch: its repository and name, how many
-/// commits only it has, and its last commit.
 pub(super) fn lines(kept: &[KeptBranch]) -> Vec<String> {
     let width = |field: fn(&KeptBranch) -> &str| {
         kept.iter()

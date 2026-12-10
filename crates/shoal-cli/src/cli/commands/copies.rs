@@ -1,4 +1,3 @@
-//! The workspace `--copy` and `--checkpoint` start a new one from.
 use crate::cli::ui::Acting;
 use anyhow::Result;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;

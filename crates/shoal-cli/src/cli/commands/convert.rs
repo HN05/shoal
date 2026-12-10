@@ -1,4 +1,3 @@
-//! `shoal convert`.
 use crate::cli::args::create::{ConvertAgentArgs, ConvertChatArgs, ConvertWorkspaceArgs};
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::Prints};
@@ -152,8 +151,6 @@ async fn load_issue(ctx: &Context, chat: &SpaceSelector, input: &ItemInput) -> R
     super::issues::load(ctx, ItemContext::space(chat.clone()), input.clone()).await
 }
 
-/// The branch name the issue linked to the chat `chat` gives, refusing a
-/// chat without one.
 async fn linked_issue_branch(ctx: &Context, chat: &SpaceSelector) -> Result<String> {
     let chats = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?

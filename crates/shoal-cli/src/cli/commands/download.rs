@@ -1,4 +1,3 @@
-//! `shoal forge download`.
 use std::{io::Write as _, path::Path};
 
 use anyhow::{Context as _, Result};

@@ -1,4 +1,3 @@
-//! Finding the workspace and the running demos a demo command acts on.
 use anyhow::{Result, bail};
 use shoal_protocol::reach::Question;
 
@@ -13,8 +12,6 @@ use crate::{
 use shoal_protocol::demos::{DemoUse, Running};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The running demo `name` of `workspace`, which the caller looks up to do
-/// what `purpose` says with it.
 pub(super) async fn named(
     ctx: &Context,
     workspace: Option<SpaceSelector>,

@@ -1,4 +1,3 @@
-//! `shoal alert`: listing, following, withdrawing and clearing alerts.
 use crate::cli::args::coordination::{AlertClearArgs, AlertWithdrawArgs};
 use crate::cli::{
     context::CommandContext,
@@ -158,8 +157,6 @@ fn print(ctx: &CommandContext<AlertListArgs>, shown: &[Alert], unread: bool) -> 
     })
 }
 
-/// Say how many of the user's unread alerts a listing of the oldest left
-/// for the next one.
 async fn remaining(ctx: &Context, shown: &[Alert], keep_unread: bool) -> Result<()> {
     let Some(status) = client::status(&ctx.paths).await? else {
         return Ok(());
@@ -287,8 +284,6 @@ fn cells(alert: &Alert, now: crate::time::UnixTime) -> [ui::Cell; 5] {
     ]
 }
 
-/// Who sent the alert, or for Shoal's the space it is about; a space of
-/// another machine by its ID; then the other joined machine that keeps it.
 fn sender(alert: &Alert) -> String {
     let sender = match (alert.sender, alert.space_label(), &alert.space_id) {
         (Sender::User, ..) => "user".to_owned(),

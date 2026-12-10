@@ -65,8 +65,6 @@ async fn current_files(ctx: &Context) -> Result<ConfigFiles> {
     }
 }
 
-/// A line per file with its outcome, each error indented below it, then
-/// the outcome of the repository layers' combination.
 fn render(check: &ConfigCheck, palette: Palette) -> String {
     let files = check.files.iter().map(|file| file_lines(file, palette));
     let combined = (check.combined.as_ref()).map(|outcome| {

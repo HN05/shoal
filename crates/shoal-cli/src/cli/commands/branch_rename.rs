@@ -1,4 +1,3 @@
-//! Renaming a workspace's branch.
 use crate::cli::args::changes::BranchRenameArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

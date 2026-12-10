@@ -1,4 +1,3 @@
-//! Adopting a worktree, or reclaiming a recorded one whose ownership is unverified.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::reach::Question;
 use std::path::{Path, PathBuf};
@@ -101,8 +100,6 @@ async fn ensure_recorded_repository(
     Ok(())
 }
 
-/// Re-establish ownership of `workspace`'s worktree at its recorded path,
-/// which the user confirmed by adopting it, then repair it as doctor did.
 async fn reclaim(ctx: &CommandContext<AdoptArgs>, workspace: Workspace) -> Result<i32> {
     let options = ReconcileOptions {
         repair: true,
@@ -131,8 +128,6 @@ async fn reclaim(ctx: &CommandContext<AdoptArgs>, workspace: Workspace) -> Resul
     Ok(0)
 }
 
-/// The registered repository the daemon finds the worktree at `path`
-/// belongs to, otherwise one chosen interactively among those it offers.
 async fn worktree_repository(ctx: &Context, path: &Path) -> Result<RepositoryId> {
     let found = crate::client::repositories::worktree_repository(&ctx.paths, path.to_owned());
     let candidates = match found.await? {

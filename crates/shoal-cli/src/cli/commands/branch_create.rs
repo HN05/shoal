@@ -1,5 +1,3 @@
-//! Giving a workspace at a commit a branch of its own, or one that pushes
-//! to the head of the fork PR it is at.
 use crate::cli::args::changes::BranchCreateArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

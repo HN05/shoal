@@ -1,4 +1,3 @@
-//! `shoal acquire containers` and their listing.
 use crate::cli::args::resources::{AcquireContainersArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::LeafCommand;

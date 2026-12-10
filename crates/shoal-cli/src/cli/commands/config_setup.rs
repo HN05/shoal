@@ -1,4 +1,3 @@
-//! `shoal config setup`.
 use crate::cli::context::CommandContext;
 use std::path::{Path, PathBuf};
 

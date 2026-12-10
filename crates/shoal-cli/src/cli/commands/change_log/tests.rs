@@ -4,8 +4,6 @@ fn words(arguments: &[&str]) -> Vec<OsString> {
     arguments.iter().map(OsString::from).collect()
 }
 
-/// The arguments a dump given `given` resumes with after entry 7 of the
-/// space `worker`.
 fn resumed_in_worker(given: &[&str]) -> Vec<OsString> {
     let space = SpaceSelector::id(&"worker".into());
     resumed(words(given), Sequence::new(7), Some(space))

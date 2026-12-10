@@ -1,4 +1,3 @@
-//! How the CLI shows an acquisition's outcome, and its queued wait.
 use anyhow::Result;
 
 use super::{EXIT_BUSY, approvals};
@@ -13,8 +12,6 @@ use crate::{
 };
 
 pub(super) trait Finish<T> {
-    /// Every acquisition shares how approvals, refusal codes and exit status
-    /// show; its caller supplies the payload and what busy capacity adds.
     fn finish<C: Prints<NotAcquired>>(
         self,
         ctx: &CommandContext<C>,
@@ -48,7 +45,6 @@ impl<T: Leased> Finish<T> for Acquisition<T> {
     }
 }
 
-/// Attempt once, or wait in the queue with elapsed-time feedback on a terminal.
 pub(super) async fn obtain<T>(
     ctx: &Context,
     subject: &str,

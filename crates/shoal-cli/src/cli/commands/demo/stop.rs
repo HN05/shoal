@@ -1,4 +1,3 @@
-//! `shoal demo stop`.
 use anyhow::Result;
 
 use crate::client::output::demo::Stopping;

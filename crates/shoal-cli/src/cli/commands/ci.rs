@@ -1,4 +1,3 @@
-//! `shoal ci` and `shoal view ci`.
 mod act;
 mod read;
 

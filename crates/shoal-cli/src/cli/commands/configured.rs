@@ -1,5 +1,3 @@
-//! `shoal run <name>`: configured commands take the same workspace selection
-//! and wrapper as arbitrary commands.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
 use std::ffi::{OsStr, OsString};
@@ -118,8 +116,6 @@ async fn running_workspaces(ctx: &Context) -> Result<Vec<Workspace>> {
     }
 }
 
-/// The workspace `named` selects, else the current one; `None` when it does
-/// not exist or there is no current workspace.
 async fn selected_workspace<'a>(
     ctx: &Context,
     workspaces: &'a [Workspace],
@@ -154,8 +150,6 @@ async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool>
     Ok(command_of(ctx, target, name).await?.is_some())
 }
 
-/// The command `name` runs under `target`'s settings, as the daemon
-/// resolves them.
 async fn command_of(
     ctx: &Context,
     target: ConfigTarget,

@@ -1,4 +1,3 @@
-//! `shoal forge api`.
 use std::{io::Read, path::Path};
 
 use anyhow::{Context as _, Result};

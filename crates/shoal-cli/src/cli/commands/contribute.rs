@@ -1,4 +1,3 @@
-//! `shoal contribute`.
 use crate::cli::context::CommandContext;
 use anyhow::Result;
 

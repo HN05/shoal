@@ -1,4 +1,3 @@
-//! `shoal create`: a workspace without an agent.
 use crate::cli::context::CommandContext;
 use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
@@ -244,8 +243,6 @@ pub(super) async fn prepare(ctx: &Context, child: Workspace) -> Result<Option<Wo
     }
 }
 
-/// The workspace a request opened once the preparation the daemon started
-/// for it, followed to its end, set it up; `None` when setup failed.
 pub(super) async fn set_up(
     ctx: &Context,
     preparing: Preparing<'_, CommandPaths>,

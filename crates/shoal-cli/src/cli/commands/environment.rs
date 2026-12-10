@@ -1,5 +1,3 @@
-//! `shoal internal env`: a space's environment, with a scope token of its own,
-//! for processes started outside Shoal.
 use anyhow::Result;
 
 use crate::cli::{

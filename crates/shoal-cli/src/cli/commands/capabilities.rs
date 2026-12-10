@@ -1,4 +1,3 @@
-//! `shoal forge capabilities`.
 use anyhow::Result;
 
 use crate::{
