@@ -1,5 +1,3 @@
-//! Global, repository and local configuration, its layers and reloads, and
-//! Git profiles.
 use super::*;
 #[cfg(target_os = "macos")]
 use {
@@ -14,8 +12,6 @@ fn config_show_reports_effective_values_and_their_layers() {
          [cleanup.auto]\nenabled = false\n[ports]\nstart = 2000\nend = 6000\n",
     ));
 
-    // In a registered checkout without a workspace, the checkout file is the
-    // worktree layer for the current-directory target.
     fs::write(
         fixture.repo.join(".shoal.toml"),
         "hooks.post_setup = 'checkout/attach'\n",
@@ -88,7 +84,6 @@ fn config_show_reports_effective_values_and_their_layers() {
         assert_eq!(entry(key)["layer"], layer, "{key}");
     }
 
-    // A named repository is shown as in its registered checkout.
     let repository = fixture.ok(&["config", "show", "--repo", fixture.repo.to_str().unwrap()]);
     let entry = |key: &str| {
         repository
@@ -167,7 +162,6 @@ fn global_config_changes_reload_a_running_daemon() {
     assert_eq!(policy()["default"], "phone");
     let catalog = fixture.ok(&["catalog", "--workspace", &fixture.id("worker")]);
     assert_eq!(catalog["simulators"]["policy"], policy());
-    // Hand edits apply on an explicit reload; an invalid file keeps the running config.
     let config = fixture.root.path().join(".config/shoal/config.toml");
     let edited = fs::read_to_string(&config).unwrap();
     fs::write(
@@ -250,7 +244,6 @@ fn inline_repository_config_edits_preserve_layers_and_serialize_updates() {
         );
         assert_eq!(fixture.ok(&["repo", "config", id]), saved);
     }
-    // One invalid change rejects the whole set.
     assert!(
         !fixture
             .run(&[
@@ -347,7 +340,6 @@ fn local_config_is_a_file_shared_by_every_workspace_and_read_in_place() {
         );
     }
 
-    // Edits keep comments and the previous file, and apply at once.
     let edited = fixture.ok(&["config", "set", "ports.web.env", "EDITED", "--repo", id]);
     assert_eq!(edited["config"], local.to_str().unwrap());
     assert_eq!(
@@ -364,7 +356,6 @@ fn local_config_is_a_file_shared_by_every_workspace_and_read_in_place() {
             ["env"],
         "EDITED"
     );
-    // An edit that leaves an invalid file changes nothing.
     for (key, value) in [
         ("ports.web.port", "0"),
         ("resources.lock.capacity", "0"),
@@ -391,7 +382,6 @@ fn local_config_is_a_file_shared_by_every_workspace_and_read_in_place() {
     assert_eq!(configured.as_object().unwrap().len(), 2);
     assert_eq!(configured["web"]["env"], "EDITED");
     assert_eq!(configured["checked_in"]["env"], "CHECKED_IN");
-    // A file edited by hand into an invalid one fails every lookup until fixed.
     fs::write(&local, "invalid TOML").unwrap();
     assert!(
         !fixture
@@ -399,7 +389,6 @@ fn local_config_is_a_file_shared_by_every_workspace_and_read_in_place() {
             .status
             .success()
     );
-    // An empty file sets nothing, so every option falls through.
     fs::write(&local, "").unwrap();
     let configured =
         fixture.ok(&["catalog", "port", "--workspace", &fixture.id("first")])["configured"].clone();
@@ -420,7 +409,6 @@ fn local_config_scripts_live_beside_it_and_go_with_the_repository() {
     );
     let directory = local.parent().unwrap();
     fs::create_dir_all(directory).unwrap();
-    // A relative hook path names a script beside the local config.
     install_test_script(
         directory.join("pre-setup.sh"),
         "#!/bin/sh\ntouch \"$PWD/pre-setup-ran\"\n",
@@ -502,7 +490,6 @@ fn git_profiles_layer_and_isolate_worktree_settings_before_setup() {
         git(existing_path, &["config", "user.email"]).trim(),
         "personal@example.invalid"
     );
-    // Reopening neither reapplies a changed profile nor runs setup again.
     git(
         existing_path,
         &[
@@ -687,9 +674,6 @@ fn agent_git_profile_applies_only_to_agent_processes() {
     assert!(!output.status.success());
 }
 
-/// An agent's Git over HTTPS to a host with an agent token gets the token
-/// from Shoal's helper, which the user's own helper neither replaces nor
-/// saves; other processes keep the user's login.
 #[test]
 fn agents_git_over_https_uses_the_hosts_agent_token() {
     let fixture = Fixture::with_config(Some(

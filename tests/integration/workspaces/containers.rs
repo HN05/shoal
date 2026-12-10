@@ -1,12 +1,8 @@
-//! Service containers: one Compose project per workspace on its reserved
-//! ports, stopped on release and taken down with the workspace.
 use super::*;
 use serde_json::json;
 
 const CONTAINERS: &str = "[containers]\ncompose = 'compose.yaml'\nports = ['db']\n";
 
-/// A fixture whose repository, with a Compose file, runs `config`'s
-/// containers with the compose fixture as Docker.
 fn with_containers(config: &str) -> Fixture {
     let fixture = Fixture::new();
     install_test_script(
@@ -18,7 +14,6 @@ fn with_containers(config: &str) -> Fixture {
     fixture
 }
 
-/// The `compose` calls the fixture runtime recorded, in order.
 fn compose_events(fixture: &Fixture) -> Vec<Value> {
     let events = fs::read_to_string(fixture.root.path().join("compose-events"));
     (events.unwrap_or_default().lines())
@@ -26,7 +21,6 @@ fn compose_events(fixture: &Fixture) -> Vec<Value> {
         .collect()
 }
 
-/// The commands of the recorded calls on `project`, without the listings.
 fn commands(fixture: &Fixture, project: &Value) -> Vec<String> {
     (compose_events(fixture).into_iter())
         .filter(|event| event["project"] == *project && event["command"] != "ps")
@@ -50,8 +44,6 @@ fn each_workspace_runs_its_own_project_on_its_reserved_ports() {
     assert_eq!(first["runtime"], "docker");
     assert_eq!(first["acquirer"]["kind"], "user");
 
-    // Each project starts in its worktree from the file, with its port in
-    // the port's variable, the port `acquire port` reserved.
     let port = fixture.ok(&["acquire", "port", "db", "--space", &fixture.id("first")]);
     let ups: Vec<Value> = (compose_events(&fixture).into_iter())
         .filter(|event| event["command"] == "up")
@@ -72,11 +64,9 @@ fn each_workspace_runs_its_own_project_on_its_reserved_ports() {
         json!({"SHOAL_PORT_DB": port["port"].to_string()})
     );
     assert_ne!(ups[1]["ports"], ups[0]["ports"]);
-    // The services are the runtime's own listing.
     assert_eq!(first["services"][0]["service"], "db");
     assert_eq!(first["services"][0]["ports"][0]["published"], port["port"]);
 
-    // Acquiring again returns the running project without starting it.
     assert_eq!(acquire("first")["project"], first["project"]);
     assert_eq!(commands(&fixture, &first["project"]), ["up"]);
 }
@@ -96,7 +86,6 @@ fn release_stops_the_project_and_keeps_its_ports() {
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     assert_eq!(listed["projects"][0]["state"], "stopped");
     assert_eq!(commands(&fixture, &started["project"]), ["up", "stop"]);
-    // The file reads its ports from their variables in every call.
     let events = compose_events(&fixture);
     let ports = |command: &str| {
         let event = events.iter().find(|event| event["command"] == command);
@@ -106,7 +95,6 @@ fn release_stops_the_project_and_keeps_its_ports() {
     let ports = fixture.ok(&["leases", "port", "--space", &space]);
     assert_eq!(ports["reserved"][0]["port"], port);
 
-    // Starting it again keeps the port.
     let restarted = fixture.ok(&["acquire", "containers", "--space", &space]);
     assert_eq!(restarted["state"], "running");
     assert_eq!(restarted["services"][0]["ports"][0]["published"], port);
@@ -142,7 +130,6 @@ fn a_failed_start_is_recorded_and_retried_by_the_next_acquire() {
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     let project = listed["projects"][0].clone();
     assert_eq!(project["state"], "failed");
-    // What a failed `up` left running is a lease that release stops.
     let status = fixture.ok(&["status", &space]);
     assert_eq!(status["cleanup_reason"]["reason"], "containers");
     fixture.ok(&["release", "--space", &space]);
@@ -237,7 +224,6 @@ fn removal_takes_the_project_down_with_its_volumes_even_without_its_worktree() {
     for project in &projects {
         assert_eq!(commands(&fixture, project), ["up", "down"]);
     }
-    // With its file while the worktree has it, by name once it is gone.
     let downs: Vec<Value> = (compose_events(&fixture).into_iter())
         .filter(|event| event["command"] == "down")
         .collect();
@@ -267,7 +253,6 @@ fn a_failed_down_keeps_the_workspace_and_its_project() {
 
     fs::remove_file(fixture.root.path().join("compose-fail")).unwrap();
     fixture.ok(&["rm", "--wait", &space, "--yes"]);
-    // With the file, then by name, then with the file again.
     assert_eq!(commands(&fixture, &project), ["up", "down", "down", "down"]);
 }
 
@@ -321,7 +306,6 @@ fn containers_that_do_not_start_fail_setup_until_it_is_retried() {
         fixture.ok(&["status", &space])["workspace"]["state"],
         "failed"
     );
-    // What the failed `up` started stops with it, since no release can.
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     assert_eq!(listed["projects"][0]["state"], "stopped");
     assert_eq!(
@@ -366,7 +350,6 @@ fn the_workspaces_agent_takes_over_the_project_setup_started_for_it() {
     assert_eq!(project["state"], "running");
     assert_eq!(project["acquirer"]["kind"], "agent");
 
-    // It ends with the agent, and the agent's next start starts it again.
     let space = fixture.id("worker");
     let state =
         || fixture.ok(&["leases", "containers", "--space", &space])["projects"][0]["state"].clone();

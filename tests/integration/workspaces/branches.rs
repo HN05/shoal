@@ -1,5 +1,3 @@
-//! Branches: diffs, syncing the default branch, and local merges and
-//! unmerges.
 use super::*;
 use rustix::process::{Pid, Signal};
 
@@ -81,7 +79,6 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
         "{}",
         printed(&output)
     );
-    // A missing base blocks review, but is irrelevant to commands without the placeholder.
     git(&fixture.repo, &["branch", "-m", "renamed-main"]);
     assert!(
         !fixture
@@ -118,7 +115,6 @@ fn sync_fetches_the_remote_and_fast_forwards_only_the_default_branch() {
     git(&author, &["push", "origin", "feature/api"]);
     let feature = git(&author, &["rev-parse", "HEAD"]);
     let binary = support::shoal_binary();
-    // A scoped agent syncs its own repository without moving its branch.
     let output = fixture.run(&[
         "run",
         "--workspace",
@@ -146,7 +142,6 @@ fn sync_fetches_the_remote_and_fast_forwards_only_the_default_branch() {
     );
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(&fixture.repo, &["for-each-ref", "refs/shoal/"]), "");
-    // A diverged default branch is reported, not rewritten.
     commit_file(&fixture.repo, "local", "local\n");
     let local = git(&fixture.repo, &["rev-parse", "main"]);
     git(&author, &["switch", "main"]);
@@ -155,7 +150,6 @@ fn sync_fetches_the_remote_and_fast_forwards_only_the_default_branch() {
     let output = fixture.run(&["repo", "sync", fixture.repo.to_str().unwrap()]);
     assert!(!output.status.success());
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), local);
-    // Scoped callers cannot sync another repository.
     let other = fixture.root.path().join("other");
     git(fixture.root.path(), &["init", "-b", "main", "other"]);
     commit_file(&other, "file", "other\n");
@@ -253,7 +247,6 @@ fn merge_into_main_without_a_remote_needs_approval_in_scoped_processes() {
         fixture.ok(&["merge", "--no-push", "-s", &fixture.id("worker")])["updated"],
         false
     );
-    // Merged work is on the default branch, so its branch goes.
     assert_eq!(
         fixture.ok(&["rm", "--wait", &fixture.id("worker")])["branch_deleted"],
         true
@@ -309,7 +302,6 @@ fn unmerge_moves_main_back_after_an_agents_request_is_approved() {
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), before);
     assert!(!fixture.repo.join("merged").exists());
     assert_eq!(git(&fixture.repo, &["rev-parse", "worker"]), head);
-    // The record went with the merge, so nothing is left to undo.
     let again = fixture.run(&["unmerge", "-s", &fixture.id("worker")]);
     assert!(!again.status.success());
     assert!(
@@ -318,7 +310,6 @@ fn unmerge_moves_main_back_after_an_agents_request_is_approved() {
         printed(&again)
     );
 
-    // A workspace cleanup removed comes back before its merge is undone.
     fixture.ok(&["merge", "--no-push", "-s", &fixture.id("worker")]);
     fixture.ok(&["rm", "--wait", &fixture.id("worker"), "--yes"]);
     let worker = fixture.id("worker");
@@ -347,7 +338,6 @@ fn a_merge_that_pushes_asks_first_unless_confirmed() {
     let main = || git(&fixture.repo, &["rev-parse", "main"]);
     commit_file(path, "first", "one\n");
     let (before, upstream) = (main(), pushed());
-    // Without a terminal, a merge that pushes is refused before anything changes.
     let refused = fixture.run(&["merge", "--push", "-s", &fixture.id("worker")]);
     assert!(!refused.status.success());
     assert_eq!((main(), pushed()), (before.clone(), upstream.clone()));
@@ -359,13 +349,11 @@ fn a_merge_that_pushes_asks_first_unless_confirmed() {
         fixture.interactive(&["merge", "--push", "-s", &fixture.id("worker")], "y\n");
     assert!(accepted.status.success(), "{transcript}");
     assert_eq!(pushed(), main());
-    // A merge that stays local never asks.
     commit_file(path, "second", "two\n");
     assert_eq!(
         fixture.ok(&["merge", "-s", &fixture.id("worker")])["updated"],
         true
     );
-    // --yes, or [merge] confirm = false, skips the question.
     commit_file(path, "third", "three\n");
     let confirmed = fixture.ok(&["merge", "--push", "--yes", "-s", &fixture.id("worker")]);
     assert_eq!(confirmed["pushed_to"], "origin");

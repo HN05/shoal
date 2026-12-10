@@ -1,12 +1,7 @@
-//! Herdr as the default host: launches from a terminal no host serves open
-//! tabs in the Herdr workspace `[herdr] workspace_name` names, against the
-//! fake `herdr`.
 use super::herdr::{herdr_calls, herdr_changes, install_fake_herdr};
 use super::zmx::zmx_calls;
 use super::*;
 
-/// The repository's name, which the default workspace name takes: its
-/// checkout's directory name.
 fn repository_name(fixture: &Fixture) -> String {
     fixture
         .repo
@@ -16,12 +11,10 @@ fn repository_name(fixture: &Fixture) -> String {
         .into_owned()
 }
 
-/// Run `args` from a plain terminal, outside Herdr.
 fn plain_terminal(fixture: &Fixture, args: &[&str]) -> (Output, String) {
     fixture.terminal_command(fixture.command().args(args), "", true)
 }
 
-/// The `herdr` calls that start with `prefix`.
 fn calls_of(fixture: &Fixture, prefix: &[&str]) -> Vec<Vec<String>> {
     herdr_calls(fixture)
         .into_iter()
@@ -45,11 +38,9 @@ fn background_additions_open_tabs_in_the_repository_workspace() {
         );
         assert!(output.status.success(), "{} {transcript}", printed(&output));
     }
-    // The queue opens each agent's tab once it starts the agent.
     support::wait::wait_until("both agents' tabs", || {
         calls_of(&fixture, &["tab", "create"]).len() == 2
     });
-    // The workspace is created once, then found by its label.
     let created = calls_of(&fixture, &["workspace", "create"]);
     assert_eq!(created.len(), 1, "{created:?}");
     let label = created[0].iter().skip_while(|arg| *arg != "--label").nth(1);
@@ -104,7 +95,6 @@ fn a_fixed_workspace_name_is_reused_as_herdr_lists_it() {
         ],
     );
     assert!(output.status.success(), "{} {transcript}", printed(&output));
-    // The queue opens the agent's tab once it starts the agent.
     support::wait::wait_until("the agent's tab", || {
         !calls_of(&fixture, &["tab", "create"]).is_empty()
     });
@@ -146,7 +136,6 @@ fn focused_starts_attach_the_terminal_to_their_herdr_tab() {
         );
         let tab = &calls_of(&fixture, &["tab", "create"])[0];
         assert!(tab.iter().any(|arg| arg == "--focus"), "{args:?}: {tab:?}");
-        // The tab's pane runs the start, then the terminal shows its tab.
         let changes: Vec<_> = herdr_changes(&fixture)
             .into_iter()
             .filter(|call| call[0] != "workspace")
@@ -203,7 +192,6 @@ fn a_start_queued_outside_herdr_keeps_the_herdr_session_it_chose() {
     ));
     install_fake_herdr(&fixture);
     let repo = fixture.repo.to_str().unwrap();
-    // In place, the first agent takes the slot.
     let mut first = fixture
         .command()
         .args([
@@ -238,7 +226,6 @@ fn a_start_queued_outside_herdr_keeps_the_herdr_session_it_chose() {
     fixture.ok(&["stop", &fixture.id("first")]);
     first.wait().unwrap();
     fixture.ok(&["rm", "--wait", &fixture.id("first"), "--yes"]);
-    // The daemon's worker opens the tab on the session the caller chose.
     let sessions = fixture.root.path().join("herdr-list-sessions");
     wait_until("the queued start to look up its workspace", || {
         fs::read_to_string(&sessions).is_ok_and(|looked_up| looked_up.ends_with('\n'))
@@ -285,7 +272,6 @@ fn a_default_host_config_turns_off_leaves_zmx_alone() {
     install_test_script(bin.join("zmx"), PASSTHROUGH_ZMX);
     install_test_script_with_mode(bin.join("fake-droid"), "#!/bin/sh\nexit 0\n", 0o700);
     fixture.add("tried");
-    // A demo without a host is refused and recorded nowhere.
     let refused = fixture.run(&[
         "demo",
         "start",
@@ -301,7 +287,6 @@ fn a_default_host_config_turns_off_leaves_zmx_alone() {
         running["running"].as_array().unwrap().is_empty(),
         "{running}"
     );
-    // A queued start without a host is refused before the child exists.
     let refused = fixture.run(&[
         "run",
         "--workspace",

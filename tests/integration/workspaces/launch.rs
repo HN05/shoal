@@ -1,12 +1,7 @@
-//! Commands a test starts in a workspace and waits on, reporting what each
-//! printed when one never starts.
 use super::*;
 
-/// A command started in a test's workspace, which writes its stderr beside
-/// the fixture and touches `marker` once it runs.
 pub(crate) struct Launch {
     name: &'static str,
-    /// The agent its execution records, `None` for a plain command.
     agent: Option<&'static str>,
     child: Child,
     stderr: PathBuf,
@@ -39,9 +34,6 @@ impl Launch {
         }
     }
 
-    /// Start the workspace's own `claude` agent in `path`, whose fake agent
-    /// touches `agent-started`, and at once the command `sh -c script`,
-    /// which touches `command-started`, and wait until both run.
     pub(crate) fn agent_and_command(
         fixture: &Fixture,
         workspace: &str,
@@ -68,11 +60,8 @@ impl Launch {
         launches
     }
 
-    /// Wait until the daemon records every launch's execution with its child
-    /// and each has touched its marker, the state a restart or removal of the
-    /// workspace acts on.
-    /// A launch that exits first fails the test at once, and one that never
-    /// starts fails it at the hang guard, naming it with what each printed.
+    /// A restart or removal of the workspace acts on what the daemon records,
+    /// so the wait also needs each execution recorded with its child.
     fn wait_started(fixture: &Fixture, workspace: &str, launches: &mut [Self]) {
         let mut executions = Value::Null;
         let started = try_wait_for(|| {
@@ -101,8 +90,6 @@ impl Launch {
         );
     }
 
-    /// Whether the daemon records this launch's execution with its child and
-    /// the launch touched its marker.
     fn started(&self, executions: &Value) -> bool {
         self.recorded(executions) && self.marker.exists()
     }
@@ -120,7 +107,6 @@ impl Launch {
         self.child.try_wait().unwrap()
     }
 
-    /// Whether this launch started, how it ended if it did, and its stderr.
     fn report(&mut self, executions: &Value) -> String {
         let exit = match self.exited() {
             Some(status) => format!("exited with {status}"),
@@ -135,13 +121,10 @@ impl Launch {
         )
     }
 
-    /// What the launch wrote to stderr so far.
     pub(crate) fn printed(&self) -> String {
         fs::read_to_string(&self.stderr).unwrap_or_default()
     }
 
-    /// Wait for the launch to end, failing at the hang guard with what it
-    /// printed.
     pub(crate) fn wait_exited(&mut self) -> std::process::ExitStatus {
         try_wait_for(|| self.exited()).unwrap_or_else(|| {
             let _ = self.child.kill();
