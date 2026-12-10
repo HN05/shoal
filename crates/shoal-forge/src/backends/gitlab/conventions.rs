@@ -13,8 +13,8 @@ impl Conventions for GitLab {
         name.contains("::")
     }
 
-    /// The project's milestones and those of the groups above it, which
-    /// lists both open and closed ones unless asked for one state.
+    /// The project's milestones and those of the groups above it, which lists
+    /// both open and closed ones unless asked for one state.
     fn milestones_endpoint(&self, repo: &ForgeRepo) -> String {
         repo.repo_endpoint("milestones?include_ancestors=true")
     }

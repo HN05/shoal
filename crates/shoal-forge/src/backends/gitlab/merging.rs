@@ -22,8 +22,8 @@ use shoal_forge_types::{
 };
 
 impl Merging for GitLab {
-    /// GitLab counts the target branch's commits the source branch lacks
-    /// when asked.
+    /// GitLab counts the target branch's commits the source branch lacks when
+    /// asked.
     async fn behind(
         &self,
         repo: &ForgeRepo,
@@ -115,7 +115,6 @@ impl Merging for GitLab {
     }
 }
 
-/// How a merge merges.
 struct Merge<'a> {
     method: Option<MergeMethod>,
     message: Option<&'a str>,
@@ -123,9 +122,7 @@ struct Merge<'a> {
 }
 
 /// GitLab merges with the project's merge method, squashing as the method
-/// `merge` names says, or as the project's squash setting says without
-/// one, at the head `current` had when read, now or once the pipeline
-/// succeeds when `when_pipeline_succeeds`.
+/// `merge` names says, or as the project's squash setting says without one.
 fn merge_request(
     endpoint: String,
     current: &Current,

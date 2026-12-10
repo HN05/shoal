@@ -28,8 +28,8 @@ use shoal_forge_types::{
 };
 
 impl Runs for Bitbucket {
-    /// A workflow names a custom pipeline; without one the branch's own
-    /// pipeline runs. Inputs are its variables.
+    /// A workflow names a custom pipeline; without one the branch's own pipeline
+    /// runs. Inputs are its variables.
     fn start_run(&self, repo: &ForgeRepo, run: &NewRun) -> Result<Request> {
         let mut target = json!({
             "type": "pipeline_ref_target",

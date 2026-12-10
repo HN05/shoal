@@ -1,4 +1,3 @@
-//! Bitbucket Cloud: its REST shapes, and the credentials Shoal sends to it.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
@@ -82,10 +81,8 @@ impl Backend for Bitbucket {
     }
 }
 
-/// Shoal registers no runners for Bitbucket, whose jobs run on its own.
 impl Runners for Bitbucket {}
 
-/// Bitbucket records no dependencies between issues.
 impl Dependencies for Bitbucket {}
 
 fn listed(comments: &[Value]) -> Vec<&Value> {
@@ -95,7 +92,6 @@ fn listed(comments: &[Value]) -> Vec<&Value> {
         .collect()
 }
 
-/// The first comment of the thread of each comment ID.
 fn roots(comments: &[&Value]) -> impl Fn(u64) -> u64 {
     let parents: BTreeMap<u64, u64> = comments
         .iter()
@@ -109,12 +105,10 @@ fn roots(comments: &[&Value]) -> impl Fn(u64) -> u64 {
     }
 }
 
-/// `text` as a quoted Bitbucket query string.
 fn literal(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Bitbucket answers every capability alike on every server.
 impl crate::capability::ServerSupport for Bitbucket {}
 
 #[cfg(test)]

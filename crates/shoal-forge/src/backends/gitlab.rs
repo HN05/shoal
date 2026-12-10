@@ -1,5 +1,3 @@
-//! GitLab's REST shapes: issues and merge requests numbered by `iid`,
-//! projects addressed by their encoded path, and states of its own.
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -76,10 +74,9 @@ impl Backend for GitLab {
     }
 }
 
-/// Shoal registers no runners for GitLab, whose jobs run on its own.
 impl Runners for GitLab {}
 
-/// A discussion's notes without the ones GitLab writes for events.
+/// Leaves out the notes GitLab writes for events.
 fn notes(discussion: &Value) -> Vec<&Value> {
     discussion["notes"]
         .as_array()
@@ -94,8 +91,7 @@ fn username(user: &Value) -> String {
     user["username"].as_str().unwrap_or("ghost").to_owned()
 }
 
-/// The state a commit status, pipeline or job reports. One being cancelled
-/// is pending until it ends.
+/// One being cancelled is pending until it ends.
 fn status_state(status: &Value) -> Result<CheckState> {
     Ok(match status.as_str() {
         Some("created" | "waiting_for_resource" | "pending" | "scheduled") => CheckState::Waiting,
@@ -109,8 +105,7 @@ fn status_state(status: &Value) -> Result<CheckState> {
     })
 }
 
-/// The newest status of each name, by name; a retried job keeps its
-/// earlier ones.
+/// A retried job keeps its earlier statuses.
 fn latest_statuses(statuses: &[Value]) -> Result<Vec<(&str, &Value)>> {
     let keyed = statuses
         .iter()
@@ -125,5 +120,4 @@ fn latest_statuses(statuses: &[Value]) -> Result<Vec<(&str, &Value)>> {
     Ok(rest::latest_by_key(keyed))
 }
 
-/// GitLab answers every capability alike on every server.
 impl crate::capability::ServerSupport for GitLab {}

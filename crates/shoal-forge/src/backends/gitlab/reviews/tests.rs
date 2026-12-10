@@ -156,7 +156,6 @@ fn published_notes_are_the_newest_with_each_body_of_the_review() -> Result<()> {
         note(6, 1, "Same"),
         note(5, 1, "Same"),
     ]);
-    // Another reviewer's note with the same text stays theirs.
     assert_eq!(
         published(&notes, &json!(1), &review),
         ["discussion:9", "discussion:8", "discussion:6"]

@@ -129,7 +129,6 @@ fn merge_requests_read_branches_drafts_and_conflicts() {
     merged["sha"] = json!("head");
     let current = gitlab().current(ItemKind::Pr, 7, &merged).unwrap();
     assert_eq!(current.item.state, ItemState::Merged);
-    // A fast-forward merge leaves the source branch's head on the target.
     assert_eq!(current.merge_commit, Some("head".into()));
     merged["squash_commit_sha"] = json!("squashed");
     let current = gitlab().current(ItemKind::Pr, 7, &merged).unwrap();

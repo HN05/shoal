@@ -8,7 +8,6 @@ use crate::{
 use shoal_forge_types::{ForgeRepo, ci::CiAction};
 
 impl Checks for Bitbucket {
-    /// No CI job Shoal can act on, since it reads no Pipelines jobs.
     async fn ci_checks(
         &self,
         _repo: &ForgeRepo,

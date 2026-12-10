@@ -1,5 +1,3 @@
-//! GitLab's award emoji as reactions, under GitHub's names for the ones
-//! both forges have.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -109,7 +107,6 @@ fn remove(endpoint: String, own: &Listed) -> Result<Request> {
     ))
 }
 
-/// GitHub's name for GitLab's emoji `name`, where GitHub has the reaction.
 fn github_name(name: &str) -> String {
     NAMES
         .iter()

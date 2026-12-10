@@ -61,9 +61,7 @@ impl Merging for Bitbucket {
     }
 }
 
-/// Bitbucket's strategy for each merge method, where rebasing
-/// fast-forwards, or without one the repository's default strategy, with
-/// `message` as a squash merge's commit message.
+/// Bitbucket's strategy for a rebase merge fast-forwards.
 fn merge_request(
     endpoint: String,
     method: Option<MergeMethod>,

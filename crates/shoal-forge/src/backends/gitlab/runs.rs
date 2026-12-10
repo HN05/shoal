@@ -32,8 +32,8 @@ use shoal_forge_types::{
 };
 
 impl Runs for GitLab {
-    /// A branch has one pipeline, from its `.gitlab-ci.yml`, whose
-    /// `spec:inputs` take the run's inputs.
+    /// A branch has one pipeline, from its `.gitlab-ci.yml`, whose `spec:inputs`
+    /// take the run's inputs.
     fn start_run(&self, repo: &ForgeRepo, run: &NewRun) -> Result<Request> {
         ensure!(
             run.workflow.is_none(),
@@ -55,13 +55,12 @@ impl Runs for GitLab {
         response["web_url"].as_str().map(Into::into)
     }
 
-    /// A pipeline's number is its API ID.
     fn run_path(&self, number: RunNumber) -> String {
         format!("pipelines/{number}")
     }
 
-    /// A tag's pipeline ran on no branch, and a branch has one pipeline,
-    /// so none names a workflow.
+    /// A tag's pipeline ran on no branch, and a branch has one pipeline, so none
+    /// names a workflow.
     fn run_item(&self, _repo: &ForgeRepo, value: &Value) -> Result<Run> {
         let status = status_state(&value["status"])?;
         Ok(Run {
@@ -148,8 +147,8 @@ impl JobShapes for GitLab {
     }
 }
 
-/// The state of a pipeline's job. A canceled job was cancelled, while a
-/// canceled pipeline can also hide a failed job.
+/// A canceled pipeline can hide a failed job, so a job's state comes from
+/// the job.
 fn job_state(status: &Value) -> Result<JobState> {
     Ok(match status_state(status)? {
         CheckState::Cancelled => JobState::Cancelled,

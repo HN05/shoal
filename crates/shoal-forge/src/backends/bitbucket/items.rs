@@ -45,10 +45,9 @@ impl Items for Bitbucket {
         rest::list_items(repo, account, kind, &endpoint, search).await
     }
 
-    /// One update of the changed fields. Bitbucket has no labels, keeps
-    /// draft state as a flag, replaces reviewers by Atlassian account ID,
-    /// gives an issue at most one assignee, by account ID, and takes its
-    /// milestone by name.
+    /// Bitbucket has no labels, keeps draft state as a flag, replaces reviewers
+    /// by Atlassian account ID, gives an issue at most one assignee, by account
+    /// ID, and takes its milestone by name.
     fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
         if !edit.add_labels.is_empty() || !edit.remove_labels.is_empty() {
             return Err(capability::unsupported(self, Capability::Labels));
@@ -141,8 +140,8 @@ impl Items for Bitbucket {
         Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
     }
 
-    /// Nicknames are not unique, so the comment's account is compared with
-    /// the login's by UUID.
+    /// Nicknames are not unique, so the comment's account is compared with the
+    /// login's by UUID.
     async fn wrote(
         &self,
         repo: &ForgeRepo,
@@ -178,7 +177,6 @@ impl ItemShapes for Bitbucket {
         "hash"
     }
 
-    /// An issue or pull request as Bitbucket reports it.
     fn current(
         &self,
         repo: &ForgeRepo,
@@ -255,7 +253,7 @@ impl ItemShapes for Bitbucket {
         false
     }
 
-    // Bitbucket keeps no ref for a pull request's head.
+    /// Bitbucket keeps no ref for a pull request's head.
     fn pull_head_ref(&self, _number: PullNumber) -> Option<String> {
         None
     }
@@ -269,8 +267,7 @@ impl ItemShapes for Bitbucket {
         )
     }
 
-    /// Decline a pull request, or resolve or reopen an issue. Bitbucket
-    /// cannot reopen a declined pull request.
+    /// Bitbucket cannot reopen a declined pull request.
     fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request> {
         let endpoint = repo.item_endpoint(item.kind, item.number);
         Ok(match (item.kind, state) {
@@ -315,12 +312,10 @@ impl ItemShapes for Bitbucket {
     }
 }
 
-/// The issue states Shoal reads as open, and as closed.
 const OPEN_ISSUE_STATES: [&str; 3] = ["new", "open", "on hold"];
 
 const CLOSED_ISSUE_STATES: [&str; 5] = ["resolved", "invalid", "duplicate", "wontfix", "closed"];
 
-/// The endpoint of the comment `subject` of item `number`, inline or not.
 fn comment_endpoint(
     repo: &ForgeRepo,
     kind: ItemKind,
@@ -336,15 +331,12 @@ fn comment_endpoint(
     ))
 }
 
-/// Whether `author`, as a comment names its user, is the account `user`
-/// describes; a deleted account's comment has no user.
+/// A deleted account's comment has no user.
 fn same_account(user: &Value, author: &Value) -> Result<bool> {
     let own = text(&user["uuid"]).context("Bitbucket did not report your account's UUID")?;
     Ok(text(&author["uuid"]).is_some_and(|uuid| uuid == own))
 }
 
-/// The list endpoint that runs `search` for items of `kind`, newest first,
-/// as a Bitbucket query. Bitbucket has no labels.
 fn search_endpoint(kind: ItemKind, search: &Search) -> String {
     let (resource, text_fields) = match kind {
         ItemKind::Issue => ("issues", ["title", "content.raw"]),

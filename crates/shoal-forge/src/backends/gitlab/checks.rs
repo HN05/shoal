@@ -49,7 +49,6 @@ impl Checks for GitLab {
         Ok((Operation::Post(endpoint), vec![job.name.clone()]))
     }
 
-    /// Traces mark each end of a collapsible section.
     fn plain_log(&self, log: &str) -> String {
         plain::readable(&plain::without_sections(log))
     }
