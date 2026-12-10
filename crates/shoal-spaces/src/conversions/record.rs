@@ -127,10 +127,9 @@ pub fn restore_chat(
     records.executions().forget_command_executions(tx, id)?;
     let reads_ended = forget_worktree(tx, id)?;
     give_back_chat_row(tx, id, row)?;
-    forget_completion(tx, id)?;
-    if let Some(kept) = &row.space_completion {
-        let completion = kept.record.clone().completion(kept.error.clone());
-        crate::spaces::done::rows::write(tx, id, &completion, kept.cause)?;
+    match &row.space_completion {
+        Some(kept) => give_back_completion(tx, id, kept)?,
+        None => forget_completion(tx, id)?,
     }
     forget(tx, id)?;
     Ok(FollowUps::wake(Wake::Agents).and(reads_ended))
@@ -191,6 +190,14 @@ fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
     Ok(reads_ended)
+}
+
+/// The chat's `kept` completion takes the place of the workspace's, which
+/// it replaces rather than withdraws: a withdrawal journals at the commit,
+/// after the completion that follows it.
+fn give_back_completion(tx: &Write<'_>, id: &SpaceId, kept: &KeptCompletion) -> Result<()> {
+    let completion = kept.record.clone().completion(kept.error.clone());
+    crate::spaces::done::rows::write(tx, id, &completion, kept.cause)
 }
 
 /// The completion ends with the kind the space had.

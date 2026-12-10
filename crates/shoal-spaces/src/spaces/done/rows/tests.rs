@@ -94,3 +94,28 @@ fn a_completion_is_journaled_unless_it_replaces_one_with_a_cleanup_error() {
     assert!(journals(true, None));
     assert!(!journals(true, Some("cleanup failed")));
 }
+
+/// The kinds of the completion events the journal keeps of the space `id`,
+/// oldest first.
+fn completion_events(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<String>> {
+    let kinds = shoal_store::test_support::journal::kinds(db, id)?.into_iter();
+    Ok(kinds
+        .filter(|kind| kind == "completed" || kind == "undone")
+        .collect())
+}
+
+#[test]
+fn a_completion_and_its_withdrawal_reach_the_space_s_journal() -> Result<()> {
+    use shoal_store::test_support::{migrated_with, seeds, write_with};
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let id = SpaceId::from("space");
+    seeds::bare_space(&db, &id)?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    write(&tx, &id, &completion(None), EventCause::Manual)?;
+    tx.commit()?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    assert!(forget(&tx, &id).is_some());
+    tx.commit()?;
+    assert_eq!(completion_events(&db, &id)?, ["completed", "undone"]);
+    Ok(())
+}

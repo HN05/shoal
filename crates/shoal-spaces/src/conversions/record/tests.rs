@@ -115,3 +115,30 @@ async fn ending_a_conversion_into_the_chat_wakes_the_waits_for_its_agent() {
 
     assert_eq!(relocated, FollowUps::wake(Wake::Agents));
 }
+
+#[test]
+fn a_chat_s_completion_given_back_replaces_the_workspace_s_without_a_withdrawal()
+-> anyhow::Result<()> {
+    use crate::migrations::TESTED;
+    use shoal_store::test_support::{migrated_with, read_with, write_with};
+    let mut db = migrated_with(TESTED)?;
+    let id = shoal_ids::space_ids::SpaceId::from("w");
+    seeds::bare_space(&db, &id)?;
+    let tx = write_with(&mut db, TESTED)?;
+    crate::spaces::done::record_done(&tx, &id)?;
+    tx.commit()?;
+    let kept: super::KeptCompletion = serde_json::from_value(serde_json::json!({
+        "record": {"head": "a".repeat(40), "cleanup": true, "integrated": false},
+        "cause": "manual"
+    }))?;
+
+    let tx = write_with(&mut db, TESTED)?;
+    super::give_back_completion(&tx, &id, &kept)?;
+    tx.commit()?;
+
+    let kinds = shoal_store::test_support::journal::kinds(&db, &id)?;
+    assert_eq!(kinds, ["created", "completed", "completed"]);
+    let recorded = crate::spaces::done::recorded(read_with(&db, TESTED)?.state(), &id);
+    assert!(recorded.is_some_and(|completion| completion.cleanup));
+    Ok(())
+}
