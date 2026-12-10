@@ -14,6 +14,7 @@ use super::{
     slots::Slot,
     state::{AdmittedOneShot, OneShotWork},
     target::{Budget, Giver},
+    timeline::{Booking, Pass, Timeline},
 };
 use crate::Agents;
 use crate::capacity;
@@ -58,6 +59,8 @@ pub struct Limits {
     /// while memory protection reads memory. Otherwise each start takes its
     /// share of the rooms, and the rest of the pass fills what is left.
     pub paced: bool,
+    /// The running builds, with when each is predicted to end.
+    pub timeline: Timeline,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -87,6 +90,7 @@ impl Limits {
             budget: None,
             won: Vec::new(),
             paced: true,
+            timeline: Timeline::default(),
         }
     }
 
@@ -107,10 +111,12 @@ pub enum Work {
     /// `after_stop`.
     OneShot { after_stop: bool },
     /// A command or seed build expected to use `expected` bytes, none while
-    /// its estimate is unknown; one protection stopped waits for healthy
-    /// readings `after_stop`.
+    /// its estimate is unknown, and to take `runs_for`, none while that is
+    /// unknown; one protection stopped waits for healthy readings
+    /// `after_stop`.
     Measured {
         expected: Option<u64>,
+        runs_for: Option<Duration>,
         after_stop: bool,
     },
     /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
@@ -124,6 +130,13 @@ pub enum Work {
 }
 
 impl Work {
+    /// Whether it starts ahead of a build that waits for memory ranked
+    /// above it, as no heavy agent's start does but a launch that starts at
+    /// once and a review.
+    fn passes_waiting_builds(self) -> bool {
+        matches!(self, Work::Launch { at_once: true } | Work::OneShot { .. })
+    }
+
     /// Whether it waits for healthy readings after a stop.
     pub fn waits_for_recovery(self) -> bool {
         matches!(
@@ -270,28 +283,33 @@ pub fn admit(
         target.claim_won(id, *band);
         admission.won.push(id.clone());
     }
-    let mut builds = Builds::default();
+    let mut builds = Builds::new(&limits.timeline);
     for entry in waiting {
         if let Work::Measured {
             expected,
+            runs_for,
             after_stop,
         } = entry.work
         {
             if after_stop && !recovered {
                 continue;
             }
-            if let Err(held) = measured_fit(&builds, &mut target, &rooms, entry, expected) {
-                builds.held(expected, &held);
-                admission.hold(entry, held);
-                continue;
-            }
+            let build = (expected, runs_for);
+            let pass = match measured_fit(&builds, &mut target, &rooms, entry, build) {
+                Ok(pass) => pass,
+                Err(held) => {
+                    admission.hold(entry, builds.held(expected, *held));
+                    continue;
+                }
+            };
+            builds.passed(pass);
             rooms.start(expected, false);
             recovered &= !after_stop;
             admission.admitted.push(entry.id.clone());
             continue;
         }
         if let Work::Job { cost } = entry.work {
-            let held = job_fits(
+            let fit = job_fits(
                 &builds,
                 &mut target,
                 &rooms,
@@ -299,11 +317,14 @@ pub fn admit(
                 entry,
                 cost,
             );
-            if let Err(held) = held {
-                builds.held(cost.memory(), &held);
-                admission.hold(entry, held);
-                continue;
-            }
+            let pass = match fit {
+                Ok(pass) => pass,
+                Err(held) => {
+                    admission.hold(entry, builds.held(cost.memory(), *held));
+                    continue;
+                }
+            };
+            builds.passed(pass);
             rooms.start(cost.memory(), true);
             jobs += 1;
             admission.admitted.push(entry.id.clone());
@@ -336,6 +357,11 @@ pub fn admit(
             admission.unadmittable.push((entry.id.clone(), never));
             continue;
         }
+        let won = admission.won.contains(&entry.id);
+        if builds.waiting && !won && !entry.work.passes_waiting_builds() {
+            admission.hold(entry, Some(HeldBy::BehindBuild));
+            continue;
+        }
         let repository = entry.repository.as_ref();
         let in_repository = repository.map_or(0, |id| used.get(id.as_str()).copied().unwrap_or(0));
         // A one-shot run, such as a review, holds no heavy slot, so no count
@@ -349,7 +375,7 @@ pub fn admit(
             continue;
         }
         let claimed = match entry.work {
-            _ if admission.won.contains(&entry.id) => Ok(false),
+            _ if won => Ok(false),
             Work::Pooled => target.bid(entry),
             _ => target.claim(entry, None).map_or(Ok(false), Err),
         };
@@ -385,58 +411,158 @@ pub fn admit(
 }
 
 /// The jobs, commands and seed builds waiting as one admission pass
-/// weighs them.
-#[derive(Default)]
-struct Builds {
+/// weighs them, and the booking of the highest-ranked one that waits for
+/// memory.
+struct Builds<'a> {
+    timeline: &'a Timeline,
     /// Whether one the pass weighed waits.
     waiting: bool,
     /// Whether one the pass weighed waits without an estimate.
     unestimated_waits: bool,
+    /// When the highest-ranked one that waits for memory starts, once the
+    /// pass weighed it.
+    booking: Option<Booking>,
 }
 
-impl Builds {
-    /// What holds back a build expected to use `memory`: while its estimate
-    /// is unknown, a build that ranks ahead of it and waits; and any build
-    /// ranked below one that waits without an estimate, so that one starts
-    /// once room for it frees.
-    fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
+/// What holds back a build, and where its memory stands in the target set.
+struct Held {
+    unfit: Unfit,
+    target: InTarget,
+}
+
+/// Where the memory of a build held back for it stands in the target set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum InTarget {
+    /// It did not fit, with this much left beside the running work that
+    /// keeps its memory.
+    Short(i128),
+    /// It took its memory, which the running work it displaced has yet to
+    /// give back.
+    Claimed,
+    /// No target set weighs memory, such as without memory readings.
+    Unweighed,
+}
+
+impl From<Unfit> for Box<Held> {
+    fn from(unfit: Unfit) -> Self {
+        Box::new(Held {
+            unfit,
+            target: InTarget::Unweighed,
+        })
+    }
+}
+
+impl<'a> Builds<'a> {
+    fn new(timeline: &'a Timeline) -> Self {
+        Self {
+            timeline,
+            waiting: false,
+            unestimated_waits: false,
+            booking: None,
+        }
+    }
+
+    /// What holds back a build expected to use `memory` and to take
+    /// `runs_for`, or how it passes a booking: while its estimate is
+    /// unknown, a build that ranks ahead of it and waits; any build ranked
+    /// below one that waits without an estimate, so that one starts once
+    /// room for it frees; and below a booked one, a build that neither ends
+    /// before the booking nor fits beside it.
+    fn fits(&self, memory: Option<u64>, runs_for: Option<Duration>) -> Result<Option<Pass>, Unfit> {
         if memory.is_none() && self.waiting {
             return Err(Some(HeldBy::Unestimated));
         }
-        match self.unestimated_waits {
-            true => Err(Some(HeldBy::BehindUnestimated)),
-            false => Ok(()),
+        if self.unestimated_waits {
+            return Err(Some(HeldBy::BehindUnestimated));
+        }
+        let (Some(booking), Some(memory)) = (self.booking, memory) else {
+            return Ok(None);
+        };
+        match booking.passes(memory, runs_for) {
+            Some(pass) => Ok(Some(pass)),
+            None => Err(Some(HeldBy::BehindBooking {
+                booked: self.booked_at(booking),
+                ends: runs_for.map(|runs_for| self.timeline.at(runs_for)),
+            })),
         }
     }
 
     /// A build expected to use `memory`, none while unknown, waits for
-    /// `held`. It counts as waiting only for memory, which every build
-    /// takes, rather than a limit of its kind, such as `machine.max_jobs`.
-    fn held(&mut self, memory: Option<u64>, held: &Unfit) {
-        if !matches!(held, Some(HeldBy::Memory { .. } | HeldBy::Unestimated)) {
-            return;
+    /// `held`, which this returns, with its booking for the first that
+    /// waits for memory with an estimate. A build counts as waiting only
+    /// for memory, which every build takes, rather than a limit of its
+    /// kind, such as `machine.max_jobs`.
+    fn held(&mut self, memory: Option<u64>, held: Held) -> Unfit {
+        let for_memory = matches!(
+            held.unfit,
+            Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
+        );
+        if !for_memory {
+            return held.unfit;
         }
         self.waiting = true;
         self.unestimated_waits |= memory.is_none();
+        match (held.unfit, memory, self.booking) {
+            (Some(HeldBy::Memory { needed, left }), Some(_), None) => {
+                self.book(needed, left, held.target)
+            }
+            (unfit, ..) => unfit,
+        }
+    }
+
+    /// Book the start of the highest-ranked build that waits for memory,
+    /// which needs more than `needed` where `left` is left, as `target`
+    /// says where its memory stands, and say what holds it back.
+    fn book(&mut self, needed: u64, left: u64, target: InTarget) -> Unfit {
+        let free = match target {
+            // Its start waits only for the memory displaced work gives back.
+            InTarget::Claimed => {
+                self.booking = Some(Booking::now());
+                return Some(HeldBy::Memory { needed, left });
+            }
+            InTarget::Short(free) => free,
+            InTarget::Unweighed => i128::from(left),
+        };
+        let booking = self.timeline.booking(needed, free);
+        self.booking = Some(booking);
+        let at = self.booked_at(booking);
+        Some(HeldBy::Booked { needed, left, at })
+    }
+
+    /// Leave less beside the booking once a build that passed it started.
+    fn passed(&mut self, pass: Option<Pass>) {
+        if let (Some(booking), Some(pass)) = (self.booking.as_mut(), pass) {
+            booking.passed(pass);
+        }
+    }
+
+    /// When `booking` starts its build, none while that is unknown.
+    fn booked_at(&self, booking: Booking) -> Option<shoal_protocol::time::UnixTime> {
+        match booking {
+            Booking::At { after, .. } => Some(self.timeline.at(after)),
+            Booking::Unknown => None,
+        }
     }
 }
 
 /// What holds back the command or seed build `entry`, expected to use
-/// `expected` bytes, or an agent's start while its estimate is unknown.
+/// `expected` bytes and to take `runs_for`, or an agent's start while its
+/// estimate is unknown, or how it passes a booking.
 fn measured_fit(
     builds: &Builds,
     target: &mut Target,
     rooms: &Rooms,
     entry: &Waiting,
-    expected: Option<u64>,
-) -> Result<(), Unfit> {
-    builds.fits(expected)?;
+    (expected, runs_for): (Option<u64>, Option<Duration>),
+) -> Result<Option<Pass>, Box<Held>> {
+    let pass = builds.fits(expected, runs_for)?;
     claimed(target, entry, expected)?;
-    rooms.fits_command(expected)
+    (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
+    Ok(pass)
 }
 
 /// What holds back the CI job `entry`, expected to use `cost`, beside
-/// `running` jobs under `limits`.
+/// `running` jobs under `limits`, or how it passes a booking.
 fn job_fits(
     builds: &Builds,
     target: &mut Target,
@@ -444,18 +570,24 @@ fn job_fits(
     (limits, running): (&JobLimits, u32),
     entry: &Waiting,
     cost: capacity::JobCost,
-) -> Result<(), Unfit> {
-    builds.fits(cost.memory())?;
+) -> Result<Option<Pass>, Box<Held>> {
+    let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
+    let pass = builds.fits(cost.memory(), runs_for)?;
     job_fit(limits, running)?;
     claimed(target, entry, cost.memory())?;
-    rooms.fits_job(cost)
+    (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;
+    Ok(pass)
 }
 
 /// What holds back `entry` from `target`'s claim of `memory`, or else an
-/// agent's start.
-fn claimed(target: &mut Target, entry: &Waiting, memory: Option<u64>) -> Result<(), Unfit> {
+/// agent's start, with what the target set leaves free beside the running
+/// work that keeps its memory.
+fn claimed(target: &mut Target, entry: &Waiting, memory: Option<u64>) -> Result<(), Box<Held>> {
     match target.claim(entry, memory) {
-        Some(held) => Err(Some(held)),
+        Some(held) => Err(Box::new(Held {
+            unfit: Some(held),
+            target: (target.kept_free()).map_or(InTarget::Unweighed, InTarget::Short),
+        })),
         None => Ok(()),
     }
 }
@@ -557,6 +689,22 @@ impl Target {
             budget.claim_all(band);
         }
         self.claimants.push((id.clone(), band));
+    }
+
+    /// What the budget leaves free beside the running work that keeps
+    /// its memory, none without one.
+    fn kept_free(&self) -> Option<i128> {
+        self.budget.as_ref().map(Budget::kept_free)
+    }
+
+    /// What holds back a build that the budget, if any, let take its
+    /// memory, where the room now free does not fit it for `unfit`.
+    fn held_after_claim(&self, unfit: Unfit) -> Box<Held> {
+        let target = match self.budget {
+            Some(_) => InTarget::Claimed,
+            None => InTarget::Unweighed,
+        };
+        Box::new(Held { unfit, target })
     }
 
     fn displaced(self) -> Vec<Giver> {

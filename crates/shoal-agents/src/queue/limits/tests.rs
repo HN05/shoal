@@ -1,7 +1,7 @@
 use super::*;
 use crate::queue::target::Giving;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{priority::Priority, rank::Tier};
+use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 const GIB: u64 = 1 << 30;
 
@@ -24,6 +24,7 @@ fn command(id: &str, expected: u64) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: Some(expected),
+            runs_for: None,
             after_stop: false,
         },
         ..job(id, 0)
@@ -47,6 +48,7 @@ fn unestimated(id: &str) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: None,
+            runs_for: None,
             after_stop: false,
         },
         ..job(id, 0)
@@ -207,8 +209,9 @@ fn jobs_count_only_against_their_own_limits_and_share_the_pass_start() {
     // Measured memory starts one entry a pass, a job or an agent, where it
     // fits.
     assert_eq!(admit(&[], &queue, &dynamic(free(5 * GIB)), false), ["j1"]);
-    // A job too big for the room keeps its place and the agent behind it starts.
-    assert_eq!(admit(&[], &queue, &dynamic(free(3 * GIB)), false), ["a1"]);
+    // A job too big for the room keeps its place, and the agent behind it
+    // waits for it.
+    assert!(admit(&[], &queue, &dynamic(free(3 * GIB)), false).is_empty());
     // Room too small for an agent's memory still starts a smaller job.
     let big_agents = capacity::Room::Free {
         memory: 5 * GIB,
@@ -445,11 +448,16 @@ fn each_entry_passed_over_names_what_holds_it() {
         held(&["b"], &queue, &low_disk),
         held_by(&[("a1", HeldBy::Disk), ("j1", HeldBy::Disk)])
     );
-    // Measured memory names what each needs and what is left.
-    let memory = |needed| HeldBy::Memory { needed, left: GIB };
+    // Measured memory names what the job needs and what is left, and the
+    // agent behind it waits for it.
+    let booked = HeldBy::Booked {
+        needed: 4 * GIB,
+        left: GIB,
+        at: None,
+    };
     assert_eq!(
         held(&[], &queue, &dynamic(free(GIB))),
-        held_by(&[("a1", memory(2 * GIB)), ("j1", memory(4 * GIB))])
+        held_by(&[("a1", HeldBy::BehindBuild), ("j1", booked)])
     );
     // An entry behind the pass's one start is held by nothing to report.
     assert!(held(&[], &queue, &dynamic(free(10 * GIB))).is_empty());
@@ -596,14 +604,25 @@ fn command_giver(id: &str, band: Band, cost: u64) -> Giver {
 }
 
 #[test]
-fn lower_ranked_work_takes_memory_higher_ranked_work_cannot_use() {
+fn lower_ranked_work_takes_memory_higher_ranked_work_leaves_beside_its_booking() {
     // A PR's job needs 4 GiB where 1 GiB is left and nothing gives memory
-    // back, so a small new job starts rather than leave the machine idle.
+    // back: it books the end of a running build, which leaves 1 GiB beside
+    // it, so a small new job starts rather than leave the machine idle.
+    let limits = Limits {
+        timeline: Timeline {
+            now: UnixTime::from_seconds(1_000),
+            running: vec![crate::queue::timeline::Running {
+                holds: 4 * GIB,
+                ends_in: Some(10 * MINUTE),
+            }],
+        },
+        ..one_gib_beside(Vec::new())
+    };
     let queue = [
         ranked(job("pr-job", 4 * GIB), Priority::NORMAL, Tier::Checking),
         job("new-job", GIB / 2),
     ];
-    let pass = super::admit(&[], &queue, &one_gib_beside(Vec::new()), false);
+    let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.admitted, ["new-job"]);
     assert!(pass.displaced.is_empty());
 }
@@ -620,11 +639,17 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
     // The job waits for the memory the command gives back, which the
-    // lower-ranked command may not take meanwhile: of the 5 GiB, the job
-    // leaves 1.
-    let memory = |needed| HeldBy::Memory { needed, left: GIB };
-    assert_eq!(pass.held.get("pr-job"), Some(&memory(4 * GIB)));
-    assert_eq!(pass.held.get("test"), Some(&memory(2 * GIB)));
+    // lower-ranked command may not take meanwhile.
+    let memory = HeldBy::Memory {
+        needed: 4 * GIB,
+        left: GIB,
+    };
+    assert_eq!(pass.held.get("pr-job"), Some(&memory));
+    let behind = HeldBy::BehindBooking {
+        booked: Some(UnixTime::EPOCH),
+        ends: None,
+    };
+    assert_eq!(pass.held.get("test"), Some(&behind));
 }
 
 #[test]
@@ -707,9 +732,14 @@ fn a_job_beside_agents_and_no_build_starts_whatever_its_estimate() {
 fn an_entry_needing_all_that_is_left_takes_none_of_it() {
     // As admission, the target needs more left than an entry's estimate.
     let limits = one_gib_beside(Vec::new());
-    let queue = [command("exact", GIB), command("small", GIB / 2)];
+    let queue = [command("exact", GIB)];
     let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["small"]);
+    let booked = HeldBy::Booked {
+        needed: GIB,
+        left: GIB,
+        at: None,
+    };
+    assert_eq!(pass.held.get("exact"), Some(&booked));
 }
 
 #[test]
@@ -773,16 +803,22 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
         waiting(&[("agent", "a")]).remove(0),
         command("build", 2 * GIB),
     ];
-    let memory = HeldBy::Memory {
+    // The job books, and the agent and the build behind it wait for it.
+    let booked = HeldBy::Booked {
         needed: 2 * GIB,
         left: GIB,
+        at: None,
+    };
+    let behind = HeldBy::BehindBooking {
+        booked: None,
+        ends: None,
     };
     assert_eq!(
         held(&[], &queue, &counts),
         [
-            ("agent".to_owned(), memory.clone()),
-            ("build".to_owned(), memory.clone()),
-            ("ci".to_owned(), memory)
+            ("agent".to_owned(), HeldBy::BehindBuild),
+            ("build".to_owned(), behind),
+            ("ci".to_owned(), booked)
         ]
     );
 }
@@ -819,12 +855,13 @@ fn a_job_takes_an_idle_agents_memory_under_an_agent_count() {
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
-    // The command behind the job finds the agent's memory taken.
-    let left = HeldBy::Memory {
-        needed: 4 * GIB,
-        left: GIB,
+    // The command behind the job waits for it to start in the agent's
+    // memory.
+    let behind = HeldBy::BehindBooking {
+        booked: Some(UnixTime::EPOCH),
+        ends: None,
     };
-    assert_eq!(pass.held.get("test"), Some(&left));
+    assert_eq!(pass.held.get("test"), Some(&behind));
 }
 
 #[test]
@@ -944,9 +981,10 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
         held(&[], &waiting, &limits),
         [(
             "test".into(),
-            HeldBy::Memory {
+            HeldBy::Booked {
                 needed: 6 * GIB,
-                left: 4 * GIB
+                left: 4 * GIB,
+                at: None,
             }
         )]
     );
@@ -990,6 +1028,7 @@ fn a_stopped_command_waits_for_healthy_readings() {
     let stopped = Waiting {
         work: Work::Measured {
             expected: Some(GIB),
+            runs_for: None,
             after_stop: true,
         },
         ..job("stopped", 0)
@@ -1117,11 +1156,12 @@ fn a_bid_keeps_its_room_from_local_work_after_it() {
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.admitted, ["pooled"]);
-    let memory = HeldBy::Memory {
+    let booked = HeldBy::Booked {
         needed: GIB / 4,
         left: 0,
+        at: None,
     };
-    assert_eq!(pass.held.get("small"), Some(&memory));
+    assert_eq!(pass.held.get("small"), Some(&booked));
 }
 
 #[test]
@@ -1295,4 +1335,182 @@ fn a_job_a_limit_of_its_kind_holds_holds_back_no_build_without_an_estimate() {
         held(&[], &waiting, &limits),
         [("ci".into(), HeldBy::MaxJobs)]
     );
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// A command expected to use `expected` bytes and to take `runs_for`.
+fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
+    Waiting {
+        work: Work::Measured {
+            expected: Some(expected),
+            runs_for: Some(runs_for),
+            after_stop: false,
+        },
+        ..job(id, 0)
+    }
+}
+
+/// Limits where measured memory leaves `free` bytes beside running builds
+/// that each hold their bytes until their predicted end.
+fn beside_running(free: u64, running: &[(u64, Option<Duration>)]) -> Limits {
+    let running = (running.iter())
+        .map(|(holds, ends_in)| crate::queue::timeline::Running {
+            holds: *holds,
+            ends_in: *ends_in,
+        })
+        .collect();
+    Limits {
+        timeline: Timeline {
+            now: UnixTime::from_seconds(1_000),
+            running,
+        },
+        ..dynamic(self::free(free))
+    }
+}
+
+fn at(after: Duration) -> Option<UnixTime> {
+    Some(UnixTime::from_seconds(1_000) + after)
+}
+
+#[test]
+fn the_highest_ranked_build_waiting_for_memory_books_the_end_that_frees_it() {
+    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
+
+    let held = held(&[], &[command("big", 10 * GIB)], &limits);
+
+    let booked = HeldBy::Booked {
+        needed: 10 * GIB,
+        left: 4 * GIB,
+        at: at(10 * MINUTE),
+    };
+    assert_eq!(held, [("big".into(), booked)]);
+}
+
+#[test]
+fn a_short_command_passes_a_waiting_build_and_a_long_one_does_not() {
+    // The big build starts once the running one ends in 10 minutes, with
+    // 2 GiB beside it.
+    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
+    let waiting = [
+        command("big", 10 * GIB),
+        timed("long", 3 * GIB, 30 * MINUTE),
+        timed("short", 3 * GIB, 5 * MINUTE),
+    ];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert_eq!(pass.admitted, ["short"]);
+    let behind = HeldBy::BehindBooking {
+        booked: at(10 * MINUTE),
+        ends: at(30 * MINUTE),
+    };
+    assert_eq!(pass.held.get("long"), Some(&behind));
+}
+
+#[test]
+fn a_build_that_fits_beside_the_booking_passes_whatever_its_length() {
+    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
+    let waiting = [
+        command("big", 10 * GIB),
+        command("beside", GIB),
+        command("past", 2 * GIB),
+    ];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert_eq!(pass.admitted, ["beside"], "{:?}", pass.held);
+    let behind = HeldBy::BehindBooking {
+        booked: at(10 * MINUTE),
+        ends: None,
+    };
+    assert_eq!(pass.held.get("past"), Some(&behind));
+}
+
+#[test]
+fn nothing_passes_a_build_booked_past_a_running_build_of_unknown_length() {
+    let limits = beside_running(4 * GIB, &[(8 * GIB, None)]);
+    let waiting = [command("big", 10 * GIB), timed("short", GIB, MINUTE)];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    let booked = HeldBy::Booked {
+        needed: 10 * GIB,
+        left: 4 * GIB,
+        at: None,
+    };
+    assert_eq!(pass.held.get("big"), Some(&booked));
+}
+
+#[test]
+fn a_job_passes_a_waiting_build_only_as_a_command_does() {
+    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
+    let timed_job = |id: &str, runs_for: Duration| {
+        let mut cost = capacity::JobCost::counted_at(3 * GIB);
+        if let Some(estimate) = cost.estimate.as_mut() {
+            estimate.duration = Some(shoal_protocol::runs::ExpectedDuration {
+                seconds: runs_for.as_secs(),
+                margin: 0,
+                source: shoal_protocol::runs::EstimateSource::Own,
+                errors: shoal_protocol::runs::EstimateSource::Own,
+            });
+        }
+        Waiting {
+            work: Work::Job { cost },
+            ..job(id, 0)
+        }
+    };
+    let waiting = [
+        command("big", 10 * GIB),
+        timed_job("long", 30 * MINUTE),
+        timed_job("short", 5 * MINUTE),
+    ];
+
+    assert_eq!(admit(&[], &waiting, &limits, false), ["short"]);
+}
+
+/// A heavy agent's launch.
+fn launch(id: &str) -> Waiting {
+    Waiting {
+        work: Work::Launch { at_once: false },
+        ..job(id, 0)
+    }
+}
+
+/// A restore of a stopped agent.
+fn restore(id: &str) -> Waiting {
+    Waiting {
+        work: Work::Restore {
+            holds_slot: false,
+            wake: Wake::Slot,
+        },
+        ..job(id, 0)
+    }
+}
+
+#[test]
+fn an_agent_start_waits_behind_a_build_that_waits_for_memory() {
+    let limits = Limits {
+        room: free(8 * GIB),
+        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
+    };
+    let waiting = [command("big", 10 * GIB), launch("agent"), restore("asleep")];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert_eq!(pass.held.get("agent"), Some(&HeldBy::BehindBuild));
+    assert_eq!(pass.held.get("asleep"), Some(&HeldBy::BehindBuild));
+}
+
+#[test]
+fn an_agent_ranked_above_a_waiting_build_starts_ahead_of_it() {
+    let limits = Limits {
+        room: free(8 * GIB),
+        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
+    };
+    let waiting = [launch("agent"), command("big", 10 * GIB)];
+
+    assert_eq!(admit(&[], &waiting, &limits, false), ["agent"]);
 }

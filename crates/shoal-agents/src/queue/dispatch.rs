@@ -19,8 +19,9 @@ use super::{
     limits::{Admission, Waiting, Wake, Work, admit},
     pooled::PooledOffer,
     slots::Slot,
-    state::OneShotWork,
+    state::{OneShotWork, WaitingOneShot},
     store::{QueuedRow, queued_rows},
+    timeline::{Running, Timeline},
     waits::{
         QueueWait, WaitRank, WaitReason, Waiter,
         store::record_waits,
@@ -274,13 +275,16 @@ impl WaitingWork {
     }
 }
 
-/// What admission weighs for a one-shot run of `work`, a command or seed
-/// build at `weight`, which waits for healthy readings `after_stop`.
-fn oneshot_work(work: OneShotWork, weight: Option<u64>, after_stop: bool) -> Work {
-    match work {
+/// What admission weighs for the waiting one-shot run `oneshot`: a review,
+/// or a command or seed build at its weight and how long it is expected to
+/// take.
+fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
+    let after_stop = oneshot.after_stop;
+    match oneshot.work {
         OneShotWork::Review => Work::OneShot { after_stop },
         OneShotWork::Measured(_) => Work::Measured {
-            expected: weight,
+            expected: oneshot.weight,
+            runs_for: oneshot.runs_for,
             after_stop,
         },
     }
@@ -531,12 +535,27 @@ impl Agents {
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
         limits.won = work.won(&slots);
+        let now = UnixTime::now();
         if let Some(budget) = limits.budget {
-            let now = UnixTime::now();
             limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
         }
+        let agent = limits.budget.map_or(0, |budget| budget.agent);
+        limits.timeline = self.timeline(&jobs, agent, now);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))
+    }
+
+    /// The running builds at `now`: the admitted commands and seed builds,
+    /// and the `jobs`, where a job without an estimate counts at an agent's
+    /// start, `agent`.
+    fn timeline(&self, jobs: &[crate::capacity::Activity], agent: u64, now: UnixTime) -> Timeline {
+        let commands = self.agent_queue.running_measured();
+        let commands = commands.iter().filter_map(Running::command);
+        let jobs = jobs.iter().filter_map(|job| Running::job(job, agent));
+        Timeline {
+            now,
+            running: commands.chain(jobs).collect(),
+        }
     }
 
     /// Grant the `admitted` entries of `work` their start: wake the runners for
@@ -682,9 +701,9 @@ impl Agents {
             });
         }
         let oneshots = oneshots.into_iter().map(|oneshot| Waiting {
+            work: oneshot_work(&oneshot),
             id: oneshot.id,
             repository: Some(oneshot.repository),
-            work: oneshot_work(oneshot.work, oneshot.weight, oneshot.after_stop),
             light: false,
             band: Band::Unranked,
         });

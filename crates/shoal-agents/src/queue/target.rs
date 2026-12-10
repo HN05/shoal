@@ -144,6 +144,14 @@ impl Budget {
         self.displaced
     }
 
+    /// What is left once every giver not yet placed keeps its memory too:
+    /// what is free beside the running work, before any of it gives
+    /// memory back.
+    pub fn kept_free(&self) -> i128 {
+        let unplaced = (self.givers.iter()).map(|giver| i128::from(giver.cost));
+        self.left - unplaced.sum::<i128>()
+    }
+
     fn left(&self) -> u64 {
         u64::try_from(self.left.max(0)).unwrap_or(u64::MAX)
     }

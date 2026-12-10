@@ -121,6 +121,8 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         repository: "repo".into(),
         space: Some("space".into()),
         running_for: Duration::from_secs(60),
+        active: Duration::from_secs(60),
+        runs_for: None,
         using,
         expected,
         pause,

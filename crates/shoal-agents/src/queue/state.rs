@@ -183,6 +183,24 @@ impl OneShot {
         }
     }
 
+    /// How long it has run of its own time since admission let it start,
+    /// its pauses left out; none before.
+    fn active(&self) -> Option<Duration> {
+        let admitted = self.admitted.borrow().as_ref()?.elapsed();
+        let paused = self.kept().pauses.into_iter().sum::<Duration>();
+        Some(admitted.saturating_sub(paused))
+    }
+
+    /// How long a command or seed build is expected to take, none while
+    /// that is unknown; a paused one, what it has left of that.
+    fn runs_for(&self) -> Option<Duration> {
+        let OneShotWork::Measured(measured) = &self.work else {
+            return None;
+        };
+        let runs_for = measured.estimate?.runs_for()?;
+        Some(runs_for.saturating_sub(self.active().unwrap_or_default()))
+    }
+
     /// Whether higher-ranked work may pause it now: it runs on its
     /// admission, unpaused, and its wrapper takes pauses.
     fn pausable(&self) -> bool {
@@ -315,6 +333,10 @@ pub struct RunningMeasured {
     pub space: Option<SpaceId>,
     /// How long it has run.
     pub running_for: Duration,
+    /// How long it has run of its own time, its pauses left out.
+    pub active: Duration,
+    /// How long it is expected to take, none while that is unknown.
+    pub runs_for: Option<Duration>,
     /// The memory, in bytes, it holds now.
     pub using: u64,
     /// The memory, in bytes, it is expected to use.
@@ -355,6 +377,9 @@ pub struct WaitingOneShot {
     /// The bytes admission weighs a command or seed build at, none while
     /// its estimate is unknown.
     pub weight: Option<u64>,
+    /// How long a command or seed build is expected to take, or a paused
+    /// one has left of that, none while that is unknown.
+    pub runs_for: Option<Duration>,
     pub requested_at: UnixTime,
     pub after_stop: bool,
     /// Whether it is a paused command's resume, which its run's record
@@ -703,6 +728,7 @@ impl AgentQueue {
                 serving: run.serving.clone(),
                 work: run.work.clone(),
                 weight: run.weight(),
+                runs_for: run.runs_for(),
                 requested_at: run.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
                 resume: run.pause_state.paused(),
@@ -766,6 +792,8 @@ impl AgentQueue {
                     repository: run.repository.clone(),
                     space: run.serving.as_ref().map(|serving| serving.space.clone()),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
+                    active: run.active()?,
+                    runs_for: measured.estimate.and_then(|estimate| estimate.runs_for()),
                     using: run.using,
                     expected: measured.expected().unwrap_or(0),
                     pause: run.pause_state,

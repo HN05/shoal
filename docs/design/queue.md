@@ -190,11 +190,10 @@ back, those an earlier claim kept included.
 Displacement waits for memory to read healthy, as starts do. Past a warning,
 higher-ranked work could not start in the memory it took.
 
-Waiting work that does not fit the budget takes none of it, so lower-ranked
-work fills memory that higher-ranked work cannot use yet. It gives that memory
-back on the first pass where the higher-ranked work fits. Nothing keeps the
-machine idle for work that waits. An entry that a count, the CPU or a reading
-holds claims no memory either.
+Waiting work that does not fit the budget takes none of it. Lower-ranked work
+fills the memory it cannot use yet only where that work gives the memory back
+in time, as [Bookings](#bookings) says. An entry that a count, the CPU or a
+reading holds claims no memory either.
 
 The rule holds machine-wide, since memory is the machine's, and for every
 entry, launches a coordinator queues included, since it decides who takes the
@@ -241,6 +240,45 @@ the rest may fit without the agent's memory, so the agent waits for a pass
 to displace it again.
 A displacement stays until a sweep has asked for the sleeps it calls for,
 so a sweep that fails leaves it to the next.
+
+### Bookings
+
+Memory frees in pieces as builds end, and an agent holds its memory without
+end. A rule that hands each freed piece to whatever fits starves a build that
+needs most of the machine, and each agent it lets start soon queues a build of
+its own. So admission plans memory over time, as EASY backfilling plans a
+cluster's nodes.
+
+Each pass predicts when each running build ends: its start plus its expected
+duration, its pauses left out. Its end frees what it holds and has yet to use.
+An agent holds its memory without end, and memory outside Shoal holds what it
+reads now.
+
+The highest-ranked build that waits for memory, the head, books the earliest
+predicted end that frees what it needs. Where none does, it books the last
+end, since once no build runs the first starts whatever it needs. A running
+build whose end is unknown leaves a booking past it unknown. A head that took
+its memory from running work that has yet to give it back books now.
+
+A build ranked below the head starts only where it gives the head its memory
+back in time:
+
+- it is predicted, with its margin, to end before the booking, or
+- it fits in the memory left beside the head at the booking, which it may
+  then hold for as long as it runs.
+
+Only the head books, so the head's wait is bounded by its booking and the
+builds below it never push it back. A build without an expected duration
+never passes by its end, and a booking that is unknown leaves nothing beside
+it, so no build passes it.
+
+While a build waits for memory, no heavy agent of its rank or lower starts:
+no launch, no restore and no pooled start. Each agent would hold memory
+without end, which the build waits for. A launch that starts at once, a
+review and a light agent start as before.
+
+Every pass plans again from the running work's predictions, so a wrong
+prediction corrects at the next pass.
 
 ### Paused commands
 
@@ -478,8 +516,8 @@ repository while it has fewer than 10. A run's duration leaves out its pauses,
 and only a whole run that the OOM killer did not hit says how long its key
 takes. A key without errors has no expected duration.
 
-A run that admission counts at an agent's start has no expected duration
-either.
+[Bookings](#bookings) read it. A run that admission counts at an agent's start
+has no expected duration either.
 
 ### Reservation
 
@@ -570,7 +608,9 @@ writes much of what it uses to disk.
 
 ### Waiting commands
 
-A waiting command is a queue entry ranked with its workspace.
+A waiting command is a queue entry ranked with its workspace. One that does
+not fit books its start, and the builds and agents ranked below it wait for
+it, as [Bookings](#bookings) says.
 
 A seed build prepares the work that starts from its seed: the waiting CI
 jobs of its repository, and the waiting launches of its workspaces whose
@@ -967,7 +1007,8 @@ as the journal records them, or else until the replay ends.
 The simulated machine has the memory below the warning threshold that the
 replay is given, and the level past which memory is critical, since the store
 records neither. It reads its memory as the peaks of the work it runs, each
-held from the work's start. Each step of a few seconds, shorter than the
+held from the work's start. Each build is predicted to take as long as its
+recorded run took. Each step of a few seconds, shorter than the
 stagger, makes one admission pass. A displaced command pauses, as on Linux
 with swap on disk to spare, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.

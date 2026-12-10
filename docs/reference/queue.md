@@ -135,10 +135,12 @@ workspace's rank.
 A [`shoal run` command](run.md#waiting-for-memory) and a repository's
 [seed build](setup.md#seed-builds) hold no slot either. Each waits until the
 memory its earlier runs used fits: a central prediction and a margin its
-prediction errors set, as for a [CI job](ci.md#job-admission). One without an
-estimate counts at what a starting agent counts at, and never starts ahead of
-a CI job, command or seed build that waits ranked above it. Until it ends, it
-holds what it has yet to use of its estimate.
+prediction errors set, as for a [CI job](ci.md#job-admission). Its earlier
+runs predict how long it takes the same way, which its
+[booking](#memory-and-rank) reads. One without an estimate counts at what a
+starting agent counts at, and never starts ahead of a CI job, command or seed
+build that waits ranked above it. Until it ends, it holds what it has yet to
+use of its estimate.
 
 - It does not wait the 10 seconds between starts, since it counts at its whole
   estimate from its start. An agent or job admitted beside it waits for the
@@ -281,8 +283,15 @@ entries in [rank order](#queue-order), running work first within one priority
 and tier:
 
 - A waiting entry that fits what is left takes its expected memory and starts
-  once that much is free. One that does not fit takes none, and lower-ranked
-  work may start in its place.
+  once that much is free. One that does not fit takes none.
+- The highest-ranked CI job, command or seed build that does not fit is
+  booked: it starts once the running builds' predicted ends free what it
+  needs, or once no build runs. A build ranked below it starts only where it
+  is predicted, with its margin, to end before that booking, or where it fits
+  in the memory left beside the booked build then. A build whose duration
+  nothing predicts passes only beside it.
+- While a build waits for memory, no heavy agent ranked at or below it
+  starts. A light agent starts as before.
 - Running work that no longer fits gives its memory back. An idle agent goes
   to [sleep](sleep.md#making-room). A `shoal run` command
   [pauses](run.md#paused-commands), or stops where a pause frees no memory.
@@ -573,11 +582,19 @@ machine, and:
   pass;
 - for a waiting CI job, command or seed build, its `estimate`: what it is
   expected to use, its central prediction and whose runs made it, and its
-  margin and whose errors set it.
+  margin and whose errors set it; then, where its runs predict it, how long
+  it is expected to take, with the same parts.
 
 What holds an entry back is one of:
 
 - memory, with what the entry needs and what is left,
+- memory and its booking, for the highest-ranked build that waits for
+  memory: when it is booked to start, or that a build of unknown length must
+  end first,
+- the booking of a build ranked above it, with when this one would end, or
+  that its length is unknown, for a build that neither ends before that
+  booking nor fits beside it,
+- a build waiting for memory ranked above it, for a heavy agent,
 - memory kept for a higher-ranked entry, which it names,
 - a waiting build ranked above it, for a CI job, command or seed build without
   an estimate,
@@ -633,6 +650,15 @@ Each `entry` gives:
 - `held_by`, with its `reason`:
   - `memory`, with `needed` bytes and the `left` bytes that the work ranked
     above it leaves,
+  - `booked`, for the highest-ranked build that waits for memory, with
+    `needed` and `left` as for `memory`, and the Unix-seconds `at` it is
+    booked to start by, absent while a running build of unknown length must
+    end first,
+  - `behind_booking`, for a build ranked below the booked one, with the
+    Unix-seconds `booked` of that booking and `ends`, when this build would
+    end; each absent while unknown,
+  - `behind_build`, for a heavy agent ranked at or below a build that waits
+    for memory,
   - `disk`, `max_heavy_agents`, `max_jobs`, `repository_limit`, `permits` or
     `reading`,
   - `cpu`, with the `busy` and `level` percentages,

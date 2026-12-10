@@ -20,7 +20,9 @@ use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
+use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
+use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
 
 mod protection;
 
@@ -119,6 +121,45 @@ impl Work {
         )
     }
 
+    /// How long it is predicted to take, which is how long its recorded
+    /// run took, or for a paused command what it has left of that.
+    fn runs_for(&self) -> Option<Duration> {
+        match self.state {
+            State::Waiting {
+                resumes: Some(Resume::Paused(left)),
+                ..
+            } => Some(left),
+            _ => self.arrival.runs_for,
+        }
+    }
+
+    /// A job's cost: its estimate, and its recorded run's length.
+    fn job_cost(&self) -> JobCost {
+        let mut cost = cost(self.estimate);
+        if let Some(estimate) = cost.estimate.as_mut() {
+            estimate.duration = self.arrival.runs_for.map(|runs_for| ExpectedDuration {
+                seconds: runs_for.as_secs(),
+                margin: 0,
+                source: EstimateSource::Own,
+                errors: EstimateSource::Own,
+            });
+        }
+        cost
+    }
+
+    /// When the build ends, as the timeline predicts it at `now`, none for
+    /// other work and for a build that does not run.
+    fn running_build(&self, now: UnixTime) -> Option<timeline::Running> {
+        let State::Running { ends, .. } = self.state else {
+            return None;
+        };
+        let build = self.measured() || self.arrival.kind == WaitKind::Job;
+        build.then(|| timeline::Running {
+            holds: self.estimate.unwrap_or(0).max(self.arrival.peak),
+            ends_in: ends.map(|ends| ends.duration_since(now)),
+        })
+    }
+
     /// How long it has run at `now`, while it runs.
     fn running_for(&self, now: UnixTime) -> Option<Duration> {
         match self.state {
@@ -141,7 +182,7 @@ impl Work {
             WaitKind::Review => Activity::Running { age, memory: None },
             WaitKind::Job => Activity::Job {
                 age,
-                cost: cost(self.estimate),
+                cost: self.job_cost(),
                 memory: Some(arrival.peak),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
@@ -166,11 +207,12 @@ impl Work {
                 wake: Wake::Slot,
             },
             WaitKind::Job => limits::Work::Job {
-                cost: cost(self.estimate),
+                cost: self.job_cost(),
             },
             WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
                 expected: self.estimate,
+                runs_for: self.runs_for(),
                 after_stop,
             },
         }
@@ -466,6 +508,12 @@ impl Machine {
             },
             givers: self.givers(stops),
             budget: capacity::budget(sample, counted(), &overload),
+            timeline: Timeline {
+                now: self.now,
+                running: (self.work.iter())
+                    .filter_map(|work| work.running_build(self.now))
+                    .collect(),
+            },
             ..Limits::new(room, capacity::measured_room(sample, counted(), &overload))
         }
     }

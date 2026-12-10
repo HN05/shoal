@@ -74,10 +74,11 @@ fn build(space: &str, seconds: i64, gib: u64, runs_for: Duration) -> Arrival {
 }
 
 /// What 2026-12-08 showed on `fedora`: a build of a space with an open PR
-/// that does not fit waits, while new agents ranked below it start in the
-/// memory it cannot use yet.
+/// that does not fit waits. It books the end of the build running beside
+/// it, and the new agents ranked below it wait behind it rather than take
+/// the memory it waits for.
 #[test]
-fn a_build_that_does_not_fit_waits_while_new_agents_start_behind_it() {
+fn a_build_that_does_not_fit_books_its_start_and_no_agent_starts_past_it() {
     let mut arrivals = vec![build("lint", 0, 2, minutes(240))];
     arrivals.extend((0..8).map(|n| launch(&format!("early {n}"), 0)));
     arrivals.push(build("finishing", 60, 15, minutes(20)));
@@ -89,13 +90,17 @@ fn a_build_that_does_not_fit_waits_while_new_agents_start_behind_it() {
     let commands = report.waits.by_kind[&WaitKind::Command];
     let launches = report.waits.by_kind[&WaitKind::Launch];
     assert_eq!(launches.count, 14);
+    // Booked for the end of the lint build, 240 minutes in.
     assert!(
-        commands.max >= minutes(200).as_secs() && launches.max < minutes(5).as_secs(),
+        commands.max <= minutes(240).as_secs() && launches.median >= minutes(180).as_secs(),
         "{}",
         report.render()
     );
-    assert!(report.waits.held[&WaitReason::Memory] >= minutes(200).as_secs());
-    assert!(report.idle_memory > 0, "{}", report.render());
+    assert!(
+        report.waits.held[&WaitReason::Build] > 0,
+        "{}",
+        report.render()
+    );
 }
 
 /// Launches keep their tier however long they wait, so a finishing build

@@ -33,6 +33,7 @@ pub mod state;
 pub mod stopped;
 pub mod store;
 pub mod target;
+pub mod timeline;
 mod upstream;
 pub mod waits;
 pub mod wake;
