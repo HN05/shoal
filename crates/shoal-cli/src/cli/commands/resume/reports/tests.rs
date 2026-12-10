@@ -14,3 +14,18 @@ fn a_stopped_command_reruns_in_its_workspace_by_number() {
         "shoal run --workspace s7 -- npm test"
     );
 }
+
+#[test]
+fn a_start_offered_again_from_the_hubs_pool_is_reported() {
+    let space: SpaceName = "pooled".parse().unwrap();
+    let resumed = Queued {
+        pooled: vec![space.clone()],
+        ..Queued::default()
+    };
+    assert!(resumed.reports_anything(), "a pooled resume reports it");
+    let line = pooled_again(&space);
+    assert!(
+        line.contains("pooled") && line.contains("hub's pool"),
+        "{line}"
+    );
+}
