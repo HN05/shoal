@@ -95,10 +95,9 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) finish: Option<String>,
     pub(crate) errors: BTreeMap<String, String>,
-    /// The failure last reported of each source that failed with it within
-    /// the report interval.
+    /// When each source whose failure stands reported last failed.
     #[serde(default)]
-    pub(crate) reported: BTreeMap<String, ReportedFailure>,
+    pub(crate) reported: BTreeMap<String, UnixTime>,
     /// The rate limit a source's lookup ran into, which leaves the snapshot
     /// incomplete without that source having failed.
     #[serde(skip)]
@@ -107,14 +106,6 @@ pub struct Snapshot {
     /// observation stands beside the failure in `errors`.
     #[serde(skip)]
     pub(crate) unread: bool,
-}
-
-/// The error a source's failure was reported with, and when the source last
-/// failed, with that error or another.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub(crate) struct ReportedFailure {
-    pub(crate) at: UnixTime,
-    pub(crate) error: String,
 }
 
 /// A failed job of a run, with the step that failed where its log names one.
@@ -555,22 +546,12 @@ impl Snapshot {
     /// resolve, and a source that passes between failures, as one whose
     /// host resolves only at times, has not recovered.
     fn schedule_failure_reports(&mut self, previous: &Self, now: UnixTime) {
-        let errors = &self.errors;
         self.reported = (previous.reported.iter())
-            .filter(|(_, reported)| now.duration_since(reported.at) < FAILURE_REPORT_INTERVAL)
-            .map(|(source, reported)| {
-                let mut reported = reported.clone();
-                if errors.contains_key(source) {
-                    reported.at = now;
-                }
-                (source.clone(), reported)
-            })
+            .filter(|(_, failed)| now.duration_since(**failed) < FAILURE_REPORT_INTERVAL)
+            .map(|(source, failed)| (source.clone(), *failed))
             .collect();
-        for (source, error) in &self.errors {
-            (self.reported.entry(source.clone())).or_insert_with(|| ReportedFailure {
-                at: now,
-                error: error.clone(),
-            });
+        for source in self.errors.keys() {
+            self.reported.insert(source.clone(), now);
         }
     }
 

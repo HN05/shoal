@@ -4235,6 +4235,7 @@ dependencies = [
  "anyhow",
  "futures-util",
  "proptest",
+ "rmpv",
  "rusqlite",
  "schemars 1.2.3",
  "serde",

@@ -19,6 +19,7 @@ test-support = []
 anyhow.workspace = true
 futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
+rmpv.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -154,21 +154,6 @@
       ],
       "type": "object"
     },
-    "ReportedFailure": {
-      "properties": {
-        "at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "error": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "at",
-        "error"
-      ],
-      "type": "object"
-    },
     "SnapshotKind": {
       "enum": [
         "issue",
@@ -294,7 +279,7 @@
     },
     "reported": {
       "additionalProperties": {
-        "$ref": "#/$defs/ReportedFailure"
+        "$ref": "#/$defs/UnixTime"
       },
       "default": {},
       "type": "object"

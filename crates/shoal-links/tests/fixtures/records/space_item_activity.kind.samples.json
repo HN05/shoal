@@ -138,10 +138,7 @@
     "kind": "pr",
     "merge_commit": "0123456789abcdef0123456789abcdef01234567",
     "reported": {
-      "checks": {
-        "at": 5,
-        "error": "the forge timed out"
-      }
+      "checks": 5
     },
     "reported_conflict": {
       "base": "",

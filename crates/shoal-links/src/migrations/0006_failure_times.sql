@@ -1,0 +1,2 @@
+-- Each snapshot's reported failures keep only when their source last
+-- failed, which the migration's record edits take from each failure.
