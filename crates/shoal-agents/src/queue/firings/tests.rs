@@ -1,14 +1,13 @@
 use super::*;
 
 #[test]
-fn only_a_trigger_s_source_of_that_firing_names_it() {
-    let firing = FiringId::from("nightly-firing");
-    let trigger = |firing: &str| StoredSource::Trigger {
-        name: "nightly".into(),
-        firing: firing.into(),
+fn a_firing_s_launch_is_kept_until_its_time_has_passed() {
+    let queued_at = UnixTime::from_seconds(1_000);
+    let launch = StoredFiring {
+        firing: "nightly-firing".into(),
+        space: "work".into(),
+        queued_at,
     };
-    assert!(from_firing(Some(&trigger("nightly-firing")), &firing));
-    assert!(!from_firing(Some(&trigger("other")), &firing));
-    assert!(!from_firing(Some(&StoredSource::Manual), &firing));
-    assert!(!from_firing(None, &firing));
+    assert!(launch.kept(queued_at + KEPT - Duration::from_secs(1)));
+    assert!(!launch.kept(queued_at + KEPT));
 }

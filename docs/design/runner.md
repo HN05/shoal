@@ -40,9 +40,11 @@ fires twice for one time.
 A crash between a firing's launch and the record of its run must neither lose
 the launch nor send it twice. So the transaction that records the firing
 records its run as launching. Before the launch goes out, the run records it
-with a new firing ID, which the launch's source carries. The agent queue
-entry, the waiting preparation, the hub's pool entry and the space a started
-entry opened keep that source, so Shoal finds the launch by its firing.
+with a new firing ID, which the launch's source carries. The waiting
+preparation and the hub's pool entry keep that source. The transaction that
+queues the launch records the space it starts in under its firing, a record
+that outlives the entry's start, failure or cancellation. So Shoal finds the
+launch by its firing, and does not send a cancelled queued launch again.
 Shoal looks in the hub's pool before this machine's records. A machine that
 claims a pooled launch records it before the pool lets it go, so a launch
 claimed during the lookup is still found.
@@ -52,14 +54,14 @@ launching. A run whose launch Shoal finds started that space. A run that
 recorded a launch Shoal cannot find sends it now, as the same firing. A run
 that recorded none launched nothing, and fails. A trigger whose launching runs
 do not all settle does not fire, so Shoal never acts on a launch it cannot
-account for. Shoal keeps the start of a firing's launch for 30 days, which
-bounds how long a restart may come after it.
+account for. Shoal keeps the space of a firing's queued launch for 30 days,
+which bounds how long a restart may come after it.
 
 A continued firing's message carries no firing, so a crash after the message
 but before its run ended fails the run, and the next firing sends the message
 again. A launch that placement sends to another machine is found only while
-the hub's pool holds it, so a restart after that machine took it launches it
-again.
+the hub's pool holds it, so a restart after that machine took it, or after
+the pooled start was cancelled, launches it again.
 
 ### A trigger can continue its agent
 

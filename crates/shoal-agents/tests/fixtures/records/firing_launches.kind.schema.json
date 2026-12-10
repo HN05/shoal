@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "FiringId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "firing": {
+      "$ref": "#/$defs/FiringId"
+    },
+    "queued_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "firing",
+    "space",
+    "queued_at"
+  ],
+  "title": "StoredFiring",
+  "type": "object"
+}

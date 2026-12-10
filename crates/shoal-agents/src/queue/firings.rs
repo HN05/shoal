@@ -1,59 +1,74 @@
-//! The launches a trigger's firings made, which the trigger finds by the
+//! The launches a trigger's firings queued, which the trigger finds by the
 //! firing after a restart, as `docs/design/runner.md` (A firing's launch
 //! is found again) says.
-use anyhow::Result;
-use rusqlite::Connection;
-use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
-use shoal_store::{Read, State};
+use std::time::Duration;
 
-use super::failures::stored::FailedLaunchKind;
-use super::store::plans::StoredSource;
-use super::store::record::{self, JOINED, StoredQueued};
-use crate::state::QueueKind;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
+use shoal_store::{Key, State, Write};
+
 use crate::time::UnixTime;
 
-/// The space whose agent the launch from `firing` starts: a launch the
-/// queue holds, one whose agent failed to start, or one that started its
-/// agent, while the queue keeps that at `now`.
-pub(super) fn space(read: &Read<'_>, firing: &FiringId, now: UnixTime) -> Result<Option<SpaceId>> {
-    if let Some(space) = queued(read, firing)? {
-        return Ok(Some(space));
-    }
-    if let Some(space) = failed(read.state(), firing) {
-        return Ok(Some(space));
-    }
-    Ok(super::started::of_firing(read.state(), firing, now))
-}
+/// How long a firing's launch stays recorded after it was queued, which
+/// bounds how long a restart may come after the firing.
+const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// The space of the queue's launch from `firing`, waiting or starting.
-fn queued(db: &Connection, firing: &FiringId) -> Result<Option<SpaceId>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT q.space_id,e.record FROM {JOINED} WHERE q.kind=?1"
-    ))?;
-    let rows = statement.query_map([QueueKind::Launch], |row| {
-        Ok((row.get::<_, Option<SpaceId>>(0)?, record::queued(row)?))
-    })?;
-    for row in rows {
-        let (space, queued) = row?;
-        if let StoredQueued::Launch(launch) = queued
-            && from_firing(launch.source.as_ref(), firing)
-        {
-            return Ok(space);
+shoal_store::stored_record! {
+    /// The space a trigger firing's launch was queued to start its agent
+    /// in. It outlives the queue entry, whether it started, failed or was
+    /// cancelled, and the space, until it expires.
+    pub(crate) FiringKind(StoredFiring) kind firing_launches {
+        fn key(launch: &StoredFiring) -> Key {
+            Key::new(launch.firing.as_str())
         }
     }
-    Ok(None)
+    schema = crate::SCHEMA;
+    writer = FiringWriter;
+    samples = vec![StoredFiring {
+        firing: "nightly-firing".into(),
+        space: "work".into(),
+        queued_at: UnixTime::from_seconds(1_795_721_037),
+    }];
 }
 
-/// The space of the launch from `firing` whose agent failed to start.
-fn failed(state: &State, firing: &FiringId) -> Option<SpaceId> {
-    (state.all::<FailedLaunchKind>())
-        .find(|failed| from_firing(failed.source.as_ref(), firing))
-        .map(|failed| failed.space_id.clone())
+/// A firing's queued launch.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredFiring {
+    firing: FiringId,
+    space: SpaceId,
+    queued_at: UnixTime,
 }
 
-/// Whether `source` names `firing`.
-fn from_firing(source: Option<&StoredSource>, firing: &FiringId) -> bool {
-    source.and_then(StoredSource::firing) == Some(firing)
+impl StoredFiring {
+    /// Whether it is still kept at `now`.
+    fn kept(&self, now: UnixTime) -> bool {
+        self.queued_at > now - KEPT
+    }
+}
+
+/// Record that the launch from `firing` was queued at `now` to start its
+/// agent in `space`, in the transaction that queues it, forgetting the
+/// launches queued long ago.
+pub(super) fn record(tx: &Write<'_>, firing: &FiringId, space: &SpaceId, now: UnixTime) {
+    let writer = FiringWriter::new();
+    let state = tx.state();
+    for expired in state.all::<FiringKind>().filter(|launch| !launch.kept(now)) {
+        tx.remove(&writer, &Key::new(expired.firing.as_str()));
+    }
+    let launch = StoredFiring {
+        firing: firing.clone(),
+        space: space.clone(),
+        queued_at: now,
+    };
+    tx.put(&writer, launch);
+}
+
+/// The space the launch from `firing` was queued to start its agent in,
+/// while it is kept at `now`.
+pub(super) fn space(state: &State, firing: &FiringId, now: UnixTime) -> Option<SpaceId> {
+    let launch = state.get::<FiringKind>(&Key::new(firing.as_str()))?;
+    launch.kept(now).then(|| launch.space.clone())
 }
 
 #[cfg(test)]

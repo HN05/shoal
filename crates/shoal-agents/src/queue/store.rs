@@ -643,6 +643,7 @@ pub fn insert_launch(
         issue_labels,
         source,
     } = Planned::of(&request.start);
+    let firing = source.as_ref().and_then(StoredSource::firing).cloned();
     let now = UnixTime::now();
     let entry = StoredEntry {
         mode: fields.mode,
@@ -673,6 +674,9 @@ pub fn insert_launch(
         priority: request.priority,
     }));
     record::put(tx, &launch.id, &queued)?;
+    if let (Some(firing), Some(space)) = (&firing, &launch.space) {
+        super::firings::record(tx, firing, space, now);
+    }
     let repository = launch.repository.as_ref();
     blockers::record(tx, records, &launch.id, repository, &request.blockers)?;
     if let Some(workspace) = workspace

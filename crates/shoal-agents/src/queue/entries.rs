@@ -593,10 +593,7 @@ impl Agents {
                 let Some(record) = record.filter(|_| deleted == 1) else {
                     return Ok(None);
                 };
-                let firing = (super::store::plans::read_source(&record).ok().flatten())
-                    .and_then(|source| source.firing().cloned());
-                let started = (&workspace, firing);
-                super::started::record(tx, &entry, started, crate::time::UnixTime::now());
+                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now());
                 Ok(Some(record))
             })
             .await;
@@ -623,14 +620,10 @@ impl Agents {
         self.store.read(|db| super::store::queued_items(db)).await
     }
 
-    /// The space whose agent the launch from `firing` starts, while the
-    /// queue holds the launch, its agent failed to start, or the queue
-    /// keeps that it started.
-    pub async fn firing_launch(&self, firing: &FiringId) -> Result<Option<SpaceId>> {
-        let firing = firing.to_owned();
-        self.store
-            .read(move |read| super::firings::space(read, &firing, crate::time::UnixTime::now()))
-            .await
+    /// The space the launch from `firing` was queued to start its agent
+    /// in, whatever became of it since, while the queue keeps that.
+    pub fn firing_launch(&self, firing: &FiringId) -> Option<SpaceId> {
+        super::firings::space(&self.store.state(), firing, crate::time::UnixTime::now())
     }
 
     /// The workspace the launch `entry`, which left the queue, started its

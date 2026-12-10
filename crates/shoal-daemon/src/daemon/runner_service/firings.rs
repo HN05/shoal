@@ -41,10 +41,8 @@ impl LaunchHolders for Manager {
 
     fn local<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(async move {
-            if let Some(space) = self.spaces.firing_preparation(firing) {
-                return Ok(Some(space));
-            }
-            self.agents.firing_launch(firing).await
+            let preparation = self.spaces.firing_preparation(firing);
+            Ok(preparation.or_else(|| self.agents.firing_launch(firing)))
         })
     }
 }

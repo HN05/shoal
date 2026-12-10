@@ -12,7 +12,7 @@ pub mod dispatch;
 pub mod entries;
 pub mod expiry;
 pub mod failures;
-mod firings;
+pub(crate) mod firings;
 pub mod gate;
 pub mod givers;
 pub mod jobs;
