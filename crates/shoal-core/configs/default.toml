@@ -78,11 +78,6 @@
 # user_token = { cmd = ["security", "find-generic-password", "-s", "bitbucket", "-w"] }
 # user_email = "you@example.com"
 
-# Example: where the daemon installs <skill>/SKILL.md for an AI tool, and
-# the proxy under machine.proxies its tracked agents reach their API through.
-# [machine.agents.droid]
-# skill_dir = "~/.factory/skills"
-
 # [machine.overload]
 # Machine-wide agent protection; allow stop requests to free memory before retrying.
 # The CPU and memory percentages are the balanced defaults of `load`.
@@ -206,6 +201,8 @@
 # resume_command = ["droid", "resume", "{path}"]
 # model_args = ["--model", "{model}"]
 # effort_args = ["--reasoning-effort", "{effort}"]
+# Where the daemon installs <skill>/SKILL.md for it.
+# skill_dir = "~/.factory/skills"
 
 # Example: named workspace shortcuts: shoal check [workspace] -- <extra arguments>
 # [commands]

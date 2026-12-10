@@ -1155,7 +1155,7 @@ fn proxy_claude(fixture: &Fixture) {
         "[machine]\nmax_heavy_agents = 3\n[machine.overload.disk]\nenabled = false\n\
          [machine.overload.memory]\nenabled = false\n\
          [machine.proxies.gateway]\nupstream = '{GATEWAY}'\nkey = 'sk-test'\n\
-         [machine.agents.claude]\nproxy = 'gateway'\n[agents.claude]\nmodel = 'opus'\n"
+         [agents.claude]\nproxy = 'gateway'\nmodel = 'opus'\n"
     ));
 }
 

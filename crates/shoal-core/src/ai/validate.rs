@@ -31,6 +31,10 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
             "agents.{name}: model and effort need a command or base, or a built-in AI tool"
         );
         ensure!(
+            agent.proxy.is_none() || runs_as_agent(agents, name),
+            "agents.{name}.proxy needs a command or base, or a built-in AI tool"
+        );
+        ensure!(
             agent.prompt_cache_minutes.is_none() || runs_as_agent(agents, name),
             "agents.{name}.prompt_cache_minutes needs a command or base, or a built-in AI tool"
         );
@@ -47,6 +51,9 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
         "agents.{name}.prompt_cache_minutes must be at least 1"
     );
     environment(agent).with_context(|| format!("agents.{name}"))?;
+    if let Some(directory) = &agent.skill_dir {
+        written_skill_dir(directory).with_context(|| format!("agents.{name}.skill_dir"))?;
+    }
     crate::agent::ModelChoice {
         model: agent.model.clone(),
         effort: agent.effort.clone(),
@@ -167,29 +174,21 @@ fn validate_arguments(argv: &[String], placeholders: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn skill_dirs<'a>(
-    directories: impl IntoIterator<Item = (&'a str, Option<&'a Path>)>,
-    home: &Path,
-) -> Result<()> {
-    for (name, directory) in directories {
-        crate::validate::name("AI tool", name)?;
-        if let Some(directory) = directory {
-            skill_dir(directory, home)
-                .with_context(|| format!("machine.agents.{name}.skill_dir"))?;
-        }
-    }
-    Ok(())
+pub(super) fn skill_dir(directory: &Path, home: &Path) -> Result<PathBuf> {
+    written_skill_dir(directory)?;
+    Ok(crate::fsutil::home::expand_home(directory, home))
 }
 
-pub(super) fn skill_dir(directory: &Path, home: &Path) -> Result<PathBuf> {
-    let path = crate::fsutil::home::expand_home(directory, home);
+/// `directory` names the same place whatever the home directory, which
+/// replaces a leading `~`.
+fn written_skill_dir(directory: &Path) -> Result<()> {
     ensure!(
-        path.is_absolute(),
+        directory.is_absolute() || directory.starts_with("~"),
         "skill_dir must be an absolute path or start with ~/"
     );
     ensure!(
-        !path.as_os_str().as_encoded_bytes().contains(&0),
+        !directory.as_os_str().as_encoded_bytes().contains(&0),
         "skill_dir must not contain NUL"
     );
-    Ok(path)
+    Ok(())
 }

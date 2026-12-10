@@ -49,9 +49,8 @@ fn a_launch_profile_receives_skills_in_its_own_config_directory() {
 #[test]
 fn a_configured_skill_directory_needs_no_config_home() {
     let directories = directories_of(
-        "[agents.droid]\ncommand = ['droid']\n\
-         [machine.agents.droid]\nskill_dir = '~/.factory/skills'\n\
-         [machine.agents.notes]\nskill_dir = '/notes'\n",
+        "[agents.droid]\ncommand = ['droid']\nskill_dir = '~/.factory/skills'\n\
+         [agents.notes]\nskill_dir = '/notes'\n",
     );
     assert_eq!(
         directories["droid"],

@@ -7,11 +7,12 @@ settings, and the turn state they report.
 ## AI tools
 
 Shoal runs AI tools as agents. The tools Shoal includes and each
-`[agents.<name>]` table are AI tools alike. One table holds what a launch of
-the tool needs: its launcher, its resume commands and its argument templates.
-Its options merge one by one across config layers, so a repository can replace
-`command` and keep the global `resume`. What a tool needs of a machine, such as
-its skill directory and proxy, sits under `[machine.agents.<name>]`.
+`[agents.<name>]` table are AI tools alike. One table holds every setting of
+the tool: its launcher, its resume commands, its argument templates, its skill
+directory and the proxy it uses. Its options merge one by one across config
+layers, so a repository can replace `command` and keep the global `resume`.
+Only a proxy's definition, its upstream and key, belongs to the machine, under
+`[machine.proxies.<name>]`.
 
 ### Configuration and integrations
 

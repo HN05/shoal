@@ -1,7 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -33,11 +30,6 @@ pub(crate) struct AgentToolConfig {
     pub(crate) retry: Option<bool>,
     pub(crate) prompt_cache_minutes: Option<u64>,
     pub(crate) transport: Option<crate::ai::Transport>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct MachineAgent {
     pub(crate) skill_dir: Option<PathBuf>,
     pub(crate) proxy: Option<String>,
 }
@@ -65,7 +57,7 @@ pub(crate) fn validate(agents: &BTreeMap<String, AgentToolConfig>) -> Result<()>
         ensure_no_cycle(agents, name)?;
     }
     let resolved = crate::config::options::resolve_sections(agents.clone(), "agents")?;
-    for (name, agent) in describe(&resolved, &BTreeMap::new()) {
+    for (name, agent) in describe(&resolved) {
         crate::ai::validate::entry(&name, &agent)?;
     }
     Ok(())
@@ -99,47 +91,31 @@ pub(crate) fn built_in() -> BTreeMap<String, AgentToolConfig> {
         .collect()
 }
 
-pub(crate) fn validate_skill_dirs(
-    machine: &BTreeMap<String, MachineAgent>,
-    home: &Path,
-) -> Result<()> {
-    let directories =
-        (machine.iter()).map(|(name, agent)| (name.as_str(), agent.skill_dir.as_deref()));
-    crate::ai::validate::skill_dirs(directories, home)
-}
-
-pub(crate) fn describe(
-    agents: &BTreeMap<String, AgentTool>,
-    machine: &BTreeMap<String, MachineAgent>,
-) -> crate::ai::Agents {
-    let names = agents.keys().chain(machine.keys());
-    names
-        .map(|name| {
-            let settings = agents.get(name);
-            let local = machine.get(name).cloned().unwrap_or_default();
+pub(crate) fn describe(agents: &BTreeMap<String, AgentTool>) -> crate::ai::Agents {
+    agents
+        .iter()
+        .map(|(name, agent)| {
             let described = crate::ai::Agent {
-                skill_dir: local.skill_dir,
-                proxy: local.proxy,
-                command: settings.and_then(|agent| agent.command.clone()),
-                instructions: settings.and_then(|agent| agent.instructions.clone()),
-                resume: settings.and_then(|agent| agent.resume.clone()),
-                resume_latest: settings.and_then(|agent| agent.resume_latest.clone()),
-                fork: settings.and_then(|agent| agent.fork.clone()),
-                add_dir: settings.and_then(|agent| agent.add_dir.clone()),
-                model: settings.and_then(|agent| agent.model.clone()),
-                effort: settings.and_then(|agent| agent.effort.clone()),
-                model_args: settings.and_then(|agent| agent.model_args.clone()),
-                effort_args: settings.and_then(|agent| agent.effort_args.clone()),
-                gate: settings.and_then(|agent| agent.gate.clone()),
-                gate_resume: settings.and_then(|agent| agent.gate_resume.clone()),
-                base: settings.and_then(|agent| agent.base.clone()),
-                env: settings.map(|agent| agent.env.clone()).unwrap_or_default(),
-                env_remove: settings
-                    .and_then(|agent| agent.env_remove.clone())
-                    .unwrap_or_default(),
-                retry: settings.and_then(|agent| agent.retry),
-                prompt_cache_minutes: settings.and_then(|agent| agent.prompt_cache_minutes),
-                transport: settings.and_then(|agent| agent.transport),
+                skill_dir: agent.skill_dir.clone(),
+                proxy: agent.proxy.clone(),
+                command: agent.command.clone(),
+                instructions: agent.instructions.clone(),
+                resume: agent.resume.clone(),
+                resume_latest: agent.resume_latest.clone(),
+                fork: agent.fork.clone(),
+                add_dir: agent.add_dir.clone(),
+                model: agent.model.clone(),
+                effort: agent.effort.clone(),
+                model_args: agent.model_args.clone(),
+                effort_args: agent.effort_args.clone(),
+                gate: agent.gate.clone(),
+                gate_resume: agent.gate_resume.clone(),
+                base: agent.base.clone(),
+                env: agent.env.clone(),
+                env_remove: agent.env_remove.clone().unwrap_or_default(),
+                retry: agent.retry,
+                prompt_cache_minutes: agent.prompt_cache_minutes,
+                transport: agent.transport,
             };
             (name.clone(), described)
         })

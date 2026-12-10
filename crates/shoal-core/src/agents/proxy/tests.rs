@@ -7,7 +7,7 @@ use crate::agents::ensure_available;
 fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
     let config = crate::config::Config::from_toml(
         "[machine.proxies.local]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[machine.agents.claude]\nproxy = 'local'\n[machine.agents.codex]\nproxy = 'local'",
+         \n[agents.claude]\nproxy = 'local'\n[agents.codex]\nproxy = 'local'",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
@@ -74,7 +74,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
 fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     let config = crate::config::Config::from_toml(
         "[machine.proxies.local]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[machine.agents.pi]\nproxy = 'local'\n[machine.agents.claude]\nproxy = 'local'",
+         \n[agents.pi]\nproxy = 'local'\n[agents.claude]\nproxy = 'local'",
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();

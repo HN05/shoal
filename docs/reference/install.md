@@ -174,7 +174,7 @@ config home exists, and writes nothing for a tool without one:
 | Grok | `~/.grok/skills` | `~/.grok` |
 | Codex, opencode and pi | `~/.agents/skills`, one copy for all three | `~/.codex` or `~/.agents` |
 
-[`[machine.agents.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent-tools-on-this-machine)
+[`[agents.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 sets a tool's directory, which Shoal creates whatever else exists.
 
 Shoal resolves each directory to its real path, so directories linked

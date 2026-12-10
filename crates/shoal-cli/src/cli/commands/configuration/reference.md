@@ -310,22 +310,6 @@ forge refuses, instead of keeping it while the machine `on` names is away.
 `agent_email` and `review_email` apply only to Bitbucket. See
 [forges](../../../../../../docs/reference/issues.md#forges).
 
-### Agent tools on this machine
-
-```toml
-[machine.agents.droid]
-skill_dir = "~/.factory/skills"   # Where the daemon installs the skill
-
-[machine.agents.claude]
-proxy = "cliproxy"                # A [machine.proxies] entry its agents go through
-```
-
-`skill_dir` is absolute or starts with `~/`. Shoal creates it and installs
-its skill there, for a tool with only a `skill_dir` too. See
-[agent skill](../../../../../../docs/reference/install.md#agent-skill).
-`proxy` names a [proxy](#proxies). Only Claude Code, Codex and their launch
-profiles take one, and a launch profile inherits its base's.
-
 ### Content sources
 
 ```toml
@@ -545,14 +529,14 @@ git_profile = "agent"    # A Git profile for agents' Git commands; no default
 An `[agents.<name>]` table changes one of the
 [AI tools Shoal includes](../../../../../../docs/reference/agents.md#ai-tools), or adds
 another. A tool is an agent when it is built in or has a `command` or `base`.
-It may share a name with a [command](#commands). A tool's name, in `[agents]`
-and `[machine.agents]` alike, takes ASCII letters, digits, `-` and `_` and
-starts with a letter or digit. An agent's name takes no uppercase letters and
+It may share a name with a [command](#commands). A tool's name takes ASCII
+letters, digits, `-` and `_` and starts with a letter or digit. An agent's name takes no uppercase letters and
 starts with a lowercase one.
 
 ```toml
 [agents.claude]
 command = ["claude"]
+proxy = "cliproxy"      # A [machine.proxies] entry its agents go through
 
 [agents.codex]
 command = ["codex", "{args}"]
@@ -571,6 +555,10 @@ model_args = ["--model", "{model}"]                   # Optional
 effort_args = ["--reasoning-effort", "{effort}"]      # Optional
 gate = ["exec", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 gate_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
+skill_dir = "~/.factory/skills"                       # Optional
+
+[agents.notes]
+skill_dir = "/srv/notes/skills"   # A tool Shoal never launches
 
 [agents.pi]
 command = ["pi-acp"]
@@ -646,10 +634,15 @@ user arguments stay literal.
 - `prompt_cache_minutes` sets how long the tool's prompt cache lives after its
   last request. Without it, Claude Code's comes from its environment and
   settings, Codex's is 45 minutes, and every other tool's is 30 minutes.
+- `skill_dir` is where the daemon installs the
+  [skill](../../../../../../docs/reference/install.md#agent-skill), absolute
+  or starting with `~/`. Shoal creates it, for a tool with only a `skill_dir`
+  too.
+- `proxy` names the [proxy](#proxies) the tool's agents send their API
+  requests through. Only Claude Code, Codex and their launch profiles take
+  one.
 
-What a tool needs of the machine goes under
-[`[machine.agents.<name>]`](#agent-tools-on-this-machine). See
-[agents](../../../../../../docs/reference/agents.md#ai-tools).
+See [agents](../../../../../../docs/reference/agents.md#ai-tools).
 
 ### Desktop apps
 

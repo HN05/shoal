@@ -56,6 +56,7 @@ fn removed_settings_are_refused() {
         ("[terminal.happy]\nenabled = false\n", "[agents.happy]"),
         ("[machine]\nmax_agents = 3\n", "machine.max_heavy_agents"),
         ("agent.max_running = 2\n", "agent.max_heavy_running"),
+        ("[machine.agents.claude]\nproxy = 'p'\n", "[agents.<name>]"),
     ] {
         let error = message(global(text).unwrap_err());
         assert!(error.contains(replacement), "{error}");

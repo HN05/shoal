@@ -12,7 +12,6 @@ use crate::named_commands::Commands;
 
 fn parse(text: &str) -> Result<Tools> {
     let config = crate::config::Config::from_toml(text)?;
-    crate::config::agents::validate_skill_dirs(&config.machine.agents, Path::new("/home"))?;
     Ok(config.resolve(&Default::default())?.tools)
 }
 
@@ -45,7 +44,7 @@ fn runs_as_agent(tools: &Tools, name: &str) -> bool {
 #[test]
 fn configured_providers_add_launchers_and_skill_directories() {
     let agents = parse(
-        "[agents.droid]\ncommand = ['droid', '{args}']\n[machine.agents.claude]\nskill_dir = '~/claude-skills'\n[machine.agents.notes]\nskill_dir = '/skills'\n",
+        "[agents.droid]\ncommand = ['droid', '{args}']\n[agents.claude]\nskill_dir = '~/claude-skills'\n[agents.notes]\nskill_dir = '/skills'\n",
     )
     .unwrap();
     assert!(runs_as_agent(&agents, "droid"));
@@ -57,18 +56,22 @@ fn configured_providers_add_launchers_and_skill_directories() {
 }
 
 #[test]
-fn skill_delivery_follows_the_machines_references() {
-    let root = tempfile::tempdir().unwrap();
-    let paths = crate::paths::Paths::for_test(root.path());
-    crate::test_support::write_global_config(
-        &paths,
-        "[machine.agents]\ncodex = { same_as = \"claude\" }\n\
-         [machine.agents.claude]\nskill_dir = '/skills'\n",
-    );
-    let config = crate::config::Config::load(&paths).unwrap();
-    let tools = config.resolve(&Default::default()).unwrap().tools;
-    let directories = skill_dirs(&tools, &paths.home).unwrap();
-    assert_eq!(directories["codex"], Some("/skills".into()));
+fn a_profile_takes_its_bases_skill_directory_unless_it_sets_one() {
+    let agents = parse(
+        "[agents.droid]\ncommand = ['droid']\nskill_dir = '/droid'\n\
+         [agents.droid-fast]\nbase = 'droid'\n\
+         [agents.droid-own]\nbase = 'droid'\nskill_dir = '~/own'\n",
+    )
+    .unwrap();
+    let directories = skill_dirs(&agents, Path::new("/home")).unwrap();
+    assert_eq!(directories["droid-fast"], Some("/droid".into()));
+    assert_eq!(directories["droid-own"], Some("/home/own".into()));
+    for text in [
+        "[agents.notes]\nskill_dir = 'relative'\n",
+        "[agents.notes]\nskill_dir = '~notes'\n",
+    ] {
+        assert!(parse(text).is_err(), "{text}");
+    }
 }
 
 #[test]
@@ -326,7 +329,7 @@ fn launch_profiles_follow_the_launcher_in_effect() {
 fn launch_profiles_need_a_reachable_base_and_valid_variables() {
     for config in [
         "[agents.direct]\nbase = 'missing'\n",
-        "[agents.direct]\nbase = 'notes'\n[machine.agents.notes]\nskill_dir = '/s'\n",
+        "[agents.direct]\nbase = 'notes'\n[agents.notes]\nskill_dir = '/s'\n",
         "[agents.one]\nbase = 'two'\n[agents.two]\nbase = 'one'\n",
         "[agents.self]\nbase = 'self'\n",
         "[agents.direct]\nbase = 'claude'\nenv = { 'bad-name' = 'x' }\n",

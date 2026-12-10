@@ -127,7 +127,7 @@ async fn skills_are_installed_at_startup_and_after_a_reload() {
     let fixture = fixture("").await;
     let running = tokio::spawn(run(fixture.skills.clone()));
     fixture.installed(".claude/skills").await;
-    let configured = "[machine.agents.notes]\nskill_dir = '~/notes'\n";
+    let configured = "[agents.notes]\nskill_dir = '~/notes'\n";
     fixture
         .config
         .publish(shoal_core::test_support::global_config(configured));

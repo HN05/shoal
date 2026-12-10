@@ -750,7 +750,7 @@ async fn reached(
 fn one_proxy(table: &str) -> crate::config::Effective {
     let config = crate::config::Config::from_toml(&format!(
         "[machine.proxies.cliproxy]\n{table}\n\
-         [machine.agents.claude]\nproxy = 'cliproxy'\n[machine.agents.codex]\nproxy = 'cliproxy'"
+         [agents.claude]\nproxy = 'cliproxy'\n[agents.codex]\nproxy = 'cliproxy'"
     ))
     .unwrap();
     config.resolve(&Default::default()).unwrap()

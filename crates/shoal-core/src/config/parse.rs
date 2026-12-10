@@ -78,6 +78,10 @@ const REMOVED: &[(&[&str], &str)] = &[
         "[issue] planned_label is gone: set label under [modes.NAME], such as [modes.worker] label = \"planned\"",
     ),
     (
+        &["machine", "agents"],
+        "[machine.agents] moved: set skill_dir and proxy under [agents.<name>]",
+    ),
+    (
         &["agent", "max_running"],
         "agent.max_running is now agent.max_heavy_running",
     ),

@@ -15,14 +15,14 @@ pub(crate) fn validate(proxies: &Proxies) -> Result<()> {
 }
 
 pub(crate) fn validate_references(
-    agents: &BTreeMap<String, crate::config::agents::MachineAgent>,
+    agents: &BTreeMap<String, crate::config::agents::AgentTool>,
     proxies: &Proxies,
 ) -> Result<()> {
     for (name, agent) in agents {
         if let Some(proxy) = &agent.proxy {
             ensure!(
                 proxies.contains_key(proxy),
-                "machine.agents.{name}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
+                "agents.{name}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
             );
         }
     }

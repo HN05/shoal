@@ -39,9 +39,9 @@ and validation, and never reads `config`. `config` declares their fields,
 calls their validation and resolves their values. A check that combines
 sections, such as which secrets agents receive, lives in `config`.
 
-`[agents]` and `[machine.agents]` keep their schema in `config`, because they
-merge field by field across layers through its option declarations. `config`
-hands `ai` each tool as those tables describe it.
+`[agents]` keeps its schema in `config`, because it merges field by field
+across layers through its option declarations. `config` hands `ai` each tool
+as that table describes it.
 
 ### References between options
 

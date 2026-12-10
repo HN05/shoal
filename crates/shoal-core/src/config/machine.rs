@@ -26,7 +26,6 @@ pub struct Machine {
     #[serde(skip_serializing_if = "MemoryLimitSetting::follows_load")]
     pub memory_limit: MemoryLimitSetting,
     pub overload: overload::Overload,
-    pub(crate) agents: std::collections::BTreeMap<String, super::agents::MachineAgent>,
     pub proxies: crate::config::proxies::Proxies,
     pub forges: forges::Forges,
     pub git_profiles: crate::config::git_profiles::Git,
@@ -56,7 +55,6 @@ impl Default for Machine {
             max_jobs: Default::default(),
             memory_limit: Default::default(),
             overload: Default::default(),
-            agents: Default::default(),
             proxies: Default::default(),
             forges: Default::default(),
             git_profiles: Default::default(),

@@ -449,16 +449,15 @@ turns ends normally.
 ## Retrying proxy
 
 A tool's
-[`proxy`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent-tools-on-this-machine)
+[`proxy`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 sends its tracked agents' API requests through Shoal's retrying proxy. The
 proxy forwards them to the `upstream` of a
 [`[machine.proxies.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#proxies)
 entry.
 
 Only Claude Code, Codex and their launch profiles go through a proxy. A launch
-of another tool that names one is refused. A launch profile's `env` cannot take
-off the `proxy` it inherits. To keep a direct profile, name the proxy on
-another profile and leave the base without it.
+of another tool that names one is refused. A launch profile inherits its
+base's `proxy`, and its own `proxy` replaces it.
 
 A chat's agent goes through the proxy as a workspace's agent does. A desktop
 app that `shoal open` hands a space to runs without it.

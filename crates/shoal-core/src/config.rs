@@ -244,10 +244,7 @@ impl Config {
 
     pub fn tools(&self) -> Result<crate::ai::Tools> {
         let settings = self.global_settings()?;
-        Ok(crate::ai::tools(&agents::describe(
-            &settings.agents,
-            &self.machine.agents,
-        )))
+        Ok(crate::ai::tools(&agents::describe(&settings.agents)))
     }
 
     #[cfg(test)]
@@ -306,9 +303,7 @@ impl Config {
             layer.validate()?;
         }
         crate::triggers::validate_global(&self.triggers())?;
-        agents::validate_skill_dirs(&machine.agents, &paths.home)?;
         crate::config::proxies::validate(&machine.proxies)?;
-        crate::config::proxies::validate_references(&machine.agents, &machine.proxies)?;
         self.root_dir(paths)?;
         machine.overload.validate()?;
         machine.simulators.validate()?;
@@ -351,8 +346,9 @@ impl Config {
 
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
-        let agents = agents::describe(&settings.agents, &self.machine.agents);
+        let agents = agents::describe(&settings.agents);
         crate::ai::validate(&agents)?;
+        crate::config::proxies::validate_references(&settings.agents, &self.machine.proxies)?;
         let tools = crate::ai::tools(&agents);
         crate::config::proxies::validate_routes(&tools, &self.machine.proxies)?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);

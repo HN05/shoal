@@ -9,7 +9,7 @@ fn proxied_claude() -> Fixture {
     text.push_str(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:9'\n\
          key = { env = 'CLIPROXY_TEST_KEY' }\n\
-         \n[machine.agents.claude]\nproxy = 'cliproxy'",
+         \n[agents.claude]\nproxy = 'cliproxy'",
     );
     fs::write(&config, text).unwrap();
     let reload = fixture.run(&["config", "reload"]);

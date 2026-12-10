@@ -111,7 +111,7 @@ pub fn launch_proxy<'a>(
     ensure!(
         integration(settings.integration(name)).routes_through_proxy(),
         "cannot start {name}: Shoal cannot send its API requests through a proxy; \
-         remove proxy from its [machine.agents.{name}]"
+         remove proxy from its [agents.{name}]"
     );
     Ok(Some(proxy))
 }

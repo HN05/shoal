@@ -2594,7 +2594,7 @@ fn start_on_a_terminal_picks_its_mode() {
 #[test]
 fn configured_ai_tools_run_as_agents_from_their_own_command() {
     let fixture = Fixture::with_config(Some(
-        "rules.worker.text = 'Follow {branch}'\n[agents.droid]\ncommand = ['fake-droid', '{args}']\n[machine.agents.notes]\nskill_dir = '~/notes'\n",
+        "rules.worker.text = 'Follow {branch}'\n[agents.droid]\ncommand = ['fake-droid', '{args}']\n[agents.notes]\nskill_dir = '~/notes'\n",
     ));
     let bin = fixture.root.path().join("bin");
     for name in ["fake-droid", "repo-droid"] {

@@ -1,12 +1,12 @@
 use anyhow::Result;
 
 use super::*;
-use crate::config::proxies::{routes, validate, validate_references};
+use crate::config::proxies::{routes, validate};
 
 fn parse(text: &str) -> Result<crate::config::Config> {
     let config = crate::config::Config::from_toml(text)?;
     validate(&config.machine.proxies)?;
-    validate_references(&config.machine.agents, &config.machine.proxies)?;
+    config.resolve(&Default::default())?;
     Ok(config)
 }
 
@@ -14,7 +14,7 @@ fn parse(text: &str) -> Result<crate::config::Config> {
 fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
     let config = parse(
         "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\n\
-         \n[agents.claude-fast]\nbase = 'claude'\n[machine.agents.claude]\nproxy = 'cliproxy'",
+         \n[agents.claude-fast]\nbase = 'claude'\n[agents.claude]\nproxy = 'cliproxy'",
     )
     .unwrap();
     let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
@@ -24,10 +24,10 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
         upstream("claude-fast").as_deref(),
         Some("http://127.0.0.1:8317")
     );
-    assert!(parse("[machine.proxies.retry]\n[machine.agents.codex]\nproxy = 'retry'\n").is_ok());
+    assert!(parse("[machine.proxies.retry]\n[agents.codex]\nproxy = 'retry'\n").is_ok());
     assert!(!routes.contains_key("codex"));
     for text in [
-        "[machine.agents.claude]\nproxy = 'missing'\n",
+        "[agents.claude]\nproxy = 'missing'\n",
         "[machine.proxies.local]\nupstream = 'ftp://host'\n",
         "[machine.proxies.local]\nkey = 'sk-gateway'\n",
         "[machine.proxies.local]\nupstream = 'http://host'\nkey = 'two words'\n",
@@ -52,10 +52,10 @@ fn an_upstream_the_proxy_cannot_reach_is_refused_by_its_key() {
 fn a_proxy_codex_names_takes_a_server_root_rather_than_codexs_api_url() {
     let with = |upstream: &str, agent: &str| {
         let text = format!(
-            "[machine.proxies.p]\nupstream = '{upstream}'\n\
-             [agents.codex-fast]\nbase = 'codex'\n[machine.agents.{agent}]\nproxy = 'p'\n"
+            "agents.codex-fast.base = 'codex'\nagents.{agent}.proxy = 'p'\n\
+             [machine.proxies.p]\nupstream = '{upstream}'\n"
         );
-        parse(&text).unwrap().resolve(&Default::default())
+        parse(&text)
     };
     for upstream in [
         "http://127.0.0.1:8317/v1",

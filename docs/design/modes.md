@@ -286,8 +286,10 @@ reload. Before each agent launch, it checks the tool's directory. No install
 step is left to forget, and no agent starts on an old copy. Its availability
 registers nothing.
 
-Skill directories describe the machine, so `[machine.agents.<name>]` names
-them and a repository cannot.
+A tool's `skill_dir` is an option of its `[agents.<name>]` table. Each launch
+installs into the directory it resolves under its space's settings and its
+environment. The pass at startup and after a reload covers each tool the
+global and shared config name, one Shoal never launches included.
 
 A tool receives skills only once its config home exists, so Shoal creates
 no directory for a tool the user does not use. A configured `skill_dir` shows
