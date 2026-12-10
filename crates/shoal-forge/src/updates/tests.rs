@@ -740,6 +740,29 @@ fn head_checks_leave_out_failures_kept_from_an_earlier_head() {
 }
 
 #[test]
+fn head_checks_keep_the_runs_a_forge_tells_apart_on_the_head() {
+    let mut snapshot = Snapshot {
+        head: Some("2".into()),
+        ..Snapshot::default()
+    };
+    let runs = [
+        ("old", Check::run_revision("1", "null:\"10:00\"")),
+        ("new", Check::run_revision("2", "null:\"11:00\"")),
+        ("prefix", Check::run_revision("22", "null:\"11:00\"")),
+    ];
+    for (key, revision) in runs {
+        let check = Check {
+            name: key.into(),
+            state: CheckState::Pending,
+            revision,
+        };
+        snapshot.checks.insert(key.into(), check);
+    }
+    let checks: Vec<_> = snapshot.head_checks().collect();
+    assert_eq!(checks, [("new", CheckState::Pending)]);
+}
+
+#[test]
 fn a_conflict_kept_from_an_earlier_head_or_base_is_unknown_at_the_new_one() {
     let mut snapshot = Snapshot {
         head: Some("1".into()),

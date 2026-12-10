@@ -284,7 +284,7 @@ fn check_key(url: &Value, check: &Check) -> String {
 /// A check's run on `head` that ended at `completed` and started at
 /// `started`, so a rerun on the same commit reads as another run.
 fn revision(head: &str, completed: &Value, started: &Value) -> String {
-    format!("{}:{completed}:{started}", Value::from(head))
+    Check::run_revision(head, &format!("{completed}:{started}"))
 }
 
 /// Each comment by its ID, which changes when it is edited. Its

@@ -497,7 +497,7 @@ impl Snapshot {
     pub fn head_checks(&self) -> impl Iterator<Item = (&str, CheckState)> {
         self.checks
             .values()
-            .filter(|check| (self.head.as_ref()).is_none_or(|head| check.revision == head.as_str()))
+            .filter(|check| (self.head.as_ref()).is_none_or(|head| check.ran_on(head)))
             .map(|check| (check.name.as_str(), check.state))
     }
 
@@ -755,6 +755,19 @@ impl Check {
             name: self.name.clone(),
             result: self.state,
         }
+    }
+
+    /// The revision of a run of a check on `head` that `run`, such as when
+    /// it started and ended, tells apart from another run on that commit.
+    pub(crate) fn run_revision(head: &str, run: &str) -> String {
+        format!("{}:{run}", serde_json::Value::from(head))
+    }
+
+    /// Whether the check ran on `head`: its revision is the commit, or a
+    /// [`Self::run_revision`] of it.
+    fn ran_on(&self, head: &CommitId) -> bool {
+        let run = Self::run_revision(head.as_str(), "");
+        self.revision == head.as_str() || self.revision.starts_with(&run)
     }
 }
 

@@ -85,6 +85,17 @@ fn checks_keep_the_keys_states_and_revisions_gh_reported() {
 }
 
 #[test]
+fn github_checks_read_as_the_heads_they_ran_on() {
+    let statuses = statuses(json!([
+        {"context": "shoal/review", "state": "pending", "target_url": null,
+         "created_at": "2026-10-01T11:00:00Z"},
+    ]));
+    let snapshot = snapshot(json!(true), &runs(json!([])), &statuses);
+    let checks: Vec<_> = snapshot.head_checks().collect();
+    assert_eq!(checks, [("shoal/review", CheckState::Pending)]);
+}
+
+#[test]
 fn github_status_reruns_on_the_same_head_wake_again() {
     let mut status = json!([{"context": "deploy", "state": "success",
         "target_url": "deploy", "created_at": "first"}]);
