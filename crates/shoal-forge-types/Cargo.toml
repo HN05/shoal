@@ -11,11 +11,8 @@ license.workspace = true
 workspace = true
 
 [features]
-# Store typed names in SQLite columns.
 rusqlite = ["dep:rusqlite", "shoal-refs/rusqlite", "shoal-states/rusqlite"]
-# Take typed names as CLI values.
 clap = ["shoal-states/clap"]
-# Conveniences for the tests of crates that use this one.
 test-support = []
 
 [dependencies]

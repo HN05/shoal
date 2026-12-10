@@ -16,12 +16,10 @@ impl SignIn for Bitbucket {
         "x-token-auth"
     }
 
-    /// An API token signs in with its account's email.
     fn uses_account_email(&self) -> bool {
         true
     }
 
-    /// An access token is a bearer token; an API token signs in with its email.
     fn authorization(&self, token: &str, email: Option<&str>) -> String {
         match email {
             Some(email) => format!("Basic {}", BASE64.encode(format!("{email}:{token}"))),
@@ -59,7 +57,6 @@ impl Routes for Bitbucket {
         None
     }
 
-    /// Pull requests and issues each count from 1.
     fn numbers_pulls_with_issues(&self) -> bool {
         false
     }

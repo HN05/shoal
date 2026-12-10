@@ -1,16 +1,13 @@
 use super::Forgejo;
 use crate::capability::{self, Capability, Support, Supports};
 
-/// Why an older Forgejo, or Gitea, runs no jobs on Shoal's runner.
 const RUNNER_RELEASE: &str = "that needs Forgejo 15 or later";
 
 impl Supports for Forgejo {
-    /// Shoal does not sign in to the web UI, where Forgejo resolves threads,
-    /// and before release 17 reruns jobs, which `shoal-forge` asks the
-    /// server about.
     fn support(&self, capability: Capability) -> Support {
         match capability {
             Capability::RevertPrs => Support::Unsupported(Some(capability::GIT_REVERT)),
+            // Forgejo resolves threads only in its web UI, which Shoal does not sign in to.
             Capability::ResolveThreads => Support::Unsupported(Some("reply in the thread instead")),
             Capability::RerunJobs => Support::Unsupported(Some(
                 "that needs Forgejo 17 or later; rerun them from the web UI, push a fix, or start a new run with shoal ci run",

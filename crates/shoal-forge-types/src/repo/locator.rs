@@ -1,4 +1,3 @@
-//! Where an item's number sits in its web URL, by the route the forge uses.
 use anyhow::{Context, Result, ensure};
 
 use crate::{ForgeRepo, IssueInput};
@@ -43,7 +42,6 @@ impl ItemRoute {
         }
     }
 
-    /// Leaves the number unchecked: [`resolve`](Self::resolve) checks it.
     pub fn split_url(self, input: &str) -> Option<ItemUrl<'_>> {
         let url = item_path(input);
         let (repository, number) = url.rsplit_once(self.marker())?;
@@ -59,7 +57,6 @@ impl ItemRoute {
             .context(self.diagnostic(ISSUE_URL, "invalid PR URL"))
     }
 
-    /// The URL of the item numbered `number` in `repo` by this route.
     pub fn url_of(self, repo: &ForgeRepo, number: impl std::fmt::Display) -> String {
         format!(
             "{}://{}/{}{marker}{number}",
@@ -102,7 +99,6 @@ impl ItemRoute {
     }
 }
 
-/// An item URL without its query, fragment or trailing slash.
 pub fn item_path(input: &str) -> &str {
     input
         .split(['?', '#'])
@@ -112,7 +108,6 @@ pub fn item_path(input: &str) -> &str {
 }
 
 impl ForgeRepo {
-    /// The path components of `target` after this repository's `section`.
     /// Forges link jobs over HTTPS even when the remote uses HTTP.
     pub fn repository_path<'a>(&self, target: &'a str, section: &str) -> Option<Vec<&'a str>> {
         let path = target
@@ -124,7 +119,6 @@ impl ForgeRepo {
     }
 }
 
-/// A positive ID in a URL.
 pub fn id(text: &str) -> Option<u64> {
     text.parse::<u64>().ok().filter(|id| *id > 0)
 }

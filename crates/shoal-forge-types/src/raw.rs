@@ -1,6 +1,3 @@
-//! A request to the forge's API that a caller wrote, for reads no other
-//! operation covers.
-
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,8 +13,6 @@ shoal_states::states!(
     }
 );
 
-/// A request to a path under the forge's API root, such as
-/// `repos/{owner}/{repo}/branches`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RawRequest {
     pub method: HttpMethod,
@@ -26,8 +21,6 @@ pub struct RawRequest {
 }
 
 impl RawRequest {
-    /// Refuse a path that is empty, names another host or climbs out of the
-    /// API root, before any repository is known.
     pub fn check(&self) -> Result<()> {
         let path = self.path.trim_start_matches('/');
         let route = path.split(['?', '#']).next().unwrap_or_default();
@@ -46,9 +39,8 @@ impl RawRequest {
     }
 }
 
-/// `text` with percent-encoding undone until nothing changes, as servers
-/// and the proxies before them may each decode a path before removing its
-/// dot segments.
+/// Servers and the proxies before them may each decode a path before
+/// removing its dot segments, so decoding repeats until nothing changes.
 fn decoded(text: &str) -> String {
     let mut text = text.to_owned();
     loop {

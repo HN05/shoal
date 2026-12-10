@@ -38,7 +38,6 @@ impl Routes for GitHub {
         "/tree/"
     }
 
-    /// A run's URL holds its API ID.
     fn locate_run(&self, repo: &ForgeRepo, target: &str) -> Option<RunNumber> {
         id(repo.repository_path(target, "/actions/runs/")?.first()?).map(RunNumber::new)
     }

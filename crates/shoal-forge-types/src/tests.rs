@@ -134,7 +134,6 @@ fn item_locators_share_validation_and_preserve_links() {
                         "{input}"
                     );
                 }
-                // Supplied links retain their scheme, host case, .git and leading zeroes.
                 let spelled = format!(
                     "https://{}/team/Repo.git/{route}/{digits}",
                     repo.host.to_uppercase()
@@ -160,7 +159,6 @@ fn item_locators_share_validation_and_preserve_links() {
             ] {
                 assert!(lookup(&repo, invalid).is_err(), "{route}: {invalid}");
                 let url = format!("{base}/{route}/{invalid}");
-                // URL suffixes are stripped, but bare-number suffixes are invalid.
                 if !["56/", "56?x", "56#x"].contains(&invalid) {
                     assert!(lookup(&repo, &url).is_err(), "{url}");
                 }
@@ -224,12 +222,10 @@ fn item_repository_discovery_defers_number_validation() {
     );
 }
 
-/// The number and URL `input` names as an issue, as a plain number.
 fn issue_number(repo: &ForgeRepo, input: &str) -> Result<(u64, String)> {
     repo.issue(input).map(|(number, url)| (number.get(), url))
 }
 
-/// The number and URL `input` names as a PR, as a plain number.
 fn pull_number(repo: &ForgeRepo, input: &str) -> Result<(u64, String)> {
     repo.pull(input).map(|(number, url)| (number.get(), url))
 }
