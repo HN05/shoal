@@ -367,7 +367,7 @@ impl Machine {
                     work: work.ranked_work(),
                     queued_at: since,
                     arrival,
-                    repository: None,
+                    repository: work.arrival.repository.clone(),
                     areas: Vec::new(),
                     // The replay runs one machine's recorded work.
                     scarcity: snapshot::PINNED,

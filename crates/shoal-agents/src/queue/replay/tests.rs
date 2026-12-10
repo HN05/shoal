@@ -26,6 +26,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
     Arrival {
         id: name.to_owned().into(),
         kind: WaitKind::Launch,
+        repository: None,
         space: Some(name.to_owned().into()),
         priority: Priority::NORMAL,
         tier: Tier::New,
@@ -62,6 +63,7 @@ fn build(space: &str, seconds: i64, gib: u64, runs_for: Duration) -> Arrival {
     Arrival {
         id: format!("{space} build").into(),
         kind: WaitKind::Command,
+        repository: None,
         space: Some(space.to_owned().into()),
         tier: Tier::Finishing,
         estimate: Some(gib * GIB),
@@ -142,6 +144,7 @@ fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
     Arrival {
         id: name.to_owned().into(),
         kind: WaitKind::Job,
+        repository: None,
         run: Some(RunOf {
             repository: "repo".into(),
             key: RunKey::CiJob {
@@ -154,6 +157,40 @@ fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
         runs_for: Some(minutes(30)),
         ..launch(name, seconds)
     }
+}
+
+/// A seed build goes just ahead of a waiting CI job of its repository,
+/// which a replay tells only from the repository each wait records.
+#[test]
+fn a_seed_build_replays_ahead_of_a_job_of_its_repository() {
+    let repository = Some(RepositoryId::from("repo"));
+    let job = Arrival {
+        repository: repository.clone(),
+        estimate: Some(12 * GIB),
+        ..job("ci", 0, 12)
+    };
+    let seed = Arrival {
+        id: "seed".to_owned().into(),
+        kind: WaitKind::SeedBuild,
+        repository,
+        space: None,
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: RunKey::SeedBuild,
+        }),
+        ..job.clone()
+    };
+    let recording = recording(20, vec![job, seed]);
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    let seeds = report.waits.by_kind[&WaitKind::SeedBuild];
+    let jobs = report.waits.by_kind[&WaitKind::Job];
+    assert!(
+        seeds.max < 60 && jobs.max >= minutes(25).as_secs(),
+        "{}",
+        report.render()
+    );
 }
 
 /// What 2026-12-07 and 2026-12-08 showed: a job that needs more than its
@@ -335,6 +372,7 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
             Arrival {
                 id: String::new().into(),
                 kind,
+                repository: None,
                 space: Some(format!("space {space}").into()),
                 priority,
                 tier,

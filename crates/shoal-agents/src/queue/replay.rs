@@ -68,6 +68,7 @@ pub enum Estimates {
 pub struct Arrival {
     pub id: QueueEntryId,
     pub kind: WaitKind,
+    pub repository: Option<RepositoryId>,
     pub space: Option<SpaceId>,
     pub priority: Priority,
     /// The tier it had before it took rank from other work.

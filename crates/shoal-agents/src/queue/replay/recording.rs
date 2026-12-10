@@ -90,6 +90,7 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         arrivals.push(Arrival {
             id: format!("{} {number}", wait.entry).into(),
             kind: wait.kind,
+            repository: wait.repository.clone(),
             space: wait.space.clone(),
             priority,
             tier,
