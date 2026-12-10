@@ -110,7 +110,7 @@ impl Target {
 
     /// Whether the target's agent runs over ACP, with no terminal to
     /// attach to.
-    pub(super) async fn served_over_acp(&self, paths: &CommandPaths) -> Result<bool> {
+    pub async fn served_over_acp(&self, paths: &CommandPaths) -> Result<bool> {
         let Some(agent) = self.agent() else {
             return Ok(false);
         };

@@ -273,7 +273,8 @@ async fn workspace(
 async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
     let places = chat_places(&ctx.paths, &chats).await;
     let places: Vec<_> = places.iter().map(|(id, place)| (id, place)).collect();
-    let attachable = crate::terminal::session_owners(&places);
+    let mut attachable = crate::terminal::session_owners(&places);
+    attachable.extend(conversation_chats(&ctx.paths, &chats).await);
     let chats: Vec<_> = chats
         .into_iter()
         .filter(|chat| {
@@ -300,6 +301,20 @@ async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
         }
         Located::Here(_) => Ok(Chosen::Here(Target::among(&ctx.paths, chats, id).await?)),
     }
+}
+
+/// The running ones of `chats` whose agent runs over ACP, which an attach
+/// shows the conversation of. A chat whose settings cannot be read is left
+/// out.
+async fn conversation_chats(paths: &CommandPaths, chats: &[Space]) -> Vec<SpaceId> {
+    let mut found = Vec::new();
+    for chat in chats.iter().filter(|chat| chat.space_state.runs()) {
+        let target = Target::Chat(Box::new(chat.clone()));
+        if target.served_over_acp(paths).await.unwrap_or(false) {
+            found.push(chat.id.clone());
+        }
+    }
+    found
 }
 
 /// A list the daemon cannot give counts as no place.
