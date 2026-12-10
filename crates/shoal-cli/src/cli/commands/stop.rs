@@ -32,8 +32,10 @@ impl LeafCommand for StopArgs {
     const EFFECT: Effect = Effect::Action;
     type Output = Stop;
 
+    /// `--yes` answers only a plain stop, which takes it.
     fn answer(&self) -> Option<bool> {
-        Some(self.yes)
+        let plain = !(self.interrupt || self.processes || self.leftovers);
+        plain.then_some(self.yes)
     }
 }
 
