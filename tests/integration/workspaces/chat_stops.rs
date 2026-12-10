@@ -1,13 +1,9 @@
-//! `shoal stop` of chats: it saves them for `shoal resume`, for the user or
-//! a parent's agent, and takes the chats below a stopped space.
 use super::chats::start_test_chat;
 use super::herdr::{herdr_calls, install_fake_herdr};
 use super::restarts::{Parent, parent_fixture};
 use super::zmx::wait_zmx_sessions_ended;
 use super::*;
 
-/// The user stops a running chat, which waits for the user's
-/// `shoal resume`.
 #[test]
 fn the_user_stops_a_chat_and_resumes_it() {
     let fixture = parent_fixture();
@@ -25,8 +21,6 @@ fn the_user_stops_a_chat_and_resumes_it() {
     wait_zmx_sessions_ended(&home);
 }
 
-/// The daemon starts a chat's queued restore where its agent stopped when
-/// that Herdr pane is back at its prompt, as it does a workspace's.
 #[test]
 fn a_queued_chat_restore_reruns_in_its_idle_pane() {
     let fixture = parent_fixture();
@@ -67,8 +61,6 @@ fn a_queued_chat_restore_reruns_in_its_idle_pane() {
     );
 }
 
-/// A workspace's agent stops a chat below its own and resumes it, and is
-/// refused its own space and a chat outside its tree.
 #[test]
 fn a_workspaces_agent_stops_and_resumes_a_chat_below() {
     let fixture = parent_fixture();
@@ -76,8 +68,6 @@ fn a_workspaces_agent_stops_and_resumes_a_chat_below() {
     stops_and_resumes_the_chats_below(&fixture, &Parent::Workspace("parent"));
 }
 
-/// A chat's agent stops and resumes the chats below its chat as a
-/// workspace's agent does.
 #[test]
 fn a_chats_agent_stops_and_resumes_a_chat_below() {
     let fixture = parent_fixture();
@@ -90,9 +80,6 @@ fn a_chats_agent_stops_and_resumes_a_chat_below() {
     agent.wait().unwrap();
 }
 
-/// Stopping a space stops the chats below it, of a workspace or of a chat,
-/// unless `--skip-children`; a chat that reads a workspace's worktree is not
-/// below it.
 #[test]
 fn stopping_a_space_stops_the_chats_below_it() {
     let fixture = Fixture::new();
@@ -136,8 +123,6 @@ fn stop_all_stops_running_chats() {
     assert!(!chat_runs(&fixture, "talk"));
 }
 
-/// Stopping the processes of several spaces refuses a stopped chat among
-/// them before stopping any.
 #[test]
 fn stopping_processes_refuses_a_stopped_chat_first() {
     let fixture = Fixture::new();
@@ -153,9 +138,6 @@ fn stopping_processes_refuses_a_stopped_chat_first() {
     assert!(error.contains("talk stopped"), "{}", printed(&output));
 }
 
-/// `parent` is refused its own space and the chat `other` outside its tree,
-/// stops the chat `talk` below it and resumes it, and resumes it again once
-/// the user stopped it.
 fn stops_and_resumes_the_chats_below(fixture: &Fixture, parent: &Parent) {
     let home = fixture.root.path().to_owned();
     let restored = home.join("chat-restored");
@@ -190,9 +172,6 @@ fn stops_and_resumes_the_chats_below(fixture: &Fixture, parent: &Parent) {
     wait_zmx_sessions_ended(&home);
 }
 
-/// Start the chat `name` with `shoal start --mode chat --here`, below `parent`
-/// when given, in a terminal with the environment `env`, and run `stop` once
-/// its agent runs, which must end it.
 pub(super) fn run_chat_until_stopped(
     fixture: &Fixture,
     name: &str,
@@ -222,7 +201,6 @@ pub(super) fn run_chat_until_stopped(
     });
 }
 
-/// Whether the chat `name` runs, as `shoal list --chats` lists it.
 fn chat_runs(fixture: &Fixture, name: &str) -> bool {
     let chats = fixture.ok(&["list", "--chats"]);
     let chat = (chats.as_array().unwrap().iter()).find(|chat| chat["name"] == name);
@@ -230,12 +208,9 @@ fn chat_runs(fixture: &Fixture, name: &str) -> bool {
         == "running"
 }
 
-/// A chat whose agent runs until a stop ends it or the test does.
 struct SleepingChat(std::process::Child);
 
 impl SleepingChat {
-    /// Start the chat `name`, placed below the space `placement`'s `parent`
-    /// names, or reading the worktree of the one its `read` names.
     fn start(fixture: &Fixture, name: &str, placement: Value) -> Self {
         let mut args = Vec::new();
         for (key, space) in placement.as_object().unwrap() {

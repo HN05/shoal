@@ -1,5 +1,3 @@
-//! Ports, resource pools and read-write locks: leases, capacity, scopes and
-//! repository resources.
 use super::approvals::pending_approval;
 use super::*;
 
@@ -206,7 +204,6 @@ fn repository_config_sets_the_automatic_port_range() {
             .status
             .success()
     );
-    // The saved config is the top layer, bound by bound.
     let saved = fixture.root.path().join("saved.toml");
     let save = |text: &str| {
         fs::write(&saved, text).unwrap();
@@ -217,7 +214,6 @@ fn repository_config_sets_the_automatic_port_range() {
         fixture.ok(&["acquire", "port", "api", "--space", &fixture.id("ranged")])["port"],
         second
     );
-    // The layered range must stay nonempty: `end = 1` under the file's `start`.
     save("[ports]\nend=1\n");
     let output = fixture.run(&["acquire", "port", "db", "--space", &fixture.id("ranged")]);
     assert!(!output.status.success());
@@ -235,8 +231,6 @@ fn configured_port_range_exhaustion_and_release() {
     panic!("other processes took every released test port");
 }
 
-/// False when another process bound the configured port once the test
-/// stopped holding it.
 fn port_range_exhaustion_and_release() -> bool {
     let held = ports::hold();
     let number = held.port;
@@ -268,7 +262,6 @@ fn port_range_exhaustion_and_release() -> bool {
     true
 }
 
-/// The granted lease, or `None` when no port in the range was free to bind.
 fn port_lease(output: Output) -> Option<Value> {
     if output.status.success() {
         return Some(serde_json::from_slice(&output.stdout).unwrap());
@@ -283,17 +276,13 @@ fn resource_overviews_preserve_results_after_workspace_errors() {
     let fixture = Fixture::new();
     let broken = fixture.add("broken");
     fixture.add("healthy");
-    // A config file that cannot be read fails its workspace's reads.
     fs::create_dir(Path::new(broken["path"].as_str().unwrap()).join(".shoal.toml")).unwrap();
-    // The daemon lists by name, so a failure must not short-circuit the query.
     let mut workspaces = fixture.ok(&["list"]);
-    // An overview names the workspace without the list's mark of control.
     for workspace in workspaces.as_array_mut().unwrap() {
         workspace.as_object_mut().unwrap().remove("controls");
     }
     assert_eq!(workspaces[0]["name"], "broken");
     assert_eq!(workspaces[1]["name"], "healthy");
-    // Port reservations read no configuration, so only resources can fail here.
     let noun = "resource";
     let mut expected = fixture.ok(&["leases", noun, "--space", &fixture.id("healthy")]);
     expected["workspace"] = workspaces[1].clone();
@@ -317,7 +306,6 @@ fn resource_overviews_preserve_results_after_workspace_errors() {
             .unwrap()
             .starts_with(&format!("broken: {error}\nhealthy\n"))
     );
-    // Once every workspace is healthy, the same overview succeeds.
     fs::remove_dir(Path::new(broken["path"].as_str().unwrap()).join(".shoal.toml")).unwrap();
     assert_eq!(
         fixture
@@ -447,8 +435,6 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     fs::create_dir(path.join(".shoal")).unwrap();
     fs::rename(path.join(".shoal.toml"), path.join(".shoal/config.toml")).unwrap();
     fixture.ok(&["catalog", "port", "--workspace", &fixture.id("configured")]);
-    // Both together are rejected, so neither names the port, and the
-    // workspace's config says why.
     fs::write(path.join(".shoal.toml"), "").unwrap();
     let catalog = fixture.ok(&["catalog", "port", "--workspace", &fixture.id("configured")]);
     assert!(catalog["configured"].get("web").is_none(), "{catalog}");
@@ -461,9 +447,8 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     );
 }
 
-/// Reserves the port `proposal` suggests for `web` in `workspace`. Another
-/// process on a shared runner can bind it before the reservation, which then
-/// suggests another free port, so the next suggestion is accepted instead.
+/// Another process on a shared runner can bind the suggested port before
+/// the reservation, which then suggests another.
 fn accept_suggested_port(fixture: &Fixture, workspace: &str, mut proposal: Value) -> Value {
     for _ in 0..5 {
         let suggested = proposal["suggested_port"].to_string();
@@ -516,7 +501,6 @@ fn acquire_selects_the_lease_kind() {
         &fixture.id("first"),
     ]);
     assert_eq!(lease["resource"], "beta");
-    // A repo acquisition never selects another kind of member.
     let repo = fixture.run(&[
         "acquire",
         "repo",
@@ -564,7 +548,6 @@ fn release_narrows_from_every_lease_to_one_kind_or_item() {
         fixture.ok(&[&["release", "--space", &fixture.id("first")], args].concat())["released"]
             .clone()
     };
-    // A named lease must match the requested kind.
     let mismatch = fixture.run(&[
         "release",
         "repo",
@@ -1198,7 +1181,6 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
         "--name",
         "default",
     ]);
-    // The final reader, not the first release, makes a writer possible.
     for i in 0..15 {
         fixture.ok(&[
             "release",
@@ -1659,7 +1641,6 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
         fixture.ok(&["leases", "resource", "--space", &fixture.id("second")])["pools"][0]["configuration_matches"],
         false
     );
-    // Release still works when its own definition is removed entirely.
     fs::remove_file(Path::new(first["path"].as_str().unwrap()).join(".shoal.toml")).unwrap();
     fixture.ok(&[
         "release",
@@ -1799,7 +1780,6 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     let removal = fixture.run(&["repo", "rm", "server", "--yes"]);
     assert!(!removal.status.success());
     assert!(related.join("DESIGN.MD").exists());
-    // Definition edits do not change the recorded checkout on renewal or release.
     set_repository_toml(
         &fixture,
         "[resources.server]\nkind='repo'\nrepo='missing'\n",
@@ -2010,7 +1990,6 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
         "--approve",
         pending["selector"].as_str().unwrap(),
     ]);
-    // Reusing the configured name for another registration cannot reuse approval.
     fixture.ok(&["repo", "rm", "server", "--yes"]);
     let replacement = repository_with(
         fixture.root.path(),

@@ -1,4 +1,3 @@
-//! Demos: restarts, screens, presets and handoffs.
 #[cfg(target_os = "macos")]
 use super::simulators::SIM_CONFIG;
 use super::*;
@@ -29,8 +28,6 @@ fn failed_demo_handoffs_keep_a_session_of_unknown_creation() -> anyhow::Result<(
     failed_demo_handoffs_only_close_the_original_known_session("unknown")
 }
 
-/// Fail a demo's handoff at each stage after the fake zmx changed its session
-/// as `after` names, and check that only the session it started is killed.
 fn failed_demo_handoffs_only_close_the_original_known_session(after: &str) -> anyhow::Result<()> {
     for stage in ["set", "send"] {
         let fixture = Fixture::new();
@@ -109,7 +106,6 @@ fn demos_restart_until_stopped_and_show_their_screen() {
     ]);
     assert_eq!(started["name"], "demo");
     assert_eq!(started["workspace"], "tried");
-    // A command that exits at once runs again after a pause.
     wait_until("the demo to restart", || {
         fs::read_to_string(&runs).is_ok_and(|text| text.lines().count() >= 2)
     });
@@ -127,9 +123,7 @@ fn demos_restart_until_stopped_and_show_their_screen() {
     let screen = demo(&["screen", "demo", "--workspace", &fixture.id("tried")]);
     let text = screen["screen"].as_str().unwrap();
     assert!(text.contains("failing"), "{text}");
-    // The agent's output setting stays out of what the user tries.
     assert!(text.contains("output unset"), "{text}");
-    // Starting the name again replaces the demo once the old one ended.
     let replaced = demo(&[
         "start",
         "--workspace",
@@ -174,8 +168,6 @@ fn demos_restart_until_stopped_and_show_their_screen() {
     );
 }
 
-/// `shoal --json demo ARGS` with the fixture's zmx, so the demo runs in a
-/// session of it.
 pub(crate) fn demo(fixture: &Fixture, args: &[&str]) -> Value {
     let output = fixture
         .command()
@@ -193,8 +185,6 @@ pub(crate) fn demo(fixture: &Fixture, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// A PATH whose only terminal host is the fixture's zmx, which runs a
-/// session's commands in place and logs what they print.
 fn demo_path(fixture: &Fixture) -> String {
     let bin = fixture.root.path().join("bin");
     let zmx = bin.join("zmx");
@@ -204,8 +194,6 @@ fn demo_path(fixture: &Fixture) -> String {
     fixture.restricted_path(&bin)
 }
 
-/// Start the demo `name` of `tried` with `preset`, whose command writes the
-/// value of `variable` to `<name>.env` in the workspace and keeps running.
 fn start_preset_demo(fixture: &Fixture, name: &str, preset: &str, variable: &str) -> Value {
     let script = format!("echo ${variable} > {name}.env; exec sleep 600");
     demo(
@@ -225,14 +213,11 @@ fn start_preset_demo(fixture: &Fixture, name: &str, preset: &str, variable: &str
     )
 }
 
-/// Wait until the demo writes `value` to `<name>.env`, then stop the
-/// workspace's demos with `shoal done`.
 fn finish_preset_demo(fixture: &Fixture, workspace: &Value, name: &str, value: &str) {
     let written = Path::new(workspace["path"].as_str().unwrap()).join(format!("{name}.env"));
     wait_until("the demo to receive its variable", || {
         fs::read_to_string(&written).is_ok_and(|text| text.trim() == value)
     });
-    // Completion stops every demo of the workspace.
     fixture.ok(&["done", &fixture.id("tried")]);
     wait_until("the demos to stop", || {
         demo(fixture, &["ls", "--workspace", &fixture.id("tried")])["running"]
@@ -246,7 +231,6 @@ fn finish_preset_demo(fixture: &Fixture, workspace: &Value, name: &str, value: &
 fn web_demos_reserve_a_port_and_pass_it_as_port() {
     let fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     let workspace = fixture.add("tried");
-    // Another reservation exported as PORT leaves the demo its own port.
     fixture.ok(&[
         "acquire",
         "port",
@@ -280,11 +264,9 @@ fn simulator_demos_share_the_workspace_simulator() {
     let leases =
         || fixture.ok(&["leases", "sim", "--space", &fixture.id("tried")])["simulators"].clone();
     assert_eq!(leases()[0]["udid"], udid);
-    // A second simulator demo runs on the same device.
     let widget = start_preset_demo(&fixture, "widget", "simulator", "SHOAL_SIM_UDID");
     assert_eq!(widget["environment"]["SHOAL_SIM_UDID"], udid);
     finish_preset_demo(&fixture, &workspace, "widget", &udid);
-    // The lease stays with the workspace, as one the agent takes does.
     assert_eq!(leases()[0]["workspace_id"], workspace["id"]);
 }
 
@@ -293,7 +275,6 @@ fn a_demo_outlives_the_command_that_started_it() {
     let fixture = Fixture::new();
     fixture.add("tried");
     let binary = support::shoal_binary();
-    // A tracked command starts the demo, as an agent does, then exits.
     let output = fixture
         .command()
         .env("PATH", demo_path(&fixture))
@@ -367,7 +348,6 @@ fn demos_refuse_cleared_scopes_and_commands_that_cannot_run() {
             .as_str()
             .is_some_and(|text| text.contains("hello"))
     });
-    // An invalid name is refused before a workspace is chosen.
     for args in [
         vec!["demo", "stop", "Bad"],
         vec!["demo", &fixture.id("screen"), "Bad"],
@@ -376,7 +356,6 @@ fn demos_refuse_cleared_scopes_and_commands_that_cannot_run() {
         let refused = fixture.run(&args);
         assert!(!refused.status.success(), "{args:?}");
     }
-    // A workspace process without its token still acts only on its own.
     let binary = support::shoal_binary();
     let refused = fixture.run(&[
         "run",
@@ -402,7 +381,6 @@ fn demos_refuse_cleared_scopes_and_commands_that_cannot_run() {
     );
     fixture.ok(&["rm", "--wait", &fixture.id("other"), "--yes"]);
 
-    // A command that cannot run never reports a started demo.
     let missing = fixture.run(&[
         "demo",
         "start",
@@ -446,9 +424,8 @@ fn a_demo_start_without_a_terminal_host_fails_and_records_no_demo() {
     );
 }
 
-/// The process groups of a workspace's only demo: its wrapper's, which its
-/// session leads, and its command's. Shoal stops neither when the fixture
-/// kills the daemon, so a test that ends early kills them here.
+/// Shoal stops neither group when the fixture kills the daemon, so a test
+/// that ends early kills them here.
 struct DemoProcesses {
     groups: [Pid; 2],
     ended: bool,
@@ -467,7 +444,6 @@ impl DemoProcesses {
         }
     }
 
-    /// Wait until the stopped demo's wrapper and command have exited.
     fn await_end(&mut self) {
         wait_until("the demo's processes to exit", || {
             !(self.groups.iter()).any(|group| process_running(group.as_raw_pid() as u32))
@@ -550,7 +526,6 @@ assert terminal_settings() == before, (before, terminal_settings())
     drop(slave);
     let _ = master.read_to_string(&mut transcript);
     assert!(finished.unwrap().success(), "{transcript}");
-    // A stop only asks the wrapper, which ends after reporting to the daemon.
     demo(&fixture, &["stop", "--workspace", &fixture.id("tried")]);
     processes.await_end();
 }
