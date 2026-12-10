@@ -61,13 +61,7 @@ fn lose(fixture: &Fixture, workspace: &Workspace, report: Report, error: &str) {
 }
 
 async fn state(fixture: &Fixture, workspace: &Workspace) -> Option<AgentStatus> {
-    let id = workspace.id.clone();
-    fixture
-        .agents
-        .store
-        .read(move |db| crate::turn_state::current(db, &id))
-        .await
-        .unwrap()
+    crate::turn_state::current(&fixture.agents.store.state(), &workspace.id)
 }
 
 /// The space each failed state report named, with its error.

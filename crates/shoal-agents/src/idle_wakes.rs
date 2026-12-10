@@ -56,7 +56,7 @@ impl Agents {
         woken: &mut Woken,
         now: UnixTime,
     ) -> Result<()> {
-        let idle = self.store.read(turn_state::idle).await?;
+        let idle = turn_state::idle(&self.store.state());
         woken
             .0
             .retain(|id, _| idle.iter().any(|idle| idle.space == *id));
@@ -128,7 +128,7 @@ impl Agents {
 /// Whether the agent of the space `id` is still idle in the turn
 /// generation `turn`, neither sleeping nor in a space whose work is done.
 fn still_idle(db: &Write<'_>, records: &dyn Records, id: &SpaceId, turn: i64) -> Result<bool> {
-    let idle = turn_state::idle_in(&db.read(), id, turn)?;
+    let idle = turn_state::idle_in(&db.state(), id, turn);
     let done = records.spaces().space_done(&db.read(), id)?;
     Ok(idle && sleep::current(&db.state(), id).is_none() && !done)
 }

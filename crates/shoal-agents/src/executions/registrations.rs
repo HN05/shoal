@@ -4,14 +4,13 @@
 //! before restarts started it in new wrappers.
 use std::collections::HashMap;
 
-use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::kinds::Reference;
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use crate::kind_references::{self, OfExecution};
 use crate::state::ExecutionState;
@@ -142,14 +141,11 @@ pub fn get(state: &State, id: &ExecutionId) -> Registration {
 
 /// The executions in a connected phase whose wrapper stops with the
 /// daemon, with their spaces.
-pub fn stopping_with_daemon(db: &Read<'_>) -> Result<HashMap<ExecutionId, SpaceId>> {
-    let mut stopping = HashMap::new();
-    let registered = db.state().all::<RegistrationKind>();
-    for stored in registered.filter(|stored| stored.registration.stops_with_daemon) {
-        let execution = shoal_store::find_execution(db.state(), &stored.execution_id)?;
-        if let Some(execution) = execution.filter(|e| e.state != ExecutionState::Unknown) {
-            stopping.insert(execution.id, execution.space_id);
-        }
-    }
-    Ok(stopping)
+pub fn stopping_with_daemon(state: &State) -> HashMap<ExecutionId, SpaceId> {
+    let registered = state.all::<RegistrationKind>();
+    (registered.filter(|stored| stored.registration.stops_with_daemon))
+        .filter_map(|stored| shoal_store::executions::get(state, &stored.execution_id))
+        .filter(|execution| execution.state != ExecutionState::Unknown)
+        .map(|execution| (execution.id.clone(), execution.space_id.clone()))
+        .collect()
 }

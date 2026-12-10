@@ -732,12 +732,7 @@ async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
             .agents
             .end_agent_turn(&*manager, &space, Some(execution.clone()), None, turn_end);
     assert_eq!(ended.await.unwrap().state, crate::state::AgentState::Idle);
-    let id = loaded.id.clone();
-    let current = manager
-        .store
-        .read(move |db| crate::daemon::turn_state::current(db, &id))
-        .await
-        .unwrap();
+    let current = crate::daemon::turn_state::current(&manager.store.state(), &loaded.id);
     assert_eq!(
         current.map(|status| status.state),
         Some(crate::state::AgentState::Idle)

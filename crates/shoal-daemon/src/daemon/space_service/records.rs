@@ -166,7 +166,7 @@ impl TurnRecords for SpaceRecords {
     /// for them.
     fn agent_record(&self, db: &Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
         Ok(AgentRecord {
-            state: turn_state::current(db, id)?,
+            state: turn_state::current(db.state(), id),
             sleep: idle_wakes::sleep::current(db.state(), id),
             wake_at: wake_timers::due_at(db.state(), id),
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
@@ -178,7 +178,7 @@ impl TurnRecords for SpaceRecords {
 
     fn agent_turns(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>> {
         let mut turns: HashMap<SpaceId, AgentTurn> = HashMap::new();
-        for (id, status) in turn_state::current_among(db, among)? {
+        for (id, status) in turn_state::current_among(db.state(), among) {
             turns.entry(id).or_default().turn = Some(status.state);
         }
         for id in restarts::record::restarting_among(db.state(), among)? {

@@ -48,12 +48,7 @@ async fn a_chats_lost_report_counts_only_from_the_agent_it_runs() {
         turn_end: None,
     };
     let current = |manager: Arc<Manager>, id: SpaceId| async move {
-        manager
-            .store
-            .read(move |db| crate::daemon::turn_state::current(db, &id))
-            .await
-            .unwrap()
-            .map(|status| status.state)
+        crate::daemon::turn_state::current(&manager.store.state(), &id).map(|status| status.state)
     };
     let execution = |manager: Arc<Manager>, id: SpaceId| async move {
         let executions = manager.spaces.workspace_executions(&id).await.unwrap();

@@ -3,14 +3,13 @@
 //! and the tree's walks read, and the agents' record the rest, keyed on
 //! it. The space's turn count is a record of its own, which outlasts the
 //! state.
-use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_store::agent_states::{self, AgentStateKind, AgentStateWriter, StoredAgentState};
 use shoal_store::among::Among;
 use shoal_store::kinds::{OnRemove, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use crate::kind_references::{self, OfSpace};
 use crate::state::AgentState;
@@ -150,21 +149,21 @@ pub(crate) fn all(state: &State) -> Vec<(SpaceId, Recorded)> {
 /// The last recorded states, of every space or only `id`, that an agent
 /// can still be in: one reported from outside a tracked execution, or from
 /// one a wrapper reports for.
-pub(crate) fn current(db: &Read<'_>, id: Option<&SpaceId>) -> Result<Vec<(SpaceId, Recorded)>> {
-    let reported = all(db.state()).into_iter();
-    Ok(still_current(
-        db.state(),
+pub(crate) fn current(state: &State, id: Option<&SpaceId>) -> Vec<(SpaceId, Recorded)> {
+    let reported = all(state).into_iter();
+    still_current(
+        state,
         reported.filter(|(space, _)| id.is_none_or(|id| id == space)),
-    ))
+    )
 }
 
 /// The states [`current`] reads, of the spaces `among` covers.
-pub(crate) fn current_among(db: &Read<'_>, among: &Among) -> Result<Vec<(SpaceId, Recorded)>> {
-    let reported = all(db.state()).into_iter();
-    Ok(still_current(
-        db.state(),
+pub(crate) fn current_among(state: &State, among: &Among) -> Vec<(SpaceId, Recorded)> {
+    let reported = all(state).into_iter();
+    still_current(
+        state,
         reported.filter(|(space, _)| among.ids().contains(space)),
-    ))
+    )
 }
 
 /// Those of `reported` an agent can still be in.

@@ -62,16 +62,16 @@ pub fn untracked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
 /// from outside a tracked execution, or from one that runs. An `unknown`
 /// execution may have died with its wrapper or may reattach after a daemon
 /// restart, so its state stays recorded and shows again once it runs.
-pub fn current(db: &Read<'_>, id: &SpaceId) -> Result<Option<AgentStatus>> {
-    Ok(current_among(db, &Among::new([id]))?.remove(id))
+pub fn current(state: &State, id: &SpaceId) -> Option<AgentStatus> {
+    current_among(state, &Among::new([id])).remove(id)
 }
 
 /// The states [`current`] reads, of each space `among` covers that has one.
-pub fn current_among(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentStatus>> {
-    let current = store::current_among(db, among)?.into_iter();
-    Ok(current
+pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStatus> {
+    let current = store::current_among(state, among).into_iter();
+    current
         .map(|(id, recorded)| (id, status(&recorded)))
-        .collect())
+        .collect()
 }
 
 fn status(recorded: &Recorded) -> AgentStatus {
@@ -93,24 +93,24 @@ pub struct Idle {
 
 /// The spaces whose agent is idle while it can still be, as [`current`]
 /// reads it.
-pub fn idle(db: &Read<'_>) -> Result<Vec<Idle>> {
-    let idle = (store::current(db, None)?.into_iter())
+pub fn idle(state: &State) -> Vec<Idle> {
+    let idle = (store::current(state, None).into_iter())
         .filter(|(_, recorded)| recorded.state == AgentState::Idle)
         .map(|(space, recorded)| Idle {
-            turn: store::turn(db.state(), &space),
+            turn: store::turn(state, &space),
             space,
             since: recorded.since,
         });
-    Ok(idle.collect())
+    idle.collect()
 }
 
 /// Whether the agent of the space `id` is still idle in the turn generation
 /// `turn`, while it can still be, as [`current`] reads it: no turn started
 /// since and no other execution reported.
-pub fn idle_in(db: &Read<'_>, id: &SpaceId, turn: i64) -> Result<bool> {
-    let idle = (store::current(db, Some(id))?.iter())
+pub fn idle_in(state: &State, id: &SpaceId, turn: i64) -> bool {
+    let idle = (store::current(state, Some(id)).iter())
         .any(|(_, recorded)| recorded.state == AgentState::Idle);
-    Ok(idle && store::turn(db.state(), id) == turn)
+    idle && store::turn(state, id) == turn
 }
 
 /// Whether an interrupt ended the last turn of the agent `execution` runs,

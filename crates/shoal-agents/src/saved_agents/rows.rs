@@ -202,14 +202,12 @@ fn of_space_records<'s>(state: &'s State, space: &SpaceId) -> Vec<&'s StoredSave
 
 /// The executions in a connected phase whose agent a stop saved before its
 /// wrapper paused it, with their spaces.
-pub fn pausing(db: &Read<'_>) -> Result<HashMap<ExecutionId, SpaceId>> {
-    let stopping: Vec<_> = (db.state().all::<SavedWorkKind>())
+pub fn pausing(state: &State) -> HashMap<ExecutionId, SpaceId> {
+    (state.all::<SavedWorkKind>())
         .filter(|saved| saved.stage == SavedStage::Stopping)
-        .collect();
-    Ok((stopping.into_iter())
-        .filter(|saved| shoal_store::executions::connected(db.state(), &saved.execution_id))
+        .filter(|saved| shoal_store::executions::connected(state, &saved.execution_id))
         .map(|saved| (saved.execution_id.clone(), saved.space_id.clone()))
-        .collect())
+        .collect()
 }
 
 /// What the space saved: its stopped agents, then its last sessions, then

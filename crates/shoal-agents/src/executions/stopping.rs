@@ -23,7 +23,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use tokio::time::{Instant, sleep};
 
 use crate::daemon::Daemon;
@@ -513,13 +513,7 @@ impl Agents {
     /// stop to resume. Returns the spaces of those that stop.
     async fn ask_to_stop_for_shutdown(&self, request: &StopRequest) -> HashSet<SpaceId> {
         let connections = self.executions.shut_down().await;
-        let stopping = match self.store.read(registrations::stopping_with_daemon).await {
-            Ok(stopping) => stopping,
-            Err(error) => {
-                log!("executions that stop with the daemon unreadable: {error:#}");
-                HashMap::new()
-            }
-        };
+        let stopping = registrations::stopping_with_daemon(&self.store.state());
         for id in connections.connected() {
             let asked = match stopping.contains_key(&id) {
                 true => self
@@ -540,13 +534,10 @@ impl Agents {
     /// whose agent a stop asked it to pause that it has not paused yet, so
     /// an update waits for the agent's restore.
     pub async fn spaces_an_exit_cuts_off(&self) -> Result<HashSet<SpaceId>> {
-        (self.store)
-            .read(|db| {
-                let stopping = registrations::stopping_with_daemon(db)?.into_values();
-                let pausing = crate::saved_agents::rows::pausing(db)?.into_values();
-                Ok(stopping.chain(pausing).collect())
-            })
-            .await
+        let state = self.store.state();
+        let stopping = registrations::stopping_with_daemon(&state).into_values();
+        let pausing = crate::saved_agents::rows::pausing(&state).into_values();
+        Ok(stopping.chain(pausing).collect())
     }
 
     /// Ask the connected wrapper of `id` to stop for `request`, recording

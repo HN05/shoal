@@ -104,11 +104,7 @@ impl Agents {
         id: &SpaceId,
         runs: impl Fn(&RunningAgent) -> bool,
     ) -> Result<bool> {
-        let space = id.to_owned();
-        let state = self
-            .store
-            .read(move |db| crate::turn_state::current(db, &space))
-            .await?;
+        let state = crate::turn_state::current(&self.store.state(), id);
         if state.is_some_and(|status| status.state == AgentState::Idle) {
             return Ok(true);
         }

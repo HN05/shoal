@@ -60,7 +60,7 @@ pub fn read(
         ready,
         // Its reason is the same whether readings are on or off.
         asleep: queue::asleep::current(db, id, true)?.map(|asleep| asleep.reason()),
-        turn: turn_state::current(db, id)?.map(|status| status.state),
+        turn: turn_state::current(db.state(), id).map(|status| status.state),
         progress,
     }))
 }
