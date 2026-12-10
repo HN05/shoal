@@ -1,6 +1,3 @@
-//! Requests for a space another joined machine owns, which the caller's
-//! daemon forwards there through the hub, and the events a space passes up
-//! to a coordinator on another machine.
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -16,7 +13,6 @@ use super::{
     },
 };
 
-/// What `machine`'s daemon answers the request `method` with, as the user.
 fn request(machine: &Base, method: Value) -> Value {
     let root = machine.root.path();
     let protocol = daemon_client::protocol(root);
@@ -24,16 +20,12 @@ fn request(machine: &Base, method: Value) -> Value {
     daemon_client::exchange(root, &request)
 }
 
-/// What a process of `machine`'s space `id` prints for the Shoal command
-/// `args`, which must succeed.
 fn ok_in(machine: &Base, id: &str, args: &[&str]) -> Value {
     let mut command = machine.command();
     command.args(["run", "--workspace", id, "--", shoal_binary()]);
     machine.ok_from(&mut command, args)
 }
 
-/// Have the agent of `machine`'s space `id` ask "Which database?" in a
-/// thread with its coordinator; the thread's number there.
 fn ask(machine: &Base, id: &str) -> String {
     let opened = ok_in(machine, id, &["thread", "open", "Which database?"]);
     let number = opened["selector"].as_str().unwrap().to_owned();
@@ -41,16 +33,12 @@ fn ask(machine: &Base, id: &str) -> String {
     number
 }
 
-/// Report that the agent of `machine`'s space `id` works, so the space
-/// counts as one with an agent.
 fn working(machine: &Base, id: &str) {
     let report = json!({"set_agent_state": {"workspace": id, "state": "working"}});
     let answer = request(machine, report);
     assert_ne!(answer["type"], "error", "{answer}");
 }
 
-/// A coordinator workspace on the hub with an agent, and a child below it
-/// that moved to the laptop, by ID, with the laptop's.
 pub(super) struct Tree {
     pub(super) hub: Base,
     pub(super) laptop: Base,
@@ -63,16 +51,12 @@ pub(super) fn tree_across_machines() -> Tree {
     tree_below_hub_config("")
 }
 
-/// [`tree_across_machines`] with the hub's global config `extra` besides
-/// its role.
 fn tree_below_hub_config(extra: &str) -> Tree {
     let tree = tree_without_coordinator(extra);
     working(&tree.hub, &tree.coordinator);
     tree
 }
 
-/// [`tree_below_hub_config`] whose space on the hub has no agent, so what
-/// the child passes up reaches the user there.
 fn tree_without_coordinator(extra: &str) -> Tree {
     let config = format!("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{extra}");
     let hub = Base::start(home(), &config, "app", &[]);
@@ -93,7 +77,6 @@ fn tree_without_coordinator(extra: &str) -> Tree {
     let child = hub.id("child");
     let moved = hub.ok(&["move", "--ssh", "laptop", &child, "--shoal", shoal_binary()]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
-    // The laptop reports the child below the hub's coordinator.
     let below = try_wait_for(|| {
         (listed(&hub, &child, &laptop_id)["parent"] == coordinator.as_str()).then_some(())
     });
@@ -110,15 +93,12 @@ fn tree_without_coordinator(extra: &str) -> Tree {
     }
 }
 
-/// Wait until `machine` lists the space `id` of the machine `of` as past
-/// its preparation, as a parent the hub lists must be to take a child.
 pub(super) fn ready_at(machine: &Base, id: &str, of: &str) {
     wait_for("the space ready at the hub", || {
         (listed(machine, id, of)["status"] != "preparing").then_some(())
     });
 }
 
-/// The scope token of a process of `machine`'s space `id`.
 pub(super) fn scope_of(machine: &Base, id: &str) -> String {
     let token = request(machine, json!({"issue_scope": {"space": id}}));
     token["data"]
@@ -127,8 +107,6 @@ pub(super) fn scope_of(machine: &Base, id: &str) -> String {
         .to_owned()
 }
 
-/// The messages waiting for the agent of `machine`'s space `id`, once one
-/// holds `text`.
 pub(super) fn message_with(machine: &Base, id: &str, text: &str) -> Value {
     wait_for("the agent's message", || {
         let to = json!({"space": {"space": id}});
@@ -145,8 +123,6 @@ pub(super) fn message_with(machine: &Base, id: &str, text: &str) -> Value {
     })
 }
 
-/// The hub and a laptop joined to it, with a workspace on the laptop that
-/// the hub lists, by ID.
 fn laptop_space() -> (Base, Base, String) {
     let hub = machine(true, "app");
     let laptop = machine(false, "app");
@@ -173,7 +149,6 @@ fn the_user_s_terminal_renames_and_removes_a_space_on_another_machine() {
 #[test]
 fn asking_another_machine_s_space_to_rename_itself_finds_it_there() {
     let (hub, _laptop, there) = laptop_space();
-    // No agent runs there to ask, which only its machine knows.
     let output = hub.run(&["rename", "--request", &there]);
     assert!(!output.status.success(), "{}", printed(&output));
     let error = String::from_utf8_lossy(&output.stderr);
@@ -183,7 +158,6 @@ fn asking_another_machine_s_space_to_rename_itself_finds_it_there() {
 #[test]
 fn a_restart_and_its_cancel_go_to_the_machine_of_the_space() {
     let (hub, _laptop, there) = laptop_space();
-    // The laptop decides the restart: no agent runs in its space.
     let restart = request(
         &hub,
         json!({"restart_agent": {"space": there, "restart": {}}}),
@@ -196,7 +170,6 @@ fn a_restart_and_its_cancel_go_to_the_machine_of_the_space() {
 #[test]
 fn a_selection_by_machine_takes_another_machine_s_spaces_once_through_the_daemon() {
     let (hub, _laptop, there) = laptop_space();
-    // Named twice, the laptop's space is selected once.
     let method = json!({"select_spaces": {"spaces": [], "machines": [{"named": "laptop"}, {"named": "laptop"}], "below": false}});
     let selected = request(&hub, method);
     let spaces = selected["data"]
@@ -244,7 +217,6 @@ fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it
     });
     let reported = hub.ok(&["status", &there]);
     assert_eq!(reported["machine"]["name"], "laptop", "{reported}");
-    // A space's process outside it reads none of it.
     let mut command = hub.command();
     command.args([
         "run",
@@ -264,7 +236,6 @@ fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it
 #[test]
 fn attaching_a_file_to_a_space_on_another_machine_names_that_machine() {
     let (hub, _laptop, there) = laptop_space();
-    // Attaching reads the file where the command runs.
     let here = hub.root.path().join("here.md");
     std::fs::write(&here, "kept on the hub").unwrap();
     let output = hub.run(&["files", "add", here.to_str().unwrap(), "--space", &there]);
@@ -373,8 +344,6 @@ fn a_coordinator_messages_its_child_on_another_machine_and_nothing_outside_its_s
 #[test]
 fn a_process_acting_as_its_space_sends_and_withdraws_an_alert_on_another_machine() {
     let (hub, laptop, there) = laptop_space();
-    // A chat's agent without a scope token names its chat, which only its
-    // own machine has.
     let sender = workspace(&hub, "sender");
     listed(&laptop, &sender, &hub_machine(&hub));
     let to = json!({"space": {"space": there}});
@@ -398,8 +367,6 @@ fn a_process_acting_as_its_space_sends_and_withdraws_an_alert_on_another_machine
     assert_eq!(withdrawn["data"]["id"], id, "{withdrawn}");
 }
 
-/// Have the agent of the tree's child send a chart up to its coordinator;
-/// the chart's text.
 fn send_chart(tree: &Tree) -> &'static str {
     let chart = tree.laptop.root.path().join("chart.txt");
     std::fs::write(&chart, "latency by region").unwrap();
@@ -413,9 +380,6 @@ fn send_chart(tree: &Tree) -> &'static str {
     "latency by region"
 }
 
-/// Check that `file`, a record of the chart the tree's child sent, names
-/// the laptop and the child, and that `machine` reads the chart's text
-/// `text` through it.
 fn reads_chart(tree: &Tree, machine: &Base, file: &Value, text: &str) {
     assert_eq!(
         (&file["name"], &file["machine"], &file["space"]),
@@ -471,14 +435,10 @@ fn a_child_s_thread_reaches_its_coordinator_on_another_machine() {
         format!("s{}/t1", listed_number(&hub, &child)),
         "the hub names the thread as its machine does"
     );
-    // The agent's text, as an agent on the child's machine reads it, not
-    // the user's one line.
     let asked = message_with(&hub, &coordinator, "Which database?");
     let text = asked["message"].as_str().unwrap();
     assert!(text.starts_with(&format!("Thread {number}")), "{asked}");
     assert!(text.contains('\n'), "{asked}");
-    // The coordinator replies from its own machine, which has no record of
-    // the child's space.
     ok_in(&hub, &coordinator, &["send", &number, "SQLite"]);
     message_with(&laptop, &child, "SQLite");
 }
@@ -509,8 +469,6 @@ fn a_coordinator_opens_a_thread_with_its_child_on_another_machine() {
         &["send", &number, "Postgres or SQLite?"],
     );
     message_with(&laptop, &child, "Postgres or SQLite?");
-    // The child replies from its own machine, which has no record of the
-    // thread.
     ok_in(&laptop, &child, &["send", &number, "SQLite"]);
     message_with(&hub, &coordinator, "SQLite");
 }
@@ -525,7 +483,6 @@ fn a_coordinator_reviews_its_child_on_another_machine() {
         ..
     } = tree_across_machines();
     working(&laptop, &child);
-    // Its first comment with a severity starts the review.
     let open = [
         "thread",
         "open",
@@ -544,21 +501,16 @@ fn a_coordinator_reviews_its_child_on_another_machine() {
         "the comment is numbered in the child, whose machine keeps the review"
     );
     ok_in(&hub, &coordinator, &["send", &number, "Call it retries"]);
-    // Its only pending review, which the child's machine keeps.
     let submit = ["review", "submit", "--body", "One rename"];
     let submitted = ok_in(&hub, &coordinator, &submit);
     assert_eq!(submitted["state"], "finished", "{submitted}");
     message_with(&laptop, &child, "Call it retries");
-    // The child answers its writer, which resolves the comment from its
-    // own machine.
     ok_in(&laptop, &child, &["send", &number, "Renamed"]);
     message_with(&hub, &coordinator, "Renamed");
     let resolved = ok_in(&hub, &coordinator, &["thread", "resolve", &number, "fixed"]);
     assert_eq!(resolved["resolution"]["outcome"], "fixed", "{resolved}");
 }
 
-/// The coordinator's comment of its submitted review of its child on the
-/// laptop, which waits for the child, by number.
 fn submitted_comment(tree: &Tree) -> String {
     let Tree {
         hub,
@@ -585,8 +537,6 @@ fn submitted_comment(tree: &Tree) -> String {
     number
 }
 
-/// The outcome the laptop records for the thread `number`, none while it
-/// is open.
 fn outcome_on(laptop: &Base, number: &str) -> Value {
     laptop.ok(&["view", number])["resolution"]["outcome"].clone()
 }
@@ -670,16 +620,11 @@ fn an_offline_machine_closes_a_finished_writer_s_comment_once_it_connects() {
     });
 }
 
-/// A space on the hub that holds a thread the laptop keeps: the child's
-/// question, which reaches the user, who passes it on to it; by ID, with
-/// the thread's number.
 fn holding_a_laptop_thread(tree: &Tree) -> (String, String) {
     let hub = &tree.hub;
     let repo = hub.repo.to_str().unwrap().to_owned();
     hub.ok(&["create", &repo, "--branch", "holder"]);
     let holder = hub.id("holder");
-    // The laptop keeps the thread, so it resolves the space it goes to
-    // among the hub's it has heard of.
     ready_at(&tree.laptop, &holder, &hub_machine(hub));
     let asked = ask(&tree.laptop, &tree.child);
     hub.ok(&["thread", "forward", &asked, "--space", &holder]);
@@ -692,7 +637,6 @@ fn a_space_moved_to_another_machine_keeps_holding_its_threads_there() {
     let (holder, asked) = holding_a_laptop_thread(&tree);
     let moved = tree.hub.ok(&["move", &holder, "--machine", "laptop"]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
-    // Its end on the hub is no removal: it holds the thread there still.
     let thread = tree.laptop.ok(&["view", &asked]);
     assert!(thread["resolution"].is_null(), "{thread}");
     assert_eq!(thread["holder"]["id"], holder.as_str(), "{thread}");
@@ -756,8 +700,6 @@ fn a_child_on_another_machine_reads_the_files_its_coordinator_posts_to_it() {
     let post = ["send", &number, "This one?", "--attach", attach];
     ok_in(hub, &tree.coordinator, &post);
     let alert = message_with(laptop, &tree.child, "This one?");
-    // Kept in the coordinator's space, which the child's scope does not
-    // reach.
     let file = &alert["files"][0];
     assert_eq!(file["space"], json!(tree.coordinator), "{alert}");
     let space = shoal_protocol::space_names::SpaceSelector::id(&tree.coordinator.as_str().into());
@@ -770,8 +712,6 @@ fn a_child_on_another_machine_reads_the_files_its_coordinator_posts_to_it() {
         read.to_end().await.unwrap()
     });
     assert_eq!(bytes, b"two columns");
-    // The copy the alert names reads the file's record alone, since the
-    // child may not list the coordinator's files.
     let copies = laptop.root.path().join("copies");
     std::fs::create_dir(&copies).unwrap();
     let (id, dir) = (id.to_string(), copies.to_str().unwrap());
@@ -815,7 +755,6 @@ fn the_user_opens_and_a_holder_forwards_threads_to_a_space_on_another_machine() 
     });
 }
 
-/// The number the hub lists the space `id` under.
 fn listed_number(hub: &Base, id: &str) -> u64 {
     let spaces = hub.ok(&["list"]);
     let listed = (spaces.as_array().unwrap().iter()).find(|space| space["id"] == id);
@@ -993,7 +932,6 @@ fn a_stop_takes_spaces_here_and_on_another_machine_together() {
     let stopped = hub.run(&["stop", &here, &child, "--skip-children", "--json"]);
     assert!(stopped.status.success(), "{}", printed(&stopped));
     let reports = String::from_utf8_lossy(&stopped.stdout);
-    // One report for the space here, one for the laptop's.
     assert_eq!(reports.matches("\"stopped\":true").count(), 2, "{reports}");
 }
 
@@ -1001,7 +939,6 @@ fn a_stop_takes_spaces_here_and_on_another_machine_together() {
 fn a_removal_in_a_terminal_session_takes_spaces_here_and_on_another_machine_together() {
     let (hub, laptop, there) = laptop_space();
     let here = workspace(&hub, "here");
-    // A zmx session's place, which a space of this machine may own.
     let mut command = hub.command();
     command.env("ZMX_SESSION", "terminal");
     let removed = hub.output(command.args(["rm", &here, &there, "--wait", "--yes", "--json"]));
