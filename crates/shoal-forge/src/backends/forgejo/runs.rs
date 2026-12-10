@@ -66,6 +66,7 @@ impl Runs for Forgejo {
             pull_head: pull_of(value).and(status_commit(value)).map(CommitId::from),
             // A rerun starts the run's times over.
             finish: text(&value["stopped"]),
+            fork: on_fork(value),
         })
     }
 
@@ -140,6 +141,20 @@ impl Runs for Forgejo {
             (CiAction::Cancel, _) => RunOperation::Post(format!("actions/runs/{id}/cancel")),
         })
     }
+}
+
+/// Whether a PR event's run ran on a fork's branch: its PR's head is in
+/// another repository than its base.
+fn on_fork(run: &Value) -> bool {
+    let Some(payload) = pull_payload(run) else {
+        return false;
+    };
+    let pull = &payload["pull_request"];
+    let (head, base) = (
+        text(&pull["head"]["repo"]["full_name"]),
+        text(&pull["base"]["repo"]["full_name"]),
+    );
+    matches!((head, base), (Some(head), Some(base)) if !head.eq_ignore_ascii_case(&base))
 }
 
 /// Only a PR event's payload names the PR a run ran for.

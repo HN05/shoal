@@ -84,6 +84,7 @@ fn the_newest_finished_run_skips_unfinished_and_held_runs() {
         waiting,
         pull_head: None,
         finish: None,
+        fork: false,
     };
     let runs = vec![
         run(4, JobState::Running, false),
@@ -127,6 +128,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     };
     let jobs = github.kind().run_jobs(
         &run,
@@ -242,6 +244,7 @@ fn jobs_are_selected_by_id_or_by_a_name_no_other_job_has() -> Result<()> {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     };
     let job = |id, name: &str| RunJob {
         id,

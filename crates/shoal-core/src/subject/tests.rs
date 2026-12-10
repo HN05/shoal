@@ -132,6 +132,7 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
             waiting: false,
             pull_head: None,
             finish: None,
+            fork: false,
         },
         jobs: vec![
             job(1, "build", JobState::Finished),

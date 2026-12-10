@@ -121,6 +121,13 @@ fn run(number: u64, state: &str, branch: &str, pull: Option<u64>) -> Run {
     .unwrap()
 }
 
+/// A run a fork's PR started on the fork's branch `branch`, naming no PR.
+fn fork_run(number: u64, branch: &str) -> Run {
+    let mut run = run(number, "finished", branch, None);
+    run.fork = true;
+    run
+}
+
 fn alert(number: i64, space: &str, read: bool) -> Alert {
     serde_json::from_value(json!({
         "id": number,
@@ -253,6 +260,7 @@ pub(crate) fn stand_in() -> StandIn {
             issue(7, "open"),
         ],
         runs: vec![
+            fork_run(2767, "fix"),
             run(2766, "running", "fix-ui", Some(43)),
             run(2765, "failed", "fix", Some(42)),
         ],

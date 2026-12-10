@@ -38,6 +38,10 @@ pub struct Run {
     /// attempt's finish from an earlier one's.
     #[serde(skip)]
     pub finish: Option<String>,
+    /// Whether it ran on a fork's branch, which no branch of this
+    /// repository is, where the forge says.
+    #[serde(skip)]
+    pub fork: bool,
 }
 
 impl Run {

@@ -103,7 +103,7 @@ fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
 /// newest first. Where the listing names its head commit, only the runs on
 /// that commit count, so a head no workflow has run on yet has none.
 /// Otherwise those that ran for it count, or, where the forge names no PR
-/// of a run, those on its head branch.
+/// of a run, those on its head branch, unless they ran on a fork's.
 pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> Option<Filter> {
     let head_commit = pr
         .and_then(|pr| pr.head_commit.as_ref())
@@ -113,7 +113,7 @@ pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> O
         (Some(head), Some(commit)) => commit == head,
         _ => match run.pull {
             Some(number) => number.get() == pull,
-            None => branch.is_some() && run.branch.as_deref() == branch,
+            None => !run.fork && branch.is_some() && run.branch.as_deref() == branch,
         },
     };
     let runs: Vec<Run> = runs.iter().filter(ran_for).cloned().collect();

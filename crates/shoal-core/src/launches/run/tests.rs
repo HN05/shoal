@@ -21,6 +21,7 @@ fn run(branch: Option<&str>, pull: Option<u64>) -> Run {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     }
 }
 

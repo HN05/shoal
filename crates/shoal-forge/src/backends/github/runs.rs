@@ -62,6 +62,7 @@ impl Runs for GitHub {
             finish: value["run_attempt"]
                 .as_u64()
                 .map(|attempt| attempt.to_string()),
+            fork: on_fork(repo, value),
         })
     }
 
@@ -138,6 +139,13 @@ impl Runs for GitHub {
     fn approve_endpoint(&self, run: &Run) -> Result<String> {
         Ok(format!("actions/runs/{}/approve", run.id))
     }
+}
+
+/// Whether `run` ran on a branch of another repository than `repo`, as a
+/// fork's PR does.
+fn on_fork(repo: &ForgeRepo, run: &Value) -> bool {
+    let head = text(&run["head_repository"]["full_name"]);
+    head.is_some_and(|head| !head.eq_ignore_ascii_case(&repo.path))
 }
 
 /// GitHub lists the PRs whose head commit or branch is the run's, which may

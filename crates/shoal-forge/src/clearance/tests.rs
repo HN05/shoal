@@ -18,6 +18,7 @@ fn run(id: u64, state: JobState) -> Run {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     }
 }
 

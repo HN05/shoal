@@ -20,6 +20,7 @@ fn run(id: u64) -> Run {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     }
 }
 
@@ -107,6 +108,7 @@ fn runs_read_their_branch_workflow_commit_and_state_from_the_forge() -> Result<(
             waiting: false,
             pull_head: None,
             finish: None,
+            fork: false,
         }
     );
     let tag = read(
@@ -141,6 +143,7 @@ fn runs_read_their_branch_workflow_commit_and_state_from_the_forge() -> Result<(
             waiting: false,
             pull_head: None,
             finish: None,
+            fork: false,
         }
     );
     assert!(

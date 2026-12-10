@@ -320,13 +320,23 @@ async fn stacked_prs(
     item_candidates(at, registered, ForgeKind::Pr, stacked).await
 }
 
-/// The workspaces of `registered` on the branch the run `url` ran on.
+/// The spaces owning the branch the run `url` of `registered` ran on: its
+/// PR's, where it ran for one, else the workspaces on its branch, unless
+/// that is a fork's.
 async fn run_spaces(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
     url: &ItemRef,
 ) -> Result<Vec<Candidate>> {
     let run = read_run(at, registered, url).await?;
+    if let Some(pull) = run.pull {
+        let pr = ItemRef::numbered(url.repository(), LinkKind::Pr, pull.get())?;
+        return Ok(graph::spaces(pr_spaces(at, Some(registered), &pr).await?));
+    }
+    // A fork's branch is no branch of this repository's workspaces.
+    if run.fork {
+        return Ok(Vec::new());
+    }
     let number = registered.repository.number;
     Ok(match &run.branch {
         Some(branch) => graph::spaces(at.graph.on_branch(number, branch)),

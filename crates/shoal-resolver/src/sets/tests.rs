@@ -187,4 +187,5 @@ async fn a_thread_steps_to_the_space_numbering_it_not_its_holder() {
 async fn a_fork_pr_is_owned_by_no_workspace_on_a_branch_of_the_same_name() {
     assert_eq!(named(&["r12/pr44/s"]).await, "");
     assert_eq!(named(&["r12/pr44/pr"]).await, "");
+    assert_eq!(named(&["r12/ci2767/s"]).await, "");
 }

@@ -75,6 +75,7 @@ impl Runs for GitLab {
             waiting: false,
             pull_head: None,
             finish: text(&value["finished_at"]),
+            fork: false,
         })
     }
 

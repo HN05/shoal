@@ -52,6 +52,7 @@ fn a_stopped_run_takes_the_result_its_jobs_show() {
             waiting: false,
             pull_head: None,
             finish: None,
+            fork: false,
         };
         RunView::new(run, jobs).run.result
     };
@@ -86,6 +87,7 @@ fn a_run_fails_still_only_as_the_newest_of_its_workflow_on_its_ref() {
         waiting: false,
         pull_head: None,
         finish: None,
+        fork: false,
     };
     let newest_first = vec![
         run(6, "ci.yml", "main", JobState::Finished),
