@@ -109,7 +109,8 @@ large tool output, is told again there.
 Codex writes each response's usage once, in a `token_usage_record` that names
 the response. Its `token_count` report repeats the latest usage, and repeats
 it again when only the rate limits changed, so the parser reads the records
-alone.
+alone. A rollout of a Codex that wrote only `token_count` reports thus tells
+no usage.
 
 A fork's session holds records of its parent's responses, which keep the
 parent's response IDs, so a reader that counts each response once counts
