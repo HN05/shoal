@@ -75,6 +75,7 @@ pub struct Registered {
 }
 
 crate::output::one_of! {
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum ItemOpened {
         Opened(crate::forge::items::item::Opened),
         Proposed(shoal_protocol::links::Proposed),
