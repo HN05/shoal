@@ -88,10 +88,7 @@ impl Reviews {
         (head, unit): (&CommitId, ReviewUnit),
     ) -> Result<()> {
         let reviews = self.oldest_first(workspace).await?;
-        let base = match series_base(&reviews, head) {
-            Some(base) => base.clone(),
-            None => daemon.worktrees().diff_base(&workspace.id).await?,
-        };
+        let base = series_start(daemon, workspace, &reviews, head).await?;
         let commits = (&base, head);
         let whole = whole_attesting(&workspace.path, commits, &reviews).await?;
         let series = series::by_commit(&workspace.path, commits, unit).await?;
@@ -102,7 +99,7 @@ impl Reviews {
     }
 
     /// The reviews of `workspace`, oldest first.
-    async fn oldest_first(&self, workspace: &Workspace) -> Result<Vec<Review>> {
+    pub(crate) async fn oldest_first(&self, workspace: &Workspace) -> Result<Vec<Review>> {
         let (id, records) = (workspace.id.clone(), self.records.clone());
         let mut reviews = (self.store)
             .read(move |db| store::list(db, &*records, std::slice::from_ref(&id)))
@@ -112,15 +109,32 @@ impl Reviews {
     }
 }
 
+/// The commit the series of `workspace` that ends at `head` starts from:
+/// the one [`series_base`] finds among its `reviews`, else its diff base.
+pub(crate) async fn series_start(
+    daemon: &dyn Daemon,
+    workspace: &Workspace,
+    reviews: &[Review],
+    head: &CommitId,
+) -> Result<CommitId> {
+    match series_base(reviews, head) {
+        Some(base) => Ok(base.clone()),
+        None => daemon.worktrees().diff_base(&workspace.id).await,
+    }
+}
+
 /// The commit the series that ends at `head` starts from, as the newest
-/// request of its commits among `reviews` recorded it: a PR reviewed
-/// without a workspace starts from its base, which the reviewer's own
-/// workspace, at `head`, does not know.
+/// request of its commits, or of `head` as a whole, among `reviews`
+/// recorded it: a PR reviewed without a workspace starts from its base,
+/// which the reviewer's own workspace, at `head`, does not know.
 fn series_base<'a>(reviews: &'a [Review], head: &CommitId) -> Option<&'a CommitId> {
-    (reviews.iter().rev())
-        .filter_map(|review| review.part.as_ref())
-        .find(|part| part.series == *head)
-        .map(|part| &part.base)
+    (reviews.iter().rev()).find_map(|review| match &review.part {
+        Some(part) => (part.series == *head).then_some(&part.base),
+        None => review
+            .base
+            .as_ref()
+            .filter(|_| review.head.as_ref() == Some(head)),
+    })
 }
 
 /// What leaves `head` unattested, with the commit it names: of the commits
@@ -148,7 +162,7 @@ fn unattested<'a>(
 /// as a whole, and when none of them decides it, the earlier reviews that
 /// would attest a series of commits `head` only replays, such as after a
 /// rebase, in the repository of `worktree`.
-async fn whole_attesting<'a>(
+pub(crate) async fn whole_attesting<'a>(
     worktree: &Path,
     (base, head): (&CommitId, &CommitId),
     reviews: &'a [Review],

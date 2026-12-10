@@ -3,6 +3,8 @@ use shoal_refs::CommitId;
 use crate::git::series::SeriesCommit;
 use crate::reviews::{Author, CommitPart, Review, ReviewState};
 
+pub mod status;
+
 /// What the reviews of a commit attest of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attestation<'a> {
@@ -72,7 +74,7 @@ pub fn attest_series<'a>(
 /// `whole`, the reviews of `commit` on its own among `reviews`, and when
 /// those leave it unattested, the reviews of another commit that made the
 /// same changes and [`may_carry_over`] to it.
-fn of_commit<'a>(
+pub(crate) fn of_commit<'a>(
     commit: &SeriesCommit,
     whole: &[&'a Review],
     reviews: &'a [Review],
@@ -127,5 +129,7 @@ fn is_running(review: &Review) -> bool {
     by_reviewer && review.state == ReviewState::Pending
 }
 
+#[cfg(test)]
+mod fixtures;
 #[cfg(test)]
 mod tests;

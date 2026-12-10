@@ -21,6 +21,7 @@ pub mod attestation;
 mod code;
 pub mod daemon;
 mod delivery;
+mod head_status;
 mod influences;
 mod migrations;
 mod post;

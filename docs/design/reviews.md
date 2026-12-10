@@ -331,6 +331,27 @@ Each gate that `[review] require_for_pr`, `require_for_ready` or
 names `shoal review request`, which starts a new reviewer after an influenced
 one, and starts no review itself.
 
+## The review status
+
+### A head's reviews give its status
+
+Shoal says what a PR head's reviews attest as the commit status
+`shoal/review`, so the forge shows it without a CI job. It informs, and the
+review gates enforce. The status comes from the
+[attestation](#one-decision-attests-a-commit) of the head's series, as a
+whole or [commit by commit](#a-head-is-attested-commit-by-commit). It fails
+once a commit has unresolved findings, an influenced reviewer or only a
+cancelled review, as after a failed start. Else it is pending while a
+reviewer writes a review of a commit, and success once every commit is
+attested. It fails too while some commits are attested and nobody asked for
+a review of the others. A head nobody asked a reviewer to review gets no
+status, and a draft gets one as a ready PR does.
+
+The description sums up the series, such as "3/5 commits reviewed, 2
+findings open": its commits from the base the gates read it from, how many
+of them a finished review read, and its open findings, each counted once.
+The status links the deciding review where it was posted to the PR.
+
 ## Reviews across machines
 
 ### A review lives with its workspace

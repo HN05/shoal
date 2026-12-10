@@ -398,6 +398,12 @@ fn a_series_starts_from_the_base_its_newest_request_recorded() {
     ];
     assert_eq!(series_base(&reviews, &"h1".into()), Some(&"new".into()));
     assert_eq!(series_base(&reviews, &"h3".into()), None);
+    // A PR's whole change, reviewed without a workspace, records its base.
+    let mut whole = part(4, "c1", "unused");
+    whole.part = None;
+    let reviews = [part(1, "h1", "old"), whole];
+    assert_eq!(series_base(&reviews, &"c1".into()), Some(&"c0".into()));
+    assert_eq!(series_base(&reviews, &"h1".into()), Some(&"old".into()));
 }
 
 #[tokio::test]
