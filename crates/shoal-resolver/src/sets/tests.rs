@@ -42,7 +42,7 @@ async fn a_space_holds_its_children_and_its_machine() {
 
 #[tokio::test]
 async fn a_repository_holds_its_open_prs_unless_a_filter_reaches_past_them() {
-    assert_eq!(named(&["r12/pr"]).await, "r12/pr43 r12/pr42");
+    assert_eq!(named(&["r12/pr"]).await, "r12/pr44 r12/pr43 r12/pr42");
     assert_eq!(named(&["r12/pr:merged"]).await, "r12/pr40");
     assert_eq!(named(&["r12/pr:-open"]).await, "r12/pr40");
     assert_eq!(named(&["r12/pr:failing"]).await, "r12/pr42");
@@ -75,7 +75,7 @@ async fn machines_reach_what_their_spaces_link() {
 #[tokio::test]
 async fn a_kind_alone_takes_its_owner_from_the_context_and_reads_without_it() {
     let members = members_in(Some("three"), &["pr"], Page::default()).await;
-    assert_eq!(shown(&members.unwrap()), "pr43 pr42");
+    assert_eq!(shown(&members.unwrap()), "pr44 pr43 pr42");
     let refused = members_in(None, &["pr"], Page::default())
         .await
         .unwrap_err();
@@ -181,4 +181,10 @@ async fn an_item_of_a_repository_only_another_machine_registers_steps_on() {
 #[tokio::test]
 async fn a_thread_steps_to_the_space_numbering_it_not_its_holder() {
     assert_eq!(named(&["s3/t2/s"]).await, "s3");
+}
+
+#[tokio::test]
+async fn a_fork_pr_is_owned_by_no_workspace_on_a_branch_of_the_same_name() {
+    assert_eq!(named(&["r12/pr44/s"]).await, "");
+    assert_eq!(named(&["r12/pr44/pr"]).await, "");
 }

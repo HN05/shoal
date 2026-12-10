@@ -4,6 +4,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
+use shoal_forge_types::PullRequest;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::ci::run_view::RunFilter;
 use shoal_forge_types::items::item::Item;
@@ -340,6 +341,21 @@ impl Forge for Manager {
         Box::pin(async move {
             (self.links)
                 .read_item(self, &checkout(id), kind, number, caller)
+                .await
+        })
+    }
+
+    fn pull<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PullRequest>> {
+        Box::pin(async move {
+            let context = ItemContext::Checkout(id.clone());
+            let item = ItemInput::Number(number);
+            (self.links)
+                .pull_request(self, &context, &item, caller)
                 .await
         })
     }

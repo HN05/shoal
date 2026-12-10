@@ -7,6 +7,7 @@ use anyhow::Result;
 use futures_util::future::{BoxFuture, FutureExt as _};
 use serde_json::json;
 use shoal_daemon_base::callers::Caller;
+use shoal_forge_types::PullRequest;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::link::{ItemKind as ForgeKind, LinkKind};
@@ -248,6 +249,7 @@ pub(crate) fn stand_in() -> StandIn {
             pr(43, "open", "fix-ui", "fix"),
             pr(42, "open", "fix", "main"),
             pr(40, "merged", "old", "main"),
+            pr(44, "open", "fix", "main"),
             issue(7, "open"),
         ],
         runs: vec![
@@ -480,6 +482,35 @@ impl Forge for StandIn {
                 .ok_or_else(|| anyhow::anyhow!("no item {number}")),
         )
         .boxed()
+    }
+
+    /// Its PRs' heads are branches of repository 12, but PR 44's, which a
+    /// fork names `fix` as space 3's branch is.
+    fn pull<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PullRequest>> {
+        let found = (self.items.iter()).find(|item| item.number == number && item.pr.is_some());
+        let pull = found.map(|item| {
+            let pr = item.pr.as_ref().expect("a PR has its summary");
+            serde_json::from_value(json!({
+                "number": number,
+                "title": item.title,
+                "url": item.url.to_string(),
+                "labels": [],
+                "head": pr.head,
+                "base": pr.base,
+                "head_commit": null,
+                "fork": number == 44,
+                "head_ref": null,
+                "head_repository": null,
+                "maintainer_edits": null,
+            }))
+            .unwrap()
+        });
+        std::future::ready(pull.ok_or_else(|| anyhow::anyhow!("no PR {number}"))).boxed()
     }
 
     fn runs<'a>(

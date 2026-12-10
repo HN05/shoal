@@ -3,6 +3,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
+use shoal_forge_types::PullRequest;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::{
@@ -228,6 +229,15 @@ pub trait Forge: Send + Sync {
         kind: ForgeKind,
         number: u64,
     ) -> BoxFuture<'a, Result<Item>>;
+
+    /// The PR numbered `number` in the repository `id`, with where its head
+    /// is: a branch of that repository, or of a fork.
+    fn pull<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PullRequest>>;
 
     /// The CI runs of the repository `id`, of the PR numbered `pull` or
     /// else of every branch, newest first.

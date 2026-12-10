@@ -308,10 +308,12 @@ async fn stacked_prs(
     registered: &RegisteredRepository,
     url: &ItemRef,
 ) -> Result<Vec<Candidate>> {
-    let pr = read_item(at, registered, url).await?.pr;
-    let Some(head) = pr.map(|pr| pr.head) else {
+    let pull = read_pull(at, registered, url).await?;
+    // A PR of this repository bases on a branch of it, never on a fork's.
+    if pull.fork {
         return Ok(Vec::new());
-    };
+    }
+    let head = pull.head;
     let open = listed(at, registered, ForgeKind::Pr).await?;
     let stacked = |item: &Item| item.pr.as_ref().is_some_and(|pr| pr.base == head);
     let stacked = open.into_iter().filter(stacked).collect();
@@ -382,13 +384,14 @@ async fn pr_spaces<'a>(
     let Some(registered) = repository.filter(|registered| registered.here) else {
         return Ok(spaces);
     };
-    let item = read_item(at, registered, url).await?;
+    let pull = read_pull(at, registered, url).await?;
+    // A fork's head branch is no branch of this repository's workspaces,
+    // whatever its name.
+    if pull.fork {
+        return Ok(spaces);
+    }
     let number = registered.repository.number;
-    for space in item
-        .pr
-        .iter()
-        .flat_map(|pr| at.graph.on_branch(number, pr.head.as_str()))
-    {
+    for space in at.graph.on_branch(number, pull.head.as_str()) {
         if !spaces.iter().any(|seen| seen.id == space.id) {
             spaces.push(space);
         }
@@ -572,6 +575,17 @@ async fn linked_states(
         LinkKind::Ci => vec![states::of_run(&read_run(at, registered, url).await?)],
         _ => states::of_item(&read_item(at, registered, url).await?),
     })
+}
+
+/// The PR `url` of `registered`, with where its head is.
+async fn read_pull(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<shoal_forge_types::PullRequest> {
+    let id = forge_here(registered)?;
+    let number = url.number().get();
+    at.daemon.forge().pull(at.caller, id, number).await
 }
 
 /// The issue or PR `url` of `registered`, as its forge reports it now.
