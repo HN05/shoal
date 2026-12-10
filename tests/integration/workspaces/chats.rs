@@ -2293,7 +2293,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
         flag[1].split_once('=').unwrap().0
     });
     assert_eq!(
-        hooks.collect::<Vec<_>>(),
+        hooks.collect::<std::collections::BTreeSet<_>>(),
         [
             "hooks.PostToolUse",
             "hooks.SessionStart",
@@ -2302,6 +2302,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
             "hooks.SubagentStop",
             "hooks.UserPromptSubmit"
         ]
+        .into()
     );
     let start = args
         .iter()

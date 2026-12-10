@@ -272,3 +272,13 @@ fn a_default_serde_leaves_out_counts_as_taken_where_a_sample_omits_it() -> Resul
     assert!(error.contains("`reach` absent"), "{error}");
     Ok(())
 }
+
+#[test]
+fn golden_text_sorts_every_objects_keys() {
+    let value = serde_json::json!({"b": [{"z": 1, "a": 2}], "a": null});
+    let text = golden_text(&value).unwrap();
+    let keys: Vec<&str> = (text.lines())
+        .filter_map(|line| line.trim().strip_prefix('"')?.split('"').next())
+        .collect();
+    assert_eq!(keys, ["a", "b", "a", "z"], "{text}");
+}

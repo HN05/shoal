@@ -33,10 +33,8 @@ fn state_hooks_report_each_state_and_never_fail() {
 #[test]
 fn message_hooks_run_shoal_and_collect_by_event() {
     let hooks = by_event(messages("shoal").chain([("Stop", json!({"hooks": []}))]));
-    assert_eq!(
-        hooks.keys().collect::<Vec<_>>(),
-        ["PostToolUse", "Stop", "UserPromptSubmit"]
-    );
+    let events: std::collections::BTreeSet<_> = hooks.keys().map(String::as_str).collect();
+    assert_eq!(events, ["PostToolUse", "Stop", "UserPromptSubmit"].into());
 }
 
 #[test]

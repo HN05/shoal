@@ -153,8 +153,31 @@ fn write_golden(path: &Path, value: &Value) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    let text = serde_json::to_string_pretty(value)? + "\n";
+    let text = golden_text(value)?;
     fs::write(path, text).with_context(|| format!("write {}", path.display()))
+}
+
+/// The text of a golden file holding `value`, its objects' keys sorted
+/// whatever order its maps keep.
+fn golden_text(value: &Value) -> Result<String> {
+    Ok(serde_json::to_string_pretty(&sorted(value))? + "\n")
+}
+
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut entries: Vec<_> = object.iter().collect();
+            entries.sort_by_key(|(key, _)| *key);
+            let entries = entries.into_iter();
+            Value::Object(
+                entries
+                    .map(|(key, value)| (key.clone(), sorted(value)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        _ => value.clone(),
+    }
 }
 
 fn first_difference(pinned: &Value, found: &Value, at: String) -> Option<String> {

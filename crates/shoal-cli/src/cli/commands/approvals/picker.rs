@@ -165,7 +165,7 @@ fn status_cell(status: DecisionStatus) -> ui::Cell {
 
 /// A row's id: the request's number and a digest of its record as shown,
 /// since a later request may reuse the number and a proposal may change.
-/// Objects serialize with sorted keys, so the same record has one digest.
+/// A record serializes the same way each time, so it has one digest.
 fn row_id(request: &ApprovalRequest) -> Result<String> {
     let record = serde_json::to_vec(&serde_json::to_value(request)?)?;
     let digest = hex::encode(Sha256::digest(record));
