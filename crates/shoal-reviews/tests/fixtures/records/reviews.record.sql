@@ -32,4 +32,4 @@ INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
 -- commit:
 INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
     VALUES ('work','{"kind":"workspace"}','reviewer','series','claude','pending',
-        '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","part":{"series":"c3d4e5f","lead":4,"position":2,"count":3,"subject":"Read the series","patch_id":"9f8e7d"}}');
+        '{"created_at":1,"head":"a1b2c3d","base":"f0e1d2c","part":{"series":"c3d4e5f","base":"b0b1b2b","lead":4,"position":2,"count":3,"subject":"Read the series","patch_id":"9f8e7d"}}');

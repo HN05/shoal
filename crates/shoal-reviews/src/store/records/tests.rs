@@ -23,7 +23,7 @@ pub(super) fn reviews() -> Vec<StoredReview> {
         {
             "created_at": 1, "head": "a1b2c3d", "base": "f0e1d2c",
             "part": {
-                "series": "c3d4e5f", "lead": 4, "position": 2, "count": 3,
+                "series": "c3d4e5f", "base": "b0b1b2b", "lead": 4, "position": 2, "count": 3,
                 "subject": "Read the series", "patch_id": "9f8e7d",
             },
         },

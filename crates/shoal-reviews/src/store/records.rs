@@ -63,6 +63,7 @@ pub(crate) struct StoredReview {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredPart {
     pub series: CommitId,
+    pub base: CommitId,
     pub lead: ReviewId,
     pub position: u32,
     pub count: u32,
@@ -74,6 +75,7 @@ impl From<StoredPart> for CommitPart {
     fn from(part: StoredPart) -> Self {
         Self {
             series: part.series,
+            base: part.base,
             lead: part.lead,
             position: part.position,
             count: part.count,
@@ -87,6 +89,7 @@ impl From<CommitPart> for StoredPart {
     fn from(part: CommitPart) -> Self {
         Self {
             series: part.series,
+            base: part.base,
             lead: part.lead,
             position: part.position,
             count: part.count,

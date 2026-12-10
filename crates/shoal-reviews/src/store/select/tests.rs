@@ -85,6 +85,7 @@ fn part_of(lead: i64) -> StoredReview {
     StoredReview {
         part: Some(StoredPart {
             series: "a1b2c3d".into(),
+            base: "b0b1b2b".into(),
             lead: ReviewId(lead),
             position: 1,
             count: 2,

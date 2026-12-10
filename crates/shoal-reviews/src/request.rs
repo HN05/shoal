@@ -371,7 +371,7 @@ impl Reviews {
                 let id = match &parts {
                     None => store::request(tx, &reviewed, &target, asked, commits, now)?,
                     Some(parts) => {
-                        store::request_series(tx, &reviewed, &target, asked, (&head, parts), now)?
+                        store::request_series(tx, &reviewed, &target, asked, (commits, parts), now)?
                     }
                 };
                 store::set_untold(tx, id, untold)?;

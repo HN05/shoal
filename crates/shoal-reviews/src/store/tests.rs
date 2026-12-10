@@ -296,7 +296,11 @@ fn requested_series(tx: &Write<'_>, series: &str, commits: &[&str]) -> Result<Re
         })
         .collect();
     let (space, agent) = (SpaceId::from("reviewer"), Agent::from("claude"));
-    let series = CommitId::from(series);
+    let (head, base) = (CommitId::from(series), CommitId::from("base"));
+    let series = Commits {
+        head: &head,
+        base: &base,
+    };
     let now = UnixTime::from_seconds(1);
     let target = ReviewTarget::Workspace;
     let work = SpaceId::from("work");
@@ -305,7 +309,7 @@ fn requested_series(tx: &Write<'_>, series: &str, commits: &[&str]) -> Result<Re
         &work,
         &target,
         (&space, &agent),
-        (&series, &commits),
+        (series, &commits),
         now,
     )
 }
@@ -328,6 +332,7 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
             assert_eq!(second.head, Some("two".into()));
             assert_eq!(second.base, Some("two-parent".into()));
             assert_eq!(second.asked_head(), Some(&"s".into()));
+            assert_eq!(part.base, "base");
             // The reviewer writes the first, then the next.
             let submitted = submit_with(tx, &records, lead, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);

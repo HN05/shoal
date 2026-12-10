@@ -192,6 +192,7 @@ fn of_one(
         base: Some(parent.into()),
         part: Some(CommitPart {
             series: "s1".into(),
+            base: "b0b1b2b".into(),
             lead: ReviewId(1),
             position: 1,
             count: 2,

@@ -9,6 +9,9 @@
     "StoredPart": {
       "additionalProperties": false,
       "properties": {
+        "base": {
+          "$ref": "#/$defs/CommitId"
+        },
         "count": {
           "format": "uint32",
           "minimum": 0,
@@ -35,6 +38,7 @@
       },
       "required": [
         "series",
+        "base",
         "lead",
         "position",
         "count",

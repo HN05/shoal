@@ -160,7 +160,9 @@ as it receives a single review. The alert names each finding's commit.
 A head is attested once every commit of its series is. One pure decision gives
 the first commit the reviews leave unattested, from the reviews of each
 commit, as [one decision attests a commit](#one-decision-attests-a-commit)
-says. A review of the whole change at the head counts for each commit. Whether
+says. A review of the whole change at the head counts for each commit. The
+series starts from the base its newest request recorded, since the workspace
+of a PR reviewed without one sits at the PR's head and knows no base. Whether
 each commit builds is not attested: the reviewer only reads.
 
 ### A commit's review carries over by its patch ID

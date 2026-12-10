@@ -126,14 +126,14 @@ pub fn request(
 /// Record the reviews of `target` of the workspace `workspace_id` that a
 /// request asks of the reviewer in the space `reviewer`, which runs
 /// `agent`: one of each of `commits`, on its own against its parent, of
-/// the series that ends at `series`, each pending until the reviewer
-/// submits it. The first names the series, and is returned.
+/// the series `series` gives the head and base of, each pending until the
+/// reviewer submits it. The first names the series, and is returned.
 pub fn request_series(
     db: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     (reviewer, agent): (&SpaceId, &Agent),
-    (series, commits): (&CommitId, &[SeriesCommit]),
+    (series, commits): (Commits<'_>, &[SeriesCommit]),
     now: UnixTime,
 ) -> Result<ReviewId> {
     ensure_free(db, reviewer)?;
@@ -145,7 +145,8 @@ pub fn request_series(
     let mut lead = None;
     for (position, commit) in (1..).zip(commits) {
         let part = StoredPart {
-            series: series.clone(),
+            series: series.head.clone(),
+            base: series.base.clone(),
             lead: lead.unwrap_or(ReviewId(0)),
             position,
             count,

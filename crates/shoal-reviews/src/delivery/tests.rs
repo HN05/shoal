@@ -101,6 +101,7 @@ fn part(id: i64, commit: &str, position: u32, (state, findings): (ReviewState, u
         summary: Some(format!("Summary {position}.")),
         part: Some(crate::reviews::CommitPart {
             series: "s1s1s1s".into(),
+            base: "b0b1b2b".into(),
             lead: ReviewId(17),
             position,
             count: 2,

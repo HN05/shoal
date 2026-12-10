@@ -220,6 +220,8 @@ pub struct Review {
 pub struct CommitPart {
     /// The commit the series ends at, which the request asked to review.
     pub series: CommitId,
+    /// The commit the series starts from.
+    pub base: CommitId,
     /// The first review of the request's series, which names the series.
     pub lead: ReviewId,
     /// Where the commit is among those the request sent to review, from 1.

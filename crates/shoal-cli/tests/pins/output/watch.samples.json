@@ -237,6 +237,7 @@
       }
     ],
     "part": {
+      "base": "base 0",
       "count": 3,
       "lead": 3,
       "patch_id": "9f8e7d6c5b4a",

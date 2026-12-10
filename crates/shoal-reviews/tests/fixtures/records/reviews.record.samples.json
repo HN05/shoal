@@ -30,6 +30,7 @@
     "created_at": 1,
     "head": "a1b2c3d",
     "part": {
+      "base": "b0b1b2b",
       "count": 3,
       "lead": 4,
       "patch_id": "9f8e7d",

@@ -91,6 +91,7 @@ fn a_review_of_one_commit_names_it_and_puts_every_finding_in_the_body() {
     review.head = Some("c1c1c1c1c1c1".into());
     review.part = Some(crate::reviews::CommitPart {
         series: "0123456789abcdef".into(),
+        base: "b0b1b2b".into(),
         lead: ReviewId(9),
         position: 2,
         count: 3,

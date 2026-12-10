@@ -112,6 +112,7 @@ fn the_reviews_of_one_series_commit_by_commit_share_its_round() {
         let mut review = review(commit, vec![on(1, "src/a.rs")]);
         review.part = Some(crate::reviews::CommitPart {
             series: series.into(),
+            base: "b0b1b2b".into(),
             lead: crate::reviews::ReviewId(4),
             position: 1,
             count: 3,

@@ -286,6 +286,7 @@
       ],
       "kind": "kind 2",
       "part": {
+        "base": "base 0",
         "count": 3,
         "lead": 3,
         "patch_id": "9f8e7d6c5b4a",
@@ -1081,6 +1082,7 @@
       ],
       "kind": "kind 7",
       "part": {
+        "base": "base 0",
         "count": 3,
         "lead": 3,
         "patch_id": "9f8e7d6c5b4a",
@@ -1213,6 +1215,7 @@
       ],
       "kind": "kind 12",
       "part": {
+        "base": "base 0",
         "count": 3,
         "lead": 3,
         "patch_id": "9f8e7d6c5b4a",
@@ -1266,6 +1269,7 @@
     ],
     "outdated": true,
     "part": {
+      "base": "base 0",
       "count": 3,
       "lead": 3,
       "patch_id": "9f8e7d6c5b4a",

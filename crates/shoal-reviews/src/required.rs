@@ -88,7 +88,10 @@ impl Reviews {
         (head, unit): (&CommitId, ReviewUnit),
     ) -> Result<()> {
         let reviews = self.oldest_first(workspace).await?;
-        let base = daemon.worktrees().diff_base(&workspace.id).await?;
+        let base = match series_base(&reviews, head) {
+            Some(base) => base.clone(),
+            None => daemon.worktrees().diff_base(&workspace.id).await?,
+        };
         let commits = (&base, head);
         let whole = whole_attesting(&workspace.path, commits, &reviews).await?;
         let series = series::by_commit(&workspace.path, commits, unit).await?;
@@ -107,6 +110,17 @@ impl Reviews {
         reviews.reverse();
         Ok(reviews)
     }
+}
+
+/// The commit the series that ends at `head` starts from, as the newest
+/// request of its commits among `reviews` recorded it: a PR reviewed
+/// without a workspace starts from its base, which the reviewer's own
+/// workspace, at `head`, does not know.
+fn series_base<'a>(reviews: &'a [Review], head: &CommitId) -> Option<&'a CommitId> {
+    (reviews.iter().rev())
+        .filter_map(|review| review.part.as_ref())
+        .find(|part| part.series == *head)
+        .map(|part| &part.base)
 }
 
 /// What leaves `head` unattested, with the commit it names: of the commits

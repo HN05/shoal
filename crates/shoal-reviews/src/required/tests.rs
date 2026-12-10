@@ -369,3 +369,33 @@ async fn an_influence_while_a_series_is_written_touches_each_review_left_to_subm
     let refusal = fixture.refusal(&head).await.unwrap_or_default();
     assert!(refusal.contains("message by"), "{refusal}");
 }
+
+#[test]
+fn a_series_starts_from_the_base_its_newest_request_recorded() {
+    let part = |id: i64, series: &str, base: &str| -> Review {
+        let mut review: Review = serde_json::from_value(serde_json::json!({
+            "id": id, "workspace_id": "reviewer", "workspace": "review",
+            "target": {"kind": "workspace"},
+            "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
+            "state": "finished", "created_at": 0, "head": "c1", "base": "c0",
+        }))
+        .unwrap();
+        review.part = Some(crate::reviews::CommitPart {
+            series: series.into(),
+            base: base.into(),
+            lead: ReviewId(id),
+            position: 1,
+            count: 1,
+            subject: "One".to_owned(),
+            patch_id: "p1".to_owned(),
+        });
+        review
+    };
+    let reviews = [
+        part(1, "h1", "old"),
+        part(2, "h1", "new"),
+        part(3, "h2", "other"),
+    ];
+    assert_eq!(series_base(&reviews, &"h1".into()), Some(&"new".into()));
+    assert_eq!(series_base(&reviews, &"h3".into()), None);
+}

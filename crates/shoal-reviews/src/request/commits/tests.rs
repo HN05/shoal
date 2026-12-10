@@ -24,6 +24,7 @@ fn review(id: i64, state: &str, patch_id: &str) -> Review {
     .unwrap();
     review.part = Some(CommitPart {
         series: "old-head".into(),
+        base: "b0b1b2b".into(),
         lead: ReviewId(1),
         position: 1,
         count: 1,

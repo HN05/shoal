@@ -142,6 +142,7 @@ fn part(id: i64, commit: &str, position: u32) -> Review {
         head: Some(commit.into()),
         part: Some(crate::reviews::CommitPart {
             series: "a1b2c3d".into(),
+            base: "b0b1b2b".into(),
             lead: ReviewId(7),
             position,
             count: 2,
