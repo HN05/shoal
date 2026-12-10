@@ -5,8 +5,10 @@ mod entries;
 mod migrations;
 mod reading;
 mod record;
+mod source;
 
 pub use entries::{Made, append};
 pub use migrations::SCHEMA;
 pub use reading::{Counted, Reading, Response};
 pub use record::{Account, AccountHash, Agent, Login, Tokens, Tool, Usage};
+pub use source::Source;
