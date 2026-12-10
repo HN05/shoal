@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{
     EventKind,
-    json::{Json, content},
+    json::{Json, content, unwrapped},
 };
 
 /// The most of a body's JSON that comes whole with its event, and the most
@@ -53,13 +53,21 @@ impl Body {
         output: Option<&Json>,
         event: impl FnOnce(Self) -> EventKind,
     ) -> Vec<EventKind> {
+        let (body, others) = Self::output_parts(output);
+        let others = others.into_iter().map(|record| EventKind::Other { record });
+        std::iter::once(event(body)).chain(others).collect()
+    }
+
+    /// The body of a result whose content is `output`, as [`Self::output`]
+    /// makes it, and the blocks that hold no text it knows.
+    pub(crate) fn output_parts(output: Option<&Json>) -> (Self, Vec<Value>) {
         match output.filter(|output| output.raw().len() > INLINE) {
-            Some(output) => vec![event(Self::preview(output, output_head(output)))],
-            None => content(output).told(|text| {
-                event(Self::Inline {
-                    value: Value::String(text),
-                })
-            }),
+            Some(output) => (Self::preview(output, output_head(output)), Vec::new()),
+            None => {
+                let content = content(output);
+                let text = Value::String(content.text);
+                (Self::Inline { value: text }, content.unrecognised)
+            }
         }
     }
 
@@ -100,9 +108,11 @@ fn head(json: &Json) -> String {
 /// The first lines of a result's content: of a string, or of its first
 /// block with text.
 fn output_head(output: &Json) -> String {
-    let text = output
-        .items()
-        .and_then(|blocks| blocks.iter().find_map(|block| block.get("text")));
+    let text = output.items().and_then(|blocks| {
+        (blocks.into_iter())
+            .map(unwrapped)
+            .find_map(|block| block.get("text"))
+    });
     head(text.as_ref().unwrap_or(output))
 }
 

@@ -153,7 +153,7 @@ pub(crate) fn content(content: Option<&Json>) -> Content {
     };
     let mut texts = Vec::new();
     let mut unrecognised = Vec::new();
-    for block in blocks {
+    for block in blocks.into_iter().map(unwrapped) {
         match block.string("text") {
             Some(text) => texts.push(text),
             None if is_untold(&block) => {}
@@ -163,6 +163,15 @@ pub(crate) fn content(content: Option<&Json>) -> Content {
     Content {
         text: texts.join("\n"),
         unrecognised,
+    }
+}
+
+/// The block that `block` wraps where it is an item of an ACP tool call's
+/// content, `{"type": "content", "content": <block>}`; else `block`.
+pub(crate) fn unwrapped(block: Json) -> Json {
+    match block.get("content").filter(|_| block.is("type", "content")) {
+        Some(wrapped) => wrapped,
+        None => block,
     }
 }
 

@@ -23,7 +23,8 @@ event types come from it. CI checks that build.
 
 ## One format per tool
 
-Each tool Shoal integrates, Claude Code and Codex, implements the `Tool` trait.
+Each format Shoal reads implements the `Tool` trait: Claude Code's, Codex's,
+and the session file Shoal's wrapper writes for every agent it serves over ACP.
 It says how each session file holds records and what each record means. No
 code matches on the kind of tool.
 
@@ -31,10 +32,33 @@ The protocol gives each integration's parser beside where its tool keeps its
 files, as `FollowedSession::parser`. A tool whose format Shoal does not read
 has none: its session has no events, and an app follows its bytes.
 
-Neither tool documents its format. Codex states what a rollout keeps in its
-`codex-rollout` crate's `policy.rs`, and the records' shapes in
-`codex-protocol`'s `ResponseItem` and `EventMsg`. When Codex's sessions parse
-wrong, compare the parser with those first.
+Claude Code and Codex do not document their formats. Codex states what a
+rollout keeps in its `codex-rollout` crate's `policy.rs`, and the records'
+shapes in `codex-protocol`'s `ResponseItem` and `EventMsg`. When Codex's
+sessions parse wrong, compare the parser with those first.
+
+## ACP sessions
+
+ACP states each message's shape, so the ACP format reads every agent that
+speaks it. [Agents](agents.md#acp-agents) says how the wrapper writes the
+file. A prompt the wrapper sends is the user's message, and the chunks of the
+agent's message and thinking are its text and thinking. A tool call is told
+once: an agent may announce a call before it knows the input, so the call's
+event comes with the first update that brings the input, or with the call's
+end. A reader that starts past a call's announcement tells only its result,
+never the call again. An update holds only what changed, so a call's result
+is the latest output its updates gave, whichever update ends it. A diff in a
+call's content is an `other` event, since the set has no event for one.
+
+ACP v1 reports no tokens per model response. An agent may report the
+session's tokens so far in its answer to a prompt. The parser tells what each
+answer adds to the one before as the turn's usage, without a response ID or
+model, and an answer whose counts fell, as from an agent that counts anew,
+whole. A reader that starts at a page reads the page before for the last
+answer, as it does for other repeats. An error in answer to the prompt is an
+error event.
+
+## Events
 
 A tool's records become events of one set: user messages, the agent's text and
 thinking, tool calls and their results, subagents, token usage and errors.
