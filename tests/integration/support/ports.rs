@@ -35,23 +35,31 @@ pub fn hold() -> HeldPort {
             Err(error) if error.kind() == io::ErrorKind::AddrInUse => continue,
             Err(error) => panic!("hold IPv4 wildcard port {port}: {error}"),
         };
-        if let Some(ipv6) = hold_ipv6(port) {
-            return HeldPort {
-                port,
-                _ipv4: ipv4,
-                _ipv6: ipv6,
-            };
-        }
+        let ipv6 = match hold_ipv6(port) {
+            Ipv6Wildcard::Held(socket) => Some(socket),
+            Ipv6Wildcard::NoIpv6 => None,
+            Ipv6Wildcard::Taken => continue,
+        };
+        return HeldPort {
+            port,
+            _ipv4: ipv4,
+            _ipv6: ipv6,
+        };
     }
     panic!("no free port in {RANGE:?}");
 }
 
-/// `None` when the IPv6 wildcard is taken; `Some(None)` when the host has no
-/// IPv6, which the daemon's probe also treats as free.
-fn hold_ipv6(port: u16) -> Option<Option<Socket>> {
+enum Ipv6Wildcard {
+    Held(Socket),
+    Taken,
+    /// The daemon's probe treats a port as free on a host without IPv6.
+    NoIpv6,
+}
+
+fn hold_ipv6(port: u16) -> Ipv6Wildcard {
     match listen(SocketAddr::from((Ipv6Addr::UNSPECIFIED, port))) {
-        Ok(socket) => Some(Some(socket)),
-        Err(error) if error.kind() == io::ErrorKind::AddrInUse => None,
+        Ok(socket) => Ipv6Wildcard::Held(socket),
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse => Ipv6Wildcard::Taken,
         Err(error)
             if matches!(
                 error.kind(),
@@ -59,7 +67,7 @@ fn hold_ipv6(port: u16) -> Option<Option<Socket>> {
             ) || rustix::io::Errno::from_io_error(&error)
                 == Some(rustix::io::Errno::AFNOSUPPORT) =>
         {
-            Some(None)
+            Ipv6Wildcard::NoIpv6
         }
         Err(error) => panic!("hold IPv6 wildcard port {port}: {error}"),
     }
