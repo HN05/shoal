@@ -13,7 +13,7 @@ use shoal_protocol::{
         pool::{PoolAnswer, PoolEntry},
         routing::Vouched,
     },
-    model::{ResumeOutcome, StoppedSpace},
+    model::{AgentResume, ResumeOutcome, StoppedSpace},
     priority::Prioritized,
     protocol::{AgentMethod, Body, Operation, QueueMethod, RemovalMethod, SpaceMethod},
     removal::{BranchOutcome, RemovalResult},
@@ -88,7 +88,10 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
         Operation::Removal(RemovalMethod::CheckRemoval { .. }) => Command::CheckRemoval,
         Operation::Removal(RemovalMethod::CheckStop { .. }) => Command::CheckStop,
         Operation::Removal(RemovalMethod::StopSpace { .. }) => Command::Stop,
-        Operation::Agent(AgentMethod::ResumeAgent { .. }) => Command::Resume,
+        Operation::Agent(AgentMethod::ResumeAgent { resume, .. }) => {
+            ensure_offers_only(resume, space)?;
+            Command::Resume
+        }
         Operation::Removal(RemovalMethod::StartRemoval { .. })
         | Operation::Queue(QueueMethod::CancelPooled { .. }) => Command::Remove {
             answer: Removed::Started,
@@ -108,6 +111,19 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
             return Err(Refusal::new(Reason::NotReady, message).into());
         }
     })
+}
+
+/// Refuse a resume of the pooled space `space` that asks for more than to
+/// offer its start to the machines again: it has no execution to pick, no
+/// agent whose permissions change, and `queue start` starts it now.
+fn ensure_offers_only(resume: &AgentResume, space: &SpaceSelector) -> Result<()> {
+    if resume.executions.is_empty() && !resume.now && resume.change.is_none() {
+        return Ok(());
+    }
+    let message = format!(
+        "space {space} waits in the hub's pool, where a resume only offers its start to the machines again; leave out --now, --execution and --permission, and start it now with shoal queue start {space}"
+    );
+    Err(Refusal::new(Reason::NotReady, message).into())
 }
 
 /// Refuse `command` to a caller that may not take it, as a space's own

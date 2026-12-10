@@ -537,3 +537,22 @@ fn a_resume_of_a_waiting_pooled_start_has_nothing_to_resume() {
         Body::Resume(ResumeOutcome::Nothing { .. })
     ));
 }
+
+#[test]
+fn a_pooled_resume_refuses_what_only_a_started_agent_takes() {
+    let space = SpaceSelector::Number(7.into());
+    let resume = |resume| {
+        let resume = Operation::Agent(AgentMethod::ResumeAgent {
+            space: space.clone(),
+            resume,
+        });
+        command(&resume, &space, &Vouched::User)
+    };
+    let now = shoal_protocol::model::AgentResume {
+        now: true,
+        ..Default::default()
+    };
+    let message = format!("{:#}", resume(now).err().unwrap());
+    assert!(message.contains("shoal queue start"), "{message}");
+    assert!(matches!(resume(Default::default()), Ok(Command::Resume)));
+}
