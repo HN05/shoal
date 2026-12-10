@@ -167,21 +167,31 @@ impl Spaces {
     }
 
     /// The open issues and PRs the "Blocked by" section of `issue` lists.
+    /// An item that cannot be read, such as one deleted since, is left out
+    /// and logged, and holds nothing.
     pub async fn section_blockers(&self, issue: &ItemRef) -> Result<Vec<ItemRef>> {
         let body = self.issue_body(issue).await?;
-        let account = self.forges.user_account();
         let mut open = Vec::new();
         for item in super::listed_items(&body) {
-            let Some(kind) = item.kind().item() else {
-                continue;
-            };
-            let forge = self.forges.item_forge(&item).await?;
-            let read = forge.read(&account, kind, item.number().get()).await?;
-            if read.item.state == ItemState::Open {
-                open.push(item);
+            match self.item_state(&item).await {
+                Ok(ItemState::Open) => open.push(item),
+                Ok(_) => {}
+                Err(error) => {
+                    crate::log!(
+                        "{item}, which {issue}'s Blocked by section lists, unread: {error:#}"
+                    )
+                }
             }
         }
         Ok(open)
+    }
+
+    async fn item_state(&self, item: &ItemRef) -> Result<ItemState> {
+        let kind = (item.kind().item()).context("a CI run blocks no issue")?;
+        let forge = self.forges.item_forge(item).await?;
+        let account = self.forges.user_account();
+        let read = forge.read(&account, kind, item.number().get()).await?;
+        Ok(read.item.state)
     }
 
     async fn issue_body(&self, issue: &ItemRef) -> Result<String> {

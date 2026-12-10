@@ -155,8 +155,12 @@ impl Forge {
     }
 }
 
+/// The one closed issue of the fake forge.
+const CLOSED: u64 = 77;
+
 /// A Forgejo for `team/repo`, with issue dependencies turned off, that
-/// keeps each issue's body as its edits leave it.
+/// keeps each issue's body as its edits leave it. Every issue is open but
+/// [`CLOSED`], and it has no PRs.
 fn server(bodies: Bodies) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let (method, path) = request.line.split_once(' ').unwrap_or_default();
@@ -164,7 +168,8 @@ fn server(bodies: Bodies) -> shoal_forge::test_support::Server {
         let host = request.header("Host").unwrap_or_default().to_owned();
         let issue = |number: u64, body: String| {
             serde_json::json!({
-                "number": number, "title": format!("Issue {number}"), "state": "open",
+                "number": number, "title": format!("Issue {number}"),
+                "state": if number == CLOSED { "closed" } else { "open" },
                 "html_url": format!("http://{host}/team/repo/issues/{number}"), "labels": [],
                 "repository": {"full_name": "team/repo"}, "assignees": [], "body": body,
             })
@@ -347,4 +352,25 @@ async fn deleting_an_issue_s_own_line_drops_it() {
     forge.write_sections().await;
     assert_eq!(forge.body(42), "Intro");
     assert_eq!(forge.body(12), "Intro");
+}
+
+#[tokio::test]
+async fn a_launch_waits_for_the_open_items_the_section_lists_that_it_can_read() {
+    let forge = Forge::new().await;
+    forge.edit_blockers(&[12], &[]).await;
+    forge.write_sections().await;
+    let line = format!("- {}\n", forge.issue(12));
+    let lines = format!(
+        "{line}- {}: done\n- {}/pulls/5: gone\n",
+        forge.issue(CLOSED),
+        forge.url
+    );
+    let edited = forge.body(42).replace(&line, &lines);
+    forge.bodies.lock().unwrap().insert(42, edited);
+    let issue = forge.issue(42).parse().unwrap();
+    let blocking = (forge.manager.spaces.section_blockers(&issue))
+        .await
+        .unwrap();
+    let blocking: Vec<_> = blocking.iter().map(|item| item.url()).collect();
+    assert_eq!(blocking, [forge.issue(12)]);
 }

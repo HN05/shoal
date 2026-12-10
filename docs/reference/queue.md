@@ -509,9 +509,10 @@ blocking it: Forgejo and GitHub issue dependencies and GitLab "is blocked by"
 links. When the forge cannot list them, such as with that feature turned off,
 Shoal warns and they block nothing. The open issues and PRs that the lines of
 the issue's "Blocked by" section name block it too, whoever wrote the lines,
-so a line holds the launch on any machine of a hub. A launch with a task of
-its own, text after `--` or a prompt, does not work on its issue, so neither
-blocks it.
+so a line holds the launch on any machine of a hub. A listed item that
+cannot be read, such as one deleted since, blocks nothing. A launch with a
+task of its own, text after `--` or a prompt, does not work on its issue, so
+neither blocks it.
 
 A launch reads these once, as it queues. A blocker recorded on the issue
 later, such as with [`shoal issue edit
