@@ -2,8 +2,9 @@ use std::future::Future;
 
 use anyhow::Result;
 use shoal_protocol::{
+    model::HeldBy,
     paths::Paths,
-    protocol::{self, Body, Request, Response},
+    protocol::{self, Body, Method, Operation, QueueMethod, Request, Response},
 };
 use tokio::{io::BufReader, net::UnixListener};
 
@@ -36,10 +37,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     let paths = Paths::for_test(temp.path());
     paths.prepare()?;
     let listener = UnixListener::bind(&paths.socket)?;
-    let run = CommandRun {
-        key: CommandKey::Named("test".into()),
-        now: false,
-    };
+    let run = test_run();
     let space = SpaceSelector::id(&"w".into());
     let wrapper = tokio::spawn(async move {
         let paths = CommandPaths::new(paths, None);
@@ -61,6 +59,83 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     assert_eq!(again, lost);
     protocol::write(&mut stream, &AdmissionFrame::Recorded).await?;
     bounded(wrapper).await??;
+    Ok(())
+}
+
+/// Accept the wrapper's next admission request on `listener`, answer that
+/// it waits, and return what it asked to be admitted as, with the
+/// connection to answer on.
+async fn accept_waiting(listener: &UnixListener) -> Result<(AdmitAs, tokio::net::UnixStream)> {
+    let (stream, _) = listener.accept().await?;
+    let mut stream = BufReader::new(stream);
+    let request: Request = protocol::read(&mut stream).await?;
+    let Method::Operation(Operation::Queue(QueueMethod::AdmitCommand { admit_as, .. })) =
+        request.method
+    else {
+        anyhow::bail!("not an admission request: {:?}", request.method);
+    };
+    protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
+    let waiting = AdmissionFrame::Waiting {
+        held: Some(HeldBy::Memory { needed: 2, left: 1 }),
+        estimate: None,
+    };
+    protocol::write(stream.get_mut(), &waiting).await?;
+    Ok((admit_as, stream.into_inner()))
+}
+
+/// A wrapper that waits for `run`'s admission, asked for as `admit_as`,
+/// from the daemon at `paths`.
+fn waiting_wrapper(
+    paths: Paths,
+    run: CommandRun,
+    admit_as: AdmitAs,
+) -> tokio::task::JoinHandle<Result<()>> {
+    tokio::spawn(async move {
+        let paths = CommandPaths::new(paths, None);
+        let space = SpaceSelector::id(&"w".into());
+        Admission::wait(&paths, &space, &run, admit_as).await?;
+        Ok(())
+    })
+}
+
+fn test_run() -> CommandRun {
+    CommandRun {
+        key: CommandKey::Named("test".into()),
+        now: false,
+    }
+}
+
+#[tokio::test]
+async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let wrapper = waiting_wrapper(paths, test_run(), AdmitAs::AfterStop);
+    // A daemon that restarts while the command waits.
+    let (_, stream) = bounded(accept_waiting(&listener)).await?;
+    drop(stream);
+    let (admit_as, mut stream) = bounded(accept_waiting(&listener)).await?;
+    assert_eq!(admit_as, AdmitAs::AfterStop);
+    protocol::write(&mut stream, &AdmissionFrame::Admitted).await?;
+    bounded(wrapper).await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_while_the_command_waits_ends_its_wait_with_the_reason() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let wrapper = waiting_wrapper(paths, test_run(), AdmitAs::New);
+    let (_, mut stream) = bounded(accept_waiting(&listener)).await?;
+    let stop = AdmissionFrame::Stop {
+        reason: "critical memory pressure".into(),
+    };
+    protocol::write(&mut stream, &stop).await?;
+    let error = bounded(wrapper).await?.expect_err("a stop ends the wait");
+    assert_eq!(error.to_string(), "critical memory pressure");
     Ok(())
 }
 

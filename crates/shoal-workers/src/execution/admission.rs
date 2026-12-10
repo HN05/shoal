@@ -27,7 +27,9 @@ use tokio::{
 };
 
 use crate::client::{
-    connection::CommandPaths, output::queue::command_held_label, queue::CommandAdmission,
+    connection::{CommandPaths, stream_closed},
+    output::queue::command_held_label,
+    queue::CommandAdmission,
 };
 use crate::protocol::timing;
 
@@ -116,12 +118,17 @@ impl Admission {
         // `--now` starts the first run alone: a run protection stopped
         // waits for healthy readings however it was started.
         let now = run.now && !matches!(admit_as, AdmitAs::AfterStop);
-        let mut link =
-            CommandAdmission::request(paths, space.clone(), run.key.clone(), now, admit_as).await?;
-        tokio::select! {
-            admitted = admitted(&mut link, Some(&run.key)) => admitted?,
+        let request = Request {
+            paths,
+            space,
+            key: &run.key,
+            now,
+            admit_as,
+        };
+        let link = tokio::select! {
+            link = request.admitted() => link?,
             signal = interrupted() => bail!("{signal} while {} waited for memory", run.key),
-        }
+        };
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
         let (reports, reported) = watch::channel(None);
@@ -396,12 +403,77 @@ async fn received(kind: tokio::signal::unix::SignalKind) {
     }
 }
 
+/// A waiting command's request for admission: its daemon, space and
+/// command, whether it runs at once, and what it asks to be admitted as.
+struct Request<'a> {
+    paths: &'a CommandPaths,
+    space: &'a SpaceSelector,
+    key: &'a CommandKey,
+    now: bool,
+    admit_as: AdmitAs,
+}
+
+impl Request<'_> {
+    /// The link on which the daemon admitted the command. A daemon that
+    /// hangs up first, as a restart does, is asked again, and the command
+    /// waits behind the work queued since.
+    async fn admitted(&self) -> Result<CommandAdmission> {
+        let mut backoff = Backoff::new();
+        loop {
+            let mut link = self.send().await?;
+            match admitted(&mut link, Some(self.key)).await? {
+                Waited::HungUp => {
+                    eprintln!(
+                        "shoal: the daemon hung up while {} waited; asking again",
+                        self.key
+                    );
+                    backoff.wait().await;
+                }
+                waited => {
+                    waited.admission()?;
+                    return Ok(link);
+                }
+            }
+        }
+    }
+
+    async fn send(&self) -> Result<CommandAdmission> {
+        let (space, key) = (self.space.clone(), self.key.clone());
+        CommandAdmission::request(self.paths, space, key, self.now, self.admit_as.clone()).await
+    }
+}
+
+/// How a wait for admission ended.
+enum Waited {
+    Admitted,
+    /// Protection stopped the waiting command, for this reason.
+    Stopped(String),
+    /// The daemon closed the link, as a restart does.
+    HungUp,
+}
+
+impl Waited {
+    /// The admission it gave, or why there was none.
+    fn admission(self) -> Result<()> {
+        match self {
+            Self::Admitted => Ok(()),
+            Self::Stopped(reason) => bail!("{reason}"),
+            Self::HungUp => bail!("the daemon hung up before it admitted the command"),
+        }
+    }
+}
+
 /// Wait for the daemon to admit the command on `link`, telling the user
 /// what holds `key` back meanwhile, or quietly without a key.
-async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Result<()> {
+async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Result<Waited> {
     loop {
-        match link.frame().await? {
-            AdmissionFrame::Admitted => return Ok(()),
+        let frame = match link.frame().await {
+            Ok(frame) => frame,
+            Err(error) if stream_closed(&error) => return Ok(Waited::HungUp),
+            Err(error) => return Err(error),
+        };
+        match frame {
+            AdmissionFrame::Admitted => return Ok(Waited::Admitted),
             AdmissionFrame::Waiting {
                 held: Some(held),
                 estimate,
@@ -417,7 +489,7 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             | AdmissionFrame::Pause { .. }
             | AdmissionFrame::Resume
             | AdmissionFrame::Cancel { .. } => {}
-            AdmissionFrame::Stop { reason } => bail!("{reason}"),
+            AdmissionFrame::Stop { reason } => return Ok(Waited::Stopped(reason)),
         }
     }
 }
@@ -637,7 +709,7 @@ impl Holding {
         loop {
             let attempt = async {
                 let mut link = self.request_again().await?;
-                admitted(&mut link, None).await?;
+                admitted(&mut link, None).await?.admission()?;
                 anyhow::Ok(link)
             };
             if let Ok(link) = attempt.await {

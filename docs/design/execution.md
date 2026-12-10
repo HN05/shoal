@@ -252,8 +252,12 @@ The command runs again only once the daemon verified that no process of the
 stopped run survives. A second run beside a survivor could clash with it,
 such as over a build's outputs, so the wrapper exits non-zero instead.
 
-After a daemon restart, the wrapper asks for admission again as its running
-execution's. The daemon admits it at once only when the connection comes from
+A daemon restart ends the connection of a command that still waits. Its
+wrapper asks for admission again and waits on, behind the work queued since,
+however often the daemon restarts.
+
+After a daemon restart, the wrapper of a running command asks for admission
+again as its execution's. The daemon admits it at once only when the connection comes from
 that execution's wrapper, since that skips the wait that `--now` needs the
 `skip_queue` permission for. A run that ends while the wrapper asks still reports
 its end once the daemon is back, for as long as its completion waits.
