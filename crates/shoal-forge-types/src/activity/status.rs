@@ -1,5 +1,3 @@
-//! A PR's state, CI checks and reviews.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
@@ -16,23 +14,17 @@ shoal_states::states!(ReviewState {
     ChangesRequested => "changes_requested",
 });
 
-/// A failed lookup leaves the fields it would have filled empty and records
-/// its error instead of failing the request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrStatus {
     pub url: crate::items::reference::ItemRef,
     pub state: Option<ItemState>,
-    /// Unknown while the forge computes mergeability, and for drafts and closed PRs.
     pub merge_conflicts: Option<bool>,
     pub checks: Vec<CheckResult>,
-    /// The runs on the open PR's head that wait for approval, which report
-    /// no checks until they are approved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_runs: Vec<WaitingRun>,
     pub review: Option<ReviewState>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
-    /// The open PR's head commit, where its runs are looked up.
     #[serde(skip)]
     pub head: Option<CommitId>,
 }

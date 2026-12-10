@@ -1,5 +1,3 @@
-//! What a snapshot observed: the kind of thing it read and the state it
-//! saw that thing in.
 use shoal_states::states;
 
 use crate::{
@@ -11,28 +9,23 @@ use crate::{
 };
 
 states!(
-    /// What a snapshot reads.
     SnapshotKind {
         Issue => "issue",
         Pr => "pr",
         Run => "run",
-        /// A workspace branch, whose local merge check it records.
         Branch => "branch",
     }
 );
 
 states!(
-    /// An issue's or PR's state, or a run's.
     SnapshotState {
         Open => "open",
         Closed => "closed",
         Merged => "merged",
-        /// A run held for approval or for a runner, which has yet to run.
         Waiting => "waiting",
         Running => "running",
         Failed => "failed",
         Finished => "finished",
-        /// A run that stopped short only because jobs were cancelled.
         Cancelled => "cancelled",
     }
 );

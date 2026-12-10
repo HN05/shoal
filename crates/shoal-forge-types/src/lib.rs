@@ -26,9 +26,6 @@ use items::reference::ItemRef;
 use numbers::{IssueNumber, PullNumber};
 use repo::remote_url::{RemoteUrl, Transport};
 
-/// Whether input names an item by number or by URL, read before the
-/// repository is known. Zero and numbers too large count as numbers, so the
-/// lookup refuses them with its own message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IssueInput {
     Number,
@@ -68,8 +65,6 @@ impl ForgeRepo {
         Self::parse_linked(remote, &[])
     }
 
-    /// The repository `remote` names, where a link that names it uses a
-    /// route of each forge in `routed`.
     pub fn parse_linked(remote: &str, routed: &[ForgeKind]) -> Result<Self> {
         let remote = RemoteUrl::parse(remote).context("issue lookup needs a forge remote")?;
         let (host, path, web_scheme) = Self::location(&remote)?;
@@ -77,7 +72,6 @@ impl ForgeRepo {
         Self::on(kind, host, path, web_scheme)
     }
 
-    /// The web host, repository path and web scheme of `remote`.
     pub fn location<'a>(remote: &RemoteUrl<'a>) -> Result<(String, &'a str, &'static str)> {
         ensure!(
             matches!(
@@ -110,7 +104,6 @@ impl ForgeRepo {
         Ok((host.to_ascii_lowercase(), path, web_scheme))
     }
 
-    /// The repository at `path` on `host`, which serves `kind`.
     pub fn on(kind: ForgeKind, host: String, path: &str, web_scheme: &'static str) -> Result<Self> {
         ensure!(
             repository_path_valid(path, kind.nests_groups()),
@@ -124,20 +117,14 @@ impl ForgeRepo {
         })
     }
 
-    /// Whether `remote` names this repository, read as a remote of the same
-    /// forge, so a nested GitLab project matches before its host resolves.
     pub fn is_remote(&self, remote: &str) -> bool {
         Self::parse_linked(remote, &[self.kind]).is_ok_and(|remote| remote == *self)
     }
 
-    /// Whether `input`, naming a repository, names it by a remote or web
-    /// URL, which needs no other repository's forge to find its own.
     pub fn named_by_url(input: &str) -> bool {
         input.contains(':')
     }
 
-    /// Refuse `input` when it names no repository on any forge, before
-    /// `shoal-forge`'s `resolve_named` asks a host which forge it is.
     pub fn check_named(input: &str) -> Result<()> {
         let path = if Self::named_by_url(input) {
             let remote =
@@ -146,15 +133,14 @@ impl ForgeRepo {
         } else {
             repo::remote_url::repository_path(input)
         };
-        // The host's forge is not known yet, so accept nested groups.
         ensure!(
+            // The host's forge is not known yet, so accept nested groups.
             repository_path_valid(path, true),
             "{input} names no repository"
         );
         Ok(())
     }
 
-    /// `host` as a repository without a path, for asking it as `kind`.
     pub fn host(host: &str, web_scheme: &'static str, kind: ForgeKind) -> Self {
         Self {
             kind,
@@ -164,7 +150,6 @@ impl ForgeRepo {
         }
     }
 
-    /// The user, organization or workspace the repository belongs to.
     pub fn owner(&self) -> &str {
         self.path.split('/').next().unwrap_or_default()
     }
@@ -173,7 +158,6 @@ impl ForgeRepo {
         self.kind
     }
 
-    /// The scheme of the forge's web URLs, `http` or `https`.
     pub fn web_scheme(&self) -> &'static str {
         self.web_scheme
     }
@@ -182,7 +166,6 @@ impl ForgeRepo {
         format!("{}://{}/{}", self.web_scheme, self.host, self.path)
     }
 
-    /// The URL Git reaches the repository at over HTTP.
     pub fn git_url(&self) -> String {
         format!("{}.git", self.repository_url())
     }
@@ -198,34 +181,21 @@ impl ForgeRepo {
     }
 }
 
-/// A PR's branches, for checking it out locally, and its labels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PullRequest {
     pub number: PullNumber,
     pub title: String,
     pub url: ItemRef,
     pub labels: Vec<String>,
-    /// Its head branch, in this repository or in `fork`.
     pub head: BranchName,
     pub base: BranchName,
-    /// The commit its head branch points to, where the forge reports it.
     pub head_commit: Option<CommitId>,
-    /// Whether its head branch is in another repository, or in one that was
-    /// deleted, so this repository has no branch of it.
     pub fork: bool,
-    /// The ref this repository serves its head under, where the forge has
-    /// one, from which a fork's head is fetched.
     pub head_ref: Option<String>,
-    /// `owner/repository` of the repository its head branch is in; none
-    /// once a fork is deleted.
     pub head_repository: Option<String>,
-    /// Whether the base repository's maintainers may push to its head
-    /// branch; none where the forge has no such setting.
     pub maintainer_edits: Option<bool>,
 }
 
-/// Whether `path` names a repository as `owner/name`, or below nested groups
-/// where the forge `nests` them.
 fn repository_path_valid(path: &str, nests: bool) -> bool {
     let segments = path.split('/').count();
     (segments == 2 || nests && segments > 2)

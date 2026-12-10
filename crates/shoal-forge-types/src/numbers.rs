@@ -1,8 +1,5 @@
-//! The numbers a forge gives what it keeps, each its own type so that one
-//! is never passed as another. Each serializes and stores as a plain number.
 use std::{fmt, num::ParseIntError, str::FromStr};
 
-/// Defines `$name` as a forge number held as a `u64`.
 macro_rules! forge_number {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
@@ -47,7 +44,6 @@ macro_rules! forge_number {
             }
         }
 
-        /// A forge number in a JSON field, compared as the number it holds.
         impl PartialEq<$name> for serde_json::Value {
             fn eq(&self, other: &$name) -> bool {
                 *self == other.0
@@ -77,39 +73,18 @@ macro_rules! forge_number {
     };
 }
 
-forge_number!(
-    /// An issue's number in its repository. On a forge that numbers issues
-    /// and PRs in one sequence, a PR's number is also an issue number.
-    IssueNumber
-);
-forge_number!(
-    /// A PR's number in its repository.
-    PullNumber
-);
-forge_number!(
-    /// The ID a forge's API reads and acts on a CI run by.
-    RunId
-);
+forge_number!(IssueNumber);
+forge_number!(PullNumber);
+forge_number!(RunId);
 forge_number!(
     /// The number a CI run's web URL holds: its number in the repository on
     /// Forgejo, and its ID on forges whose web URLs name runs by ID.
     RunNumber
 );
-forge_number!(
-    /// The ID a forge's API reads and acts on a CI job by.
-    JobId
-);
-forge_number!(
-    /// The ID of a CI runner the forge registered.
-    RunnerId
-);
-forge_number!(
-    /// The ID of a comment on an issue or PR, or in a review thread.
-    CommentId
-);
+forge_number!(JobId);
+forge_number!(RunnerId);
+forge_number!(CommentId);
 
-/// Defines how `$name`, the number of an item of `$kind`, prints as the
-/// item's selector in the reader's repository, such as `pr12`.
 macro_rules! item_selector {
     ($name:ident, $kind:ident) => {
         impl $name {

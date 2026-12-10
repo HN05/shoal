@@ -2,7 +2,6 @@ use super::Bitbucket;
 use crate::capability::{self, Capability, Support, Supports};
 
 impl Supports for Bitbucket {
-    /// Shoal starts Pipelines but reads none of their jobs.
     fn support(&self, capability: Capability) -> Support {
         match capability {
             Capability::RunJobs => Support::Unsupported(None),

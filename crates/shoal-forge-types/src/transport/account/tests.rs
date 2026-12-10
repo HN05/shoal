@@ -5,7 +5,6 @@ use std::sync::{
 
 use super::*;
 
-/// A token that counts how often it is fetched.
 struct Counted {
     token: &'static str,
     fetches: Arc<AtomicUsize>,

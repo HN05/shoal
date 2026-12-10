@@ -1,6 +1,3 @@
-//! Reading Git remote URLs, without the checks that registration or a forge
-//! lookup adds.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport<'a> {
     Http,
@@ -20,8 +17,6 @@ pub struct RemoteUrl<'a> {
 }
 
 impl<'a> RemoteUrl<'a> {
-    /// Accepts incomplete and unknown forms: registration keys them as they
-    /// are, and a forge lookup checks them itself.
     pub fn parse(source: &'a str) -> Option<Self> {
         let (transport, authority, path) = if let Some((scheme, rest)) = source.split_once("://") {
             let transport = match scheme {
@@ -48,8 +43,6 @@ impl<'a> RemoteUrl<'a> {
         })
     }
 
-    /// The same URL naming the repository at `path` on the same host, keeping
-    /// the transport, user, port and `.git` suffix.
     pub fn with_path(&self, path: &str) -> Option<String> {
         let current = self.path?;
         let start = current.as_ptr() as usize - self.source.as_ptr() as usize;
@@ -61,8 +54,6 @@ impl<'a> RemoteUrl<'a> {
         ))
     }
 
-    /// Keeps the port, the path's case and any path syntax, which a forge
-    /// lookup would refuse.
     pub fn registration_key(&self) -> String {
         if !matches!(self.transport, Transport::Other(_))
             && let Some(path) = self.path
@@ -76,7 +67,6 @@ impl<'a> RemoteUrl<'a> {
     }
 }
 
-/// The repository's name in `source`, a remote URL or a local path.
 pub fn source_name(source: &str) -> &str {
     let source = source.trim_end_matches('/');
     repository_path(source.rsplit(['/', ':']).next().unwrap_or(source))

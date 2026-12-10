@@ -45,8 +45,6 @@ impl Routes for Forgejo {
     }
 }
 
-/// The run number of a run's or job's web URL in the repository, which may
-/// be relative to the host.
 pub fn run_number(repo: &ForgeRepo, target: &str) -> Option<RunNumber> {
     let parts = runs_path(repo, target)?;
     parts
@@ -57,8 +55,8 @@ pub fn run_number(repo: &ForgeRepo, target: &str) -> Option<RunNumber> {
         .map(RunNumber::new)
 }
 
-/// The path components of `target` after the repository's runs. A host may
-/// link relative to itself, or over HTTPS while its remote uses HTTP.
+/// A host may link relative to itself, or over HTTPS while its remote uses
+/// HTTP.
 pub fn runs_path<'a>(repo: &ForgeRepo, target: &'a str) -> Option<Vec<&'a str>> {
     let relative = ["https", "http"]
         .iter()
