@@ -46,7 +46,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 471;
+pub const SCHEMA_VERSION: i64 = 472;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -203,6 +203,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0471_run_ends.sql"),
         Some(Step::Before(run_ends::name_run_ends)),
     ),
+    (
+        472,
+        include_str!("migrations/0472_configure_mode.sql"),
+        Some(Step::Fields(CONFIGURE_MODE_FIELDS)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -229,6 +234,35 @@ const TRIGGER_FIRING_FIELDS: &[FieldEdit] = &[
         "name",
     ),
     FieldEdit::copy(LOG, "journal", &["agent", "source", "firing"], "name"),
+];
+
+/// The `setup` mode, named `configure`, in each core record that names a
+/// space's mode.
+const CONFIGURE_MODE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::value("spaces", "record", &["mode"], "setup", "configure"),
+    FieldEdit::value("executions", "record", &["mode"], "setup", "configure"),
+    FieldEdit::value("removed_spaces", "record", &["mode"], "setup", "configure"),
+    FieldEdit::value(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "mode"],
+        "setup",
+        "configure",
+    ),
+    FieldEdit::value(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "mode"],
+        "setup",
+        "configure",
+    ),
+    FieldEdit::value(
+        "removed_spaces",
+        "record",
+        &["launch", "launch", "mode"],
+        "setup",
+        "configure",
+    ),
 ];
 
 /// The `limits` permission, named `skip_queue`, in each core record that
