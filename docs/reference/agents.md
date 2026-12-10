@@ -869,9 +869,10 @@ that asks:
 - `direct` picks the request's option that allows the call once.
 - `gate` has the [gate](approvals.md#the-gate) decide it.
 - `propose` makes an [approval request](approvals.md#approval-requests) that
-  names the call's title, kind, input and ID. Approving it picks the option
-  that allows the call once, and denying it the option that rejects it. The
-  agent's own message of the decision is that option.
+  names the call's title, kind, input, ID and session. It shows the first
+  1000 characters of the input. Approving it picks the option that allows the
+  call once, and denying it the option that rejects it. The agent's own
+  message of the decision is that option.
 - `deny` picks the option that rejects the call.
 
 A request without the option its decision picks gets `cancelled`. Cancelling

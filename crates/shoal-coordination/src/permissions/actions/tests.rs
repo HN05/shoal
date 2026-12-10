@@ -384,12 +384,9 @@ async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allow
 }
 
 fn tool_call(id: &str) -> shoal_protocol::tool_calls::ToolCall {
-    shoal_protocol::tool_calls::ToolCall {
-        id: id.into(),
-        title: Some("List files".into()),
-        kind: Some("execute".into()),
-        input: Some(serde_json::json!({"command": "ls"})),
-    }
+    let input = serde_json::json!({"command": "ls"});
+    let (title, kind) = (Some("List files"), Some("execute"));
+    shoal_protocol::tool_calls::ToolCall::new(id, "s1", title, kind, Some(&input))
 }
 
 #[tokio::test]

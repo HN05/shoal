@@ -52,6 +52,9 @@ pub enum StepStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Permission {
+    /// The session the agent asks in, among whose tool calls the call's ID
+    /// is unique.
+    pub session_id: String,
     pub tool_call_id: String,
     pub title: Option<String>,
     /// What the call does, such as `execute`, as the protocol names it.
@@ -194,6 +197,7 @@ fn permission(request: RequestPermissionRequest) -> Permission {
         .and_then(|kind| serde_json::to_value(kind).ok())
         .and_then(|kind| kind.as_str().map(str::to_owned));
     Permission {
+        session_id: request.session_id.to_string(),
         tool_call_id: request.tool_call.tool_call_id.to_string(),
         title: fields.title,
         kind,

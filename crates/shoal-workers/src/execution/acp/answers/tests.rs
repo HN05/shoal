@@ -16,6 +16,7 @@ fn request() -> Permission {
         kind: Some(kind),
     };
     Permission {
+        session_id: "s1".into(),
         tool_call_id: "call-1".into(),
         title: Some("Run tests".into()),
         kind: None,

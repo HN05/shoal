@@ -49,6 +49,7 @@ async fn the_agent_waits_while_its_permission_request_does() {
     let directory = tempfile::tempdir().unwrap();
     let (conversation, mut reports) = conversation(directory.path());
     let request = Permission {
+        session_id: "s1".into(),
         tool_call_id: "call-1".into(),
         title: None,
         kind: None,

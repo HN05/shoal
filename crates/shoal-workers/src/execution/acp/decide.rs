@@ -102,12 +102,13 @@ pub(super) fn steps(plan: Vec<PlanStep>) -> Option<ProgressChange> {
 /// The tool call a permission request asks to make, as the daemon decides
 /// it.
 pub(super) fn tool_call(request: &Permission) -> ToolCall {
-    ToolCall {
-        id: request.tool_call_id.clone(),
-        title: request.title.clone(),
-        kind: request.kind.clone(),
-        input: request.input.clone(),
-    }
+    ToolCall::new(
+        &request.tool_call_id,
+        &request.session_id,
+        request.title.as_deref(),
+        request.kind.as_deref(),
+        request.input.as_ref(),
+    )
 }
 
 /// The answer to a permission request whose tool call is `allowed` or

@@ -384,6 +384,7 @@ async fn permission_request_gets_the_handlers_answer() {
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     assert_eq!(permissions[0].tool_call_id, "t1");
+    assert_eq!(permissions[0].session_id, "s1");
     assert_eq!(permissions[0].title.as_deref(), Some("Run tests"));
     assert_eq!(permissions[0].kind.as_deref(), Some("execute"));
     assert_eq!(permissions[0].input, Some(json!({"command": "cargo test"})));

@@ -278,8 +278,10 @@ chose what to ask about.
 
 The wrapper asks the daemon about each call, so a config change reaches a
 running agent. Under `"propose"`, the call is an action request that binds the
-call's ID with its title, kind and input. Each call is thus its own request,
-even one that repeats an earlier call. The wrapper reads the request until it
+call's ID and ACP session with its title, kind and input. Each call is thus its
+own request, even one that repeats an earlier call or reuses an ID of another
+session. The request keeps a bounded part of the input, so a call fits in a
+daemon request whatever its input's size. The wrapper reads the request until it
 is decided, and the agent learns the decision from the option the wrapper
 picks. Its space thus gets no message of the decision.
 

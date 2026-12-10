@@ -92,6 +92,7 @@ fn plan_becomes_the_spaces_steps() {
 
 fn request(options: &[(&str, PermissionKind)]) -> Permission {
     Permission {
+        session_id: "s1".into(),
         tool_call_id: "call-1".into(),
         title: Some("Run tests".into()),
         kind: Some("execute".into()),
@@ -109,12 +110,10 @@ fn request(options: &[(&str, PermissionKind)]) -> Permission {
 fn the_tool_call_is_the_requests() {
     let call = tool_call(&request(&[]));
     assert_eq!(call.id, "call-1");
+    assert_eq!(call.session, "s1");
     assert_eq!(call.title.as_deref(), Some("Run tests"));
     assert_eq!(call.kind.as_deref(), Some("execute"));
-    assert_eq!(
-        call.input,
-        Some(serde_json::json!({"command": "cargo test"}))
-    );
+    assert_eq!(call.input.as_deref(), Some(r#"{"command":"cargo test"}"#));
 }
 
 #[test]

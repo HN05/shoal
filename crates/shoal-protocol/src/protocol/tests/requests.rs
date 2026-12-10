@@ -315,7 +315,7 @@ const REQUESTS: &[&str] = &[
     r#"{"finish_push":{"key":"key","operation":"push","failure":"rejected"}}"#,
     r#"{"pass_on_moved":{"moved":"s1"}}"#,
     r#"{"authorize_action":{"key":"daemon","action":"shoal daemon restart"}}"#,
-    r#"{"ask_tool_call":{"call":{"id":"call-1","title":"List files","kind":"execute","input":{"command":"ls"}}}}"#,
+    r#"{"ask_tool_call":{"call":{"id":"call-1","session":"s1","title":"List files","kind":"execute","input":"{\"command\":\"ls\"}"}}}"#,
     r#"{"authorize_reach":{"action":"shoal stop 3","asking":[{"question":"control","space":"6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"}]}}"#,
     r#"{"port_acquire":{"workspace":"fix","name":"web","request":{"port":8080,"env_var":null,"reason":null,"on_conflict":null}}}"#,
     r#"{"port_release":{"workspace":"fix","name":"web"}}"#,
