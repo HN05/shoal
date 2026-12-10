@@ -3,10 +3,11 @@
 //! edits the issue. Each change holds the issue's `IssueDependencies`
 //! claim, which a watch's poll reads as Shoal's own change under way, and
 //! records the change as the acting space's own.
-use anyhow::Result;
+use anyhow::{Context as _, Error, Result};
 use shoal_daemon_base::blockers::IssueBlockerEdit;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_forge::items::{dependency::DependencyRequests, item::ItemRequests};
+use shoal_forge::updates::Edited;
 use shoal_forge_types::items::{
     dependency::{BlockerChange, IssueBlocker},
     link::ItemKind,
@@ -25,14 +26,31 @@ use crate::time::UnixTime;
 
 /// What a change of an issue's blockers did.
 pub struct Changed {
+    /// What each blocker it reached became.
     pub blockers: Vec<IssueBlocker>,
     /// The spaces whose blockers a removal lifted.
     pub cleared: Vec<Cleared>,
+    /// Why it stopped before the rest; what it did before stays done.
+    pub failure: Option<Error>,
+}
+
+/// What a change of one blocker did.
+struct Done {
+    blocker: IssueBlocker,
+    cleared: Vec<Cleared>,
+    follow_ups: FollowUps,
+}
+
+/// One blocker to add or to remove.
+enum Step<'a> {
+    Add(&'a ItemRef),
+    Remove(&'a ItemRef),
 }
 
 impl Spaces {
     /// Add the blockers `edit` names to its issue, then remove those it
-    /// names to remove.
+    /// names to remove. A failure stops the rest, and the changes made
+    /// before it still take their follow-ups.
     pub async fn change_issue_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -49,30 +67,50 @@ impl Spaces {
         let target = self.issue_forge(issue.url(), account).await?;
         let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [issue.identity()]);
         let claim = self.claims.take(wanted).await?;
-        let space = space.as_ref();
+        let steps = (add.iter().map(Step::Add)).chain(remove.iter().map(Step::Remove));
         let mut changed = Changed {
             blockers: Vec::new(),
             cleared: Vec::new(),
+            failure: None,
         };
         let mut follow_ups = FollowUps::default();
-        for blocker in &add {
-            let (change, more) = self
-                .add_issue_blocker(daemon, &target, space, blocker)
-                .await?;
-            changed.blockers.push(change);
-            follow_ups = follow_ups.and(more);
-        }
-        for blocker in &remove {
-            let removed = self.remove_issue_blocker(daemon, &target, space, blocker);
-            let (change, cleared, more) = removed.await?;
-            changed.blockers.push(change);
-            changed.cleared.extend(cleared);
-            follow_ups = follow_ups.and(more);
+        for step in steps {
+            match self
+                .change_issue_blocker(daemon, &target, space.as_ref(), step)
+                .await
+            {
+                Ok(done) => {
+                    changed.blockers.push(done.blocker);
+                    changed.cleared.extend(done.cleared);
+                    follow_ups = follow_ups.and(done.follow_ups);
+                }
+                Err(error) => {
+                    changed.failure = Some(error);
+                    break;
+                }
+            }
         }
         // A follow-up may change the issue's dependencies, which claims them.
         drop(claim);
         self.follow_up(daemon, follow_ups).await?;
         Ok(changed)
+    }
+
+    async fn change_issue_blocker(
+        &self,
+        daemon: &dyn Daemon,
+        target: &IssueForge,
+        space: Option<&SpaceId>,
+        step: Step<'_>,
+    ) -> Result<Done> {
+        match step {
+            Step::Add(blocker) => (self.add_issue_blocker(daemon, target, space, blocker))
+                .await
+                .with_context(|| format!("add {blocker} as a blocker")),
+            Step::Remove(blocker) => (self.remove_issue_blocker(daemon, target, space, blocker))
+                .await
+                .with_context(|| format!("remove {blocker} as a blocker")),
+        }
     }
 
     /// Record `blocker` as a dependency of the issue of `target`, or else
@@ -83,21 +121,28 @@ impl Spaces {
         target: &IssueForge,
         space: Option<&SpaceId>,
         blocker: &ItemRef,
-    ) -> Result<(IssueBlocker, FollowUps)> {
+    ) -> Result<Done> {
         let answer = (target.forge)
             .add_issue_dependency(&target.account, target.number, blocker)
             .await?;
         let change = added(answer);
         if change == BlockerChange::Dependency {
-            record_edit(daemon, space, target, blocker, true).await;
+            let edited = own_edit(target, blocker, true).await;
+            record_edit(daemon, space, target, edited).await;
         }
         let (issue, item, now) = (target.issue.clone(), blocker.clone(), UnixTime::now());
         let recorded = change.clone();
         let follow_ups = (self.store)
             .write(move |tx| record_added(tx, &issue, &item, &recorded, now))
             .await?;
-        let blocker = blocker.clone();
-        Ok((IssueBlocker { blocker, change }, follow_ups))
+        Ok(Done {
+            blocker: IssueBlocker {
+                blocker: blocker.clone(),
+                change,
+            },
+            cleared: Vec::new(),
+            follow_ups,
+        })
     }
 
     /// Remove each dependency of the issue of `target` on `blocker`,
@@ -109,14 +154,15 @@ impl Spaces {
         target: &IssueForge,
         space: Option<&SpaceId>,
         blocker: &ItemRef,
-    ) -> Result<(IssueBlocker, Vec<Cleared>, FollowUps)> {
+    ) -> Result<Done> {
         let listed = target.dependencies().await?;
         let mut dependency = false;
         for found in listed.iter().filter(|listed| blocks(listed, blocker)) {
             (target.forge)
                 .remove_issue_dependency(&target.account, target.number, found)
                 .await?;
-            record_edit(daemon, space, target, &found.blocker, false).await;
+            let edited = own_edit(target, &found.blocker, false).await;
+            record_edit(daemon, space, target, edited).await;
             dependency = true;
         }
         let shown = self.section_lists(target, blocker).await?;
@@ -128,9 +174,14 @@ impl Spaces {
             dependency,
             line: removed.line,
         };
-        let blocker = blocker.clone();
-        let change = IssueBlocker { blocker, change };
-        Ok((change, removed.cleared, removed.follow_ups))
+        Ok(Done {
+            blocker: IssueBlocker {
+                blocker: blocker.clone(),
+                change,
+            },
+            cleared: removed.cleared,
+            follow_ups: removed.follow_ups,
+        })
     }
 
     /// Whether the "Blocked by" section of the issue of `target` has a line
@@ -144,20 +195,16 @@ impl Spaces {
     }
 }
 
-/// Record the change of the dependency of the issue of `target` on
-/// `blocker` as the acting `space`'s own edit; the user's own needs none.
-/// A failure only lets the space's watch report it.
+/// Record `edited`, a change of the issue of `target`, as the acting
+/// `space`'s own edit; the user's own needs none. A failure only lets the
+/// space's watch report it.
 async fn record_edit(
     daemon: &dyn Daemon,
     space: Option<&SpaceId>,
     target: &IssueForge,
-    blocker: &ItemRef,
-    added: bool,
+    edited: Option<Edited>,
 ) {
-    let Some(id) = space else {
-        return;
-    };
-    let Some(edited) = own_edit(target, blocker, added).await else {
+    let (Some(id), Some(edited)) = (space, edited) else {
         return;
     };
     let recorded = daemon
