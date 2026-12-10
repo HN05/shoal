@@ -1,4 +1,3 @@
-//! Review threads on a PR: replying to them and resolving them.
 use anyhow::{Context, Result, ensure};
 
 use crate::{
@@ -11,10 +10,8 @@ use shoal_forge_types::{
     numbers::{CommentId, PullNumber},
 };
 
-/// Reading and acting on review threads.
 #[shoal_forge_derive::extension(pub ThreadRequests, pub(crate) ThreadSteps)]
 impl ForgeRepo {
-    /// The thread of `comment` on PR `number`.
     pub async fn thread(
         &self,
         account: &Account,
@@ -30,8 +27,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The requests that reply in `thread` and then change its resolution.
-    /// Refuses before any request when the resolution cannot change.
     pub(crate) fn plan_thread(
         &self,
         number: PullNumber,

@@ -1,6 +1,5 @@
 use super::*;
 
-/// A submission of `drafts` and `requests`, each a POST to its endpoint.
 fn submission(drafts: &[&str], requests: &[&str]) -> Submission {
     let post = |endpoint: &&str| {
         Request::new(
@@ -15,8 +14,6 @@ fn submission(drafts: &[&str], requests: &[&str]) -> Submission {
     }
 }
 
-/// A forge that fails the request to `failing` and records the requests
-/// it receives, in order.
 struct Scripted {
     failing: &'static str,
     sent: std::cell::RefCell<Vec<String>>,
@@ -40,8 +37,6 @@ impl Exchange for Scripted {
     }
 }
 
-/// Send `submission`, failing the request to `failing`, and return what it
-/// left with the requests sent, in order.
 async fn send(submission: Submission, failing: &'static str) -> (Submitted, Vec<String>) {
     let forge = Scripted {
         failing,
@@ -103,7 +98,6 @@ async fn a_verdict_is_refused_to_the_account_that_opened_the_pr() {
     let other = repo.verdict_head(&account, PullNumber::new(8));
     assert_eq!(other.await.unwrap().unwrap().as_str(), "b".repeat(40));
 
-    // An account without a login for the host is refused before any request.
     let received = server.received().len();
     let anonymous = Account::default();
     let missing = repo.verdict_head(&anonymous, PullNumber::new(8));

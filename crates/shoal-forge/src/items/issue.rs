@@ -1,4 +1,3 @@
-//! Reading an issue's details.
 use anyhow::{Result, ensure};
 
 use crate::{RepoRequests, items::Items, transport::account::Account};
@@ -8,12 +7,8 @@ use shoal_forge_types::{
     numbers::IssueNumber,
 };
 
-/// Reading issues.
 #[shoal_forge_derive::extension(pub IssueRequests, pub(crate) IssueSteps)]
 impl ForgeRepo {
-    /// The issue `issue`, of this repository: an open one, which work
-    /// starts on, or with `closed` one in any state, such as the issue a
-    /// workspace already has.
     pub async fn read_issue(
         &self,
         account: &Account,
@@ -36,8 +31,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The open issue `number`, which must have a title; work starts on no
-    /// closed issue.
     pub async fn open_issue_details(
         &self,
         account: &Account,
@@ -48,13 +41,11 @@ impl ForgeRepo {
         Ok(issue)
     }
 
-    /// The state of the issue `issue`, of this repository.
     pub async fn state_of_issue(&self, account: &Account, issue: &ItemRef) -> Result<ItemState> {
         issue.belongs_to(self)?;
         self.issue_state(account, issue.issue()?).await
     }
 
-    /// An issue's state; a PR's number is refused.
     pub(crate) async fn issue_state(
         &self,
         account: &Account,
@@ -69,8 +60,8 @@ fn require_open(state: ItemState) -> Result<()> {
     Ok(())
 }
 
-/// The refusal of work on a closed issue, which no fallback that takes an
-/// unread issue by its URL may swallow.
+/// No fallback that takes an unread issue by its URL may swallow this
+/// refusal.
 #[derive(Debug)]
 pub struct ClosedIssue;
 

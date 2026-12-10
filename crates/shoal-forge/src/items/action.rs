@@ -1,5 +1,3 @@
-//! Changes to an issue or PR, planned as the REST requests each forge needs
-//! and sent in order, stopping at the first failure.
 use std::borrow::Cow;
 
 use anyhow::{Context, Result, ensure};
@@ -37,13 +35,10 @@ use shoal_forge_types::{
     numbers::{CommentId, PullNumber},
 };
 
-/// Marks a failure after an action's first request reached the forge, such
-/// as a comment posted before attaching its files failed, so a caller does
-/// not send it again.
+/// Marks a failure after an action's first request reached the forge, so a
+/// caller does not send it again.
 #[derive(Debug, Default)]
 pub struct Sent {
-    /// The activity keys of the comments, replies or reviews the action
-    /// posted.
     pub authored: Vec<String>,
 }
 
@@ -53,7 +48,6 @@ impl std::fmt::Display for Sent {
     }
 }
 
-/// `error`, marked as [`Sent`] when the action's first request was sent.
 pub fn after_send(error: anyhow::Error, sent: bool) -> anyhow::Error {
     if sent {
         error.context(Sent::default())
@@ -62,8 +56,6 @@ pub fn after_send(error: anyhow::Error, sent: bool) -> anyhow::Error {
     }
 }
 
-/// `error`, marked as [`Sent`] with what the action posted once its first
-/// request was sent.
 pub(crate) fn after_post(error: anyhow::Error, sent: bool, authored: &[String]) -> anyhow::Error {
     if !sent {
         return error;
@@ -73,41 +65,26 @@ pub(crate) fn after_post(error: anyhow::Error, sent: bool, authored: &[String]) 
     })
 }
 
-/// What an action's requests left on the forge.
 #[derive(Default)]
 pub(crate) struct Receipt {
-    /// The response to the first request, such as the comment it posted;
-    /// none until a request reached the forge.
     first: Option<serde_json::Value>,
-    /// The activity keys of the comment or reply the first request posted.
     authored: Vec<String>,
 }
 
 impl Receipt {
-    /// `error`, marked as [`Sent`] with what the action posted once a
-    /// request reached the forge.
     fn failed(&self, error: anyhow::Error) -> anyhow::Error {
         after_post(error, self.first.is_some(), &self.authored)
     }
 }
 
-/// What an action left on the forge.
 pub struct Acted {
-    /// The item as the forge reports it afterwards.
     pub item: Item,
-    /// The activity keys of the comments, replies or reviews the action
-    /// posted.
     pub authored: Vec<String>,
-    /// What the action changed of the item's title, labels and other
-    /// details.
     pub edited: Edited,
 }
 
-/// Acting on issues and PRs.
 #[shoal_forge_derive::extension(pub ActionRequests, pub(crate) ActionSteps)]
 impl ForgeRepo {
-    /// Apply `action` as `account` and return the item as the forge reports it
-    /// afterwards.
     pub(crate) async fn act(
         &self,
         account: &Account,
@@ -118,7 +95,6 @@ impl ForgeRepo {
         Ok(self.apply(account, kind, number, action).await?.item)
     }
 
-    /// [`Self::act`], also naming the comment or reply the action posted.
     pub async fn apply(
         &self,
         account: &Account,
@@ -127,7 +103,6 @@ impl ForgeRepo {
         action: &Action,
     ) -> Result<Acted> {
         action.validate(kind)?;
-        // Refused before anything is read or posted.
         self.require_all(action.needs(kind))?;
         let per_item = self.check_uploads(account, action.attachments()).await?;
         match action {
@@ -136,8 +111,8 @@ impl ForgeRepo {
                     .submit_review(account, PullNumber::new(number), review)
                     .await;
             }
-            // Boxed so finding a comment among the item's discussion does not
-            // grow the future of every action.
+            // Boxed so finding a comment among the item's discussion does not grow
+            // the future of every action.
             Action::React(change) => {
                 return Box::pin(self.react(account, kind, number, change)).await;
             }
@@ -169,9 +144,6 @@ impl ForgeRepo {
         })
     }
 
-    /// Send `requests`, which carry out `action`, in order, stopping at the
-    /// first failure, which is marked as [`Sent`] once a request reached the
-    /// forge.
     async fn execute(
         &self,
         account: &Account,
@@ -193,9 +165,6 @@ impl ForgeRepo {
         Ok(receipt)
     }
 
-    /// Attach the files `pending` holds to the comment `receipt` posted on
-    /// item `number`, then read the item and refuse it when it does not show
-    /// `action`.
     async fn settle(
         &self,
         account: &Account,
@@ -215,8 +184,6 @@ impl ForgeRepo {
         Ok(current)
     }
 
-    /// Refuse `item` when it does not show `action`, naming the labels the
-    /// action failed to add that the repository does not have.
     async fn ensure_applied(&self, account: &Account, action: &Action, item: &Item) -> Result<()> {
         let fold_case = self.kind().label_names_fold_case();
         let Err(error) = action.ensure_applied(item, fold_case) else {
@@ -233,8 +200,6 @@ impl ForgeRepo {
         )))
     }
 
-    /// The `names` no label of the repository has; none when its labels
-    /// cannot be read, since the refusal stands without them.
     async fn unknown_labels<'a>(
         &self,
         account: &Account,
@@ -257,9 +222,6 @@ impl ForgeRepo {
             .collect()
     }
 
-    /// `action` with its attachments uploaded and embedded in its body, and
-    /// the files of a comment that must exist before the forge takes them;
-    /// `per_item` is whether the forge keeps them with an item or comment.
     async fn upload_attachments<'a>(
         &self,
         account: &Account,
@@ -297,8 +259,6 @@ impl ForgeRepo {
         }
     }
 
-    /// Upload the files of a comment posted on item `number` to it and
-    /// embed them in its body.
     async fn attach_to_comment(
         &self,
         account: &Account,
@@ -320,10 +280,8 @@ impl ForgeRepo {
         Ok(())
     }
 
-    /// The activity key of what `action` posted, from its response: the
-    /// entry the forge's activity records it under. Without an ID the post is
-    /// reported back like anyone else's, rather than failing a post that
-    /// succeeded.
+    /// Without an ID the post is reported back like anyone else's, rather than
+    /// failing a post that succeeded.
     fn posted(&self, action: &Action, response: &serde_json::Value) -> Option<String> {
         let reply = matches!(action, Action::Thread(change) if change.reply.is_some());
         let key = match action {
@@ -334,8 +292,6 @@ impl ForgeRepo {
         posted_key(key, response)
     }
 
-    /// The requests that carry out `action`, after reading what it needs
-    /// beyond the item.
     async fn requests(
         &self,
         account: &Account,
@@ -367,7 +323,6 @@ impl ForgeRepo {
         }
     }
 
-    /// The requests that carry out `action` on `current`, in order.
     pub(crate) fn plan(&self, current: &Current, action: &Action) -> Result<Vec<Request>> {
         let item = &current.item;
         Ok(match action {
@@ -425,9 +380,6 @@ impl ForgeRepo {
     }
 }
 
-/// Refuse to merge the PR `current` once its head moved from `head`, the
-/// commit the merge is for; the forge then gets the head it read, which is
-/// that commit.
 fn ensure_merge_head(current: &Current, head: Option<&CommitId>) -> Result<()> {
     let Some(head) = head else {
         return Ok(());
@@ -443,8 +395,6 @@ fn ensure_merge_head(current: &Current, head: Option<&CommitId>) -> Result<()> {
     Ok(())
 }
 
-/// `message`, refused for a merge of the PR `current` by `method` that does
-/// not squash, or whose method the forge does not tell.
 fn squash_message<'a>(
     current: &Current,
     method: Option<MergeMethod>,
@@ -468,7 +418,6 @@ fn ensure_open(item: &Item) -> Result<()> {
     Ok(())
 }
 
-/// The ID of the comment a post's response describes.
 fn comment_id(response: &serde_json::Value) -> Result<CommentId> {
     response["id"]
         .as_u64()

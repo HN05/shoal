@@ -128,7 +128,6 @@ fn forgejo_replies_on_the_threads_line_and_cannot_resolve() {
             json!({"body": "Kept", "path": "a.rs", "old_position": 9, "extra_lines_count": 2})
         )]
     );
-    // Refused before the reply is sent.
     assert!(
         planned(
             forgejo,

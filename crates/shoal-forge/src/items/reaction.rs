@@ -1,4 +1,3 @@
-//! Reactions on an issue, a PR or one of their comments.
 pub mod allowed;
 
 use anyhow::{Context, Result};
@@ -29,11 +28,8 @@ use shoal_forge_types::{
     numbers::CommentId,
 };
 
-/// How the forge's API shapes reactions: where it keeps them, how it lists
-/// one, and the request that adds one.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait ReactionShapes {
-    /// The endpoint that lists the reactions on `subject` of item `number`.
     fn reactions_endpoint(
         &self,
         repo: &ForgeRepo,
@@ -42,34 +38,23 @@ pub(crate) trait ReactionShapes {
         subject: Subject,
     ) -> Result<String>;
 
-    /// A reaction as the forge lists it, with GitHub's name for its content.
     fn listed_reaction(&self, reaction: &Value) -> Result<Listed>;
 
-    /// The request that adds a reaction of `content` to the reactions at
-    /// `endpoint`.
     fn add_reaction(&self, endpoint: String, content: &str) -> Result<Request>;
 }
 
-/// How the forge lists, adds and removes reactions.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Reactions: ReactionShapes {
-    /// Whether the forge lists the reactions on `subject` in pages; by
-    /// default it does.
     fn pages_reactions(&self, _subject: Subject) -> bool {
         true
     }
 
-    /// The content [`ReactionShapes::listed_reaction`] reports for a reaction the
-    /// forge names `name`; by default the name itself.
     fn reaction_content(&self, name: &str) -> String {
         name.to_owned()
     }
 
-    /// The request that removes `own`, the account's reaction, from the
-    /// reactions at `endpoint`.
     fn remove_reaction(&self, endpoint: String, own: &Listed) -> Result<Request>;
 
-    /// The reactions the forge allows; by default GitHub's, and only those.
     async fn allowed_reactions(
         &self,
         _repo: &ForgeRepo,
@@ -79,31 +64,23 @@ pub(crate) trait Reactions: ReactionShapes {
     }
 }
 
-/// Reaction lists read at once for a view.
 const CONCURRENT_READS: usize = 8;
 
-/// What a reaction is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Subject {
-    /// The issue or PR itself.
     Item,
-    /// A discussion comment.
     Comment(CommentId),
-    /// An inline comment on a PR's diff.
     ReviewComment(CommentId),
 }
 
-/// A reaction as the forge lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
-    /// The forge's ID for it, where it has one.
     pub id: Value,
     pub content: String,
     pub login: String,
 }
 
 impl Listed {
-    /// The reaction's numeric ID, which some forges remove it by.
     pub(crate) fn number(&self) -> Result<u64> {
         self.id
             .as_u64()
@@ -111,11 +88,8 @@ impl Listed {
     }
 }
 
-/// Reacting to items and comments.
 #[shoal_forge_derive::extension(pub(crate) ReactionRequests)]
 impl ForgeRepo {
-    /// Fill the reactions of the item `details` describes and of its
-    /// comments, as the login of `account` sees them.
     pub(crate) async fn view_reactions(
         &self,
         account: &Account,
@@ -131,8 +105,6 @@ impl ForgeRepo {
         Ok(())
     }
 
-    /// The reactions on each of `subjects` of item `number` as `login`
-    /// sees them, in the same order, read a few at a time.
     async fn tallied_reactions(
         &self,
         account: &Account,
@@ -154,10 +126,6 @@ impl ForgeRepo {
             .await
     }
 
-    /// Apply `change` to item `number` as `account`, leaving a reaction that
-    /// is already as asked unchanged, and return the item, which a reaction
-    /// does not change. The item and comment are checked before anything is
-    /// sent.
     pub(crate) async fn react(
         &self,
         account: &Account,
@@ -183,8 +151,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The request that makes `change` to the reactions on `subject`, after
-    /// reading them; none when the account's reaction is already as asked.
     async fn plan_reaction(
         &self,
         account: &Account,
@@ -212,7 +178,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The reactions on `subject` of item `number`, as the forge lists them.
     pub(crate) async fn listed_reactions(
         &self,
         account: &Account,
@@ -235,14 +200,12 @@ impl ForgeRepo {
     }
 }
 
-/// The item, its comments and its reviews' inline comments, in that order.
 fn subjects(details: &Details) -> Vec<Subject> {
     std::iter::once(Subject::Item)
         .chain(comment::comments(details).map(|shown| shown.subject))
         .collect()
 }
 
-/// Give each of [`subjects`] its reactions, in the same order.
 fn place(details: &mut Details, reactions: Vec<Vec<Reaction>>) {
     let mut reactions = reactions.into_iter();
     details.reactions = reactions.next().unwrap_or_default();
@@ -260,8 +223,6 @@ fn place(details: &mut Details, reactions: Vec<Vec<Reaction>>) {
     }
 }
 
-/// `listed` counted by content, in the order each content was first used,
-/// marking those `login`, if any, is among.
 fn tally(listed: &[Listed], login: Option<&str>) -> Vec<Reaction> {
     let mut reactions: Vec<Reaction> = Vec::new();
     for reaction in listed {

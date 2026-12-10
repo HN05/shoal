@@ -41,7 +41,6 @@ fn pr_heads_stay_fetchable_where_the_forge_keeps_a_ref() {
     );
 }
 
-/// A merged PR as Forgejo's REST API reports it.
 fn merged_pull() -> serde_json::Value {
     json!({"number": 7, "title": "Fix", "state": "closed", "merged": true,
         "head": {"ref": "topic"}, "base": {"ref": "main"}})

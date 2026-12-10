@@ -1,4 +1,3 @@
-//! An item's content and discussion as a view shows them.
 use anyhow::{Context, Result};
 use serde_json::Value;
 use shoal_refs::CommitId;
@@ -12,11 +11,8 @@ use shoal_forge_types::{
     numbers::CommentId,
 };
 
-/// How the forge reads an item's content and discussion for a view.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Views {
-    /// The item's content for a view, with its comments when `comments` is
-    /// set and the forge reads them with the item.
     async fn view_details(
         &self,
         repo: &ForgeRepo,
@@ -26,8 +22,6 @@ pub(crate) trait Views {
         comments: bool,
     ) -> Result<Details>;
 
-    /// Fills the comments `details` lacks and returns a PR's reviews,
-    /// recording in `errors` the parts it could not read.
     async fn view_discussion(
         &self,
         repo: &ForgeRepo,
@@ -39,7 +33,6 @@ pub(crate) trait Views {
     ) -> Result<Option<Vec<Review>>>;
 }
 
-/// A submitted review's state; pending drafts and review requests are not reviews.
 pub(crate) fn review_state(state: Option<&str>) -> Result<Option<String>> {
     Ok(Some(
         match state.context("review has no state")? {
@@ -54,7 +47,6 @@ pub(crate) fn review_state(state: Option<&str>) -> Result<Option<String>> {
     ))
 }
 
-/// The line on the current side, or the original line of an outdated comment.
 pub(crate) fn review_comment(
     comment: &Value,
     line: &Value,
