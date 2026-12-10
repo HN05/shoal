@@ -78,6 +78,14 @@ pub struct JobLimits {
     pub cpu: Option<capacity::Cpu>,
 }
 
+impl JobLimits {
+    /// Whether a CI job running holds back another: a number caps their
+    /// count, and `dynamic` holds a further one for the busy CPU.
+    fn gates_jobs_beside(&self) -> bool {
+        self.fixed.is_some() || self.cpu.is_some()
+    }
+}
+
 impl Limits {
     /// Limits that cap no count, where measured memory and disk leave `room`
     /// for an agent's start and `measured` for a job's, a command's or a
@@ -387,7 +395,7 @@ impl<'a> AdmissionPass<'a> {
             jobs: limits.jobs.running,
             rooms: Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced),
             target,
-            builds: Builds::new(&limits.timeline, limits.jobs.fixed.is_some()),
+            builds: Builds::new(&limits.timeline, limits.jobs.gates_jobs_beside()),
             recovered,
             admission,
         }
@@ -571,8 +579,8 @@ struct Builds<'a> {
     /// When the highest-ranked one that waits for memory starts, once the
     /// pass weighed it.
     booking: Option<Booking>,
-    /// Whether `machine.max_jobs` caps the CI jobs' count.
-    capped_jobs: bool,
+    /// Whether `machine.max_jobs` holds back a CI job beside another.
+    gated_jobs: bool,
     /// Whether the booked build is a CI job, which takes one of those
     /// slots at its booking.
     booked_job: bool,
@@ -616,13 +624,13 @@ impl From<Unfit> for Box<Held> {
 }
 
 impl<'a> Builds<'a> {
-    fn new(timeline: &'a Timeline, capped_jobs: bool) -> Self {
+    fn new(timeline: &'a Timeline, gated_jobs: bool) -> Self {
         Self {
             timeline,
             waiting: false,
             unestimated_waits: false,
             booking: None,
-            capped_jobs,
+            gated_jobs,
             booked_job: false,
         }
     }
@@ -652,11 +660,12 @@ impl<'a> Builds<'a> {
     }
 
     /// Whether `build`, passing the booking as `pass` says, would still
-    /// hold a CI job slot the booked CI job needs at its booking: a job
-    /// beside it under `machine.max_jobs` holds one past the booking.
+    /// hold back the booked CI job at its booking: a job beside it under
+    /// `machine.max_jobs` holds a slot, or the busy CPU a further job waits
+    /// for, past the booking.
     fn takes_booked_slot(&self, build: Build, pass: Pass) -> bool {
         let beside = matches!(pass, Pass::Beside(_));
-        beside && build.job && self.booked_job && self.capped_jobs
+        beside && build.job && self.booked_job && self.gated_jobs
     }
 
     /// A build expected to use `memory`, none while unknown, which is a CI

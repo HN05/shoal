@@ -1592,6 +1592,36 @@ fn a_job_beside_a_booked_job_leaves_it_the_only_job_slot() {
 }
 
 #[test]
+fn a_job_beside_a_booked_job_leaves_it_the_cpu_under_dynamic_jobs() {
+    // Under `dynamic`, a job beside the booked one would hold it back for
+    // the busy CPU when the command it waits for ends.
+    let limits = Limits {
+        jobs: JobLimits {
+            cpu: Some(capacity::Cpu {
+                busy: Some(10.0),
+                level: 80,
+            }),
+            ..JobLimits::default()
+        },
+        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
+    };
+    let waiting = [
+        timed_job("head", 10 * GIB, 30 * MINUTE),
+        timed_job("long", GIB, 30 * MINUTE),
+        timed_job("short", GIB, 5 * MINUTE),
+    ];
+
+    let pass = super::admit(&[], &waiting, &limits, false);
+
+    assert_eq!(pass.admitted, ["short"]);
+    let behind = HeldBy::BehindBooking {
+        booked: at(10 * MINUTE),
+        ends: at(30 * MINUTE),
+    };
+    assert_eq!(pass.held.get("long"), Some(&behind));
+}
+
+#[test]
 fn a_build_above_the_machine_waits_for_the_machine_rather_than_its_estimate() {
     // The work may use 11 GiB in all: the first end frees 12 GiB, enough
     // for it, though its 100 GiB estimate would wait for every build.
