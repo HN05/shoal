@@ -222,15 +222,7 @@ async fn from_item(
             runs_of(registered.repository.number, runs)?
         }
         Relation::StackedPrs => {
-            let registered = repository.ok_or_else(|| unregistered(url))?;
-            let pr = read_item(at, registered, url).await?.pr;
-            let Some(head) = pr.map(|pr| pr.head) else {
-                return Ok(Vec::new());
-            };
-            let open = listed(at, registered, ForgeKind::Pr).await?;
-            let stacked = |item: &Item| item.pr.as_ref().is_some_and(|pr| pr.base == head);
-            let stacked = open.into_iter().filter(stacked).collect();
-            item_candidates(at, registered, ForgeKind::Pr, stacked).await?
+            stacked_prs(at, repository.ok_or_else(|| unregistered(url))?, url).await?
         }
         Relation::ClosingPrs | Relation::ClosedIssues => {
             bail!("Shoal does not read which PRs close which issues yet")
@@ -255,31 +247,60 @@ async fn from_run(
         Relation::RunRepository => (repository.into_iter())
             .map(|registered| graph::repository_candidate(&registered.repository))
             .collect(),
-        Relation::RunSpaces | Relation::RunPr => {
-            let registered = repository.ok_or_else(|| unregistered(url))?;
-            let run = read_run(at, registered, url).await?;
-            let number = registered.repository.number;
-            match relation {
-                Relation::RunSpaces => match &run.branch {
-                    Some(branch) => graph::spaces(at.graph.on_branch(number, branch)),
-                    None => Vec::new(),
-                },
-                _ => match run.pull {
-                    Some(pull) => {
-                        let forge = &url.repository();
-                        let url = ItemRef::numbered(forge, LinkKind::Pr, pull.get())?;
-                        linked_items(at, vec![url]).await?
-                    }
-                    None => Vec::new(),
-                },
-            }
+        Relation::RunSpaces => {
+            run_spaces(at, repository.ok_or_else(|| unregistered(url))?, url).await?
         }
+        Relation::RunPr => run_pr(at, repository.ok_or_else(|| unregistered(url))?, url).await?,
         Relation::RunMachines => {
             bail!("Shoal does not record which machines ran a CI run's jobs yet")
         }
         Relation::RunAlerts => bail!(unrecorded_subjects(Kind::Ci)),
         other => bail!("no step {other:?} from a CI run"),
     })
+}
+
+/// The open PRs of `registered` whose base is the head branch of the PR
+/// `url`.
+async fn stacked_prs(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<Vec<Candidate>> {
+    let pr = read_item(at, registered, url).await?.pr;
+    let Some(head) = pr.map(|pr| pr.head) else {
+        return Ok(Vec::new());
+    };
+    let open = listed(at, registered, ForgeKind::Pr).await?;
+    let stacked = |item: &Item| item.pr.as_ref().is_some_and(|pr| pr.base == head);
+    let stacked = open.into_iter().filter(stacked).collect();
+    item_candidates(at, registered, ForgeKind::Pr, stacked).await
+}
+
+/// The workspaces of `registered` on the branch the run `url` ran on.
+async fn run_spaces(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<Vec<Candidate>> {
+    let run = read_run(at, registered, url).await?;
+    let number = registered.repository.number;
+    Ok(match &run.branch {
+        Some(branch) => graph::spaces(at.graph.on_branch(number, branch)),
+        None => Vec::new(),
+    })
+}
+
+/// The PR the run `url` of `registered` ran for.
+async fn run_pr(
+    at: &Stepping<'_>,
+    registered: &RegisteredRepository,
+    url: &ItemRef,
+) -> Result<Vec<Candidate>> {
+    let Some(pull) = read_run(at, registered, url).await?.pull else {
+        return Ok(Vec::new());
+    };
+    let pr = ItemRef::numbered(url.repository(), LinkKind::Pr, pull.get())?;
+    linked_items(at, vec![pr]).await
 }
 
 async fn from_thread(

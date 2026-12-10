@@ -136,7 +136,9 @@ how many there are and where the next page starts.
 The daemon resolves a set through `shoal-resolver`, which checks that the
 caller reads each entity it steps from and keeps only spaces, threads and
 alerts the caller reads. Spaces on other machines come from the hub's
-directory. A repository's forge is read on a machine that registers it. A
+directory. Only a machine that registers a repository reads its forge, so
+a step that reads the forge of a repository registered only on other
+machines, such as its PRs or a PR's runs, is refused there. A
 step whose records Shoal does not keep yet, such as the alerts about an
 issue or the machines that ran a CI run's jobs, is refused, naming what is
 missing.
