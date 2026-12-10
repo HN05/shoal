@@ -73,7 +73,8 @@ impl Machine {
         let State::Running { since, ends } = work.state else {
             return;
         };
-        let resumes = work.agent().then(|| {
+        let restored = matches!(work.arrival.kind, WaitKind::Launch | WaitKind::Restore);
+        let resumes = restored.then(|| {
             let left = ends.map(|ends| ends.duration_since(now));
             Resume::Restored(left)
         });

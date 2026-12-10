@@ -227,6 +227,38 @@ fn protection_stops_a_new_agent_before_a_finishing_build() {
     assert_eq!(report.finished, 1);
 }
 
+/// A review protection stopped runs again from its start, as a command
+/// does, rather than taking up where it stopped as an agent does.
+#[test]
+fn protection_reruns_a_stopped_review_from_its_start() {
+    let review = Arrival {
+        kind: WaitKind::Review,
+        estimate: Some(4 * GIB),
+        peak: 4 * GIB,
+        runs_for: Some(minutes(30)),
+        ..launch("review", 0)
+    };
+    let finishing = Arrival {
+        estimate: Some(4 * GIB),
+        ..build("finishing", 20 * 60, 9, minutes(30))
+    };
+
+    let report = replay(
+        &recording(10, vec![review, finishing]),
+        HORIZON,
+        Estimates::Recorded,
+    );
+
+    assert!(report.protection.agents >= 1, "{}", report.render());
+    assert_eq!(report.finished, 2);
+    // The build ends 50 minutes in; the review's whole run follows it.
+    assert!(
+        report.seconds >= minutes(80).as_secs(),
+        "{}",
+        report.render()
+    );
+}
+
 #[test]
 fn recorded_waits_count_by_the_tier_their_rank_rose_from() {
     let wait = |entry: &str, base: Tier, queued: i64, holds: Vec<Hold>| QueueWait {
