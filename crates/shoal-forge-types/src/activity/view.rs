@@ -103,7 +103,6 @@ pub struct Review {
     /// `approved`, `changes_requested`, `commented` or `dismissed`.
     pub state: String,
     pub submitted_at: String,
-    /// The commit the review covers, where the forge reports one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<CommitId>,
     pub body: String,
