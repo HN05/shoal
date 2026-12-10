@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use serde_json::Value;
@@ -13,8 +14,9 @@ use crate::transport::{
 
 const REMEMBERED_READS: usize = 512;
 const MAX_REMEMBERED_BYTES: usize = 1024 * 1024;
-/// A token may be replaced meanwhile, so the account tries its host again.
-const REFUSAL_HOLD_SECONDS: i64 = 10 * 60;
+/// A refused login keeps the account from polling its host for others this
+/// long. A token may be replaced meanwhile, so the account then tries again.
+const REFUSAL_HOLD: Duration = Duration::from_secs(10 * 60);
 
 pub use turns::{Turn, Turns};
 
@@ -104,8 +106,7 @@ impl Memory {
         let state = self.lock();
         let limited =
             (state.limits.get(&(host.to_owned(), None))).is_some_and(|until| *until > now);
-        let refused = (state.refusals.get(host))
-            .is_some_and(|at| now.seconds() - at.seconds() < REFUSAL_HOLD_SECONDS);
+        let refused = (state.refusals.get(host)).is_some_and(|at| now < *at + REFUSAL_HOLD);
         !limited && !refused
     }
 
