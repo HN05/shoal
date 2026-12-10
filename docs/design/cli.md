@@ -85,6 +85,48 @@ select it where its kind fits; neither name may have a selector's shape.
 Output always prints the prefix. Threads and approval requests share one
 sequence per space, so `s3/t2` and `s3/ap2` never both exist.
 
+### Sets
+
+A kind without a number names a set. After an entity and `/`, it is the set
+one step away: `m1/s` is the spaces on machine 1, and `i42/s` the spaces
+that work issue 42. Alone, it is every entity of its kind that the caller
+reads, or for a kind an owner numbers, the owner's in the space a command
+acts in: `pr` is the open PRs of that space's repository. A chain of several
+steps is refused. `shoal-selectors` holds the closed table of steps:
+
+| From | `/s` | `/m` | `/r` | `/pr` | `/i` | `/ci` | `/t` | `/a` |
+|---|---|---|---|---|---|---|---|---|
+| space | its children | its machine | its repository | PRs it links | issues it links | runs it links | threads it numbers | alerts it sent or received |
+| machine | spaces on it | — | repositories registered there | via spaces | via spaces | via spaces | via spaces | its alerts |
+| repository | its spaces | machines it is registered on | — | open PRs | open issues | queued and running runs | via spaces | its alerts |
+| issue | spaces working it | via spaces | its repository | PRs that close it | its sub-issues | — | — | its activity |
+| PR | the space owning its branch | via that space | its repository | PRs stacked on it | issues it closes | its runs | its review threads | its activity |
+| CI run | the space owning its branch | machines that ran its jobs with Shoal's runner | its repository | its PR | — | — | — | its alerts |
+| thread | spaces numbering it | — | — | — | — | — | — | alerts it caused |
+| alert | its sender and recipients | — | — | — | — | — | — | — |
+
+A space also steps to the approval requests it numbers, `s3/ap`. "Via
+spaces" holds what the first step's spaces hold: `m1/pr` is the PRs the
+spaces on machine 1 link.
+
+`:` filters a set by its members' states, from its kind's closed set:
+
+| Kind | Filters |
+|---|---|
+| space | `working`, `waiting`, `idle`, `stopped`, `queued`, `blocked`, `ready`, `done` |
+| machine | `online`, `offline` |
+| PR | `open`, `draft`, `merged`, `closed`, `passing`, `failing`, `pending` |
+| issue | `open`, `closed` |
+| CI run | `queued`, `running`, `passed`, `failed`, `cancelled` |
+| thread | `open`, `resolved`, `waiting` |
+| alert | `unread`, `read` |
+
+`-` negates a filter, `:a:b` keeps what matches both, and `,` what matches
+either: `m1/s:-done`, `r12/pr:failing,pending:-draft`. A step may have a
+default filter, which an explicit one replaces: `r12/pr` is `r12/pr:open`,
+`r12/ci` is `r12/ci:queued,running`, and `r12/pr:merged` reaches past the
+default.
+
 The CLI parses a selector as it reads its arguments, and a request carries
 the parsed value, which the daemon parses again. The daemon resolves a
 selector through `shoal-resolver`, which reads each kind's records through

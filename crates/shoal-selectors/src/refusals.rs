@@ -29,8 +29,24 @@ pub enum Refusal {
         kind: Kind,
         owner: Option<Kind>,
     },
-    /// More than one `/`.
+    /// More than one `/`, a chain of steps.
     Chain(String),
+    /// A set of `to` one step from an entity of `from`, where no step leads.
+    Step { text: String, from: Kind, to: Kind },
+    /// A filter `name` that sets of `kind` do not take.
+    Filter {
+        text: String,
+        kind: Kind,
+        name: String,
+    },
+    /// Filters after a selector of one entity, which only a set takes.
+    FilteredOne(String),
+    /// A set of `given` where only `kinds` fit.
+    SetKind {
+        text: String,
+        given: Kind,
+        kinds: Vec<Kind>,
+    },
     /// A selector of `given` where only `kinds` fit.
     Kind {
         text: String,
@@ -95,7 +111,51 @@ impl fmt::Display for Refusal {
             ),
             Self::Chain(text) => write!(
                 f,
-                "`{text}` has more than one `/`: name one entity, at most after its owner, such as r12/ci2765"
+                "`{text}` has more than one `/`: name one entity, at most after its owner, such as r12/ci2765, or one step to a set, such as m1/s"
+            ),
+            Self::Step { text, from, to } => match from.steps().as_slice() {
+                [] => write!(
+                    f,
+                    "`{text}`: no step leads from {} {from}",
+                    article(from.noun())
+                ),
+                steps => write!(
+                    f,
+                    "`{text}`: no step leads from {} {from} to its {}s; from {} {from} a step reaches {}",
+                    article(from.noun()),
+                    to.noun(),
+                    article(from.noun()),
+                    alternatives(
+                        &steps
+                            .iter()
+                            .map(|kind| format!("/{}", kind.prefix()))
+                            .collect::<Vec<_>>()
+                    )
+                ),
+            },
+            Self::Filter { text, kind, name } => match kind.filters() {
+                [] => write!(f, "`{text}`: a set of {}s takes no filter", kind.noun()),
+                filters => write!(
+                    f,
+                    "`{text}`: a set of {}s takes no filter `{name}`; it takes {}",
+                    kind.noun(),
+                    alternatives(
+                        &filters
+                            .iter()
+                            .map(|filter| format!(":{filter}"))
+                            .collect::<Vec<_>>()
+                    )
+                ),
+            },
+            Self::SetKind { text, given, kinds } => write!(
+                f,
+                "`{text}` names {}s, where {} belongs",
+                given.noun(),
+                nouns(kinds)
+            ),
+            Self::FilteredOne(text) => write!(
+                f,
+                "`{text}` names one entity, which takes no filter: filter a set, such as r12/pr:open"
             ),
             Self::Kind {
                 text,

@@ -1,4 +1,4 @@
-use crate::{Kind, Refusal, Selector};
+use crate::{Kind, Query, Refusal, Selector};
 
 /// Where a command takes a selector, and the kinds that fit there. A
 /// position that takes one kind takes a bare number as that kind's, flags
@@ -36,6 +36,23 @@ impl Position {
             (_, None) => Selector::parse(text).map_err(|refusal| self.narrowed(refusal))?,
         };
         self.check(text, selector)
+    }
+
+    /// What `text` names here, one entity or a set, refused before
+    /// anything resolves when its kind does not fit.
+    pub fn parse_query(self, text: &str) -> Result<Query, Refusal> {
+        if bare_number(text).is_some() {
+            return self.parse(text).map(Query::One);
+        }
+        match Query::parse(text).map_err(|refusal| self.narrowed(refusal))? {
+            Query::One(selector) => self.check(text, selector).map(Query::One),
+            Query::Set(set) if self.kinds.contains(&set.kind()) => Ok(Query::Set(set)),
+            Query::Set(set) => Err(Refusal::SetKind {
+                text: text.to_owned(),
+                given: set.kind(),
+                kinds: self.kinds.to_vec(),
+            }),
+        }
     }
 
     /// `selector`, which `text` spelt, when its kind fits here.

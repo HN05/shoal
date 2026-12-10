@@ -59,3 +59,28 @@ fn an_owned_item_keeps_its_owner_where_it_fits() {
     assert_eq!(position.parse("s3/t2").unwrap().to_string(), "s3/t2");
     assert_eq!(position.parse("2").unwrap().to_string(), "t2");
 }
+
+#[test]
+fn a_set_of_a_kind_that_fits_is_taken() {
+    let query = SPACE.parse_query("i42/s:-done").unwrap();
+    assert_eq!(query.to_string(), "i42/s:-done");
+    assert_eq!(
+        SPACE.parse_query("12"),
+        Ok(Query::One(SPACE.parse("12").unwrap()))
+    );
+}
+
+#[test]
+fn a_set_of_another_kind_is_refused() {
+    let refusal = SPACE.parse_query("m1/pr").unwrap_err();
+    assert!(
+        matches!(
+            refusal,
+            Refusal::SetKind {
+                given: Kind::Pr,
+                ..
+            }
+        ),
+        "{refusal}"
+    );
+}
