@@ -19,6 +19,7 @@ impl RunHistory {
         let pauses: Vec<u64> = run.pauses.iter().map(|pause| pause.as_secs()).collect();
         let ran = Ran {
             peak: run.peak_memory,
+            estimate: run.estimate,
             active: Some(active(run.duration.as_secs(), &pauses)),
             whole: run.whole,
             oom_killed: run.oom_killed,

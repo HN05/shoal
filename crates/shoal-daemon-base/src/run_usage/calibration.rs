@@ -23,24 +23,23 @@ const COVERED: f64 = 0.9;
 pub(super) enum Observation {
     /// A whole run, which needed what it reached.
     Exact(u64),
-    /// A run protection stopped or the OOM killer hit, which needed more
-    /// than it reached.
+    /// A run protection stopped or the OOM killer hit past the estimate
+    /// it was admitted at, which needed more than it reached.
     AtLeast(u64),
 }
 
 impl Observation {
-    /// What a run that reached `peak` tells, none for one something else
-    /// cut short, which used an unknown share of what it would have.
-    pub(super) fn of(
-        peak: u64,
-        whole: bool,
-        oom_killed: bool,
-        stop: Option<RunStop>,
-    ) -> Option<Self> {
-        if oom_killed || stop == Some(RunStop::Protection) {
-            return Some(Self::AtLeast(peak));
+    /// What the memory of `ran` tells. A protection stop or an OOM kill
+    /// tells that it needed more only where its peak passed the estimate
+    /// it was admitted at, or where it had none: protection stops by rank,
+    /// not by who overran, so a run within its estimate tells nothing, as
+    /// one something else cut short does.
+    fn of(ran: &Ran) -> Option<Self> {
+        if ran.oom_killed || ran.stop == Some(RunStop::Protection) {
+            let overran = ran.estimate.is_none_or(|estimate| ran.peak > estimate);
+            return overran.then_some(Self::AtLeast(ran.peak));
         }
-        whole.then_some(Self::Exact(peak))
+        ran.whole.then_some(Self::Exact(ran.peak))
     }
 
     /// What a run that took `seconds` of its own time tells of how long
@@ -171,6 +170,8 @@ pub(super) enum Measure {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Ran {
     pub(super) peak: u64,
+    /// The bytes admission counted it at, none where it counted none.
+    pub(super) estimate: Option<u64>,
     /// The seconds it ran less its pauses, none where it recorded none.
     pub(super) active: Option<u64>,
     pub(super) whole: bool,
@@ -182,7 +183,7 @@ impl Measure {
     /// What `ran` tells of this measure, none where it tells nothing.
     pub(super) fn observe(self, ran: Ran) -> Option<Observation> {
         match self {
-            Self::Memory => Observation::of(ran.peak, ran.whole, ran.oom_killed, ran.stop),
+            Self::Memory => Observation::of(&ran),
             Self::Duration => Observation::of_duration(ran.active?, ran.whole, ran.oom_killed),
         }
     }

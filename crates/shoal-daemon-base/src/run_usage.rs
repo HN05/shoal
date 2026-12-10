@@ -125,6 +125,7 @@ impl StoredRun {
     fn observation(&self, measure: Measure) -> Option<Observation> {
         measure.observe(Ran {
             peak: self.peak_memory,
+            estimate: self.estimate,
             active: (self.duration).map(|duration| active(duration, &self.pauses)),
             whole: self.whole,
             oom_killed: self.oom_killed,

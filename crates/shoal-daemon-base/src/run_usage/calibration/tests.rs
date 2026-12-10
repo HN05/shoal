@@ -98,24 +98,53 @@ fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
     assert_eq!(history.errors(), Vec::<f64>::new());
 }
 
+/// A run that reached 5 bytes, admitted at `estimate`.
+fn ran(estimate: Option<u64>, whole: bool, oom_killed: bool, stop: Option<RunStop>) -> Ran {
+    Ran {
+        peak: 5,
+        estimate,
+        active: None,
+        whole,
+        oom_killed,
+        stop,
+    }
+}
+
 #[test]
 fn a_run_tells_by_how_it_ended() {
     let protection = Some(RunStop::Protection);
     assert_eq!(
-        Observation::of(5, true, false, None),
+        Observation::of(&ran(Some(5), true, false, None)),
         Some(Observation::Exact(5))
     );
     assert_eq!(
-        Observation::of(5, false, true, None),
+        Observation::of(&ran(Some(4), false, true, None)),
         Some(Observation::AtLeast(5))
     );
     assert_eq!(
-        Observation::of(5, false, false, protection),
+        Observation::of(&ran(Some(4), false, false, protection)),
         Some(Observation::AtLeast(5))
     );
     for stop in [RunStop::Displaced, RunStop::LongPause, RunStop::Other] {
-        assert_eq!(Observation::of(5, false, false, Some(stop)), None);
+        assert_eq!(
+            Observation::of(&ran(Some(4), false, false, Some(stop))),
+            None
+        );
     }
+}
+
+#[test]
+fn a_stop_within_the_estimate_tells_nothing_and_one_without_an_estimate_overran() {
+    let protection = Some(RunStop::Protection);
+    assert_eq!(
+        Observation::of(&ran(Some(5), false, false, protection)),
+        None
+    );
+    assert_eq!(Observation::of(&ran(Some(8), false, true, None)), None);
+    assert_eq!(
+        Observation::of(&ran(None, false, false, protection)),
+        Some(Observation::AtLeast(5))
+    );
 }
 
 #[test]

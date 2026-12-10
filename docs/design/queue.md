@@ -497,9 +497,13 @@ every running build to end instead would never end beside a long-lived build,
 such as a server run through `shoal run`. `shoal queue` names each waiting
 build's estimate, its margin, and whose runs and errors set them.
 
-A stop is a misprediction. A run that protection stopped, or whose process the
-kernel's OOM killer killed, needed more than it reached, so its peak is a
-lower bound on what the job needs. Until a later whole run says what it needs,
+A stop past the estimate is a misprediction. A run that protection stopped,
+or whose process the kernel's OOM killer killed, after its peak passed the
+estimate it was admitted at, needed more than it reached, so its peak is a
+lower bound on what the job needs. So did one admitted without an estimate,
+whose peak is the only evidence. A run stopped within its estimate tells
+nothing: protection stops by rank, not by who overran, so it may have been
+stopped for work beside it. Until a later whole run says what it needs,
 the central prediction is at least the highest such peak, and the margin at
 least the share by which the run passed its prediction, since it would have
 gone further. Its error also joins the job's errors, so the margin stays
