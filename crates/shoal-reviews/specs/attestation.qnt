@@ -14,7 +14,8 @@
 //
 // One workspace, one agent tool and its reviewers, of which a request
 // starts a new one in a space nobody else knows of before the request
-// answers. Influence reaches a reviewer as a message after Shoal records
+// answers. A request reviews the whole change: a series' reviews of each
+// commit under `unit = "commit"` are left out. Influence reaches a reviewer as a message after Shoal records
 // it, so the simulator tries a request, a submit or an agreement between
 // the two. The ghost `heard` is what each reviewer's session holds, and
 // `taint` what each review was written or settled with.
