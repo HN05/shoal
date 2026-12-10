@@ -1,8 +1,6 @@
 //! Placement: a start that names no machine goes where the hub's placement
 //! policy puts it, among the machines that have its repository and agent
 //! tool.
-use std::fs;
-
 use serde_json::Value;
 use shoal_client::{
     connection::Connector,
@@ -212,8 +210,7 @@ fn terminal_launch(machines: &Machines, branch: &str, now: bool) -> Launch {
 fn held_on_server(machines: &Machines) {
     let server = machines.server.root.path();
     install_test_script(server.join("bin/zmx"), zmx::terminal_zmx());
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(server.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(server);
     let placement = placed(machines, &["--branch", "held"]);
     assert_eq!(
         placement["machine"],

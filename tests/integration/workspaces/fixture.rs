@@ -62,10 +62,7 @@ impl Fixture {
 
     pub(crate) fn with_tools(config: Option<&str>, fake_sim: bool) -> Self {
         let root = support::fixture::home();
-        // Debug builds only open existing native ownership locks. Prepare the
-        // isolated zmx namespace for terminal launch and cleanup tests.
-        fs::write(root.path().join("zmx.shoal-ownership.lock"), "")
-            .expect("prepare isolated zmx ownership lock");
+        support::zmx::prepare_ownership_lock(root.path());
         if fake_sim {
             let script = root.path().join("bin/xcrun");
             install_test_script(

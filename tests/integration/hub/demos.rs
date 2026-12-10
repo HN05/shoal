@@ -57,8 +57,7 @@ fn laptop_terminal_demo(hub: &Base) -> (Base, String, String) {
     let bin = laptop.root.path().join("bin");
     install_test_script(bin.join("zmx-passthrough"), PASSTHROUGH_ZMX);
     install_test_script(bin.join("zmx"), TYPED_ZMX);
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(laptop.root.path().join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(laptop.root.path());
     let space = workspace(&laptop, "demoed");
     let args = ["demo", "start", "tui", "--workspace", &space];
     laptop.ok(&[&args[..], &["--", "sleep", "600"]].concat());
@@ -87,8 +86,7 @@ fn laptop_demo(hub: &Base) -> (Base, String, String) {
     let laptop = Base::start(home(), &config, "app", &[]);
     let laptop_id = join(&laptop, hub, "laptop");
     install_test_script(laptop.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
-    // Debug builds only open an existing ownership lock of the host.
-    std::fs::write(laptop.root.path().join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(laptop.root.path());
     let space = workspace(&laptop, "demoed");
     let args = [
         "demo",

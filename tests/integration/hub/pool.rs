@@ -73,8 +73,7 @@ fn machines_with(setup: Option<&str>) -> Machines {
     );
     let there = server.root.path();
     install_test_script(there.join("bin/zmx"), zmx::terminal_zmx());
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(there.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(there);
     git(there, &["clone", "-q", &origin, "clone"]);
     server.ok(&["repo", "add", there.join("clone").to_str().unwrap()]);
     let server_id = join(&server, &hub, "server");

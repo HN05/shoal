@@ -2,7 +2,6 @@
 //! for it to come back, and continues a space with something to do on another
 //! machine only once the machine stays away past its wait.
 use rustix::process::{Pid, Signal};
-use std::fs;
 
 use serde_json::{Value, json};
 
@@ -27,8 +26,7 @@ const LAPTOP: &str = "machine.availability = 'intermittent'\n";
 pub(super) fn hosting(machine: Base) -> Base {
     let root = machine.root.path();
     install_test_script(root.join("bin/zmx"), terminal_zmx());
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(root.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(root);
     machine
 }
 

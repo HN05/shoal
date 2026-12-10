@@ -220,8 +220,7 @@ fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
     // The laptop's queue starts the agent in a session of its zmx.
     let laptop = machines.laptop.root.path();
     install_test_script(laptop.join("bin/zmx"), zmx::terminal_zmx());
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(laptop.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(laptop);
     fs::write(laptop.join("zmx-keep-sessions"), "").unwrap();
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let mut command = machines.hub.command();
@@ -282,7 +281,7 @@ fn forked_on_laptop(start: impl FnOnce(&Machines) -> String) -> (Machines, Strin
     }
     // The laptop's queue starts the forked agent in a session of its zmx.
     install_test_script(laptop.join("bin/zmx"), zmx::terminal_zmx());
-    fs::write(laptop.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(laptop);
     fs::write(laptop.join("zmx-keep-sessions"), "").unwrap();
     let mut command = machines.hub.command();
     let args = [

@@ -36,8 +36,7 @@ fn laptop_agent(hub: &Base) -> (Base, String, std::process::Child) {
         bin.join("claude"),
         "#!/bin/sh\ntrap 'exit 0' TERM\nwhile kill -0 \"$PPID\" 2>/dev/null; do sleep 1; done\n",
     );
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(laptop.root.path().join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(laptop.root.path());
     let space = workspace(&laptop, "attached");
     fs::write(
         laptop.root.path().join("zmx-sessions"),
@@ -270,8 +269,7 @@ fn an_attach_during_a_launch_shows_the_agent_s_session_not_the_place_opened_for_
         bin.join("claude"),
         "#!/bin/sh\ntrap 'exit 0' TERM\nwhile kill -0 \"$PPID\" 2>/dev/null; do sleep 1; done\n",
     );
-    // Debug builds only open an existing ownership lock of the host.
-    fs::write(root.join("zmx.shoal-ownership.lock"), "").unwrap();
+    crate::support::zmx::prepare_ownership_lock(root);
     let space = workspace(&laptop, "attached");
     listed(&hub, &space, &laptop_id);
     fs::write(

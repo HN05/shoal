@@ -33,3 +33,8 @@ pub fn terminal_zmx() -> String {
     assert_ne!(zmx, PASSTHROUGH_ZMX);
     zmx
 }
+
+/// Debug builds only open an existing ownership lock of the host.
+pub fn prepare_ownership_lock(home: &std::path::Path) {
+    std::fs::write(home.join("zmx.shoal-ownership.lock"), "").unwrap();
+}
