@@ -1,11 +1,13 @@
 use std::time::Duration;
 
 use anyhow::{Result, bail};
+use backon::ExponentialBuilder;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     attaching::{ChosenSession, FromSession, Terminal, TerminalSize, ToSession, Viewer},
     space_names::SpaceSelector,
 };
+use shoal_retry::Delays;
 use tokio::sync::mpsc;
 
 use crate::{
@@ -13,10 +15,16 @@ use crate::{
     connection::{self, Daemon},
 };
 
-/// The first wait before attaching again after a dropped link, which
-/// doubles up to [`LONGEST_WAIT`].
+/// The first wait before attaching again after a dropped link.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
-const LONGEST_WAIT: Duration = Duration::from_secs(30);
+
+/// The waits before attaching again while attaching fails. They start over
+/// once it gets through.
+fn reattaches() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(FIRST_WAIT)
+        .with_max_delay(Duration::from_secs(30))
+}
 
 /// How many events wait for the caller before the task stops reading the
 /// screen.
@@ -96,7 +104,7 @@ pub fn follow(
         again,
         input: Input { frames, size },
         reported: Reported::default(),
-        waits: Waits::default(),
+        waits: Delays::new(reattaches()),
     };
     tokio::spawn(following.run(events));
     Follower {
@@ -171,31 +179,6 @@ fn lost(error: &anyhow::Error) -> bool {
         || connection::stream_closed(error)
 }
 
-/// The waits before attaching again: they double while attaching fails,
-/// and start over once it gets through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Waits {
-    next: Duration,
-}
-
-impl Default for Waits {
-    fn default() -> Self {
-        Self { next: FIRST_WAIT }
-    }
-}
-
-impl Waits {
-    fn take(&mut self) -> Duration {
-        let wait = self.next;
-        self.next = (wait * 2).min(LONGEST_WAIT);
-        wait
-    }
-
-    fn attached(&mut self) {
-        *self = Self::default();
-    }
-}
-
 #[derive(Debug, Default)]
 struct Reported {
     chosen: Option<ChosenSession>,
@@ -209,7 +192,7 @@ struct Following<D> {
     again: Again,
     input: Input,
     reported: Reported,
-    waits: Waits,
+    waits: Delays,
 }
 
 impl<D: Daemon> Following<D> {
@@ -237,7 +220,7 @@ impl<D: Daemon> Following<D> {
                 }
                 Err(error) => return Err(error),
             };
-            self.waits.attached();
+            self.waits.reset();
             let _ = events.send(Event::Attached).await;
             if let Some(code) = self.show(screen, keys, events).await {
                 let open = self.reported.left_open;

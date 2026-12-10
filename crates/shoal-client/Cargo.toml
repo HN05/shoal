@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 agent-sessions.workspace = true
 anyhow.workspace = true
+backon.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 schemars.workspace = true
 serde.workspace = true
@@ -20,6 +21,7 @@ serde_json.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-states.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }

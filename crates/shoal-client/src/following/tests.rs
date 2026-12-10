@@ -107,15 +107,6 @@ fn a_demo_follows_its_demo_again() {
 }
 
 #[test]
-fn the_waits_double_up_to_the_longest_and_start_over_once_attached() {
-    let mut waits = Waits::default();
-    let taken: Vec<u64> = (0..7).map(|_| waits.take().as_secs()).collect();
-    assert_eq!(taken, [1, 2, 4, 8, 16, 30, 30]);
-    waits.attached();
-    assert_eq!(waits.take(), FIRST_WAIT);
-}
-
-#[test]
 fn a_link_that_is_down_counts_as_lost_and_a_refusal_does_not() {
     let unreachable = protocol::RemoteError {
         code: protocol::ErrorCode::MachineUnreachable,

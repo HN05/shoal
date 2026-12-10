@@ -3830,6 +3830,7 @@ version = "0.1.0"
 dependencies = [
  "agent-sessions",
  "anyhow",
+ "backon",
  "futures-util",
  "proptest",
  "schemars 1.2.3",
@@ -3841,6 +3842,7 @@ dependencies = [
  "shoal-ids",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-retry",
  "shoal-selectors",
  "shoal-states",
  "tempfile",
