@@ -19,14 +19,17 @@ use shoal_refs::CommitId;
 use crate::{
     Reviews,
     agent::{Agent, ModelChoice},
-    config::Effective,
+    config::{Effective, repo::ReviewUnit},
     daemon::{Daemon, NewReviewer},
     forge::{PullRequest, items::reference::ItemRef},
+    git::series::SeriesCommit,
     model::Workspace,
     reviews::{Review, ReviewId, ReviewState, ReviewTarget},
+    series,
     store::{self, select},
 };
 
+mod commits;
 mod design;
 mod plan;
 mod task;
@@ -123,7 +126,10 @@ impl Reviews {
         let settings = subject_settings(daemon, &subject).await?;
         let agent = reviewer_agent(request.agent.clone(), &settings)?;
         let target = subject.target(settings.review.post);
-        let check_after = NonZeroU32::new(settings.review.design_check_after);
+        let terms = Terms {
+            check_after: NonZeroU32::new(settings.review.design_check_after),
+            unit: settings.review.unit,
+        };
         let rows = self.reviewer_rows(&subject).await?;
         let found = select::reviewer_of(&rows, &agent, subject.top_level_pull());
         let live = is_live(daemon, caller, found).await?;
@@ -131,7 +137,7 @@ impl Reviews {
             Plan::Reviewing { review } => {
                 let row = found.context("a pending review without its reviewer")?;
                 let start = self
-                    .resume(daemon, review, row, &subject, (&request.model, check_after))
+                    .resume(daemon, review, row, &subject, (&request.model, terms))
                     .await?;
                 Ok(Requested {
                     review: self.review(daemon, review).await?,
@@ -141,12 +147,12 @@ impl Reviews {
             Plan::Wake { reviewer } => {
                 let space = daemon.spaces().workspace_by_id(&reviewer).await?;
                 let reviewer = (&space, &agent, &request.model);
-                (self.wake(daemon, &subject, &target, reviewer, check_after)).await
+                (self.wake(daemon, &subject, &target, reviewer, terms)).await
             }
             Plan::Start => {
                 let parent = reviewer_parent(&subject, caller);
                 let reviewer = (&agent, &request.model);
-                (self.start(daemon, &subject, &target, parent, reviewer, check_after)).await
+                (self.start(daemon, &subject, &target, parent, reviewer, terms)).await
             }
         }
     }
@@ -170,22 +176,22 @@ impl Reviews {
     /// `subject`: the review is recorded, then its workspace moves to the
     /// commit to review, then it is told; or, where no agent of its own has
     /// started there, as after a launch that failed, its agent starts with
-    /// `model`, told by its start. Its message asks about the design from
-    /// round `check_after`, none when it is off.
+    /// `model`, told by its start. The review and its message follow
+    /// `terms`.
     async fn wake(
         &self,
         daemon: &dyn Daemon,
         subject: &Subject,
         target: &ReviewTarget,
         (space, agent, model): (&Workspace, &Agent, &ModelChoice),
-        check_after: Option<NonZeroU32>,
+        terms: Terms,
     ) -> Result<Requested> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
+        let parts = commits_to_review(subject, space, terms, &earlier).await?;
         let starts = space.agent.is_none();
-        let id = self
-            .record_request(subject, target, (reviewed, space), (agent, !starts))
-            .await?;
+        let asked = (reviewed, space, parts.as_deref());
+        let id = (self.record_request(subject, target, asked, (agent, !starts))).await?;
         let moved = daemon
             .reviewer_spaces()
             .move_reviewer(&space.id, &subject.head);
@@ -193,7 +199,7 @@ impl Reviews {
             self.drop_request(id).await?;
             return Err(error);
         }
-        let task = message(id, subject, space, &earlier, check_after);
+        let task = self.task(id, subject, space, &earlier, terms).await?;
         let start = match starts {
             true => Some(ReviewerStart {
                 task,
@@ -217,18 +223,18 @@ impl Reviews {
     /// agent when none started there, as after a launch that failed, else
     /// its move to the commit and its message while it is untold, as after
     /// a crash; none once it took the review. A start runs with `model`,
-    /// and the message asks about the design from round `check_after`.
+    /// and the message follows `terms`.
     async fn resume(
         &self,
         daemon: &dyn Daemon,
         id: ReviewId,
         row: &select::ReviewerRow,
         subject: &Subject,
-        (model, check_after): (&ModelChoice, Option<NonZeroU32>),
+        (model, terms): (&ModelChoice, Terms),
     ) -> Result<Option<ReviewerStart>> {
         let space = daemon.spaces().workspace_by_id(&row.reviewer).await?;
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let task = message(id, subject, &space, &earlier, check_after);
+        let task = self.task(id, subject, &space, &earlier, terms).await?;
         if space.agent.is_none() {
             return Ok(Some(ReviewerStart {
                 task,
@@ -271,8 +277,8 @@ impl Reviews {
 
     /// Make a reviewer that runs `agent` with `model` for a review of
     /// `subject`, in a workspace at its commit below `parent`, or at the top
-    /// without one, for the caller to start its agent. Its first message
-    /// asks about the design from round `check_after`.
+    /// without one, for the caller to start its agent. The review and its
+    /// first message follow `terms`.
     async fn start(
         &self,
         daemon: &dyn Daemon,
@@ -280,7 +286,7 @@ impl Reviews {
         target: &ReviewTarget,
         parent: Option<SpaceId>,
         (agent, model): (&Agent, &ModelChoice),
-        check_after: Option<NonZeroU32>,
+        terms: Terms,
     ) -> Result<Requested> {
         let new = NewReviewer {
             repository: subject.repository.clone(),
@@ -291,11 +297,11 @@ impl Reviews {
         let space = daemon.reviewer_spaces().create_reviewer(&new).await?;
         let reviewed = subject.reviewed.as_ref().unwrap_or(&space);
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let id = self
-            .record_request(subject, target, (reviewed, &space), (agent, false))
-            .await?;
+        let parts = commits_to_review(subject, &space, terms, &earlier).await?;
+        let asked = (reviewed, &space, parts.as_deref());
+        let id = (self.record_request(subject, target, asked, (agent, false))).await?;
         let start = ReviewerStart {
-            task: message(id, subject, &space, &earlier, check_after),
+            task: self.task(id, subject, &space, &earlier, terms).await?,
             space: space.id,
             agent: agent.clone(),
             model: model.clone(),
@@ -341,17 +347,20 @@ impl Reviews {
     }
 
     /// Record the review of `reviewed`'s work that the reviewer in `space`,
-    /// which runs `agent`, is asked for, `untold` until a message tells it.
+    /// which runs `agent`, is asked for, `untold` until a message tells it:
+    /// one of the whole change, or one of each commit of `parts`, whose
+    /// first it returns.
     async fn record_request(
         &self,
         subject: &Subject,
         target: &ReviewTarget,
-        (reviewed, space): (&Workspace, &Workspace),
+        (reviewed, space, parts): (&Workspace, &Workspace, Option<&[SeriesCommit]>),
         (agent, untold): (&Agent, bool),
     ) -> Result<ReviewId> {
         let (reviewed, reviewer) = (reviewed.id.clone(), space.id.clone());
         let (head, base) = (subject.head.clone(), subject.base.clone());
         let (target, agent, now) = (target.clone(), agent.clone(), UnixTime::now());
+        let parts = parts.map(<[SeriesCommit]>::to_vec);
         self.store
             .write(move |tx| {
                 let commits = store::Commits {
@@ -359,31 +368,65 @@ impl Reviews {
                     base: &base,
                 };
                 let asked = (&reviewer, &agent);
-                let id = store::request(tx, &reviewed, &target, asked, commits, now)?;
+                let id = match &parts {
+                    None => store::request(tx, &reviewed, &target, asked, commits, now)?,
+                    Some(parts) => {
+                        store::request_series(tx, &reviewed, &target, asked, (&head, parts), now)?
+                    }
+                };
                 store::set_untold(tx, id, untold)?;
                 Ok(id)
             })
             .await
     }
+
+    /// What the reviewer of `subject` in `reviewer` is told of review `id`,
+    /// with the findings of the `earlier` reviews, following `terms`: of
+    /// each commit the request recorded a review of, under
+    /// `unit = "commit"`.
+    async fn task(
+        &self,
+        id: ReviewId,
+        subject: &Subject,
+        reviewer: &Workspace,
+        earlier: &[Review],
+        terms: Terms,
+    ) -> Result<String> {
+        let records = self.records.clone();
+        let parts = (self.store)
+            .read(move |db| store::series_of(db, &*records, id))
+            .await?;
+        let asked = task::Asked {
+            id,
+            subject,
+            reviewer,
+            parts: &parts,
+        };
+        Ok(task::message(&asked, earlier, terms.check_after))
+    }
 }
 
-/// What the reviewer of `subject` in `reviewer` is told of review `id`,
-/// with the findings of the `earlier` reviews, asking about the design
-/// from round `check_after`.
-fn message(
-    id: ReviewId,
+/// What a request's settings decide of its review: the round from which
+/// it asks about the design, none when that is off, and what one review
+/// covers.
+#[derive(Debug, Clone, Copy)]
+struct Terms {
+    check_after: Option<NonZeroU32>,
+    unit: ReviewUnit,
+}
+
+/// The commits of `subject` the reviewer in `reviewer` reviews one by one,
+/// as `terms` and the `earlier` reviews decide; none to review the change
+/// as a whole.
+async fn commits_to_review(
     subject: &Subject,
     reviewer: &Workspace,
+    terms: Terms,
     earlier: &[Review],
-    check_after: Option<NonZeroU32>,
-) -> String {
-    let asked = task::Asked {
-        id,
-        subject,
-        reviewer,
-        parts: &[],
-    };
-    task::message(&asked, earlier, check_after)
+) -> Result<Option<Vec<SeriesCommit>>> {
+    let commits = (&subject.base, &subject.head);
+    let series = series::by_commit(&reviewer.path, commits, terms.unit).await?;
+    Ok(series.map(|series| commits::to_review(series, earlier)))
 }
 
 /// The settings that decide `subject`'s review: its workspace's, or its

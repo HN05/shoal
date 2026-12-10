@@ -1524,6 +1524,12 @@ earlier findings name most, and asks whether those findings are symptoms of
 the design. See
 [the design question](../../../../../../docs/reference/reviews.md#the-design-question).
 
+`unit = "commit"` reviews a branch commit by commit, one review per commit,
+and a head passes a gate once every commit of its series does. A new version
+of the series goes back to the reviewer only where its commits changed. A
+series of one commit, or one that holds a merge, is reviewed as a whole. See
+[commit-by-commit reviews](../../../../../../docs/reference/reviews.md#commit-by-commit-reviews).
+
 ### Merges
 
 ```toml

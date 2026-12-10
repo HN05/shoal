@@ -9,6 +9,7 @@ use crate::store::{Commits, Submitted};
 use crate::test_support::{commit, git, git_with_identity};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::reviews::{RequestTarget, ReviewRequest};
 use shoal_protocol::threads::Outcome;
 use shoal_protocol::time::UnixTime;
 use shoal_store::test_support::seeds;
@@ -16,7 +17,12 @@ use shoal_store::test_support::seeds;
 const REVIEWER: &str = "reviewer";
 
 async fn fixture() -> Fixture {
-    let fixture = Fixture::new(tempfile::tempdir().unwrap(), "").await;
+    fixture_with("").await
+}
+
+/// The fixture under the global `config`, with the reviewer's workspace.
+async fn fixture_with(config: &str) -> Fixture {
+    let fixture = Fixture::new(tempfile::tempdir().unwrap(), config).await;
     (fixture.reviews.store)
         .write(|tx| {
             let mut reviewer = shoal_protocol::test_support::workspace(
@@ -98,6 +104,27 @@ impl Fixture {
             .await
             .unwrap();
         assert_eq!(moved, shoal_store::transitions::Transition::Moved);
+    }
+
+    /// Ask the reviewer for a review of the workspace's HEAD: the reviews
+    /// the request recorded, one per commit it sent under `unit =
+    /// "commit"`, oldest first.
+    async fn request_review(&self) -> Vec<Review> {
+        let request = ReviewRequest {
+            target: RequestTarget::Space {
+                space: self.selector(),
+            },
+            agent: Some("claude".into()),
+            model: Default::default(),
+            fresh: false,
+        };
+        let requested = self.reviews.request(&*self.daemon, Caller::root(), request);
+        let lead = requested.await.unwrap().review.id;
+        let records = self.records.clone();
+        (self.reviews.store)
+            .read(move |db| store::series_of(db, &*records, lead))
+            .await
+            .unwrap()
     }
 
     /// What the ready gate says of `head`: none when it lets it through,
@@ -246,4 +273,99 @@ async fn a_review_carries_over_to_a_rebase_that_only_replays_its_commits() {
         .await
         .expect("new work needs a review");
     assert!(refusal.contains("shoal review request"), "{refusal}");
+}
+
+/// The head of the fixture's workspace.
+fn head_of(fixture: &Fixture) -> CommitId {
+    git(&fixture.workspace.path, &["rev-parse", "HEAD"])
+        .trim()
+        .into()
+}
+
+#[tokio::test]
+async fn a_series_gets_a_review_per_commit_and_a_change_sends_back_only_its_commit() {
+    let fixture = fixture_with("[review]\nunit = 'commit'\n").await;
+    for file in ["one", "two", "three", "four", "five"] {
+        fixture.commit_file(file);
+    }
+    let head = head_of(&fixture);
+    let series = fixture.request_review().await;
+    let subjects: Vec<&str> = (series.iter())
+        .filter_map(|review| Some(review.part.as_ref()?.subject.as_str()))
+        .collect();
+    assert_eq!(subjects, ["one", "two", "three", "four", "five"]);
+    let refusal = fixture.refusal(&head).await.unwrap_or_default();
+    assert!(refusal.contains("waits for review"), "{refusal}");
+    for review in &series {
+        fixture.submit_review(review.id).await;
+    }
+    assert_eq!(fixture.refusal(&head).await, None);
+
+    // A new version of the series changes its third commit only.
+    let commits: Vec<&str> = (series.iter())
+        .filter_map(|review| Some(review.head.as_ref()?.as_str()))
+        .collect();
+    let worktree = &fixture.workspace.path;
+    git(worktree, &["reset", "-q", "--hard", commits[1]]);
+    fs::write(worktree.join("three"), "three, changed\n").unwrap();
+    commit(worktree, "three");
+    git_with_identity(worktree, &["cherry-pick", commits[3], commits[4]]);
+    let pushed = head_of(&fixture);
+    let refusal = fixture.refusal(&pushed).await.unwrap_or_default();
+    assert!(refusal.contains("needs a finished review"), "{refusal}");
+
+    let again = fixture.request_review().await;
+    let sent: Vec<&str> = (again.iter())
+        .filter_map(|review| Some(review.part.as_ref()?.subject.as_str()))
+        .collect();
+    assert_eq!(sent, ["three"]);
+    for review in &again {
+        fixture.submit_review(review.id).await;
+    }
+    assert_eq!(fixture.refusal(&pushed).await, None);
+}
+
+#[tokio::test]
+async fn a_commit_s_open_finding_keeps_its_series_unattested() {
+    let fixture = fixture_with("[review]\nunit = 'commit'\n").await;
+    fixture.commit_file("one");
+    fixture.commit_file("two");
+    let head = head_of(&fixture);
+    let series = fixture.request_review().await;
+    let first = series
+        .first()
+        .map(|review| review.id)
+        .unwrap_or(ReviewId(0));
+    fixture.blocker(first).await;
+    for review in &series {
+        fixture.submit_review(review.id).await;
+    }
+    let refusal = fixture.refusal(&head).await.unwrap_or_default();
+    assert!(
+        refusal.contains(&format!("review {first} of")) && refusal.contains("unresolved"),
+        "{refusal}"
+    );
+}
+
+#[tokio::test]
+async fn an_influence_while_a_series_is_written_touches_each_review_left_to_submit() {
+    let fixture = fixture_with("[review]\nunit = 'commit'\n").await;
+    fixture.commit_file("one");
+    fixture.commit_file("two");
+    let head = head_of(&fixture);
+    let series = fixture.request_review().await;
+    let (first, rest) = series.split_first().expect("a review of each commit");
+    fixture.submit_review(first.id).await;
+    let (agent, reviewer) = (
+        Caller::of_space(fixture.workspace.id.clone()),
+        REVIEWER.into(),
+    );
+    let influenced =
+        (fixture.reviews).record_influence_on(&agent, &reviewer, InfluenceKind::Message);
+    influenced.await.unwrap();
+    for review in rest {
+        fixture.submit_review(review.id).await;
+    }
+    let refusal = fixture.refusal(&head).await.unwrap_or_default();
+    assert!(refusal.contains("message by"), "{refusal}");
 }

@@ -101,8 +101,9 @@ otherwise raises one narrow finding per round, and names the design as their
 cause only when someone asks. The reviewer answers with a design finding, or
 says in its summary why the design holds. The round and the files come from
 the earlier reviews alone, as inputs to the message, so the question carries
-no cap on rounds and no score. A round is a reviewed commit, so reviewers of
-several agents that review the same commit share its round.
+no cap on rounds and no score. A round is a requested commit, so reviewers of
+several agents that review the same commit share its round, and so do the
+reviews of a series' commits.
 
 ### A disputed blocker needs the reviewer's agreement
 
@@ -123,6 +124,62 @@ never do. A wrong claim that keeps coming back shows a rule that is unclear,
 so the fix goes where the rule is stated, such as the `review` rule or the
 repository's own instructions. A store of claims beside the repository would
 grow without an owner and outlive the code it describes.
+
+## Reviews commit by commit
+
+### A series is reviewed commit by commit
+
+Under `[review] unit = "commit"`, a review covers one commit of a branch
+against its parent, as a patch series is reviewed. Each review then has a
+bounded scope, and a new version of a series goes back to the reviewer only
+where its commits changed. This repository keeps its commits reviewable on
+their own, so a commit is the unit its authors already shape. The default,
+`pr`, reviews the whole change. A series of one commit is the same under both,
+and a series that holds a merge is reviewed as a whole, since no patch states a
+merge's changes.
+
+### One request writes a review of each commit
+
+A request records a pending review of each commit it sends, in the series'
+order, and the first names the series. The reviewer reads the whole series for
+context, from its workspace at the series' last commit, then writes the
+reviews in order: its findings go to the oldest pending one, and its submit
+finishes that one. So a finding anchors to the commit it is about, and the
+reviewer's commands stay those of a single review. A problem a commit causes
+in a later one is raised in the review of the commit that causes it. A
+cancel of one of the reviews cancels the series' other pending reviews, since
+they are one request.
+
+### The agent hears of a series once
+
+The reviewed agent receives a series in one alert, once its last review ends,
+as it receives a single review. The alert names each finding's commit.
+
+### A head is attested commit by commit
+
+A head is attested once every commit of its series is. One pure decision gives
+the first commit the reviews leave unattested, from the reviews of each
+commit, as [one decision attests a commit](#one-decision-attests-a-commit)
+says. A review of the whole change at the head counts for each commit. Whether
+each commit builds is not attested: the reviewer only reads.
+
+### A commit's review carries over by its patch ID
+
+A review of one commit attests any later commit with the same patch ID, as a
+review of a whole change carries over to a
+[replayed series](#an-attestation-carries-over-to-a-replayed-series). So a
+rebase keeps every commit's review, and a changed commit loses only its own.
+A later commit whose patch ID is unchanged keeps its review too; the reviewer
+of the changed commit raises what the change breaks there. A request sends
+only the commits without such a review, and all of them when every commit has
+one, since it then asks to review them again.
+
+### A fix amends the commit that caused it
+
+The agent fixes a finding in the commit it is on, with a fixup commit and an
+autosquash rebase, so the series stays reviewable commit by commit. The next
+request lists each earlier finding with its commit, and the reviewer checks a
+`fixed` finding against that commit's new version.
 
 ## Reviews of PRs and chats
 

@@ -169,9 +169,11 @@ Its invariants are these:
 [review request](reviews.md#a-request-wakes-the-reviewer-it-has) to the
 reviewer it wakes: requests that wait for the claim of their work, the
 record, move and message of each, a failed move, cancels, submits and daemon
-restarts between them. Its
-invariants keep one pending review per reviewer, a review recorded as told
-told, and a told reviewer at its review's commit.
+restarts between them. A request records one review of a whole change or one
+of each commit of a [series](reviews.md#one-request-writes-a-review-of-each-commit).
+Its invariants keep one request's reviews pending per reviewer, a request
+recorded as told told, a told reviewer at its request's commit, a series'
+reviews submitted in order, and each request delivered at most once.
 
 `crates/shoal-core/specs/reruns.qnt` models the handoff of a zmx session
 from an agent that stops in its place to its restore's rerun, as

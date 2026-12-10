@@ -86,6 +86,30 @@ why the design holds. A request asks nothing when the earlier reviews raised
 no findings, or when `design_check_after = 0` turns the question off. Each
 reviewed commit is one round, whichever agents review it.
 
+### Commit-by-commit reviews
+
+With
+[`[review] unit = "commit"`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
+a request reviews a branch's commits one by one. It records a review of each
+commit since the base, against its parent, and `shoal review request` prints
+the first. The reviewer's workspace has the series' last commit checked out.
+It reads the whole series for context, then reviews each commit on its own, in
+order: its `thread open` and `send` reach the oldest review it has yet to
+submit, and `review submit` finishes that one. A finding about a later commit
+that a commit breaks goes in the review of the commit that breaks it.
+
+The workspace's agents receive the whole series in one message once its last
+review ends, each finding with its commit. Fix a finding in its commit: commit
+the fix with `git commit --fixup <commit>`, then run `git rebase --autosquash`
+onto the base. `shoal watch review` of one of the reviews waits for the whole
+series, and `shoal review cancel` of one cancels the rest of the series.
+
+A later request sends only the commits whose changes no finished review saw,
+by patch ID: after a rebase, or once one commit changed, only that commit goes
+back to the reviewer. A request whose every commit was reviewed sends them all
+again. A series of one commit, or one that holds a merge, is reviewed as a
+whole, as `unit = "pr"` reviews it.
+
 ### Findings
 
 Each finding is a [thread](threads.md) of the `review` kind that the reviewer
@@ -225,6 +249,12 @@ A review that would open the gate for its commit also opens it for a later
 commit that only replays the same commits, such as after a rebase: each
 commit since the workspace's base makes the same change as the one it
 replays.
+
+Under [commit-by-commit reviews](#commit-by-commit-reviews), a gate passes once
+every commit since the workspace's base passes on its own. A commit passes
+through its own reviews, through a review of the whole change at the head, or
+through a review of an earlier commit with the same patch ID. The refusal names
+the first commit that does not pass.
 
 A reviewer's review opens no gate when a space's agent influenced the
 reviewer while it wrote the review, or while a finding of the review was open:

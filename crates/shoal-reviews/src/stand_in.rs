@@ -38,6 +38,7 @@ use crate::{
 mod alerts;
 mod messages;
 mod notices;
+mod reviewer_spaces;
 mod settings;
 mod spaces;
 mod threads;
@@ -206,7 +207,7 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for every interface but the repositories, the
-    /// forge and the other machines, which are `Absent`.
+    /// forge, the other machines, the PRs and the scope, which are `Absent`.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -219,7 +220,7 @@ impl Supplied {
             forge: Box::new(Absent),
             machines: Box::new(Absent),
             notices: Box::new(recorded.clone()),
-            reviewer_spaces: Box::new(Absent),
+            reviewer_spaces: Box::new(recorded.clone()),
             pulls: Box::new(Absent),
             scope: Box::new(Absent),
         }

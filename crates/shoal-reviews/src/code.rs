@@ -1,6 +1,6 @@
 //! Where a reviewer's findings are in the commit it reviewed, which the
 //! opening posts of their threads point at.
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::code::{self, CodeAt, Lines, NewCodeRef};
@@ -27,11 +27,12 @@ pub(crate) async fn in_checkout(
 
 /// The path of `path` relative to the checkout `checkout`, with `/`
 /// between its parts, as a commit names it; refused outside the checkout.
+/// The file need not exist there: a review of one commit of a series has
+/// the series' last commit checked out, which may lack it.
 fn within_checkout(checkout: &Path, path: &Path) -> Result<String> {
-    let canonical = |path: &Path| {
-        std::fs::canonicalize(path).with_context(|| format!("{} cannot be read", path.display()))
-    };
-    let (root, place) = (canonical(checkout)?, canonical(path)?);
+    let root = std::fs::canonicalize(checkout)
+        .with_context(|| format!("{} cannot be read", checkout.display()))?;
+    let place = resolved(path)?;
     let Ok(relative) = place.strip_prefix(&root) else {
         bail!(
             "{} is outside {}, the workspace at the reviewed commit",
@@ -44,6 +45,30 @@ fn within_checkout(checkout: &Path, path: &Path) -> Result<String> {
         _ => bail!("{} is no path in the checkout", path.display()),
     });
     Ok(parts.collect::<Result<Vec<_>>>()?.join("/"))
+}
+
+/// `path` with its nearest existing ancestor resolved and the parts below
+/// that ancestor kept as they are; refused when one of those parts is no
+/// plain name, such as `..`.
+fn resolved(path: &Path) -> Result<PathBuf> {
+    let mut missing = Vec::new();
+    let mut existing = path;
+    loop {
+        if let Ok(found) = std::fs::canonicalize(existing) {
+            return Ok(missing
+                .iter()
+                .rev()
+                .fold(found, |place, part| place.join(part)));
+        }
+        let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
+            bail!("{} cannot be read", path.display());
+        };
+        missing.push(name);
+        existing = match parent.as_os_str().is_empty() {
+            true => Path::new("."),
+            false => parent,
+        };
+    }
 }
 
 /// Where `path`'s `lines` are in the commit `head` of the repository the
@@ -101,3 +126,6 @@ fn within(lines: Lines, text: &str) -> Lines {
         end,
     }
 }
+
+#[cfg(test)]
+mod tests;
