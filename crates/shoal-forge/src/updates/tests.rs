@@ -121,19 +121,19 @@ fn a_sources_failures_are_reported_once_per_outage() {
     let (passed, kinds) = poll(&changed, None, start + second * 2);
     assert!(kinds.is_empty());
     let mut outage = passed;
-    let errors = [
-        "could not resolve host",
-        "did not finish",
-        "could not resolve host",
-    ];
-    for (intervals, error) in (1..).zip(errors) {
-        let now = start + FAILURE_REPORT_INTERVAL * intervals - second;
+    let errors = ["could not resolve host", "did not finish"];
+    for half_intervals in 1..=6 {
+        let now = start + FAILURE_REPORT_INTERVAL / 2 * half_intervals;
+        let error = errors[half_intervals as usize % 2];
         let (next, kinds) = poll(&outage, Some(error), now);
-        assert!(kinds.is_empty(), "{kinds:?} after {intervals} intervals");
+        assert!(
+            kinds.is_empty(),
+            "{kinds:?} after {half_intervals} half intervals"
+        );
         outage = next;
     }
     // A source that has not failed for the interval has recovered.
-    let last_failure = start + FAILURE_REPORT_INTERVAL * 3 - second;
+    let last_failure = start + FAILURE_REPORT_INTERVAL * 3;
     let (quiet, kinds) = poll(
         &outage,
         None,
@@ -148,6 +148,14 @@ fn a_sources_failures_are_reported_once_per_outage() {
         &recovered,
         Some("did not finish"),
         last_failure + FAILURE_REPORT_INTERVAL * 2,
+    );
+    assert_eq!(kinds, [UpdateKind::LookupFailed]);
+    // So has one whose first poll after the interval, as after a sleep or a
+    // restart, fails again.
+    let (_, kinds) = poll(
+        &outage,
+        Some("did not finish"),
+        last_failure + FAILURE_REPORT_INTERVAL,
     );
     assert_eq!(kinds, [UpdateKind::LookupFailed]);
 }

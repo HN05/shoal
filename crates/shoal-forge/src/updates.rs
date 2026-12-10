@@ -242,7 +242,7 @@ impl Snapshot {
             emit(kind, message, None);
         }
         for (source, error) in &next.errors {
-            if !self.reported.contains_key(source) {
+            if self.failure_recovered(next, source) {
                 emit(
                     UpdateKind::LookupFailed,
                     format!("{source} lookup failed: {error}"),
@@ -552,6 +552,16 @@ impl Snapshot {
             .collect();
         for source in self.errors.keys() {
             self.reported.insert(source.clone(), now);
+        }
+    }
+
+    /// Whether `source`, failing in `next`, had recovered since `self`: it
+    /// had no reported failure, or had not failed for the interval when
+    /// `next` was read, as after a gap between polls.
+    fn failure_recovered(&self, next: &Self, source: &str) -> bool {
+        match (self.reported.get(source), next.reported.get(source)) {
+            (Some(last), Some(now)) => now.duration_since(*last) >= FAILURE_REPORT_INTERVAL,
+            (last, _) => last.is_none(),
         }
     }
 
