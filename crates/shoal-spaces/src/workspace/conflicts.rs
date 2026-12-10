@@ -106,8 +106,7 @@ impl Spaces {
                 .conflicts_settled(&workspace, &check.head, &check.target_commit)
                 .await?
         {
-            check.conflicts = false;
-            check.files.clear();
+            check.settle();
         }
         Ok(Some(check))
     }

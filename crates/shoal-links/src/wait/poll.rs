@@ -14,7 +14,7 @@ use shoal_forge_types::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     links::Updates,
-    model::{Space, SpaceRef},
+    model::{ConflictCheck, Space, SpaceRef},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -23,7 +23,7 @@ use super::{
     UpdatesExt,
     branch_report::{BranchReport, branch_conflicts, branch_report, watches_branch},
     delivery::receiving,
-    followed::{Follower, observed_item, recorded_activity},
+    followed::{Follower, merged_at, observed_item, recorded_activity},
     framing::{Batch, own_batch},
     reads::Lookup,
     starts::PollStart,
@@ -181,7 +181,8 @@ impl Links {
     /// it, or none when it could report nothing: its assignment is done, so
     /// its work is finished and a failed check must not wake its agent, or a
     /// linked PR leaves conflicts to the forge and the repository lists no
-    /// sensitive files.
+    /// sensitive files. A check of a head an assigned PR merged at finds
+    /// nothing.
     pub async fn branch_observation(
         &self,
         daemon: &dyn Daemon,
@@ -197,7 +198,19 @@ impl Links {
             .conflicts()
             .watched_conflicts(&SpaceSelector::id(&space.id), only_sensitive)
             .await;
-        Some((branch, branch_conflicts(check.transpose()?, report)))
+        let check = check.transpose()?;
+        let check = check.and_then(|check| self.settled_by_merge(&space.id, check));
+        Some((branch, branch_conflicts(check, report)))
+    }
+
+    /// `check`, settled where an assigned PR of the space `id` merged at its
+    /// head: the default branch has that head's work, though under new
+    /// commits where the merge rebased or squashed it.
+    fn settled_by_merge(&self, id: &SpaceId, mut check: ConflictCheck) -> Result<ConflictCheck> {
+        if merged_at(&self.store.state(), id, &check.head)? {
+            check.settle();
+        }
+        Ok(check)
     }
 
     /// The `items` whose activity is still to come, as

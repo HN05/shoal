@@ -336,6 +336,13 @@ impl Snapshot {
             || (done && (self.concluded() || self.run_finished()))
     }
 
+    /// Whether the PR merged with `head` as its head, so its base branch
+    /// has that head's work, under new commits where the merge rebased or
+    /// squashed it.
+    pub fn merged_at(&self, head: &CommitId) -> bool {
+        self.state == Some(SnapshotState::Merged) && self.head.as_ref() == Some(head)
+    }
+
     /// The message for a conflict `next` reports that `self` had not.
     fn new_conflict(&self, next: &Self) -> Option<String> {
         let reported = next.reported_conflict.as_ref()?;

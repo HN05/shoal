@@ -4,12 +4,17 @@ use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
 use super::{
-    Follower, awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run,
+    Follower, awaiting_activity, awaits_activity, conflict_reported, merged_at,
+    watches_unfinished_run,
 };
 use crate::wait::background::save_observation;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{model::Relation, time::UnixTime};
+use shoal_protocol::{
+    links::pr::{Registration, RegistrationKind},
+    model::Relation,
+    time::UnixTime,
+};
 use shoal_store::Write;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
@@ -215,4 +220,50 @@ fn a_watch_stops_looking_up_a_merge_its_cursor_recorded() {
     // An explicit watch follows an item no baseline records.
     assert!(!Follower::Watch.looks_up(Some(&merged), None, false));
     assert!(Follower::Watch.looks_up(None, Some(&merged), false));
+}
+
+/// Whether a space that assigns [`PR`], as the poll last read it in
+/// `state`, merged the PR at `head`.
+async fn merged_at_head(state: SnapshotState, head: &'static str) -> bool {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
+    store
+        .write(move |tx| {
+            let space = "space".into();
+            shoal_store::test_support::seeds::bare_space(tx, &space)?;
+            // An assigned PR is linked through its watch.
+            let registration = Registration {
+                kind: RegistrationKind::Watch {
+                    urls: vec![PR.parse()?],
+                    merged_head: None,
+                },
+                error: None,
+            };
+            crate::pr::store_registration(tx, &space, Some(&registration));
+            save_observation(tx, &space, PR, &conflicting(state))?;
+            merged_at(&tx.state(), &space, &CommitId::from(head))
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_assigned_pr_merged_at_the_head_merged_it() {
+    assert!(merged_at_head(SnapshotState::Merged, HEAD).await);
+}
+
+#[tokio::test]
+async fn an_assigned_pr_merged_at_another_head_did_not_merge_this_one() {
+    let other = "2222222222222222222222222222222222222222";
+    assert!(!merged_at_head(SnapshotState::Merged, other).await);
+}
+
+#[tokio::test]
+async fn an_open_assigned_pr_merged_nothing() {
+    assert!(!merged_at_head(SnapshotState::Open, HEAD).await);
 }

@@ -444,6 +444,11 @@ forge reports, and only where the repository lists such files.
 Once the assignment is done, neither the watch nor the background poll checks
 the branch. The work is finished, and a failed check would only wake its agent.
 
+A check of a head that an assigned PR merged at reports nothing. The default
+branch has that head's work, though a rebase or squash merge took it under new
+commits, which no Git comparison of the branches proves where the merge
+resolved a conflict.
+
 Each check against the default target is kept per workspace with its head and
 target commits.
 

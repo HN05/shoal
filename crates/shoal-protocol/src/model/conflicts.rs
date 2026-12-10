@@ -86,6 +86,14 @@ impl ConflictCheck {
     pub fn clean(&self) -> bool {
         !self.conflicts && self.changed_on_both_sides.is_empty()
     }
+
+    /// Clear what the check found, once the target has HEAD's work and
+    /// nothing is left to merge.
+    pub fn settle(&mut self) {
+        self.conflicts = false;
+        self.files.clear();
+        self.changed_on_both_sides.clear();
+    }
 }
 
 #[cfg(test)]

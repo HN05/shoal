@@ -1059,3 +1059,15 @@ fn a_failed_local_check_keeps_the_conflict_it_reported() {
         .collect::<Vec<_>>();
     assert!(kinds.is_empty(), "{kinds:?}");
 }
+
+#[test]
+fn a_pr_merged_at_its_head_only() {
+    let merged_at = |state, head: &str| {
+        let mut snapshot = rest_snapshot("aaaa", false, &[]);
+        snapshot.state = Some(state);
+        snapshot.merged_at(&CommitId::from(head))
+    };
+    assert!(merged_at(SnapshotState::Merged, "aaaa"));
+    assert!(!merged_at(SnapshotState::Merged, "bbbb"));
+    assert!(!merged_at(SnapshotState::Closed, "aaaa"));
+}

@@ -173,6 +173,15 @@ pub fn seen_item(state: &State, id: &SpaceId, url: &str) -> Option<Snapshot> {
     observed_item(state, id, url).or_else(|| recorded_activity(state, id, url))
 }
 
+/// Whether an assigned PR of the space `id` merged with `head` as its
+/// head, as the space last saw it.
+pub fn merged_at(state: &State, id: &SpaceId, head: &CommitId) -> Result<bool> {
+    let pulls = crate::linked::assigned_items(state, id, Some(ItemKind::Pr))?;
+    Ok((pulls.iter())
+        .filter_map(|pull| seen_item(state, id, pull.url()))
+        .any(|snapshot| snapshot.merged_at(head)))
+}
+
 /// The item's labels as the space `id` last saw them, none before a read
 /// of its details.
 pub fn seen_labels(state: &State, id: &SpaceId, url: &str) -> Vec<String> {
