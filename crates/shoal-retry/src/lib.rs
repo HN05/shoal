@@ -82,8 +82,6 @@ impl Delays {
         }
     }
 
-    /// The next delay, each at least as long as the one before up to the
-    /// policy's cap.
     pub fn take(&mut self) -> Duration {
         self.delays
             .next()
