@@ -201,7 +201,7 @@ the base's types as fields.
 
 `shoal-store` holds the store: its schema, its migrations and the row mappers,
 reads and guards that every subsystem shares, such as what a space records of
-its worktree, that worktree's state and its completion. It also walks the tree
+its worktree and that worktree's state. It also walks the tree
 of spaces up and down and tells whether a space on the way has an agent. Every
 subsystem that follows the tree takes these walks in its own transactions.
 
@@ -813,7 +813,9 @@ keys, over the overlay:
   removal puts each referrer again with that reference cleared, as an entry
   of its own.
 - A kind may name the journal event of its removal, which the store records
-  for a removal a cascade makes too.
+  for a removal a cascade makes too. It records it at the commit, after the
+  events the write appended, so a write that replaces a record puts the new
+  one in its place instead of removing the old one first.
 - A kind may also derive the journal event of a put from the record the
   write began with and the one it leaves, which the store records as it
   appends the put. A write that changes a record several times journals the
@@ -902,7 +904,7 @@ recording path and shape as a workspace's, and name the space by its ID and
 kind. No event kind belongs to one kind of space for what both record.
 
 Store triggers detect the changes that rows record, such as a branch's
-rename, a ready mark or a file's deletion, so that no write path or cascade
+rename, a parent change or a file's deletion, so that no write path or cascade
 is missed. A change that one writer makes to a record, such as a space's
 name or a completion, is journaled by that writer, since a trigger cannot
 tell which field of a record changed. A migration's writes journal nothing:
