@@ -109,7 +109,8 @@ impl Manager {
         let view = self.hub.hub_view(self, caller, Question::Read).await;
         let view = view.ok().flatten();
         let repositories = self.repositories.list();
-        let own = view.as_ref().map(|view| &view.machine);
+        let own = self.own_machine().await?;
+        let own = own.as_ref();
         let mut found: Vec<SpaceFacts> = (here.iter())
             .map(|space| facts::here(space, own, &repositories))
             .collect();
@@ -122,6 +123,13 @@ impl Manager {
         Ok(found)
     }
 
+    /// This machine's ID at the hub, as it joined it, which holds while the
+    /// hub cannot be reached; none on a machine in no hub.
+    async fn own_machine(&self) -> Result<Option<MemberId>> {
+        let machine = self.hub.this_machine(self).await?;
+        Ok(machine.map(|machine| machine.id))
+    }
+
     async fn registered_repositories(&self) -> Result<Vec<RegisteredRepository>> {
         let mut local = Vec::new();
         for repository in self.repositories.list() {
@@ -129,7 +137,8 @@ impl Manager {
             local.push((repository, origin.ok().flatten()));
         }
         let view = self.hub.repositories_view(self).await.ok().flatten();
-        let own = view.as_ref().map(|view| &view.machine);
+        let own = self.own_machine().await?;
+        let own = own.as_ref();
         let listed = (view.as_ref()).map_or(&[][..], |view| &view.directory.repositories);
         Ok(facts::registered(local, own, listed))
     }
@@ -184,10 +193,7 @@ impl Machines for Manager {
     }
 
     fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
-        Box::pin(async move {
-            let view = self.hub.repositories_view(self).await.ok().flatten();
-            Ok(view.map(|view| view.machine))
-        })
+        Box::pin(self.own_machine())
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {

@@ -138,7 +138,7 @@ async fn a_space_holds_only_the_threads_it_numbers() {
 #[tokio::test]
 async fn a_space_of_another_machine_holds_the_threads_it_reported() {
     assert_eq!(named(&["m2/t"]).await, "s5/t1");
-    assert_eq!(named(&["s5/t1/s"]).await, "s5 s3");
+    assert_eq!(named(&["s5/t1/s"]).await, "s5");
 }
 
 #[tokio::test]
@@ -176,4 +176,9 @@ async fn a_machine_holds_the_alerts_recorded_on_it() {
 #[tokio::test]
 async fn an_item_of_a_repository_only_another_machine_registers_steps_on() {
     assert_eq!(named(&["r9/i7/s"]).await, "s7");
+}
+
+#[tokio::test]
+async fn a_thread_steps_to_the_space_numbering_it_not_its_holder() {
+    assert_eq!(named(&["s3/t2/s"]).await, "s3");
 }

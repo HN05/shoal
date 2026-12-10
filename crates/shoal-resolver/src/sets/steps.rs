@@ -357,20 +357,18 @@ async fn from_thread(
     }
 }
 
-/// The spaces numbering the thread `number`: its opener and its holder.
+/// The space numbering the thread `number`: the one its number names,
+/// where the thread is one that space has.
 async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Candidate>> {
     let Some(owner) = at.graph.numbered_space(number.space) else {
         return Ok(Vec::new());
     };
     let threads = listed_threads(at, owner).await?;
-    let Some(thread) = threads.iter().find(|thread| thread.number == number) else {
-        return Ok(Vec::new());
-    };
-    let holder = thread.holder.space().map(|space| &space.id);
-    let parties = [thread.opener_id(), holder].into_iter().flatten();
-    Ok(graph::spaces(
-        parties.filter_map(|id| at.graph.space(id)).collect(),
-    ))
+    let numbered = threads.iter().any(|thread| thread.number == number);
+    Ok(numbered
+        .then(|| graph::space_candidate(owner))
+        .into_iter()
+        .collect())
 }
 
 /// The spaces owning the PR `url`'s branch: those that link it as their
