@@ -55,15 +55,14 @@ impl Runner {
         }
     }
 
-    /// Finish the ended `job`. A removal that fails is tried again on the
-    /// next pass; one of its workspace is told to the user.
+    /// Finish the ended `job`. A removal that fails is told to the user and
+    /// tried again on the next pass.
     async fn finish_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.keep_job_usage(job).await?;
         if job.execution_id.is_some() {
-            // Its claim keeps what is left to remove for the next pass.
-            if let Err(error) = self.remove_job_containers(daemon, job).await {
+            // Its record keeps what is left for the sweep to remove.
+            if let Err(error) = self.finish_job_containers(daemon, job).await {
                 log!("runner: the containers of {}: {error:#}", job.job.job.name);
-                return Ok(());
             }
             self.stop_job_leftovers(daemon, job).await;
         }

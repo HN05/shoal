@@ -34,7 +34,6 @@ impl Leases {
             .map(|recorded| recorded.project)
             .collect();
         let environment = self.config.inherited();
-        let configured = self.config.current().machine.containers.runtime;
         let projects = async {
             let mut usage = Vec::new();
             for runtime in ContainerRuntime::ALL {
@@ -46,8 +45,7 @@ impl Leases {
         };
         // Each read samples for a second, so they run at once.
         let read = async {
-            let (mut usage, jobs) =
-                tokio::join!(projects, read_jobs(configured, environment, owner));
+            let (mut usage, jobs) = tokio::join!(projects, read_jobs(environment, owner));
             usage.extend(jobs?);
             Ok(usage)
         };
@@ -61,19 +59,23 @@ impl Leases {
 }
 
 /// What the running containers of each CI job `owner` ran use, by the job's
-/// space, on the runtime that runs them. Fails when the runtime cannot list
-/// them, since no job's usage would then be complete.
+/// space, on each runtime that serves its API here, whichever runtime the
+/// machine runs jobs on now. Fails when a runtime cannot list them, since
+/// no job's usage would then be complete.
 async fn read_jobs(
-    configured: Option<ContainerRuntime>,
     environment: &Environment,
     owner: &ContainerOwner,
 ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
-    let Some(engine) = jobs::job_engine(configured, environment).await else {
-        return Ok(Vec::new());
-    };
-    let groups = (jobs::running_job_containers(&engine, owner).await)
-        .context("list the containers of CI jobs")?;
-    Ok(api::grouped_usage(&engine, groups).await)
+    let mut usage = Vec::new();
+    for runtime in ContainerRuntime::ALL {
+        let Some(engine) = Engine::reachable(runtime, environment).await else {
+            continue;
+        };
+        let groups = (jobs::running_job_containers(&engine, owner).await)
+            .context("list the containers of CI jobs")?;
+        usage.extend(api::grouped_usage(&engine, groups).await);
+    }
+    Ok(usage)
 }
 
 /// What the running containers of each of `projects` on `runtime` use: as

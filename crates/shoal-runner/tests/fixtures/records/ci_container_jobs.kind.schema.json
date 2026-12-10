@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "ContainerRuntime": {
+      "enum": [
+        "docker",
+        "podman"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredRemoval": {
+      "additionalProperties": false,
+      "properties": {
+        "containers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "networks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "volumes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "containers",
+        "volumes",
+        "networks"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "removal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredRemoval"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "runtime": {
+      "$ref": "#/$defs/ContainerRuntime"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "runtime",
+    "removal"
+  ],
+  "title": "StoredContainerJob",
+  "type": "object"
+}

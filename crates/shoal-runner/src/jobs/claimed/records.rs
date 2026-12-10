@@ -1,7 +1,6 @@
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_daemon_base::containers::JobContainerRemoval;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::{
@@ -73,35 +72,6 @@ pub(crate) struct StoredClaim {
     stop: Option<RunStop>,
     oom_killed: bool,
     taken: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    container_removal: Option<StoredRemoval>,
-}
-
-/// What removing the job's containers deletes, as its record keeps it.
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct StoredRemoval {
-    containers: Vec<String>,
-    volumes: Vec<String>,
-    networks: Vec<String>,
-}
-
-impl StoredRemoval {
-    fn of(removal: &JobContainerRemoval) -> Self {
-        Self {
-            containers: removal.containers.clone(),
-            volumes: removal.volumes.clone(),
-            networks: removal.networks.clone(),
-        }
-    }
-
-    fn removal(&self) -> JobContainerRemoval {
-        JobContainerRemoval {
-            containers: self.containers.clone(),
-            volumes: self.volumes.clone(),
-            networks: self.networks.clone(),
-        }
-    }
 }
 
 /// A job the runner claimed, with what its row keeps of its run.
@@ -117,10 +87,6 @@ pub struct Claim {
     pub stop: Option<RunStop>,
     /// Whether the kernel's OOM killer killed a process of it.
     pub oom_killed: bool,
-    /// What removing its containers deletes, recorded before the removal
-    /// starts: once the containers go, nothing else names their volumes
-    /// and networks.
-    pub container_removal: Option<JobContainerRemoval>,
 }
 
 impl Claim {
@@ -133,7 +99,6 @@ impl Claim {
             usage_recorded: false,
             stop: None,
             oom_killed: false,
-            container_removal: None,
         }
     }
 
@@ -155,7 +120,6 @@ impl Claim {
             stop: self.stop,
             oom_killed: self.oom_killed,
             taken: job.taken,
-            container_removal: self.container_removal.as_ref().map(StoredRemoval::of),
         }
     }
 }
@@ -178,7 +142,6 @@ impl StoredClaim {
             usage_recorded: self.usage_recorded,
             stop: self.stop,
             oom_killed: self.oom_killed,
-            container_removal: self.container_removal.as_ref().map(StoredRemoval::removal),
         }
     }
 }

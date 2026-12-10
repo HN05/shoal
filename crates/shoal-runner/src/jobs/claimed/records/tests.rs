@@ -47,7 +47,6 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: Some(RunStop::Other),
             oom_killed: true,
             taken: true,
-            container_removal: None,
         },
         StoredClaim {
             id: "job-1".into(),
@@ -65,7 +64,6 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: None,
             oom_killed: false,
             taken: false,
-            container_removal: None,
         },
         StoredClaim {
             id: "job-2".into(),
@@ -83,7 +81,6 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             stop: None,
             oom_killed: false,
             taken: false,
-            container_removal: None,
         },
     ];
     // A run of each other cause Shoal stops one for, of the first job.
@@ -104,32 +101,8 @@ pub(super) fn claims() -> Vec<StoredClaim> {
         stop: Some(stop),
         oom_killed: false,
         taken: true,
-        container_removal: None,
     });
     claims.extend(stopped);
-    // An ended job whose container removal was cut short.
-    claims.push(StoredClaim {
-        id: "job-6".into(),
-        number: 7,
-        repository_id: "repo".into(),
-        workspace_id: "ci-6".into(),
-        job: jobs().remove(0),
-        handle: "attempt-6".to_owned(),
-        started_at: UnixTime::from_seconds(1_700_000_400),
-        launched_at: Some(UnixTime::from_seconds(1_700_000_410)),
-        execution_id: Some("run-6".into()),
-        runner_id: None,
-        peak_memory: None,
-        usage_recorded: true,
-        stop: None,
-        oom_killed: false,
-        taken: true,
-        container_removal: Some(StoredRemoval {
-            containers: vec!["c0ffee".to_owned()],
-            volumes: vec!["TASK-6".to_owned(), "TASK-6-env".to_owned()],
-            networks: vec!["TASK-6-network".to_owned()],
-        }),
-    });
     claims
 }
 

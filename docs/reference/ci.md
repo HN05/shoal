@@ -549,7 +549,9 @@ when it picks the work to stop.
 Once the job ends, however it ends, Shoal removes its containers with their
 volumes and networks. A stop or a cut-off removes them before it stops the
 runner. The runner's next pass removes what a crash left: the containers of
-this daemon's jobs that no claim holds.
+this daemon's jobs that no claim holds. Shoal removes a job's containers from
+the runtime that started them, also after `machine.containers.runtime`
+changes, and retries a removal while that runtime does not answer.
 
 The job still runs in a workspace of its own, which its containers do not
 reach.

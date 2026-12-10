@@ -5,6 +5,7 @@
 use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::jobs::claimed::records::ClaimKind;
+use crate::jobs::containers::records::ContainerJobKind;
 use crate::jobs::passed_over::PassedJobKind;
 use crate::jobs::registration::records::RegistrationKind;
 use crate::jobs::reruns::records::StoppedJobKind;
@@ -33,6 +34,7 @@ pub static SCHEMA: Schema = Schema {
         StoppedJobKind::INFO,
         PassedJobKind::INFO,
         ClaimKind::INFO,
+        ContainerJobKind::INFO,
     ],
     table_references: &[],
 };

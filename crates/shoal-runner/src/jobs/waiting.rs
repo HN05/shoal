@@ -41,7 +41,7 @@ impl Runner {
     pub async fn refresh_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         self.jobs.read_waiting_jobs();
         let config = self.config();
-        let container_host = daemon.job_containers().container_host().await;
+        let runtime = daemon.job_containers().job_runtime().await;
         for repository in daemon.repositories().repositories().await? {
             let settings = daemon
                 .settings()
@@ -55,7 +55,7 @@ impl Runner {
             let Some(registration) = self.runner_registration(&repository.id).await? else {
                 continue;
             };
-            let containers = container_host.is_some();
+            let containers = runtime.is_some();
             if let Err(error) = self
                 .refresh_repository_jobs(
                     daemon,

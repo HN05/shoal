@@ -1,0 +1,23 @@
+[
+  {
+    "removal": null,
+    "runtime": "docker",
+    "workspace_id": "ci-0"
+  },
+  {
+    "removal": {
+      "containers": [
+        "c0ffee"
+      ],
+      "networks": [
+        "TASK-1-network"
+      ],
+      "volumes": [
+        "TASK-1",
+        "TASK-1-env"
+      ]
+    },
+    "runtime": "podman",
+    "workspace_id": "ci-1"
+  }
+]

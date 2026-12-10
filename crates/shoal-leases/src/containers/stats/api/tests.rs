@@ -227,7 +227,7 @@ async fn a_failed_listing_of_ci_jobs_containers_fails_the_whole_reading() {
         r#"{"message": "database is locked"}"#,
     )]);
     let owner = shoal_daemon_base::containers::ContainerOwner::of_state(Path::new("/state"));
-    let read = super::super::read_jobs(Some(ContainerRuntime::Podman), &engine.environment, &owner);
+    let read = super::super::read_jobs(&engine.environment, &owner);
     let error = format!("{:#}", read.await.unwrap_err());
     assert!(error.contains("database is locked"), "{error}");
 }

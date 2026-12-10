@@ -202,9 +202,9 @@ impl Runner {
             return Ok(Claim::Suspended);
         }
         self.take_over_entry(&claim.entry.id).await?;
-        let command = self.job_command(daemon, &claim, job).await?;
+        let (command, backend) = self.job_command(daemon, &claim, job).await?;
         let runner = command.runner;
-        let launched = self.launch_claimed(daemon, &claim, command).await;
+        let launched = self.launch_claimed(daemon, &claim, command, backend).await;
         if launched.is_err()
             && let Some(runner) = runner
             && let Err(error) = claim
@@ -217,16 +217,21 @@ impl Runner {
         launched.map(|()| Claim::Started)
     }
 
-    /// Put in place what `command` needs and run it for `claim`'s job,
-    /// keeping the runner it registered for the job alone with the claim.
+    /// Put in place what `command` needs and run it for `claim`'s job on
+    /// `backend`, keeping the runner it registered for the job alone with
+    /// the claim.
     async fn launch_claimed(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         command: JobCommand,
+        backend: Backend,
     ) -> Result<()> {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
+        }
+        if let Backend::Container(job_runtime) = backend {
+            (self.record_container_job(&claim.workspace.id, job_runtime.runtime)).await?;
         }
         {
             // The sweep of unclaimed directories waits while one is filled.
@@ -278,23 +283,25 @@ impl Runner {
     }
 
     /// The command that runs `claim`'s job on its backend, with its files in
-    /// the job's directory.
+    /// the job's directory, and that backend.
     async fn job_command(
         &self,
         daemon: &dyn Daemon,
         claim: &Claimed<'_>,
         job: &QueuedJob,
-    ) -> Result<JobCommand> {
-        let host = self.container_host(daemon, claim.forge).await;
-        let labels = host_labels(&claim.runner.labels, host.is_some());
-        match job_backend(&job.job.labels, host)? {
+    ) -> Result<(JobCommand, Backend)> {
+        let runtime = self.job_runtime(daemon, claim.forge).await;
+        let labels = host_labels(&claim.runner.labels, runtime.is_some());
+        let backend = job_backend(&job.job.labels, runtime)?;
+        let command = match &backend {
             Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
-            Backend::Container { docker_host } => {
-                let containers = self.job_containers(claim, docker_host);
+            Backend::Container(runtime) => {
+                let containers = self.job_containers(claim, runtime.docker_host.clone());
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
             }
-        }
+        }?;
+        Ok((command, backend))
     }
 
     /// The command that runs `claim`'s job on the host, with the variables

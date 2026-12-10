@@ -454,16 +454,21 @@ finished.
 ### Leftover containers
 
 The end of every job removes its containers with their volumes and networks,
-as forgejo-runner may not have, after a kill or a crash. The job's claim
-records what the removal deletes before it starts, since the volumes and
-networks carry no label and only the containers name them. A removal that
-fails or is cut short finishes on a later pass, and the job's workspace and
-claim stay until it does.
+as forgejo-runner may not have, after a kill or a crash. Before a job starts
+containers, the runner records the job with the runtime it starts them on.
+Each removal lists the containers on that runtime, so a job keeps its
+runtime when the machine's changes. A removal records what it deletes before
+it deletes anything, since the volumes and networks carry no label and only
+the containers name them. The record goes once the job has ended and its
+containers are gone. A removal while the runtime does not answer fails, and
+the record keeps the job's containers for a later pass.
 
-Each pass of the runner also removes the containers its daemon labelled for
-a job no claim holds, as a crashed daemon leaves them. It lists the containers
-before it reads the claims: a claim is recorded before its job's containers
-start, so a job it lists that no claim holds has ended.
+Each pass of the runner also removes the containers of every job no claim
+holds: those of each record a failed or cut-short removal left, and those a
+runtime lists for a job its daemon labelled but no record names, as a
+container a step started after its job's removal. The pass lists the
+containers before it reads the claims and records. A job's claim and record
+come before its containers, so a job it lists that neither holds has ended.
 
 ### A runner that outlives its run
 

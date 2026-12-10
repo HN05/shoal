@@ -20,7 +20,7 @@ mod backend;
 mod cancels;
 pub(crate) mod claimed;
 mod claims;
-mod containers;
+pub(crate) mod containers;
 mod costs;
 mod ends;
 mod linked;

@@ -93,35 +93,6 @@
       ],
       "type": "object"
     },
-    "StoredRemoval": {
-      "additionalProperties": false,
-      "properties": {
-        "containers": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "networks": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "volumes": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "containers",
-        "volumes",
-        "networks"
-      ],
-      "type": "object"
-    },
     "StoredWaitingJob": {
       "properties": {
         "id": {
@@ -204,16 +175,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
-    "container_removal": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/StoredRemoval"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "execution_id": {
       "anyOf": [
         {
