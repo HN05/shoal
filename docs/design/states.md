@@ -173,6 +173,10 @@ restarts between them. Its
 invariants keep one pending review per reviewer, a review recorded as told
 told, and a told reviewer at its review's commit.
 
+`crates/shoal-core/specs/reruns.qnt` models the handoff of a zmx session
+from an agent that stops in its place to its restore's rerun, as
+[terminals](terminals.md#the-spec) says.
+
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).
 

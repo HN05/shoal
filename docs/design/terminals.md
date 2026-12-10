@@ -276,14 +276,29 @@ with the wrapper and detach the user. Such a host marks the place instead, and
 the wrapper leaves the user's login shell there. The mark names that shell.
 The rerun types the restore only into a marked place where that shell still
 runs, holds its terminal's foreground and reads it through its line editor,
-and clears the mark first. So it
-never types into a running agent or into a program the user started there.
+and clears the mark first. So it never types into a running agent, nor into
+a program the user started there before its last check.
+
+Nothing holds off the user in the moment between that check and the typing,
+which one `zmx set` takes. A program the user starts then, or a session the
+user opens under the place's name once its shell exits, receives the
+restore's keys.
 
 A place whose shell runs something else is the user's from then on. The rerun
 clears the mark and the label that says Shoal created the place, so no close
 ends what the user runs there, and the agent restarts in a background place. The restored agent ends the place when it ends, as a place the
 host opened does. A place nested in another host's place keeps no shell, since
 the rerun goes to the outer place.
+
+#### The spec
+
+`crates/shoal-core/specs/reruns.qnt` models zmx's handoff: the wrapper's
+mark, its reported end and the shell it becomes, the user's programs and
+`exec` in that shell, competing reruns, closes, new sessions under the
+place's name and the hand-over to the user. Its invariants say that a rerun
+types only into the shell it waited for, at its prompt, and at most once
+into each, that a mark names the process that holds the session, and that
+no close ends a session the rerun handed to the user.
 
 ## Labels
 
