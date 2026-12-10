@@ -28,6 +28,7 @@ use crate::{
         backend::{Backend, LoginHint},
     },
 };
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
@@ -165,6 +166,6 @@ pub(crate) trait Items: ItemShapes + Backend {
     ) -> Result<bool> {
         let login = (self.own_login(repo, account).await?)
             .context("editing a comment needs a login on the forge")?;
-        Ok(comment.author.eq_ignore_ascii_case(&login))
+        Ok(same_user(&comment.author, &login))
     }
 }

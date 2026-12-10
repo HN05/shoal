@@ -19,6 +19,7 @@ use crate::{
     updates::{COMMENT_KEY, Edited, posted_key},
 };
 use diff::{Bases, Diff, DiffRequests, Placed};
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
@@ -304,7 +305,7 @@ impl ForgeRepo {
         let login = (self.kind().own_assignee(self, account).await?)
             .context("the forge did not report the account's login")?;
         let current = self.read(account, ItemKind::Pr, number.get()).await?;
-        if (current.author.as_ref()).is_some_and(|author| author.eq_ignore_ascii_case(&login)) {
+        if (current.author.as_ref()).is_some_and(|author| same_user(author, &login)) {
             return Err(OwnPull { login }.into());
         }
         Ok(current.head_sha)

@@ -124,9 +124,8 @@ impl Edit {
     }
 }
 
-/// Logins and account IDs name the same user whatever their case.
 pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> Vec<String> {
-    let names = |set: &[String], name: &str| set.iter().any(|has| has.eq_ignore_ascii_case(name));
+    let names = |set: &[String], name: &str| set.iter().any(|has| same_user(has, name));
     let mut set: Vec<String> = current
         .iter()
         .filter(|name| !names(removed, name))
@@ -348,18 +347,11 @@ impl Action {
         ensure_set_applied(item, "labels", &item.labels, labels, |name, label| {
             same_label(name, label, fold_case)
         })?;
-        // Logins name the same user whatever their case.
         let assignees = [
             ("assign", &edit.add_assignees),
             ("unassign", &edit.remove_assignees),
         ];
-        ensure_set_applied(
-            item,
-            "assignees",
-            &item.assignees,
-            assignees,
-            |name, login| name.eq_ignore_ascii_case(login),
-        )?;
+        ensure_set_applied(item, "assignees", &item.assignees, assignees, same_user)?;
         edit.ensure_milestone_applied(item)
     }
 
@@ -378,6 +370,11 @@ impl Action {
             })
             .collect()
     }
+}
+
+/// Logins and account IDs name the same user whatever their case.
+pub fn same_user(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
 }
 
 pub fn same_label(a: &str, b: &str, fold_case: bool) -> bool {

@@ -2,6 +2,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
+use shoal_forge_types::items::action::same_user;
 use shoal_forge_types::items::{dependency::Dependency, item::Current, reference::ItemRef};
 
 const DEPENDENCIES: &str = "dependencies";
@@ -93,7 +94,7 @@ impl ItemDetails {
 
     pub(crate) fn assignee_removed(&self, next: &Self) -> bool {
         (self.assignees.iter())
-            .any(|was| !(next.assignees.iter()).any(|assignee| assignee.eq_ignore_ascii_case(was)))
+            .any(|was| !(next.assignees.iter()).any(|assignee| same_user(assignee, was)))
     }
 
     /// Takes only the names the action added to or removed from a list, so a
