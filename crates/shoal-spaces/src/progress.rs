@@ -120,7 +120,9 @@ impl Plan {
         let mut dropped = Vec::new();
         match change {
             ProgressChange::Status(status) => self.status = status,
-            ProgressChange::Steps(steps) => {
+            ProgressChange::Steps(mut steps) => {
+                // Compare the steps the plan keeps, as the stored ones are.
+                steps.truncate(MAX_STEPS);
                 moved = self.follow_renames(&replanning::renames(&self.steps, &steps));
                 self.steps = steps;
             }

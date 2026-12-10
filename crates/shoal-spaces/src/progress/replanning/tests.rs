@@ -4,7 +4,7 @@ use crate::progress::blockers::Stored;
 use crate::progress::replanning::*;
 use crate::state::BlockerKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::progress::{PlanStep, ProgressChange, RecordedBlocker, StepState};
+use shoal_protocol::progress::{MAX_STEPS, PlanStep, ProgressChange, RecordedBlocker, StepState};
 use shoal_protocol::test_support::step_number;
 
 fn step(name: &str) -> PlanStep {
@@ -93,6 +93,17 @@ fn a_change_that_keeps_every_blocked_step_tells_nothing() {
     assert_eq!(blocked_steps(&after), ["Ship"]);
     assert!(followed.moved.is_empty() && followed.dropped.is_empty());
     assert_eq!(told(&followed), None);
+}
+
+#[test]
+fn a_rename_in_a_plan_longer_than_shoal_keeps_compares_the_steps_it_keeps() {
+    let names: Vec<String> = (1..=MAX_STEPS + 1).map(|n| format!("Step {n}")).collect();
+    let mut renamed = names.clone();
+    renamed[1] = "Step 2, reworded".into();
+    let before = plan(&self::names(&names), 2);
+    let (after, followed) = replanned(before, &self::names(&renamed));
+    assert_eq!(blocked_steps(&after), ["Step 2, reworded"]);
+    assert!(followed.dropped.is_empty());
 }
 
 #[test]
