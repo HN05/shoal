@@ -25,6 +25,20 @@ pub(super) struct Firing {
     pub consumes: bool,
 }
 
+impl Firing {
+    /// The firing of the run `run` recorded, without its input, which its
+    /// recovery no longer reads.
+    pub fn recorded(run: &TriggerRun) -> Self {
+        Self {
+            origin: run.origin,
+            input: Input::default(),
+            at: run.at,
+            item: run.item.clone(),
+            consumes: false,
+        }
+    }
+}
+
 /// A run, with what it waits to launch while queued.
 pub(super) struct Ran {
     pub run: TriggerRun,

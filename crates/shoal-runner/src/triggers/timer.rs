@@ -26,10 +26,10 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Runner {
-    /// Launch every queued run whose wait ended, fire every active timer
-    /// trigger whose time came by `now`, and, once an interval has passed
-    /// since they last did, the polling triggers; returns the next time a
-    /// timer comes.
+    /// Settle the runs a restart left launching, then launch every queued
+    /// run whose wait ended, fire every active timer trigger whose time
+    /// came by `now`, and, once an interval has passed since they last did,
+    /// the polling triggers; returns the next time a timer comes.
     pub(super) async fn trigger_pass(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -46,6 +46,7 @@ impl Runner {
         let fires_global = daemon.settings().acts_on_global_config();
         let mut triggers = self.configured_triggers(&**daemon).await;
         triggers.retain(|trigger| trigger.repository.is_some() || fires_global);
+        let triggers = self.recovered_triggers(daemon, triggers, now).await;
         for trigger in &triggers {
             // A queued run whose wait ended launches before a new firing,
             // which then meets it as the trigger's last run.

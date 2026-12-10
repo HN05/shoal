@@ -9,7 +9,7 @@ use shoal_protocol::triggers::{RunOrigin, RunOutcome, TriggerRun};
 use shoal_store::kinds::Index;
 use shoal_store::{Key, Write};
 
-use super::{State, Waiting};
+use super::{FiringLaunch, Launching, State, Waiting};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -292,6 +292,20 @@ pub fn first_queued(
         .min_by_key(|run| run.id)?;
     let waiting = queued.launch.clone()?;
     Some((queued.id, queued.run(), waiting))
+}
+
+/// The trigger's launching runs, each with what it launches, once it
+/// recorded that, and the firing it launches as.
+pub fn launching(state: &shoal_store::State, scope: &str, name: &str) -> Vec<Launching> {
+    (state.find::<RunKind>(&RUNS_BY_TRIGGER, &trigger_key(scope, name)))
+        .filter(|run| run.outcome == RunOutcome::Launching)
+        .map(|run| Launching {
+            id: run.id,
+            run: run.run(),
+            launch: (run.firing.clone().zip(run.launch.clone()))
+                .map(|(firing, waiting)| FiringLaunch { firing, waiting }),
+        })
+        .collect()
 }
 
 /// Record that the run `id` launches `waiting` as `firing`, before it

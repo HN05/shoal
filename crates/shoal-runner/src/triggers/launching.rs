@@ -1,7 +1,9 @@
-//! A firing's launch, which its run records before it goes out.
+//! A firing's launch, which its run records before it goes out, so that a
+//! restart finds it, sends it at most once and ends the run once, as
+//! `docs/design/runner.md` (A firing's launch is found again) says.
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::triggers::{RunOutcome, TriggerRun};
@@ -9,9 +11,9 @@ use shoal_protocol::triggers::{RunOutcome, TriggerRun};
 use super::{
     Configured, continuation,
     firing::{Firing, Ran, failed, run},
-    state::{self, FiringLaunch, Waiting},
+    state::{self, FiringLaunch, Launching, Waiting},
 };
-use crate::{Runner, daemon::Daemon, time::UnixTime};
+use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 mod decide;
 
@@ -153,6 +155,67 @@ impl Runner {
             .await
     }
 
+    /// `triggers` without those whose launching runs, which a restart left,
+    /// did not all settle: a pass fires them once it can tell what their
+    /// launches did.
+    pub(super) async fn recovered_triggers(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        triggers: Vec<Configured>,
+        now: UnixTime,
+    ) -> Vec<Configured> {
+        let mut recovered = Vec::with_capacity(triggers.len());
+        for trigger in triggers {
+            match self.recover_launches(daemon, &trigger, now).await {
+                Ok(()) => recovered.push(trigger),
+                Err(error) => log!(
+                    "{} did not fire: its launch is unknown: {error:#}",
+                    trigger.label()
+                ),
+            }
+        }
+        recovered
+    }
+
+    /// Settle each run of `trigger` that launches, as of `now`.
+    async fn recover_launches(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        now: UnixTime,
+    ) -> Result<()> {
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        for launching in state::launching(&self.store.state(), &scope, &name) {
+            self.recover_launch(daemon, trigger, launching, now).await?;
+        }
+        Ok(())
+    }
+
+    /// End `launching` once: started in the space its firing's launch
+    /// opened, else by sending that launch now, or failed when Shoal
+    /// stopped before the run recorded a launch.
+    async fn recover_launch(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        launching: Launching,
+        now: UnixTime,
+    ) -> Result<()> {
+        let Launching { id, run, launch } = launching;
+        let firing = Firing::recorded(&run);
+        let Some(launch) = launch else {
+            let error = anyhow!("Shoal stopped before the firing recorded its launch");
+            let ran = failed(&firing, &error).into();
+            return self.settle_launch(trigger, id, None, &ran).await;
+        };
+        let found = daemon.clone().launches();
+        let run = match found.firing_launch(&launch.firing).await? {
+            Some(space) => started(&firing, space),
+            None => (self.send_launch(daemon, trigger, &firing, launch.clone())).await,
+        };
+        let launched = Some((&launch.waiting, now));
+        self.settle_launch(trigger, id, launched, &run.into()).await
+    }
 }
 
 /// The run of `firing` that started `space`.

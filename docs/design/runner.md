@@ -35,6 +35,27 @@ Each firing, and each pass of the triggers' loop, claims the triggers'
 firings, one [claim](daemon.md#claims) for all of them. A trigger thus never
 fires twice for one time.
 
+### A firing's launch is found again
+
+A crash between a firing's launch and the record of its run must neither lose
+the launch nor send it twice. So the transaction that records the firing
+records its run as launching. Before the launch goes out, the run records it
+with a new firing ID, which the launch's source carries. The agent queue
+entry, the waiting preparation, the hub's pool entry and the space a started
+entry opened keep that source, so Shoal finds the launch by its firing.
+
+Each pass first settles the runs a restart left launching. A run whose launch
+Shoal finds started that space. A run that recorded a launch Shoal cannot find
+sends it now, as the same firing. A run that recorded none launched nothing,
+and fails. A trigger whose launching runs do not all settle does not fire in
+that pass, so a pass never acts on a launch it cannot account for.
+
+A continued firing's message carries no firing, so a crash after the message
+but before its run ended fails the run, and the next firing sends the message
+again. A launch that placement sends to another machine is found only while
+the hub's pool holds it, so a restart after that machine took it launches it
+again.
+
 ### A trigger can continue its agent
 
 A reviewer that a trigger started for a PR should take the PR's next review
@@ -103,13 +124,14 @@ A consumed label is one request each time it is added, so no key holds it.
 Consuming takes steps that a crash can split, and Shoal records each before
 its effect. The firing takes the PR's request in the transaction that
 records the firing, before it launches. The run that follows gives the
-request back when it fails or is skipped, in the transaction that records
-the run, so the next pass fires again. An error before the launch ends in
+request back when it fails or is skipped, in the transaction that ends the
+run, so the next pass fires again. An error before the launch ends in
 such a failed run too. Otherwise the label goes, and Shoal
 forgets the PR. A pass that finds a taken PR's label still there only
 removes it, so a crash or a failed removal never launches the request twice.
-A crash between the firing's record and its launch therefore loses that one
-request: a launch carries nothing Shoal could find it by after a restart.
+A crash between the firing's record and its launch neither loses the request
+nor launches it twice, since the next pass
+[finds the launch again](#a-firings-launch-is-found-again) first.
 
 A taken PR is forgotten only once Shoal sees its label gone. A PR the
 listing of open PRs leaves out, as when it closed, is read first, and stays

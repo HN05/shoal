@@ -92,6 +92,15 @@ impl std::fmt::Display for Started {
     }
 }
 
+/// A run that launches, by its ID, as its firing recorded it: with what it
+/// launches and the firing its launch names, once it recorded them before
+/// it launched.
+pub struct Launching {
+    pub id: i64,
+    pub run: TriggerRun,
+    pub launch: Option<FiringLaunch>,
+}
+
 /// What a launching run launches, as the firing its launch names.
 #[derive(Debug, Clone)]
 pub struct FiringLaunch {
@@ -169,6 +178,12 @@ pub fn record(
         records::forget_run(db, id);
     }
     id
+}
+
+/// The trigger's runs that launch, which a restart or a failed record
+/// left so.
+pub fn launching(state: &shoal_store::State, scope: &str, name: &str) -> Vec<Launching> {
+    records::launching(state, scope, name)
 }
 
 /// Record that the run `id` launches `launch`, before it does.
