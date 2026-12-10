@@ -65,7 +65,6 @@ fn actions_need_the_capabilities_they_use() {
         auto(Some(MergeMethod::Rebase)).needs(ItemKind::Pr),
         [Capability::AutoMerge, Capability::RebaseMerge]
     );
-    // The repository's default is a method the forge has.
     assert_eq!(auto(None).needs(ItemKind::Pr), [Capability::AutoMerge]);
     assert!(Action::CancelAutoMerge.validate(ItemKind::Issue).is_err());
     assert_eq!(Action::Reopen.needs(ItemKind::Pr), [Capability::ReopenPrs]);

@@ -1,5 +1,3 @@
-//! Which item or repository a pasted forge link names, read without a
-//! request. A link names its forge by its routes.
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,7 +17,6 @@ shoal_states::states!(ItemKind {
 });
 
 impl ItemKind {
-    /// The kind's name in a sentence, as in `no PR selected`.
     pub fn noun(self) -> &'static str {
         match self {
             Self::Issue => "issue",
@@ -27,13 +24,10 @@ impl ItemKind {
         }
     }
 
-    /// The selector of this kind's item numbered `number` in the reader's
-    /// repository, such as `pr12`.
     pub fn selector(self, number: u64) -> Selector {
         LinkKind::from(self).selector(number)
     }
 
-    /// The kind's name as a heading or a label of its own.
     pub fn title(self) -> &'static str {
         match self {
             Self::Issue => "Issue",
@@ -41,7 +35,6 @@ impl ItemKind {
         }
     }
 
-    /// What a forge needs to assign items of this kind.
     pub fn assignees_capability(self) -> Capability {
         match self {
             Self::Issue => Capability::IssueAssignees,
@@ -49,7 +42,6 @@ impl ItemKind {
         }
     }
 
-    /// What a forge needs to set the milestone of items of this kind.
     pub fn milestones_capability(self) -> Capability {
         match self {
             Self::Issue => Capability::IssueMilestones,
@@ -59,12 +51,9 @@ impl ItemKind {
 }
 
 shoal_states::states!(
-    /// What a workspace links and a selection names: an issue, a PR or a CI
-    /// run. Only issues and PRs are items of the forge's item API.
     LinkKind: Variants {
         Issue => "issue",
         Pr => "pr",
-        /// A CI workflow run.
         Ci => "ci",
     }
 );
@@ -79,7 +68,6 @@ impl From<ItemKind> for LinkKind {
 }
 
 impl LinkKind {
-    /// The issue or PR kind, or `None` for a run.
     pub fn item(self) -> Option<ItemKind> {
         match self {
             Self::Issue => Some(ItemKind::Issue),
@@ -88,7 +76,6 @@ impl LinkKind {
         }
     }
 
-    /// The kind's name in a sentence, as in `no CI run selected`.
     pub fn noun(self) -> &'static str {
         match self.item() {
             Some(kind) => kind.noun(),
@@ -96,7 +83,6 @@ impl LinkKind {
         }
     }
 
-    /// The kind a selector of this kind's items names.
     pub fn selector_kind(self) -> Kind {
         match self {
             Self::Issue => Kind::Issue,
@@ -105,7 +91,6 @@ impl LinkKind {
         }
     }
 
-    /// The selector of this kind's item `item`, such as `r3/pr12`.
     pub fn item_selector(self, item: RepositoryItem) -> Selector {
         match self {
             Self::Issue => Selector::Issue(item),
@@ -114,8 +99,6 @@ impl LinkKind {
         }
     }
 
-    /// The selector of this kind's item numbered `number` in the reader's
-    /// repository, such as `ci2765`.
     pub fn selector(self, number: u64) -> Selector {
         self.item_selector(RepositoryItem {
             repository: None,
@@ -123,7 +106,6 @@ impl LinkKind {
         })
     }
 
-    /// The kind's name as a heading or a label of its own.
     pub fn title(self) -> &'static str {
         match self.item() {
             Some(kind) => kind.title(),
@@ -132,25 +114,18 @@ impl LinkKind {
     }
 }
 
-/// The issues, PRs or CI runs a command names: every linked item, those of
-/// one kind, or one item.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Selection {
-    /// Missing for every kind, or for a number the CLI has yet to classify.
     pub kind: Option<LinkKind>,
     pub input: Option<ItemInput>,
 }
 
-/// Whether `input` is an issue, PR or branch URL of any forge, rather than a
-/// repository.
 pub fn is_item_link(input: &str) -> bool {
     IssueInput::parse(input) == IssueInput::Url
         && ForgeKind::ALL.iter().any(|forge| forge.links_item(input))
 }
 
 impl ForgeRepo {
-    /// The number and canonical URL of the `kind` item `input`, its number
-    /// or URL, names.
     pub fn item(&self, kind: LinkKind, input: &str) -> Result<(u64, String)> {
         match kind {
             LinkKind::Issue => self.issue(input).map(|(number, url)| (number.get(), url)),
@@ -159,7 +134,6 @@ impl ForgeRepo {
         }
     }
 
-    /// The URL of the `kind` item numbered `number` in this repository.
     pub fn numbered_url(&self, kind: LinkKind, number: u64) -> Result<String> {
         Ok(match kind {
             LinkKind::Issue => self.kind.issue_route().url_of(self, number),
@@ -168,15 +142,12 @@ impl ForgeRepo {
         })
     }
 
-    /// The repository a `kind` item URL belongs to.
     pub fn from_item_url(kind: LinkKind, url: &str) -> Result<Self> {
         let (repository, routed) = item_repository(kind, url)?;
         Self::parse_linked(repository, &routed)
     }
 }
 
-/// The repository URL of a `kind` item URL, and the forges whose items use
-/// its route.
 fn item_repository(kind: LinkKind, url: &str) -> Result<(&str, Vec<ForgeKind>)> {
     match kind {
         LinkKind::Issue => {
@@ -189,10 +160,8 @@ fn item_repository(kind: LinkKind, url: &str) -> Result<(&str, Vec<ForgeKind>)> 
     }
 }
 
-/// The repository URL that `url` gives before one of the routes `route_of`
-/// gives each forge, and the forges that use that route. Of the routes
-/// `url` has, the one that ends last is taken, and of those that end there
-/// the longest, as GitLab's `/-/issues/` over `/issues/`.
+/// Of the routes `url` has, the one that ends last is taken, and of those
+/// that end there the longest, as GitLab's `/-/issues/` over `/issues/`.
 fn locate(
     url: &str,
     route_of: impl Fn(ForgeKind) -> Option<&'static str>,
@@ -219,7 +188,6 @@ pub struct Link {
 }
 
 pub enum LinkTarget {
-    /// An issue, PR or CI run.
     Item(ItemRef),
     Branch(String),
 }
@@ -247,11 +215,9 @@ impl Link {
     }
 }
 
-/// The repository and the encoded branch a branch URL names, split at the
-/// first forge's branch route that leaves a repository before it. Another
-/// forge's route may appear inside a branch name or a group, as `/tree/`
-/// does in `/src/branch/fix/tree/x`, so a route that contains another one,
-/// as `/-/tree/` contains `/tree/`, is tried before it.
+/// Another forge's route may appear inside a branch name or a group, as
+/// `/tree/` does in `/src/branch/fix/tree/x`, so a route that contains
+/// another one, as `/-/tree/` contains `/tree/`, is tried before it.
 fn branch_link(url: &str) -> Option<(ForgeRepo, &str)> {
     let mut forges = ForgeKind::ALL.to_vec();
     forges.sort_by_key(|forge| std::cmp::Reverse(contained_routes(*forge)));
@@ -262,7 +228,6 @@ fn branch_link(url: &str) -> Option<(ForgeRepo, &str)> {
     })
 }
 
-/// How many other forges' branch routes `forge`'s contains.
 fn contained_routes(forge: ForgeKind) -> usize {
     let route = forge.branch_route();
     ForgeKind::ALL

@@ -1,24 +1,18 @@
-//! Files attached to a description or comment, by path with their alt or
-//! link text, and the limits on each kind of file.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The largest image Shoal uploads, which is GitHub's limit.
+/// GitHub's limit on an uploaded image.
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 
-/// The largest video or other file Shoal uploads. Forges limit these by plan
-/// or configuration, so this generous bound leaves the rest to them.
+/// Forges limit these by plan or configuration, so this generous bound
+/// leaves the rest to them.
 const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
-/// The content type of files whose extension [`TYPES`] does not name.
 const OTHER_TYPE: &str = "application/octet-stream";
 
-/// Extensions and their content types. The forge decides which files it
-/// accepts; images and videos are shown, other files linked.
 const TYPES: &[(&str, &str)] = &[
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
@@ -42,8 +36,6 @@ const TYPES: &[(&str, &str)] = &[
     ("tgz", "application/gzip"),
 ];
 
-/// A file to attach, by absolute path, with an image's alt text or a
-/// file's link text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Attachment {
     pub path: PathBuf,
@@ -55,12 +47,10 @@ pub struct Attachment {
 pub enum Media {
     Image,
     Video,
-    /// Any other file, which bodies link to.
     File,
 }
 
 impl Attachment {
-    /// `<path>[#<alt text>]`, with the path relative to `cwd`.
     pub fn parse(arg: &str, cwd: &Path) -> Self {
         let (path, alt) = match arg.split_once('#') {
             Some((path, alt)) => (path, Some(alt.trim()).filter(|alt| !alt.is_empty())),
@@ -103,8 +93,6 @@ impl Attachment {
         }
     }
 
-    /// Refuse what no upload would accept: a relative path, a missing or
-    /// empty file, or a file over its kind's limit.
     pub fn check(&self) -> Result<()> {
         let path = self.path.display();
         ensure!(self.path.is_absolute(), "{path}: give an absolute path");
