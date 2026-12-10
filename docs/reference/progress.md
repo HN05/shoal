@@ -91,6 +91,10 @@ assigned issues names the one the blocker holds back with `--issue`, and
 - A blocker that is the assigned issue it would hold back stays in Shoal
   only, since an issue cannot depend on itself.
 - A write or removal the forge fails is tried again with each check.
+- [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue) on a
+  dependency Shoal wrote for a blocker hands it to the issue: it stays on the
+  forge when the blocker goes. `--remove-blocker` removes it, and clears its
+  blocker at once.
 
 [`[issue] record_blockers = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
 keeps every blocker in Shoal only.
@@ -126,7 +130,12 @@ dependency.
   shows a "Blocks" section at the end of its own body that names the
   assigned issue. Editing it changes nothing.
 - Shoal removes a line when its blocker goes, and a section once it is
-  empty. The rest of the body stays as it was, byte for byte.
+  empty, unless the issue lists the item itself, as
+  [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue) does.
+  Such a line names only the item. The rest of the body stays as it was,
+  byte for byte.
+- `shoal issue edit --remove-blocker` removes a line, and clears its
+  blocker at once.
 - Shoal edits an issue or PR at most once a minute, as the agent account,
   and always writes the latest sections in the end. Watches leave its edits
   out. A failed edit is tried again a minute later.

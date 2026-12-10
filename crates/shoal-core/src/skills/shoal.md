@@ -169,8 +169,9 @@ spaces below it too.
 workspace or a chat, until that work is done: a space or issue by its
 selector, such as `s12` or `i42`, a PR or CI run by its selector or URL, and
 a queued agent by its entry's ID. A chat without a repository takes an
-issue's URL. An issue's agent also waits for the issues its
-forge records as blocking it, unless it has a task of its own. A new workspace
+issue's URL. An issue's agent also waits for the issues its forge records as
+blocking it, and the open issues and PRs its "Blocked by" section lists,
+unless it has a task of its own. A new workspace
 waits without a worktree, listed as `preparation blocked`. A blocker only
 holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
@@ -464,7 +465,8 @@ shoal pr reply <comment-id> --body-file F
 shoal pr resolve <comment-id> --body-file F
 shoal pr react +1 [--comment <comment-id>] [--remove]
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
-shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME]
+shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker ITEM]
+shoal issue edit [N] --add-blocker ITEM --remove-blocker ITEM
 shoal issue ls <words> [--match keyword|meaning|both] [--state all] [--label L] [--author A] [--limit N]
 shoal repo labels
 ```
@@ -500,6 +502,17 @@ before anything is posted.
 `issue open` records the issue as opened by the space; `--link` assigns it
 instead. While an agent works an assigned issue, Shoal adds the agent account
 to the issue's assignees on the forge, and removes it when the work stops.
+
+`issue edit --add-blocker ITEM`, repeatable, records that an issue or PR, by
+number or URL, blocks the issue: as a dependency on the forge, or where the
+forge records none, as a line of the issue's "Blocked by" section.
+`--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
+`issue open --blocker ITEM` records one on the new issue. Such a blocker
+belongs to the issue and stays until removed: it holds back an agent that
+starts on the issue, not one that already runs. A space's own blocker, which
+`shoal progress --add-blocker` records, stops its running agent and goes with
+the space. `--json` gives each blocker's `outcome`: `dependency`, `existing`,
+`line` or `removed`.
 
 `--repo OWNER/NAME`, or a repository URL on another forge, opens the issue in
 another repository, as the `issue_other_repositories` permission allows. The

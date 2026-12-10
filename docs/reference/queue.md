@@ -513,6 +513,11 @@ so a line holds the launch on any machine of a hub. A launch with a task of
 its own, text after `--` or a prompt, does not work on its issue, so neither
 blocks it.
 
+A launch reads these once, as it queues. A blocker recorded on the issue
+later, such as with [`shoal issue edit
+--add-blocker`](issues.md#blockers-of-an-issue), holds back the next launch
+on the issue, not an agent that already waits or runs.
+
 A blocked launch queues even without a limit. It starts once:
 
 - every workspace that blocks it is done at its current HEAD,

@@ -8,6 +8,9 @@ use crate::cli::{
 };
 use anyhow::Result;
 
+use crate::client::output::items::blocker_lines;
+use crate::forge::items::reference::ItemInput;
+
 use super::{content::read_content, context::select_open_context};
 use crate::{
     cli::{args::changes::OpenPullArgs, commands::operations, context::Context, ui},
@@ -77,9 +80,10 @@ pub(super) async fn open_issue(
     issue: NewIssue,
     repository: Option<String>,
     link: bool,
+    blockers: Vec<ItemInput>,
 ) -> Result<i32> {
     let target = select_open_context(ctx, space, repository, &opening_issue()).await?;
-    let outcome = (crate::client::items::open_issue(target, issue, link))
+    let outcome = (crate::client::items::open_issue(target, issue, link, blockers))
         .send(&ctx.paths)
         .await?;
     let opened = match outcome {
@@ -88,10 +92,14 @@ pub(super) async fn open_issue(
     };
     print_warnings(&opened);
     let linked = if opened.linked { " and linked" } else { "" };
-    ctx.emit(
-        &format!("Issue opened{linked}: {}", opened.item.url),
-        opened,
-    )?;
+    let mut text = format!("Issue opened{linked}: {}", opened.item.url);
+    if !opened.blockers.is_empty() {
+        text += "\nBlockers:";
+    }
+    for line in blocker_lines(&opened.blockers) {
+        text += &format!("\n{line}");
+    }
+    ctx.emit(&text, opened)?;
     Ok(0)
 }
 
@@ -102,6 +110,9 @@ pub(super) fn report_proposed<C: Prints<Proposed>>(
     item: &str,
     proposed: &Proposed,
 ) -> Result<i32> {
+    for warning in &proposed.warnings {
+        eprintln!("{warning}");
+    }
     let request = &proposed.proposed;
     let (kind, decides) = match (&request.target, request.pending_push()) {
         (Target::Push, _) => ("Push", "pushes it"),
@@ -153,5 +164,7 @@ pub(in crate::cli::commands) fn opening_pull() -> Acting {
 
 /// The issue decides nothing of which spaces it reaches.
 pub(in crate::cli::commands) fn opening_issue() -> Acting {
-    super::in_context(|target| crate::client::items::open_issue(target, NewIssue::default(), false))
+    super::in_context(|target| {
+        crate::client::items::open_issue(target, NewIssue::default(), false, Vec::new())
+    })
 }

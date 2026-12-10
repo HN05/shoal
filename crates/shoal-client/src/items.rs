@@ -147,12 +147,17 @@ pub fn open_pull(
 
 /// Open `issue` in the `target` repository, linking it to the space when
 /// `link`.
-pub fn open_issue(target: RepoTarget, issue: NewIssue, link: bool) -> Prepared<OpenOutcome> {
+pub fn open_issue(
+    target: RepoTarget,
+    issue: NewIssue,
+    link: bool,
+    blockers: Vec<ItemInput>,
+) -> Prepared<OpenOutcome> {
     Prepared::new(ItemMethod::OpenIssue {
         target,
         issue,
         link,
-        blockers: Vec::new(),
+        blockers,
     })
 }
 

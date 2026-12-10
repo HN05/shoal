@@ -551,6 +551,10 @@ pub struct IssueOpenArgs {
     /// Assign the new issue to the space.
     #[arg(long)]
     pub link: bool,
+    /// Record that an issue or PR, by number or URL, blocks the new issue;
+    /// repeat for more.
+    #[arg(long = "blocker", value_name = "ITEM", value_parser = item_input)]
+    pub blockers: Vec<crate::forge::items::reference::ItemInput>,
 }
 
 #[derive(Debug, Args)]
@@ -560,6 +564,14 @@ pub struct IssueEditArgs {
     pub item: ItemSelector,
     #[command(flatten)]
     pub edit: EditArgs,
+    /// Record that an issue or PR, by number or URL, blocks the issue;
+    /// repeat for more.
+    #[arg(long, value_name = "ITEM", value_parser = item_input)]
+    pub add_blocker: Vec<crate::forge::items::reference::ItemInput>,
+    /// Remove an issue or PR, by number or URL, as a blocker of the issue,
+    /// whoever recorded it; repeat for more.
+    #[arg(long, value_name = "ITEM", value_parser = item_input)]
+    pub remove_blocker: Vec<crate::forge::items::reference::ItemInput>,
 }
 
 #[derive(Debug, Args)]

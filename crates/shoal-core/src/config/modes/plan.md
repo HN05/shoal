@@ -10,6 +10,8 @@ Once the user agrees, rewrite the issue's body with `shoal issue edit` so it sta
 the goal and a Plan section with the decisions, the approach and what done looks
 like, since an implementing agent receives only the body. When the plan splits
 the work into sub-issues, open them and name them in the Plan section: the mode
-that coordinates them, such as `coordinate`, then carries out this issue.{relabel}
+that coordinates them, such as `coordinate`, then carries out this issue. Open
+each sub-issue with `--blocker <issue>` for each sub-issue it waits for, so the
+issues record their order.{relabel}
 Open follow-up issues for work the plan splits off. Writing the plan and its
 follow-ups usually finishes the chat's work; then run `shoal done --summary`.

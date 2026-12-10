@@ -33,5 +33,152 @@
     "state": "merged",
     "title": "title 2",
     "url": "https://git.example.com/owner/repo/issues/14"
+  },
+  {
+    "assignees": [],
+    "blockers": {
+      "blockers": [
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/20",
+          "outcome": "dependency"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/21",
+          "outcome": "existing"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/30",
+          "outcome": "line",
+          "reason": "forge"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/31",
+          "outcome": "line",
+          "reason": "other_forge"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/32",
+          "outcome": "line",
+          "reason": {
+            "kind": "ci"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/33",
+          "outcome": "line",
+          "reason": {
+            "kind": "issue"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/34",
+          "outcome": "line",
+          "reason": {
+            "kind": "pr"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/35",
+          "outcome": "line",
+          "reason": "disabled"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/36",
+          "outcome": "line",
+          "reason": "plan"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/37",
+          "outcome": "line",
+          "reason": "cross_repository"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/22",
+          "dependency": true,
+          "line": false,
+          "outcome": "removed"
+        }
+      ],
+      "issue": "https://git.example.com/owner/repo/issues/12"
+    },
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 0",
+    "number": 3,
+    "pr": {
+      "base": "base 0",
+      "draft": true,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+    },
+    "state": "open",
+    "title": "title 0",
+    "url": "https://git.example.com/owner/repo/issues/12"
+  },
+  {
+    "blockers": {
+      "blockers": [
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/20",
+          "outcome": "dependency"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/21",
+          "outcome": "existing"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/30",
+          "outcome": "line",
+          "reason": "forge"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/31",
+          "outcome": "line",
+          "reason": "other_forge"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/32",
+          "outcome": "line",
+          "reason": {
+            "kind": "ci"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/33",
+          "outcome": "line",
+          "reason": {
+            "kind": "issue"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/34",
+          "outcome": "line",
+          "reason": {
+            "kind": "pr"
+          }
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/35",
+          "outcome": "line",
+          "reason": "disabled"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/36",
+          "outcome": "line",
+          "reason": "plan"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/pulls/37",
+          "outcome": "line",
+          "reason": "cross_repository"
+        },
+        {
+          "blocker": "https://git.example.com/owner/repo/issues/22",
+          "dependency": true,
+          "line": false,
+          "outcome": "removed"
+        }
+      ],
+      "issue": "https://git.example.com/owner/repo/issues/12"
+    }
   }
 ]

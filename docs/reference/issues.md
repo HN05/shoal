@@ -165,7 +165,9 @@ shoal pr update --method rebase     # take in the base's commits on the forge
 shoal pr comment 12 --repo shoal --body-file notes.md  # in a registered repository, without a workspace
 shoal issue edit --add-label bug    # comment, close and reopen work too
 shoal issue edit 12 --add-assignee kim --milestone v2  # --clear-milestone removes it
+shoal issue edit 14 --add-blocker 12 --remove-blocker 9  # issue 12 blocks 14, issue 9 no longer
 shoal issue open --title "Flaky watch test" --label bug
+shoal issue open --title "Wire up the API" --blocker 12  # issue 12 blocks the new issue
 shoal issue open --repo team/review-bot --title "Missed finding" # in another repository
 ```
 
@@ -234,15 +236,21 @@ repository's settings, and records it the same way. Outside a space, the issue
 opens in the repository of the registered checkout the command runs in. Shoal
 records it nowhere there, and refuses `--link`.
 
-`--json` adds `created`, `linked` and `warnings`. The warnings also go to
-stderr. They are:
+Repeated `--blocker ITEM`, an issue or PR by number or URL, records that it
+blocks the new issue, once the issue is open, as
+[`--add-blocker`](#blockers-of-an-issue) does.
+
+`--json` adds `created`, `linked`, `warnings` and, with `--blocker`,
+`blockers`. The warnings also go to stderr. They are:
 
 - the [convention](#repository-conventions) warnings,
 - a failure to label, assign, set the milestone or attach files once the forge
   opened the issue,
 - a failure to read the new issue,
 - removal that started before the workspace could record and link the new
-  issue.
+  issue,
+- a failure to record the blockers, or a proposal, which records none until
+  the issue opens.
 
 Shoal still records an issue with such a failure. It records the labels and
 details the forge reports, or those it posted when it cannot read the issue.
@@ -272,7 +280,8 @@ repository.
 - for a PR, repeated `--add-reviewer` and `--remove-reviewer`,
 - for a PR, `--draft` or `--no-draft`,
 - repeated `--add-assignee` and `--remove-assignee`,
-- `--milestone TITLE` or `--clear-milestone`.
+- `--milestone TITLE` or `--clear-milestone`,
+- for an issue, repeated `--add-blocker` and `--remove-blocker`.
 
 A failed request stops the rest, with the forge's message.
 
@@ -302,6 +311,37 @@ fails this way, as does a second assignee on GitLab's free tier.
 
 A Bitbucket issue takes one assignee, by account ID. A Bitbucket PR takes
 neither assignees nor milestones.
+
+#### Blockers of an issue
+
+`--add-blocker ITEM` records that an issue or PR, by number or URL, blocks the
+issue. Shoal records it as a dependency on the forge. Where the forge records
+none, it lists the item instead as a line of the "Blocked by" section at the
+end of the issue's body: on GitLab without blocking links, in a repository
+with dependencies turned off, for a PR on GitHub, or for an item on another
+forge. A blocking item of the issue's repository gets a "Blocks" section that
+names the issue. An issue cannot block itself.
+
+`--remove-blocker ITEM` removes the item's dependency and its line, whoever
+wrote them. Deleting the line by hand removes it too.
+
+An issue's blockers belong to the issue, not to a space, and stay until they
+are removed. They hold back an agent that starts on the issue, as the
+[agent queue](queue.md#blockers) says, and leave an agent that already runs
+alone. How they meet the blockers of spaces, which
+[`shoal progress --add-blocker`](progress.md#blockers) records, is in
+[issue blockers](../design/progress.md#issue-blockers).
+
+Each change counts as the acting space's own edit, so only other spaces'
+watches report it. `--json` adds `blockers`, with the `issue` and, for each
+item, its `blocker` URL and an `outcome`:
+
+- `dependency`: recorded as a dependency,
+- `existing`: the forge recorded the dependency already,
+- `line`: listed in the "Blocked by" section, with the `reason` no dependency
+  can record it,
+- `removed`: with whether its `dependency` and its `line` went; neither where
+  the issue recorded neither.
 
 ### Close and reopen
 

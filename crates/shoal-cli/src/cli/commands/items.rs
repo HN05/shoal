@@ -1,7 +1,7 @@
 //! `shoal pr` and `shoal issue`.
 use anyhow::Result;
 
-use crate::client::output::items::{ItemOpened, Reverted};
+use crate::client::output::items::{IssueEdited, ItemOpened, Reverted};
 use crate::{
     cli::{
         args::changes::{
@@ -16,7 +16,12 @@ use crate::{
         ui,
     },
     forge::items::{
-        action::Action, create::NewIssue, item::Item, link::ItemKind, reference::ItemInput,
+        action::{Action, Edit},
+        create::NewIssue,
+        dependency::BlockerChanges,
+        item::Item,
+        link::ItemKind,
+        reference::ItemInput,
     },
     protocol::RepoTarget,
 };
@@ -127,7 +132,7 @@ impl LeafCommand for IssueOpenArgs {
 
 impl LeafCommand for IssueEditArgs {
     const PATH: &'static [&'static str] = &["issue", "edit"];
-    type Output = Item;
+    type Output = IssueEdited;
 }
 
 impl LeafCommand for IssueCommentArgs {
@@ -243,12 +248,16 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 milestone: args.milestone,
                 attachments,
             };
-            open_issue(&ctx, args.space, new, args.repo, args.link).await
+            let blockers = args.blockers;
+            open_issue(&ctx, args.space, new, args.repo, args.link, blockers).await
         }
         IssueCommand::Edit(args) => {
             let ctx = ctx.typed(&args);
-            let action = Action::edit(edit_fields(args.edit)?);
-            act(&ctx, args.item, issue, action, "Issue updated").await
+            let changes = BlockerChanges {
+                add: args.add_blocker,
+                remove: args.remove_blocker,
+            };
+            edit_issue(&ctx, args.item, edit_fields(args.edit)?, changes).await
         }
         IssueCommand::Comment(args) => {
             let ctx = ctx.typed(&args);
@@ -300,6 +309,40 @@ async fn act<C: Prints<Item>>(
     };
     let target = item_target(ctx, &selector, &acting).await?;
     act_in(ctx, target, selector.item, kind, action, outcome).await
+}
+
+/// Apply `edit` to the issue `selector` names, unless it changes nothing
+/// while `changes` changes its blockers, then change those, and report
+/// both.
+async fn edit_issue(
+    ctx: &CommandContext<IssueEditArgs>,
+    selector: ItemSelector,
+    edit: Edit,
+    changes: BlockerChanges,
+) -> Result<i32> {
+    let kind = ItemKind::Issue;
+    let action = (edit != Edit::default() || changes.is_empty()).then(|| Action::edit(edit));
+    if let Some(action) = &action {
+        action.validate(kind)?;
+    }
+    let acting = {
+        let (item, changes) = (selector.item.clone(), changes.clone());
+        in_context(move |target| {
+            crate::client::items::edit_issue_blockers(target, item.clone(), changes.clone())
+        })
+    };
+    let target = item_target(ctx, &selector, &acting).await?;
+    let mut edited = IssueEdited::default();
+    if let Some(action) = action {
+        let acted = crate::client::items::act(target.clone(), kind, selector.item.clone(), action);
+        edited.item = Some(acted.send(&ctx.paths).await?);
+    }
+    if !changes.is_empty() {
+        let changed = crate::client::items::edit_issue_blockers(target, selector.item, changes);
+        edited.blockers = Some(changed.send(&ctx.paths).await?);
+    }
+    ctx.emit(&edited.to_string(), edited)?;
+    Ok(0)
 }
 
 async fn item_target(
