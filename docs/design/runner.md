@@ -469,6 +469,7 @@ runtime lists for a job its daemon labelled but no record names, as a
 container a step started after its job's removal. The pass lists the
 containers before it reads the claims and records. A job's claim and record
 come before its containers, so a job it lists that neither holds has ended.
+`crates/shoal-runner/specs/job_containers.qnt` models these steps.
 
 ### A runner that outlives its run
 
