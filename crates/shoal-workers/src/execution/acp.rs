@@ -47,22 +47,27 @@ impl Client {
         let from_agent = (child.stdout.take()).context("the agent's output is no pipe")?;
         let paths = caller.paths.in_space_scope(plan.scope_token.clone());
         let reports = Reports::start(paths, SpaceSelector::id(&plan.space.id));
-        let (sessions, session) = watch::channel(None);
-        let (turns, turn) = watch::channel(false);
-        let serving = Serving {
-            conversation: Arc::new(Conversation::new(&opening.session_file, reports.clone())),
-            reports,
-            sessions,
-            turns,
-            setup: opening.setup(&plan.space.path),
-            opening: opening.clone(),
-        };
+        let serving = Serving::new(opening, &plan.space.path, reports);
         let io = (to_agent.compat_write(), from_agent.compat());
-        Ok(Self {
+        Ok(Self::serve(serving, io))
+    }
+
+    /// The client that `serving` makes of the agent at the other end of
+    /// `io`.
+    fn serve(
+        serving: Serving,
+        io: (
+            impl AsyncWrite + Send + 'static,
+            impl AsyncRead + Send + 'static,
+        ),
+    ) -> Self {
+        let session = serving.sessions.subscribe();
+        let turn = serving.turns.subscribe();
+        Self {
             task: tokio::spawn(serving.run(io)),
             session,
             turn,
-        })
+        }
     }
 
     /// Ask the agent to end its running turn, if it runs one.
@@ -105,6 +110,19 @@ struct Serving {
 }
 
 impl Serving {
+    /// What serves an agent in `directory`, starting its session as
+    /// `opening` says, and tells `reports` of it.
+    fn new(opening: &Opening, directory: &std::path::Path, reports: Reports) -> Self {
+        Self {
+            conversation: Arc::new(Conversation::new(&opening.session_file, reports.clone())),
+            reports,
+            sessions: watch::Sender::new(None),
+            turns: watch::Sender::new(false),
+            setup: opening.setup(directory),
+            opening: opening.clone(),
+        }
+    }
+
     /// Serve the agent over `io` until it exits.
     async fn run(
         self,
@@ -176,3 +194,6 @@ impl Serving {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

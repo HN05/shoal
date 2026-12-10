@@ -39,6 +39,27 @@ async fn a_renumbering_names_the_space_from_the_next_control_on() {
     assert_eq!(reattach.request.space_number, Some(SpaceNumber::new(9)));
 }
 
+#[tokio::test]
+async fn a_turn_cancel_goes_aside_and_is_counted() {
+    let (wrapper, mut daemon) = tokio::net::UnixStream::pair().unwrap();
+    let (reader, writer) = wrapper.into_split();
+    let mut link = Link::new(BufReader::new(reader), writer);
+    let mut cancels = link.turn_cancels();
+    protocol::write(&mut daemon, &Control::CancelTurn)
+        .await
+        .unwrap();
+    protocol::write(&mut daemon, &Control::CommandKept)
+        .await
+        .unwrap();
+    let received = link.recv().await.unwrap();
+    assert!(
+        matches!(received, Received::Control(Control::CommandKept)),
+        "{received:?}"
+    );
+    assert!(cancels.has_changed().unwrap());
+    assert_eq!(*cancels.borrow_and_update(), 1);
+}
+
 /// A wrapper's request to reattach, naming its space `number`.
 fn reattach(number: SpaceNumber) -> Reattach {
     Reattach {
