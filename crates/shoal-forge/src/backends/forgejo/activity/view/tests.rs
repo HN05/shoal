@@ -1,6 +1,7 @@
 use super::*;
 use anyhow::anyhow;
 use serde_json::json;
+use shoal_refs::CommitId;
 
 #[test]
 fn forgejo_details_distinguish_merged_prs_and_refuse_prs_as_issues() {
@@ -50,7 +51,7 @@ fn the_latest_scheduling_in_the_timeline_sets_an_automatic_merge() {
 fn forgejo_reviews_carry_inline_comments_and_resolution() {
     let reviews = [
         (
-            json!({"id": 1, "user": {"login": "bot"}, "state": "COMMENT", "body": "Blocker", "submitted_at": "t1"}),
+            json!({"id": 1, "user": {"login": "bot"}, "state": "COMMENT", "body": "Blocker", "submitted_at": "t1", "commit_id": "abc123"}),
             Ok(json!([
                 {"id": 20, "user": {"login": "bot"}, "path": "a.py", "position": 182, "original_position": 0,
                     "body": "Fetch first", "created_at": "t1", "resolver": {"login": "dev"}},
@@ -65,7 +66,7 @@ fn forgejo_reviews_carry_inline_comments_and_resolution() {
             Ok(json!([])),
         ),
         (
-            json!({"id": 3, "user": {"login": "dev"}, "state": "COMMENT", "body": "", "submitted_at": "t4"}),
+            json!({"id": 3, "user": {"login": "dev"}, "state": "COMMENT", "body": "", "submitted_at": "t4", "commit_id": ""}),
             Ok(json!([
                 {"id": 23, "user": {"login": "dev"}, "path": "a.py", "position": 0, "original_position": 9,
                     "body": "Reply", "created_at": "t4", "resolver": null}
@@ -77,6 +78,10 @@ fn forgejo_reviews_carry_inline_comments_and_resolution() {
     assert!(errors.is_empty());
     assert_eq!(reviews.len(), 2);
     assert_eq!(reviews[0].state, "commented");
+    assert_eq!(
+        (reviews[0].commit.as_ref(), reviews[1].commit.as_ref()),
+        (Some(&CommitId::from("abc123")), None)
+    );
     let comments = &reviews[0].comments;
     let thread = |comment: &ReviewComment| {
         (

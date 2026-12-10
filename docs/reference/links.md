@@ -259,6 +259,9 @@ milestone, description, comments, and reviews with their inline comments.
 A PR adds:
 
 - its branches;
+- for each review, the `commit` it covers, where the forge reports one:
+  GitHub, Forgejo and Gitea for every review, GitLab for a thread on the diff,
+  and Bitbucket never;
 - its `reviewers`, named as `pr edit --add-reviewer` takes them: on GitHub only
   those whose review is still requested, and on Forgejo and Gitea also those
   who approved or requested changes unasked;

@@ -1250,6 +1250,16 @@
           },
           "type": "array"
         },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "type": "string"
         },

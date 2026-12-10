@@ -40,6 +40,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
             author: "bot".into(),
             state: String::new(),
             submitted_at: String::new(),
+            commit: None,
             body: String::new(),
             comments: vec![
                 review_comment(CommentId::new(20), "bot"),

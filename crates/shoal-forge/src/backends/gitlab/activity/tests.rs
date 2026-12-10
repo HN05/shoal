@@ -1,4 +1,5 @@
 use serde_json::json;
+use shoal_refs::CommitId;
 
 use super::*;
 use shoal_forge_types::ci::check_state::CheckState;
@@ -48,7 +49,7 @@ fn diff_threads_become_reviews_and_other_notes_comments() {
         {"notes": [{"id": 20, "author": {"username": "ann"}, "body": "Looks fine", "created_at": "t1"}]},
         {"notes": [
             {"id": 30, "type": "DiffNote", "author": {"username": "bob"}, "body": "Bug", "created_at": "t2",
-                "resolved": false, "position": {"new_path": "a.rs", "new_line": 3}},
+                "resolved": false, "position": {"new_path": "a.rs", "new_line": 3, "head_sha": "abc123"}},
             {"id": 31, "type": "DiffNote", "author": null, "body": "Fixed", "created_at": "t3",
                 "resolved": true, "position": {"old_path": "b.rs", "new_line": null, "old_line": 9}}
         ]}
@@ -68,6 +69,7 @@ fn diff_threads_become_reviews_and_other_notes_comments() {
         (reviews[0].author.as_str(), reviews[0].state.as_str()),
         ("bob", "commented")
     );
+    assert_eq!(reviews[0].commit, Some(CommitId::from("abc123")));
     let threads = &reviews[0].comments;
     assert_eq!(
         (

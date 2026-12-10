@@ -7,7 +7,7 @@ use crate::{
         github_rest,
     },
     items::{
-        discussion::{login, review_comment, review_state, text_field},
+        discussion::{commit_field, login, review_comment, review_state, text_field},
         item::ItemSteps,
     },
     transport::{account::Account, api::TransportRequests},
@@ -98,6 +98,7 @@ fn parse_reviews(
             author: login(&review["user"]),
             state,
             submitted_at: text_field(&review["submitted_at"]),
+            commit: commit_field(&review["commit_id"]),
             body: text_field(&review["body"]),
             comments: comments
                 .iter()

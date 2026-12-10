@@ -149,6 +149,7 @@ async fn view_discussion(
             }
             .into(),
             submitted_at: String::new(),
+            commit: None,
             body: String::new(),
             comments: Vec::new(),
         }
@@ -238,6 +239,7 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
                     author: review_comment.author.clone(),
                     state: "commented".into(),
                     submitted_at: review_comment.created_at.clone(),
+                    commit: None,
                     body: String::new(),
                     comments: vec![review_comment],
                 },

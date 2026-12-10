@@ -79,6 +79,7 @@ fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
             author: String::new(),
             state: String::new(),
             submitted_at: String::new(),
+            commit: None,
             body: String::new(),
             comments: vec![review_comment(CommentId::new(20))],
         }]),

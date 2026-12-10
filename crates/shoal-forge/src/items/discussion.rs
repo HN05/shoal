@@ -1,6 +1,7 @@
 //! An item's content and discussion as a view shows them.
 use anyhow::{Context, Result};
 use serde_json::Value;
+use shoal_refs::CommitId;
 
 use crate::transport::account::Account;
 use shoal_forge_types::{
@@ -84,6 +85,14 @@ pub(crate) fn required(value: &Value, field: &str) -> Result<String> {
 
 pub(crate) fn text_field(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
+}
+
+/// A commit the forge names, which it leaves out or empty where it has none.
+pub(crate) fn commit_field(value: &Value) -> Option<CommitId> {
+    value
+        .as_str()
+        .filter(|sha| !sha.is_empty())
+        .map(CommitId::from)
 }
 
 /// A deleted account has no user.

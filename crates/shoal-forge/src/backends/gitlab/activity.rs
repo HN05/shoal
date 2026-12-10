@@ -6,7 +6,7 @@ use crate::{
     activity::status::Verdict,
     backends::rest::{RestReads, fingerprints},
     items::{
-        discussion::Views,
+        discussion::{Views, commit_field},
         item::{ItemSteps, text},
     },
     transport::{
@@ -177,6 +177,7 @@ async fn view_discussion(
             author,
             state: state.into(),
             submitted_at: String::new(),
+            commit: None,
             body: String::new(),
             comments: Vec::new(),
         })
@@ -231,6 +232,7 @@ fn discussions(discussions: &[Value]) -> (Vec<Comment>, Vec<Review>) {
                 author: username(&first["author"]),
                 state: "commented".into(),
                 submitted_at: text(&first["created_at"]).unwrap_or_default(),
+                commit: commit_field(&first["position"]["head_sha"]),
                 body: String::new(),
                 comments: notes
                     .iter()

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use shoal_refs::BranchName;
+use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     activity::status::{CheckResult, PrStatus, ReviewState},
@@ -126,6 +126,9 @@ pub struct Review {
     /// `approved`, `changes_requested`, `commented` or `dismissed`.
     pub state: String,
     pub submitted_at: String,
+    /// The commit the review covers, where the forge reports one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<CommitId>,
     pub body: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<ReviewComment>,

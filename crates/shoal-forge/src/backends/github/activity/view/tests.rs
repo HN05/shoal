@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use shoal_refs::CommitId;
 
 #[test]
 fn reviewers_are_the_requested_users_and_the_owners_teams() {
@@ -29,7 +30,7 @@ fn automatic_merges_read_their_method() {
 #[test]
 fn github_inline_comments_join_the_review_that_posted_them() {
     let reviews = [
-        json!({"id": 1, "user": {"login": "bot"}, "state": "CHANGES_REQUESTED", "body": "Fix it", "submitted_at": "t1"}),
+        json!({"id": 1, "user": {"login": "bot"}, "state": "CHANGES_REQUESTED", "body": "Fix it", "submitted_at": "t1", "commit_id": "abc123"}),
         json!({"id": 2, "user": {"login": "me"}, "state": "PENDING", "body": "", "submitted_at": null}),
         json!({"id": 3, "user": {"login": "me"}, "state": "COMMENTED", "body": "", "submitted_at": "t2"}),
     ];
@@ -46,6 +47,10 @@ fn github_inline_comments_join_the_review_that_posted_them() {
     let reviews = parse_reviews(&reviews, &comments, &threads).unwrap();
     assert_eq!(reviews.len(), 2);
     assert_eq!(reviews[0].state, "changes_requested");
+    assert_eq!(
+        (reviews[0].commit.as_ref(), reviews[1].commit.as_ref()),
+        (Some(&CommitId::from("abc123")), None)
+    );
     let bug = &reviews[0].comments[0];
     assert_eq!(
         (bug.id.get(), bug.thread.get(), bug.line),

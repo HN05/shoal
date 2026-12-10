@@ -207,6 +207,7 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
         author: "grace".into(),
         state: "changes_requested".into(),
         submitted_at: "2026-12-03T10:00:00Z".into(),
+        commit: None,
         body: "Two problems.".into(),
         comments: vec![inline(7, 7, Some(42)), inline(8, 7, None)],
     }]);
