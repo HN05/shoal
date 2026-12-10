@@ -136,3 +136,25 @@ fn reviews_that_judge_nothing_or_ended_cancelled_attest_nothing() {
     };
     assert_eq!(id(attest(&[approving])), ("success", Some(1)));
 }
+
+#[test]
+fn only_an_uninfluenced_covering_review_of_another_commit_may_carry_over() {
+    let head = "e4f5a6b".into();
+    let covering = Review {
+        base: Some("f0e1d2c".into()),
+        ..review(1, reviewer(), ReviewState::Finished, (1, 1))
+    };
+    assert!(may_carry_over(&covering, &head));
+    assert!(
+        !may_carry_over(&covering, &"a1b2c3d".into()),
+        "its own commit"
+    );
+    assert!(!may_carry_over(&influenced(covering.clone()), &head));
+    let unresolved = Review {
+        base: Some("f0e1d2c".into()),
+        ..review(2, reviewer(), ReviewState::Finished, (1, 0))
+    };
+    assert!(!may_carry_over(&unresolved, &head));
+    let without_base = review(3, reviewer(), ReviewState::Finished, (0, 0));
+    assert!(!may_carry_over(&without_base, &head));
+}

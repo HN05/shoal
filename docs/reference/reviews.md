@@ -209,6 +209,11 @@ Any review of the commit with unresolved threads decides over the others, so
 no other review of that commit opens the gate. Else a review a reviewer still
 writes of the commit keeps the gate closed until it is submitted.
 
+A review that would open the gate for its commit also opens it for a later
+commit that only replays the same commits, such as after a rebase: each
+commit since the workspace's base makes the same change as the one it
+replays.
+
 A reviewer's review opens no gate when a space's agent influenced the
 reviewer while it wrote it: messaged it, opened or posted in a thread with it
 other than a finding, started it with a task, converted it or changed its

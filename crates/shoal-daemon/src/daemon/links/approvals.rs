@@ -59,7 +59,7 @@ impl Reviews for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews
-                .check_reviewed(owner, required::Gate::Merge, head),
+                .check_reviewed(self, owner, required::Gate::Merge, head),
         )
     }
 

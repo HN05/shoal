@@ -84,9 +84,9 @@ impl Fixture {
     async fn covered(&self) -> bool {
         let head = crate::daemon::Daemon::worktrees(&*self.daemon).head(&self.workspace);
         let head = head.await.unwrap();
-        let checked = self
-            .reviews
-            .check_reviewed(&self.workspace, Gate::Ready, &head);
+        let checked =
+            self.reviews
+                .check_reviewed(&*self.daemon, &self.workspace, Gate::Ready, &head);
         checked.await.is_ok()
     }
 }

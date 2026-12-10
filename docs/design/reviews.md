@@ -229,6 +229,16 @@ Else a covering review whose reviewer nobody but the user influenced gives
 success. An approval thus leaves the reviewer's findings to be resolved, and
 a reviewer's review the writer's comments.
 
+### An attestation carries over to a replayed series
+
+A review that would attest its commit also attests a later commit whose
+series replays the reviewed one change for change, such as after a rebase
+onto a newer default branch. Shoal compares the stable patch ID of each
+commit of the two series, from each one's base. So a rebase needs no new
+review, and a series with a new, changed or merged commit does.
+
+### A gate refuses an unattested commit
+
 Each gate that `[review] require_for_pr`, `require_for_ready` or
 `require_for_merge` turns on refuses a commit without success. The refusal
 names `shoal review request`, which starts a new reviewer after an influenced

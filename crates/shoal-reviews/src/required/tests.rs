@@ -4,7 +4,7 @@ use super::*;
 use crate::reviews::{InfluenceKind, ReviewId, ReviewTarget};
 use crate::stand_in::Fixture;
 use crate::store::{Commits, Submitted};
-use crate::test_support::{commit, git};
+use crate::test_support::{commit, git, git_with_identity};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_store::test_support::seeds;
@@ -99,7 +99,8 @@ impl Fixture {
     /// What the ready gate says of `head`: none when it lets it through,
     /// else its refusal.
     async fn refusal(&self, head: &CommitId) -> Option<String> {
-        let checked = (self.reviews).check_reviewed(&self.workspace, Gate::Ready, head);
+        let checked =
+            (self.reviews).check_reviewed(&*self.daemon, &self.workspace, Gate::Ready, head);
         checked.await.err().map(|error| error.to_string())
     }
 }
@@ -143,4 +144,29 @@ async fn what_the_user_tells_a_reviewer_leaves_its_review_attesting() {
     told.await.unwrap();
     fixture.submit_review(review).await;
     assert_eq!(fixture.refusal(&head).await, None);
+}
+
+#[tokio::test]
+async fn a_review_carries_over_to_a_rebase_that_only_replays_its_commits() {
+    let fixture = fixture().await;
+    let reviewed = fixture.commit_file("login");
+    let review = fixture.requested(&reviewed).await;
+    fixture.submit_review(review).await;
+
+    let checkout = fixture.root.path().join("repo");
+    fs::write(checkout.join("elsewhere"), "elsewhere\n").unwrap();
+    commit(&checkout, "elsewhere");
+    git_with_identity(&fixture.workspace.path, &["rebase", "-q", "main"]);
+    let rebased: CommitId = git(&fixture.workspace.path, &["rev-parse", "HEAD"])
+        .trim()
+        .into();
+    assert_ne!(rebased, reviewed);
+    assert_eq!(fixture.refusal(&rebased).await, None);
+
+    let extended = fixture.commit_file("logout");
+    let refusal = fixture
+        .refusal(&extended)
+        .await
+        .expect("new work needs a review");
+    assert!(refusal.contains("shoal review request"), "{refusal}");
 }

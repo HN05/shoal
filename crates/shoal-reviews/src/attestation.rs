@@ -1,3 +1,5 @@
+use shoal_refs::CommitId;
+
 use crate::reviews::{Author, Review, ReviewState};
 
 /// What the reviews of a commit attest of it.
@@ -32,6 +34,18 @@ pub fn attest(reviews: &[Review]) -> Attestation<'_> {
             influenced: covering().next(),
         },
     }
+}
+
+/// Whether `review`, of another commit than `head`, would attest `head`
+/// were `head` to replay the series it reviewed: it ended covering its
+/// commit, nobody but the user influenced its reviewer, and it records the
+/// commit its series starts from.
+pub fn may_carry_over(review: &Review, head: &CommitId) -> bool {
+    let elsewhere = review
+        .head
+        .as_ref()
+        .is_some_and(|reviewed| reviewed != head);
+    elsewhere && review.base.is_some() && review.covers() && review.influences.is_empty()
 }
 
 /// Whether `review` ended with threads it opened or reopened still open.
