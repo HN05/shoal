@@ -37,6 +37,13 @@ impl ModeName {
         }
     }
 
+    /// Whether a start that leaves its mode open offers the mode `name` to
+    /// pick. A reviewer starts for the review its start names, so no start
+    /// offers its mode.
+    pub fn offered_to_pick(name: &str) -> bool {
+        name != Self::REVIEW.as_str()
+    }
+
     pub fn is_built_in_space_mode(&self) -> bool {
         *self == Self::ROOT || *self == Self::SYSTEM
     }

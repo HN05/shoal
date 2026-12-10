@@ -71,7 +71,8 @@ impl ModeChoice {
 
 /// The mode among `modes` that fit `fit`, and the labelled ones of
 /// `several`: the only one without asking, else open in [`usual_first`]
-/// order.
+/// order. `shoal-schedule`'s `open_modes` offers the hub's machines' modes
+/// by the same rule.
 fn picked_mode(
     modes: &ModeShapes,
     fit: ModeFit,
@@ -80,11 +81,9 @@ fn picked_mode(
     let labelled = |name: &str| {
         several.is_none_or(|several| several.modes.iter().any(|(mode, _)| mode.as_str() == name))
     };
-    // A reviewer starts for the review its start names, so no start offers
-    // its mode.
-    let offered = |name: &str| name != ModeName::REVIEW.as_str();
     let options = (modes.iter())
-        .filter(|(name, mode)| fit.admits(mode) && labelled(name) && offered(name))
+        .filter(|(name, mode)| fit.admits(mode) && labelled(name))
+        .filter(|(name, _)| ModeName::offered_to_pick(name.as_str()))
         .map(|(name, mode)| ModeOption {
             name: name.as_str().into(),
             worktree: mode.worktree,

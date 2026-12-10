@@ -32,11 +32,11 @@ pub fn open_modes(snapshot: &Snapshot) -> Vec<Mode> {
 }
 
 /// The modes of `launches` that `start` may take: those its labels select
-/// among the ones it fits, else every one it fits. A reviewer starts for the
-/// review its start names, so no start offers its mode.
+/// among the ones it fits, else every one it fits, as a machine's own
+/// picker offers them in `shoal-spaces`' `settle::mode`.
 fn offered<'a>(start: &AgentStart, launches: &'a Launches) -> Vec<&'a Mode> {
     let fitting: Vec<&Mode> = (launches.modes.iter())
-        .filter(|mode| start.fit.admits(mode) && mode.name != ModeName::REVIEW.as_str())
+        .filter(|mode| start.fit.admits(mode) && ModeName::offered_to_pick(&mode.name))
         .collect();
     let labelled: Vec<&Mode> = (fitting.iter().copied())
         .filter(|mode| (mode.label.as_ref()).is_some_and(|label| start.labels.contains(label)))
