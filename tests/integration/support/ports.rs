@@ -1,4 +1,3 @@
-//! Ports the daemon's availability probe sees exactly as the test does.
 use socket2::{Domain, Protocol, Socket, Type};
 use std::{
     collections::hash_map::RandomState,
@@ -8,8 +7,6 @@ use std::{
     ops::Range,
 };
 
-/// A port held on both wildcard addresses until dropped.
-///
 /// The daemon probes `0.0.0.0` and `[::]`, so the test holds both. Sockets
 /// skip SO_REUSEADDR like the probe: with it, macOS can bind a wildcard port
 /// another socket holds on loopback. Ports come from below the ephemeral

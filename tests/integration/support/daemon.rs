@@ -14,12 +14,10 @@ use shoal_protocol::protocol::timing;
 /// Store this guard before its home in fixtures: fields drop in declaration order.
 pub struct DaemonGuard {
     pub child: Child,
-    /// The daemon's stderr, shown when the test fails.
     pub stderr: Option<File>,
 }
 
 impl DaemonGuard {
-    /// Configure per-test daemon environment on `launch` before calling this.
     pub fn start(root: &Path, launch: &mut Command) -> Self {
         launch
             .args(["daemon", "run"])
@@ -82,8 +80,8 @@ impl DaemonGuard {
         let _ = self.child.wait();
     }
 
-    /// What the daemon wrote to stderr so far. It reads at positions, since
-    /// the daemon writes through a clone of the file that shares its offset.
+    /// It reads at positions, since the daemon writes through a clone of the
+    /// file that shares its offset.
     pub fn output(&self) -> String {
         let mut output = Vec::new();
         if let Some(stderr) = &self.stderr {
@@ -95,8 +93,6 @@ impl DaemonGuard {
         String::from_utf8_lossy(&output).into_owned()
     }
 
-    /// Whether the daemon is still running and what it logged, so a failed
-    /// request names the daemon's own failure, such as a panic or a crash.
     pub fn report(&mut self) -> String {
         let state = match self.child.try_wait() {
             Ok(Some(status)) => format!("daemon exited ({status})"),
@@ -151,7 +147,7 @@ impl CommandGroup {
         Self { leader }
     }
 
-    /// Run `command` in the group. One that starts its own session leaves it.
+    /// A command that starts its own session leaves the group.
     pub fn join(&self, command: &mut Command) {
         command.process_group(Pid::from_child(&self.leader).as_raw_pid());
     }
@@ -175,8 +171,6 @@ impl Drop for CommandGroup {
     }
 }
 
-
-/// Whether a process of process group `group` runs, other than zombies.
 fn group_runs(group: u32) -> bool {
     let Ok(output) = Command::new("ps")
         .args(["-ax", "-o", "pgid=,stat="])

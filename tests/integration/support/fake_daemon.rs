@@ -14,13 +14,10 @@ pub fn bind_fake_daemon(root: &Path) -> UnixListener {
     UnixListener::bind(root.join("state/daemon.sock")).unwrap()
 }
 
-/// Wait for the next client connection, polling so a client that never
-/// connects fails the test instead of hanging it.
 pub fn accept(listener: &UnixListener) -> UnixStream {
     super::wait::wait_for("client connection", || try_accept(listener))
 }
 
-/// The next client connection, or None while no client waits.
 pub fn try_accept(listener: &UnixListener) -> Option<UnixStream> {
     listener.set_nonblocking(true).unwrap();
     match listener.accept() {
@@ -30,10 +27,8 @@ pub fn try_accept(listener: &UnixListener) -> Option<UnixStream> {
     }
 }
 
-/// An empty frame, which a fixture sends to stop its server loop.
 pub const STOP: [u8; 4] = [0; 4];
 
-/// Return None for a connection that sends [`STOP`] or nothing.
 pub fn read_request(stream: &UnixStream) -> Option<Value> {
     stream.set_nonblocking(false).unwrap();
     stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
@@ -41,13 +36,10 @@ pub fn read_request(stream: &UnixStream) -> Option<Value> {
     Some(protocol::decode(&payload).unwrap())
 }
 
-/// Keep envelope fields and framing identical for every response,
-/// including fixtures that deliberately write several frames together.
 pub fn frame(request: &Value, reply: Value) -> Vec<u8> {
     frame_with_protocol(request, request["protocol"].clone(), reply)
 }
 
-/// Answer under another protocol version, as a daemon from another release would.
 pub fn frame_with_protocol(
     request: &Value,
     protocol: impl Into<Value>,
@@ -63,7 +55,6 @@ pub fn write_reply(mut stream: &UnixStream, request: &Value, reply: Value) {
     stream.write_all(&frame(request, reply)).unwrap();
 }
 
-/// Answer a single connection and return its request for test assertions.
 pub fn answer(stream: UnixStream, f: impl FnOnce(&Value) -> Value) -> Value {
     let request = read_request(&stream).expect("missing fake daemon request");
     write_reply(&stream, &request, f(&request));

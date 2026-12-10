@@ -1,6 +1,3 @@
-//! Shared fixtures and process defaults for integration tests. Apply overrides with
-//! `Command::env` / `current_dir` / `stdin` after constructing a command.
-
 pub mod daemon;
 pub mod daemon_client;
 pub mod fake_daemon;
@@ -29,37 +26,25 @@ use std::{
     time::Duration,
 };
 
-/// The name libtest gives the test `name` of the module whose
-/// `module_path!()` is `module`, for running this binary's test alone.
 pub fn test_name(module: &str, name: &str) -> String {
     let (_, path) = module.split_once("::").unwrap();
     format!("{path}::{name}")
 }
 
-/// A generous bound on a daemon socket read or write, never a timing assertion.
 pub const HANG_GUARD: Duration = Duration::from_secs(60);
 
-/// Copy the `shoal` binary to `destination`, an executable a test runs in
-/// place of the one Cargo built.
 pub fn copy_shoal_binary(destination: &Path) {
     copy_in_child(Path::new(shoal_binary()), destination);
 }
 
-/// A fake agent's script: it touches `marker` in its directory, then runs
-/// until it is terminated.
 pub fn fake_agent_script(marker: &str) -> String {
     format!("trap 'exit 0' TERM\ntouch {marker}\nwhile :; do sleep 1; done\n")
 }
 
-/// Install `agent.sh` in `dir`, a fake agent that touches `agent-started`.
 pub fn install_fake_agent(dir: &Path) {
     fs::write(dir.join("agent.sh"), fake_agent_script("agent-started")).unwrap();
 }
 
-/// Keep commands and their descendants in a temporary home, state and cwd,
-/// as [`isolate`] does, with terminal host sessions of their own. Preserve
-/// PATH for test tooling, preferring executables in the fixture's bin, then
-/// the fake hosts of [`runner_path`].
 pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     isolate(&mut command, root);
@@ -70,12 +55,9 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
     let no_engine = format!("unix://{}", root.join("no-engine.sock").display());
     command
         .env("SHOAL_STATE_DIR", root.join("state"))
-        // A launch that reaches a real zmx must not use the user's sessions.
         .env("ZMX_DIR", root.join("zmx"))
-        // Nor a tmux one the user's server; the directory name stays short,
-        // since a socket path is.
+        // A socket path is short, so these directory names are too.
         .env("TMUX_TMPDIR", root.join("t"))
-        // Nor a Zellij one the user's sessions.
         .env("ZELLIJ_SOCKET_DIR", root.join("z"))
         // No container engine's API answers on a socket that is not there,
         // so container reads run the `docker` and `podman` of the PATH below.
@@ -88,18 +70,12 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         // past the interactive limit.
         .env(shoal_protocol::env::TEST_COMPLETION_LIMIT_MS, "60000")
         .env("PATH", path);
-    // Every forge request goes to the scripted forge, so none leaves the
-    // machine.
     if let Some(server) = forge::diversion(root) {
         command.env(shoal_protocol::env::TEST_FORGE, server);
     }
     command
 }
 
-/// The runner's PATH [`with_developer_tools`], behind `fixtures/hosts`,
-/// whose fake terminal hosts answer in place of the runner's own, so no test
-/// starts a session of the machine's zmx whether or not it has one. The
-/// package's directory is read at run time, as [`shoal_binary`] is.
 pub fn runner_path() -> OsString {
     let hosts = std::env::var_os("CARGO_MANIFEST_DIR")
         .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from)
@@ -130,7 +106,6 @@ pub fn close_stdout(command: &mut Command) -> &mut Command {
     }
 }
 
-/// The ID of process `id`, as a `Child` or a Shoal record gives it.
 pub fn pid(id: u32) -> Pid {
     i32::try_from(id)
         .ok()
@@ -150,8 +125,6 @@ pub fn shoal_binary() -> &'static str {
     })
 }
 
-/// Whether an agent, or a command Shoal tracks, runs in `space`, as the
-/// state it was listed with says.
 pub fn runs(space: &serde_json::Value) -> bool {
     let state = &space["space_state"];
     let agent = state["agent"]["state"].as_str();
@@ -161,8 +134,6 @@ pub fn runs(space: &serde_json::Value) -> bool {
             .is_some_and(|claims| (claims.iter()).any(|claim| claim["claim"] == "running_commands"))
 }
 
-/// The entries `shoal queue --json` printed in `listing`, of every machine
-/// it listed.
 pub fn queued_entries(listing: serde_json::Value) -> serde_json::Value {
     let entries = listing["entries"]
         .as_array()

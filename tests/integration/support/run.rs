@@ -1,6 +1,3 @@
-//! Commands run under a hang guard: one that does not end fails the test,
-//! naming the command and what it printed, instead of holding its slot. A
-//! `zellij action` whose server exits before it answers never ends, for one.
 use std::{
     ffi::OsStr,
     io::{self, Read, Write},
@@ -10,14 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What `command` printed once it ended; see [`output_within`].
 #[track_caller]
 pub fn output(command: &mut Command) -> Output {
     output_within(command, super::HANG_GUARD)
 }
 
-/// What `command` printed once it ended, failing the test at the caller's
-/// line when it runs for `limit`; see [`try_output_within`].
 #[track_caller]
 pub fn output_within(command: &mut Command, limit: Duration) -> Output {
     match try_output_within(command, limit) {
@@ -26,8 +20,6 @@ pub fn output_within(command: &mut Command, limit: Duration) -> Output {
     }
 }
 
-/// What `command` printed once it read `input` on stdin and ended, failing
-/// the test at the caller's line when it runs for the hang guard.
 #[track_caller]
 pub fn output_with_input(command: &mut Command, input: &[u8]) -> Output {
     match run(command, Some(input), super::HANG_GUARD) {
@@ -36,21 +28,15 @@ pub fn output_with_input(command: &mut Command, input: &[u8]) -> Output {
     }
 }
 
-/// What `command` printed once it ended; see [`try_output_within`].
 pub fn try_output(command: &mut Command) -> io::Result<Output> {
     try_output_within(command, super::HANG_GUARD)
 }
 
-/// What `command` printed once it ended, run as `Command::output` runs it
-/// with stdin closed, or an error naming it and what it printed when it
-/// runs for `limit`, when it is killed. A process it started that keeps its
-/// output open keeps it running.
+/// A process it started that keeps its output open keeps it running.
 pub fn try_output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
     run(command, None, limit)
 }
 
-/// `command`'s output once it ended, with `input` on its stdin, else stdin
-/// closed, or an error naming it and what it printed at `limit`.
 fn run(command: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::Result<Output> {
     let mut child = command
         .stdin(if input.is_some() {
@@ -87,8 +73,8 @@ fn run(command: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::Resu
     })
 }
 
-/// Write `input` to `stdin` on a thread of its own, so a child that never
-/// reads it still meets the deadline, then close it.
+/// A thread of its own writes, so a child that never reads still meets the
+/// deadline.
 fn feed(stdin: Option<impl Write + Send + 'static>, input: Option<&[u8]>) {
     let (Some(mut stdin), Some(input)) = (stdin, input) else {
         return;
@@ -99,9 +85,8 @@ fn feed(stdin: Option<impl Write + Send + 'static>, input: Option<&[u8]>) {
     });
 }
 
-/// How `child` exited once both its pipes closed, as `closed` hears, or
-/// `None` at `deadline`. Pipes close as the child exits, so only one whose
-/// descendants keep them open, or that closes them before exiting, waits.
+/// Pipes close as the child exits, so only one whose descendants keep them
+/// open, or that closes them before exiting, waits.
 fn ended(
     child: &mut Child,
     closed: &mpsc::Receiver<()>,
@@ -112,7 +97,6 @@ fn ended(
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .ok()?;
     }
-    // Exit follows within moments, so a short pause between checks.
     loop {
         if let Some(status) = child.try_wait().transpose() {
             return Some(status);
@@ -132,14 +116,11 @@ fn described(command: &Command) -> String {
         .join(" ")
 }
 
-/// What a child printed on one pipe, read on a thread of its own until the
-/// pipe closes.
 struct Pipe {
     printed: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Pipe {
-    /// Read `pipe` until it closes, then say so on `closing`.
     fn drain(pipe: Option<impl Read + Send + 'static>, closing: mpsc::Sender<()>) -> Self {
         let printed = Arc::<Mutex<Vec<u8>>>::default();
         let kept = Arc::clone(&printed);

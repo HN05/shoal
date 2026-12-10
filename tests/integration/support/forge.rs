@@ -1,6 +1,3 @@
-//! The scripted forge from `fixtures/forge.py`: the server a test daemon
-//! sends every forge request to, answering from `forge/responses.json`, and
-//! HTTP servers that serve Forgejo's API on a loopback port.
 use serde_json::Value;
 use std::{
     fs,
@@ -13,13 +10,8 @@ use std::{
 
 use crate::support;
 
-/// Where the server that stands in for every remote forge writes its port.
 const DIVERSION_PORT: &str = "forge/diversion-port";
 
-/// Install the scripted forge in `root`, and start the server every Shoal
-/// process [`support::isolated`] starts there sends its forge requests to,
-/// answering no request until a test scripts it. It runs until the test
-/// ends.
 pub fn install(root: &Path) {
     respond_nothing_yet(root);
     if root.join(DIVERSION_PORT).exists() {
@@ -74,8 +66,6 @@ fn inherit(command: &mut Command, listener: &TcpListener) {
     }
 }
 
-/// The URL of the server that stands in for every remote forge in `root`,
-/// once [`install`] started it.
 pub fn diversion(root: &Path) -> Option<String> {
     let port = fs::read_to_string(root.join(DIVERSION_PORT)).ok()?;
     Some(format!("http://127.0.0.1:{port}"))
@@ -87,16 +77,12 @@ fn respond_nothing_yet(root: &Path) {
     respond(root, &Value::Object(Default::default()));
 }
 
-/// Answer later forge requests in `root` with `responses`, replacing the
-/// earlier ones.
 pub fn respond(root: &Path, responses: &Value) {
     fs::write(root.join("forge/responses.json"), responses.to_string()).unwrap();
 }
 
-/// The scripted Forgejo server, stopped when dropped.
 pub struct Server {
     child: Child,
-    /// The `host:port` it listens on.
     pub host: String,
 }
 
@@ -105,19 +91,14 @@ impl Server {
         Self::serve(root, "port", &[])
     }
 
-    /// Start the server installed in `root` over HTTPS, with a certificate
-    /// for `127.0.0.1`, the one [`Server::certificate`] names.
     pub fn start_tls(root: &Path) -> Self {
         Self::serve(root, "tls-port", &[Self::certificate(root)])
     }
 
-    /// The certificate the HTTPS server presents, to trust.
     pub fn certificate(root: &Path) -> String {
         root.join("forge/tls.pem").to_str().unwrap().to_owned()
     }
 
-    /// Start the server, writing its port to `forge/<port>`, with `args`
-    /// after the port file.
     fn serve(root: &Path, port: &str, args: &[String]) -> Self {
         let port_file = root.join("forge").join(port);
         // Owned before it listens, so a failed start also stops it.
@@ -130,7 +111,6 @@ impl Server {
                 .unwrap(),
             host: String::new(),
         };
-        // A hang guard only: the server writes its port once it listens.
         support::wait::wait_until("forge server to start", || port_file.exists());
         let port = fs::read_to_string(port_file).unwrap();
         server.host = format!("127.0.0.1:{port}");
@@ -145,14 +125,10 @@ impl Drop for Server {
     }
 }
 
-/// GitHub's search request for `query`, page `page`, newest first, as a
-/// listing without text sends it.
 pub fn github_search(query: &str, page: u32) -> String {
     github_search_in(query, "&sort=created&order=desc", page)
 }
 
-/// GitHub's search request for `query`, page `page`, best match first, as a
-/// search with text sends it.
 pub fn github_text_search(query: &str, page: u32) -> String {
     github_search_in(query, "", page)
 }

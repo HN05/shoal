@@ -1,6 +1,3 @@
-//! Fake `zmx` programs that run a session's command in place, for tests
-//! that start agents in sessions without a real zmx.
-
 /// Runs a session's command in place of a zmx session, recording each call
 /// and serving the sessions listed in `$HOME/zmx-sessions`. A detached
 /// session keeps the environment it was created with and runs sent text as
@@ -16,13 +13,9 @@
 /// or the version in `$HOME/zmx-version`.
 pub const PASSTHROUGH_ZMX: &str = include_str!("../../fixtures/zmx.py");
 
-/// A [`PASSTHROUGH_ZMX`] whose sessions run their command on a terminal of
-/// their own, as a chat needs. It waits for the command rather than for the
-/// terminal to close, which `pty.spawn` waits for and macOS may never
-/// report, leaving the session behind.
+/// It waits for the command rather than for the terminal to close, which
+/// `pty.spawn` waits for and macOS may never report.
 pub fn terminal_zmx() -> String {
-    // The command runs inside the worker's `try`, which removes its
-    // running marker however it ends.
     let zmx = PASSTHROUGH_ZMX.replace(
         "        sys.exit(subprocess.run(['sh', '-c', args[1]]).returncode)",
         "        import pty, select\n\

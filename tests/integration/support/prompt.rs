@@ -8,7 +8,6 @@ use std::{
 pub struct AnswerOptions {
     pub controlling_terminal: bool,
     pub kill_on_timeout: bool,
-    /// Put stdout on the terminal too; the transcript then holds it.
     pub terminal_stdout: bool,
 }
 
@@ -22,8 +21,6 @@ impl Default for AnswerOptions {
     }
 }
 
-/// Run `command` with a terminal on stdin and stderr, typing `answer` ahead of
-/// its prompts. Returns its output and the terminal transcript.
 pub fn answer(command: &mut Command, answer: &str, options: AnswerOptions) -> (Output, String) {
     if options.controlling_terminal {
         // A tracked command needs a controlling terminal to transfer foreground

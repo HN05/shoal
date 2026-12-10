@@ -1,7 +1,3 @@
-//! Fixture homes: temporary directories named for the test process that
-//! made them, removed with what still runs in them when dropped, or once
-//! that process is gone, as when a signal ends a test before any drop runs,
-//! by the watcher it started or a later test.
 use std::{
     fs,
     os::unix::process::CommandExt,
@@ -21,15 +17,11 @@ use tempfile::TempDir;
 /// paths in them too long.
 const PARENT: &str = "/tmp";
 
-/// A fixture home, `/tmp/.t<pid>.<random>` after the test process that
-/// owns it: short, since socket paths in it are near their limit.
 pub struct Home {
     dir: TempDir,
 }
 
 impl Home {
-    /// A new home, after removing those whose test processes are gone, with
-    /// this process's watcher started.
     pub fn new() -> Self {
         static SWEEP: Once = Once::new();
         SWEEP.call_once(|| {
@@ -49,10 +41,7 @@ impl Home {
     }
 }
 
-/// The processes a fixture's commands leave in its home, such as the agent
-/// of a `shoal start` a test killed, place watchers, zmx workers and a
-/// demo's server, many in sessions of their own whose parents exited, stop
-/// before it goes: one still running would never end, and one writing into
+/// A process left running in a home would never end, and one writing into
 /// it while it is removed would keep it.
 impl Drop for Home {
     fn drop(&mut self) {
@@ -61,8 +50,6 @@ impl Drop for Home {
     }
 }
 
-/// The variable naming the test process whose homes [`sweep_after_exit`]
-/// removes.
 const WATCHED: &str = "SHOAL_TEST_HOMES_OF";
 
 /// Start this test binary's [`sweep_after_exit`] as this process's watcher,
@@ -89,7 +76,6 @@ fn watch_this_process() {
     std::mem::forget(command.spawn().unwrap());
 }
 
-/// Start `command` in a session of its own.
 fn in_own_session(command: &mut Command) {
     // SAFETY: setsid is async-signal-safe and allocates nothing.
     unsafe {
@@ -100,9 +86,6 @@ fn in_own_session(command: &mut Command) {
     }
 }
 
-/// The watcher [`watch_this_process`] starts: once its input ends, as the
-/// test process that keeps the other end exits, stop what runs in that
-/// process's homes and remove them.
 #[test]
 #[ignore = "the watcher each test process starts for its homes"]
 fn sweep_after_exit() {
@@ -117,14 +100,11 @@ fn sweep_after_exit() {
     remove_homes(|owner| owner == watched);
 }
 
-/// Stop the processes of the homes whose test processes are gone, and
-/// remove the homes. Another test may sweep the same ones meanwhile.
+/// Another test may sweep the same homes meanwhile.
 pub fn remove_abandoned() {
     remove_homes(gone);
 }
 
-/// Stop the processes of the homes whose owners `owned` selects, and remove
-/// the homes.
 fn remove_homes(owned: impl Fn(Pid) -> bool) {
     let Ok(entries) = fs::read_dir(PARENT) else {
         return;
@@ -143,9 +123,8 @@ fn remove_homes(owned: impl Fn(Pid) -> bool) {
     }
 }
 
-/// Remove `home`, with the read-only directories in it, such as a review's
-/// detached checkout, which a removal fails on until they are writable
-/// again. A home that stayed would be swept again by every later test.
+/// A read-only directory, such as a review's detached checkout, fails a
+/// removal until it is writable again.
 fn remove_home(home: &Path) {
     if fs::remove_dir_all(home).is_ok() || !home.exists() {
         return;
@@ -154,8 +133,6 @@ fn remove_home(home: &Path) {
     let _ = fs::remove_dir_all(home);
 }
 
-/// Give the owner write access to `path` and every directory below it,
-/// following no symbolic link.
 fn make_directories_writable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let metadata = fs::symlink_metadata(path)?;
@@ -177,14 +154,11 @@ fn owner(name: &str) -> Option<Pid> {
     Pid::from_raw(pid.parse().ok().filter(|pid| *pid > 0)?)
 }
 
-/// Whether process `pid` no longer exists. A process that took over its ID
-/// keeps its home until it too is gone.
+/// A process that took over the ID keeps its home until it too is gone.
 fn gone(pid: Pid) -> bool {
     rustix::process::test_kill_process(pid) == Err(Errno::SRCH)
 }
 
-/// Kill, with their groups, the processes that work in one of `homes` or
-/// name one on their command line, until none is left or ten seconds pass.
 fn stop_processes_in(homes: &[PathBuf]) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -203,9 +177,8 @@ fn stop_processes_in(homes: &[PathBuf]) {
     }
 }
 
-/// Wait a little while one of `pids` still runs, so the next scan finds
-/// only what they left. A zombie runs until its parent reaps it, which the
-/// scan leaves out, so the wait ends after a while whatever runs.
+/// A zombie runs until its parent reaps it, so the wait ends after a while
+/// whatever runs.
 fn wait_while_any_runs(pids: &[Pid]) {
     let deadline = Instant::now() + Duration::from_millis(25);
     let runs = |pid: &Pid| rustix::process::test_kill_process(*pid).is_ok();
@@ -214,8 +187,6 @@ fn wait_while_any_runs(pids: &[Pid]) {
     }
 }
 
-/// The IDs of the processes, other than zombies and this one, that work in
-/// one of `homes` or name a path in one on their command line.
 fn processes_in(homes: &[PathBuf]) -> Vec<Pid> {
     let named: Vec<String> = (homes.iter())
         .map(|home| format!("{}/", home.display()))
@@ -235,8 +206,6 @@ fn processes_in(homes: &[PathBuf]) -> Vec<Pid> {
     found
 }
 
-/// The IDs of the processes whose command line contains one of `texts`,
-/// other than zombies.
 fn processes_naming(texts: &[String]) -> Vec<Pid> {
     let Ok(output) = Command::new("ps")
         .args(["-ax", "-ww", "-o", "pid=,stat=,command="])

@@ -1,5 +1,3 @@
-//! The client side of the daemon's protocol, for requests the CLI cannot
-//! express. Fixtures build their own envelopes.
 use serde_json::{Value, json};
 use shoal_protocol::protocol;
 use std::{
@@ -20,7 +18,6 @@ pub fn send(mut stream: &UnixStream, request: &Value) {
         .unwrap();
 }
 
-/// Read and decode one response frame, naming what arrived when it is not one.
 pub fn receive(stream: &UnixStream) -> Value {
     let payload = read_frame(stream).expect("daemon closed the connection without a response");
     protocol::decode(&payload)
@@ -33,15 +30,12 @@ pub fn send_line(mut stream: &UnixStream, opening: &Value) {
     writeln!(stream, "{opening}").unwrap();
 }
 
-/// The next frame of a connection that opened in JSON, such as a hub link's.
 pub fn receive_line(stream: &UnixStream) -> Value {
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).unwrap();
     serde_json::from_str(&line).unwrap_or_else(|error| panic!("daemon response {line:?}: {error}"))
 }
 
-/// The payload of the next frame on `stream`, or `None` once the peer closed
-/// it before one began.
 pub fn read_frame(mut stream: &UnixStream) -> Option<Vec<u8>> {
     let mut length = [0; 4];
     match stream.read_exact(&mut length) {
@@ -53,24 +47,19 @@ pub fn read_frame(mut stream: &UnixStream) -> Option<Vec<u8>> {
     Some(payload)
 }
 
-/// Send `request` on its own connection and return the response.
 pub fn exchange(root: &Path, request: &Value) -> Value {
     let stream = connect(root);
     send(&stream, request);
     receive(&stream)
 }
 
-/// The protocol version the daemon answers a status request with.
 pub fn protocol(root: &Path) -> u64 {
     exchange(root, &json!({"protocol": 0, "id": 1, "method": "status"}))["protocol"]
         .as_u64()
         .unwrap()
 }
 
-/// The ID of the space named `name`, as tests name the spaces they make: a
-/// workspace, a chat, else a removed workspace. A name never selects a
-/// space, so tests select one by what this returns; a name no space has
-/// gives itself, which selects nothing.
+/// A name no space has gives itself back, which selects nothing.
 pub fn space_id(root: &Path, name: &str) -> String {
     let protocol = protocol(root);
     let listed = |method: Value| {

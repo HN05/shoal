@@ -1,5 +1,4 @@
-//! The root package's integration tests, one module per area, in one binary
-//! so that a build links them once.
+//! The root package's integration tests.
 mod acquisition;
 mod add;
 mod completions;
