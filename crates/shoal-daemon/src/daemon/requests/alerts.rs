@@ -69,6 +69,7 @@ pub(super) async fn handle(
                     .agents
                     .record_users_message(&**manager, caller, &sent.reached)
                     .await;
+                super::influences::record_reached(manager, caller, &sent.reached).await?;
             }
             Body::Sent(sent)
         }

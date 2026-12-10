@@ -175,6 +175,38 @@ reviewer neither reopens these comments nor learns from them.
 Removing the reviewed workspace, or the writer's or reviewer's space, drops a
 pending review. A restore could never submit its comments.
 
+## Influence
+
+### The attestation catches mistakes
+
+The reviewer is a space below the workspace it reviews, so the reviewed agent
+controls it as any space below: it can message it, start it with a task,
+convert it or change its permissions. Shoal leaves that control in place, and
+attests only a review the reviewed agent did not steer. The attestation
+catches an agent's mistakes, such as arguing a reviewer out of a finding, and
+not malice, since [scope is cooperative](overview.md#scope-is-cooperative).
+
+### What influences a reviewer
+
+A request from any space's process influences the reviewer whose space it
+names when it tells the reviewer's agent something: a message, a thread opened
+with it or forwarded to it, a post in a thread with it other than a finding, a
+start in its space with a task, a prompt, a fork, a mode or permissions, a
+conversion, or a restart or resume that changes its permissions. Posts in its
+findings, their outcomes and requests that only stop, start or wake it are
+none. Neither is anything the user does, since the attestation guards the
+user's own judgment.
+
+Shoal records each influence on the reviewer, with the review it was writing,
+before the request acts. A crash then never leaves an influence unrecorded. A
+message to every agent names no space, so Shoal records it on each reviewer it
+reached.
+
+### An influenced reviewer is not woken again
+
+A request never wakes an influenced reviewer, and starts a new one instead. So
+a reviewer's later rounds never inherit what the reviewed agent told it.
+
 ## Review gates
 
 ### A gate counts what a review raised

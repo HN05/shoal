@@ -23,6 +23,7 @@ mod files;
 mod forwarded;
 mod holds;
 mod hub;
+mod influences;
 mod items;
 mod launches;
 mod machines;
@@ -49,6 +50,7 @@ use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::{Server, answer::Answer, scope::Caller, target_checks::Checked};
 use crate::protocol::Operation;
+use influences::Influencing as _;
 
 /// Answer a request from `caller`, whose scope token is `scope`; one
 /// another machine forwarded here names this machine as keeping the
@@ -71,8 +73,8 @@ pub(super) async fn operation(
     })
 }
 
-/// Refuse a request whose space fails the check its kind declares, then
-/// forward it to its domain's handler.
+/// Refuse a request whose space fails the check its kind declares, record
+/// what it influences, then forward it to its domain's handler.
 pub(super) async fn handle(
     server: &Server,
     operation: Operation,
@@ -83,6 +85,11 @@ pub(super) async fn handle(
     (server.manager.spaces)
         .check_target(&*server.manager, check.0, check.1, caller)
         .await?;
+    if let Some((space, kind)) = operation.influence() {
+        (server.manager.reviews)
+            .record_influence(&*server.manager, caller, space, kind)
+            .await?;
+    }
     match operation {
         Operation::Daemon(method) => daemon::handle(server, method, caller).await,
         Operation::Repository(method) => {

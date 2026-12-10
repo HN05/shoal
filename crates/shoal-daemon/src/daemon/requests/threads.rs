@@ -75,6 +75,7 @@ pub(super) async fn handle(
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
+            super::influences::record_post(manager, &acting, number).await?;
             let posted = manager.coordination.post_to_thread(
                 &**manager,
                 &acting,
@@ -89,12 +90,13 @@ pub(super) async fn handle(
         ThreadMethod::PostInChat {
             space,
             thread: number,
-        } => Body::ChatMarked(
-            manager
+        } => {
+            super::influences::record_post(manager, caller, number).await?;
+            let marked = manager
                 .spaces
-                .mark_chat_post(&**manager, caller, &space, number)
-                .await?,
-        ),
+                .mark_chat_post(&**manager, caller, &space, number);
+            Body::ChatMarked(marked.await?)
+        }
         ThreadMethod::RepliedInChat { space, prompt } => {
             let execution = caller.execution_id();
             manager
