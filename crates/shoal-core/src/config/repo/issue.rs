@@ -12,8 +12,6 @@ pub struct IssueConfig {
     #[option(default = IssueAssign::default())]
     pub assign: Option<IssueAssign>,
     pub(crate) area_prefix: Option<String>,
-    #[option(default = true)]
-    pub record_blockers: Option<bool>,
 }
 
 states!(

@@ -29,7 +29,6 @@ pub mod dependencies;
 pub mod issue_blockers;
 mod naming;
 pub mod publish;
-mod recording;
 pub(crate) mod rows;
 pub mod section;
 

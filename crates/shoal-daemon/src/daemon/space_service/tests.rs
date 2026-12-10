@@ -3,7 +3,6 @@
 //! whole daemon. The spaces' own tests run over a stand-in in the crate.
 mod absorb;
 mod agent_switch;
-mod blocker_dependencies;
 mod blocker_sections;
 mod carried_sessions;
 mod chat_marks;

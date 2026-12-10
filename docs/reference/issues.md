@@ -322,15 +322,28 @@ with dependencies turned off, for a PR on GitHub, or for an item on another
 forge. A blocking item of the issue's repository gets a "Blocks" section that
 names the issue. An issue cannot block itself.
 
+```markdown
+<!-- shoal:blocked-by -->
+**Blocked by**, as Shoal records it. Deleting a line lifts its blocker.
+
+- https://github.com/acme/app/pull/5
+<!-- /shoal:blocked-by -->
+```
+
 `--remove-blocker ITEM` removes the item's dependency and its line, whoever
-wrote them. Deleting the line by hand removes it too.
+wrote them. Deleting the line by hand removes it too, within a
+[blocker check](progress.md#when-a-blocker-clears). Shoal removes the section
+once it is empty, and leaves the rest of the body as it was, byte for byte.
+It edits an issue or PR at most once a minute, as the agent account, and
+always writes the latest sections in the end. A failed edit is tried again a
+minute later.
 
 An issue's blockers belong to the issue, not to a space, and stay until they
 are removed. They hold back an agent that starts on the issue, as the
 [agent queue](queue.md#blockers) says, and leave an agent that already runs
-alone. How they meet the blockers of spaces, which
-[`shoal progress --add-blocker`](progress.md#blockers) records, is in
-[issue blockers](../design/progress.md#issue-blockers).
+alone. The blockers of a space, which
+[`shoal progress --add-blocker`](progress.md#blockers) records, stay in
+Shoal and write nothing to the issue.
 
 Each change counts as the acting space's own edit, so only other spaces'
 watches report it. `--json` adds `blockers`, with the `issue` and, for each

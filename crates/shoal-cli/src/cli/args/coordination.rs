@@ -164,11 +164,6 @@ pub struct ProgressArgs {
     /// Why --add-blocker blocks, in one line.
     #[arg(long, requires = "add_blocker")]
     pub reason: Option<String>,
-    /// The assigned issue, by number or URL, that an issue or PR blocker
-    /// holds back, whose dependency records it; a space with several
-    /// assigned issues needs it.
-    #[arg(short = 'i', long, requires = "add_blocker", value_parser = super::issue_input)]
-    pub issue: Option<crate::forge::items::reference::ItemInput>,
     /// Remove a blocker of the space, or with --step of one step.
     #[arg(long, value_name = "BLOCKER", conflicts_with_all = ["status", "steps"])]
     pub remove_blocker: Option<String>,

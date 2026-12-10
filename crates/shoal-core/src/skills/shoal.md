@@ -409,14 +409,9 @@ issue closes, its PR merges or closes, its space is done or removed, or its CI
 run passes. A CI run also clears when a later run of its workflow passes on
 the default branch.
 
-An issue or PR blocker of a space with an assigned issue also shows on the
-forge, as a "blocked by" dependency of that issue; with several assigned
-issues, `--issue N` names the one it holds back. Removing the blocker removes
-the dependency Shoal wrote, and removing the dependency on the forge clears
-the blocker. A blocker no dependency can record, such as a space, a CI run or
-a PR on GitHub, is a line of the "Blocked by" section Shoal keeps at the end
-of the issue's body, and deleting the line clears it. Keep that section when
-you edit the issue's body.
+A space's blockers stay in Shoal and write nothing to its issues. To record
+on the forge that one issue waits for another, use
+`shoal issue edit --add-blocker`.
 
 A coordinator removes a blocker of a space below with `--space`.
 `shoal resume` restores a blocked agent at once. `shoal done` removes the
@@ -505,8 +500,8 @@ to the issue's assignees on the forge, and removes it when the work stops.
 
 `issue edit --add-blocker ITEM`, repeatable, records that an issue or PR, by
 number or URL, blocks the issue: as a dependency on the forge, or where the
-forge records none, as a line of the issue's "Blocked by" section.
-`--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
+forge records none, as a line of the issue's "Blocked by" section. Keep that
+section when you edit the issue's body. `--remove-blocker ITEM` removes the dependency or line, whoever wrote it, and
 `issue open --blocker ITEM` records one on the new issue. Such a blocker
 belongs to the issue and stays until removed: it holds back an agent that
 starts on the issue, not one that already runs. A space's own blocker, which

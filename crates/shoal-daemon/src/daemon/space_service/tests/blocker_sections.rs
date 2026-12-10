@@ -1,14 +1,14 @@
-//! A workspace's blockers that no dependency records, listed in the
-//! "Blocked by" section of its assigned issue on a Forgejo whose
-//! repository has dependencies turned off, and in the "Blocks" section of
-//! the blocking issue: written as they are added, removed as they go, and
-//! lifted when someone deletes their line.
+//! An issue's blockers that no dependency records, listed in the "Blocked
+//! by" section of the issue on a Forgejo whose repository has dependencies
+//! turned off, and in the "Blocks" section of the blocking issue: written
+//! as they are added, removed as they go, and dropped when someone deletes
+//! their line. A workspace's own blockers write nothing there.
 use crate::daemon::scope::Caller;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use shoal_daemon_base::blockers::{Lookup, Lookups};
-use shoal_protocol::progress::{Blocker, ProgressChange, Recording, SectionState};
+use shoal_daemon_base::blockers::Lookups;
+use shoal_protocol::progress::{Blocker, ProgressChange};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{
@@ -16,16 +16,18 @@ use crate::daemon::{
     test_support::{configure, git, manager, repository},
 };
 use crate::forge::items::{
-    dependency::{BlockerChange, BlockerChanges, Unrecordable},
+    dependency::{BlockerChange, BlockerChanges},
     link::LinkKind,
     reference::ItemInput,
 };
 use crate::model::{Relation, Workspace};
-use crate::state::BlockerKind;
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
 
 /// The body of each issue, by its number.
 type Bodies = Arc<Mutex<HashMap<u64, String>>>;
+
+/// The request line of each request that would change the forge.
+type Changes = Arc<Mutex<Vec<String>>>;
 
 struct Forge {
     _root: tempfile::TempDir,
@@ -33,6 +35,7 @@ struct Forge {
     workspace: Workspace,
     url: String,
     bodies: Bodies,
+    changes: Changes,
     _server: shoal_forge::test_support::Server,
 }
 
@@ -42,7 +45,8 @@ impl Forge {
     async fn new() -> Self {
         let (root, manager) = manager().await;
         let bodies = Bodies::default();
-        let server = server(bodies.clone());
+        let changes = Changes::default();
+        let server = server(bodies.clone(), changes.clone());
         let host = server.host.clone();
         configure(
             &manager,
@@ -69,6 +73,7 @@ impl Forge {
             workspace,
             url,
             bodies,
+            changes,
             _server: server,
         };
         let issue = ItemInput::Url(forge.issue(42).parse().unwrap());
@@ -104,23 +109,27 @@ impl Forge {
             .unwrap_or_else(|| "Intro".into())
     }
 
-    async fn change(&self, change: ProgressChange) -> Option<Recording> {
-        let progress = (self.manager.spaces)
-            .set_progress(&*self.manager, &self.selector(), change)
-            .await
-            .unwrap();
-        let blockers = progress.into_iter().flat_map(|progress| progress.blockers);
-        blockers.last().and_then(|blocker| blocker.recorded)
-    }
-
-    async fn block(&self, blocker: Blocker) -> Option<Recording> {
+    async fn block(&self, blocker: Blocker) {
         let change = ProgressChange::AddBlocker {
             blocker,
             step: None,
             reason: "Needs the API".into(),
-            issue: None,
         };
-        self.change(change).await
+        (self.manager.spaces)
+            .set_progress(&*self.manager, &self.selector(), change)
+            .await
+            .unwrap();
+    }
+
+    /// The targets of the workspace's own blockers.
+    async fn blockers(&self) -> Vec<String> {
+        let progress = (self.manager.spaces.space_progress(&self.selector()))
+            .await
+            .unwrap();
+        (progress.into_iter())
+            .flat_map(|progress| progress.blockers)
+            .map(|blocker| blocker.target)
+            .collect()
     }
 
     /// Have the workspace add and remove blockers of its issue 42, by
@@ -159,11 +168,15 @@ impl Forge {
 const CLOSED: u64 = 77;
 
 /// A Forgejo for `team/repo`, with issue dependencies turned off, that
-/// keeps each issue's body as its edits leave it. Every issue is open but
-/// [`CLOSED`], and it has no PRs.
-fn server(bodies: Bodies) -> shoal_forge::test_support::Server {
+/// keeps each issue's body as its edits leave it, and each request that
+/// would change anything in `changes`. Every issue is open but [`CLOSED`],
+/// and it has no PRs.
+fn server(bodies: Bodies, changes: Changes) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let (method, path) = request.line.split_once(' ').unwrap_or_default();
+        if method != "GET" {
+            changes.lock().unwrap().push(request.line.clone());
+        }
         let path = path.split_once('?').map_or(path, |(path, _)| path);
         let host = request.header("Host").unwrap_or_default().to_owned();
         let issue = |number: u64, body: String| {
@@ -205,120 +218,25 @@ fn server(bodies: Bodies) -> shoal_forge::test_support::Server {
     })
 }
 
-fn listed(forge: &Forge, state: SectionState) -> Option<Recording> {
-    Some(Recording::Section {
-        issue: forge.issue(42).parse().unwrap(),
-        state,
-    })
-}
-
 #[tokio::test]
-async fn an_issue_blocker_the_forge_refuses_shows_on_both_issues_until_it_goes() {
+async fn a_space_s_blockers_change_nothing_on_the_forge() {
     let forge = Forge::new().await;
-    let blocker = || Blocker::Issue(ItemInput::Number(12));
-    let recorded = forge.block(blocker()).await;
-    assert_eq!(recorded, listed(&forge, SectionState::Listing));
-    forge.write_sections().await;
-    let line = format!("- {}: Needs the API", forge.issue(12));
-    let assigned = forge.body(42);
-    assert!(
-        assigned.starts_with("Intro\n\n<!-- shoal:blocked-by -->") && assigned.contains(&line),
-        "{assigned}"
-    );
-    let blocking = forge.body(12);
-    assert!(
-        blocking.contains("<!-- shoal:blocks -->") && blocking.contains(&forge.issue(42)),
-        "{blocking}"
-    );
-    let progress = (forge.manager.spaces.space_progress(&forge.selector()))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        progress.blockers[0].recorded,
-        listed(&forge, SectionState::Listed)
-    );
-    let removed = ProgressChange::RemoveBlocker {
-        blocker: blocker(),
-        step: None,
-    };
-    forge.change(removed).await;
-    forge.write_sections().await;
-    assert_eq!(forge.body(42), "Intro");
-    assert_eq!(forge.body(12), "Intro");
-}
-
-#[tokio::test]
-async fn deleting_a_line_lifts_its_blocker_and_leaves_the_others() {
-    let forge = Forge::new().await;
+    forge.changes.lock().unwrap().clear();
     let run = format!("{}/actions/runs/9", forge.url);
     forge.block(Blocker::Issue(ItemInput::Number(12))).await;
-    let recorded = (forge.block(Blocker::CiRun(run.parse().unwrap()))).await;
-    assert_eq!(recorded, listed(&forge, SectionState::Listing));
+    forge.block(Blocker::CiRun(run.parse().unwrap())).await;
     forge.write_sections().await;
-    let line = format!("- {}: Needs the API\n", forge.issue(12));
-    let edited = forge.body(42).replace(&line, "");
-    forge.bodies.lock().unwrap().insert(42, edited);
-    let open = |kind, target: String| ((kind, target), Lookup::Open);
-    let lookups: Lookups = [
-        open(BlockerKind::Issue, forge.issue(12)),
-        open(BlockerKind::CiRun, run.clone()),
-    ]
-    .into_iter()
-    .collect();
-    let cleared = (forge.manager.spaces)
-        .clear_progress_blockers(&*forge.manager, &lookups)
-        .await
-        .unwrap();
-    let how: Vec<_> = (cleared.iter())
-        .flat_map(|cleared| &cleared.cleared)
-        .map(|event| (event.blocker.target.clone(), event.cleared.clone().unwrap()))
-        .collect();
-    assert_eq!(how.len(), 1, "{how:?}");
-    assert_eq!(how[0].0, forge.issue(12));
-    assert!(how[0].1.contains("deleted"), "{}", how[0].1);
-    forge.write_sections().await;
-    let assigned = forge.body(42);
-    assert!(assigned.contains(&run), "{assigned}");
-    assert_eq!(forge.body(12), "Intro");
-}
-
-#[tokio::test]
-async fn an_issue_s_own_line_stays_once_the_space_blocker_goes() {
-    let forge = Forge::new().await;
-    let blocker = || Blocker::Issue(ItemInput::Number(12));
-    forge.block(blocker()).await;
-    let line = BlockerChange::Line {
-        reason: Unrecordable::Disabled,
-    };
-    assert_eq!(forge.edit_blockers(&[12], &[]).await, [line]);
-    let removed = ProgressChange::RemoveBlocker {
-        blocker: blocker(),
-        step: None,
-    };
-    forge.change(removed).await;
-    forge.write_sections().await;
-    let assigned = forge.body(42);
-    let own = format!("- {}\n", forge.issue(12));
-    assert!(assigned.contains(&own), "{assigned}");
-    assert!(
-        forge.body(12).contains(&forge.issue(42)),
-        "{}",
-        forge.body(12)
-    );
-    let gone = BlockerChange::Removed {
-        dependency: false,
-        line: true,
-    };
-    assert_eq!(forge.edit_blockers(&[], &[12]).await, [gone]);
-    forge.write_sections().await;
+    assert_eq!(forge.blockers().await, [forge.issue(12), run]);
+    let changes = forge.changes.lock().unwrap().clone();
+    assert!(changes.is_empty(), "{changes:?}");
     assert_eq!(forge.body(42), "Intro");
     assert_eq!(forge.body(12), "Intro");
 }
 
 #[tokio::test]
-async fn removing_an_issue_s_blocker_lifts_the_space_blocker_it_records() {
+async fn removing_an_issue_s_blocker_leaves_the_space_s_blocker_on_it() {
     let forge = Forge::new().await;
+    forge.edit_blockers(&[12], &[]).await;
     forge.block(Blocker::Issue(ItemInput::Number(12))).await;
     forge.write_sections().await;
     let gone = BlockerChange::Removed {
@@ -326,15 +244,10 @@ async fn removing_an_issue_s_blocker_lifts_the_space_blocker_it_records() {
         line: true,
     };
     assert_eq!(forge.edit_blockers(&[], &[12]).await, [gone]);
-    let progress = (forge.manager.spaces.space_progress(&forge.selector()))
-        .await
-        .unwrap();
-    let blockers = progress
-        .map(|progress| progress.blockers)
-        .unwrap_or_default();
-    assert!(blockers.is_empty(), "{blockers:?}");
+    assert_eq!(forge.blockers().await, [forge.issue(12)]);
     forge.write_sections().await;
     assert_eq!(forge.body(42), "Intro");
+    assert_eq!(forge.body(12), "Intro");
 }
 
 #[tokio::test]

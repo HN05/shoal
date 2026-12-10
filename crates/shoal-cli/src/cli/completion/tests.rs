@@ -633,7 +633,6 @@ fn record_flags_complete_their_records() {
         (&["start"], "issue", Target::LinkedIssues),
         (&["create"], "issue", Target::LinkedIssues),
         (&["convert", "workspace"], "issue", Target::LinkedIssues),
-        (&["progress"], "issue", Target::LinkedIssues),
         (&["queue", "start"], "entry", Target::QueueEntries),
         (&["queue", "cancel"], "entry", Target::QueueEntries),
         (&["restore"], "checkpoint", Target::Checkpoints),

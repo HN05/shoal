@@ -9,7 +9,6 @@ shoal progress --space 4                                           # Another wor
 shoal progress --steps < plan.md                                   # Replace the steps (empty input clears them)
 shoal progress --add-blocker i1468 --reason "CI runner is down"    # Record what blocks the space
 shoal progress --add-blocker <id> --step 3 --reason "Needs the API" # Record what blocks step 3
-shoal progress --add-blocker pr12 --issue 42 --reason "Needs the API" # Hold back the assigned i42
 shoal progress --remove-blocker 1468 [--step 3]                    # Remove one
 ```
 
@@ -69,36 +68,6 @@ name when it has none. The blocker goes when the plan drops the step.
 A space is blocked while it has a blocker of its own, or while every step that
 is not done has one.
 
-### Blockers on the forge
-
-An issue or PR blocker of a space with an assigned issue also shows on the
-forge, as a "blocked by" dependency of that issue. Shoal writes it as the
-agent account, without approval, as it adds assignees. A space with several
-assigned issues names the one the blocker holds back with `--issue`, and
-`--add-blocker` without it is refused with the choices.
-
-- A blocker that goes takes the dependency Shoal wrote for it along:
-  `--remove-blocker`, `shoal done`, a step the plan drops, a blocker that
-  clears, and removing the space. A dependency that existed before the
-  blocker stays on the forge, and so does one another space's blocker still
-  ties, or whose issue a space on another machine of the network works.
-- Removing the dependency on the forge, whoever wrote it, clears its blocker
-  within a check, as [When a blocker clears](#when-a-blocker-clears) says.
-- A dependency added by hand on the forge never becomes a blocker.
-- A blocker no dependency can record goes in the issue's body instead, as
-  [Blockers in the issue's body](#blockers-in-the-issues-body) says.
-- Every blocker of a space without an assigned issue stays in Shoal only.
-- A blocker that is the assigned issue it would hold back stays in Shoal
-  only, since an issue cannot depend on itself.
-- A write or removal the forge fails is tried again with each check.
-- [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue) on a
-  dependency Shoal wrote for a blocker hands it to the issue: it stays on the
-  forge when the blocker goes. `--remove-blocker` removes it, and clears its
-  blocker at once.
-
-[`[issue] record_blockers = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
-keeps every blocker in Shoal only.
-
 `shoal log` shows each added and removed blocker as a `blocker_added` or
 `blocker_removed` event. When a space becomes blocked, Shoal sends its
 coordinator a `space_blocked` alert. The alert names the
@@ -106,39 +75,18 @@ space and what blocks it, and goes the way `shoal done`'s notice goes. A space
 alerts again only after it clears and becomes blocked again. Nothing else about
 blockers notifies.
 
-### Blockers in the issue's body
+### Blockers stay in Shoal
 
-A space or CI run blocker, and an issue or PR blocker the forge cannot
-record, such as a PR on GitHub, shows as a line of the "Blocked by" section
-Shoal keeps at the end of the assigned issue's body. A space blocker names
-the space by number and name. `--issue` picks the issue as it does for a
-dependency.
+A space's blockers hold back its agent and show in `shoal list`,
+`shoal status` and, with [`[pr] progress`](#progress-in-draft-prs), the
+progress section of the space's own draft PRs. They write nothing to the
+forge: no dependency, and no line of an issue's body. To record on the forge
+that one issue waits for another, use
+[`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue), which
+holds back every agent that starts on the issue.
 
-```markdown
-<!-- shoal:blocked-by -->
-**Blocked by**, as Shoal records it. Deleting a line lifts its blocker.
-
-- https://github.com/acme/app/pull/5: Needs the API
-- Space 12 (Login fix): Needs its migration <!-- shoal:space 7caabcdc-… -->
-<!-- /shoal:blocked-by -->
-```
-
-- Deleting a line on the forge clears its blocker within a check, as
-  [When a blocker clears](#when-a-blocker-clears) says. Deleting the
-  section deletes every line.
-- An issue or PR the section lists, of the assigned issue's repository,
-  shows a "Blocks" section at the end of its own body that names the
-  assigned issue. Editing it changes nothing.
-- Shoal removes a line when its blocker goes, and a section once it is
-  empty, unless the issue lists the item itself, as
-  [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue) does.
-  Such a line names only the item. The rest of the body stays as it was,
-  byte for byte.
-- `shoal issue edit --remove-blocker` removes a line, and clears its
-  blocker at once.
-- Shoal edits an issue or PR at most once a minute, as the agent account,
-  and always writes the latest sections in the end. Watches leave its edits
-  out. A failed edit is tried again a minute later.
+A space blocker goes with `--remove-blocker` or `shoal done`, or when its
+item clears. No edit on the forge removes it.
 
 ### When a blocker clears
 
@@ -151,12 +99,6 @@ Shoal checks blockers every 30 seconds. A blocker clears once:
 - a CI run passes, as after a rerun. It also clears once the newest finished
   run of its workflow on the default branch passes and started after it,
   whatever branch the blocking run was on.
-- its dependency on the forge is removed. Each check reads the dependencies
-  of each assigned issue that has one Shoal tied to a blocker, once per
-  issue.
-- its line is deleted from the "Blocked by" section of its assigned issue.
-  Each check reads the body of each assigned issue whose section Shoal
-  wrote, once per issue.
 
 Shoal removes each cleared blocker as a `blocker_cleared` event that names what
 cleared it. It tells the space's agent what cleared and what still blocks the

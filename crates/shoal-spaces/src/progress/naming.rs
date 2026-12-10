@@ -9,7 +9,6 @@ use shoal_protocol::progress::Blocker;
 use super::{
     Change,
     blockers::{self, Named},
-    recording,
 };
 use crate::{
     forge::{
@@ -23,7 +22,7 @@ use crate::{
     state::BlockerKind,
 };
 use shoal_protocol::{
-    progress::{ProgressChange, RecordedBlocker, Recording},
+    progress::{ProgressChange, RecordedBlocker},
     space_names::SpaceSelector,
 };
 
@@ -39,13 +38,9 @@ impl Spaces {
                 blocker,
                 step,
                 reason,
-                issue,
             } => {
-                let mut blocker = (self.recorded_blocker(daemon, space, blocker, reason)).await?;
+                let blocker = (self.recorded_blocker(daemon, space, blocker, reason)).await?;
                 let item = blockers::Stored::item_of(&blocker);
-                blocker.recorded = self
-                    .recording(daemon, space, blocker.kind, item.as_ref(), issue.as_ref())
-                    .await?;
                 Change::AddBlocker {
                     blocker,
                     item,
@@ -89,30 +84,6 @@ impl Spaces {
             lookup_failed: None,
             recorded: None,
         })
-    }
-
-    /// Where a new blocker of `kind` of `space`, which names `item`, is
-    /// recorded, on the assigned issue `chosen` names.
-    async fn recording(
-        &self,
-        daemon: &dyn Daemon,
-        space: &Space,
-        kind: BlockerKind,
-        item: Option<&ItemRef>,
-        chosen: Option<&ItemInput>,
-    ) -> Result<Option<Recording>> {
-        let settings = daemon.settings().acting_settings(space).await?;
-        let assigned: Vec<ItemRef> = (daemon.links().issue_registrations(&space.id).await?)
-            .into_iter()
-            .map(|registration| registration.url)
-            .collect();
-        recording::recording(
-            kind,
-            item,
-            settings.issue.record_blockers,
-            &assigned,
-            chosen,
-        )
     }
 
     /// Matches by what `blocker` says, and by what that looks up to while it

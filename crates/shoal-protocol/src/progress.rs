@@ -359,15 +359,11 @@ pub enum ProgressChange {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
     },
-    /// `issue` names the assigned issue an issue or PR blocker holds back,
-    /// which a space with several needs.
     AddBlocker {
         blocker: Blocker,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         step: Option<StepNumber>,
         reason: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        issue: Option<ItemInput>,
     },
     RemoveBlocker {
         blocker: Blocker,

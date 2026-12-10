@@ -132,7 +132,6 @@ async fn an_issue_is_worked_on_until_its_space_is_done_and_waited_for_by_blocker
         blocker: Blocker::Issue(issue(4).parse().unwrap()),
         step: None,
         reason: "main is broken".into(),
-        issue: None,
     };
     let blocked = SpaceSelector::id(&planning.id);
     (manager.spaces.set_progress(&*manager, &blocked, block))

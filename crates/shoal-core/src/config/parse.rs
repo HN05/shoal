@@ -37,6 +37,10 @@ const REMOVED: &[(&[&str], &str)] = &[
     ),
     (&["idle_stop"], "[idle_stop] enabled is now [sleep] enabled"),
     (
+        &["issue", "record_blockers"],
+        "[issue] record_blockers is gone: a space's blockers stay in Shoal; record an issue's own with shoal issue edit --add-blocker",
+    ),
+    (
         &["sleep", "idle"],
         "[sleep] idle is gone: idle agents sleep unless you are engaged with them, as [sleep] enabled sets",
     ),

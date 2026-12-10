@@ -15,7 +15,6 @@ use crate::{
     client::progress,
 };
 use shoal_protocol::{
-    forge::items::reference::ItemInput,
     progress::{
         NamedBlocker, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState,
     },
@@ -25,8 +24,6 @@ use shoal_protocol::{
 pub(super) struct BlockerFlags {
     pub add: Option<String>,
     pub reason: Option<String>,
-    /// The assigned issue the added blocker holds back.
-    pub issue: Option<ItemInput>,
     pub remove: Option<String>,
     /// The step it blocks; the space without one.
     pub step: Option<StepNumber>,
@@ -86,7 +83,6 @@ enum BlockerChange {
         blocker: NamedBlocker,
         step: Option<StepNumber>,
         reason: String,
-        issue: Option<ItemInput>,
     },
     Remove {
         blocker: NamedBlocker,
@@ -100,7 +96,6 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
     let BlockerFlags {
         add,
         reason,
-        issue,
         remove,
         step,
     } = flags;
@@ -112,7 +107,6 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
                 blocker: NamedBlocker::parse(&add)?,
                 step,
                 reason,
-                issue,
             })
         }
         (None, Some(remove)) => Some(BlockerChange::Remove {
@@ -136,12 +130,10 @@ impl BlockerChange {
                 blocker,
                 step,
                 reason,
-                issue,
             } => ProgressChange::AddBlocker {
                 blocker: super::blockers::resolved(ctx, blocker, Some(space)).await?,
                 step,
                 reason,
-                issue,
             },
             Self::Remove { blocker, step } => ProgressChange::RemoveBlocker {
                 blocker: super::blockers::resolved(ctx, blocker, Some(space)).await?,

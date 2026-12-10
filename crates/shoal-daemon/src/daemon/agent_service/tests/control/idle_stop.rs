@@ -431,7 +431,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         blocker: blocker.clone(),
         step: None,
         reason: "Needs the API".into(),
-        issue: None,
     };
     manager
         .spaces
@@ -620,7 +619,6 @@ async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again
         blocker: Blocker::Pr("https://github.com/team/app/pull/8".parse().unwrap()),
         step: None,
         reason: "Needs the API".into(),
-        issue: None,
     };
     (manager.spaces)
         .set_progress(&*manager, &selector, change)
@@ -731,7 +729,6 @@ async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
         blocker,
         step: None,
         reason: "Needs the API".into(),
-        issue: None,
     };
     (manager
         .spaces
