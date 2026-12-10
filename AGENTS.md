@@ -665,9 +665,8 @@ Close an audit issue when it is fixed, or explain in a comment or with
   review: `git range-diff origin/main <reviewed> HEAD` shows its commits
   unchanged, or changed only in context lines or in conflicts resolved by
   keeping both sides.
-- A review covers the head whose SHA is its `commit_id` in
-  `shoal forge api 'repos/{owner}/{repo}/pulls/<number>/reviews'`, and every
-  head that only rebases it. Run `shoal ready` only once the latest review
+- A forge review covers the commit `shoal view` names for it, and every head
+  that only rebases it. Run `shoal ready` only once the latest review
   covers the current head and comes back clean. Green CI alone is not enough,
   nor is replying to or resolving every thread.
 

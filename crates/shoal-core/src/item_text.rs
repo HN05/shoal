@@ -225,8 +225,11 @@ impl<P: Paint> Text<'_, P> {
     }
 
     fn review(&mut self, review: &Review) {
+        let commit = (review.commit.as_ref()).map_or_else(String::new, |commit| {
+            format!(" · commit {}", commit.short())
+        });
         self.line(&format!(
-            "  {} · {} · {}",
+            "  {} · {} · {}{commit}",
             review.author, review.state, review.submitted_at
         ));
         self.indented(&review.body, 4);

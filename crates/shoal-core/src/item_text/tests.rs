@@ -8,6 +8,7 @@ use crate::forge::{
     items::{item::ItemState, link::ItemKind},
     numbers::CommentId,
 };
+use shoal_refs::CommitId;
 
 const ISSUE: &str = "https://forge.example/team/app/issues/34";
 const PR: &str = "https://forge.example/team/app/pulls/35";
@@ -223,6 +224,24 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
     );
     assert!(
         text.contains("    src/main.rs · grace · 2026-12-03T10:00:00Z · comment 8 in thread 7"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_review_names_the_commit_it_covers() {
+    let mut pull = pull();
+    pull.reviews = Some(vec![Review {
+        author: "grace".into(),
+        state: "approved".into(),
+        submitted_at: "2026-12-03T10:00:00Z".into(),
+        commit: Some(CommitId::from("0123456789abcdef0123456789abcdef01234567")),
+        body: String::new(),
+        comments: Vec::new(),
+    }]);
+    let text = plain(&view(PR, ItemKind::Pr, pull));
+    assert!(
+        text.contains("  grace · approved · 2026-12-03T10:00:00Z · commit 0123456789ab\n"),
         "{text}"
     );
 }
