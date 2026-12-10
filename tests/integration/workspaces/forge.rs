@@ -1,11 +1,7 @@
-//! The forge: reviews, linked items and their watches, PR cleanup,
-//! restacking and `shoal view`.
 use super::chats::start_test_chat;
 use super::*;
 use support::forge::github_search;
 
-/// GitHub's answers listing `issues` and `pulls` as team/project's open
-/// items, each PR from its `topic` branch.
 pub(crate) fn github_open_items(
     issues: &[(u64, &str)],
     pulls: &[(u64, &str)],
@@ -39,9 +35,6 @@ pub(crate) fn github_open_items(
     responses
 }
 
-/// The REST answers for open issue `number` of GitHub's team/project,
-/// titled `title` and described by `body`, which no issue blocks and
-/// nobody commented on.
 pub(crate) fn github_issue(number: u64, title: &str, body: &str) -> serde_json::Map<String, Value> {
     let issue = format!("repos/team/project/issues/{number}");
     let responses = serde_json::json!({
@@ -56,9 +49,6 @@ pub(crate) fn github_issue(number: u64, title: &str, body: &str) -> serde_json::
     responses.as_object().unwrap().clone()
 }
 
-/// The REST answers for open issue `number` of Forgejo's team/project,
-/// titled `title` and described by `body`, which no issue blocks and
-/// nobody commented on.
 pub(crate) fn forgejo_issue(
     number: u64,
     title: &str,
@@ -77,16 +67,12 @@ pub(crate) fn forgejo_issue(
     responses.as_object().unwrap().clone()
 }
 
-/// Answer each of `responses` besides the scripted forge's other
-/// responses in `home`.
 pub(crate) fn script_all(home: &Path, responses: serde_json::Map<String, Value>) {
     for (key, answer) in responses {
         script(home, &key, answer);
     }
 }
 
-/// The REST answers for open PR `number` of `branch` on GitHub's
-/// team/project and its activity, which has none.
 fn github_pr(number: u64, branch: &str) -> serde_json::Map<String, Value> {
     let pull = format!("repos/team/project/pulls/{number}");
     let commit = "repos/team/project/commits/head";
@@ -105,9 +91,6 @@ fn github_pr(number: u64, branch: &str) -> serde_json::Map<String, Value> {
     responses.as_object().unwrap().clone()
 }
 
-/// A start on a PR whose head branch a workspace that cannot reopen has,
-/// as one whose setup failed, is refused before a picker asks for its
-/// agent.
 #[test]
 fn a_prs_start_refuses_a_head_workspace_that_cannot_reopen_before_prompting() {
     let fixture = Fixture::new();
@@ -122,8 +105,6 @@ fn a_prs_start_refuses_a_head_workspace_that_cannot_reopen_before_prompting() {
     fixture.assert_refused_before_prompting(&args, "is failed");
 }
 
-/// The answer listing `runs` as the check runs on the head commit of a
-/// [`github_pr`].
 fn github_check_runs(runs: Value) -> (String, Value) {
     let count = runs.as_array().unwrap().len();
     (
@@ -132,8 +113,6 @@ fn github_check_runs(runs: Value) -> (String, Value) {
     )
 }
 
-/// An upstream remote served at ssh://git@forge.example/team/project.git;
-/// returns the author's clone.
 pub(crate) fn forge_origin(fixture: &Fixture) -> PathBuf {
     let author = upstream_remote(fixture);
     let remote = fixture.root.path().join("origin.git");
@@ -207,8 +186,6 @@ fn link_picks_an_omitted_open_issue_or_pull_request() {
     );
 }
 
-/// Answer `GET <endpoint>` under a forge's API root with `body`, besides
-/// the scripted forge's other responses in `home`.
 pub(crate) fn script_api(home: &Path, endpoint: &str, body: &Value) {
     script(
         home,
@@ -217,8 +194,6 @@ pub(crate) fn script_api(home: &Path, endpoint: &str, body: &Value) {
     );
 }
 
-/// Answer the request `key` names with `answer`, besides the scripted
-/// forge's other responses in `home`.
 pub(crate) fn script(home: &Path, key: &str, answer: Value) {
     let path = home.join("forge/responses.json");
     let mut responses: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
@@ -226,8 +201,6 @@ pub(crate) fn script(home: &Path, key: &str, answer: Value) {
     support::forge::respond(home, &responses);
 }
 
-/// The URLs of the forge requests sent from `home`, one per line, oldest
-/// first.
 pub(crate) fn requested_urls(home: &Path) -> String {
     let log = fs::read_to_string(home.join("forge/requests.jsonl")).unwrap_or_default();
     log.lines()
@@ -238,7 +211,6 @@ pub(crate) fn requested_urls(home: &Path) -> String {
         .collect()
 }
 
-/// A Forgejo PR of `team/repo` from its `head` branch at commit `sha`.
 pub(crate) fn forgejo_pull(number: u64, state: &str, head: &str, sha: &str) -> Value {
     let merged = state == "merged";
     serde_json::json!({"number": number, "title": format!("PR {number}"),
@@ -339,7 +311,6 @@ fn merged_retains_dirty_work_and_changed_head_across_restart_and_can_be_cancelle
 fn pr_cleanup_can_be_disabled_independently() {
     let fixture = Fixture::with_config(Some("[cleanup.pr]\nenabled=false\n"));
     fixture.add("keep");
-    // Linking does not depend on PR cleanup.
     fixture.add_github_origin();
     fixture.script_github(&github_pr(7, "keep"));
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("keep")]);
@@ -380,7 +351,6 @@ fn persisted_pr_registrations_survive_disabled_cleanup_and_clear_after_restart()
             fixture.ok(&["status", &fixture.id(name)])["pr_cleanup"],
             record
         );
-        // Clear remains allowed while disabled, including for a scoped caller.
         assert_eq!(
             fixture.ok(&[
                 "run",
@@ -439,7 +409,6 @@ fn repository_config_sets_pr_cleanup_over_the_global_default() {
     fixture.add("merged");
     assert_eq!(fixture.acknowledge("merged")["type"], "ok");
     wait_removed(&fixture, "merged");
-    // The saved config is the top layer.
     let saved = fixture.root.path().join("saved.toml");
     fs::write(&saved, "[cleanup.pr]\nenabled=false\n").unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
@@ -535,7 +504,6 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     }
     fixture.ok(&["link", "pr56", "assigned", "--space", &fixture.id("watch")]);
     fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("watch")]);
-    // Scoped callers can omit the workspace and register by number too.
     fixture.ok(&[
         "run",
         "--workspace",
@@ -552,9 +520,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
         fixture.ok(&["status", &fixture.id("watch")])["pr_cleanup"]["urls"][0],
         "https://github.com/team/repo/pull/56"
     );
-    // Watched PRs are looked up once the assignment is done.
     fixture.ok(&["done", &fixture.id("watch")]);
-    // A persisted number must not silently follow a changed origin.
     git(
         &fixture.repo,
         &[
@@ -629,7 +595,6 @@ fn pr_watch_checks_forgejo_merge_and_commits_through_the_api() {
         "--space",
         &fixture.id("forgejo-watch"),
     ]);
-    // A merge alone waits for the agent's explicit done.
     assert!(fixture.ok(&["status", &fixture.id("forgejo-watch")])["completion"].is_null());
     fixture.ok(&["done", &fixture.id("forgejo-watch")]);
     wait_removed(&fixture, "forgejo-watch");
@@ -648,7 +613,6 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     ]);
     let (runs, answer) = github_check_runs(checks.clone());
     responses.insert(runs, answer);
-    // Linked before its finding, which its watch then reports.
     fixture.script_github(&responses);
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
     responses.insert(
@@ -674,7 +638,6 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
         .iter()
         .map(|update| update["kind"].as_str().unwrap())
         .collect();
-    // The passing check waits for the one still running.
     assert_eq!(kinds, ["comment"]);
     assert_eq!(
         first["updates"][0]["message"],
@@ -697,7 +660,6 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     ]);
     assert!(!denied.status.success());
     fixture.restart();
-    // Completion being disabled does not disable activity waits.
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join(".shoal.toml"), "[cleanup.pr]\nenabled=false\n").unwrap();
     checks[0]["status"] = serde_json::json!("completed");
@@ -720,9 +682,7 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     let second: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(second["updates"].as_array().unwrap().len(), 2);
     assert_eq!(second["updates"][0]["message"], "review: success");
-    // The check has no Actions job; tests/forge.rs covers the log it adds.
     assert_eq!(second["updates"][1]["message"], "rust: failure");
-    // A conflict is reported once a second poll sees it at the same commits.
     let third = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
     assert_eq!(third["updates"].as_array().unwrap().len(), 1, "{third}");
     assert_eq!(third["updates"][0]["kind"], "merge_conflict");
@@ -738,7 +698,6 @@ fn a_newer_pr_wait_supersedes_the_older_one_without_taking_its_updates() {
     fixture.add("waits");
     fixture.add_github_origin();
     let mut responses = github_pr(7, "waits");
-    // Linked before its comment, which its watch then reports.
     fixture.script_github(&responses);
     // Lookups after linking hold until released, so the first wait is still polling when
     // the second starts.
@@ -792,8 +751,6 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
     fixture.add("items");
     fixture.add("other");
     fixture.add_github_origin();
-    // Issue `number` with one comment, and PR 7 with another; neither has
-    // one without `body`.
     let write_issue = |fixture: &Fixture, number: u64, body: Option<&str>| {
         let mut responses = github_pr(7, "items");
         let comments = |number: u64| {
@@ -813,7 +770,6 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         responses.extend(issue.as_object().unwrap().clone());
         fixture.script_github(&responses);
     };
-    // Linked before their comments, which their watches then report.
     write_issue(&fixture, 1, None);
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("items")]);
     fixture.ok(&[
@@ -912,7 +868,6 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         serde_json::json!([])
     );
     assert!(fixture.ok(&["status", &fixture.id("items")])["pr_cleanup"].is_null());
-    // With nothing linked, a watch waits for branch conflicts alone.
     let items = PathBuf::from(
         fixture.ok(&["status", &fixture.id("items")])["workspace"]["path"]
             .as_str()
@@ -1009,7 +964,6 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
             "https://forge.example/team/repo.git",
         ],
     );
-    // The unfiltered watch checks branch conflicts against the default branch.
     git(
         &fixture.repo,
         &[
@@ -1035,7 +989,6 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
             &comments,
         )
     };
-    // Linked before its comment, which its watch then reports.
     comments(serde_json::json!([]));
     fixture.ok(&[
         "link",
@@ -1157,15 +1110,12 @@ fn pr_wait_reports_forgejo_reviews_when_the_ci_lookup_fails() {
         &serde_json::json!([]),
     );
     script_api(home, &status, &checks("pending"));
-    // Linked before its review, which its watch then reports.
     script_api(home, reviews, &serde_json::json!([]));
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
     script_api(home, reviews, &review("A finding"));
     let first = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
-    // The passing check waits for rust.
     assert_eq!(first["updates"].as_array().unwrap().len(), 1, "{first}");
     assert_eq!(first["updates"][0]["kind"], "comment");
-    // A failed CI lookup reports itself without hiding a new review.
     script(
         home,
         &format!("GET {status}"),
@@ -1254,7 +1204,6 @@ fn manual_removal_keeps_a_branch_its_hooks_committed_to() {
                 &fixture.id("hook"),
             ]);
         }
-        // The final inspection sees the hook's commit, which only the branch has.
         let removal = fixture.ok(&["rm", "--wait", &fixture.id("hook"), "--yes"]);
         assert_eq!(removal["branch_deleted"], false);
         assert!(!Path::new(workspace["path"].as_str().unwrap()).exists());
@@ -1300,7 +1249,6 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
     commit_file(path, "version", "2\n");
     commit_file(path, "feature", "new\n");
     commit_file(&fixture.repo, "other", "main\n");
-    // Separate work picks the same number under a subject of its own.
     fs::write(fixture.repo.join("version"), "2\n").unwrap();
     git(&fixture.repo, &["add", "version"]);
     git_with_identity(&fixture.repo, &["commit", "-qm", "Bump version on main"]);
@@ -1327,7 +1275,6 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
         fixture.interactive(&["merge", "-s", &fixture.id("worker")], "n\n");
     assert!(!declined.status.success(), "{transcript}");
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), before);
-    // An agent's --yes leaves the question to whoever approves the merge.
     let binary = support::shoal_binary();
     let scoped = [
         "run",
@@ -1342,7 +1289,6 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
     let pending = fixture.run(&scoped);
     assert_eq!(pending.status.code(), Some(2));
     let pending: serde_json::Value = serde_json::from_slice(&pending.stdout).unwrap();
-    // The approver is told which sensitive files changed on both sides.
     let reason = pending["request"]["reason"].as_str().unwrap();
     assert!(reason.ends_with(": version."), "{reason}");
 
@@ -1384,7 +1330,6 @@ fn view_shows_linked_items_with_status_and_discussion() {
             "state":"open","user":{"login":"ann"},"labels":[{"name":"bug"}],"created_at":"t0"}},
         format!("GET repos/team/project/issues/3/comments{pages}"): {"body": [{"id":31,
             "user":{"login":"bob"},"created_at":"t1","body":"Same here"}]},
-        // The forge answers for another issue than the one asked for.
         "GET repos/team/project/issues/9": {"body": {"number":3}},
         format!("GET repos/team/project/issues/9/comments{pages}"): {"body": []},
         format!("GET repos/team/project/pulls/7/reviews{pages}"): {"body": [review]},
@@ -1435,9 +1380,6 @@ fn view_shows_linked_items_with_status_and_discussion() {
             &serde_json::json!(false)
         )
     );
-    // This forge answers no log, comparison or run lookup; tests/forge.rs
-    // covers failed logs, how far a PR is behind and runs waiting for
-    // approval.
     let errors = pr["errors"].as_array().unwrap();
     assert!(
         errors.iter().all(|error| {
@@ -1550,7 +1492,6 @@ cat "$HOME/release" > /dev/null
     assert_eq!(web, serde_json::json!([pr]));
     wait_until("the opener's second URL", || opened_lines() == 2);
     fs::write(&release, "").unwrap();
-    // Ctrl-O in the chooser opens the chosen item instead.
     let (output, transcript) = fixture.terminal_command(
         fixture.command().arg("list").env("VIEW_KEY", "ctrl-o"),
         "",
@@ -1564,7 +1505,6 @@ cat "$HOME/release" > /dev/null
         fs::read_to_string(&opened).unwrap(),
         format!("{issue}\n{pr}\n{pr}\n")
     );
-    // Without an opener the URL is still printed, and the command fails.
     let nothing = root.join("no-programs");
     fs::create_dir(&nothing).unwrap();
     let missing = fixture
@@ -1579,7 +1519,6 @@ cat "$HOME/release" > /dev/null
         "{}",
         printed(&missing)
     );
-    // A workspace process cannot open windows on the user's screen.
     let scoped = fixture.run(&[
         "run",
         "--workspace",
@@ -1591,7 +1530,6 @@ cat "$HOME/release" > /dev/null
     ]);
     assert!(!scoped.status.success());
 
-    // An unreadable item reports its error and fails the command.
     let missing = fixture.run(&["--json", "view", "i9", "--space", &fixture.id("view")]);
     assert_eq!(missing.status.code(), Some(1));
     let missing: Value = serde_json::from_slice(&missing.stdout).unwrap();
@@ -1622,11 +1560,7 @@ fn chained_base_prs_retarget_the_prs_stacked_on_them_past_every_merged_branch() 
     restack_on_merge(false, &chain, "lower-2");
 }
 
-/// Merge the PRs of the `lower` workspace, each a number with its head and
-/// base branch, and check that `upper`, whose PR targets `upper_base`, is
-/// restacked and its PR retargeted to `main`.
 fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &str) {
-    // Both forges read and PATCH the PR through their API with the token.
     let mut fixture = Fixture::with_config(Some(
         "machine.forges.\"github.com\".user_token = \"secret123\"\n\
              machine.forges.\"forge.example\".user_token = \"secret123\"\n\
@@ -1732,9 +1666,8 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     assert!(restacked);
 }
 
-/// Watch `space`'s PRs until an update of `kind` arrives. Each watch ends at
-/// the first update, and a PR activity lookup that failed around a restart
-/// may report before the update awaited.
+/// Each watch ends at the first update, and a PR activity lookup that failed
+/// around a restart may report before the update awaited.
 fn watch_for_update(fixture: &Fixture, space: &str, kind: &str) -> Value {
     let hang_guard = support::HANG_GUARD.as_secs().to_string();
     let mut earlier = Vec::new();
@@ -1803,7 +1736,6 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
         "[cleanup.auto]\nenabled=false\n[cleanup.pr]\nenabled=false\n",
     )
     .unwrap();
-    // An unknown merge holds the base back and records why, without alerts.
     write_pr(&fixture, 1, "merged", "lower", "main", head.trim());
     fs::write(root.join("forge/fail"), "commits").unwrap();
     fixture.restart();
@@ -1848,7 +1780,6 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
         fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
         "lower"
     );
-    // Recovery restacks and clears the recorded error.
     write_pr(&fixture, 1, "merged", "lower", "main", head.trim());
     fixture.restart();
     wait_until("restack after recovery", || {
@@ -1882,7 +1813,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
         let mut pull = forgejo_pull(8, "open", "topic", head);
         pull["head"]["repo"]["full_name"] = "someone/project".into();
         script_api(fixture.root.path(), "repos/team/project/pulls/8", &pull);
-        // An agent's first message reads the PR as `shoal view` does.
         let timeline = "repos/team/project/issues/8/timeline?limit=50&page=1";
         script_api(fixture.root.path(), timeline, &serde_json::json!([]));
     };
@@ -1905,7 +1835,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     script(&first);
     let output = run(&["--json", "create", url]);
     assert!(output.status.success(), "{}", printed(&output));
-    // Named after the PR's title, in a directory named after its number.
     let workspace = &fixture.ok(&["status", &fixture.id("PR 8")])["workspace"];
     assert!(
         workspace["path"].as_str().unwrap().ends_with("/pr-8"),
@@ -1914,7 +1843,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     assert_eq!(workspace["branch"], Value::Null);
     assert_eq!(workspace["at"]["made_for"], serde_json::json!({"pr": 8}));
     assert_eq!(workspace["at"]["commit"], first);
-    // Its diff compares with the PR's base.
     assert_eq!(
         workspace["checkout"]["base"]["reference"],
         "refs/remotes/origin/main"
@@ -1922,8 +1850,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let pr = serde_json::json!({"kind": "pr", "url": url, "title": "PR 8"});
     assert_eq!(workspace["links"]["prs"], serde_json::json!([pr]));
 
-    // Adding the PR again reuses its workspace, where an agent of its own
-    // starts at the PR's head.
     let output = run(&["--json", "create", url]);
     assert!(output.status.success(), "{}", printed(&output));
     let added: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1940,7 +1866,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let agent_head = fs::read_to_string(fixture.root.path().join("agent-head")).unwrap();
     assert_eq!(agent_head.trim(), first);
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-    // On a terminal too, the PR settles what the addition opens.
     let (output, transcript) = fixture.interactive_command(
         fixture
             .command()
@@ -1954,7 +1879,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let output = run(&["create", url, "--git-profile", "work"]);
     assert!(!output.status.success());
 
-    // A moved head moves the workspace with it.
     let second = push_fork_head("second");
     script(&second);
     let output = run(&["create", url]);
@@ -1964,7 +1888,6 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     assert_eq!(moved["at"]["commit"], second);
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
 
-    // Adding the PR anew runs its setup hooks once.
     fixture.ok(&["rm", "--wait", &fixture.id("PR 8"), "--yes"]);
     let local = fixture.root.path().join("local.toml");
     let hook = fixture.root.path().join("post-setup.sh");
@@ -2044,7 +1967,6 @@ fn a_chat_requests_the_review_of_its_linked_pr() {
             .output()
             .unwrap()
     };
-    // Nothing linked: nothing to review.
     let output = run(&["review", "request", &fixture.id("planning")]);
     assert!(!output.status.success(), "{}", printed(&output));
     let link = [
@@ -2056,7 +1978,6 @@ fn a_chat_requests_the_review_of_its_linked_pr() {
     ];
     let output = run(&link);
     assert!(output.status.success(), "{}", printed(&output));
-    // The linked PR is what it reviews.
     let output = run(&["review", "request", &fixture.id("planning")]);
     assert!(output.status.success(), "{}", printed(&output));
     let review: Value = serde_json::from_slice(&output.stdout).unwrap();
