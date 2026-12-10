@@ -168,11 +168,9 @@ impl Coordination {
         message: String,
     ) -> Result<()> {
         let accessed = self.accessed_worktree(daemon, caller, worktree).await?;
-        let here = self.placement_here(caller, to).await?;
-        let elsewhere = self.placement_elsewhere(daemon, caller, to).await;
         let giving = Giving {
             to: to.clone(),
-            placement: here.or(elsewhere),
+            placement: self.placement(daemon, caller, to).await?,
             access,
             hold,
         };
@@ -190,17 +188,26 @@ impl Coordination {
     ) -> Result<AccessedWorktree> {
         let mut accessors = Vec::new();
         for access in daemon.spaces().worktree_accesses(worktree).await? {
-            let here = self.placement_here(caller, &access.space).await?;
-            let elsewhere = self
-                .placement_elsewhere(daemon, caller, &access.space)
-                .await;
-            accessors.push(access.at(here.or(elsewhere)));
+            let placement = self.placement(daemon, caller, &access.space).await?;
+            accessors.push(access.at(placement));
         }
         Ok(AccessedWorktree {
             id: worktree.clone(),
             accessors,
             granted: Placement::of_worktree(caller.granted.as_ref(), worktree),
         })
+    }
+
+    /// Where the space `id` lies for `caller`, in this machine's tree and
+    /// through the spaces above it on other machines.
+    async fn placement(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+    ) -> Result<Placement> {
+        let here = self.placement_here(caller, id).await?;
+        Ok(here.or(self.placement_elsewhere(daemon, caller, id).await))
     }
 
     /// Where the space `id` lies for `caller` in this machine's tree.
