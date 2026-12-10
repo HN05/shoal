@@ -7,18 +7,13 @@ use crate::transport::{
     api::{Request, TransportRequests},
 };
 
-/// How the forge takes a commit status.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait StatusPosts {
-    /// The request that posts `status` on `commit` of `repo`.
     fn status_post(&self, repo: &ForgeRepo, commit: &CommitId, status: &CommitStatus) -> Request;
 }
 
-/// Posting commit statuses.
 #[shoal_forge_derive::extension(pub StatusRequests)]
 impl ForgeRepo {
-    /// Post `status` on `commit` as `account`, replacing the status of the
-    /// same context there.
     pub async fn post_status(
         &self,
         account: &Account,

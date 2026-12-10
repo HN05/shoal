@@ -79,7 +79,6 @@ pub(crate) fn text_field(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
 
-/// A commit the forge names, which it leaves out or empty where it has none.
 pub(crate) fn commit_field(value: &Value) -> Option<CommitId> {
     value
         .as_str()
