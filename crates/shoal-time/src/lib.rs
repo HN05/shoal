@@ -110,6 +110,13 @@ impl UnixTime {
         ))
     }
 
+    /// The time an RFC 3339 timestamp names, in whole seconds, as agent
+    /// tools write it; `None` for other text.
+    pub fn from_rfc3339(text: &str) -> Option<Self> {
+        let timestamp: jiff::Timestamp = text.parse().ok()?;
+        Some(Self(timestamp.as_second()))
+    }
+
     fn local(self, with_seconds: bool) -> String {
         let Some(local) = Calendar::local(self) else {
             return self.to_string();

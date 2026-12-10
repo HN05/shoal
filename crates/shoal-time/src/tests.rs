@@ -25,6 +25,14 @@ fn utc_times_are_rfc_3339() {
 }
 
 #[test]
+fn rfc_3339_timestamps_read_as_whole_seconds_in_any_offset() {
+    let noon = Some(UnixTime::from_seconds(1_795_694_400));
+    assert_eq!(UnixTime::from_rfc3339("2026-11-26T12:00:00.987Z"), noon);
+    assert_eq!(UnixTime::from_rfc3339("2026-11-26T13:00:00+01:00"), noon);
+    assert_eq!(UnixTime::from_rfc3339("yesterday"), None);
+}
+
+#[test]
 fn calendar_days_count_from_the_epoch() {
     let day = |year, month, day| {
         Calendar {
