@@ -11,7 +11,9 @@ Write the global config with `shoal config set KEY VALUE`, and a repository's
 local config with `shoal config set --repo <repository> KEY VALUE`. Never edit
 either file yourself: both commands keep its comments, and your `admin`
 permission decides whether they write at once or ask first. When the global
-config does not exist yet, run `shoal config install default` first. After
+config does not exist yet, run `shoal config install default` first. Check
+what you wrote with `shoal config check`, or `shoal config check --repo
+<repository>` for a local config, and fix each error it reports. After
 `shoal config reload`, tell the user if the daemon rejected the file.
 
 For a repository, ask the user in a thread (`shoal thread open`, then
@@ -24,7 +26,7 @@ shows, say so when you ask.
 - To commit it, create a workspace with
   `shoal create --repo <repository> --branch shoal-config`. In its directory,
   write `.shoal.toml`, or `.shoal/config.toml` when that file already exists,
-  and the scripts the config runs. Check the config with `shoal config show`,
+  and the scripts the config runs. Check the config with `shoal config check`,
   and test the setup script with `shoal setup`. Then commit them and open a PR
   with `shoal pr open`.
 - To save it locally, write only what the committed config lacks or must
