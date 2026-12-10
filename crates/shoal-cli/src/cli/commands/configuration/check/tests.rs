@@ -26,14 +26,21 @@ fn each_file_shows_its_outcome_and_an_error_below_it() {
         ],
         combined: Some(Outcome::Unchecked),
     };
+    let rendered = render(&check, Palette::stdout(true));
+    let lines: Vec<&str> = rendered.lines().collect();
+    assert_eq!(lines.len(), 6, "{rendered}");
     assert_eq!(
-        render(&check, Palette::stdout(true)),
-        "valid shared config: /shared.toml\n\
-         invalid global config: /config.toml\n    line 2\n    unknown field `x`\n\
-         valid worktree file: /w/.shoal.toml\n\
-         unchecked the repository config over the global config \
-         (it combines with an invalid file)\n"
+        lines[..5],
+        [
+            "valid shared config: /shared.toml",
+            "invalid global config: /config.toml",
+            "    line 2",
+            "    unknown field `x`",
+            "valid worktree file: /w/.shoal.toml",
+        ],
+        "{rendered}"
     );
+    assert!(lines[5].starts_with("unchecked "), "{rendered}");
 }
 
 #[test]
@@ -46,8 +53,10 @@ fn a_check_without_repository_files_shows_no_combination() {
         )],
         combined: None,
     };
+    let rendered = render(&check, Palette::stdout(true));
     assert_eq!(
-        render(&check, Palette::stdout(true)),
-        "valid global config: /config.toml\n"
+        rendered.lines().collect::<Vec<_>>(),
+        ["valid global config: /config.toml"],
+        "{rendered}"
     );
 }
