@@ -74,6 +74,7 @@ shoal-store = { path = "crates/shoal-store" }
 shoal-subprocess = { path = "crates/shoal-subprocess" }
 shoal-text = { path = "crates/shoal-text" }
 shoal-time = { path = "crates/shoal-time" }
+shoal-usage = { path = "crates/shoal-usage" }
 shoal-workers = { path = "crates/shoal-workers" }
 tempfile = "3"
 tokio = "1"

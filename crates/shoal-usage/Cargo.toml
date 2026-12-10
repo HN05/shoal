@@ -1,0 +1,26 @@
+[package]
+name = "shoal-usage"
+version.workspace = true
+description = "The usage subsystem: one record per model response, kept as the change log's usage class"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agent-sessions.workspace = true
+anyhow.workspace = true
+schemars.workspace = true
+serde.workspace = true
+sha2 = "0.11"
+shoal-ids.workspace = true
+shoal-store.workspace = true
+shoal-time.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+shoal-ids = { workspace = true, features = ["test-support"] }
+shoal-store = { workspace = true, features = ["test-support"] }

@@ -143,6 +143,7 @@ dependencies = [
     "shoal-skills",
     "shoal-spaces",
     "shoal-store",
+    "shoal-usage",
 ]
 dev-dependencies = ["agent-sessions"]
 
@@ -412,6 +413,14 @@ dependencies = []
 
 [shoal-time]
 dependencies = []
+
+[shoal-usage]
+dependencies = [
+    "agent-sessions",
+    "shoal-ids",
+    "shoal-store",
+    "shoal-time",
+]
 
 [shoal-workers]
 dependencies = [

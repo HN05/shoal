@@ -1,0 +1,212 @@
+{
+  "$defs": {
+    "Account": {
+      "properties": {
+        "hash": {
+          "$ref": "#/$defs/AccountHash"
+        },
+        "login": {
+          "$ref": "#/$defs/Login"
+        }
+      },
+      "required": [
+        "hash",
+        "login"
+      ],
+      "type": "object"
+    },
+    "AccountHash": {
+      "type": "string"
+    },
+    "Agent": {
+      "oneOf": [
+        {
+          "enum": [
+            "main"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "subagent": {
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "subagent"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "Login": {
+      "enum": [
+        "subscription",
+        "api_key",
+        "gateway"
+      ],
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "Tokens": {
+      "properties": {
+        "cache_read": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_5m": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uncached": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uncached",
+        "cache_read",
+        "cache_write_5m",
+        "cache_write_1h",
+        "output",
+        "reasoning"
+      ],
+      "type": "object"
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "account": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Account"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "machine": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MemberId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "mode": {
+      "type": "string"
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "response": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "service_tier": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "tokens": {
+      "$ref": "#/$defs/Tokens"
+    },
+    "tool": {
+      "$ref": "#/$defs/Tool"
+    },
+    "turn": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "execution",
+    "session",
+    "agent",
+    "tool",
+    "mode",
+    "tokens"
+  ],
+  "title": "Usage",
+  "type": "object"
+}

@@ -57,6 +57,7 @@ shoal-selectors.workspace = true
 shoal-skills.workspace = true
 shoal-spaces.workspace = true
 shoal-store.workspace = true
+shoal-usage.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }

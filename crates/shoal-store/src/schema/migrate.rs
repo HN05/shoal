@@ -74,13 +74,17 @@ fn is_new(db: &Connection) -> Result<bool> {
     Ok(version == 0 && objects == 0)
 }
 
-/// Give the new database `db` each generated schema of `schemas`.
+/// Give the new database `db` each generated schema of `schemas`. A schema
+/// without migrations holds nothing, which a database records by lacking
+/// it, as a migrated one does.
 fn create_current(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
     let tx = db.transaction()?;
     for schema in schemas {
         (tx.execute_batch(schema.generated))
             .with_context(|| format!("create the current {} schema", schema.name))?;
-        versions::record(&tx, schema.name, schema.version)?;
+        if schema.version != ABSENT_AT_FLOOR {
+            versions::record(&tx, schema.name, schema.version)?;
+        }
     }
     tx.commit()?;
     Ok(())

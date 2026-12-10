@@ -1,0 +1,107 @@
+[
+  {
+    "account": {
+      "hash": "eb2b6c0d061bbd5caa545b6d1184a188",
+      "login": "subscription"
+    },
+    "agent": "main",
+    "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
+    "machine": "m-desk",
+    "mode": "worker",
+    "model": "claude-opus-5-5",
+    "origin": "https://git.example.com/team/app.git",
+    "response": "msg_011CgidnWSWEhnLYBNNMimg5",
+    "service_tier": "standard",
+    "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+    "tokens": {
+      "cache_read": 41164,
+      "cache_write_1h": 3300,
+      "cache_write_5m": 967,
+      "output": 292,
+      "reasoning": 74,
+      "uncached": 2
+    },
+    "tool": {
+      "name": "claude",
+      "version": "2.3.1"
+    },
+    "turn": 3
+  },
+  {
+    "account": {
+      "hash": "946bcbef196665b410dd95685673c8bd",
+      "login": "gateway"
+    },
+    "agent": {
+      "subagent": {
+        "id": "a4231b5d34d3f9ed7"
+      }
+    },
+    "execution": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "mode": "chat",
+    "session": "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+    "tokens": {
+      "cache_read": 0,
+      "cache_write_1h": 0,
+      "cache_write_5m": 0,
+      "output": 80,
+      "reasoning": 0,
+      "uncached": 1200
+    },
+    "tool": {
+      "name": "codex"
+    }
+  },
+  {
+    "account": {
+      "hash": "2c70e12b7a0646f92279f427c7b38e73",
+      "login": "api_key"
+    },
+    "agent": {
+      "subagent": {}
+    },
+    "execution": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "mode": "review",
+    "model": "gpt-5.5-codex",
+    "response": "resp_0a1b2c3d",
+    "service_tier": "priority",
+    "session": "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+    "tokens": {
+      "cache_read": 0,
+      "cache_write_1h": 0,
+      "cache_write_5m": 0,
+      "output": 0,
+      "reasoning": 0,
+      "uncached": 0
+    },
+    "tool": {
+      "name": "codex",
+      "version": "0.130.0"
+    },
+    "turn": 1
+  },
+  {
+    "agent": "main",
+    "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
+    "machine": "m-desk",
+    "mode": "worker",
+    "model": "claude-opus-5-5",
+    "origin": "https://git.example.com/team/app.git",
+    "response": "msg_011CgidnWSWEhnLYBNNMimg5",
+    "service_tier": "standard",
+    "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+    "tokens": {
+      "cache_read": 41164,
+      "cache_write_1h": 3300,
+      "cache_write_5m": 967,
+      "output": 292,
+      "reasoning": 74,
+      "uncached": 2
+    },
+    "tool": {
+      "name": "claude",
+      "version": "2.3.1"
+    },
+    "turn": 3
+  }
+]

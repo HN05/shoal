@@ -3956,6 +3956,7 @@ dependencies = [
  "shoal-skills",
  "shoal-spaces",
  "shoal-store",
+ "shoal-usage",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -4581,6 +4582,21 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "shoal-usage"
+version = "0.27.4"
+dependencies = [
+ "agent-sessions",
+ "anyhow",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shoal-ids",
+ "shoal-store",
+ "shoal-time",
 ]
 
 [[package]]
