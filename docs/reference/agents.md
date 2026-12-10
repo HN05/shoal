@@ -896,7 +896,7 @@ Shoal does not resume an ACP session.
 Each line you type goes to the space as your message, as `shoal send --space`
 sends it, which reaches the agent as a prompt, as [updates](#updates) do.
 Ctrl-D detaches; the agent goes on. An attach from another machine
-shows the same conversation there.
+shows the same conversation there, and shows it again after a lost link.
 
 ### Stop and interrupt
 

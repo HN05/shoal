@@ -49,6 +49,7 @@ pub async fn for_viewer(
     };
     let named = viewer.session.as_deref();
     if viewer.again.is_none() && target.shows_conversation(paths, named).await? {
+        send_report(&mut report, &AttachReport::Conversation)?;
         steps.show_conversation(&target).await?;
         send_report(&mut report, &AttachReport::Left { open: true })?;
         return Ok(0);

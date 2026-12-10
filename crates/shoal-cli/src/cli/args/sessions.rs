@@ -319,6 +319,9 @@ pub enum View {
     Demo {
         name: String,
     },
+    /// The conversation of an agent served over ACP, which an attach shows
+    /// anew.
+    Conversation,
 }
 
 fn viewed_again(json: &str) -> Result<ViewedAgain, String> {

@@ -90,11 +90,17 @@ fn ctrl_c_stops_only_while_the_follower_is_not_attached() {
 
 #[test]
 fn the_installed_release_reads_the_view_back_from_its_arguments() {
+    for view in [View::Demo { name: "tui".into() }, View::Conversation] {
+        reads_back(view);
+    }
+}
+
+fn reads_back(view: View) {
     use clap::Parser as _;
     let again = ViewedAgain {
         space: "ui".into(),
         machine: "fedora".into(),
-        view: View::Demo { name: "tui".into() },
+        view,
     };
     let arguments = resume_arguments(Path::new("/state"), &again);
     let cli = crate::cli::Cli::try_parse_from(std::iter::once("shoal".into()).chain(arguments));

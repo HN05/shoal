@@ -99,6 +99,9 @@ fn a_device_attaches_to_an_agent_s_session_on_another_machine() {
                 .expect("the attach's exit code")
             {
                 FromSession::Session(chosen) => session = Some(chosen.name),
+                FromSession::Conversation => {
+                    panic!("an attach to a terminal session showed a conversation")
+                }
                 FromSession::Screen(bytes) => screen.extend(bytes),
                 FromSession::Left(open) => left = Some(open),
                 FromSession::Exited(code) => return (session, screen, left, code),

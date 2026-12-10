@@ -61,13 +61,18 @@ pub struct ChosenSession {
 }
 
 /// What an attach run for a viewer on another machine reports to the
-/// daemon that runs it, a line each: the session it chose, then whether
-/// that session still runs once the viewer left it.
+/// daemon that runs it, a line each: the session it chose, or that it shows
+/// a conversation, then whether that still runs once the viewer left it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttachReport {
     Chosen(ChosenSession),
-    Left { open: bool },
+    /// It shows the conversation of an agent served over ACP, which an
+    /// attach after a lost link shows anew.
+    Conversation,
+    Left {
+        open: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +85,8 @@ pub enum ToSession {
 pub enum FromSession {
     Screen(Vec<u8>),
     Session(ChosenSession),
+    /// The attach shows the conversation of an agent served over ACP.
+    Conversation,
     /// The attach left its session, which still runs when `true`.
     Left(bool),
     /// The attach ended with this exit code; the last frame.
@@ -92,6 +99,7 @@ const SCREEN: u8 = 3;
 const SESSION: u8 = 4;
 const EXITED: u8 = 5;
 const LEFT: u8 = 6;
+const CONVERSATION: u8 = 7;
 
 /// The bytes before a frame's own: its tag and its length.
 const HEADER: usize = 5;
@@ -176,6 +184,7 @@ impl AttachFrame for FromSession {
                 SESSION,
                 Cow::Owned(serde_json::to_vec(chosen).expect("a session serializes")),
             ),
+            Self::Conversation => (CONVERSATION, Cow::Borrowed(&[])),
             Self::Left(open) => (LEFT, Cow::Owned(vec![u8::from(*open)])),
             Self::Exited(code) => (EXITED, Cow::Owned(code.to_be_bytes().to_vec())),
         }
@@ -185,6 +194,7 @@ impl AttachFrame for FromSession {
         Ok(match tag {
             SCREEN => Self::Screen(bytes),
             SESSION => Self::Session(serde_json::from_slice(&bytes).context("a chosen session")?),
+            CONVERSATION => Self::Conversation,
             LEFT => match bytes.as_slice() {
                 [open] => Self::Left(*open != 0),
                 _ => bail!("a left session's frame holds one byte"),

@@ -814,7 +814,9 @@ so it uses the viewer's own Rex app, found by the label it reports.
 The viewer's keys go there unread, the host's detach key included, so Shoal
 has no detach key of its own. A dropped link hangs that terminal up and leaves
 the session running. The viewer attaches again to the session at the same
-place, without waking or restoring it twice.
+place, without waking or restoring it twice. An agent served over ACP has no
+place: the attach reports that it shows the agent's conversation, and the
+viewer attaches anew, which shows the same session's conversation again.
 
 `shoal-client` follows the terminal across dropped links for every caller,
 the CLI and the apps alike. It decides when to attach again and to what, and
@@ -828,7 +830,8 @@ machines as unreachable, which the viewer waits out. When the viewer's own
 daemon comes back on the new release, the viewer hands itself to
 the installed binary, as [Protocol mismatches](daemon.md#protocol-mismatches)
 says. That binary attaches again to the same place. A viewer that follows a
-start, or shows a demo, follows the same start or demo.
+start, or shows a demo, follows the same start or demo. One that shows an ACP
+agent's conversation attaches anew.
 
 ## Path forwarding
 

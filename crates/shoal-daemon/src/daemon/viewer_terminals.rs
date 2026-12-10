@@ -250,6 +250,7 @@ impl ViewerTerminal {
 fn shown_report(report: AttachReport) -> FromSession {
     match report {
         AttachReport::Chosen(chosen) => FromSession::Session(chosen),
+        AttachReport::Conversation => FromSession::Conversation,
         AttachReport::Left { open } => FromSession::Left(open),
     }
 }

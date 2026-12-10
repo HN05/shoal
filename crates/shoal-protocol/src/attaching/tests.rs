@@ -34,6 +34,7 @@ fn frames_from_the_session_read_back_as_written() {
             place: Origin::created(HostName::Zmx, "shoal-7".into()),
         }),
         FromSession::Screen(vec![0x1b, b'[', b'H']),
+        FromSession::Conversation,
         FromSession::Left(true),
         FromSession::Left(false),
         FromSession::Exited(-2),
@@ -90,7 +91,7 @@ fn an_attach_reports_the_session_it_chose_and_whether_it_left_it_open() {
         place: Origin::created(HostName::Zmx, "shoal-7".into()),
     });
     let left = AttachReport::Left { open: true };
-    for report in [chosen, left] {
+    for report in [chosen, AttachReport::Conversation, left] {
         let line = serde_json::to_string(&report).unwrap();
         assert_eq!(serde_json::from_str::<AttachReport>(&line).unwrap(), report);
     }

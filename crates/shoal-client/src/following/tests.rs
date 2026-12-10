@@ -76,7 +76,9 @@ fn a_lost_link_before_a_session_is_chosen_follows_the_start_again() {
 #[test]
 fn a_lost_link_once_a_session_is_chosen_returns_to_its_place() {
     let mut following = followed(Some(entry()));
-    let label = following.again(Some(&chosen()), "fedora").unwrap();
+    let label = following
+        .again(Some(&Shown::Session(chosen())), "fedora")
+        .unwrap();
     assert_eq!(label, "shoal-ui");
     assert_eq!(viewer(&following).again, Some(chosen().place));
 }
@@ -94,6 +96,20 @@ fn a_resumed_session_returns_to_its_place_after_another_lost_link() {
     let label = resumed.again(None, "fedora").unwrap();
     assert_eq!(label, "the session");
     assert_eq!(viewer(&resumed).again, Some(place));
+}
+
+#[test]
+fn a_lost_link_while_a_conversation_shows_attaches_anew() {
+    let mut following = followed(None);
+
+    let label = following
+        .again(Some(&Shown::Conversation), "fedora")
+        .unwrap();
+
+    assert_eq!(label, "the conversation");
+    // The next attach finds the conversation as the first one did.
+    let asked = viewer(&following);
+    assert!(asked.again.is_none() && asked.started.is_none());
 }
 
 #[test]
@@ -211,6 +227,30 @@ async fn a_dropped_link_attaches_again_to_the_chosen_place_with_the_last_size() 
             open: true
         }
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_dropped_link_while_a_conversation_shows_attaches_anew() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let mut follower = follow(&paths, followed(None), "fedora".into(), Again::OnceAttached);
+
+    let (_, mut attached) = answer(&listener).await?;
+    assert!(matches!(next(&mut follower).await, Event::Attached));
+    send(&mut attached, FromSession::Conversation).await;
+    assert!(matches!(next(&mut follower).await, Event::Conversation));
+    drop(attached);
+    let Event::Lost { running, .. } = next(&mut follower).await else {
+        panic!("the link did not drop");
+    };
+    assert_eq!(running, "the conversation");
+
+    let (again, _attached) = answer(&listener).await?;
+    assert_eq!(again, None);
+    assert!(matches!(next(&mut follower).await, Event::Attached));
     Ok(())
 }
 

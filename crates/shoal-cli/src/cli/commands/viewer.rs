@@ -107,6 +107,10 @@ pub(in crate::cli::commands) async fn resumed(
             name,
             terminal,
         },
+        View::Conversation => Followed::Session {
+            space,
+            viewer: viewer(None, None),
+        },
     }
 }
 
@@ -233,6 +237,7 @@ impl<'a> Shown<'a> {
             Event::Attached => self.link = Link::Attached,
             Event::Screen(bytes) => show_bytes(&bytes)?,
             Event::Chosen(session) => self.resume.chosen(session.place),
+            Event::Conversation => self.resume.register(View::Conversation),
             Event::Lost { running, .. } => {
                 self.link = Link::Down;
                 lost_notice(self.machine, &running);

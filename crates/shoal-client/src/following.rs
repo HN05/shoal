@@ -59,6 +59,9 @@ pub enum Event {
     Screen(Vec<u8>),
     /// The session the machine chose, whose place attaching again names.
     Chosen(ChosenSession),
+    /// The machine shows the conversation of an agent served over ACP,
+    /// which attaching anew shows again.
+    Conversation,
     /// The link dropped. `running`, such as the session, keeps running
     /// there, and the follower attaches again after `wait`.
     Lost {
@@ -147,14 +150,20 @@ impl Followed {
     }
 
     /// Aim the next attach after a lost link at what keeps running on
-    /// `machine`, which it names: the session `chosen` there, else the start
-    /// it follows. It neither wakes nor restores an agent a second time.
-    fn again(&mut self, chosen: Option<&ChosenSession>, machine: &str) -> Result<String> {
+    /// `machine`, which it names: the session the attach `shown` there chose,
+    /// or the conversation it showed, else the start it follows. It neither
+    /// wakes nor restores an agent a second time.
+    fn again(&mut self, shown: Option<&Shown>, machine: &str) -> Result<String> {
         match self {
             Self::Session { viewer, .. } => {
-                if let Some(session) = chosen {
-                    viewer.again = Some(session.place.clone());
-                    return Ok(session.name.clone());
+                match shown {
+                    Some(Shown::Session(session)) => {
+                        viewer.again = Some(session.place.clone());
+                        return Ok(session.name.clone());
+                    }
+                    // Showing it again follows the same session.
+                    Some(Shown::Conversation) => return Ok("the conversation".to_owned()),
+                    None => {}
                 }
                 // Following the start again finds the same agent.
                 if let Some(entry) = &viewer.started {
@@ -181,8 +190,16 @@ fn lost(error: &anyhow::Error) -> bool {
 
 #[derive(Debug, Default)]
 struct Reported {
-    chosen: Option<ChosenSession>,
+    shown: Option<Shown>,
     left_open: bool,
+}
+
+/// What the attach on the other machine shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Shown {
+    Session(ChosenSession),
+    /// The conversation of an agent served over ACP.
+    Conversation,
 }
 
 struct Following<D> {
@@ -226,8 +243,8 @@ impl<D: Daemon> Following<D> {
                 let open = self.reported.left_open;
                 return Ok(Ended { code, open });
             }
-            let chosen = self.reported.chosen.as_ref();
-            let running = self.followed.again(chosen, &self.machine)?;
+            let shown = self.reported.shown.as_ref();
+            let running = self.followed.again(shown, &self.machine)?;
             self.again = Again::Always;
             let wait = self.waits.take();
             let _ = events.send(Event::Lost { running, wait }).await;
@@ -260,8 +277,12 @@ async fn show_screen(
         let event = match screen.next().await {
             Ok(Some(FromSession::Screen(bytes))) => Event::Screen(bytes),
             Ok(Some(FromSession::Session(session))) => {
-                reported.chosen = Some(session.clone());
+                reported.shown = Some(Shown::Session(session.clone()));
                 Event::Chosen(session)
+            }
+            Ok(Some(FromSession::Conversation)) => {
+                reported.shown = Some(Shown::Conversation);
+                Event::Conversation
             }
             Ok(Some(FromSession::Left(open))) => {
                 reported.left_open = open;

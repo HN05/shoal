@@ -44,6 +44,7 @@ pub fn from_session() -> impl Strategy<Value = FromSession> {
     prop_oneof![
         vec(any::<u8>(), 0..64).prop_map(FromSession::Screen),
         chosen.prop_map(FromSession::Session),
+        Just(FromSession::Conversation),
         any::<bool>().prop_map(FromSession::Left),
         any::<i32>().prop_map(FromSession::Exited),
     ]
