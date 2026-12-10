@@ -1311,7 +1311,7 @@ pub trait WakeRecords: Send + Sync {
     /// Cancels the turn retry too.
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    fn turn_retry(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<TurnRetry>>;
+    fn turn_retry(&self, state: &State, id: &SpaceId) -> Option<TurnRetry>;
 }
 
 /// The executions of spaces' agents and commands.

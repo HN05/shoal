@@ -202,8 +202,8 @@ impl WakeRecords for SpaceRecords {
         Ok(())
     }
 
-    fn turn_retry(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<TurnRetry>> {
-        Ok(turn_retry::get(db.state(), id))
+    fn turn_retry(&self, state: &State, id: &SpaceId) -> Option<TurnRetry> {
+        turn_retry::get(state, id)
     }
 }
 

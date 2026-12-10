@@ -184,20 +184,20 @@ impl StoppedTurn {
 /// saved, before the state goes with the execution's record, unjudged by a
 /// scan of its processes.
 pub fn keep_reported_turn(tx: &Write<'_>, id: &ExecutionId) -> Result<FollowUps> {
-    let Some(turn) = reported_by(&tx.read(), id)? else {
+    let Some(turn) = reported_by(&tx.state(), id)? else {
         return Ok(FollowUps::default());
     };
     crate::saved_agents::rows::keep_turn(tx, id, turn.kept(None))
 }
 
-fn reported_by(db: &Read<'_>, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
-    let Some((_, recorded)) = store::reported_by(db.state(), id) else {
+fn reported_by(state: &State, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
+    let Some((_, recorded)) = store::reported_by(state, id) else {
         return Ok(None);
     };
     Ok(Some(StoppedTurn {
         state: recorded.state,
-        execution: shoal_store::find_execution(db.state(), id)?,
-        subagent: crate::subagents::runs_one(db.state(), id, UnixTime::now()),
+        execution: shoal_store::find_execution(state, id)?,
+        subagent: crate::subagents::runs_one(state, id, UnixTime::now()),
     }))
 }
 
@@ -213,9 +213,8 @@ impl Agents {
     /// `scan` when its processes were scanned. A failure leaves the turn
     /// unknown.
     pub async fn keep_stopped_turn(&self, id: &ExecutionId, scan: Option<&Scan>) {
-        let query = id.to_owned();
         let kept = async {
-            let reported = self.store.read(move |db| reported_by(db, &query)).await?;
+            let reported = reported_by(&self.store.state(), id)?;
             let Some(turn) = reported else {
                 return Ok(());
             };

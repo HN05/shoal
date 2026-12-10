@@ -39,7 +39,7 @@ fn agent_sleeps(state: &State, id: &SpaceId) -> bool {
 
 /// What the store records of the agent of the space `id`.
 fn agent_record(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
-    let recorded = recorded_outside_queue(db, id)?;
+    let recorded = recorded_outside_queue(db.state(), id)?;
     Ok(AgentRecord {
         done: recorded.done,
         present: recorded.present || agent_queue::store::queues_agent_of(db, id)?,
@@ -48,13 +48,13 @@ fn agent_record(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord>
 
 /// What the store records of the agent of the space `id` outside the agent
 /// queue: an agent that runs, or a conversion that waits to restart it.
-fn recorded_outside_queue(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
-    let done = shoal_spaces::spaces::done::is_done(db.state(), id);
-    let runs = (crate::daemon::store::executions(db.state(), id)?.iter())
+fn recorded_outside_queue(state: &State, id: &SpaceId) -> Result<AgentRecord> {
+    let done = shoal_spaces::spaces::done::is_done(state, id);
+    let runs = (crate::daemon::store::executions(state, id)?.iter())
         .any(|execution| execution.agent.is_some());
     Ok(AgentRecord {
         done,
-        present: runs || shoal_spaces::conversions::pending::conversion(db.state(), id)?.is_some(),
+        present: runs || shoal_spaces::conversions::pending::conversion(state, id)?.is_some(),
     })
 }
 

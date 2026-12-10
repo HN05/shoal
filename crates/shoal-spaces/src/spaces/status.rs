@@ -128,16 +128,9 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<(Option<TurnRetry>, Option<ProxyRetry>)> {
-        let id = id.to_owned();
-        let records = self.records.clone();
-        let (turn_retry, executions) = (self.store)
-            .read(move |tx| {
-                Ok((
-                    records.wakes().turn_retry(tx, &id)?,
-                    store::executions(tx.state(), &id)?,
-                ))
-            })
-            .await?;
+        let state = self.store.state();
+        let turn_retry = self.records.wakes().turn_retry(&state, id);
+        let executions = store::executions(&state, id)?;
         Ok((turn_retry, daemon.executions().proxy_retry(&executions)))
     }
 

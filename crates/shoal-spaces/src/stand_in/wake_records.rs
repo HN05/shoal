@@ -2,8 +2,7 @@
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TurnRetry;
-use shoal_store::Read;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::daemon::WakeRecords;
 
@@ -15,7 +14,7 @@ impl WakeRecords for Unscheduled {
         Ok(())
     }
 
-    fn turn_retry(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<TurnRetry>> {
-        Ok(Default::default())
+    fn turn_retry(&self, _: &State, _: &SpaceId) -> Option<TurnRetry> {
+        None
     }
 }
