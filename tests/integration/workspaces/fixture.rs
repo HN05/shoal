@@ -1,6 +1,3 @@
-//! The `Fixture` every test starts from, an isolated home, repository and
-//! daemon with the commands and checks tests run against it, and the helpers
-//! tests of several areas share.
 use super::*;
 
 pub(crate) struct Fixture(Base);
@@ -19,16 +16,13 @@ impl std::ops::DerefMut for Fixture {
     }
 }
 
-/// Global config without a cleanup grace period, at the root so the rest of a
-/// test's config follows unchanged.
+/// A root key, so a test's config, tables included, follows it unchanged.
 pub(crate) const NO_GRACE: &str = "cleanup.grace_minutes = 0\n";
 
-/// Global config delivering each agent message at once, so a test reads it
-/// without waiting for a run of them to settle.
 pub(crate) const UNSETTLED: &str = "alerts.settle_seconds = 0\n";
 
-/// The scripted forges serve Forgejo's API without answering which one they
-/// serve; `tests/forge.rs` covers asking.
+/// The scripted forges serve Forgejo's API without answering which forge
+/// they serve.
 pub(crate) const FORGEJO_HOST: &str = "machine.forges.\"forge.example\".type = \"forgejo\"\n";
 
 /// A long-running command whose environment stays readable once launchd adopts
@@ -41,9 +35,7 @@ impl Fixture {
         Self::with_config(None)
     }
 
-    /// Record `registration`, a PR registration's JSON, as the space `id`'s,
-    /// such as one no release writes. The daemon reads its records only as
-    /// it starts, so it starts again with the daemon stopped meanwhile.
+    /// The daemon reads its records only as it starts.
     pub(crate) fn put_registration(&mut self, id: &str, mut registration: Value) {
         self.daemon.kill();
         registration["space_id"] = Value::from(id);
@@ -70,8 +62,6 @@ impl Fixture {
                 include_str!("../../../crates/shoal-leases/tests/fixtures/simctl.py"),
             );
         }
-        // Remove eligible workspaces on their first sweep unless a test sets
-        // its own grace period.
         let config = format!(
             "{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{}",
             config.unwrap_or_default()
@@ -84,8 +74,6 @@ impl Fixture {
         ))
     }
 
-    // Exercise persisted/manual acknowledgement compatibility without retaining
-    // the removed CLI spelling.
     pub(crate) fn acknowledge(&self, workspace: &str) -> Value {
         let space = self.id(workspace);
         self.request(serde_json::json!({"set_pr":{"space":space,"clear":false}}))
@@ -107,7 +95,6 @@ impl Fixture {
         )
     }
 
-    /// The daemon as an app reaches it through `shoal_client`, as the user.
     pub(crate) fn connector(&self) -> shoal_client::connection::Connector {
         let state = self.root.path().join("state");
         shoal_client::connection::Connector {
@@ -121,8 +108,6 @@ impl Fixture {
         }
     }
 
-    /// Write `file`'s contents as repository `repository`'s local config, as
-    /// a user edits it, and return what `repo config` then shows.
     pub(crate) fn save_local_config(&self, repository: &str, file: &Path) -> Value {
         let path = PathBuf::from(
             self.ok(&["repo", "config", repository])["path"]
@@ -134,7 +119,6 @@ impl Fixture {
         self.ok(&["repo", "config", repository])
     }
 
-    /// Remove repository `repository`'s local config file.
     pub(crate) fn clear_local_config(&self, repository: &str) -> Value {
         let shown = self.ok(&["repo", "config", repository]);
         let path = Path::new(shown["path"].as_str().unwrap());
@@ -144,9 +128,6 @@ impl Fixture {
         self.ok(&["repo", "config", repository])
     }
 
-    /// Have the daemon record the chat `name` of `repository`, whose agent
-    /// its caller runs, at `origin`, which it records as the chat's when
-    /// Shoal opened it, as the place a start opens for a chat records it.
     pub(crate) fn chat_at(&self, repository: &Value, name: &str, origin: Value) {
         let launched = self.request(serde_json::json!({"launch": {"launch": {
             "repository": repository["id"], "chat": true, "name": name, "agent": "claude",
@@ -172,7 +153,6 @@ impl Fixture {
             &self.repo,
             &["remote", "add", "origin", "git@github.com:team/project.git"],
         );
-        // Keep forge detection realistic without contacting GitHub for its HEAD.
         git(
             &self.repo,
             &[
@@ -183,21 +163,15 @@ impl Fixture {
         );
     }
 
-    /// Answer forge requests from the scripted forge with `responses`,
-    /// as tests/forge.rs does; later calls replace the responses.
     pub(crate) fn script_github(&self, responses: &serde_json::Map<String, Value>) {
         support::forge::respond(self.root.path(), &Value::from(responses.clone()));
     }
 
-    /// Create the workspace on the new branch `name`, without an agent, once
-    /// it is set up.
     pub(crate) fn add(&self, name: &str) -> Value {
         let repo = self.repo.to_str().unwrap();
         self.ok(&["create", repo, "--branch", name])
     }
 
-    /// The ID of the agent queue's entry named `name`, which queue commands
-    /// select it by, since a name never does.
     pub(crate) fn queued(&self, name: &str) -> String {
         let entries = support::queued_entries(self.ok(&["queue"]));
         let entry = (entries.as_array().unwrap().iter()).find(|entry| entry["name"] == name);
@@ -207,7 +181,6 @@ impl Fixture {
         )
     }
 
-    /// `~/shoal`, the default parent of every repository directory.
     pub(crate) fn shoal_dir(&self) -> PathBuf {
         fs::canonicalize(self.root.path().join("shoal")).unwrap()
     }
@@ -216,10 +189,6 @@ impl Fixture {
         self.interactive_command(self.command().args(args), answer)
     }
 
-    /// Run `args` on a terminal where a picker would ask for the agent, with
-    /// an installed agent it would offer and a picker that records it was
-    /// asked, and cancels, and assert the start is refused with `refusal`
-    /// before any picker asks.
     pub(crate) fn assert_refused_before_prompting(&self, args: &[&str], refusal: &str) {
         install_test_script(self.root.path().join("bin/codex"), "#!/bin/sh\n");
         let picked = self.root.path().join("picked");
@@ -241,8 +210,6 @@ impl Fixture {
         self.terminal_command(command, answer, false)
     }
 
-    /// Run `command` as `interactive_command` does, with stdout on the
-    /// terminal too when `terminal_stdout` is set.
     pub(crate) fn terminal_command(
         &self,
         command: &mut Command,
@@ -261,14 +228,10 @@ impl Fixture {
         )
     }
 
-    /// Run `args` on a terminal with a picker that records its rows and selects
-    /// the rows whose IDs `choice` lists, separated by spaces, then type
-    /// `answer` into later prompts.
     pub(crate) fn pick(&self, args: &[&str], choice: &str, answer: &str) -> (Output, String) {
         self.pick_in(self.root.path(), args, choice, answer)
     }
 
-    /// `pick` run from `cwd`.
     pub(crate) fn pick_in(
         &self,
         cwd: &Path,
@@ -296,13 +259,11 @@ impl Fixture {
         (output, fs::read_to_string(&rows).unwrap_or_default())
     }
 
-    /// Save an interrupted command for `shoal resume`, as `shoal stop` does.
     pub(crate) fn save_stopped_command(&self, workspace: &Value) {
         let space = workspace["id"].as_str().unwrap();
         shoal_agents::saved_agents::seeds::command_into(
             &mut self.database(),
             &space.into(),
-            // An execution saves in one space only.
             &format!("saved-{space}").into(),
             &["true"],
         )
@@ -327,8 +288,7 @@ impl Fixture {
         )
     }
 
-    /// `bin`, the runner's Git, which setup uses to copy ignored files, and
-    /// system directories.
+    /// Setup copies ignored files with the runner's Git.
     pub(crate) fn restricted_path(&self, bin: &Path) -> String {
         let tools = self.root.path().join("git-bin");
         if !tools.exists() {
@@ -378,7 +338,6 @@ impl Fixture {
     }
 }
 
-/// Fill `mirror` with links to the programs in `dir` except `FIXTURE_PROGRAMS`.
 fn link_programs_except_fixture_ones(dir: &Path, mirror: &Path) {
     fs::create_dir_all(mirror).unwrap();
     for entry in fs::read_dir(dir).unwrap() {
@@ -389,13 +348,11 @@ fn link_programs_except_fixture_ones(dir: &Path, mirror: &Path) {
     }
 }
 
-/// Programs tests install fakes for or expect to be missing: the picker, agents,
-/// Happy and zmx. The runner's own must not answer in their place.
+/// The runner's own programs must not answer in place of these fakes.
 const FIXTURE_PROGRAMS: &[&str] = &[
     "fzf", "claude", "codex", "opencode", "pi", "grok", "happy", "zmx",
 ];
 
-/// Link the runner's `program` into `tools`.
 pub(crate) fn link_runner_program(tools: &Path, program: &str) {
     let path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|dir| dir.join(program))
@@ -407,13 +364,9 @@ pub(crate) fn link_runner_program(tools: &Path, program: &str) {
     std::os::unix::fs::symlink(path, tools.join(program)).unwrap();
 }
 
-/// Agent limits under which a start or a queued restore runs at once, whatever
-/// the load on the machine running the tests, with the base's
-/// [`NO_HOST_LOAD`](crate::support::fixture::NO_HOST_LOAD).
 pub(crate) const UNLIMITED_AGENTS: &str =
     "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n";
 
-/// The lines `stream` carries, as a reader thread receives them.
 pub(crate) fn lines(
     stream: impl std::io::Read + Send + 'static,
 ) -> std::sync::mpsc::Receiver<String> {
@@ -434,7 +387,6 @@ pub(crate) fn commit_resource_config(repo: &Path, config: &str) {
     git_with_identity(repo, &["commit", "-m", "resources"]);
 }
 
-// Local bare origin plus a separate author checkout: no network or personal repos.
 pub(crate) fn upstream_remote(fixture: &Fixture) -> PathBuf {
     let branch = git(&fixture.repo, &["branch", "--show-current"]);
     let branch = branch.trim_end_matches('\n');
@@ -473,12 +425,9 @@ pub(crate) fn upstream_remote(fixture: &Fixture) -> PathBuf {
     author
 }
 
-/// Global config for the `pi` agent terminal host tests place, which runs
-/// until its workspace stops it.
 pub(crate) const SLEEPING_AGENT: &str =
     "[agents.pi]\ncommand = ['sh', '-c', 'echo agent ran; exec sleep 600']\n";
 
-/// The names of `workspace`'s sessions, as `shoal status` lists them.
 pub(crate) fn sessions(fixture: &Fixture, workspace: &str) -> Vec<String> {
     fixture.ok(&["status", &fixture.id(workspace)])["sessions"]
         .as_array()
@@ -495,19 +444,15 @@ pub(crate) fn executions(fixture: &Fixture, workspace: &str) -> usize {
         .len()
 }
 
-/// What [`wait_for_agent`] waits for.
 pub(crate) const AGENT_RUNNING: &str = "setup to finish with the agent running";
 
-/// Wait until [`agent_running`].
 pub(crate) fn wait_for_agent(fixture: &Fixture, workspace: &str) {
     wait_until(AGENT_RUNNING, || agent_running(fixture, workspace));
 }
 
-/// Whether `workspace` finished setup with one execution, the
-/// [`SLEEPING_AGENT`]'s. Setup runs as an execution of its own, and a
-/// status that says setup finished can still list it, while the add worker
-/// of a place a terminal host opened refreshes the workspace before its
-/// agent starts, keeping it `updating`; only the agent's name tells the
+/// Setup runs as an execution of its own, which a status that says setup
+/// finished can still list, while the add worker of a place a terminal host
+/// opened keeps the workspace `updating`; only the agent's name tells the
 /// agent's execution apart.
 pub(crate) fn agent_running(fixture: &Fixture, workspace: &str) -> bool {
     if !fixture
@@ -545,8 +490,8 @@ pub(crate) fn commit_file(path: &Path, file: &str, contents: &str) {
     git_with_identity(path, &["commit", "-m", file]);
 }
 
-/// Whether `pid` runs: an orphan's zombie counts as ended, since a
-/// container's init may never reap it.
+/// An orphan's zombie counts as ended, since a container's init may never
+/// reap it.
 pub(crate) fn process_running(pid: u32) -> bool {
     let output = Command::new("ps")
         .args(["-p", &pid.to_string(), "-o", "stat="])
@@ -556,8 +501,6 @@ pub(crate) fn process_running(pid: u32) -> bool {
     !(status.trim().is_empty() || status.trim().starts_with('Z'))
 }
 
-/// Run Shoal's `internal <command>` hook scoped to `workspace` with `input`
-/// on stdin, as an agent's hook runs, and return what it printed.
 pub(crate) fn scoped_hook(
     fixture: &Fixture,
     workspace: &str,
@@ -602,9 +545,6 @@ pub(crate) fn scoped_command(fixture: &Fixture, workspace: &str, args: &[&str]) 
         .unwrap()
 }
 
-/// Have a process of `workspace` open the thread `name` with its
-/// coordinator, else the user, and post `post` there, the text first; the
-/// thread as `shoal send` printed it.
 pub(crate) fn ask(fixture: &Fixture, workspace: &str, name: &str, post: &[&str]) -> Value {
     let opened = scoped_command(fixture, workspace, &["thread", "open", name]);
     assert!(opened.status.success(), "{}", printed(&opened));
