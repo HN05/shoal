@@ -17,6 +17,7 @@ use shoal_core::{
 use shoal_daemon_base::log;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
+    config::check::ConfigFiles,
     model::{LocalConfigEdit, Repository, Space, Workspace},
     protocol::ConfigTarget,
     space_names::SpaceSelector,
@@ -159,6 +160,32 @@ impl Repositories {
             }
             ConfigTarget::Repository(selector) => self.checkout_layers(selector).await,
         }
+    }
+
+    /// Where the repository layers of `target` live, as
+    /// [`Self::config_layers_for`] reads them, for a caller that checks them
+    /// itself.
+    pub async fn config_files_for(
+        &self,
+        daemon: &dyn Daemon,
+        target: ConfigTarget,
+    ) -> Result<ConfigFiles> {
+        let (repository, worktree) = match target {
+            ConfigTarget::Global => return Ok(ConfigFiles::default()),
+            ConfigTarget::Repository(selector) => (self.repository(selector).await?, None),
+            ConfigTarget::Space(selector) => {
+                let space = daemon.spaces().space(&selector).await?;
+                let Some(id) = space.repository_id() else {
+                    return Ok(ConfigFiles::default());
+                };
+                let worktree = space.to_workspace().map(|workspace| workspace.path.clone());
+                (self.repository(id).await?, worktree)
+            }
+        };
+        Ok(ConfigFiles {
+            worktree: Some(worktree.unwrap_or_else(|| repository.path.clone())),
+            repository: self.local_config_directory(repository).await?,
+        })
     }
 
     /// The layers of `space`: a workspace's with the file in its worktree,
@@ -315,20 +342,28 @@ impl Repositories {
             .await
     }
 
+    /// The directory whose local config is a layer of `repository`'s
+    /// spaces. Registration and workspace creation keep checkouts out of the
+    /// local config's directory, so one there predates the local config,
+    /// which therefore has nothing to hold, and edits refuse.
+    async fn local_config_directory(&self, repository: Repository) -> Result<Option<PathBuf>> {
+        let directory = repository.workspaces_dir;
+        let occupant = self.local_config_occupant(&directory).await?;
+        Ok(occupant.is_none().then_some(directory))
+    }
+
     async fn config_layers(
         &self,
         repository_id: &RepositoryId,
         (worktree_file, worktree_template_files): (RepoConfig, config::modes::Files),
     ) -> Result<ConfigLayers> {
         let repository = self.repository(repository_id).await?;
-        // Registration and workspace creation keep checkouts out of the
-        // local config's directory, so one there predates the local config,
-        // which therefore has nothing to hold, and edits refuse.
-        let directory = repository.workspaces_dir;
         let (local_config, local_template_files) =
-            match self.local_config_occupant(&directory).await? {
-                None => off_runtime::run(move || config::repo::load_local(&directory)).await?,
-                Some(_) => Default::default(),
+            match self.local_config_directory(repository).await? {
+                Some(directory) => {
+                    off_runtime::run(move || config::repo::load_local(&directory)).await?
+                }
+                None => Default::default(),
             };
         Ok(ConfigLayers {
             worktree_file,

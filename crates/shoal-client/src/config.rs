@@ -11,6 +11,7 @@ use shoal_protocol::{
     agent::Agent,
     config::{
         answers::{AgentAbilities, CommandDefinition, ConfigReport, NamedCommand},
+        check::ConfigFiles,
         value::{Resolved, ValueKey},
     },
     demos::Demo,
@@ -73,6 +74,11 @@ pub async fn commands(
 /// Every setting of `target` with its layer.
 pub async fn report(daemon: &impl Daemon, target: ConfigTarget) -> Result<ConfigReport> {
     request(daemon, ConfigMethod::Report { target }).await
+}
+
+/// Where `target`'s repository layers live, which the caller checks itself.
+pub async fn files(daemon: &impl Daemon, target: ConfigTarget) -> Result<ConfigFiles> {
+    request(daemon, ConfigMethod::ConfigFiles { target }).await
 }
 
 /// The demos `space`'s settings configure, by name.

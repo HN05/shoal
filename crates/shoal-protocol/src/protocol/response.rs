@@ -278,6 +278,7 @@ response_bodies! {
     NamedCommand(crate::config::answers::NamedCommand),
     CommandDefinitions(Vec<crate::config::answers::CommandDefinition>),
     ConfigReport(crate::config::answers::ConfigReport),
+    ConfigFiles(crate::config::check::ConfigFiles),
     InstalledAgents(Vec<crate::agent::Agent>),
     ConfiguredDemos(std::collections::BTreeMap<String, crate::demos::Demo>),
     Triggers(Vec<crate::triggers::TriggerStatus>),

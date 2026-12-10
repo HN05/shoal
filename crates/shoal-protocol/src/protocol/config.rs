@@ -36,6 +36,9 @@ pub enum ConfigMethod {
     /// Every setting of the target with its layer. Answers with
     /// [`super::Body::ConfigReport`].
     Report { target: ConfigTarget },
+    /// Where the target's repository layers live, which the caller checks
+    /// itself. Answers with [`super::Body::ConfigFiles`].
+    ConfigFiles { target: ConfigTarget },
     /// The demos the settings of the space `space` configure. Answers with
     /// [`super::Body::ConfiguredDemos`].
     Demos { space: SpaceSelector },
@@ -57,6 +60,7 @@ impl ConfigMethod {
             | Self::NamedCommand { .. }
             | Self::Commands { .. }
             | Self::Report { .. }
+            | Self::ConfigFiles { .. }
             | Self::Demos { .. }
             | Self::InstalledAgents { .. } => true,
             Self::ConfigValue { .. } => false,
@@ -72,6 +76,7 @@ impl ConfigMethod {
             | Self::NamedCommand { .. }
             | Self::Commands { .. }
             | Self::Report { .. }
+            | Self::ConfigFiles { .. }
             | Self::Demos { .. }
             | Self::InstalledAgents { .. } => true,
         }
@@ -91,6 +96,8 @@ impl ConfigMethod {
             | Self::InstalledAgents { .. } => Forwarding::Online,
             // Asked by a process of this machine, whose daemon reads it.
             Self::ConfigValue { .. } => Forwarding::Never,
+            // The caller reads the files on its own machine.
+            Self::ConfigFiles { .. } => Forwarding::Never,
         }
     }
 
@@ -104,7 +111,8 @@ impl ConfigMethod {
             Self::LayeredConfig { target }
             | Self::NamedCommand { target, .. }
             | Self::Commands { target }
-            | Self::Report { target } => match target {
+            | Self::Report { target }
+            | Self::ConfigFiles { target } => match target {
                 ConfigTarget::Space(space) => Some(Target::Space(space)),
                 ConfigTarget::Repository(_) | ConfigTarget::Global => None,
             },

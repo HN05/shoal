@@ -184,3 +184,34 @@ async fn a_chats_layers_are_its_repositorys() {
         Some("worktree")
     );
 }
+
+/// A check reads the files the layers come from: a workspace's own
+/// worktree, a chat's registered checkout, and their repository's local
+/// config.
+#[tokio::test]
+async fn the_files_of_a_target_are_those_its_layers_read() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    let repo = fixture.register(checkout.display()).await;
+    let workspace = fixture.record_workspace(&repo, "worker", None).await;
+    let chat = fixture.record_chat_in(&workspace);
+    let local = fixture
+        .repositories
+        .local_config_path(&repo.id)
+        .await
+        .unwrap();
+    let repository_dir = local.parent().and_then(|shoal| shoal.parent());
+
+    let files = |target| (fixture.repositories).config_files_for(&*fixture.daemon, target);
+    let space = |id: &shoal_ids::space_ids::SpaceId| ConfigTarget::Space(SpaceSelector::id(id));
+    let of_workspace = files(space(&workspace.id)).await.unwrap();
+    let of_chat = files(space(&chat.id)).await.unwrap();
+    let of_repository = files(ConfigTarget::Repository(repo.id.clone().into()));
+    assert_eq!(of_workspace.worktree, Some(workspace.path.clone()));
+    assert_eq!(of_chat.worktree, Some(repo.path.clone()));
+    assert_eq!(of_repository.await.unwrap(), of_chat);
+    assert_eq!(of_workspace.repository.as_deref(), repository_dir);
+    assert_eq!(of_chat.repository.as_deref(), repository_dir);
+    let global = files(ConfigTarget::Global).await.unwrap();
+    assert_eq!(global, Default::default());
+}

@@ -90,6 +90,7 @@ const REQUESTS: &[&str] = &[
     r#"{"named_command":{"target":{"space":"fix"},"name":"test"}}"#,
     r#"{"commands":{"target":"global"}}"#,
     r#"{"report":{"target":{"space":"fix"}}}"#,
+    r#"{"config_files":{"target":{"repository":"app"}}}"#,
     r#"{"demos":{"space":"fix"}}"#,
     r#"{"installed_agents":{"space":"fix","search_path":"/usr/bin:/bin"}}"#,
     r#"{"keep_agent_environment":{"workspace":"fix","environment":{}}}"#,

@@ -56,6 +56,12 @@ pub(super) async fn handle(
             let (global, layers) = global_and_layers(manager, target).await?;
             Body::ConfigReport(config_answers::config_report(&global, &layers)?)
         }
+        ConfigMethod::ConfigFiles { target } => Body::ConfigFiles(
+            manager
+                .repositories
+                .config_files_for(&**manager, target)
+                .await?,
+        ),
         ConfigMethod::Demos { space } => {
             let settings = settings(manager, ConfigTarget::Space(space)).await?;
             Body::ConfiguredDemos(settings.into_settings().demos)
@@ -99,7 +105,8 @@ impl Checked for ConfigMethod {
             Self::LayeredConfig { .. }
             | Self::NamedCommand { .. }
             | Self::Commands { .. }
-            | Self::Report { .. } => None,
+            | Self::Report { .. }
+            | Self::ConfigFiles { .. } => None,
         }
     }
 }
@@ -114,7 +121,8 @@ impl Scoped for ConfigMethod {
             ConfigMethod::LayeredConfig { target }
             | ConfigMethod::NamedCommand { target, .. }
             | ConfigMethod::Commands { target }
-            | ConfigMethod::Report { target } => scope_target(target, manager, caller).await?,
+            | ConfigMethod::Report { target }
+            | ConfigMethod::ConfigFiles { target } => scope_target(target, manager, caller).await?,
             ConfigMethod::TrackedConfig { space }
             | ConfigMethod::ConfigValue { space, .. }
             | ConfigMethod::AgentAbilities { space, .. }
@@ -134,6 +142,7 @@ impl Scoped for ConfigMethod {
             | ConfigMethod::NamedCommand { .. }
             | ConfigMethod::Commands { .. }
             | ConfigMethod::Report { .. }
+            | ConfigMethod::ConfigFiles { .. }
             | ConfigMethod::InstalledAgents { .. } => Question::Control,
         }
     }
