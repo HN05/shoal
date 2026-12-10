@@ -1,4 +1,3 @@
-//! The scope a `shoal` command's requests carry, as its client holds it.
 use super::*;
 
 fn carried(daemon: &CommandPaths) -> Option<ScopeToken> {
@@ -43,7 +42,6 @@ fn a_space_scope_replaces_the_inherited_scope_and_drops_a_grant() {
     );
 }
 
-/// Supervision whose approval to reach a space grants the token `reached`.
 struct Granting;
 
 impl Supervision for Granting {
@@ -65,8 +63,6 @@ impl Supervision for Granting {
     }
 }
 
-/// The grant to reach a space outside the scope covers the refused request
-/// and the command's later ones, through every clone of its client.
 #[tokio::test]
 async fn reaching_a_space_grants_the_command_client_its_scope() -> Result<()> {
     supervise(&Granting);

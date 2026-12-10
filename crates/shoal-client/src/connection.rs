@@ -34,7 +34,6 @@ use shoal_protocol::{
     scope_tokens::ScopeToken,
 };
 
-/// A daemon to send requests to, and the scope they carry.
 pub trait Daemon: Sync {
     fn paths(&self) -> &Paths;
     /// The scope token requests carry. `None` sends them as the user.
@@ -55,7 +54,6 @@ impl Daemon for Paths {
     }
 }
 
-/// The daemon an app connects to, with the scope it chose.
 #[derive(Debug, Clone)]
 pub struct Connector {
     pub paths: Paths,
@@ -73,7 +71,6 @@ impl Connector {
         })
     }
 
-    /// Requests as the agent of the workspace `token` belongs to.
     pub fn scope(self, token: ScopeToken) -> Self {
         Self {
             scope: Some(token),
@@ -92,8 +89,6 @@ impl Daemon for Connector {
     }
 }
 
-/// The daemon of the `shoal` command, with the scope its requests carry.
-/// Apps use [`Connector`] instead.
 #[derive(Debug, Clone)]
 pub struct CommandPaths {
     paths: Paths,
@@ -108,8 +103,6 @@ pub struct CommandPaths {
 }
 
 impl CommandPaths {
-    /// The daemon of `paths`, reached in `scope`, the scope the process
-    /// inherited.
     pub fn new(paths: Paths, scope: Option<ScopeToken>) -> Self {
         Self {
             paths,
@@ -118,8 +111,6 @@ impl CommandPaths {
         }
     }
 
-    /// Whether requests act for a space, whose permissions bound them,
-    /// rather than for the user.
     pub fn is_scoped(&self) -> bool {
         self.scope.is_some()
     }
@@ -175,13 +166,8 @@ impl Daemon for CommandPaths {
 /// stopped answering from one that is not running, and tells the user what
 /// a request waits for. Apps connect without it.
 pub trait Supervision: Send + Sync {
-    /// The daemon that owns the state directory of `paths`, when one does.
     fn owner(&self, paths: &Paths) -> Option<Identity>;
-    /// Tell the user a request waits for the daemon's restart with an
-    /// installed update.
     fn waiting_for_update(&self);
-    /// Tell the user a daemon about to exit held a request back until the
-    /// next one answers.
     fn waiting_for_restart(&self);
     /// Ask, in `scope`, that this process's command reach `outside`'s
     /// spaces, outside its scope, under its permission, as the daemon of
@@ -196,7 +182,6 @@ pub trait Supervision: Send + Sync {
     ) -> Reaching<'a>;
 }
 
-/// What [`Supervision::reach`] does: the scope token an approval granted.
 pub type Reaching<'a> =
     std::pin::Pin<Box<dyn Future<Output = Result<Option<ScopeToken>>> + Send + 'a>>;
 
@@ -227,9 +212,6 @@ fn unresponsive(paths: &Paths) -> Option<Unresponsive> {
     Some(Unresponsive { owner })
 }
 
-/// The scope `daemon`'s requests carry once this process's command asked to
-/// reach the spaces `outside` names, as its supervision does; unchanged
-/// without one.
 async fn scope_reaching(
     daemon: &impl Daemon,
     outside: &OutsideReach,
@@ -340,8 +322,6 @@ pub(crate) async fn open_split(
     }
 }
 
-/// The daemon's reply to `request` after the keepalives it sends while it
-/// still prepares it, failing once it sends nothing for `limit`.
 async fn reply_kept_alive(
     stream: &mut (impl AsyncBufRead + Unpin),
     request: &Request,
@@ -384,7 +364,6 @@ struct DaemonWait {
     /// A daemon held the request back for its exit, so the next daemon may
     /// not listen yet.
     exiting: bool,
-    /// The daemon that held it back, when supervision tells.
     held_by: Option<Identity>,
 }
 
@@ -414,7 +393,6 @@ impl DaemonWait {
         None
     }
 
-    /// The daemon an attempt connected to, once one held the request back.
     fn reached(&self, paths: &Paths) -> Option<Identity> {
         let supervision = SUPERVISION.get().filter(|_| self.exiting)?;
         supervision.owner(paths)
@@ -429,7 +407,6 @@ impl DaemonWait {
         self.exiting && (is_unreachable(error) || (by_holder && stream_closed(error)))
     }
 
-    /// Returns after a pause to send `request` again, or fails with `error`.
     async fn retry(
         &mut self,
         request: &Request,
@@ -560,7 +537,6 @@ impl<T: TryFrom<Body, Error = anyhow::Error>> Prepared<T> {
     }
 }
 
-/// [`Prepared`] for a request answered in pages of `T`.
 pub struct PreparedPages<T> {
     operation: Operation,
     items: std::marker::PhantomData<fn() -> T>,
@@ -584,7 +560,6 @@ where
     }
 }
 
-/// Either kind of prepared request.
 pub trait Sendable {
     fn into_operation(self) -> Operation;
 }
@@ -608,7 +583,6 @@ where
     T::try_from(call(daemon, method).await?)
 }
 
-/// The items of every page the daemon sends for `method` before `ok`.
 pub(crate) async fn pages<T>(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Vec<T>>
 where
     Vec<T>: TryFrom<Body, Error = anyhow::Error>,
@@ -626,7 +600,6 @@ where
     }
 }
 
-/// The `what` the daemon sends for `method` as pieces of its JSON, joined.
 pub(crate) async fn joined<T: DeserializeOwned>(
     daemon: &impl Daemon,
     method: impl Into<Method>,
@@ -708,9 +681,7 @@ pub async fn exit(
     }
 }
 
-/// How the daemon answered a request to exit.
 pub enum ExitAnswer {
-    /// It agreed to exit.
     Exiting(Exiting),
     /// It runs the work, which its exit would cut off, and stays.
     Refused(Vec<Work>),
@@ -722,10 +693,8 @@ pub enum ExitAnswer {
     Unanswered,
 }
 
-/// A daemon that agreed to exit, on the connection that hears what it left.
 pub struct Exiting {
     stream: BufReader<UnixStream>,
-    /// The work it waited for before it agreed, each once.
     pub waited_for: Vec<Work>,
 }
 
@@ -856,7 +825,6 @@ where
     }
 }
 
-/// A wait's time without a daemon to answer it.
 struct Outage {
     /// When the daemon last went away, or the socket was first found unreachable.
     since: Instant,
@@ -864,7 +832,6 @@ struct Outage {
 }
 
 impl Outage {
-    /// A daemon that answered before gets time to restart and reattach wrappers.
     fn restart() -> Self {
         Self {
             since: Instant::now(),
@@ -872,7 +839,6 @@ impl Outage {
         }
     }
 
-    /// A daemon not reached yet gets the normal time to start.
     fn start() -> Self {
         Self {
             since: Instant::now(),
@@ -907,7 +873,6 @@ pub fn dropped_out(error: &anyhow::Error) -> bool {
         .is_some_and(|remote| remote.code == protocol::ErrorCode::DroppedOut)
 }
 
-/// The daemon answered that it is still starting.
 fn starting(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<protocol::RemoteError>()

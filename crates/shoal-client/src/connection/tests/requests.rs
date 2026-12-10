@@ -1,5 +1,3 @@
-//! Requests an app sends, as the user and as a workspace's agent, to a
-//! daemon on an isolated state directory.
 use crate::connection::{self, Connector};
 use crate::forge::items::link::LinkKind;
 use crate::test_daemon::{Connect as _, code, queued_plan, start_workspace};
@@ -72,7 +70,6 @@ async fn a_scoped_app_reads_any_workspace_and_controls_its_own_tree() {
         code(connection::call(&agent, hold_other).await),
         ErrorCode::ScopeDenied
     );
-    // A workspace's agent asks to hold its own workspace.
     let hold = HoldMethod::HoldAcquire {
         space: SpaceSelector::id(&own.id),
         name: "review".into(),
@@ -244,7 +241,6 @@ async fn decisions_bind_to_the_record_the_app_showed() {
     assert_eq!(decided.number, pending.number);
 }
 
-/// A request to queue the worker of `workspace` with `launch`.
 fn queue_worker(workspace: &str, launch: LaunchRequest) -> QueueMethod {
     QueueMethod::QueueAgent {
         workspace: workspace.into(),
@@ -479,7 +475,6 @@ async fn creation_refuses_a_bad_agent_or_issue_without_leaving_a_workspace() {
         );
     }
     assert_eq!(code(inspect(&app, "api").await), ErrorCode::NotFound);
-    // A workspace's agent starts workspaces below its own.
     let parent = daemon.workspace("parent").await;
     let split = |agent| OperationMethod::StartChild {
         parent: SpaceSelector::id(&parent.id),
@@ -672,7 +667,6 @@ async fn a_workspaces_agent_renames_the_spaces_its_scope_reaches() {
     let renamed = rename(&child, "Retry backoff").await.unwrap();
     assert_eq!(&renamed.space.id, &child.id);
     assert_eq!(renamed.previous_name, "child");
-    // A space outside its scope keeps its name.
     assert_eq!(
         code(rename(&outside, "Other").await),
         ErrorCode::ScopeDenied

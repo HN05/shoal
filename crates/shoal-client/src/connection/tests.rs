@@ -25,7 +25,6 @@ impl Supervision for RecordedOwner {
     }
 }
 
-/// Where [`RecordedOwner`] reads the daemon that owns the state directory.
 fn owner_file(paths: &Paths) -> std::path::PathBuf {
     paths.state.join("owner")
 }
@@ -457,7 +456,6 @@ async fn a_request_waits_for_an_older_daemon_only_while_it_restarts_onto_the_upd
     Ok(())
 }
 
-/// How a daemon's exit ended in [`exit_answering`].
 #[derive(Debug, PartialEq)]
 enum Ended {
     Exited {
@@ -674,8 +672,6 @@ fn outside() -> Body {
     ))
 }
 
-/// Where asking to reach the space leaves the scope as it was, the refusal
-/// is the request's answer.
 #[tokio::test]
 async fn a_refusal_outside_the_scope_stands_where_the_scope_stays() -> Result<()> {
     supervise(&RecordedOwner);
