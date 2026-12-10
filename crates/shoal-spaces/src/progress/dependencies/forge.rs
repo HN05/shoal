@@ -5,7 +5,7 @@
 //! the issue's `IssueDependencies` claim, which a watch's poll reads as
 //! Shoal's own change under way, and records the change as Shoal's.
 use shoal_daemon_base::callers::reach::Question;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -26,7 +26,7 @@ use super::{Outcome, Pair, writes};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
-use crate::progress::{Plan, clearing::blocked_plans, stored, write};
+use crate::progress::{clearing::blocked_plans, stored, write};
 use crate::scope::Caller;
 use crate::time::UnixTime;
 use shoal_protocol::hub::directory::HubView;
@@ -256,49 +256,6 @@ impl Spaces {
                 Ok(())
             })
             .await
-    }
-
-    /// The dependencies that blockers of `plans` tie which the forge no
-    /// longer records, reading each issue's dependencies once, with the
-    /// claim on those issues' dependencies, which the caller holds until it
-    /// has cleared their blockers. An issue whose read fails counts as
-    /// recording them all, and is logged.
-    pub(crate) async fn removed_dependencies<'a>(
-        &self,
-        plans: impl IntoIterator<Item = &'a Plan>,
-    ) -> Result<(BTreeSet<Pair>, Option<Claim>)> {
-        let tied: BTreeSet<Pair> = (plans.into_iter())
-            .flat_map(|plan| plan.dependencies().collect::<Vec<_>>())
-            .filter(|(_, state)| *state != DependencyState::Writing)
-            .map(|(pair, _)| pair)
-            .collect();
-        let claim = self.claim_issues(&tied).await?;
-        let mut by_issue: BTreeMap<&str, Vec<&Pair>> = BTreeMap::new();
-        for pair in &tied {
-            by_issue.entry(&pair.issue).or_default().push(pair);
-        }
-        let mut removed = BTreeSet::new();
-        for (issue, pairs) in by_issue {
-            let listed = match self.issue_forge(issue, self.forges.user_account()).await {
-                Ok(target) => target.dependencies().await,
-                Err(error) => Err(error),
-            };
-            let listed = match listed {
-                Ok(listed) => listed,
-                Err(error) => {
-                    crate::log!("dependencies of {issue} unread: {error:#}");
-                    continue;
-                }
-            };
-            for pair in pairs {
-                let recorded = (pair.blocker.parse::<ItemRef>())
-                    .is_ok_and(|item| listed.iter().any(|listed| blocks(listed, &item)));
-                if !recorded {
-                    removed.insert(pair.clone());
-                }
-            }
-        }
-        Ok((removed, claim))
     }
 
     pub(in crate::progress) async fn issue_forge(

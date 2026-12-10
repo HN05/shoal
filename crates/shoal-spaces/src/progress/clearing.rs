@@ -1,21 +1,19 @@
 //! Clearing the blockers of each space's progress: those the forge says
 //! cleared, spaces done at their current HEAD or removed, and issues done in
 //! a workspace of the space's repository that links them, as admission
-//! decides for a launch, and blockers whose dependency was removed, or
-//! whose line of a "Blocked by" section was deleted, on the forge. A failed
-//! lookup keeps its blocker and records why.
+//! decides for a launch. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use rusqlite::Connection;
 use shoal_store::among::Among;
 use shoal_store::{Read, Write};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 
-use super::blocker_sections::{DeletedLines, Listed};
+use super::blocker_sections::DeletedLines;
 use super::issue_blockers::lines;
-use super::{Plan, dependencies::Pair, rows, settle, stored, write};
+use super::{Plan, rows, settle, stored, write};
 use crate::follow_ups::FollowUps;
 use crate::{
     blockers::{Lookup, Lookups, Target},
@@ -90,27 +88,15 @@ impl Spaces {
         lookups: &Lookups,
     ) -> Result<Vec<Cleared>> {
         let blocked = self.store.read(blocked_plans).await?;
-        let plans = blocked.iter().map(|blocked| &blocked.plan);
-        // The claims keep Shoal from changing the dependencies and sections
-        // read until their blockers are cleared, so none reads as removed
-        // by mistake.
-        let (removed, claim) = self.removed_dependencies(plans).await?;
-        let listed: Vec<Listed> = (blocked.iter())
-            .flat_map(|blocked| {
-                (blocked.plan.blockers.iter()).map(|stored| Listed {
-                    space: blocked.space.clone(),
-                    stored: stored.clone(),
-                })
-            })
-            .collect();
         let lines = lines::all(&self.store.state());
-        let (deleted, section_claim) = self.deleted_lines(daemon, &listed, &lines).await?;
+        // The claim keeps Shoal from writing the sections read until their
+        // lines are forgotten, so none reads as deleted by mistake.
+        let (deleted, section_claim) = self.deleted_lines(daemon, &lines).await?;
         let mut changed = Vec::new();
         let mut follow_ups = FollowUps::default();
         let mut failure = None;
         for space in blocked {
-            let gone = (&removed, &deleted);
-            match (self.clear_space_blockers(daemon, space, lookups, gone)).await {
+            match (self.clear_space_blockers(daemon, space, lookups)).await {
                 Ok((cleared, more)) => {
                     changed.extend(cleared);
                     follow_ups = follow_ups.and(more);
@@ -126,8 +112,8 @@ impl Spaces {
                 failure.get_or_insert(error);
             }
         }
-        // Removing a dependency or writing a section claims its item too.
-        drop((claim, section_claim));
+        // Writing a section claims its item too.
+        drop(section_claim);
         self.follow_up(daemon, follow_ups).await?;
         failure.map_or(Ok(changed), Err)
     }
@@ -150,7 +136,6 @@ impl Spaces {
         daemon: &dyn Daemon,
         blocked: Blocked,
         lookups: &Lookups,
-        (removed, deleted): (&BTreeSet<Pair>, &DeletedLines),
     ) -> Result<(Option<Cleared>, FollowUps)> {
         let mut found = Lookups::new();
         for (kind, target) in blocked.plan.targets() {
@@ -170,9 +155,8 @@ impl Spaces {
         }
         let id = blocked.space.clone();
         let now = UnixTime::now();
-        let (removed, deleted) = (removed.clone(), deleted.clone());
         (self.store)
-            .write(move |tx| clear(tx, &id, &found, (&removed, &deleted), now))
+            .write(move |tx| clear(tx, &id, &found, now))
             .await
     }
 }
@@ -208,20 +192,19 @@ fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
     found: &Lookups,
-    gone: (&BTreeSet<Pair>, &DeletedLines),
     now: UnixTime,
 ) -> Result<(Option<Cleared>, FollowUps)> {
     let Some((before, _)) = stored(&tx.state(), id) else {
         return Ok((None, FollowUps::default()));
     };
-    let (after, cleared) = before.clone().cleared(found, gone);
+    let (after, cleared) = before.clone().cleared(found);
     record_cleared(tx, id, &before, after, cleared, now)
 }
 
 /// Runs in the caller's transaction: replaces the plan `before` with
 /// `after`, from which the blockers `cleared` journals went. None unless
 /// any did, with what follows and the forge work their dependencies take.
-pub(super) fn record_cleared(
+fn record_cleared(
     tx: &Write<'_>,
     id: &SpaceId,
     before: &Plan,

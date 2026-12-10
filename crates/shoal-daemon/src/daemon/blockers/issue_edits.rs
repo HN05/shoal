@@ -13,9 +13,7 @@ use crate::daemon::{Manager, scope::Caller};
 
 impl Manager {
     /// Add and remove the blockers `changes` names of the issue `item`
-    /// names in `target`, or of the space's linked issue, and tell the
-    /// agents of the spaces whose blockers a removal lifted, also when a
-    /// later change fails.
+    /// names in `target`, or of the space's linked issue.
     pub(crate) async fn edit_issue_blockers(
         &self,
         target: &RepoTarget,
@@ -29,14 +27,6 @@ impl Manager {
         .await?;
         let issue = edit.issue.clone();
         let changed = self.spaces.change_issue_blockers(self, edit).await?;
-        for cleared in &changed.cleared {
-            self.tell_cleared(cleared).await;
-        }
-        if !changed.cleared.is_empty() {
-            // A restore that waited for a space to stop being blocked may
-            // be due now.
-            self.agents.agent_queue().wake();
-        }
         if let Some(failure) = changed.failure {
             return Err(failure);
         }

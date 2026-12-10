@@ -161,21 +161,19 @@ impl Spaces {
     }
 
     /// The lines of "Blocked by" sections that someone deleted, by their
-    /// issue's identity and their blocker's target, among those of the
-    /// blockers `listed` and the issues' own `lines` that the sections
-    /// showed, reading each issue once, with the claim on those issues'
-    /// sections, which the caller holds until it has cleared their
-    /// blockers. An issue whose read fails
-    /// counts as showing them all, and is logged. So does one a space of
-    /// another machine of the hub works, whose section that machine
-    /// writes with its own lines, and one the hub cannot tell of.
+    /// issue's identity and their blocker's target, among the issues' own
+    /// `lines` that the sections showed, reading each issue once, with the
+    /// claim on those issues' sections, which the caller holds until it
+    /// has forgotten those lines. An issue whose read fails counts as
+    /// showing them all, and is logged. So does one a space of another
+    /// machine of the hub works, whose section that machine writes with
+    /// its own lines, and one the hub cannot tell of.
     pub(crate) async fn deleted_lines(
         &self,
         daemon: &dyn Daemon,
-        listed: impl IntoIterator<Item = &Listed>,
         lines: &[IssueLine],
     ) -> Result<(DeletedLines, Option<Claim>)> {
-        let by_issue = listed_by_issue(listed, lines);
+        let by_issue = listed_by_issue(lines);
         if by_issue.is_empty() {
             return Ok((BTreeSet::new(), None));
         }
@@ -240,25 +238,14 @@ impl Spaces {
     }
 }
 
-/// The targets of the blockers of `listed`, and of the issues' own
-/// `lines`, whose lines a section showed, by their issue's identity, with
-/// the issue.
-fn listed_by_issue<'a>(
-    listed: impl IntoIterator<Item = &'a Listed>,
-    lines: &[IssueLine],
-) -> BTreeMap<String, (ItemRef, BTreeSet<String>)> {
-    let blockers = (listed.into_iter()).filter_map(|listed| {
-        let stored = &listed.stored;
-        match stored.section()? {
-            (issue, SectionState::Listed) => Some((issue, stored.blocker.target.as_str())),
-            (_, SectionState::Listing) => None,
-        }
-    });
-    let own = (lines.iter())
+/// The targets of the issues' own `lines` that a section showed, by their
+/// issue's identity, with the issue.
+fn listed_by_issue(lines: &[IssueLine]) -> BTreeMap<String, (ItemRef, BTreeSet<String>)> {
+    let listed = (lines.iter())
         .filter(|line| line.listed)
         .map(|line| (&line.issue, line.target()));
     let mut by_issue: BTreeMap<String, (ItemRef, BTreeSet<String>)> = BTreeMap::new();
-    for (issue, target) in blockers.chain(own) {
+    for (issue, target) in listed {
         let entry = by_issue
             .entry(issue.identity())
             .or_insert_with(|| (issue.clone(), BTreeSet::new()));

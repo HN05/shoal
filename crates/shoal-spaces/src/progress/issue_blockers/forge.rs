@@ -18,7 +18,6 @@ use super::{added, check, record_added, record_removed};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
-use crate::progress::Cleared;
 use crate::progress::dependencies::forge::{IssueForge, blocks, own_edit};
 use crate::time::UnixTime;
 
@@ -26,8 +25,6 @@ use crate::time::UnixTime;
 pub struct Changed {
     /// What each blocker it reached became.
     pub blockers: Vec<IssueBlocker>,
-    /// The spaces whose blockers a removal lifted.
-    pub cleared: Vec<Cleared>,
     /// Why it stopped before the rest; what it did before stays done.
     pub failure: Option<Error>,
 }
@@ -35,7 +32,6 @@ pub struct Changed {
 /// What a change of one blocker did.
 struct Done {
     blocker: IssueBlocker,
-    cleared: Vec<Cleared>,
     follow_ups: FollowUps,
 }
 
@@ -68,7 +64,6 @@ impl Spaces {
         let steps = (add.iter().map(Step::Add)).chain(remove.iter().map(Step::Remove));
         let mut changed = Changed {
             blockers: Vec::new(),
-            cleared: Vec::new(),
             failure: None,
         };
         let mut follow_ups = FollowUps::default();
@@ -79,7 +74,6 @@ impl Spaces {
             {
                 Ok(done) => {
                     changed.blockers.push(done.blocker);
-                    changed.cleared.extend(done.cleared);
                     follow_ups = follow_ups.and(done.follow_ups);
                 }
                 Err(error) => {
@@ -138,14 +132,12 @@ impl Spaces {
                 blocker: blocker.clone(),
                 change,
             },
-            cleared: Vec::new(),
             follow_ups,
         })
     }
 
     /// Remove each dependency of the issue of `target` on `blocker`, and
-    /// each line of its section that names it, whoever wrote them, lifting
-    /// every space's blocker that either records.
+    /// each line of its section that names it, whoever wrote them.
     async fn remove_issue_blocker(
         &self,
         daemon: &dyn Daemon,
@@ -161,9 +153,9 @@ impl Spaces {
         let edited = self.remove_line(target, blocker).await?;
         let shown = edited.is_some();
         record_edit(daemon, space, target, edited).await;
-        let (issue, item, now) = (target.issue.clone(), blocker.clone(), UnixTime::now());
+        let (issue, item) = (target.issue.clone(), blocker.clone());
         let removed = (self.store)
-            .write(move |tx| record_removed(tx, &issue, &item, shown, now))
+            .write(move |tx| Ok(record_removed(tx, &issue, &item, shown)))
             .await?;
         drop(claims);
         let change = BlockerChange::Removed {
@@ -175,7 +167,6 @@ impl Spaces {
                 blocker: blocker.clone(),
                 change,
             },
-            cleared: removed.cleared,
             follow_ups: removed.follow_ups,
         })
     }

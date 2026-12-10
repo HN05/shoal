@@ -3,17 +3,13 @@
 //! with the step.
 use anyhow::{Context as _, Result, bail};
 
-use std::collections::BTreeSet;
-
 use super::Plan;
-use super::blocker_sections::DeletedLines;
-use super::dependencies::Pair;
 use crate::blockers::{Lookup, Lookups, Target};
 use crate::state::BlockerKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::{
     events::BlockerEvent,
-    progress::{PlanStep, RecordedBlocker, Recording, Step, StepNumber},
+    progress::{PlanStep, RecordedBlocker, Step, StepNumber},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,17 +22,6 @@ pub struct Stored {
 }
 
 impl Stored {
-    /// Whether a dependency or line of `issue` records the blocker, which
-    /// names `blocker`.
-    pub(super) fn records(&self, issue: &ItemRef, blocker: &ItemRef) -> bool {
-        let on = match &self.blocker.recorded {
-            Some(Recording::Dependency { issue, .. } | Recording::Section { issue, .. }) => issue,
-            Some(Recording::ShoalOnly { .. }) | None => return false,
-        };
-        let names = self.item.as_ref().map(ItemRef::identity);
-        on.identity() == issue.identity() && names == Some(blocker.identity())
-    }
-
     /// The issue or PR `blocker` names, as reading it finds it now.
     pub fn item_of(blocker: &RecordedBlocker) -> Option<ItemRef> {
         let names_item = matches!(blocker.kind, BlockerKind::Issue | BlockerKind::Pr);
@@ -134,26 +119,13 @@ impl Plan {
         });
     }
 
-    /// Clears the blockers `found` says cleared, those whose dependency
-    /// Shoal tied is among `removed` from the forge, and those whose line
-    /// of a "Blocked by" section is among `deleted`. Records each failed
+    /// Clears the blockers `found` says cleared, and records each failed
     /// lookup on its blocker. Also returns the journal records of the
     /// blockers it removed.
-    pub(super) fn cleared(
-        mut self,
-        found: &Lookups,
-        (removed, deleted): (&BTreeSet<Pair>, &DeletedLines),
-    ) -> (Self, Vec<BlockerEvent>) {
+    pub(super) fn cleared(mut self, found: &Lookups) -> (Self, Vec<BlockerEvent>) {
         let mut cleared = Vec::new();
         let mut kept = Vec::new();
         for mut stored in std::mem::take(&mut self.blockers) {
-            let lifted = stored
-                .lifted(removed)
-                .or_else(|| stored.deleted_line(deleted));
-            if let Some(how) = lifted {
-                cleared.push((stored, how));
-                continue;
-            }
             let target = (stored.blocker.kind, stored.blocker.target.clone());
             match found.get(&target) {
                 Some(Lookup::Cleared(how)) => {
@@ -169,27 +141,6 @@ impl Plan {
         self.blockers = kept;
         let events = (cleared.into_iter())
             .map(|(stored, how)| self.event(&stored, Some(how)))
-            .collect();
-        (self, events)
-    }
-
-    /// Takes off the blockers that the dependency or line of `blocker` on
-    /// `issue` records, which someone removed. Also returns the journal
-    /// records of those it took off.
-    pub(super) fn lifted_from(
-        mut self,
-        issue: &ItemRef,
-        blocker: &ItemRef,
-    ) -> (Self, Vec<BlockerEvent>) {
-        let (lifted, kept) = (std::mem::take(&mut self.blockers).into_iter())
-            .partition::<Vec<_>, _>(|stored| stored.records(issue, blocker));
-        self.blockers = kept;
-        let how = format!(
-            "lifted: its blocker was removed from #{}",
-            issue.number().get()
-        );
-        let events = (lifted.iter())
-            .map(|stored| self.event(stored, Some(how.clone())))
             .collect();
         (self, events)
     }

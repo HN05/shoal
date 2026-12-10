@@ -11,7 +11,7 @@ use shoal_forge_types::items::{
 use shoal_store::Write;
 use std::collections::BTreeSet;
 
-use super::{Plan, clearing::Cleared, clearing::record_cleared, dependencies, rows, write};
+use super::{dependencies, rows, write};
 use crate::follow_ups::FollowUps;
 use crate::time::UnixTime;
 
@@ -75,47 +75,22 @@ fn record_added(
 struct Removed {
     /// Whether the issue's line of it went.
     line: bool,
-    /// The spaces whose blockers it lifted.
-    cleared: Vec<Cleared>,
     follow_ups: FollowUps,
 }
 
 /// Runs in the caller's transaction once the forge no longer records
-/// `blocker` blocking `issue`: drops the issue's line of it, and lifts
-/// every space's blocker that the dependency or a line records. `shown`
-/// says whether the caller took a line of it, whoever wrote it, out of the
+/// `blocker` blocking `issue`: drops the issue's line of it. `shown` says
+/// whether the caller took a line of it, whoever wrote it, out of the
 /// body.
-fn record_removed(
-    tx: &Write<'_>,
-    issue: &ItemRef,
-    blocker: &ItemRef,
-    shown: bool,
-    now: UnixTime,
-) -> Result<Removed> {
+fn record_removed(tx: &Write<'_>, issue: &ItemRef, blocker: &ItemRef, shown: bool) -> Removed {
     let own_line = lines::remove(tx, issue, blocker);
-    let mut removed = Removed {
-        line: own_line.is_some() | shown,
-        cleared: Vec::new(),
-        follow_ups: own_line.unwrap_or_default(),
-    };
-    for (id, (before, _)) in rows::every(&tx.state()) {
-        removed.line |= lists_line(&before, issue, blocker);
-        let (after, lifted) = before.clone().lifted_from(issue, blocker);
-        let (cleared, follow_ups) = record_cleared(tx, &id, &before, after, lifted, now)?;
-        removed.cleared.extend(cleared);
-        removed.follow_ups = removed.follow_ups.and(follow_ups);
-    }
     // The forge removed it already.
     let pair = BTreeSet::from([dependencies::Pair::of(issue, blocker)]);
     dependencies::forget_removals(tx, &pair);
-    Ok(removed)
-}
-
-/// Whether a line of the section of `issue` lists a blocker of `plan` that
-/// names `blocker`.
-fn lists_line(plan: &Plan, issue: &ItemRef, blocker: &ItemRef) -> bool {
-    (plan.blockers.iter())
-        .any(|stored| stored.records(issue, blocker) && stored.section().is_some())
+    Removed {
+        line: own_line.is_some() | shown,
+        follow_ups: own_line.unwrap_or_default(),
+    }
 }
 
 #[cfg(test)]

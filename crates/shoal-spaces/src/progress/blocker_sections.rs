@@ -53,19 +53,6 @@ impl Stored {
         }
     }
 
-    /// How the blocker cleared when someone deleted its line from the
-    /// section of its issue, as `deleted` names.
-    pub(super) fn deleted_line(&self, deleted: &DeletedLines) -> Option<String> {
-        let (issue, state) = self.section()?;
-        let line = (issue.identity(), self.blocker.target.clone());
-        (state == SectionState::Listed && deleted.contains(&line)).then(|| {
-            format!(
-                "lifted on the forge: its line in the body of {} was deleted",
-                issue.selector()
-            )
-        })
-    }
-
     /// The issue or PR the blocker names whose "Blocks" section lists the
     /// assigned issue `issue`: one of that issue's repository, since agents
     /// change no other repository's items.

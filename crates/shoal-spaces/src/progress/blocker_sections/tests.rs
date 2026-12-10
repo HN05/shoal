@@ -206,16 +206,6 @@ fn a_listed_blocker_that_goes_queues_the_one_its_line_still_waits_for() {
 }
 
 #[test]
-fn a_deleted_line_lifts_only_a_listed_blocker() {
-    let deleted = DeletedLines::from([(issue(42).identity(), pr(5))]);
-    let listed = blocker(BlockerKind::Pr, &pr(5), SectionState::Listed);
-    let how = listed.deleted_line(&deleted).unwrap();
-    assert!(how.contains("body of i42"), "{how}");
-    let listing = blocker(BlockerKind::Pr, &pr(5), SectionState::Listing);
-    assert_eq!(listing.deleted_line(&deleted), None);
-}
-
-#[test]
 fn a_section_lists_the_items_its_lines_name_whoever_wrote_them() {
     let body = format!(
         "Intro\n\n{}\n**Blocked by**\n\n- {REPO}/issues/12: Needs the API\n* {REPO}/pulls/13\n\
