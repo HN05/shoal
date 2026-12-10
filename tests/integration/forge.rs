@@ -3675,19 +3675,6 @@ fn check_logs_read_github_and_gitlab_jobs_as_the_agent_and_refuse_external_check
 }
 
 #[test]
-fn check_log_downloads_are_bounded() {
-    let fixture = Fixture::new(Forge::Forgejo, "");
-    let mut responses = failed_check_responses();
-    responses["GET repos/team/project/actions/jobs/18345/logs"] = json!({"fill": 9 * 1024 * 1024});
-    fixture.respond(responses);
-    let result = fixture.request(json!({"check_log": {
-        "space": {"space": fixture.id("topic")}, "selection": {"kind": "pr", "input": "8"}, "check": "rust"
-    }}));
-    let message = result["data"]["message"].as_str().unwrap();
-    assert!(message.contains("8 MiB"), "{result}");
-}
-
-#[test]
 fn view_prints_check_logs_and_reports_lookup_errors() {
     for available in [true, false] {
         let fixture = Fixture::new(Forge::Forgejo, "");

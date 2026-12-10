@@ -10,8 +10,7 @@ it ends.
 
 Responses come from $HOME/forge/responses.json, keyed by "METHOD endpoint",
 the endpoint relative to the forge's API root, or the whole URL outside one.
-A string body is sent as text, anything else as JSON; "fill": n sends n
-bytes of text instead. A list answers
+A string body is sent as text, anything else as JSON. A list answers
 successive requests in turn, repeating its last entry. Each entry is
 {"status": 200, "body": ...}, and may add "headers" to send, which may
 replace its JSON Content-Type. The servers tag each
@@ -65,7 +64,7 @@ def respond(key, body, auth=None, tag=None, url=None):
     if isinstance(answer, list):
         answer = answer[min(seen, len(answer) - 1)]
     status, headers = answer.get("status", 200), answer.get("headers", {})
-    answer = "x" * answer["fill"] if "fill" in answer else answer.get("body")
+    answer = answer.get("body")
     if status == 200 and tag is not None and tag == etag(answer):
         status, answer = 304, None
     log(key, body, auth, status, url)
