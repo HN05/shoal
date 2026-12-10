@@ -6013,7 +6013,7 @@ class SecretCatalog:
 @dataclass(frozen=True)
 class SecretGrant:
     name: str
-    approved: bool
+    approval: SecretApproval
 
 
 @dataclass(frozen=True)
@@ -8131,6 +8131,7 @@ RunOutcome = Literal[
 Scheme = Literal["http", "https"]
 Scope = str
 SecretAcquired = Union[SecretGrant, NotAcquired]
+SecretApproval = Literal["approved", "not_needed_for_caller"]
 Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]

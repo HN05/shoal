@@ -11,7 +11,7 @@ use crate::cli::{
     output::{Palette, Style},
 };
 use crate::client::leases;
-use shoal_protocol::secrets::{SecretCatalog, SecretGrant, SecretRequest};
+use shoal_protocol::secrets::{SecretApproval, SecretCatalog, SecretGrant, SecretRequest};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Exit 2 means a pending or denied approval. A queued request returns only
@@ -75,9 +75,10 @@ pub(super) fn render_catalog(catalog: &SecretCatalog, palette: Palette) {
 }
 
 fn describe(grant: &SecretGrant) -> String {
-    if grant.approved {
-        format!("Secret {}: access approved", grant.name)
-    } else {
-        format!("Secret {}: no approval required", grant.name)
+    match grant.approval {
+        SecretApproval::Approved => format!("Secret {}: access approved", grant.name),
+        SecretApproval::NotNeededForCaller => {
+            format!("Secret {}: no approval required", grant.name)
+        }
     }
 }

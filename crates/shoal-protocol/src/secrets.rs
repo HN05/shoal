@@ -15,8 +15,14 @@ pub struct SecretRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SecretGrant {
     pub name: String,
-    /// False when the secret needs no decision for this caller.
-    pub approved: bool,
+    pub approval: SecretApproval,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SecretApproval {
+    Approved,
+    NotNeededForCaller,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

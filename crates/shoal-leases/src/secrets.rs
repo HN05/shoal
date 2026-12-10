@@ -13,7 +13,9 @@ use crate::{
 use shoal_core::secrets::{Secret, specification};
 use shoal_daemon_base::approval_requests::{ApprovalRequestExt, ReasonRequired};
 use shoal_protocol::approvals::{ApprovalRequest, SecretSpecification, Specification, Target};
-pub use shoal_protocol::secrets::{CatalogSecret, SecretCatalog, SecretGrant, SecretRequest};
+pub use shoal_protocol::secrets::{
+    CatalogSecret, SecretApproval, SecretCatalog, SecretGrant, SecretRequest,
+};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Leases {
@@ -96,7 +98,7 @@ impl Leases {
         if !caller.needs_approval(secret.requires_approval) {
             return Ok(Allocation::Granted(SecretGrant {
                 name,
-                approved: false,
+                approval: SecretApproval::NotNeededForCaller,
             }));
         }
         let workspace = daemon.spaces().workspace(selector).await?;
@@ -116,7 +118,7 @@ impl Leases {
             Some(pending) => Allocation::Approval(Box::new(pending)),
             None => Allocation::Granted(SecretGrant {
                 name,
-                approved: true,
+                approval: SecretApproval::Approved,
             }),
         };
         let space = (&workspace.name, &workspace.id);

@@ -14,7 +14,7 @@ use shoal_protocol::config::{
     repo::Lifetime,
     value::{Value, ValueKey},
 };
-use shoal_protocol::secrets::{SecretGrant, SecretRequest};
+use shoal_protocol::secrets::{SecretApproval, SecretGrant, SecretRequest};
 use shoal_protocol::space_names::SpaceSelector;
 
 fn configure(manager: &Manager, command: &str, lifetime: Lifetime) {
@@ -63,9 +63,9 @@ async fn acquire(
         .await
 }
 
-fn granted(outcome: Allocation<SecretGrant>) -> Option<bool> {
+fn granted(outcome: Allocation<SecretGrant>) -> Option<SecretApproval> {
     match outcome {
-        Allocation::Granted(grant) => Some(grant.approved),
+        Allocation::Granted(grant) => Some(grant.approval),
         _ => None,
     }
 }
@@ -124,7 +124,7 @@ async fn workspace_grants_outlast_release() -> Result<()> {
     .await?;
     assert_eq!(
         granted(acquire(&manager, scoped, "GATED", None).await?),
-        Some(true)
+        Some(SecretApproval::Approved)
     );
     Ok(())
 }

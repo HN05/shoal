@@ -35,9 +35,9 @@ async fn request(
     acquire(fixture, caller, name, request).await
 }
 
-fn granted(outcome: Allocation<SecretGrant>) -> Option<bool> {
+fn granted(outcome: Allocation<SecretGrant>) -> Option<SecretApproval> {
     match outcome {
-        Allocation::Granted(grant) => Some(grant.approved),
+        Allocation::Granted(grant) => Some(grant.approval),
         _ => None,
     }
 }
@@ -57,11 +57,11 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
     assert!(request(&fixture, scoped, "MISSING", None).await.is_err());
     assert_eq!(
         granted(request(&fixture, scoped, "OPEN", None).await?),
-        Some(false)
+        Some(SecretApproval::NotNeededForCaller)
     );
     assert_eq!(
         granted(request(&fixture, Caller::root(), "GATED", None).await?),
-        Some(false)
+        Some(SecretApproval::NotNeededForCaller)
     );
     let Err(unexplained) = request(&fixture, scoped, "GATED", None).await else {
         panic!("a request without a reason was taken");
@@ -93,7 +93,7 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
         .decide(&target, "GATED", DecisionStatus::Approved);
     assert_eq!(
         granted(request(&fixture, scoped, "GATED", None).await?),
-        Some(true)
+        Some(SecretApproval::Approved)
     );
 
     // A changed source needs a new decision, and a launcher started before
