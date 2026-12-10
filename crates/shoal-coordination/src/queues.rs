@@ -83,7 +83,6 @@ async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> A
     }
 }
 
-/// This machine, as the hub lists it in `view`.
 /// The starts of `pooled` that wait for a machine, as the queue lists them:
 /// a stopped one waits for a resume, as a stopped agent does.
 fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
@@ -99,6 +98,7 @@ fn pooled_entries(pooled: Vec<Listed>) -> Vec<PooledEntry> {
         .collect()
 }
 
+/// This machine, as the hub lists it in `view`.
 fn own_machine(view: &HubView) -> Option<Machine> {
     (view.directory.machines.iter())
         .find(|member| member.id == view.machine)
