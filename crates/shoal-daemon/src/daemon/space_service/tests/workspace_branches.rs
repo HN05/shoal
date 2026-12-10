@@ -8,7 +8,7 @@ use crate::{
         Manager,
         executions::ExecutionKind,
         scope,
-        test_support::{commit, git, install_test_script, manager, repository},
+        test_support::{commit, commit_as, git, install_test_script, manager, repository},
         workspace::NewWorktreeOptions,
     },
     paths::Paths,
@@ -1453,7 +1453,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
         fs::write(dir.join(file), "work\n").unwrap();
         commit(dir, file);
         fs::write(dir.join("version"), "2\n").unwrap();
-        commit(dir, "version");
+        commit_as(dir, "version", &format!("Bump version beside {file}"));
     }
     let confirmed = async || crate::model::MergeOptions {
         push: Some(false),

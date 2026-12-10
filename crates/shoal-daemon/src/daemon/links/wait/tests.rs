@@ -3075,13 +3075,14 @@ async fn sensitive_files_changed_on_both_sides_are_reported_beside_a_linked_pr()
         for (file, content) in [("version", "2\n"), ("tracked", "workspace\n")] {
             std::fs::write(workspace.path.join(file), content).unwrap();
         }
-        crate::daemon::test_support::commit(&workspace.path, ".");
+        let subject = format!("Work in {name}");
+        crate::daemon::test_support::commit_as(&workspace.path, ".", &subject);
         workspaces.push(workspace);
     }
     for (file, content) in [("version", "2\n"), ("tracked", "main\n")] {
         std::fs::write(repo_path.join(file), content).unwrap();
     }
-    crate::daemon::test_support::commit(&repo_path, ".");
+    crate::daemon::test_support::commit_as(&repo_path, ".", "Work on main");
     let all = Selection::default();
 
     let updates = manager

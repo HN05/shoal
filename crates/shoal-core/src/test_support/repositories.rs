@@ -24,9 +24,16 @@ pub fn git_with_identity(repo: &Path, args: &[&str]) -> String {
 }
 
 pub fn commit(repo: &Path, file: &str) {
-    if !in_process::commit(repo, &[file], file, identity()) {
+    commit_as(repo, file, file);
+}
+
+/// Commit `file` under `subject`. Separate work on one file needs subjects
+/// of its own: commits that share their author, second, subject and lines
+/// count as one commit copied by a rebase.
+pub fn commit_as(repo: &Path, file: &str, subject: &str) {
+    if !in_process::commit(repo, &[file], subject, identity()) {
         git(repo, &["add", "--", file]);
-        git_with_identity(repo, &["commit", "-m", file]);
+        git_with_identity(repo, &["commit", "-m", subject]);
     }
 }
 

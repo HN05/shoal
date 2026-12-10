@@ -1,5 +1,5 @@
 use crate::stand_in::Fixture;
-use shoal_core::test_support::{commit, git, repository};
+use shoal_core::test_support::{commit, commit_as, git, repository};
 use shoal_refs::BranchName;
 use std::{fs, path::Path};
 
@@ -128,12 +128,13 @@ async fn sensitive_paths_changed_on_both_sides_are_listed_until_the_target_has_h
         .await
         .unwrap();
     // Identical changes merge cleanly, so only the listed paths stand out.
+    // Each side's commit has a subject of its own, as separate work has.
     let change = |dir: &Path, files: &[&str]| {
         fs::create_dir_all(dir.join("migrations")).unwrap();
         for file in files {
             fs::write(dir.join(file), "2\n").unwrap();
         }
-        commit(dir, ".");
+        commit_as(dir, ".", &format!("Change {}", dir.display()));
     };
     let shared = ["version", "migrations/2.sql", "unlisted"];
     change(

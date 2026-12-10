@@ -373,7 +373,9 @@ identical edits, which Git merges cleanly. A repository lists such files in
 
 `shoal conflicts` lists under "Changed on both sides" each such file that both
 HEAD and the target changed since their merge base. It leaves the file out when
-the target already has HEAD's changes, as [removal](removal.md#branches) decides merges.
+the target holds every commit by which HEAD changed it, as a rebase merge of
+the branch leaves them, or when the target already has HEAD's changes, as
+[removal](removal.md#branches) decides merges.
 To fix one, update the branch from the target and pick a number past the
 target's.
 

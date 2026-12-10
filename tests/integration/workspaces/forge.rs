@@ -1300,7 +1300,10 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
     commit_file(path, "version", "2\n");
     commit_file(path, "feature", "new\n");
     commit_file(&fixture.repo, "other", "main\n");
-    commit_file(&fixture.repo, "version", "2\n");
+    // Separate work picks the same number under a subject of its own.
+    fs::write(fixture.repo.join("version"), "2\n").unwrap();
+    git(&fixture.repo, &["add", "version"]);
+    git_with_identity(&fixture.repo, &["commit", "-qm", "Bump version on main"]);
     let before = git(&fixture.repo, &["rev-parse", "main"]);
 
     let check = fixture.run(&["--json", "conflicts", "--workspace", &fixture.id("worker")]);

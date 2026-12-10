@@ -4,6 +4,8 @@ use anyhow::{Context, Result};
 
 use crate::merge_tree::Merge;
 
+mod copies;
+
 pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
     let args = ["--name-only", "--no-messages", "-z", head, target];
     let stdout = match crate::merge_tree::write_tree(repo, &args)
@@ -19,7 +21,8 @@ pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Ve
 
 /// The paths matching `patterns`, globs relative to the repository root,
 /// that both `head` and `target` changed since their merge base, whether or
-/// not their changes merge cleanly.
+/// not their changes merge cleanly. A path is left out where `target` took
+/// `head`'s own changes to it under new commits, as a rebase merge does.
 pub async fn changed_on_both_sides(
     repo: &Path,
     head: &str,
@@ -32,10 +35,21 @@ pub async fn changed_on_both_sides(
     let base = crate::diff::merge_base_of(repo, head, target).await?;
     let theirs = changed_paths(repo, base.as_str(), target, patterns).await?;
     let ours = changed_paths(repo, base.as_str(), head, patterns).await?;
-    Ok(ours
-        .into_iter()
-        .filter(|path| theirs.contains(path))
-        .collect())
+    let both = (ours.into_iter()).filter(|path| theirs.contains(path));
+    let mut changed = Vec::new();
+    for path in both {
+        if !carried(repo, base.as_str(), head, target, &path).await? {
+            changed.push(path);
+        }
+    }
+    Ok(changed)
+}
+
+/// Whether `target` holds each change `head` made to `path` since `base`.
+async fn carried(repo: &Path, base: &str, head: &str, target: &str, path: &str) -> Result<bool> {
+    let ours = copies::changes(repo, base, head, path).await?;
+    let theirs = copies::changes(repo, base, target, path).await?;
+    Ok(copies::carried(&ours, &theirs))
 }
 
 /// The paths that differ between two commits, and those of them the later

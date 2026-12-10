@@ -21,6 +21,30 @@ async fn a_conflicted_merge_lists_its_conflicted_paths() {
 }
 
 #[tokio::test]
+async fn a_path_the_target_took_from_head_is_not_changed_on_both_sides() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["switch", "-q", "-c", "branch"]);
+    fs::write(repo.join("taken"), "branch\n").unwrap();
+    commit(&repo, "taken");
+    let taken = git(&repo, &["rev-parse", "HEAD"]);
+    fs::write(repo.join("bumped"), "8\n").unwrap();
+    commit(&repo, "bumped");
+    git(&repo, &["switch", "-q", "main"]);
+    // The default branch takes `taken` under a new commit, as a rebase merge does.
+    git_with_identity(&repo, &["cherry-pick", taken.trim()]);
+    // Its own bump picks the same number, which a merge of the two repeats.
+    fs::write(repo.join("bumped"), "8\n").unwrap();
+    git(&repo, &["add", "bumped"]);
+    git_with_identity(&repo, &["commit", "-qm", "Bump on main"]);
+    let patterns = ["*".to_owned()];
+    let changed = super::changed_on_both_sides(&repo, "branch", "main", &patterns)
+        .await
+        .unwrap();
+    assert_eq!(changed, ["bumped"]);
+}
+
+#[tokio::test]
 async fn the_paths_two_commits_differ_in_are_listed_with_those_deleted() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

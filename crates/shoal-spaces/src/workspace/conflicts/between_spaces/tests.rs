@@ -2,7 +2,7 @@ use shoal_selectors::Selector;
 use std::{fs, path::Path};
 
 use shoal_core::config::repo::local_config_path;
-use shoal_core::test_support::{commit, git, git_with_identity};
+use shoal_core::test_support::{commit, commit_as, git, git_with_identity};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 
@@ -88,8 +88,17 @@ fn commit_file(checkout: &Path, file: &str, text: &str) {
     commit(checkout, file);
 }
 
+/// Commit `file` under a subject that names the workspace, as separate work
+/// has.
 fn change(workspace: &Workspace, file: &str, text: &str) {
-    commit_file(&workspace.path, file, text);
+    let path = workspace.path.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+    commit_as(
+        &workspace.path,
+        file,
+        &format!("{file} in {}", workspace.id),
+    );
 }
 
 async fn check(fixture: &Fixture) -> Vec<Checked> {

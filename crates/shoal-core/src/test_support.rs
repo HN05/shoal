@@ -6,7 +6,8 @@ use std::{
 };
 
 pub use self::repositories::{
-    commit, git_with_identity, reftable_repository, repository, repository_with, set_config,
+    commit, commit_as, git_with_identity, reftable_repository, repository, repository_with,
+    set_config,
 };
 use crate::{
     paths::Paths,

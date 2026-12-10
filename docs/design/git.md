@@ -278,7 +278,13 @@ cleanly, since their edits agree. A repository therefore lists the files that
 hold such numbers as `[conflicts] sensitive` paths and globs, and `conflicts`
 reports each one that both sides changed, as
 [Files changed on both sides](../reference/branches.md#files-changed-on-both-sides)
-says.
+says. Identical content proves nothing, since two branches that pick the
+same number make the same edit. The check leaves a file out when the target
+holds every commit by which HEAD changed it, under the new IDs a rebase merge
+gives them: HEAD's numbers are then already the target's. A commit keeps its
+author, author date and subject through a rebase, and the lines it changes
+unless the rebase resolved a conflict there. The check matches a commit's
+change to the file by all of those.
 
 Ordinary changes rarely break the default branch this way, so Shoal has no
 merge queue.

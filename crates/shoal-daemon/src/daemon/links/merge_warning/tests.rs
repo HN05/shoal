@@ -8,7 +8,7 @@ use shoal_refs::CommitId;
 
 use crate::daemon::{
     links::pr::{Registration, RegistrationKind},
-    test_support::{commit, manager, repository},
+    test_support::{commit, commit_as, manager, repository},
 };
 use crate::{
     daemon::{Manager, scope::Caller},
@@ -48,7 +48,11 @@ async fn changed_on_both_sides() -> (
     commit(&repo, "other");
     for dir in [&workspace.path, &repo] {
         fs::write(dir.join("version"), "2\n").unwrap();
-        commit(dir, "version");
+        commit_as(
+            dir,
+            "version",
+            &format!("Bump version in {}", dir.display()),
+        );
     }
     fs::write(workspace.path.join("feature"), "new\n").unwrap();
     commit(&workspace.path, "feature");
