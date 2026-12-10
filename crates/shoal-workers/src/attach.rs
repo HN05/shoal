@@ -1,6 +1,7 @@
 //! `shoal attach`'s steps, which a local attach and the worker for a user on
 //! another machine both take. The caller passes in what it does its own way
 //! through [`Attaching`].
+mod conversation;
 mod elsewhere;
 mod restores;
 mod sessions;
@@ -15,6 +16,7 @@ use crate::{
     caller::Caller, client::connection::CommandPaths, model::QueueEntry, terminal::Session,
 };
 
+pub use conversation::Shown;
 pub use elsewhere::for_viewer;
 pub use restores::entry_session;
 use restores::{POLL, WAIT};
@@ -33,10 +35,19 @@ pub trait Attaching: Sync {
 
     /// Tell the user that the queued restore or launch `entry` starts.
     fn resuming(&self, entry: &QueueEntry) -> Result<()>;
+
+    /// Show what the conversation of an agent served over ACP brings.
+    fn show_conversation(&self, shown: Shown<'_>);
+
+    /// The lines the user types to the agent, each a message, until the
+    /// input ends.
+    fn typed_messages(&self) -> tokio::sync::mpsc::UnboundedReceiver<String>;
 }
 
 /// Attach this terminal to a session of `target`: the one `session` names,
 /// else its only one or one `attaching` picks, once the agent there runs.
+/// An agent served over ACP shows its conversation instead, which takes
+/// the user's messages.
 /// With no session named and none showing an agent, an agent that sleeps
 /// wakes first, and a stopped one when no session is left; a session where
 /// Shoal stopped the agent wakes it. A session that ends as its agent moves
@@ -55,6 +66,10 @@ pub async fn here(
         env: caller.env,
         attaching,
     };
+    if target.shows_conversation(paths, session.as_deref()).await? {
+        steps.show_conversation(&target).await?;
+        return Ok(true);
+    }
     let (mut target, mut session) = steps.awake_session(target, session).await?;
     loop {
         let number = Selector::from(target.number()).to_string();

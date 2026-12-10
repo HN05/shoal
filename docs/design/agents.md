@@ -315,6 +315,11 @@ which `agent-sessions` reads as it reads Claude Code's and Codex's, so apps,
 usage and other machines follow it through the same paths. The wrapper joins
 the chunks of a streamed message into one line, so each message is one event.
 
+`shoal attach` on an ACP agent follows those events and shows them as text. A
+line the user types there goes to the space as the user's message, the path
+Quay's messages take. The view needs no terminal host, so an attach from
+another machine runs it on the viewer's terminal there, as any attach does.
+
 A stop cancels the agent's turn and closes its input before it stops the
 process, so the agent ends its turn cleanly. An interrupt reaches the wrapper
 as a control over its daemon connection, since there is no terminal to type

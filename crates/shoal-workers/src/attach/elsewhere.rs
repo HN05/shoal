@@ -25,7 +25,8 @@ use crate::{
 /// here, as `queue start --attach` does on this machine.
 ///
 /// A session that ends as its agent moves to a new place gives way to the
-/// agent's next, which is reported as chosen in turn. Attaching again after
+/// agent's next, which is reported as chosen in turn. An agent served over
+/// ACP shows its conversation, which no session is chosen for. Attaching again after
 /// a lost connection finds the session at the place it names, without
 /// waking or restoring its agent a second time.
 pub async fn for_viewer(
@@ -46,6 +47,12 @@ pub async fn for_viewer(
         env: caller.env,
         attaching,
     };
+    let named = viewer.session.as_deref();
+    if viewer.again.is_none() && target.shows_conversation(paths, named).await? {
+        steps.show_conversation(&target).await?;
+        send_report(&mut report, &AttachReport::Left { open: true })?;
+        return Ok(0);
+    }
     let (mut target, mut session) = match (&viewer.again, &viewer.started) {
         (Some(place), _) => super::sessions::session_again(paths, target, place).await?,
         (None, Some(entry)) => steps.started_session(entry).await?,

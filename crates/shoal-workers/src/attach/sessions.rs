@@ -47,6 +47,14 @@ impl<A: Attaching> Steps<'_, A> {
         self.awaited(target, Some(execution)).await
     }
 
+    /// Show the conversation of `target`'s agent, which runs over ACP,
+    /// starting the restore an agent that sleeps waits for. The view waits
+    /// for the agent's session itself, as for one a launch is starting.
+    pub async fn show_conversation(&self, target: &Target) -> Result<()> {
+        self.start_restore(target.id()).await?;
+        super::conversation::show(self.paths, target, self.attaching).await
+    }
+
     /// The one of `target`'s `sessions` that `named` names, else the only
     /// one [`offered`] offers, or one picked among them.
     async fn chosen<'s>(

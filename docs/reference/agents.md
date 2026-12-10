@@ -250,7 +250,9 @@ Herdr client to the tab's Herdr session. Inside another Herdr session, it is
 refused.
 
 A chat running in the Happy app, or in a terminal no host serves, has no
-session. Attaching says where it runs instead.
+session. Attaching says where it runs instead. An agent launched over ACP has
+no session either; attaching shows its
+[conversation](#attach-to-an-acp-agent).
 
 ### Wake and restore on attach
 
@@ -794,8 +796,9 @@ A tool whose
 [`transport`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 is `"acp"` speaks the [Agent Client Protocol](https://agentclientprotocol.com/protocol/v1/overview)
 (ACP) v1. `start --agent opencode` launches such an agent detached, as a Happy
-session launches: it has no terminal and no place, so `shoal attach` shows no
-session. Its tracked wrapper runs it in a background `shoal` process, talks to
+session launches: it has no terminal and no place. `shoal attach` shows its
+[conversation](#attach-to-an-acp-agent) instead. Its tracked wrapper runs it
+in a background `shoal` process, talks to
 it on its standard streams as its ACP client, and writes its standard error to
 `<state>/workspaces/<id>/<agent>-<time>.log`. `stop`, `rm` and cleanup treat
 it like any other agent.
@@ -875,6 +878,25 @@ A request or notification has its `params`; an answer to a prompt has its
 `result` or `error`. The agent streams the text of a message, its thinking or
 a replayed user message in chunks, which the wrapper writes as one line once
 the message ends.
+
+Shoal reads the file as the agent's session: apps such as Quay follow its
+messages and tool calls, and the tokens a turn used count where the agent's
+answer to the prompt reports them.
+
+### Attach to an ACP agent
+
+`shoal attach` on a space whose agent runs over ACP shows the session's
+conversation as text, from the start of its file's last page, then as it
+arrives: the prompts, the agent's messages and thinking, each tool call with
+the first lines of its input and result, and errors. It starts the restore an
+[asleep](sleep.md) agent waits for, as any attach does, and waits for an agent
+that has not started its session yet. A stopped agent stays stopped, since
+Shoal does not resume an ACP session.
+
+Each line you type goes to the space as your message, as `shoal send --space`
+sends it, which reaches the agent as a prompt, as [updates](#updates) do.
+Ctrl-D detaches; the agent goes on. An attach from another machine
+shows the same conversation there.
 
 ### Stop and interrupt
 

@@ -94,6 +94,33 @@ impl Target {
         crate::settings::of(paths, self.config()).await
     }
 
+    /// Whether an attach that names `session`, if it names one, shows the
+    /// target's conversation: one that names a terminal session attaches to
+    /// that session, or fails without it.
+    pub(super) async fn shows_conversation(
+        &self,
+        paths: &CommandPaths,
+        session: Option<&str>,
+    ) -> Result<bool> {
+        if session.is_some() {
+            return Ok(false);
+        }
+        self.served_over_acp(paths).await
+    }
+
+    /// Whether the target's agent runs over ACP, with no terminal to
+    /// attach to.
+    pub(super) async fn served_over_acp(&self, paths: &CommandPaths) -> Result<bool> {
+        let Some(agent) = self.agent() else {
+            return Ok(false);
+        };
+        let settings = self.settings(paths).await?;
+        Ok(matches!(
+            agent_integration(&settings, agent).launch(),
+            Launch::Acp
+        ))
+    }
+
     fn config(&self) -> ConfigTarget {
         match self {
             Self::Workspace(inspection) => {

@@ -857,6 +857,14 @@ pub fn scope_denied(error: &anyhow::Error) -> bool {
         .is_some_and(|remote| remote.code == protocol::ErrorCode::ScopeDenied)
 }
 
+/// The daemon answered that what the request names does not exist, or not
+/// yet.
+pub fn not_found(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<protocol::RemoteError>()
+        .is_some_and(|remote| remote.code == protocol::ErrorCode::NotFound)
+}
+
 /// The daemon answered that the other machine a request goes to cannot be
 /// reached now.
 pub fn machine_unreachable(error: &anyhow::Error) -> bool {

@@ -36,9 +36,14 @@ impl<A: Attaching> Steps<'_, A> {
     /// The daemon starts such a restore as a new execution, so any agent
     /// session of the space counts: the space showed none.
     pub async fn resume_space(&self, space: &SpaceId) -> Result<bool> {
-        let restores =
-            |entry: &QueueEntry| entry.kind == QueueKind::Restore && entry.space() == Some(space);
-        self.resume_queued(restores, None).await
+        self.resume_queued(restores_of(space), None).await
+    }
+
+    /// Start the queued restore of an agent of the space `space`, as
+    /// [`Self::resume_space`] does, without waiting for it to run in a
+    /// terminal session, which an agent served over ACP has none of.
+    pub(super) async fn start_restore(&self, space: &SpaceId) -> Result<()> {
+        self.start_queued(restores_of(space)).await.map(drop)
     }
 
     /// The session the agent the start of `entry` started runs in, once it
@@ -69,9 +74,23 @@ impl<A: Attaching> Steps<'_, A> {
         picks: impl Fn(&QueueEntry) -> bool,
         execution: Option<&ExecutionId>,
     ) -> Result<bool> {
+        let Some(entry) = self.start_queued(picks).await? else {
+            return Ok(false);
+        };
+        entry_session(self.paths, &entry, execution).await?;
+        Ok(true)
+    }
+
+    /// Start the first queued entry that `picks` picks, unless it is already
+    /// starting, and tell the user; the entry as it starts, none when none
+    /// waits.
+    async fn start_queued(
+        &self,
+        picks: impl Fn(&QueueEntry) -> bool,
+    ) -> Result<Option<QueueEntry>> {
         let entries = queue::entries(self.paths).await?;
         let Some(restore) = entries.into_iter().find(picks) else {
-            return Ok(false);
+            return Ok(None);
         };
         let entry = match restore.state {
             QueueState::Queued => start_waiting(self.paths, restore).await?,
@@ -79,9 +98,13 @@ impl<A: Attaching> Steps<'_, A> {
             QueueState::Failed => bail!("the restore of {} failed", restore.name),
         };
         self.attaching.resuming(&entry)?;
-        entry_session(self.paths, &entry, execution).await?;
-        Ok(true)
+        Ok(Some(entry))
     }
+}
+
+/// Whether a queue entry is a restore of an agent of the space `space`.
+fn restores_of(space: &SpaceId) -> impl Fn(&QueueEntry) -> bool {
+    move |entry| entry.kind == QueueKind::Restore && entry.space() == Some(space)
 }
 
 /// Start `entry`, which a read of the queue showed waiting, and return the

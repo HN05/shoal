@@ -8,6 +8,7 @@ mod elsewhere;
 mod fzf;
 mod item_spaces;
 mod keys;
+mod lines;
 mod linked;
 mod machines;
 mod modes;
@@ -29,6 +30,7 @@ pub use item_spaces::{
     look_up_each_here, maybe_space_of, space_of, space_targets, space_targets_among, warn_left_out,
 };
 pub use keys::Key;
+pub use lines::typed_lines;
 pub use linked::pick_linked;
 pub use machines::{can_pick_machine, pick_machine};
 pub use modes::pick_mode;

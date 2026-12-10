@@ -68,3 +68,16 @@ fn a_chat_says_where_its_agent_runs_or_that_it_has_none() {
     let acp = refusal(Some("opencode"));
     assert!(acp.contains("runs over ACP"), "{acp}");
 }
+
+#[tokio::test]
+async fn an_attach_that_names_a_session_shows_no_conversation() {
+    let temp = tempfile::tempdir().unwrap();
+    // No daemon listens there: a named session decides without asking one.
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
+
+    let shows = chat(Some("opencode"))
+        .shows_conversation(&paths, Some("shoal-7"))
+        .await;
+
+    assert!(matches!(shows, Ok(false)), "{shows:?}");
+}

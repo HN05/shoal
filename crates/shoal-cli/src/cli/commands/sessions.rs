@@ -1,3 +1,5 @@
+mod conversation;
+
 use crate::cli::{context::CommandContext, leaf::Prints};
 use shoal_protocol::reach::Question;
 
@@ -5,13 +7,14 @@ use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::attaching::Viewer;
-use shoal_workers::attach::{Attaching, Target};
+use shoal_workers::attach::{Attaching, Shown, Target};
 
 use super::viewer;
 use crate::{
     cli::{
         args::sessions::{View, ViewedAgain},
         context::Context,
+        output::Palette,
         recent,
         ui::{self, Fallback, NoCurrentWorkspace},
     },
@@ -169,6 +172,16 @@ impl<C: Prints<QueueEntry>> Attaching for Callbacks<'_, C> {
         };
         self.0
             .emit(&format!("{starts} {}", entry.name), entry.clone())
+    }
+
+    fn show_conversation(&self, shown: Shown<'_>) {
+        for line in conversation::render(&shown, Palette::stdout(false)) {
+            outln!("{line}");
+        }
+    }
+
+    fn typed_messages(&self) -> tokio::sync::mpsc::UnboundedReceiver<String> {
+        ui::typed_lines()
     }
 }
 

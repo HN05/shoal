@@ -58,6 +58,7 @@ dependencies = [
 
 [shoal-cli]
 dependencies = [
+    "agent-sessions",
     "shoal-client",
     "shoal-core",
     "shoal-forge",

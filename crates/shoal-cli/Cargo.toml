@@ -12,6 +12,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+agent-sessions.workspace = true
 anyhow.workspace = true
 clap = { workspace = true, features = ["derive", "env", "string"] }
 clap_complete = { version = "=4.6.12", features = ["unstable-dynamic"] }
