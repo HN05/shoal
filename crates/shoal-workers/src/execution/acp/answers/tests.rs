@@ -107,6 +107,38 @@ async fn an_interrupt_cancels_a_waiting_tool_call_and_withdraws_its_request() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_interrupt_while_asking_withdraws_the_request_the_daemon_then_makes() {
+    let pending = approval(DecisionStatus::Pending);
+    let (scripted, mut received) = Scripted::new();
+    let late = ToolCallVerdict::Pending(Box::new(pending.clone()));
+    let scripted = scripted.with_late_verdict(Duration::from_secs(5), late);
+    let interrupts = Interrupts::new();
+    let answer = permission(Arc::new(scripted), request(), interrupts.next());
+    let interrupt = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        interrupts.interrupt(Interrupt::Cancelled);
+    };
+    let (answer, ()) = tokio::join!(answer, interrupt);
+    assert_eq!(answer, PermissionAnswer::Cancelled);
+    let asked = asked(&mut received);
+    assert_eq!(
+        asked,
+        [
+            Asked::ToolCall("call-1".into()),
+            Asked::Withdraw(pending.number)
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tool_call_the_daemon_refuses_is_rejected() {
+    let (scripted, mut received) = Scripted::new();
+    let (answer, asked) = decided_permission(scripted.with_refusal(), &mut received).await;
+    assert_eq!(answer, PermissionAnswer::Selected("no".into()));
+    assert_eq!(asked, [Asked::ToolCall("call-1".into())]);
+}
+
 fn form() -> Form {
     let input = Input::Choice {
         options: ["yes", "no"]
@@ -222,6 +254,32 @@ async fn an_interrupt_withdraws_the_question() {
             "{asked:?}"
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupt_while_asking_withdraws_the_question_the_daemon_then_opens() {
+    let (scripted, mut received) = Scripted::new();
+    let scripted = scripted.with_late_question(Duration::from_secs(5));
+    let interrupts = Interrupts::new();
+    let answer = elicitation(Arc::new(scripted), elicited(), interrupts.next());
+    let interrupting = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        interrupts.interrupt(Interrupt::Cancelled);
+    };
+    let (answer, ()) = tokio::join!(answer, interrupting);
+    assert_eq!(answer, ElicitationAnswer::Cancel);
+    let asked = asked(&mut received);
+    assert_eq!(
+        asked.last(),
+        Some(&Asked::Resolve(OutcomeKind::Withdrawn)),
+        "{asked:?}"
+    );
+    assert!(
+        !asked
+            .iter()
+            .any(|asked| matches!(asked, Asked::AwaitPost(_))),
+        "{asked:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

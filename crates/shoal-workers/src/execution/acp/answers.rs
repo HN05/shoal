@@ -5,7 +5,7 @@ use std::{future::Future, sync::Arc, time::Duration};
 
 use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer};
 use shoal_protocol::{
-    approvals::ApprovalRequest, threads::OutcomeKind, tool_calls::ToolCall,
+    approvals::ApprovalRequest, protocol::RemoteError, threads::OutcomeKind, tool_calls::ToolCall,
     tool_calls::ToolCallVerdict,
 };
 use tokio::sync::watch;
@@ -67,15 +67,26 @@ pub(super) async fn permission(
     let mut settling = Settling::Asking;
     tokio::pin!(interrupted);
     loop {
-        settling = tokio::select! {
-            _ = &mut interrupted => {
-                if let Settling::Waiting(pending) = &settling {
-                    withdraw(&*asks, pending).await;
+        let next = {
+            let step = settling.next(&*asks, &call);
+            tokio::pin!(step);
+            tokio::select! {
+                _ = &mut interrupted => {
+                    // The daemon goes on with a verdict it was asked for, so
+                    // wait for it to withdraw the request it leaves pending.
+                    let pending = match &settling {
+                        Settling::Asking => step.await.pending(),
+                        _ => settling.pending(),
+                    };
+                    if let Some(pending) = pending {
+                        withdraw(&*asks, &pending).await;
+                    }
+                    return PermissionAnswer::Cancelled;
                 }
-                return PermissionAnswer::Cancelled;
+                next = &mut step => next,
             }
-            next = settling.next(&*asks, &call) => next,
         };
+        settling = next;
         if let Settling::Decided(allowed) = settling {
             return decide::permission(&request, allowed);
         }
@@ -86,6 +97,8 @@ pub(super) async fn permission(
 enum Settling {
     /// The daemon is asked for its verdict.
     Asking,
+    /// It asks again once the daemon can be reached.
+    Retrying,
     /// It waits for the decision of this approval request.
     Waiting(Box<ApprovalRequest>),
     /// It is allowed, or not.
@@ -100,12 +113,19 @@ impl Settling {
                 Ok(ToolCallVerdict::Allow) => Self::Decided(true),
                 Ok(ToolCallVerdict::Reject) => Self::Decided(false),
                 Ok(ToolCallVerdict::Pending(request)) => Self::Waiting(request),
+                Err(error) if error.downcast_ref::<RemoteError>().is_some() => {
+                    eprintln!("shoal: the daemon refuses the agent's tool call: {error:#}");
+                    Self::Decided(false)
+                }
                 Err(error) => {
                     eprintln!("shoal: cannot ask about the agent's tool call: {error:#}");
-                    tokio::time::sleep(RETRY_INTERVAL).await;
-                    Self::Asking
+                    Self::Retrying
                 }
             },
+            Self::Retrying => {
+                tokio::time::sleep(RETRY_INTERVAL).await;
+                Self::Asking
+            }
             Self::Waiting(pending) => {
                 tokio::time::sleep(APPROVAL_POLL).await;
                 match asks.approval(pending.number).await {
@@ -123,6 +143,14 @@ impl Settling {
                 }
             }
             Self::Decided(allowed) => Self::Decided(*allowed),
+        }
+    }
+
+    /// The approval request it waits for.
+    fn pending(&self) -> Option<Box<ApprovalRequest>> {
+        match self {
+            Self::Waiting(pending) => Some(pending.clone()),
+            _ => None,
         }
     }
 }
@@ -148,9 +176,18 @@ pub(super) async fn elicitation(
     };
     let (name, post) = question::question(&request.message, &form);
     tokio::pin!(interrupted);
+    let asking = asks.ask(name, post);
+    tokio::pin!(asking);
     let asked = tokio::select! {
-        interrupt = &mut interrupted => return interrupted_answer(interrupt),
-        asked = asks.ask(name, post) => asked,
+        interrupt = &mut interrupted => {
+            // The daemon goes on opening the thread, so wait for it to
+            // withdraw the question.
+            if let Ok(thread) = asking.await {
+                resolve(&*asks, &thread, OutcomeKind::Withdrawn).await;
+            }
+            return interrupted_answer(interrupt);
+        }
+        asked = &mut asking => asked,
     };
     let thread = match asked {
         Ok(thread) => thread,

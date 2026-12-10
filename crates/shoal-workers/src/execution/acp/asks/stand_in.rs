@@ -2,6 +2,7 @@
 use std::{
     collections::VecDeque,
     sync::{Mutex, PoisonError},
+    time::Duration,
 };
 
 use anyhow::Result;
@@ -9,6 +10,7 @@ use futures_util::future::BoxFuture;
 use shoal_protocol::{
     approvals::ApprovalRequest,
     item_numbers::ItemNumber,
+    protocol::{ErrorCode, RemoteError},
     threads::{Holder, NewPost, OutcomeKind, Post, Sender, Side, Thread, ThreadKind},
     tool_calls::{ToolCall, ToolCallVerdict},
 };
@@ -30,10 +32,13 @@ pub(in crate::execution::acp) enum Asked {
 /// Hands out the scripted answers in order, and waits forever for an
 /// answer it has none left of.
 pub(in crate::execution::acp) struct Scripted {
-    pub(in crate::execution::acp) verdicts: Mutex<VecDeque<ToolCallVerdict>>,
+    /// Each verdict, the daemon's time to give it, or its refusal.
+    verdicts: Mutex<VecDeque<(Duration, Result<ToolCallVerdict, RemoteError>)>>,
     pub(in crate::execution::acp) approvals: Mutex<VecDeque<ApprovalRequest>>,
     /// Each reply to the question, as the posts that follow its own.
     pub(in crate::execution::acp) replies: Mutex<VecDeque<Vec<Post>>>,
+    /// The daemon's time to open the question.
+    opening: Duration,
     asked: mpsc::UnboundedSender<Asked>,
 }
 
@@ -44,6 +49,7 @@ impl Scripted {
             verdicts: Mutex::default(),
             approvals: Mutex::default(),
             replies: Mutex::default(),
+            opening: Duration::ZERO,
             asked,
         };
         (scripted, received)
@@ -54,8 +60,39 @@ impl Scripted {
         self,
         verdicts: impl IntoIterator<Item = ToolCallVerdict>,
     ) -> Self {
-        lock(&self.verdicts).extend(verdicts);
+        let given = verdicts
+            .into_iter()
+            .map(|verdict| (Duration::ZERO, Ok(verdict)));
+        lock(&self.verdicts).extend(given);
         self
+    }
+
+    /// Script `verdict` for the next tool call, given `after` it is asked.
+    pub(in crate::execution::acp) fn with_late_verdict(
+        self,
+        after: Duration,
+        verdict: ToolCallVerdict,
+    ) -> Self {
+        lock(&self.verdicts).push_back((after, Ok(verdict)));
+        self
+    }
+
+    /// Script the daemon's refusal of the next tool call.
+    pub(in crate::execution::acp) fn with_refusal(self) -> Self {
+        let refusal = RemoteError {
+            code: ErrorCode::OperationFailed,
+            message: "refused".into(),
+        };
+        lock(&self.verdicts).push_back((Duration::ZERO, Err(refusal)));
+        self
+    }
+
+    /// Open the question `after` it is asked.
+    pub(in crate::execution::acp) fn with_late_question(self, after: Duration) -> Self {
+        Self {
+            opening: after,
+            ..self
+        }
     }
 
     pub(in crate::execution::acp) fn with_approvals(
@@ -148,7 +185,14 @@ pub(in crate::execution::acp) fn post(id: i64, side: Side, post: NewPost) -> Pos
 impl Asks for Scripted {
     fn tool_call(&self, call: ToolCall) -> BoxFuture<'_, Result<ToolCallVerdict>> {
         self.record(Asked::ToolCall(call.id));
-        next(&self.verdicts)
+        let given = lock(&self.verdicts).pop_front();
+        Box::pin(async move {
+            let Some((after, verdict)) = given else {
+                return std::future::pending().await;
+            };
+            tokio::time::sleep(after).await;
+            Ok(verdict?)
+        })
     }
 
     fn approval(&self, number: ItemNumber) -> BoxFuture<'_, Result<ApprovalRequest>> {
@@ -164,7 +208,11 @@ impl Asks for Scripted {
     fn ask(&self, name: String, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
         self.record(Asked::Question(name, Box::new(asked.clone())));
         let thread = thread(vec![post(1, Side::Opener, asked)], false);
-        Box::pin(async move { Ok(thread) })
+        let opening = self.opening;
+        Box::pin(async move {
+            tokio::time::sleep(opening).await;
+            Ok(thread)
+        })
     }
 
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>> {

@@ -875,8 +875,10 @@ that asks:
   message of the decision is that option.
 - `deny` picks the option that rejects the call.
 
-A request without the option its decision picks gets `cancelled`. Cancelling
-the turn withdraws a pending approval request and answers `cancelled`.
+A request without the option its decision picks gets `cancelled`. A call the
+daemon refuses to decide, as it refuses a malformed request, is rejected.
+Cancelling the turn withdraws a pending approval request and answers
+`cancelled`.
 
 ### Elicitations
 

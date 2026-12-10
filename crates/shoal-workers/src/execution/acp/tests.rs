@@ -8,7 +8,13 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, DuplexStream};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{asks::stand_in::Scripted, updates::Delivery, *};
+use shoal_protocol::{approvals::DecisionStatus, tool_calls::ToolCallVerdict};
+
+use super::{
+    asks::stand_in::{Asked, Scripted, approval},
+    updates::Delivery,
+    *,
+};
 
 /// The agent's side of a client's pipes, which the test scripts.
 struct FakeAgent {
@@ -110,14 +116,16 @@ fn client(
     UnboundedReceiver<(Report, std::time::SystemTime)>,
     UnboundedReceiver<Call>,
 ) {
-    client_opened_with(directory, Some("Go"), waiting)
+    client_opened_with(directory, Some("Go"), waiting, Scripted::new().0)
 }
 
-/// A client as [`client`] makes it, whose first prompt is `prompt`.
+/// A client as [`client`] makes it, whose first prompt is `prompt` and
+/// whose agent's requests `asks` decides.
 fn client_opened_with(
     directory: &tempfile::TempDir,
     prompt: Option<&str>,
     waiting: Vec<Option<&'static str>>,
+    asks: Scripted,
 ) -> (
     Client,
     FakeAgent,
@@ -141,7 +149,6 @@ fn client_opened_with(
         calls,
         turn: turn.clone(),
     };
-    let (asks, _) = Scripted::new();
     let serving = Serving::new(
         &opening,
         directory.path(),
@@ -215,7 +222,11 @@ async fn a_cancel_during_a_turn_sends_session_cancel_and_reports_no_end() {
 #[tokio::test]
 async fn a_cancel_answers_the_permission_request_its_turn_left_waiting() {
     let directory = tempfile::tempdir().unwrap();
-    let (client, mut agent, mut reports, _asked) = client(&directory, Vec::new());
+    let pending = approval(DecisionStatus::Pending);
+    let (asks, mut decided) = Scripted::new();
+    let asks = asks.with_verdicts([ToolCallVerdict::Pending(Box::new(pending.clone()))]);
+    let (client, mut agent, mut reports, _asked) =
+        client_opened_with(&directory, Some("Go"), Vec::new(), asks);
     let prompt = agent.take_first_prompt().await;
     turn_is(&client, true).await;
     let options = json!([{"optionId": "once", "name": "Once", "kind": "allow_once"}]);
@@ -233,6 +244,8 @@ async fn a_cancel_answers_the_permission_request_its_turn_left_waiting() {
         }
     };
     assert_eq!(waiting, Some(Report::State(AgentState::Waiting)));
+    let asked = decided.recv().await;
+    assert_eq!(asked, Some(Asked::ToolCall("t1".into())));
 
     client.cancel_turn();
     let mut sent = Vec::new();
@@ -257,6 +270,8 @@ async fn a_cancel_answers_the_permission_request_its_turn_left_waiting() {
     turn_is(&client, false).await;
     client.end().await;
     assert_eq!(made(&mut reports), []);
+    let withdrawn = std::iter::from_fn(|| decided.try_recv().ok()).last();
+    assert_eq!(withdrawn, Some(Asked::Withdraw(pending.number)));
 }
 
 #[tokio::test]
@@ -339,7 +354,7 @@ async fn a_wake_with_nothing_to_take_looks_again() {
 async fn a_session_without_a_first_prompt_idles_until_its_updates_start_a_turn() {
     let directory = tempfile::tempdir().unwrap();
     let (client, mut agent, mut reports, _asked) =
-        client_opened_with(&directory, None, vec![Some("A message")]);
+        client_opened_with(&directory, None, vec![Some("A message")], Scripted::new().0);
     let capabilities = json!({"protocolVersion": 1, "agentCapabilities": {}});
     agent.answer("initialize", capabilities).await;
     agent
