@@ -189,11 +189,31 @@ pub trait Integration: Sync {
         None
     }
 
-    /// The app that runs the agent's workspace sessions and chats detached
-    /// from any terminal, in place of the tracked terminal launch and the
-    /// chat run in place.
-    fn detached(&self) -> Option<&dyn detached::App> {
-        None
+    fn launch(&self) -> Launch<'_> {
+        Launch::Terminal
+    }
+}
+
+/// How an agent's workspace sessions and chats run.
+#[derive(Clone, Copy)]
+pub enum Launch<'a> {
+    /// In a terminal, or in place for a chat run there.
+    Terminal,
+    /// Detached from any terminal, in an app such as Happy.
+    App(&'a dyn detached::App),
+}
+
+impl<'a> Launch<'a> {
+    /// Whether the launch leaves the process that starts it at once.
+    pub fn is_detached(self) -> bool {
+        !matches!(self, Self::Terminal)
+    }
+
+    pub fn app(self) -> Option<&'a dyn detached::App> {
+        match self {
+            Self::App(app) => Some(app),
+            Self::Terminal => None,
+        }
     }
 }
 
@@ -248,7 +268,7 @@ pub(crate) fn added(name: &Agent) -> Option<&'static Added> {
 }
 
 pub fn chat_place(name: &Agent) -> Option<&'static str> {
-    let app = added(name).and_then(|added| added.integration.detached());
+    let app = added(name).and_then(|added| added.integration.launch().app());
     app.map(detached::App::place)
 }
 

@@ -49,7 +49,7 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()
 /// leaving the process that launches it at once.
 fn runs_its_own_way(settings: &Effective, start: &QueuedStart) -> bool {
     let integration = crate::agents::agent_integration(settings, &start.launch.agent);
-    integration.detached().is_some()
+    integration.launch().is_detached()
 }
 
 /// Run the place worker for `plan` in no place, as a process of this one

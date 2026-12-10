@@ -39,8 +39,8 @@ impl Integration for Happy {
         self.inner().trust_file()
     }
 
-    fn detached(&self) -> Option<&dyn App> {
-        Some(self)
+    fn launch(&self) -> super::Launch<'_> {
+        super::Launch::App(self)
     }
 }
 

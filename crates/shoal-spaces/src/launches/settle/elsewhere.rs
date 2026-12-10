@@ -100,7 +100,7 @@ impl Spaces {
             .target_settings_with_templates(ConfigTarget::Global)
             .await?;
         let integration = shoal_core::agents::agent_integration(&settings, agent);
-        Ok(integration.detached().is_some())
+        Ok(integration.launch().is_detached())
     }
 
     /// The machine placement chose in an earlier round. One that dropped

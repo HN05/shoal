@@ -210,7 +210,7 @@ pub fn runs_in_session(agent: &Agent, settings: &Effective, env: &Environment) -
 /// Whether a launch of `agent` under `settings` leaves the launching process
 /// at once, as one its integration runs detached, such as Happy, does.
 pub fn runs_its_own_way(agent: &Agent, settings: &Effective) -> bool {
-    agent_integration(settings, agent).detached().is_some()
+    agent_integration(settings, agent).launch().is_detached()
 }
 
 /// Start an agent in `space`, a ready workspace or a chat as its records
@@ -235,9 +235,9 @@ pub async fn launch_agent(
         }
         None => Vec::new(),
     };
-    let takes_instructions = match integration.detached() {
-        Some(app) => detached::takes_instructions(app, &settings),
-        None => settings.launch(&agent).arguments.instructions.is_some(),
+    let takes_instructions = match integration.launch() {
+        crate::agents::Launch::App(app) => detached::takes_instructions(app, &settings),
+        crate::agents::Launch::Terminal => settings.launch(&agent).arguments.instructions.is_some(),
     };
     let brief = opening.brief((&settings, caller.env), &agent, home)?;
     let templates::Brief {
@@ -263,10 +263,12 @@ pub async fn launch_agent(
         replaces: options.replaces,
         new_session,
     };
-    let Some(detached) = integration.detached() else {
-        return tracked::tracked(caller, integration, launch).await;
-    };
-    detached::start(caller, report, integration, detached, launch).await
+    match integration.launch() {
+        crate::agents::Launch::Terminal => tracked::tracked(caller, integration, launch).await,
+        crate::agents::Launch::App(app) => {
+            detached::start(caller, report, integration, app, launch).await
+        }
+    }
 }
 
 /// The arguments that start agent `name` in `directory` from a fork of

@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 
 use anyhow::{Context as _, Result, ensure};
 
-use super::{added, agent_integration, agent_off, detached, launch_proxy, model_args};
+use super::{Launch, added, agent_integration, agent_off, detached, launch_proxy, model_args};
 use crate::{
     agent::{Agent, ModelChoice},
     config::Effective,
@@ -85,7 +85,7 @@ pub(crate) fn programs<'a>(
 /// Refuse agent `name` when it cannot start from a fork of a session: it
 /// has no arguments for one, or an app runs it apart from any terminal.
 pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
-    if let Some(app) = agent_integration(settings, name).detached() {
+    if let Launch::App(app) = agent_integration(settings, name).launch() {
         anyhow::bail!(
             "cannot fork a session of {name}: {} cannot start one from a fork",
             app.name()
@@ -103,8 +103,7 @@ pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
 /// from the configuration of the agent an app it runs in starts.
 pub fn resolve_model(settings: &Effective, name: &Agent, requested: ModelChoice) -> ModelChoice {
     let model = settings.model(name, requested);
-    let started = agent_integration(settings, name)
-        .detached()
+    let started = (agent_integration(settings, name).launch().app())
         .and_then(|app| settings.tools.get(app.agent().name()));
     match started {
         Some(tool) => model.or(tool.model.clone()),
@@ -116,7 +115,7 @@ pub fn resolve_model(settings: &Effective, name: &Agent, requested: ModelChoice)
 /// cannot pass the values on: through its own templates, or those of the
 /// agent an app it runs in starts.
 pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> Result<()> {
-    match agent_integration(settings, name).detached() {
+    match agent_integration(settings, name).launch().app() {
         Some(app) => detached::model_args(app, settings, name, model).map(drop),
         None => model_args(settings, name, model).map(drop),
     }

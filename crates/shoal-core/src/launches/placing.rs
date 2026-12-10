@@ -37,8 +37,8 @@ pub fn placing(settings: &Effective, calling: Calling, start: Start) -> Result<P
     } = calling;
     let runs_own_way = |agent: &Agent| {
         crate::agents::agent_integration(settings, agent)
-            .detached()
-            .is_some()
+            .launch()
+            .is_detached()
     };
     let caller = Caller {
         terminal,
