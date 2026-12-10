@@ -5,7 +5,7 @@
 use crate::agent_handoffs::HandoffKind;
 use crate::agent_states::AgentStateKind;
 use crate::applied_reports::AppliedKind;
-use crate::executions::ExecutionKind;
+use crate::executions::RecordedExecutionKind;
 use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::repositories::{RepositoryKind, table_reference};
@@ -36,7 +36,7 @@ pub static CORE: Schema = Schema {
         ReachedKind::INFO,
         AgentStateKind::INFO,
         TurnRetryKind::INFO,
-        ExecutionKind::INFO,
+        RecordedExecutionKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };

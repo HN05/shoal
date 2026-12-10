@@ -19,7 +19,7 @@ use crate::{Key, State};
 crate::stored_record! {
     /// An execution of a space: where its state stands, its processes,
     /// where it runs and the agent it runs. It goes with its space.
-    pub ExecutionKind(RecordedExecution) kind executions {
+    pub RecordedExecutionKind(RecordedExecution) kind executions {
         const REFERENCES: &'static [Reference<RecordedExecution>] = &[SPACE];
         const INDEXES: &'static [Index<RecordedExecution>] = &[BY_SPACE];
         const LIFECYCLE: Option<Lifecycle<RecordedExecution>> = Some(Lifecycle {
@@ -177,7 +177,7 @@ impl RecordedExecution {
 
 /// The record of the execution `id`.
 pub fn get<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s RecordedExecution> {
-    state.get::<ExecutionKind>(&Key::new(id.as_str()))
+    state.get::<RecordedExecutionKind>(&Key::new(id.as_str()))
 }
 
 /// Whether a wrapper reports for the execution `id`, so the daemon knows
@@ -190,12 +190,12 @@ pub fn connected(state: &State, id: &ExecutionId) -> bool {
 /// were recorded.
 pub fn of_space<'s>(state: &'s State, space_id: &SpaceId) -> Vec<&'s RecordedExecution> {
     let key = Key::new(space_id.as_str());
-    in_order(state.find::<ExecutionKind>(&BY_SPACE, &key))
+    in_order(state.find::<RecordedExecutionKind>(&BY_SPACE, &key))
 }
 
 /// Every execution's record, in the order they were recorded.
 pub fn all(state: &State) -> Vec<&RecordedExecution> {
-    in_order(state.all::<ExecutionKind>())
+    in_order(state.all::<RecordedExecutionKind>())
 }
 
 fn in_order<'s>(

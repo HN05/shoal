@@ -16,7 +16,7 @@ use shoal_protocol::{
     threads::ThreadNumber,
 };
 use shoal_store::kinds::{OnRemove, Reference};
-use shoal_store::{ExecutionKind, Key, Write};
+use shoal_store::{Key, RecordedExecutionKind, Write};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
@@ -39,7 +39,7 @@ shoal_store::stored_record! {
     /// turn, and with the thread it posts in.
     pub(crate) MarkKind(StoredMark) kind chat_marks {
         const REFERENCES: &'static [Reference<StoredMark>] = &[
-            Reference::kind::<ExecutionKind>(
+            Reference::kind::<RecordedExecutionKind>(
                 "execution",
                 |marked| Some(Key::new(marked.execution_id.as_str())),
                 OnRemove::Cascade,

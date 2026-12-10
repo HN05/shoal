@@ -9,7 +9,7 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::events::{AgentStateEvent, SpaceEvent};
 use shoal_protocol::state::AgentState;
 
-use crate::executions::ExecutionKind;
+use crate::executions::RecordedExecutionKind;
 use crate::kinds::{Index, OnRemove, Reference};
 use crate::{Key, State};
 
@@ -53,7 +53,7 @@ const SPACE: Reference<StoredAgentState> = Reference::table(
 );
 
 /// The state an execution reported goes with the execution.
-const EXECUTION: Reference<StoredAgentState> = Reference::kind::<ExecutionKind>(
+const EXECUTION: Reference<StoredAgentState> = Reference::kind::<RecordedExecutionKind>(
     "execution",
     |reported| (reported.execution_id.as_ref()).map(|id| Key::new(id.as_str())),
     OnRemove::Cascade,

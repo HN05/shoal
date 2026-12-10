@@ -45,7 +45,7 @@ pub mod workspace_records;
 mod write;
 
 pub use executions::{
-    AgentExecution, ExecutionKind, ExecutionWriter, RecordedExecution, StoredExecution,
+    AgentExecution, ExecutionWriter, RecordedExecution, RecordedExecutionKind, StoredExecution,
     agent_executions, agent_wrappers, all_executions, execution_spaces, executions,
     executions_among, find_execution,
 };
