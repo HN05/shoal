@@ -1,5 +1,3 @@
-//! Forgejo's issue dependencies, which take PRs too, since its PRs are
-//! issues. Forgejo answers 404 where the repository has them turned off.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -85,8 +83,7 @@ impl Dependencies for Forgejo {
     }
 }
 
-/// The issues `endpoint`, a list of one issue's dependencies, names; an
-/// issue whose repository has dependencies turned off has none.
+/// Forgejo answers 404 where the repository has dependencies turned off.
 async fn listed_issues(
     forge: &Forgejo,
     repo: &ForgeRepo,
@@ -103,8 +100,6 @@ async fn listed_issues(
         .collect()
 }
 
-/// The request that adds or removes, by `method`, `blocker` as blocking
-/// issue `number`.
 fn dependency_request(
     method: HttpMethod,
     repo: &ForgeRepo,
@@ -119,8 +114,7 @@ fn dependency_request(
     Ok(Request::new(method, endpoint, Some(body)))
 }
 
-/// An issue or PR as Forgejo lists it among dependencies; none for one the
-/// account cannot read, which Forgejo lists without its repository.
+/// Forgejo lists an issue the account cannot read without its repository.
 fn listed(issue: &Value) -> Result<Option<Listed>> {
     let Some(path) = text(&issue["repository"]["full_name"]).filter(|path| !path.is_empty()) else {
         return Ok(None);
@@ -139,19 +133,15 @@ fn listed(issue: &Value) -> Result<Option<Listed>> {
     }))
 }
 
-/// Why Forgejo would not record a dependency, as its refusal tells.
 fn unrecordable(refusal: &Refusal) -> Option<Unrecordable> {
     let cross = refusal.message.contains("CrossRepositoryDependencies");
     (refusal.status == 400 && cross).then_some(Unrecordable::CrossRepository)
 }
 
-/// Whether the repository has issues with dependencies turned on.
 async fn records_dependencies(repo: &ForgeRepo, account: &Account) -> Result<bool> {
     Ok(dependencies_on(&repo.read_repository(account).await?))
 }
 
-/// Whether `repository`, as Forgejo reports it, has its own issues with
-/// dependencies turned on.
 fn dependencies_on(repository: &Value) -> bool {
     repository["has_issues"] == true
         && repository["internal_tracker"]["enable_issue_dependencies"] == true

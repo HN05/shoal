@@ -30,8 +30,8 @@ use shoal_forge_types::{
 };
 
 impl Items for Forgejo {
-    /// Forgejo searches PRs only through its issue list, which leaves out
-    /// their branches, so each listed PR is read in full.
+    /// Forgejo searches PRs only through its issue list, which leaves out their
+    /// branches, so each listed PR is read in full.
     async fn list_items(
         &self,
         repo: &ForgeRepo,
@@ -49,9 +49,8 @@ impl Items for Forgejo {
             .hint_login(self)
     }
 
-    /// Forgejo keeps one exclusive label of a scope from the set it is
-    /// given, not necessarily the added one, so the added one replaces the
-    /// item's.
+    /// Forgejo keeps one exclusive label of a scope from the set it is given,
+    /// not necessarily the added one, so the added one replaces the item's.
     async fn prepare_edit(
         &self,
         repo: &ForgeRepo,
@@ -59,8 +58,6 @@ impl Items for Forgejo {
         edit: &Edit,
         current: &mut Current,
     ) -> Result<()> {
-        // Only an item with a label of an added label's scope lists the
-        // repository's labels to learn which are exclusive.
         if replaced_labels(edit, &current.item.labels, |_| true).is_empty() {
             return Ok(());
         }
@@ -101,7 +98,6 @@ impl Items for Forgejo {
         (Request::get(endpoint), "/commit/id")
     }
 
-    /// Forgejo keeps draft state in the title.
     fn new_pull(&self, repo: &ForgeRepo, pull: &NewPull) -> Request {
         let title = if pull.draft {
             DRAFT.draft_title(&pull.title, true)
@@ -118,15 +114,14 @@ impl Items for Forgejo {
         Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
     }
 
-    /// Forgejo takes only label IDs when opening an issue; the label set
-    /// takes names.
+    /// Forgejo takes only label IDs when opening an issue; the label set takes
+    /// names.
     fn labels_issue_after_opening(&self) -> bool {
         true
     }
 }
 
 impl GitHubShapes for Forgejo {
-    /// Forgejo keeps draft state in the title.
     fn draft_marker(&self) -> Option<&DraftMarker> {
         Some(&DRAFT)
     }
@@ -170,15 +165,13 @@ impl GitHubShapes for Forgejo {
     }
 }
 
-/// Forgejo treats a PR whose title starts with one of these prefixes as a
-/// draft.
+/// Forgejo keeps draft state in the title: it treats a PR whose title starts
+/// with one of these prefixes as a draft.
 const DRAFT: DraftMarker = DraftMarker {
     prefixes: &["WIP:", "[WIP]"],
     marker: "WIP:",
 };
 
-/// The `labels` that an exclusive label `edit` adds replaces: the other
-/// exclusive labels of its scope.
 fn replaced_labels(
     edit: &Edit,
     labels: &[String],
@@ -197,16 +190,15 @@ fn replaced_labels(
         .collect()
 }
 
-/// The scope of a Forgejo label that allows one exclusive label of it: its
-/// name before the last `/`, when neither side is empty.
+/// Forgejo scopes an exclusive label by its name before the last `/`, when
+/// neither side is empty.
 fn exclusive_scope(name: &str) -> Option<&str> {
     let (scope, value) = name.rsplit_once('/')?;
     (!scope.is_empty() && !value.is_empty()).then_some(scope)
 }
 
-/// The issue list endpoint that runs `search` for items of `kind`. A search
-/// with text asks for Forgejo's relevance order, which its API docs leave
-/// out, so that the limit keeps the best of its loose matches.
+/// A search with text asks for Forgejo's relevance order, which its API docs
+/// leave out, so that the limit keeps the best of its loose matches.
 fn search_endpoint(kind: ItemKind, search: &Search) -> String {
     let kind = match kind {
         ItemKind::Issue => "issues",

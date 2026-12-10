@@ -1,5 +1,3 @@
-//! Running a Forgejo repository's jobs with `forgejo-runner one-job` on the
-//! host backend.
 use shoal_forge_types::{
     ForgeRepo,
     ci::runner::{JobRun, Trigger, WaitingJob},
@@ -83,10 +81,8 @@ impl Runners for Forgejo {
 mod protocol;
 mod taker;
 
-/// The program that runs one job.
 const PROGRAM: &str = "forgejo-runner";
 
-/// The jobs the job search lists as waiting for a runner with `labels`.
 async fn waiting_jobs(
     repo: &ForgeRepo,
     account: &Account,
@@ -103,7 +99,6 @@ async fn waiting_jobs(
         .collect()
 }
 
-/// The search for the jobs waiting for a runner with `labels`.
 fn waiting_jobs_path(labels: &[String]) -> String {
     format!(
         "actions/runners/jobs?labels={}",
@@ -111,7 +106,6 @@ fn waiting_jobs_path(labels: &[String]) -> String {
     )
 }
 
-/// A listed job, unless it no longer waits.
 fn waiting_job(value: &Value) -> Result<Option<WaitingJob>> {
     if value["status"]
         .as_str()
@@ -135,7 +129,6 @@ fn waiting_job(value: &Value) -> Result<Option<WaitingJob>> {
     }))
 }
 
-/// The run `value` with the event that started it.
 fn job_run(repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
     let number = value["index_in_repo"]
         .as_u64()
@@ -173,7 +166,6 @@ fn job_run(repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
     })
 }
 
-/// The request that registers a repository runner named `name`.
 fn register(repo: &ForgeRepo, name: &str) -> Request {
     registration(repo.repo_endpoint("actions/runners"), name)
 }
@@ -189,10 +181,8 @@ fn registered(value: &Value) -> Result<RegisteredRunner> {
     })
 }
 
-/// `forgejo-runner one-job` for the job `launch` names, each label on the
-/// host backend, with a configuration that keeps the runner's files in the
-/// launch's work directory and gives the job the launch's variables, which
-/// `runner.envs` puts in every step's environment and the `env` context.
+/// The configuration's `runner.envs` puts the launch's variables in every
+/// step's environment and the `env` context.
 fn job_command(repo: &ForgeRepo, launch: &JobLaunch<'_>) -> Result<JobCommand> {
     let runner = launch
         .runner

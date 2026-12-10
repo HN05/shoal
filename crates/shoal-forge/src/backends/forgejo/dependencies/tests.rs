@@ -13,27 +13,23 @@ fn reply(status: u16, body: Value) -> Reply {
     (status, Vec::new(), body.to_string().into_bytes())
 }
 
-/// A Forgejo repository `team/repo` on a server that answers with `answer`.
 fn forge(answer: impl Fn(&Received) -> Reply + Send + Sync + 'static) -> (Server, ForgeRepo) {
     let server = Server::start(answer);
     let repo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
     (server, repo)
 }
 
-/// Issue 3 of `other/repo`, on `repo`'s forge.
 fn blocker(repo: &ForgeRepo) -> ItemRef {
     let mut other = repo.clone();
     other.path = "other/repo".into();
     ItemRef::numbered(&other, LinkKind::Issue, 3).unwrap()
 }
 
-/// Issue 3 of `other/repo` as Forgejo lists it among blockers.
 fn listed_blocker() -> Value {
     json!({"number": 3, "state": "open", "pull_request": null,
         "repository": {"full_name": "other/repo"}})
 }
 
-/// What a request to `team/repo` asks for, after the repository.
 fn asked(request: &Received) -> &str {
     let path = request
         .line
@@ -42,7 +38,6 @@ fn asked(request: &Received) -> &str {
     path.split_once('?').map_or(path, |(path, _)| path)
 }
 
-/// The requests `server` received, as `METHOD path` lines.
 fn lines(server: &Server) -> Vec<String> {
     server
         .received()

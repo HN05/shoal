@@ -17,7 +17,6 @@ impl Repositories for Forgejo {
     }
 }
 
-/// `owner/repository` of the account's existing fork of the repository.
 async fn owned_fork(repo: &ForgeRepo, account: &Account) -> Result<Option<String>> {
     let login = github_rest::own_login(repo, account).await?;
     let forks = repo.pages(account, &repo.repo_endpoint("forks")).await?;

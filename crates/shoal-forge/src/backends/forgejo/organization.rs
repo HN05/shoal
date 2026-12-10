@@ -1,5 +1,3 @@
-//! Whether an organization owns a repository, and the labels it shares
-//! with the repository's items.
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -9,8 +7,6 @@ use crate::transport::{
 };
 use shoal_forge_types::ForgeRepo;
 
-/// The labels of the organization that owns the repository; none when a
-/// user owns it.
 pub(super) async fn labels(repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {
     if !owns(repo, account).await? {
         return Ok(Vec::new());
@@ -22,8 +18,7 @@ pub(super) async fn labels(repo: &ForgeRepo, account: &Account) -> Result<Vec<Va
     })
 }
 
-/// The teams with access to the repository; none when a user owns it, for
-/// which Forgejo refuses the list.
+/// Forgejo refuses the list for a repository a user owns.
 pub(super) async fn teams(repo: &ForgeRepo, account: &Account) -> Result<Option<Vec<Value>>> {
     let request = Request::get(repo.repo_endpoint("teams"));
     match repo.read_refusable(account, &request, &[405]).await? {
@@ -33,9 +28,8 @@ pub(super) async fn teams(repo: &ForgeRepo, account: &Account) -> Result<Option<
     }
 }
 
-/// Whether an organization owns the repository. Forgejo shows an
-/// organization without a login, but not to a token without the
-/// read:organization scope, which can still list the repository's teams.
+/// Forgejo shows an organization without a login, but not to a token without
+/// the read:organization scope, which can still list the repository's teams.
 async fn owns(repo: &ForgeRepo, account: &Account) -> Result<bool> {
     let request = Request::get(format!("orgs/{}", repo.owner()));
     match repo.read_refusable(account, &request, &[403, 404]).await? {

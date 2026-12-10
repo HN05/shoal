@@ -49,7 +49,6 @@ impl Runs for Forgejo {
         self.run_item(repo, actions::numbered_run(value, number)?)
     }
 
-    /// A run names its workflow by file name.
     fn run_item(&self, repo: &ForgeRepo, value: &Value) -> Result<Run> {
         let number = value["index_in_repo"]
             .as_u64()
@@ -64,8 +63,8 @@ impl Runs for Forgejo {
             state: actions::state(&value["status"])?,
             result: actions::result(&value["status"]),
             waiting: value["need_approval"] == true,
-            // A rerun starts the run's times over.
             pull_head: pull_of(value).and(status_commit(value)).map(CommitId::from),
+            // A rerun starts the run's times over.
             finish: text(&value["stopped"]),
         })
     }
@@ -129,8 +128,8 @@ impl Runs for Forgejo {
         actions::job_log(repo, account, &endpoint).await
     }
 
-    /// Forgejo reruns failed jobs one by one; one run accepts several job
-    /// reruns in a row, also while it runs again.
+    /// Forgejo reruns failed jobs one by one; one run accepts several job reruns
+    /// in a row, also while it runs again.
     fn run_operation(&self, run: &Run, action: CiAction, failed: bool) -> Result<RunOperation> {
         let id = run.id;
         Ok(match (action, failed) {
@@ -143,7 +142,7 @@ impl Runs for Forgejo {
     }
 }
 
-/// The PR a run ran for, which only a PR event's payload names.
+/// Only a PR event's payload names the PR a run ran for.
 pub(super) fn pull_of(run: &Value) -> Option<PullNumber> {
     let payload = pull_payload(run)?;
     payload["pull_request"]["number"]
@@ -152,9 +151,9 @@ pub(super) fn pull_of(run: &Value) -> Option<PullNumber> {
         .map(PullNumber::new)
 }
 
-/// The commit a run ran on. A run of a PR's head ran on the head its
-/// payload names, where Forgejo posts its statuses: its `commit_sha` can
-/// name an earlier head when the PR's branch is force-pushed.
+/// A run of a PR's head ran on the head its payload names, where Forgejo
+/// posts its statuses: its `commit_sha` can name an earlier head when the
+/// PR's branch is force-pushed.
 pub(super) fn commit_of(run: &Value) -> Option<String> {
     if on_pull_head(run) {
         status_commit(run)
@@ -163,17 +162,16 @@ pub(super) fn commit_of(run: &Value) -> Option<String> {
     }
 }
 
-/// The commit a run posts its statuses on: a PR event's run's on the PR's
-/// head its payload names, whatever commit it ran on.
+/// A PR event's run posts its statuses on the PR's head its payload names,
+/// whatever commit it ran on.
 pub(super) fn status_commit(run: &Value) -> Option<String> {
     let head = pull_payload(run).and_then(|payload| text(&payload["pull_request"]["head"]["sha"]));
     head.or_else(|| text(&run["commit_sha"]))
 }
 
-/// Whether a run is a `pull_request` workflow's, on the PR's head. Other
-/// runs a PR event starts, such as `pull_request_target`'s and a comment's,
-/// run on the base branch's commit, which Forgejo records only in the
-/// workflow's trigger, or in the event where it names no trigger.
+/// Other runs a PR event starts, such as `pull_request_target`'s and a
+/// comment's, run on the base branch's commit, which Forgejo records only in
+/// the workflow's trigger, or in the event where it names no trigger.
 pub(super) fn on_pull_head(run: &Value) -> bool {
     let trigger = match &run["trigger_event"] {
         Value::Null => &run["event"],
@@ -182,7 +180,6 @@ pub(super) fn on_pull_head(run: &Value) -> bool {
     trigger == "pull_request"
 }
 
-/// The event payload of a run a PR event started.
 fn pull_payload(run: &Value) -> Option<Value> {
     if !run["event"].as_str()?.starts_with("pull_request") {
         return None;

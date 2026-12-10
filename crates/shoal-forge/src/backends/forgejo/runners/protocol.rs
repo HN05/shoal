@@ -1,7 +1,3 @@
-//! Reporting a job cancelled through Forgejo's runner protocol, as the
-//! runner Shoal registered for the repository. Forgejo keeps a finished
-//! task's result, so the runner's own report of the stop that follows
-//! changes nothing.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use shoal_forge_types::{ForgeRepo, numbers::JobId, raw::HttpMethod};
@@ -16,11 +12,10 @@ use crate::{
     },
 };
 
-/// The result that ends a task cancelled.
 const CANCELLED: &str = "RESULT_CANCELLED";
 
-/// Report the job `job`, which `runner` runs, cancelled, returning whether
-/// Forgejo has it cancelled rather than finished some other way first.
+/// Forgejo keeps a finished task's result, so the runner's own report of the
+/// stop that follows changes nothing.
 pub(super) async fn cancel_job(
     repo: &ForgeRepo,
     account: &Account,
@@ -34,7 +29,7 @@ pub(super) async fn cancel_job(
     Ok(answer["state"]["result"] == CANCELLED)
 }
 
-/// The task running the job `job`, which Forgejo reads from release 17.
+/// Forgejo reads a job's task from release 17.
 async fn job_task(repo: &ForgeRepo, account: &Account, job: JobId) -> Result<u64> {
     let read = Request::get(repo.repo_endpoint(&format!("actions/jobs/{job}")));
     let value = repo.send(account, &read).await?;
@@ -43,8 +38,6 @@ async fn job_task(repo: &ForgeRepo, account: &Account, job: JobId) -> Result<u64
         .with_context(|| format!("no runner took job {job}"))
 }
 
-/// The answer to the runner service's `method` with `body`, sent through
-/// `account`'s client as `runner`.
 async fn send(
     repo: &ForgeRepo,
     account: &Account,
@@ -63,7 +56,6 @@ async fn send(
     .with_context(|| format!("POST {url}"))
 }
 
-/// The URL of the runner service's `method`.
 fn service_url(repo: &ForgeRepo, method: &str) -> String {
     format!(
         "{}/api/actions/runner.v1.RunnerService/{method}",
@@ -71,8 +63,8 @@ fn service_url(repo: &ForgeRepo, method: &str) -> String {
     )
 }
 
-/// The headers that identify a request as from `runner`, which refuse
-/// credentials that are not plain tokens.
+/// Credentials that are not plain tokens are refused, since they go into
+/// headers.
 fn credentials(runner: &RegisteredRunner) -> Result<Signature> {
     let plain = |value: &str| {
         !value.is_empty()

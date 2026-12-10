@@ -59,9 +59,9 @@ impl Checks for Forgejo {
     ) -> Result<Endpoint> {
         match operation {
             Operation::Post(endpoint) => Ok(Endpoint::post(endpoint)),
-            // The run that posted a check on the head holds it, wherever
-            // it ran, so cancelling it frees the check; rerunning a run of
-            // an older commit would not.
+            // The run that posted a check on the head holds it, wherever it ran, so
+            // cancelling it frees the check; rerunning a run of an older commit would
+            // not.
             Operation::ForgejoRun { run_number, action } => {
                 let (endpoint, on_head) = match action {
                     CiAction::Rerun => ("rerun", Some(head)),

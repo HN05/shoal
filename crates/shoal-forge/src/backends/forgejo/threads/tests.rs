@@ -16,7 +16,6 @@ fn threads_are_found_from_any_of_their_comments() {
             json!([{"id": 9, "path": "a.rs", "position": 0, "original_position": 10, "resolver": null}]),
         ),
     ];
-    // Comment 8 ends on the line comment 5's range ends on.
     let found = thread(&reviews, CommentId::new(8)).unwrap();
     assert_eq!(
         (found.first.get(), found.replies, found.resolved),

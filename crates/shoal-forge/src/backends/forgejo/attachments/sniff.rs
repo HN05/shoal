@@ -1,16 +1,11 @@
-//! The media type Forgejo detects in an attached file, which the media types
-//! of its attachment settings match: Go's `http.DetectContentType`, without
-//! its parameters.
-
 /// How many leading bytes Go reads.
 pub(super) const SNIFF_LEN: usize = 512;
 
-/// A leading byte pattern and the media type it means, in Go's order.
+/// In Go's order.
 enum Signature {
-    /// An HTML tag in any case after leading whitespace, followed by a space
-    /// or `>`.
+    /// An HTML tag in any case after leading whitespace, followed by a space or
+    /// `>`.
     Html(&'static [u8]),
-    /// Bytes that equal `pattern` where `mask` keeps their bits.
     Masked {
         mask: &'static [u8],
         pattern: &'static [u8],
@@ -122,7 +117,8 @@ const SIGNATURES: &[Signature] = &[
     Prefix(b"\x00\x61\x73\x6D", "application/wasm"),
 ];
 
-/// The media type of a file that starts with `data`.
+/// Forgejo detects a file's media type with Go's `http.DetectContentType`,
+/// whose parameters it leaves out.
 pub(super) fn media_type(data: &[u8]) -> &'static str {
     let data = &data[..data.len().min(SNIFF_LEN)];
     let text = data
@@ -141,8 +137,6 @@ pub(super) fn media_type(data: &[u8]) -> &'static str {
 }
 
 impl Signature {
-    /// The media type if `data`, which is `text` after leading whitespace,
-    /// matches.
     fn matches(&self, data: &[u8], text: &[u8]) -> Option<&'static str> {
         match *self {
             Html(tag) => {
@@ -197,7 +191,6 @@ fn is_whitespace(byte: u8) -> bool {
     matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
 }
 
-/// A control byte plain text does not contain.
 fn is_binary(byte: u8) -> bool {
     matches!(byte, 0x00..=0x08 | 0x0B | 0x0E..=0x1A | 0x1C..=0x1F)
 }

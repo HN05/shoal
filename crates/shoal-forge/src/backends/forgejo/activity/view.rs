@@ -52,8 +52,6 @@ fn scheduled_merge(timeline: &[Value]) -> Option<AutoMerge> {
     (scheduled == Some(true)).then_some(AutoMerge { method: None })
 }
 
-/// Fills the item's comments and returns a PR's reviews, recording in
-/// `errors` each review whose inline comments could not be read.
 pub(crate) async fn discussion(
     repo: &ForgeRepo,
     account: &Account,
@@ -78,9 +76,6 @@ pub(crate) async fn discussion(
     .map(Some)
 }
 
-/// Each review with the inline comments Forgejo lists under it, replies
-/// included, each in its review's thread on the same lines. A review whose
-/// comments could not be read keeps its body, and `errors` names it.
 fn parse_reviews(
     reviews: &[(Value, Result<Value>)],
     errors: &mut Vec<String>,
@@ -110,7 +105,6 @@ fn parse_reviews(
     Ok(result)
 }
 
-/// The inline comments of review `review`, each in its thread.
 fn parse_review_comments(review: u64, comments: &Value) -> Result<Vec<ReviewComment>> {
     let comments: Vec<(u64, &Value)> = comments
         .as_array()
