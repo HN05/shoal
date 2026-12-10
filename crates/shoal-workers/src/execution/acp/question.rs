@@ -121,7 +121,9 @@ fn input_component(id: &str, field: &Field, path: &Value) -> Value {
     };
     let mut component = match &field.input {
         Input::Text { .. } => json!({"component": "TextField"}),
-        Input::Number { .. } => json!({"component": "TextField", "variant": "number"}),
+        Input::Number { .. } | Input::Integer { .. } => {
+            json!({"component": "TextField", "variant": "number"})
+        }
         Input::Boolean { .. } => json!({"component": "CheckBox"}),
         Input::Choice { options, .. } => json!({"component": "ChoicePicker",
             "variant": "mutuallyExclusive", "options": picker_options(options)}),
@@ -131,13 +133,76 @@ fn input_component(id: &str, field: &Field, path: &Value) -> Value {
     component["id"] = json!(id);
     component["label"] = json!(label);
     component["value"] = path.clone();
-    if field.required && !matches!(field.input, Input::Boolean { .. }) {
-        component["@checks"] = json!([{
-            "condition": {"@call": "required", "args": {"value": path}},
-            "message": format!("{label} is required."),
-        }]);
+    let checks = checks(field, &label, path);
+    if !checks.is_empty() {
+        component["@checks"] = Value::Array(checks);
     }
     component
+}
+
+/// The checks of the input for `field`, labelled `label`, whose value is
+/// at `path`: that a required one is filled, and that a value entered
+/// keeps within the field's bounds.
+fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
+    let mut checks = Vec::new();
+    if field.required && !matches!(field.input, Input::Boolean { .. }) {
+        checks.push(json!({
+            "condition": {"@call": "required", "args": {"value": path}},
+            "message": format!("{label} is required."),
+        }));
+    }
+    let bounded = match &field.input {
+        Input::Text {
+            min_length,
+            max_length,
+            ..
+        } => bounds(
+            "length",
+            min_length.map(f64::from),
+            max_length.map(f64::from),
+        ),
+        Input::Number {
+            minimum, maximum, ..
+        } => bounds("numeric", *minimum, *maximum),
+        Input::Integer {
+            minimum, maximum, ..
+        } => bounds(
+            "numeric",
+            minimum.map(|minimum| minimum as f64),
+            maximum.map(|maximum| maximum as f64),
+        ),
+        _ => None,
+    };
+    if let Some((function, mut args)) = bounded {
+        args["value"] = path.clone();
+        let within = json!({"@call": function, "args": args});
+        let condition = match field.required {
+            true => within,
+            false => {
+                let filled = json!({"@call": "required", "args": {"value": path}});
+                let empty = json!({"@call": "not", "args": {"value": filled}});
+                json!({"@call": "or", "args": {"values": [empty, within]}})
+            }
+        };
+        checks.push(json!({
+            "condition": condition,
+            "message": format!("{label} is out of range."),
+        }));
+    }
+    checks
+}
+
+/// The check function `function` with the arguments of the bounds that
+/// are set; none where neither is.
+fn bounds(function: &str, min: Option<f64>, max: Option<f64>) -> Option<(&str, Value)> {
+    let mut args = serde_json::Map::new();
+    if let Some(min) = min {
+        args.insert("min".into(), json!(min));
+    }
+    if let Some(max) = max {
+        args.insert("max".into(), json!(max));
+    }
+    (!args.is_empty()).then(|| (function, Value::Object(args)))
 }
 
 fn picker_options(options: &[shoal_acp::Choice]) -> Value {
@@ -149,8 +214,9 @@ fn picker_options(options: &[shoal_acp::Choice]) -> Value {
 /// The value a field's input starts with.
 fn initial(input: &Input) -> Value {
     match input {
-        Input::Text { default } => json!(default.clone().unwrap_or_default()),
+        Input::Text { default, .. } => json!(default.clone().unwrap_or_default()),
         Input::Number { default, .. } => default.map_or_else(|| json!(""), |number| json!(number)),
+        Input::Integer { default, .. } => default.map_or_else(|| json!(""), |number| json!(number)),
         Input::Boolean { default } => json!(default.unwrap_or(false)),
         Input::Choice { default, .. } => json!(default.iter().collect::<Vec<_>>()),
         Input::Choices { default, .. } => json!(default),
@@ -200,36 +266,81 @@ fn answered(
     if action != SUBMIT {
         return ElicitationAnswer::Decline;
     }
-    let entered = (form.fields.iter())
-        .filter_map(|field| {
-            Some((
-                field.key.clone(),
-                value(&field.input, values.get(&field.key)?)?,
-            ))
-        })
-        .collect::<BTreeMap<_, _>>();
+    let mut entered = BTreeMap::new();
+    for field in &form.fields {
+        let given = (values.get(&field.key)).filter(|given| !left_empty(&field.input, given));
+        match given.map(|given| value(&field.input, given)) {
+            Some(Some(value)) => {
+                entered.insert(field.key.clone(), value);
+            }
+            None if !field.required => {}
+            // The agent gets no value its schema refuses.
+            _ => return ElicitationAnswer::Decline,
+        }
+    }
     ElicitationAnswer::Accept(entered)
 }
 
-/// The value `entered` gives a field of `input`; none for one left empty.
+/// Whether `given` leaves a field of `input` empty.
+fn left_empty(input: &Input, given: &Value) -> bool {
+    match given {
+        Value::Null => true,
+        Value::String(text) => text.is_empty() && !matches!(input, Input::Text { .. }),
+        Value::Array(items) => items.is_empty() && matches!(input, Input::Choice { .. }),
+        _ => false,
+    }
+}
+
+/// The value `entered` gives a field of `input`; none for one its schema
+/// refuses, such as a number out of its bounds.
 fn value(input: &Input, entered: &Value) -> Option<shoal_acp::Value> {
     use shoal_acp::Value as Given;
-    let texts = || -> Vec<String> {
-        (entered.as_array().into_iter().flatten())
-            .filter_map(|value| value.as_str().map(str::to_owned))
-            .collect()
-    };
     match input {
-        Input::Text { .. } => Some(Given::Text(entered.as_str()?.to_owned())),
-        Input::Number { integer: true, .. } => {
-            let number = entered.as_f64()?;
-            Some(Given::Integer(number as i64))
+        Input::Text {
+            min_length,
+            max_length,
+            ..
+        } => {
+            let text = entered.as_str()?;
+            let length = u32::try_from(text.chars().count()).ok()?;
+            within(length, *min_length, *max_length).then(|| Given::Text(text.to_owned()))
         }
-        Input::Number { .. } => Some(Given::Number(entered.as_f64()?)),
+        Input::Number {
+            minimum, maximum, ..
+        } => {
+            let number = (entered.as_f64()).or_else(|| entered.as_str()?.trim().parse().ok())?;
+            let valid = number.is_finite() && within(number, *minimum, *maximum);
+            valid.then_some(Given::Number(number))
+        }
+        Input::Integer {
+            minimum, maximum, ..
+        } => {
+            let number = (entered.as_i64()).or_else(|| entered.as_str()?.trim().parse().ok())?;
+            within(number, *minimum, *maximum).then_some(Given::Integer(number))
+        }
         Input::Boolean { .. } => Some(Given::Boolean(entered.as_bool()?)),
-        Input::Choice { .. } => texts().into_iter().next().map(Given::Text),
-        Input::Choices { .. } => Some(Given::Texts(texts())),
+        Input::Choice { options, .. } => match &chosen(options, entered)?[..] {
+            [one] => Some(Given::Text(one.clone())),
+            _ => None,
+        },
+        Input::Choices { options, .. } => Some(Given::Texts(chosen(options, entered)?)),
     }
+}
+
+/// The values of `options` that `entered` picks; none where it picks
+/// anything else.
+fn chosen(options: &[shoal_acp::Choice], entered: &Value) -> Option<Vec<String>> {
+    (entered.as_array()?.iter())
+        .map(|value| {
+            let value = value.as_str()?;
+            let known = options.iter().any(|option| option.value == value);
+            known.then(|| value.to_owned())
+        })
+        .collect()
+}
+
+fn within<T: PartialOrd>(value: T, min: Option<T>, max: Option<T>) -> bool {
+    min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max)
 }
 
 #[cfg(test)]

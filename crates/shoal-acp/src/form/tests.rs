@@ -16,7 +16,7 @@ fn each_kind_of_property_becomes_its_input() {
         "region": {"type": "string", "oneOf": [{"const": "eu", "title": "Europe"}]},
         "size": {"type": "string", "enum": ["s", "m"], "default": "m"},
         "tags": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}},
-        "why": {"type": "string", "title": "Reason", "description": "Say why"}},
+        "why": {"type": "string", "title": "Reason", "description": "Say why", "maxLength": 50}},
         "required": ["why"]}));
     let form = form.expect("a form of known fields");
     assert_eq!(form.title.as_deref(), Some("Deploy"));
@@ -33,11 +33,10 @@ fn each_kind_of_property_becomes_its_input() {
             (
                 "count",
                 false,
-                &Input::Number {
-                    integer: true,
-                    minimum: Some(1.0),
+                &Input::Integer {
+                    minimum: Some(1),
                     maximum: None,
-                    default: Some(2.0)
+                    default: Some(2)
                 }
             ),
             ("notify", false, &Input::Boolean { default: None }),
@@ -65,7 +64,15 @@ fn each_kind_of_property_becomes_its_input() {
                     default: vec![]
                 }
             ),
-            ("why", true, &Input::Text { default: None }),
+            (
+                "why",
+                true,
+                &Input::Text {
+                    min_length: None,
+                    max_length: Some(50),
+                    default: None
+                }
+            ),
         ]
     );
     let why = &form.fields[5];

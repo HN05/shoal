@@ -43,15 +43,22 @@ fn deploy() -> Form {
         field(
             "count",
             true,
-            Input::Number {
-                integer: true,
-                minimum: None,
-                maximum: None,
+            Input::Integer {
+                minimum: Some(1),
+                maximum: Some(5),
                 default: None,
             },
         ),
         field("notify", false, Input::Boolean { default: None }),
-        field("why", false, Input::Text { default: None }),
+        field(
+            "why",
+            false,
+            Input::Text {
+                min_length: None,
+                max_length: Some(20),
+                default: None,
+            },
+        ),
     ])
 }
 
@@ -112,7 +119,7 @@ fn a_form_is_asked_as_a_checked_surface_with_its_inputs() {
 fn the_answer_to_the_question_gives_the_values_entered() {
     let answers = [
         answer(1, SUBMIT, json!({"count": 9})),
-        answer(4, SUBMIT, json!({"count": 3.0, "notify": true, "why": ""})),
+        answer(4, SUBMIT, json!({"count": 3, "notify": true, "why": ""})),
     ];
     let reply = answer_to(&deploy(), answers.iter(), false, 4);
     let expected = [
@@ -140,4 +147,51 @@ fn declining_or_resolving_without_an_answer_declines() {
     assert_eq!(answer_to(&deploy(), earlier.iter(), false, 4), None);
     let reply = answer_to(&deploy(), earlier.iter(), true, 4);
     assert_eq!(reply, Some(ElicitationAnswer::Decline));
+}
+
+#[test]
+fn the_form_refuses_a_value_out_of_its_bounds() {
+    let (_, post) = question("Deploy?", &deploy());
+    let surface = post.ui.expect("the question offers a surface");
+    let given = |values: serde_json::Value| values.as_object().cloned().unwrap_or_default();
+    let over = surface.resolve(SUBMIT, given(json!({"count": "9"})));
+    assert!(over.is_err(), "a count above 5 must be refused: {over:?}");
+    let within = surface.resolve(SUBMIT, given(json!({"count": "5"})));
+    assert!(within.is_ok(), "{within:?}");
+    let long = surface.resolve(SUBMIT, given(json!({"count": "2", "why": "x".repeat(21)})));
+    assert!(
+        long.is_err(),
+        "a reason over 20 characters must be refused: {long:?}"
+    );
+}
+
+#[test]
+fn an_answer_the_schema_refuses_declines() {
+    for values in [
+        json!({"count": 9}),
+        json!({"count": 2.5}),
+        json!({"notify": true}),
+        json!({"count": 2, "why": "x".repeat(21)}),
+    ] {
+        let answers = [answer(4, SUBMIT, values.clone())];
+        let reply = answer_to(&deploy(), answers.iter(), false, 4);
+        assert_eq!(reply, Some(ElicitationAnswer::Decline), "{values}");
+    }
+}
+
+#[test]
+fn an_integer_answer_keeps_every_digit() {
+    let wide = form(vec![field(
+        "id",
+        true,
+        Input::Integer {
+            minimum: None,
+            maximum: None,
+            default: None,
+        },
+    )]);
+    let answers = [answer(4, SUBMIT, json!({"id": 9_007_199_254_740_993_i64}))];
+    let reply = answer_to(&wide, answers.iter(), false, 4);
+    let expected = [("id".to_owned(), Given::Integer(9_007_199_254_740_993))];
+    assert_eq!(reply, Some(ElicitationAnswer::Accept(expected.into())));
 }

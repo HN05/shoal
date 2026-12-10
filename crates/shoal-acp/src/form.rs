@@ -27,14 +27,23 @@ pub struct Field {
 /// What a field takes, with the value it starts with.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
+    /// Text of the lengths, in characters, between its bounds.
     Text {
+        min_length: Option<u32>,
+        max_length: Option<u32>,
         default: Option<String>,
     },
+    /// A number between its bounds.
     Number {
-        integer: bool,
         minimum: Option<f64>,
         maximum: Option<f64>,
         default: Option<f64>,
+    },
+    /// A whole number between its bounds.
+    Integer {
+        minimum: Option<i64>,
+        maximum: Option<i64>,
+        default: Option<i64>,
     },
     Boolean {
         default: Option<bool>,
@@ -104,7 +113,6 @@ fn described_input(
         ),
         ElicitationPropertySchema::Number(number) => {
             let input = Input::Number {
-                integer: false,
                 minimum: number.minimum,
                 maximum: number.maximum,
                 default: number.default,
@@ -112,11 +120,10 @@ fn described_input(
             (number.title, number.description, input)
         }
         ElicitationPropertySchema::Integer(integer) => {
-            let input = Input::Number {
-                integer: true,
-                minimum: integer.minimum.map(|minimum| minimum as f64),
-                maximum: integer.maximum.map(|maximum| maximum as f64),
-                default: integer.default.map(|default| default as f64),
+            let input = Input::Integer {
+                minimum: integer.minimum,
+                maximum: integer.maximum,
+                default: integer.default,
             };
             (integer.title, integer.description, input)
         }
@@ -146,6 +153,8 @@ fn text_input(text: StringPropertySchema) -> Input {
         (None, Some(values)) => untitled(values),
         (None, None) => {
             return Input::Text {
+                min_length: text.min_length,
+                max_length: text.max_length,
                 default: text.default,
             };
         }

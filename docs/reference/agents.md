@@ -886,8 +886,10 @@ Each elicitation of a form becomes a `question` thread to the space's
 coordinator, named after the form's title or the first line of the agent's
 message. A form of one choice offers a button per option. Any other form offers
 a [surface](threads.md) with an input per field, a `submit` action and a
-`decline` action. The answer becomes the elicitation's response, and the
-wrapper resolves the thread as answered.
+`decline` action. Each input checks the field's bounds: a number's minimum and
+maximum, and a text's length. The answer becomes the elicitation's response,
+and the wrapper resolves the thread as answered. An answer that the form's
+schema refuses, such as a fraction for a whole number, declines the request.
 
 The agent's request is declined when the thread is resolved without an answer,
 when its turn ends, and when it asks for something other than a form, such as
