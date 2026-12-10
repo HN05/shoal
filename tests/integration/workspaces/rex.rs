@@ -1,13 +1,9 @@
-//! Rex as a terminal host, against an isolated Rex server each test starts
-//! in its fixture; skipped where Rex is not installed. Test commands never
-//! inherit the runner's Rex variables, and every Rex call names the
-//! isolated server, so nothing reaches the user's server.
+//! Test commands never inherit the runner's Rex variables, and every Rex
+//! call names the isolated server, so nothing reaches the user's server.
 use super::*;
 
-/// Where the Mac app keeps `rex`.
 const APP_BIN_DIR: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS";
 
-/// The runner's `rex`, found as Shoal finds it.
 fn installed_rex() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let dirs = std::env::var_os("REX_BIN_DIR")
@@ -18,7 +14,6 @@ fn installed_rex() -> Option<PathBuf> {
     dirs.map(|dir| dir.join("rex")).find(|rex| rex.is_file())
 }
 
-/// A Rex server of the fixture's own, which stops with the test.
 struct RexServer {
     child: Child,
     program: PathBuf,
@@ -62,8 +57,6 @@ impl RexServer {
         Some(server)
     }
 
-    /// What `rex` printed with `args`; a `rex` that does not end fails the
-    /// test, naming the call.
     #[track_caller]
     fn rex(&self, args: &[&str]) -> Output {
         support::run::output(
@@ -83,7 +76,6 @@ impl RexServer {
         }
     }
 
-    /// The JSON `rex` printed with `args`, or all it printed when it failed.
     #[track_caller]
     fn answer(&self, args: &[&str]) -> Result<Value, String> {
         let output = self.rex(args);
@@ -93,7 +85,6 @@ impl RexServer {
             .ok_or_else(|| printed(&output).to_string())
     }
 
-    /// A new session's ID and its first block, a shell the user opened.
     #[track_caller]
     fn session(&self, label: &str, cwd: &Path) -> (String, String) {
         let created = self.json(&["new", label, "-c", cwd.to_str().unwrap(), "--json"]);
@@ -106,7 +97,6 @@ impl RexServer {
         )
     }
 
-    /// `command` as if run in `block`.
     fn inside<'a>(&self, command: &'a mut Command, block: &str) -> &'a mut Command {
         command
             .env("REX_BLOCK", block)
@@ -114,7 +104,6 @@ impl RexServer {
             .env("REX_BIN_DIR", self.program.parent().unwrap())
     }
 
-    /// The labels of `session`'s windows.
     #[track_caller]
     fn windows(&self, session: &str) -> Vec<String> {
         self.json(&["window", "ls", "-s", session, "--json"])["windows"]
@@ -125,7 +114,6 @@ impl RexServer {
             .collect()
     }
 
-    /// The labels of `session`'s blocks.
     #[track_caller]
     fn blocks(&self, session: &str) -> Vec<String> {
         match self.listed_blocks(session, "label") {
@@ -134,8 +122,6 @@ impl RexServer {
         }
     }
 
-    /// The field `field` of each of `session`'s blocks, or all `rex`
-    /// printed when it failed.
     #[track_caller]
     fn listed_blocks(&self, session: &str, field: &str) -> Result<Vec<String>, String> {
         let input = serde_json::json!({"session_id": session}).to_string();
@@ -148,7 +134,6 @@ impl RexServer {
             .collect())
     }
 
-    /// The first block of `session`'s window labelled `label`.
     #[track_caller]
     fn block_in(&self, session: &str, label: &str) -> String {
         let windows = self.json(&["window", "ls", "-s", session, "--json"]);
@@ -164,13 +149,11 @@ impl RexServer {
             .to_owned()
     }
 
-    /// What `block` shows, with its scrollback.
     #[track_caller]
     fn screen(&self, block: &str) -> String {
         String::from_utf8_lossy(&self.rex(&["capture", "-b", block]).stdout).into_owned()
     }
 
-    /// Wait until `done`; a timeout fails the test with [`Self::report`].
     #[track_caller]
     fn wait_until(&self, what: &str, mut done: impl FnMut() -> bool) {
         if try_wait_for(|| done().then_some(())).is_none() {
@@ -178,9 +161,6 @@ impl RexServer {
         }
     }
 
-    /// The server's Rex and what each of its blocks shows, which tells why
-    /// a command a block runs never reached the daemon. A `rex` call that
-    /// fails, as on a server that died, shows what it printed instead.
     fn report(&self) -> String {
         let version = self.rex(&["version", "--json"]);
         let sessions = match self.answer(&["ls", "--json"]) {
@@ -195,7 +175,6 @@ impl RexServer {
         format!("rex version: {}{sessions}", printed(&version))
     }
 
-    /// What each block of the listed `session` shows.
     fn session_report(&self, session: &Value) -> String {
         let id = session["session_id"].as_str().unwrap_or_default();
         let label = &session["label"];
@@ -215,7 +194,6 @@ impl RexServer {
             .success()
     }
 
-    /// Type `args` for this test's Shoal into `block`, as a user would.
     #[track_caller]
     fn type_shoal(&self, fixture: &Fixture, block: &str, args: &str) {
         let line = format!(
@@ -255,7 +233,6 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_blocks() {
         "",
     );
     assert!(output.status.success(), "{} {transcript}", printed(&output));
-    // The window's shell runs the add worker, which runs the agent in place.
     // The wrapper records its place once its execution registers, so wait
     // for the session itself.
     rex.wait_until("the agent to run in its window", || {
@@ -268,15 +245,12 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_blocks() {
     });
     let windows = rex.windows(&session);
     assert!(windows.contains(&"placed".to_owned()), "{windows:?}");
-    // Every rex call above was a client that has since disconnected; the
-    // agent keeps running in its block.
     rex.wait_until(AGENT_RUNNING, || agent_running(&fixture, "placed"));
     // The place the agent's start opened records itself once its worker
     // runs there, which can follow the agent's registration.
     rex.wait_until("the place to record itself", || {
         sessions(&fixture, "placed") == ["placed"]
     });
-    // The block starts with Shoal's launch step instead of having it typed.
     let placed = rex.block_in(&session, "placed");
     rex.wait_until("the agent's output to show", || {
         rex.screen(&placed).contains("agent ran")
@@ -284,8 +258,6 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_blocks() {
     let screen = rex.screen(&placed);
     assert!(!screen.contains("internal"), "{screen}");
 
-    // An agent in the user's own block is recorded where it runs, but the
-    // block stays the user's.
     rex.type_shoal(
         &fixture,
         &users,
@@ -326,8 +298,8 @@ fn split_placement_opens_additions_and_chats_beside_the_callers_block() {
         "start", "--wait", repo, "--branch", "placed", "--agent", "pi",
     ]);
     rex.wait_until(AGENT_RUNNING, || agent_running(&fixture, "placed"));
-    // The split names itself, never the caller's window. The queue's start
-    // records the place it opened once its worker runs there.
+    // The queue's start records the place it opened once its worker runs
+    // there.
     rex.wait_until("the split to record its place", || {
         sessions(&fixture, "placed") == ["placed"]
     });
@@ -360,14 +332,11 @@ fn chat_rename_relabels_a_block_that_still_shows_the_old_name() {
         .as_str()
         .unwrap()
         .to_owned();
-    // The block is alone in its window, which shows its name.
     let label = |label: &str| {
         let input = serde_json::json!({"session_id": session, "window_id": window, "label": label})
             .to_string();
         rex.json(&["api", "call", "session.set_window_label", &input]);
     };
-    // The chat lasts while this test's process runs, in the block Shoal
-    // opened for it.
     fixture.chat_at(
         &repository,
         "talk",
@@ -380,7 +349,6 @@ fn chat_rename_relabels_a_block_that_still_shows_the_old_name() {
     label("talk");
     fixture.ok(&["rename", &fixture.id("talk"), "topic"]);
     assert_eq!(rex.windows(&session), ["topic"]);
-    // A name the user gave stays.
     label("notes");
     fixture.ok(&["rename", &fixture.id("topic"), "other"]);
     assert_eq!(rex.windows(&session), ["notes"]);
@@ -397,7 +365,6 @@ fn a_rename_relabels_a_block_that_still_shows_its_label() {
         .as_str()
         .unwrap()
         .to_owned();
-    // The block is alone in its window, which shows its name.
     let label = |label: &str| {
         let input = serde_json::json!({"session_id": session, "window_id": window, "label": label})
             .to_string();
@@ -411,11 +378,9 @@ fn a_rename_relabels_a_block_that_still_shows_its_label() {
     }}));
     assert!(recorded.get("error").is_none(), "{recorded}");
 
-    // Shoal labelled the block with the workspace's name.
     label("titled");
     fixture.ok(&["rename", &titled, "Login retries"]);
     assert_eq!(rex.windows(&session), ["Login retries"]);
-    // A name the user gave stays.
     label("notes");
     fixture.ok(&["rename", &titled, "Login backoff"]);
     assert_eq!(rex.windows(&session), ["notes"]);
@@ -436,8 +401,6 @@ fn demos_fall_back_to_the_configured_session_and_take_input() {
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
-    // The block that starts it is in a session that is gone, so the demo
-    // opens in the configured session on the same server.
     demo(&[
         "start",
         "--workspace",
@@ -564,7 +527,6 @@ fn a_zmx_session_started_from_a_rex_block_with_rex_off_leaves_the_block_alone() 
     fixture.add("plain");
     fixture.add("owner");
     let (_, block) = rex.session("mine", &fixture.repo);
-    // Shoal created the block for another workspace.
     let recorded = fixture.request(serde_json::json!({"record_owned_place": {
         "workspace": fixture.id("owner"),
         "origin": {"host": "rex", "place": block, "data": {
@@ -573,8 +535,6 @@ fn a_zmx_session_started_from_a_rex_block_with_rex_off_leaves_the_block_alone() 
         }},
     }}));
     assert!(recorded.get("error").is_none(), "{recorded}");
-    // With Rex off, the agent runs in a zmx session, which must not take
-    // the block's Rex variables for its own place.
     let (output, transcript) = fixture.terminal_command(
         rex.inside(
             fixture.command().args([
