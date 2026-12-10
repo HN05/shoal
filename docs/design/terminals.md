@@ -287,8 +287,12 @@ restore's keys.
 A place whose shell runs something else is the user's from then on. The rerun
 clears the mark and the label that says Shoal created the place, so no close
 ends what the user runs there, and the agent restarts in a background place. The restored agent ends the place when it ends, as a place the
-host opened does. A place nested in another host's place keeps no shell, since
-the rerun goes to the outer place.
+host opened does.
+
+Under `nested_zmx`, the agent's zmx session is the place that ends with the
+wrapper, so the wrapper marks that session and leaves its shell there, and the
+host's place keeps showing it. The rerun tries the nested session first, then
+the host's place, so a user attached to either stays attached.
 
 #### The spec
 

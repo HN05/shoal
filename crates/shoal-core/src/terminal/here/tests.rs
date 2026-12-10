@@ -45,3 +45,15 @@ fn the_host_of_the_place_a_session_nests_in_serves_the_terminal() {
         HostName::Zmx
     );
 }
+
+#[test]
+fn the_session_that_ends_with_a_process_is_the_one_nested_in_its_place() {
+    let nested = innermost_place(&in_zmx_in_tmux(true)).unwrap();
+    assert_eq!((nested.0.name(), nested.1.id()), (HostName::Zmx, "work"));
+    let tmux = Environment::from_iter([
+        ("TMUX", "/tmp/tmux-1000/default,4242,0"),
+        ("TMUX_PANE", "%3"),
+    ]);
+    let pane = innermost_place(&tmux).unwrap();
+    assert_eq!((pane.0.name(), pane.1.id()), (HostName::Tmux, "%3"));
+}

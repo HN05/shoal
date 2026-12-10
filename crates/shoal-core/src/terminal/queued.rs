@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 
 use super::{
     current_origin, enabled_host, groups,
-    opening::{rerun_in_host, reusable_place},
+    opening::{rerun_in_host, rerun_places},
 };
 use crate::{
     config::Effective,
@@ -57,20 +57,24 @@ fn recorded_origin(recorded: &str) -> Result<Option<Origin>> {
 }
 
 /// Run Shoal with `args`, which restore an agent that stopped in `stopped`,
-/// for the daemon's worker, which has no terminal: in that place, through
-/// the host that recorded it, when it is open and back at its prompt.
-/// Returns whether it ran.
+/// for the daemon's worker, which has no terminal: in the session nested
+/// there that waits for it, else in that place, through the host that
+/// recorded it, when it is open and back at its prompt. Returns whether it
+/// ran.
 pub async fn rerun_where_stopped(
     (paths, env): (&Paths, &Environment),
     settings: &Effective,
     stopped: Option<&Origin>,
     args: &[OsString],
 ) -> Result<bool> {
-    let reusable = reusable_place(stopped, env);
-    let Some(host) = reusable.and_then(|place| enabled_host(settings, place.host)) else {
-        return Ok(false);
-    };
-    rerun_in_host((paths, env), host, stopped, args).await
+    for place in rerun_places(stopped, env) {
+        if let Some(host) = enabled_host(settings, place.host)
+            && rerun_in_host((paths, env), host, place, args).await?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

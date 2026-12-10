@@ -78,17 +78,15 @@ pub fn shoal_command(paths: &Paths, args: &[OsString]) -> Result<Vec<OsString>> 
     Ok(argv)
 }
 
+/// Run Shoal with `args` at `place`, through `host`, which keeps it, as a
+/// rerun types there; whether it ran.
 pub(crate) async fn rerun_in_host(
     (paths, env): (&Paths, &Environment),
     host: &dyn Host,
-    stopped: Option<&Origin>,
+    place: &Origin,
     args: &[OsString],
 ) -> Result<bool> {
     let Some(places) = host.places() else {
-        return Ok(false);
-    };
-    let reusable = reusable_place(stopped, env);
-    let Some(place) = reusable.filter(|place| place.host == host.name()) else {
         return Ok(false);
     };
     let argv = shoal_command(paths, args)?;
@@ -98,14 +96,17 @@ pub(crate) async fn rerun_in_host(
         .await
 }
 
-/// `stopped`, where an agent stopped, unless that is where the process that
-/// inherited `env` runs, which is never reused.
-pub(super) fn reusable_place<'a>(
-    stopped: Option<&'a Origin>,
-    env: &Environment,
-) -> Option<&'a Origin> {
+/// The places to rerun an agent that stopped at `stopped` in, in order: the
+/// session nested there, which outlives the agent only to wait for its
+/// rerun, then the place itself. None where the process that inherited `env`
+/// runs, which is never reused.
+pub(super) fn rerun_places<'a>(stopped: Option<&'a Origin>, env: &Environment) -> Vec<&'a Origin> {
     let here = current_origin(env).and_then(|origin| origin.place);
-    stopped.filter(|origin| origin.place.is_some() && origin.place != here)
+    let reusable = stopped.filter(|origin| origin.place.is_some() && origin.place != here);
+    reusable
+        .into_iter()
+        .flat_map(|place| place.nested.as_deref().into_iter().chain([place]))
+        .collect()
 }
 
 pub async fn open_in_background(
@@ -130,3 +131,6 @@ pub async fn open_in_background(
     };
     places.open(&start).await.map(drop)
 }
+
+#[cfg(test)]
+mod tests;

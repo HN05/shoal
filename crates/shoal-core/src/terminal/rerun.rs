@@ -2,15 +2,16 @@ use std::{os::unix::process::CommandExt as _, path::Path};
 
 use anyhow::Result;
 
-use super::here::own_place;
+use super::here::innermost_place;
 use crate::env::Environment;
 
 /// Mark the place this process, which inherited `env`, runs in as waiting
 /// for its agent's rerun from the state directory `state`, where the place
-/// would end with this process. Returns whether it did; the process then
-/// leaves a shell there with [`leave_shell_for_rerun`].
+/// would end with this process: in a session nested in another host's
+/// place, that session. Returns whether it did; the process then leaves a
+/// shell there with [`leave_shell_for_rerun`].
 pub async fn mark_place_for_rerun(state: &Path, env: &Environment) -> Result<bool> {
-    let Some((host, place)) = own_place(env) else {
+    let Some((host, place)) = innermost_place(env) else {
         return Ok(false);
     };
     let Some(places) = host.places() else {

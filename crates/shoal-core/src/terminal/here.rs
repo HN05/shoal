@@ -45,11 +45,11 @@ pub(super) fn nested_host(env: &Environment) -> Option<HostName> {
 
 type Hosted = (&'static dyn Host, Origin);
 
-pub(super) fn own_place(env: &Environment) -> Option<Hosted> {
-    match places_here(env) {
-        (outer, None) => outer,
-        (_, Some(_)) => None,
-    }
+/// The place whose session ends with this process: the session nested in
+/// another host's place, else the place itself.
+pub(super) fn innermost_place(env: &Environment) -> Option<Hosted> {
+    let (outer, nested) = places_here(env);
+    nested.or(outer)
 }
 
 fn places_here(env: &Environment) -> (Option<Hosted>, Option<Hosted>) {
