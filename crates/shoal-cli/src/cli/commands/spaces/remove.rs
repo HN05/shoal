@@ -16,6 +16,7 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::pool::PoolAnswer;
+use shoal_protocol::model::SpaceRef;
 use shoal_protocol::removal::RemovalChecked;
 use shoal_protocol::space_names::{self, SpaceName, SpaceSelector};
 
@@ -291,7 +292,12 @@ fn removal_action(checks: &[SpaceRemovalCheck]) -> String {
 
 /// Nothing in a disposable space counts.
 fn removal_losses(ctx: &Context, check: &SpaceRemovalCheck) -> Vec<String> {
-    let mut lines: Vec<String> = children_loss(check).into_iter().collect();
+    let children = children_loss(
+        &check.children,
+        &check.disposable_children,
+        check.space.disposable,
+    );
+    let mut lines: Vec<String> = children.into_iter().collect();
     let worktree = check.worktree.as_ref();
     lines.extend(worktree.and_then(disowned_loss));
     lines.extend(worktree.map(unsaved_losses).unwrap_or_default());
@@ -304,10 +310,20 @@ fn removal_losses(ctx: &Context, check: &SpaceRemovalCheck) -> Vec<String> {
     lines
 }
 
-fn children_loss(check: &SpaceRemovalCheck) -> Option<String> {
-    let below: Vec<&str> = (check.children.iter())
-        .filter(|child| !check.disposable_children.contains(&child.id))
-        .map(|child| child.name.as_str())
+/// Every space below, which the removal takes beyond the one named, a
+/// disposable one marked so. Below a disposable space, whose removal loses
+/// nothing that counts, a disposable one is left out.
+fn children_loss(
+    children: &[SpaceRef],
+    disposable: &[SpaceId],
+    removed_disposable: bool,
+) -> Option<String> {
+    let below: Vec<String> = (children.iter())
+        .filter_map(|child| match disposable.contains(&child.id) {
+            true if removed_disposable => None,
+            true => Some(format!("{} (disposable)", child.name)),
+            false => Some(child.name.to_string()),
+        })
         .collect();
     (!below.is_empty()).then(|| {
         format!(
@@ -386,3 +402,6 @@ fn removal_message(name: &SpaceName, removed: &Removed) -> String {
 pub(in crate::cli::commands) fn removing() -> Acting {
     Acting::request(|space| crate::client::removal::check(space, false))
 }
+
+#[cfg(test)]
+mod tests;
