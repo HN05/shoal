@@ -8,6 +8,7 @@ use std::{
 
 use crate::support;
 use rustix::process::{Pid, Signal, kill_process_group};
+use shoal_protocol::protocol::timing;
 
 /// Own the child before checking readiness, so startup panics also reap it.
 /// Store this guard before its home in fixtures: fields drop in declaration order.
@@ -164,7 +165,7 @@ impl Drop for CommandGroup {
         // While the leader is unreaped, no other process can take its group ID.
         let group = Pid::from_child(&self.leader);
         let _ = kill_process_group(group, Signal::TERM);
-        let deadline = Instant::now() + 2 * EXECUTION_STOP_GRACE;
+        let deadline = Instant::now() + 2 * timing::EXECUTION_STOP_GRACE;
         while Instant::now() < deadline && group_runs(self.leader.id()) {
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -174,9 +175,6 @@ impl Drop for CommandGroup {
     }
 }
 
-/// The daemon's `timing::EXECUTION_STOP_GRACE`, which a wrapper gives its
-/// command after SIGTERM before it kills it.
-const EXECUTION_STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// Whether a process of process group `group` runs, other than zombies.
 fn group_runs(group: u32) -> bool {
