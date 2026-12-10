@@ -365,3 +365,23 @@ fn a_won_job_goes_by_its_queued_entry_and_a_bid_wins_nothing() {
 fn cost() -> crate::capacity::JobCost {
     crate::capacity::JobCost::counted_at(1 << 30)
 }
+
+#[test]
+fn a_won_job_claims_the_cost_its_entry_starts_by() {
+    let estimated = crate::capacity::JobCost::counted_at(8 << 30);
+    let job = waiting("job", Work::Job { cost: estimated });
+    let work = WaitingWork {
+        entries: vec![job.clone()],
+        spaced: HashMap::from([("won".to_owned().into(), (job.id, Band::Unranked))]),
+        ..WaitingWork::default()
+    };
+    let held = [HeldJob {
+        space: "won".to_owned().into(),
+        cost: cost(),
+        won: true,
+    }];
+    assert_eq!(work.won(&[], &held)[0].job, Some(estimated));
+    // Before its entry waits, the claim's cost stands.
+    let unqueued = WaitingWork::default();
+    assert_eq!(unqueued.won(&[], &held)[0].job, Some(cost()));
+}

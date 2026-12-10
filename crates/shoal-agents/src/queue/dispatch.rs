@@ -172,17 +172,29 @@ impl WaitingWork {
     }
 
     /// The pooled task the hub granted this machine in `space`, a CI job
-    /// expected to use `job` or else a start, with the band of the space's
-    /// launch or job, or unranked before its space records one. A task
-    /// whose entry admission may start now goes by that entry, so the pass
-    /// claims its memory once.
+    /// its claim expected to use `job` or else a start, with the band of
+    /// the space's launch or job, or unranked before its space records one.
+    /// A task whose entry admission may start now goes by that entry, so the
+    /// pass claims its memory once, and a job by its entry's cost, which
+    /// admission starts it by.
     fn won_in(&self, space: &SpaceId, job: Option<crate::capacity::JobCost>) -> Won {
         let (id, band) = match self.spaced.get(space) {
             Some((entry, band)) if self.is_admissible(entry) => (entry.clone(), *band),
             Some((_, band)) => (super::pooled::entry_id(space), *band),
             None => (super::pooled::entry_id(space), Band::Unranked),
         };
+        let job = job.map(|claimed| self.job_cost(&id).unwrap_or(claimed));
         Won { id, band, job }
+    }
+
+    /// What the job entry `id` is expected to use; none for an entry that
+    /// is no job or waits no more.
+    fn job_cost(&self, id: &QueueEntryId) -> Option<crate::capacity::JobCost> {
+        let entry = self.entries.iter().find(|entry| &entry.id == id)?;
+        match entry.work {
+            Work::Job { cost } => Some(cost),
+            _ => None,
+        }
     }
 
     /// What the claim of the pooled task `id` admission picked holds room
