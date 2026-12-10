@@ -44,13 +44,13 @@ with a new firing ID, which the launch's source carries. The agent queue
 entry, the waiting preparation, the hub's pool entry and the space a started
 entry opened keep that source, so Shoal finds the launch by its firing.
 
-Each pass first settles the runs a restart left launching. A run whose launch
-Shoal finds started that space. A run that recorded a launch Shoal cannot find
-sends it now, as the same firing. A run that recorded none launched nothing,
-and fails. A trigger whose launching runs do not all settle does not fire in
-that pass, so a pass never acts on a launch it cannot account for. Shoal keeps
-the start of a firing's launch for 30 days, which bounds how long a restart
-may come after it.
+Each pass, and each firing, first settles the trigger's runs a restart left
+launching. A run whose launch Shoal finds started that space. A run that
+recorded a launch Shoal cannot find sends it now, as the same firing. A run
+that recorded none launched nothing, and fails. A trigger whose launching runs
+do not all settle does not fire, so Shoal never acts on a launch it cannot
+account for. Shoal keeps the start of a firing's launch for 30 days, which
+bounds how long a restart may come after it.
 
 A continued firing's message carries no firing, so a crash after the message
 but before its run ended fails the run, and the next firing sends the message

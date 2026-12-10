@@ -178,7 +178,7 @@ impl Runner {
     }
 
     /// Settle each run of `trigger` that launches, as of `now`.
-    async fn recover_launches(
+    pub(super) async fn recover_launches(
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,

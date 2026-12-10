@@ -156,3 +156,18 @@ async fn a_firing_s_launch_names_its_firing_and_its_run_settles() {
         [run.space_id.as_ref().unwrap()]
     );
 }
+
+#[tokio::test]
+async fn a_firing_settles_the_runs_a_restart_left_before_it_launches() {
+    let fixture = fixture().await;
+    launching_run(&fixture, Some(PR), None).await;
+
+    let run = crate::triggers::tests::fire(&fixture, "check")
+        .await
+        .unwrap();
+
+    let runs = runs(&fixture, "check").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Failed, RunOutcome::Started]);
+    assert_eq!(runs[1].space_id, run.space_id);
+    assert!(taken(&fixture).is_empty());
+}

@@ -61,8 +61,9 @@ enum Overlapping {
 }
 
 impl Runner {
-    /// Fire `trigger` with `firing`: the run it recorded, or the filter
-    /// condition that dropped it.
+    /// Fire `trigger` with `firing`, once the runs a restart left launching
+    /// settled: the run it recorded, or the filter condition that dropped
+    /// it.
     pub(super) async fn fire_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -74,6 +75,7 @@ impl Runner {
             let item = firing.item.clone();
             return Ok(Fired::Dropped { condition, item });
         }
+        self.recover_launches(daemon, trigger, firing.at).await?;
         let run = match self.prepared_launch(trigger, &firing).await? {
             Ok(waiting) => {
                 self.launch_firing(daemon, trigger, &firing, waiting)
