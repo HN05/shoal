@@ -136,6 +136,19 @@ pub enum Work {
 }
 
 impl Work {
+    /// How long a job, command or seed build is expected to take, none
+    /// while that is unknown, and for an agent, which holds its memory
+    /// without end.
+    fn runs_for(self) -> Option<Duration> {
+        match self {
+            Work::Measured { runs_for, .. } => runs_for,
+            Work::Job { cost } => cost.estimate.and_then(|estimate| estimate.runs_for()),
+            Work::Launch { .. } | Work::OneShot { .. } | Work::Restore { .. } | Work::Pooled => {
+                None
+            }
+        }
+    }
+
     /// Whether it starts ahead of a build that waits for memory ranked
     /// above it, as no heavy agent's start does but a launch that starts at
     /// once, a review and a restore the user asked for directly.
@@ -261,9 +274,21 @@ pub struct Admission {
     /// What an agent's start is counted at, where admission measures
     /// memory.
     pub agent_memory: Option<u64>,
+    /// The admitted builds that passed the booking of a build ranked above
+    /// them, as predicted to end first: a command among them gives way to
+    /// it once it runs past that.
+    pub backfilled: Vec<QueueEntryId>,
 }
 
 impl Admission {
+    /// Admit the build `entry`, which passed a booking as `pass` says.
+    fn admit_build(&mut self, entry: &Waiting, pass: Option<Pass>) {
+        if pass == Some(Pass::EndsFirst) {
+            self.backfilled.push(entry.id.clone());
+        }
+        self.admitted.push(entry.id.clone());
+    }
+
     fn hold(&mut self, entry: &Waiting, held: Unfit) {
         if let Some(held) = held {
             self.held.insert(entry.id.clone(), held);
@@ -316,7 +341,7 @@ pub fn admit(
             builds.passed(pass);
             rooms.start(expected, false);
             recovered &= !after_stop;
-            admission.admitted.push(entry.id.clone());
+            admission.admit_build(entry, pass);
             continue;
         }
         if let Work::Job { cost } = entry.work {
@@ -338,7 +363,7 @@ pub fn admit(
             builds.passed(pass);
             rooms.start(cost.memory(), true);
             jobs += 1;
-            admission.admitted.push(entry.id.clone());
+            admission.admit_build(entry, pass);
             continue;
         }
         let own = match entry.work {
@@ -650,6 +675,7 @@ impl Target {
             false => self.first_agent,
         };
         let budget = self.budget.as_mut()?;
+        budget.guard(entry.work.runs_for());
         let claimed = budget.claim(entry.band, needed);
         // A start that takes memory, or the exception, uses up the idle
         // machine's exception; one that does neither leaves it to the next.
@@ -679,6 +705,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return Ok(false);
         };
+        budget.guard(None);
         if let Err(left) = budget.clone().claim(entry.band, needed)
             && !first
         {
@@ -696,6 +723,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return;
         };
+        budget.guard(None);
         if budget.claim(band, self.agent).is_err() {
             budget.claim_all(band);
         }

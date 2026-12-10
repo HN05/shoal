@@ -305,7 +305,11 @@ the work that needs it, and takes none where no waiting work needs it.
 
 These never give memory back: a working agent itself, an agent you are engaged
 with, a light agent, an agent with a running agent below it, a demo, a review,
-a seed build and a CI job. A waiting entry that a count, the CPU or a
+a seed build and a CI job. Neither does a command that started less than a
+minute ago, or one predicted to end before the work that would take its
+memory, which for an agent is any command whose end is predicted. A command
+that passed a booking and runs past its predicted end gives its memory back
+to any higher-ranked work. A waiting entry that a count, the CPU or a
 reading holds back takes no memory from running work. An entry outside the
 target waits with `memory`, whose `left` is what the work ranked above it
 leaves.

@@ -18,6 +18,7 @@ use super::{Arrival, Memory, Report, band, ranked, reason};
 use crate::capacity::{self, Activity, HostSample, JobCost, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
+use crate::queue::givers::SHOWS_SIZE;
 use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::timeline::{self, Timeline};
@@ -531,10 +532,11 @@ impl Machine {
                     return None;
                 };
                 let work = self.work.iter().find(|work| work.arrival.id == *id)?;
+                let running = work.running_build(self.now)?;
                 Some(Giver {
-                    work: Giving::Run(id.clone()),
-                    band,
-                    cost: work.estimate.unwrap_or(0).max(work.arrival.peak),
+                    ends_in: running.ends_in,
+                    settling: work.running_for(self.now)? < SHOWS_SIZE,
+                    ..Giver::new(Giving::Run(id.clone()), band, running.holds)
                 })
             })
             .collect()

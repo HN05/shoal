@@ -10,12 +10,16 @@ use shoal_schedule::stopping::{Stop, StopOrder, Work};
 
 use super::state::{PauseState, RunningMeasured};
 use super::target::{Giver, Giving};
+use super::timeline::Running;
 use crate::Agents;
 use crate::control::idle_stop::Candidate;
 use crate::daemon::Daemon;
 use crate::engagement::FLOOR;
 use crate::time::UnixTime;
 use crate::turns::Turn;
+use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_protocol::rank::Band;
+use std::time::Duration;
 
 impl Agents {
     /// The running work that gives its memory back, in stop order, each
@@ -37,35 +41,34 @@ impl Agents {
         let order = self.stop_order(daemon, &turns).await;
         let owned = self.owned_memory(turns.keys().cloned().collect()).await?;
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
-            .filter_map(|run| Some((run.id.clone(), command_gives(&run)?)))
+            .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run)?)))
             .collect();
         let mut givers = Vec::new();
         for stop in order.stops() {
             let Some(band) = stop.band else {
                 continue;
             };
-            let giving = match &stop.work {
+            let giver = match &stop.work {
                 // A seed build ranks above every space, so nothing takes
                 // its memory.
                 Work::Run(id) if stop.space.is_some() => {
-                    (commands.get(id)).map(|cost| (Giving::Run(id.clone()), *cost))
+                    (commands.get(id)).map(|command| command.giver(id, band))
                 }
                 Work::Agent { execution, .. } => {
                     let idle = (candidates.iter()).find(|idle| idle.execution == *execution);
-                    match idle {
+                    let sleeps = match idle {
                         Some(idle) => {
                             let sleeper = (&order, stop, idle);
                             let owns = owned.get(&idle.execution).copied();
                             self.sleeper(daemon, sleeper, (now, owns), agent).await?
                         }
                         None => None,
-                    }
+                    };
+                    sleeps.map(|(work, cost)| Giver::new(work, band, cost))
                 }
                 Work::Run(_) | Work::Demo(_) | Work::Job => None,
             };
-            if let Some((work, cost)) = giving {
-                givers.push(Giver { work, band, cost });
-            }
+            givers.extend(giver);
         }
         Ok(givers)
     }
@@ -162,6 +165,50 @@ pub(crate) struct SleepFacts {
     /// What its own processes hold, which its sleep frees; none where none
     /// were found.
     pub(crate) freed: Option<u64>,
+}
+
+/// How long a command runs before it has shown its size: until then no
+/// higher-ranked work pauses or stops it.
+pub(crate) const SHOWS_SIZE: Duration = Duration::from_secs(60);
+
+/// An admitted command as higher-ranked work weighs giving its memory
+/// back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CommandGiver {
+    gives: u64,
+    ends_in: Option<Duration>,
+    settling: bool,
+    /// It passed the booking of a build ranked above it, predicted to end
+    /// first, and ran past that prediction: it gives way to any claim.
+    overran_booking: bool,
+}
+
+impl CommandGiver {
+    /// What `run` gives back and how long it has left, none while its
+    /// pause has yet to show what its reclaim freed.
+    pub(crate) fn of(run: &RunningMeasured) -> Option<Self> {
+        let overran = run.runs_for.is_some_and(|runs_for| run.active > runs_for);
+        Some(Self {
+            gives: command_gives(run)?,
+            ends_in: Running::command(run).and_then(|running| running.ends_in),
+            settling: run.active < SHOWS_SIZE,
+            overran_booking: run.backfilled && overran,
+        })
+    }
+
+    /// The giver of the command `id`, which ranks in `band` unless it
+    /// overran the booking it passed.
+    pub(crate) fn giver(&self, id: &QueueEntryId, band: Band) -> Giver {
+        let band = match self.overran_booking {
+            true => Band::Unranked,
+            false => band,
+        };
+        Giver {
+            ends_in: self.ends_in,
+            settling: self.settling,
+            ..Giver::new(Giving::Run(id.clone()), band, self.gives)
+        }
+    }
 }
 
 /// What the admitted command `run` gives back by a pause or a stop: what

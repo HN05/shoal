@@ -599,11 +599,7 @@ fn displaced(pass: &Admission) -> Vec<Giving> {
 }
 
 fn command_giver(id: &str, band: Band, cost: u64) -> Giver {
-    Giver {
-        work: Giving::Run(id.into()),
-        band,
-        cost,
-    }
+    Giver::new(Giving::Run(id.into()), band, cost)
 }
 
 #[test]
@@ -686,11 +682,11 @@ fn an_entry_a_count_holds_takes_no_memory_from_running_work() {
 
 #[test]
 fn idle_agents_give_memory_back_while_no_command_or_job_runs() {
-    let idle = Giver {
-        work: Giving::Agent("idle".into()),
-        band: band(Priority::NORMAL, Tier::New),
-        cost: 4 * GIB,
-    };
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        4 * GIB,
+    );
     let limits = Limits {
         measured: capacity::Room::Idle,
         ..one_gib_beside(vec![idle])
@@ -747,11 +743,11 @@ fn an_entry_needing_all_that_is_left_takes_none_of_it() {
 
 #[test]
 fn the_first_command_takes_the_exception_even_where_it_fits() {
-    let idle = Giver {
-        work: Giving::Agent("idle".into()),
-        band: band(Priority::NORMAL, Tier::New),
-        cost: 4 * GIB,
-    };
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        4 * GIB,
+    );
     let limits = Limits {
         measured: capacity::Room::Idle,
         budget: Some(capacity::Budget {
@@ -843,11 +839,11 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
 
 #[test]
 fn a_job_takes_an_idle_agents_memory_under_an_agent_count() {
-    let idle = Giver {
-        work: Giving::Agent("idle".into()),
-        band: band(Priority::NORMAL, Tier::New),
-        cost: 4 * GIB,
-    };
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        4 * GIB,
+    );
     let limits = Limits {
         global: Some(4),
         ..one_gib_beside(vec![idle])
@@ -869,11 +865,11 @@ fn a_job_takes_an_idle_agents_memory_under_an_agent_count() {
 
 #[test]
 fn a_claim_leaves_the_room_its_admission_needs() {
-    let idle = Giver {
-        work: Giving::Agent("idle".into()),
-        band: band(Priority::NORMAL, Tier::New),
-        cost: 8 * GIB,
-    };
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        8 * GIB,
+    );
     let limits = Limits {
         budget: Some(capacity::Budget {
             free: 4 * GIB,
@@ -911,11 +907,7 @@ fn a_seed_build_nothing_needs_takes_memory_from_no_running_work() {
     let low = band(Priority::LOW, Tier::Conflicting);
     let givers = vec![
         command_giver("build", low, 4 * GIB),
-        Giver {
-            work: Giving::Agent("idle".into()),
-            band: low,
-            cost: 4 * GIB,
-        },
+        Giver::new(Giving::Agent("idle".into()), low, 4 * GIB),
     ];
     let seed = Waiting {
         band: Band::Unranked,

@@ -349,6 +349,7 @@ impl Agents {
         let Some(granted) = self.grant_admission(daemon, &work, admitted, published) else {
             return Ok(false);
         };
+        self.mark_backfilled(&granted, &admission.backfilled);
         let now = UnixTime::now();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
         let starts = self.mark_starting(granted.entries, waits, now).await?;
@@ -448,6 +449,17 @@ impl Agents {
                 .collect(),
             oneshots: granted.oneshots.iter().filter_map(leave).collect(),
         }
+    }
+
+    /// Record which of the one-shot runs a pass `granted` passed the
+    /// booking of a build ranked above them, among the `backfilled`, so
+    /// each gives way to it once it runs past its predicted end.
+    fn mark_backfilled(&self, granted: &Granted, backfilled: &[QueueEntryId]) {
+        let passed: Vec<_> = (granted.oneshots.iter())
+            .filter(|id| backfilled.contains(id))
+            .cloned()
+            .collect();
+        self.agent_queue.mark_backfilled(&passed);
     }
 
     /// Stop each command paused for longer than [`PAUSE_LIMIT`], which may

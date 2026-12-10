@@ -1,6 +1,7 @@
 use super::*;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::{priority::Priority, rank::Tier};
+use std::time::Duration;
 
 const GIB: u64 = 1 << 30;
 
@@ -17,11 +18,7 @@ fn finishing() -> Band {
 }
 
 fn run(id: &str, band: Band, cost: u64) -> Giver {
-    Giver {
-        work: Giving::Run(id.into()),
-        band,
-        cost,
-    }
+    Giver::new(Giving::Run(id.into()), band, cost)
 }
 
 /// The work of the givers `budget` displaces.
@@ -32,11 +29,7 @@ fn displaced(budget: Budget) -> Vec<Giving> {
 }
 
 fn agent(id: &str, band: Band, cost: u64) -> Giver {
-    Giver {
-        work: Giving::Agent(id.into()),
-        band,
-        cost,
-    }
+    Giver::new(Giving::Agent(id.into()), band, cost)
 }
 
 #[test]
@@ -267,4 +260,74 @@ proptest::proptest! {
             );
         }
     }
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// A command of `finishing` holding 8 GiB, predicted to end in `ends_in`.
+fn ending(ends_in: Duration) -> Giver {
+    Giver {
+        ends_in: Some(ends_in),
+        ..run("build", finishing(), 8 * GIB)
+    }
+}
+
+#[test]
+fn a_run_near_its_end_is_not_paused_for_longer_work() {
+    let mut budget = Budget::new((GIB, 0), vec![ending(MINUTE)]);
+    budget.guard(Some(10 * MINUTE));
+
+    assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
+    assert_eq!(displaced(budget), []);
+}
+
+#[test]
+fn a_run_far_from_its_end_gives_way_to_shorter_work() {
+    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+    budget.guard(Some(10 * MINUTE));
+
+    assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
+    assert_eq!(displaced(budget), [Giving::Run("build".into())]);
+}
+
+#[test]
+fn an_agent_never_pauses_a_run_whose_end_is_predicted() {
+    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+    budget.guard(None);
+
+    assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
+    let mut unknown = Budget::new((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
+    unknown.guard(None);
+    assert_eq!(
+        unknown.claim(checking(), 6 * GIB),
+        Ok(()),
+        "its end is unknown"
+    );
+}
+
+#[test]
+fn a_run_too_young_to_have_shown_its_size_is_never_paused() {
+    let young = Giver {
+        settling: true,
+        ..run("build", finishing(), 8 * GIB)
+    };
+    let mut budget = Budget::new((GIB, 0), vec![young]);
+    budget.guard(Some(10 * MINUTE));
+
+    assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB));
+    assert_eq!(displaced(budget), []);
+}
+
+#[test]
+fn a_guarded_run_keeps_its_memory_from_every_later_claim() {
+    let near = Giver {
+        ends_in: Some(MINUTE),
+        ..run("build", band(Priority::LOW, Tier::New), 8 * GIB)
+    };
+    let mut budget = Budget::new((GIB, 0), vec![near]);
+    assert_eq!(budget.claim(finishing(), GIB / 2), Ok(()));
+    budget.guard(Some(10 * MINUTE));
+
+    assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB / 2));
+    assert_eq!(displaced(budget), []);
 }

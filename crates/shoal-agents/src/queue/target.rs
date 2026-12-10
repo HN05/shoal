@@ -4,7 +4,7 @@
 //! `docs/design/queue.md` gives the rules and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::rank::Band;
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 /// Running work that gives its memory back when it falls out of the target
 /// set.
@@ -14,6 +14,35 @@ pub struct Giver {
     pub band: Band,
     /// What it holds now and has yet to use.
     pub cost: u64,
+    /// How long until it is predicted to end, none while that is unknown,
+    /// and once it ran past that.
+    pub ends_in: Option<Duration>,
+    /// Whether it started too recently to have shown its size.
+    pub settling: bool,
+}
+
+impl Giver {
+    /// Running work that gives `cost` back, of `band`, whose end nothing
+    /// predicts.
+    pub fn new(work: Giving, band: Band, cost: u64) -> Self {
+        Self {
+            work,
+            band,
+            cost,
+            ends_in: None,
+            settling: false,
+        }
+    }
+
+    /// Whether giving its memory back would not pay for a claim of work
+    /// expected to take `runs_for`, none where that work holds its memory
+    /// without end, as an agent does: it started too recently to have
+    /// shown its size, or it is predicted to end before that work would.
+    fn guarded(&self, runs_for: Option<Duration>) -> bool {
+        let ends_first = (self.ends_in)
+            .is_some_and(|ends_in| runs_for.is_none_or(|runs_for| ends_in < runs_for));
+        self.settling || ends_first
+    }
 }
 
 /// How running work gives its memory back.
@@ -44,6 +73,9 @@ pub struct Budget {
     givers: std::collections::VecDeque<Giver>,
     /// The givers that keep their memory so far, in the order placed.
     placed: Vec<Giver>,
+    /// The givers a guard keeps for the rest of the pass, whatever claims
+    /// them.
+    kept: Vec<Giver>,
     displaced: Vec<Giver>,
 }
 
@@ -62,8 +94,27 @@ impl Budget {
             headroom: 0,
             givers: givers.into(),
             placed: Vec::new(),
+            kept: Vec::new(),
             displaced: Vec::new(),
         }
+    }
+
+    /// Keep the memory of every giver whose pause or stop would not pay
+    /// for a claim of work expected to take `runs_for`, none while that is
+    /// unknown or the work holds its memory without end, for the rest of
+    /// the pass: those a later claim would let go of are kept too.
+    pub fn guard(&mut self, runs_for: Option<Duration>) {
+        let (kept, givers): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.givers).into_iter())
+            .partition(|giver| giver.guarded(runs_for));
+        self.givers = givers.into();
+        self.left -= (kept.iter())
+            .map(|giver| i128::from(giver.cost))
+            .sum::<i128>();
+        self.kept.extend(kept);
+        let (kept, placed): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.placed).into_iter())
+            .partition(|giver| giver.guarded(runs_for));
+        self.placed = placed;
+        self.kept.extend(kept);
     }
 
     /// Take `cost` for a waiting entry of `band`, after the givers of its

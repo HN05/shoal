@@ -3,10 +3,11 @@ use std::time::Duration;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::TrackedAgent;
 
-use super::{SleepFacts, command_gives, sleep_gives};
+use super::{CommandGiver, SHOWS_SIZE, SleepFacts, command_gives, sleep_gives};
 use crate::executions::ExecutionKind;
 use crate::queue::state::{PauseState, RunningMeasured};
 use crate::stand_in::Fixture;
+use shoal_protocol::rank::Band;
 
 /// Track an agent in the fixture's workspace `space`.
 async fn track(fixture: &Fixture, space: &crate::model::Workspace) {
@@ -126,6 +127,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         using,
         expected,
         pause,
+        backfilled: false,
     }
 }
 
@@ -146,4 +148,65 @@ fn a_command_gives_what_it_holds_and_has_yet_to_use() {
     assert_eq!(command_gives(&paused), Some(GIB));
     let reclaiming = command(8 * GIB, 6 * GIB, PauseState::Reclaiming { since });
     assert_eq!(command_gives(&reclaiming), None);
+}
+
+/// A running command that has run for `active` minutes of the `runs_for`
+/// it is predicted to take.
+fn timed(active: u64, runs_for: u64, backfilled: bool) -> RunningMeasured {
+    let minutes = |count| Duration::from_secs(count * 60);
+    RunningMeasured {
+        active: minutes(active),
+        runs_for: Some(minutes(runs_for)),
+        backfilled,
+        ..command(4 * GIB, GIB, PauseState::Running)
+    }
+}
+
+fn finishing() -> Band {
+    Band::Ranked {
+        priority: shoal_protocol::priority::Priority::NORMAL,
+        tier: shoal_protocol::rank::Tier::Finishing,
+    }
+}
+
+#[test]
+fn a_command_gives_way_with_the_time_it_has_left() {
+    let giver = CommandGiver::of(&timed(6, 10, false))
+        .map(|command| command.giver(&"command".into(), finishing()));
+
+    let giver = giver.expect("a running command gives its memory back");
+    assert_eq!(giver.ends_in, Some(Duration::from_secs(4 * 60)));
+    assert_eq!(giver.band, finishing());
+    assert!(!giver.settling);
+}
+
+#[test]
+fn a_command_that_overran_the_booking_it_passed_gives_way_to_any_claim() {
+    let band = |run: &RunningMeasured| {
+        CommandGiver::of(run).map(|command| command.giver(&"command".into(), finishing()).band)
+    };
+
+    assert_eq!(band(&timed(12, 10, true)), Some(Band::Unranked));
+    assert_eq!(
+        band(&timed(8, 10, true)),
+        Some(finishing()),
+        "not yet past it"
+    );
+    assert_eq!(
+        band(&timed(12, 10, false)),
+        Some(finishing()),
+        "it passed none"
+    );
+}
+
+#[test]
+fn a_command_too_young_to_have_shown_its_size_settles() {
+    let young = RunningMeasured {
+        active: SHOWS_SIZE / 2,
+        ..command(4 * GIB, GIB, PauseState::Running)
+    };
+    let giver =
+        CommandGiver::of(&young).map(|command| command.giver(&"command".into(), finishing()));
+
+    assert!(giver.is_some_and(|giver| giver.settling));
 }

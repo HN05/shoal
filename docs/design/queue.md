@@ -230,6 +230,13 @@ reporting.
 Of the work of one band that gives memory back, the work whose stop loses
 least goes first, as the [stop order](protection.md#rank) orders it.
 
+A command gives its memory back only where that pays for the work that takes
+it. One that started less than a minute ago has yet to show its size. One
+predicted to end before the work that would take its memory frees its memory
+sooner than a pause would, at no loss. Work that holds its memory without end,
+as an agent does, thus never pauses a command whose end is predicted. A
+command whose end is unknown, or that ran past it, gives way as before.
+
 An admission pass hands each idle agent it displaces to the idle sweep, and
 wakes it. Later passes never take that back: work admitted on the agent's
 memory claims it no more, so they would keep the agent. The sweep puts the
@@ -279,7 +286,10 @@ by a message, an attach or their own `shoal resume`, starts as before, since
 the user waits for it. So does a launch that starts at once, a review and a
 light agent.
 
-Every pass plans again from the running work's predictions, so a wrong
+A command that passed the booking by its predicted end and runs past it
+gives way to any claim, the head's among them, as a displaced command does.
+A CI job never gives way, so one that runs past its end only pushes the head
+back. Every pass plans again from the running work's predictions, so a wrong
 prediction corrects at the next pass.
 
 ### Paused commands

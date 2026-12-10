@@ -105,6 +105,9 @@ struct OneShot {
     pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
     stopped_for: Option<RunStop>,
+    /// Whether admission let it pass the booking of a build ranked above
+    /// it, as predicted to end first.
+    backfilled: bool,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -343,6 +346,9 @@ pub struct RunningMeasured {
     pub expected: u64,
     /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
+    /// Whether it passed the booking of a build ranked above it, as
+    /// predicted to end first.
+    pub backfilled: bool,
 }
 
 /// An admitted one-shot run, as measured memory counts it.
@@ -692,6 +698,7 @@ impl AgentQueue {
                 swapped: 0,
                 pauses: Vec::new(),
                 stopped_for: None,
+                backfilled: false,
             },
         );
         drop(oneshots);
@@ -797,9 +804,21 @@ impl AgentQueue {
                     using: run.using,
                     expected: measured.expected().unwrap_or(0),
                     pause: run.pause_state,
+                    backfilled: run.backfilled,
                 })
             })
             .collect()
+    }
+
+    /// Record that the admitted commands and seed builds `passed` passed
+    /// the booking of a build ranked above them, as predicted to end first.
+    pub fn mark_backfilled(&self, passed: &[QueueEntryId]) {
+        let mut oneshots = self.oneshots.lock().unwrap();
+        for number in passed.iter().filter_map(oneshot_number) {
+            if let Some(run) = oneshots.runs.get_mut(&number) {
+                run.backfilled = true;
+            }
+        }
     }
 
     /// Cancel the waiting command `id` for `reason`, returning whether it
