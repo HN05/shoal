@@ -565,6 +565,12 @@ failing syncs. After clearing its scope token it gets none.
 [chat](chats.md) or a task's space, running or stopped, on any machine of the
 hub: the one named, else the current one.
 
+`shoal status <set>` lists a [set](../design/cli.md#sets) of any kind, one
+member per line with its selector: `shoal status m1/s:working`,
+`shoal status r12/pr:failing`. It shows 20 members, newest first, and how many
+there are, with the selector to pass to `--after` for the next page;
+`--limit` sets how many it shows.
+
 Status shows:
 
 - the space's state;

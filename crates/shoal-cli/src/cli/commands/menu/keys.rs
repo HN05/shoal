@@ -190,6 +190,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             Command::Space(SpaceCommand::Status(StatusArgs {
                 space: Some(space.to_string()),
                 item: None,
+                page: Default::default(),
             }))
         }
         Row::Ready {
@@ -218,6 +219,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 None => Command::Space(SpaceCommand::Status(StatusArgs {
                     space: Some(space.to_string()),
                     item: None,
+                    page: Default::default(),
                 })),
             }
         }
@@ -297,6 +299,7 @@ async fn workspace_command(
         Action::Status => Command::Space(SpaceCommand::Status(StatusArgs {
             space: workspace.map(|workspace| workspace.to_string()),
             item: None,
+            page: Default::default(),
         })),
         Action::Stop => stop(workspace),
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {

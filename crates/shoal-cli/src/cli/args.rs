@@ -37,6 +37,38 @@ pub struct ConfirmationArgs {
     pub yes: bool,
 }
 
+// The page of a set a read shows. A doc comment here would become the
+// description of each command that flattens it.
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub struct PageArgs {
+    /// Show at most this many of a set's members, newest first.
+    #[arg(long, value_name = "N", default_value_t = PageArgs::LIMIT)]
+    pub limit: u32,
+    /// Show the members after this one, as the last page names it.
+    #[arg(long, value_name = "SELECTOR", value_parser = shoal_selectors::Selector::parse)]
+    pub after: Option<shoal_selectors::Selector>,
+}
+
+impl Default for PageArgs {
+    fn default() -> Self {
+        Self {
+            limit: Self::LIMIT,
+            after: None,
+        }
+    }
+}
+
+impl PageArgs {
+    pub const LIMIT: u32 = 20;
+
+    pub fn page(&self) -> shoal_protocol::entities::Page {
+        shoal_protocol::entities::Page {
+            limit: Some(self.limit),
+            after: self.after,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct SpaceFilter {
     pub space: Option<SpaceSelector>,

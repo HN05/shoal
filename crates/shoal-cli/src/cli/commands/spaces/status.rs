@@ -1,8 +1,9 @@
+mod members;
 mod render;
 mod reported;
 
 use crate::cli::{
-    args::space::StatusArgs,
+    args::{PageArgs, space::StatusArgs},
     context::CommandContext,
     leaf::{Effect, LeafCommand},
 };
@@ -13,7 +14,7 @@ use crate::forge::items::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_selectors::{Kind, Position, Query, Selector};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
@@ -35,7 +36,15 @@ pub(in crate::cli::commands) async fn status(
     ctx: &CommandContext<StatusArgs>,
     space: Option<String>,
     item: Option<String>,
+    page: &PageArgs,
 ) -> Result<i32> {
+    if let (Some(Query::Set(set)), None) = (
+        space.as_deref().map(Query::parse).and_then(Result::ok),
+        &item,
+    ) {
+        members::show(ctx, set, page).await?;
+        return Ok(0);
+    }
     let Some(target) = status_target(space.as_deref(), item)? else {
         let space = space.as_deref().map(SpaceSelector::parse).transpose()?;
         let space = match space {

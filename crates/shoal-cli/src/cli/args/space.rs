@@ -147,6 +147,8 @@ pub struct StatusArgs {
     pub space: Option<String>,
     /// The pool or member name after resource.
     pub item: Option<String>,
+    #[command(flatten)]
+    pub page: crate::cli::args::PageArgs,
 }
 
 #[derive(Debug, Args)]
