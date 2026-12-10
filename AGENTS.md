@@ -408,8 +408,8 @@ that covers the whole module.
 
 ### Checks
 
-Run `cargo fmt --all --check`, `CARGO_BUILD_WARNINGS=deny cargo clippy
---all-targets` and `cargo nextest run` for Rust changes. Add `cargo test --doc`
+`.shoal.toml`'s `[commands]` define the checks. Run `shoal run fmt -- --check`,
+`shoal run lint` and `shoal run test` for Rust changes. Add `shoal run doctest`
 when a change touches doc tests.
 
 A change that moves a region of a space's state, which
@@ -420,11 +420,10 @@ live. Check a spec with `python3 scripts/check_specs.py`, as CI's
 `spec (quint)` job does. A change to a spec with a corpus of traces rewrites
 it with `python3 scripts/spec_traces.py corpus <spec>` in the same commit.
 
-`python3 scripts/affected_packages.py origin/main` names the packages a
-branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
-only their tests. Unlike `-p`, it builds with the workspace's features, so the
-build's dependencies do not rebuild. With `--nextest-filter`, the script prints
-the filterset CI runs.
+`shoal run test-affected` runs only the tests a branch's commits can affect,
+through the nextest filterset CI runs, which `scripts/affected_packages.py`
+prints. Unlike `-p`, a filterset builds with the workspace's features, so the
+build's dependencies do not rebuild.
 
 Dev and test builds keep only line tables, which give backtraces file and
 line. A debugger session that needs local variables builds with

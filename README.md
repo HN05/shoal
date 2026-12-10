@@ -469,10 +469,13 @@ with a temporary `--state-dir`. To change the config, also use a temporary
 `HOME`, with `XDG_CONFIG_HOME` inside it if that is set. Tests in a temporary
 `HOME` set `SHOAL_DEV_USER_FILES=1` to change user-level files.
 
+[.shoal.toml](.shoal.toml) defines the build, format, lint and test commands,
+which `shoal run` lists:
+
 ```sh
-cargo build
-cargo nextest run
-cargo test --doc
-CARGO_BUILD_WARNINGS=deny cargo clippy --all-targets
-cargo fmt --check
+shoal run build
+shoal run test
+shoal run doctest
+shoal run lint
+shoal run fmt -- --check
 ```

@@ -3,6 +3,15 @@
 # branches can bump them to the same value without a Git conflict.
 sensitive = ["crates/shoal-protocol/src/protocol/version.rs", "crates/*/src/migrations.rs"]
 
+[commands]
+build = ["cargo", "build", "--all-targets"]
+fmt = ["cargo", "fmt", "--all"]
+# An entry runs without a shell, so `env` sets the variable.
+lint = ["env", "CARGO_BUILD_WARNINGS=deny", "cargo", "clippy", "--all-targets"]
+test = ["cargo", "nextest", "run"]
+doctest = ["cargo", "test", "--doc"]
+test-affected = ["python3", "scripts/test_affected.py"]
+
 [setup]
 presets = ["cargo"]
 

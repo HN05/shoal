@@ -120,6 +120,8 @@ every PR. A PR that changes only crates `scripts/integration_tests.toml` lists
 runs only the modules it names for them, with those of the integration test
 files the PR changes.
 
+`shoal run test-affected` runs the same selection of tests locally.
+
 On `main`, `crates` checks every package, since it guards the shipped binary,
 and `rust` runs everything. `crates` compares a push with the previous `main`
 head only to choose its musl tests. A dispatch, a new or force-pushed branch,
