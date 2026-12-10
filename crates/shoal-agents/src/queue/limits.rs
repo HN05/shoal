@@ -746,8 +746,7 @@ impl Target {
             false => self.first_agent,
         };
         let budget = self.budget.as_mut()?;
-        budget.guard(entry.work.runs_for());
-        let claimed = budget.claim(entry.band, needed);
+        let claimed = budget.claim_guarded(entry.band, needed, entry.work.runs_for());
         // A start that takes memory, or the exception, uses up the idle
         // machine's exception; one that does neither leaves it to the next.
         // Only a job, command or seed build uses up their own, which holds
@@ -776,8 +775,7 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return Ok(false);
         };
-        budget.guard(None);
-        if let Err(left) = budget.clone().claim(entry.band, needed)
+        if let Err(left) = budget.clone().claim_guarded(entry.band, needed, None)
             && !first
         {
             return Err(HeldBy::Memory { needed, left });
@@ -794,8 +792,8 @@ impl Target {
         let Some(budget) = self.budget.as_mut() else {
             return;
         };
-        budget.guard(None);
-        if budget.claim(band, self.agent).is_err() {
+        if budget.claim_guarded(band, self.agent, None).is_err() {
+            budget.guard(None);
             budget.claim_all(band);
         }
         self.claimants.push((id.clone(), band));

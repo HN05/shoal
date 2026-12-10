@@ -237,6 +237,10 @@ sooner than a pause would, at no loss. Work that holds its memory without end,
 as an agent does, thus never pauses a command whose end is predicted. A
 command whose end is unknown, or that ran past it, gives way as before.
 
+Each claim weighs these for itself. A claim that takes memory keeps the
+commands it spared for the rest of its pass, since it fit beside them. A claim
+that does not fit leaves them to the claims after it.
+
 An admission pass hands each idle agent it displaces to the idle sweep, and
 wakes it. Later passes never take that back: work admitted on the agent's
 memory claims it no more, so they would keep the agent. The sweep puts the

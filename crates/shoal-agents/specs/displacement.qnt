@@ -121,7 +121,8 @@ module displacement {
   }
 
   // `Budget::guard`: keep each giver predicted to end before work that
-  // runs for `length` would, -1 for work without end, as an agent is.
+  // runs for `runsFor` would, -1 for work without end, as an agent is. A
+  // claim keeps them only where it fits, as `Budget::claim_guarded` does.
   pure def guard(st: str -> State, rn: str -> int, walk: Walk, runsFor: int): Walk =
     val keep = givers(st).filter(g =>
       not(walk.guarded.contains(g)) and not(walk.displaced.contains(g))
@@ -168,7 +169,7 @@ module displacement {
     if (walk.buildWaits) walk
     else
       val guarded = guard(st, rn, walk, -1)
-      if (costOf.get(w) <= guarded.left) take(guarded, w, band) else guarded
+      if (costOf.get(w) <= guarded.left) take(guarded, w, band) else walk
 
   // `admit` for a build: below the head it passes only where it ends
   // before the booking or fits beside it; one that does not fit books,
@@ -191,8 +192,8 @@ module displacement {
           { ...passedHead, buildWaits: true, head: { after: 0, spare: 0 } }
         else { ...passedHead, buildWaits: true }
       else if (booked.after == NoBooking)
-        { ...guarded, buildWaits: true, head: booking(st, rn, costOf.get(w), keptFree(st, guarded)) }
-      else { ...guarded, buildWaits: true }
+        { ...walk, buildWaits: true, head: booking(st, rn, costOf.get(w), keptFree(st, walk)) }
+      else { ...walk, buildWaits: true }
 
   pure def walkBand(st: str -> State, rn: str -> int, bf: str -> bool, walk: Walk, band: int): Walk =
     val inBand = Ranked.select(w => bandNow(rn, bf, w) == band)

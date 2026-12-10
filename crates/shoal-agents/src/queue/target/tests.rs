@@ -331,3 +331,17 @@ fn a_guarded_run_keeps_its_memory_from_every_later_claim() {
     assert_eq!(budget.claim(checking(), 6 * GIB), Err(GIB / 2));
     assert_eq!(displaced(budget), []);
 }
+
+#[test]
+fn a_claim_that_does_not_fit_leaves_the_runs_it_kept_to_later_claims() {
+    // An agent's claim keeps the run due in 30 minutes but does not fit;
+    // a 10-minute build after it takes the run's memory.
+    let mut budget = Budget::new((GIB, 0), vec![ending(30 * MINUTE)]);
+
+    assert_eq!(budget.claim_guarded(checking(), 20 * GIB, None), Err(GIB));
+    assert_eq!(
+        budget.claim_guarded(checking(), 6 * GIB, Some(10 * MINUTE)),
+        Ok(())
+    );
+    assert_eq!(displaced(budget), [Giving::Run("build".into())]);
+}

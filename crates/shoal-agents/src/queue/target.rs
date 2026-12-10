@@ -99,10 +99,31 @@ impl Budget {
         }
     }
 
+    /// Take `cost` for a waiting entry of `band` as [`Self::claim`] does,
+    /// beside every giver whose pause or stop would not pay for work
+    /// expected to take `runs_for`, none while that is unknown or the work
+    /// holds its memory without end. A claim that takes its memory keeps
+    /// those givers for the rest of the pass, since it fit beside them; one
+    /// that does not fit leaves them to later claims.
+    pub fn claim_guarded(
+        &mut self,
+        band: Band,
+        cost: u64,
+        runs_for: Option<Duration>,
+    ) -> Result<(), u64> {
+        let unguarded = self.clone();
+        self.guard(runs_for);
+        let claimed = self.claim(band, cost);
+        if claimed.is_err() {
+            *self = unguarded;
+        }
+        claimed
+    }
+
     /// Keep the memory of every giver whose pause or stop would not pay
     /// for a claim of work expected to take `runs_for`, none while that is
     /// unknown or the work holds its memory without end, for the rest of
-    /// the pass: those a later claim would let go of are kept too.
+    /// the pass.
     pub fn guard(&mut self, runs_for: Option<Duration>) {
         let (kept, givers): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.givers).into_iter())
             .partition(|giver| giver.guarded(runs_for));
