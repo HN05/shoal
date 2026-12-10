@@ -166,14 +166,16 @@ The launch goes with its priority and the issues, PRs and CI runs it waits
 for, which every machine's queue can follow. A wait for a space or a queued
 agent cannot go: a machine's queue waits only for its own spaces, and an
 import opens its spaces one by one, so a space waited for may arrive after
-the agent that waits for it. A move, other than a copy, therefore refuses
-before anything stops when a launch of a space it takes waits for a space or
-a queued agent, or a launch it leaves here waits for a space it takes or the
-agent queued there. The refusal names each wait. Ending the space here would
-otherwise clear the wait as if the space were removed. A move that waits for
-its caller's turn to end checks again when it starts, since an agent may
-have queued such a wait meanwhile, and a refusal then reaches the caller's
-agent.
+the agent that waits for it. The record therefore keeps such a launch failed
+for `shoal resume`.
+
+A launch that stays here and waits for a space a move takes, or for the
+agent queued there, would see its wait clear as if the space were removed.
+A move other than a copy refuses that before anything stops, naming each
+wait, since a queue cannot yet wait for a space on another machine
+([#4344](https://git.henriknordvik.com/HN05/shoal/issues/4344)). A move that
+waits for its caller's turn to end checks again when it starts, and a
+refusal then reaches the caller's agent.
 
 ### Recovery
 

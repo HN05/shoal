@@ -101,11 +101,12 @@ its priority and the issues, PRs and CI runs it waits for. The agent waits
 there for its space's preparation and those blockers, unless `--no-resume`
 leaves it for `shoal resume`.
 
-A queued agent's wait for a space or a queued agent stays with this
-machine's queue. So a move, other than a copy, is refused before it stops
-anything when an agent queued in a space it takes waits for a space or a
-queued agent, or an agent queued here waits for a space it takes or the
-agent queued there. The refusal names each wait. Move the spaces once those agents have started, or
+A launch that waits for a space or a queued agent goes as a `failed`
+entry, which `shoal resume` queues there without that wait.
+
+A move, other than a copy, is refused before it stops anything when an
+agent queued here waits for a space it takes or the agent queued there. The
+refusal names each wait. Move the spaces once those agents have started, or
 cancel their launches with `shoal queue cancel`.
 
 ### Spaces that stay

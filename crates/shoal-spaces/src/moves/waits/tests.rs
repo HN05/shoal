@@ -33,35 +33,29 @@ fn a_wait_outside_the_move_stays() {
     assert_eq!(parted(&moved(&["a"]), waits), []);
 }
 
-/// A moved space's agent that waits for a space or an agent, whether it
-/// stays or moves too, and an agent that stays and waits for a moved space
-/// or its queued agent, are parted.
+/// A launch that stays here and waits for a moved space or the agent
+/// queued there is parted, whether it has opened its space or not.
 #[test]
-fn a_wait_with_a_moved_side_is_parted() {
-    let leaving = on_space(Some("a"), "stays");
-    let together = on_space(Some("a"), "b");
+fn a_staying_wait_on_a_moved_space_is_parted() {
     let staying = on_space(Some("stays"), "a");
     let unopened = on_space(None, "b");
-    let on_agent = on_queued_agent("a", None);
     let on_moved_agent = on_queued_agent("stays", Some("b"));
-    let waits = vec![
-        leaving.clone(),
-        together.clone(),
-        staying.clone(),
-        unopened.clone(),
-        on_agent.clone(),
-        on_moved_agent.clone(),
-    ];
+    let waits = vec![staying.clone(), unopened.clone(), on_moved_agent.clone()];
     let parted = parted(&moved(&["a", "b"]), waits);
-    let expected = [
-        leaving,
-        together,
-        staying,
-        unopened,
-        on_agent,
-        on_moved_agent,
+    assert_eq!(parted, [staying, unopened, on_moved_agent]);
+}
+
+/// A moved launch's own wait goes with it, whatever it waits for, since
+/// the destination keeps it failed for `shoal resume`.
+#[test]
+fn a_moved_launch_s_own_wait_is_not_parted() {
+    let waits = vec![
+        on_space(Some("a"), "stays"),
+        on_space(Some("a"), "b"),
+        on_queued_agent("a", None),
+        on_queued_agent("a", Some("b")),
     ];
-    assert_eq!(parted, expected);
+    assert_eq!(parted(&moved(&["a", "b"]), waits), []);
 }
 
 #[test]
