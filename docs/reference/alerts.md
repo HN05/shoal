@@ -320,9 +320,9 @@ new. Its failures go to stderr and never fail the agent. Codex runs the hooks
 only after you trust them in its hook review.
 
 Other agents whose hooks accept Claude Code's
-`hookSpecificOutput.additionalContext` output can run the same command. The
-rest rely on `shoal alert list` and `shoal watch`, which Shoal's guidance
-mentions.
+`hookSpecificOutput.additionalContext` output can run the same command. An
+[ACP agent](agents.md#updates) receives the same text as a prompt. The rest
+rely on `shoal alert list` and `shoal watch`, which Shoal's guidance mentions.
 
 ## Wake an idle agent
 

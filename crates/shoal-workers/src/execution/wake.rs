@@ -100,7 +100,7 @@ where
 /// Wait until whether the agent is idle with updates matches `due`, waiting
 /// out a restarting or failing daemon. When `hooked` is given, it counts
 /// only the times the hook of that execution's agent cannot wake it.
-async fn await_wake(
+pub(super) async fn await_wake(
     paths: &CommandPaths,
     workspace: &SpaceId,
     due: bool,
@@ -128,7 +128,7 @@ async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &Ex
 
 /// A failed wait or prompt retries no sooner than this, so a persistent
 /// failure does not spin.
-const RETRY_INTERVAL: Duration = Duration::from_secs(30);
+pub(super) const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
 mod tests;

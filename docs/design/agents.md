@@ -302,6 +302,9 @@ execution's scope, so the daemon reads them as any hook's. A failed prompt is a
 failure no integration can classify, so it takes the path of
 [turns Shoal does not retry](#turns-shoal-does-not-retry).
 
+The wrapper sends the space's updates to the agent as prompts, as
+[Prompts to ACP agents](coordination.md#prompts-to-acp-agents) says.
+
 The wrapper writes the conversation to a session file beside the space's
 state, which goes with the space. Shoal stores no conversation otherwise; the
 file is what a view of the session reads.
@@ -314,9 +317,6 @@ reports none for it.
 
 ACP launches do not yet support everything a terminal launch does:
 
-- The wrapper sends only the first prompt. Shoal does not deliver later
-  messages to the session, so an ACP agent does not read the space's
-  messages, alerts or review results.
 - The wrapper answers each permission request with its allow-once option, and
   declines each elicitation, since Shoal does not yet decide them. A tool's
   own config that asks before a call therefore does not ask the user.

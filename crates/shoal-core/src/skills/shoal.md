@@ -703,8 +703,9 @@ their ends, and they keep the space until they finish.
 
 Hooks deliver activity to Claude Code, and to a workspace's Codex in a place
 its host types into, when Shoal launched them. The activity arrives as context
-after tool calls, and starts the next turn after a turn ends. A delivery
-replaces a running watch.
+after tool calls, and starts the next turn after a turn ends. An ACP agent's
+wrapper sends it as a message: at once while the agent is idle, and after its
+turn ends while it works. A delivery replaces a running watch.
 
 Other agents run `shoal watch pr`, which returns `updates`. Without
 `--timeout` (1–3600 seconds) the wait has no limit. `timed_out` with empty

@@ -1,5 +1,5 @@
 //! What agent hooks deliver: `shoal internal deliver` and `shoal internal
-//! wake`.
+//! wake`. An ACP agent's wrapper sends the same updates as prompts.
 use crate::caller::Caller;
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::reach::Question;
@@ -127,7 +127,7 @@ async fn prompt_turn_starts(
 /// Returns whether to deliver the updates. When a stop of the agent came
 /// first, they stay unread for its restore. A failed report still delivers,
 /// since without the turn the agent would stay idle.
-async fn turn_starts(paths: &CommandPaths, inbox: &Inbox) -> bool {
+pub(crate) async fn turn_starts(paths: &CommandPaths, inbox: &Inbox) -> bool {
     crate::client::agents::start_woken_turn(paths, inbox.space.clone())
         .await
         .unwrap_or_else(|error| {
@@ -146,7 +146,7 @@ async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {
 /// Where an agent's alerts arrive: its chat's, when it runs under one
 /// outside any workspace scope, otherwise its workspace's.
 #[derive(Clone)]
-struct Inbox {
+pub(crate) struct Inbox {
     /// The workspace or chat whose inbox this is.
     space: SpaceSelector,
     /// What the hook's text calls the space: `workspace` or `chat`.
@@ -154,6 +154,17 @@ struct Inbox {
 }
 
 impl Inbox {
+    /// The inbox of the agent that runs in `space`.
+    pub(crate) fn of(space: &crate::model::ExecutionSpace) -> Self {
+        Self {
+            space: SpaceSelector::id(&space.id),
+            kind: match space.worktree {
+                Some(_) => "workspace",
+                None => "chat",
+            },
+        }
+    }
+
     /// The inbox a wake hook waits on: the one `space` names, else the
     /// current one. After a daemon restart, found once the daemon knows the
     /// agent's scope again, as the wait itself is.
@@ -205,7 +216,7 @@ impl Inbox {
     }
 
     /// Unread alerts and queued item updates, without waiting.
-    async fn updates(&self, paths: &CommandPaths) -> Result<Updates> {
+    pub(crate) async fn updates(&self, paths: &CommandPaths) -> Result<Updates> {
         agent_updates::updates(paths, self.space.clone()).await
     }
 
@@ -216,7 +227,7 @@ impl Inbox {
     }
 
     /// What an agent hook tells the agent about `updates`.
-    fn hook_context(&self, updates: &Updates) -> String {
+    pub(crate) fn hook_context(&self, updates: &Updates) -> String {
         let heading = format!("New Shoal alerts for this {}:", self.kind);
         let mut parts = vec![hook_context(&heading, self.kind, updates)];
         if !updates.leftovers.is_empty() {
@@ -230,7 +241,7 @@ impl Inbox {
 
     /// Shown once: the alerts, updates and leftovers a hook printed do not
     /// come back.
-    async fn acknowledge(&self, paths: &CommandPaths, updates: &Updates) -> Result<()> {
+    pub(crate) async fn acknowledge(&self, paths: &CommandPaths, updates: &Updates) -> Result<()> {
         let messages = updates.alerts.iter().map(MarkedAlert::of).collect();
         let (deliveries, leftovers) = (deliveries(updates), leftover_pids(updates));
         agent_updates::acknowledge(paths, self.space.clone(), deliveries, messages, leftovers).await

@@ -215,6 +215,19 @@ once no wait for its updates has run for three minutes. That is longer than the
 hook waits between attempts, and an idle agent whose hook ended for any reason
 would otherwise wait for the user.
 
+### Prompts to ACP agents
+
+An ACP agent has neither hooks nor a terminal. Its wrapper, its ACP client,
+sends its updates as prompts instead: the text a delivery hook gives, from the
+same daemon source. ACP v1 delivers nothing mid-turn, so the wrapper waits for
+the wake that a wake prompt waits for: an idle agent with updates. It reports
+the woken turn before it sends the prompt, as the wake hook does.
+
+ACP v1 also takes one prompt at a time. The wrapper thus sends prompts one
+after another, so updates that arrive during a turn wait for its end and go
+together in the next prompt. A turn retry, an alert like any other, reaches the
+agent the same way.
+
 ### Idle wakes
 
 A missed wake, a needless question or a restore can still leave an agent idle

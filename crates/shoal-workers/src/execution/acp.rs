@@ -1,10 +1,12 @@
 //! The wrapper as the Agent Client Protocol client of the agent it runs: it
-//! starts the agent's session, sends its first prompt, reports its turns
-//! and plan, and cancels its turn. See `docs/design/agents.md`.
+//! starts the agent's session, sends its first prompt and then its updates,
+//! reports its turns and plan, and cancels its turn. See
+//! `docs/design/agents.md`.
 mod conversation;
 mod decide;
 mod opening;
 mod reports;
+mod updates;
 
 use std::{sync::Arc, time::Duration};
 
@@ -20,6 +22,7 @@ use conversation::Conversation;
 use decide::Ended;
 pub(crate) use opening::Opening;
 use reports::{Report, Reports};
+use updates::{FromDaemon, Source};
 
 /// How long a stop waits for the agent to end the turn it cancels before
 /// it closes the agent's input.
@@ -46,8 +49,9 @@ impl Client {
         let to_agent = (child.stdin.take()).context("the agent's input is no pipe")?;
         let from_agent = (child.stdout.take()).context("the agent's output is no pipe")?;
         let paths = caller.paths.in_space_scope(plan.scope_token.clone());
+        let updates = Box::new(FromDaemon::new(paths.clone(), &plan.space));
         let reports = Reports::start(paths, SpaceSelector::id(&plan.space.id));
-        let serving = Serving::new(opening, &plan.space.path, reports);
+        let serving = Serving::new(opening, &plan.space.path, reports, updates);
         let io = (to_agent.compat_write(), from_agent.compat());
         Ok(Self::serve(serving, io))
     }
@@ -103,6 +107,7 @@ impl Drop for Client {
 struct Serving {
     conversation: Arc<Conversation>,
     reports: Reports,
+    updates: Box<dyn Source>,
     sessions: watch::Sender<Option<shoal_acp::Session>>,
     turns: watch::Sender<bool>,
     setup: shoal_acp::Setup,
@@ -111,11 +116,18 @@ struct Serving {
 
 impl Serving {
     /// What serves an agent in `directory`, starting its session as
-    /// `opening` says, and tells `reports` of it.
-    fn new(opening: &Opening, directory: &std::path::Path, reports: Reports) -> Self {
+    /// `opening` says, prompting it with what `updates` holds, and tells
+    /// `reports` of it.
+    fn new(
+        opening: &Opening,
+        directory: &std::path::Path,
+        reports: Reports,
+        updates: Box<dyn Source>,
+    ) -> Self {
         Self {
             conversation: Arc::new(Conversation::new(&opening.session_file, reports.clone())),
             reports,
+            updates,
             sessions: watch::Sender::new(None),
             turns: watch::Sender::new(false),
             setup: opening.setup(directory),
@@ -139,8 +151,8 @@ impl Serving {
     }
 
     /// Start the agent's session with its first prompt, then go on serving
-    /// it. An agent that starts no session gets its input closed, which
-    /// ends it.
+    /// it with its updates. An agent that starts no session gets its input
+    /// closed, which ends it.
     async fn converse(&self, agent: shoal_acp::Agent) {
         let started = match agent.start(self.setup.clone()).await {
             Ok(started) => started,
@@ -162,15 +174,38 @@ impl Serving {
             started.took_instructions,
         );
         if let Some(prompt) = prompt {
-            self.turn(&session, prompt).await;
+            self.start_turn(&session, prompt).await;
         }
-        std::future::pending::<()>().await;
+        self.deliver_updates(&session).await;
     }
 
-    /// Prompt `session` with `prompt` and report the turn until it ends.
+    /// Prompt the idle agent with its updates each time they wait, until
+    /// the agent goes. ACP v1 takes one prompt at a time, so updates that
+    /// arrive during a turn wait for its end and go in the next prompt.
+    async fn deliver_updates(&self, session: &shoal_acp::Session) {
+        loop {
+            self.updates.await_due(true).await;
+            let Some(delivery) = self.updates.take().await else {
+                // Prompt once per idle stretch, as a wake prompt does.
+                self.updates.await_due(false).await;
+                continue;
+            };
+            // The join polls the turn first, which sends the prompt before
+            // the updates count as delivered.
+            tokio::join!(self.turn(session, delivery.prompt), delivery.acknowledge);
+        }
+    }
+
+    /// Report a turn started, then prompt `session` with `prompt` in it.
+    async fn start_turn(&self, session: &shoal_acp::Session, prompt: String) {
+        self.reports.send(Report::State(AgentState::Working));
+        self.turn(session, prompt).await;
+    }
+
+    /// Prompt `session` with `prompt`, in a turn reported as started, and
+    /// report the turn until it ends.
     async fn turn(&self, session: &shoal_acp::Session, prompt: String) {
         self.turns.send_replace(true);
-        self.reports.send(Report::State(AgentState::Working));
         let result = session.prompt(prompt).await;
         self.report_end(&result);
         self.turns.send_replace(false);
