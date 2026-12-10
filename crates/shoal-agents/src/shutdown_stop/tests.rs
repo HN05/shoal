@@ -86,7 +86,6 @@ fn the_notification_names_where_each_space_went_and_continues_only_those_left() 
         unanswered: None,
         skipped: Vec::new(),
         agent: None,
-        waits: false,
     };
     let (unsure, kept) = (
         workspace(root.path(), "unsure", false),

@@ -1534,7 +1534,9 @@ hard rules, would start it now. A light start, one that skips the queue, one
 `--machine` names and one that needs the caller's machine go to their
 machine at once, as above. So does one whose base only the caller's machine
 has, since a claimer starts it from the origin, and one with blockers, which
-stay with the machine of the work they wait for.
+stay with the machine of the work they wait for. The caller's machine says
+whether its start may wait in the pool, and the hub's placement sends one
+that may to the pool or a machine, so the pool needs no machine to rank.
 
 #### One record
 

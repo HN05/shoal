@@ -78,7 +78,6 @@ pub(super) async fn launch_claimed(ctx: &Context, sending: Sending) -> Result<La
         LaunchAnswer::Launched(launched) if launched.placement.is_none() => {
             launched.placement = settled;
         }
-        LaunchAnswer::Pooled(pooled) if pooled.placement.is_none() => pooled.placement = settled,
         LaunchAnswer::Launched(_) | LaunchAnswer::Pooled(_) => {}
     }
     Ok(answer)

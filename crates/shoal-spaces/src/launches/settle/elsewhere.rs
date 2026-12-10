@@ -6,7 +6,10 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::{Member, placement::Decision};
+use shoal_protocol::hub::{
+    Member,
+    placement::{Decision, Placing},
+};
 use shoal_protocol::launches::{
     Carried, CarriedCopy, Launch,
     settling::{Dialogue, OpenChoice, SettledMachine, Settling},
@@ -155,13 +158,44 @@ impl Spaces {
         let Some(this) = daemon.machines().this_machine().await? else {
             return Ok(Settles::Here);
         };
-        let request = self.chosen_request(daemon, launch, chosen, caller, &this.id);
-        // A hub that cannot be asked places the start nowhere, as its
-        // launch would leave it here.
-        let decision = match request.await {
+        let placing = self
+            .settling_placement(daemon, (launch, chosen), dialogue, caller, &this.id)
+            .await;
+        match (placing, chosen) {
+            // A start that waits in the hub's pool settles here, which holds
+            // it there.
+            (Some(Placing::Pool(_)), _) => Ok(Settles::Here),
+            (Some(Placing::Machine(decision)), _) => Ok(Settles::Placed(Box::new(decision))),
+            (None, Some(Chosen::Elsewhere(url))) => {
+                self.registering_machine(daemon, url, dialogue, caller)
+                    .await
+            }
+            (None, _) => Ok(Settles::Here),
+        }
+    }
+
+    /// Where the hub places the start, made on the machine `this`, without
+    /// the machines the dialogue skips; none where the hub cannot be asked,
+    /// as its launch would leave it here.
+    async fn settling_placement(
+        &self,
+        daemon: &dyn Daemon,
+        (launch, chosen): (&Launch, Option<&Chosen>),
+        dialogue: &Dialogue,
+        caller: &Caller,
+        this: &MemberId,
+    ) -> Option<Placing> {
+        // One in a repository only other machines register waits in the
+        // queue of the machine placement chose, since a claimer starts from
+        // what this machine registers.
+        let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
+        let poolable = crate::launches::pooling::poolable(launch) && !elsewhere_only;
+        let request = self.chosen_request(daemon, launch, chosen, caller, this);
+        match request.await {
             Ok(Some(mut request)) => {
                 request.skipped = dialogue.skipped.clone();
-                daemon.machines().place_start(request).await.ok().flatten()
+                let placing = daemon.machines().place_start(request, poolable).await;
+                placing.ok().flatten()
             }
             Ok(None) => None,
             Err(error) => {
@@ -170,24 +204,7 @@ impl Spaces {
                 );
                 None
             }
-        };
-        let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
-        let Some(decision) = decision else {
-            return match chosen {
-                Some(Chosen::Elsewhere(url)) => {
-                    self.registering_machine(daemon, url, dialogue, caller)
-                        .await
-                }
-                _ => Ok(Settles::Here),
-            };
-        };
-        // A start that waits in the hub's pool settles here, which holds it
-        // there. One in a repository only other machines register waits in
-        // the queue of the machine placement chose instead.
-        if decision.waits && !elsewhere_only {
-            return Ok(Settles::Here);
         }
-        Ok(Settles::Placed(Box::new(decision)))
     }
 
     /// A connected machine that registers the origin of `url`, where a

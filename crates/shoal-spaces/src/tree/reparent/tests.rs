@@ -13,7 +13,7 @@ use shoal_protocol::hub::Machine;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::placement::Placing;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::model::SpaceRef;
@@ -415,8 +415,12 @@ impl Machines for Desk {
         machines::Alone.joined_machines()
     }
 
-    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
-        machines::Alone.place_start(request)
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>> {
+        machines::Alone.place_start(request, poolable)
     }
 
     fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {

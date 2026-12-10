@@ -538,10 +538,12 @@ pub enum Call {
     /// Answered with [`Reply::Owner`].
     Owner { space: SpaceId },
     /// Where a start of `request`, made on the calling machine, goes among
-    /// the hub's machines; the hub takes the caller's machine as its own.
-    /// Answered with [`Reply::Placed`], none where no machine can take it.
+    /// the hub's machines, to the pool only where it is `poolable`; the hub
+    /// takes the caller's machine as its own. Answered with
+    /// [`Reply::Placed`], none where no machine can take it.
     Place {
         request: crate::placement::snapshot::Request,
+        poolable: bool,
     },
     /// The modes a start of `request` whose caller picks its mode may run
     /// in on the hub's machines that fit it, so the caller picks before the
@@ -850,7 +852,7 @@ pub enum Reply {
     Availability(Classified),
     Directory(Directory),
     Owner(Option<super::directory::SpaceOwner>),
-    Placed(Option<super::placement::Decision>),
+    Placed(Option<super::placement::Placing>),
     Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed(Option<SpaceNumber>),
     Pooled(SpaceNumber),

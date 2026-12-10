@@ -15,7 +15,6 @@ fn desk() -> Destination {
         unanswered: None,
         skipped: Vec::new(),
         agent: None,
-        waits: false,
     })
 }
 

@@ -108,6 +108,14 @@ fn placement(shown: &[Value]) -> Value {
     }
 }
 
+/// The space of a start that `shown` says waits in the hub's pool, which
+/// names no machine.
+fn pooled_start(shown: &[Value]) -> Value {
+    let pooled = &shown[0];
+    assert!(pooled["placement"]["machine"].is_null(), "{pooled}");
+    pooled["space"].clone()
+}
+
 fn listed_on(machines: &Machines, name: &str, machine: &str) -> Value {
     let own = hub_machine(&machines.hub) == machine;
     wait_for("the space on its machine", || {
@@ -185,7 +193,6 @@ fn a_heavy_start_some_machine_starts_now_goes_there_at_once() {
     let shown = started(&machines, &["--branch", "child"]);
     let placed = placement(&shown);
     assert_eq!(placed["machine"], machines.server_id.as_str(), "{placed}");
-    assert!(placed["waits"].is_null(), "{placed}");
     listed_on(&machines, "child", &machines.server_id);
     assert_eq!(pooled(&machines), 0);
 }
@@ -195,7 +202,7 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     let machines = machines();
     let held = full(&machines);
     let shown = started(&machines, &["--branch", "child"]);
-    assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
+    pooled_start(&shown);
     let waiting = listed_pooled(&machines, "child");
     assert_eq!(pooled(&machines), 1);
     machines.server.ok(&["stop", &held]);
@@ -242,7 +249,7 @@ fn an_unplaced_start_survives_a_hub_restart_and_queue_cancel_takes_it_out() {
     let mut machines = machines();
     full(&machines);
     let shown = started(&machines, &["--branch", "child"]);
-    assert_eq!(placement(&shown)["waits"], true, "{shown:?}");
+    pooled_start(&shown);
     let waiting = listed_pooled(&machines, "child");
     machines.hub.restart();
     assert_eq!(pooled(&machines), 1);

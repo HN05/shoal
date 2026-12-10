@@ -107,8 +107,7 @@
           "why": "paused"
         }
       ],
-      "unanswered": "no_placer",
-      "waits": true
+      "unanswered": "no_placer"
     },
     "space": {
       "accesses": [
@@ -5938,10 +5937,6 @@
   {
     "placement": {
       "agent": "claude",
-      "machine": "fix-login",
-      "name": "fix-login",
-      "policy": "local",
-      "reason": "heavy_slot",
       "skipped": [
         {
           "name": "fix-login",
@@ -5967,9 +5962,7 @@
           "name": "laptop",
           "why": "paused"
         }
-      ],
-      "unanswered": "no_placer",
-      "waits": true
+      ]
     },
     "space": {
       "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
@@ -5988,10 +5981,6 @@
   {
     "placement": {
       "agent": "claude",
-      "machine": "fix-login",
-      "name": "fix-login",
-      "policy": "local",
-      "reason": "heavy_slot",
       "skipped": [
         {
           "name": "fix-login",
@@ -6017,9 +6006,7 @@
           "name": "laptop",
           "why": "paused"
         }
-      ],
-      "unanswered": "no_placer",
-      "waits": true
+      ]
     },
     "space": {
       "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",
@@ -6036,10 +6023,6 @@
   {
     "placement": {
       "agent": "claude",
-      "machine": "fix-login",
-      "name": "fix-login",
-      "policy": "local",
-      "reason": "heavy_slot",
       "skipped": [
         {
           "name": "fix-login",
@@ -6065,9 +6048,7 @@
           "name": "laptop",
           "why": "paused"
         }
-      ],
-      "unanswered": "no_placer",
-      "waits": true
+      ]
     },
     "space": {
       "id": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a",

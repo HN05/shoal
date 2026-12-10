@@ -1025,9 +1025,6 @@
               "type": "null"
             }
           ]
-        },
-        "waits": {
-          "type": "boolean"
         }
       },
       "required": [
@@ -2883,7 +2880,7 @@
         "placement": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Decision"
+              "$ref": "#/$defs/Unplaced"
             },
             {
               "type": "null"
@@ -4927,6 +4924,23 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "Unplaced": {
+      "properties": {
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/Skipped"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "WaitingJob": {
       "properties": {

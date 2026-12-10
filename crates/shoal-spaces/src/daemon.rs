@@ -42,7 +42,7 @@ use shoal_protocol::containers::ContainerProject;
 use shoal_protocol::executions::{ProxyRetry, TurnRetry};
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::placement::Placing;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
@@ -1010,7 +1010,13 @@ pub trait Machines: Send + Sync {
     /// The joined machines, as `named_machine` reads them.
     fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>>;
 
-    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
+    /// Where a start of `request` goes, to the hub's pool only where it is
+    /// `poolable`; none where no machine can take it.
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>>;
 
     /// The modes a start of `request` whose caller picks its mode may run
     /// in on the machines that fit it.

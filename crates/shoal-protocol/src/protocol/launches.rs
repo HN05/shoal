@@ -93,7 +93,7 @@ pub struct Launched {
 pub struct PooledLaunch {
     pub space: crate::model::PooledEntry,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placement: Option<crate::hub::placement::Decision>,
+    pub placement: Option<crate::hub::placement::Unplaced>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }

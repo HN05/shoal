@@ -291,10 +291,13 @@ impl Hub {
             }
             Call::Directory => Reply::Directory(self.local_directory(&**daemon).await?),
             Call::Repositories => Reply::Directory(self.local_repositories(&**daemon).await?),
-            Call::Place { mut request } => {
+            Call::Place {
+                mut request,
+                poolable,
+            } => {
                 ensure_machine(member)?;
                 request.caller = member.id.clone();
-                Reply::Placed(self.place_for(&**daemon, request).await?)
+                Reply::Placed(self.place_for(&**daemon, request, poolable).await?)
             }
             Call::OpenModes { mut request } => {
                 ensure_machine(member)?;

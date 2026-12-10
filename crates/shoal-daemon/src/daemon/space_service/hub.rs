@@ -12,7 +12,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::placement::Placing;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
@@ -169,8 +169,12 @@ impl shoal_spaces::daemon::Machines for Manager {
         Box::pin(self.hub.joined_machines(self))
     }
 
-    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
-        Box::pin(self.hub.place(self, request))
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>> {
+        Box::pin(self.hub.place(self, request, poolable))
     }
 
     fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {

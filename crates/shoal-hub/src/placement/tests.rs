@@ -5,7 +5,7 @@ use shoal_protocol::{
         Member,
         availability::{Availability, AvailabilityReason, Classified},
         directory::Report,
-        placement::Unanswered,
+        placement::{Decision, Placing, Unanswered},
     },
     placement::{
         Placed, Placement, Reason,
@@ -55,6 +55,57 @@ fn snapshot() -> Snapshot {
     }
 }
 
+/// The decision of `placing`, which sends its start to a machine.
+fn on_machine(placing: Option<Placing>) -> Decision {
+    match placing {
+        Some(Placing::Machine(decision)) => decision,
+        placing => panic!("placed nowhere or in the pool: {placing:?}"),
+    }
+}
+
+/// Where a hub whose `config` sets its placement places a heavy start its
+/// own machine, which has no room, makes, by whether it is `poolable`.
+async fn placed_heavy(config: &str, poolable: bool) -> Option<Placing> {
+    use shoal_core::config::Config;
+
+    use crate::stand_in::{self, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::from_toml(config).unwrap()).await;
+    let own = hub.own_member().await.unwrap();
+    let capacity = Capacity {
+        launches: crate::stand_in::launching(&["claude"]),
+        light_free: true,
+        ..Capacity::default()
+    };
+    let link = (&own, hub.links.token(&own));
+    (hub.capacities).keep(link, &Report::Whole(Vec::new()), Some(capacity), None);
+    let request = Request {
+        caller: own,
+        ..snapshot().request
+    };
+    hub.place_for(&StandIn::default(), request, poolable)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_poolable_heavy_start_no_machine_starts_now_waits_in_the_pool() {
+    let placing = placed_heavy("", true).await;
+    assert!(matches!(placing, Some(Placing::Pool(_))), "{placing:?}");
+}
+
+#[tokio::test]
+async fn a_start_that_cannot_pool_goes_to_a_machine() {
+    on_machine(placed_heavy("", false).await);
+}
+
+#[tokio::test]
+async fn a_poolable_start_goes_to_its_callers_machine_under_the_local_policy() {
+    let local = "[machine.hub]\nplacement = \"local\"\n";
+    on_machine(placed_heavy(local, true).await);
+}
+
 fn on(machine: &str) -> Placement {
     Placement {
         ranked: vec![Placed {
@@ -98,8 +149,8 @@ async fn the_registered_placer_decides_under_the_external_policy() {
         assert!(hub.placers.answer(asked.number, on(own.as_str())));
     };
     let daemon = StandIn::default();
-    let (decision, ()) = tokio::join!(hub.place_for(&daemon, request), answering);
-    let decision = decision.unwrap().unwrap();
+    let (placing, ()) = tokio::join!(hub.place_for(&daemon, request, false), answering);
+    let decision = on_machine(placing.unwrap());
     assert_eq!(decision.machine, own);
     assert_eq!(decision.policy, Policy::External);
     assert_eq!(decision.unanswered, None);
@@ -121,8 +172,8 @@ async fn a_placement_waits_briefly_for_a_machine_to_describe_itself() {
         tokio::time::sleep(super::DESCRIBED_WITHIN / 2).await;
         stand_in::describe(&hub, &own, &["claude"]);
     };
-    let (decision, ()) = tokio::join!(hub.place_for(&daemon, request.clone()), reporting);
-    assert_eq!(decision.unwrap().unwrap().machine, own);
+    let (placing, ()) = tokio::join!(hub.place_for(&daemon, request.clone(), false), reporting);
+    assert_eq!(on_machine(placing.unwrap()).machine, own);
 }
 
 #[tokio::test(start_paused = true)]
@@ -137,8 +188,8 @@ async fn a_placement_skips_a_machine_that_does_not_describe_itself_in_time() {
     let mut request = snapshot().request;
     request.caller = own.clone();
     let started = tokio::time::Instant::now();
-    let decision = hub.place_for(&StandIn::default(), request).await.unwrap();
-    assert!(decision.is_none());
+    let placing = hub.place_for(&StandIn::default(), request, false).await;
+    assert!(placing.unwrap().is_none());
     assert_eq!(started.elapsed(), super::DESCRIBED_WITHIN);
 }
 
@@ -370,6 +421,6 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
         lifetime: Lifetime::Disposable,
         ..snapshot().request
     };
-    let decision = hub.place_for(&StandIn::default(), request).await.unwrap();
-    assert_eq!(decision.unwrap().machine, "desk");
+    let placing = hub.place_for(&StandIn::default(), request, false).await;
+    assert_eq!(on_machine(placing.unwrap()).machine, "desk");
 }

@@ -13,10 +13,10 @@ use shoal_protocol::{
         availability::Availability,
         directory::Report,
         link::{Call, Reply},
-        placement::{Decision, Skipped, Unanswered, Unreported, missing_agent},
+        placement::{Decision, Placing, Skipped, Unanswered, Unplaced, Unreported, missing_agent},
     },
     placement::{
-        Placement, Policy, SkippedBy,
+        Placement, Policy, Skipped as PlacementSkipped, SkippedBy,
         snapshot::{Capacity, Exclusive, Machine, Mode, Request, Snapshot},
         speeds::{Medians, Speed},
     },
@@ -181,28 +181,45 @@ fn replace<T>(
 
 impl Hub {
     /// Where a start of `request`, made on this machine, goes among the
-    /// hub's machines, as the hub decides; none where no machine can take
-    /// it. It fails while the hub cannot be asked.
-    pub async fn place(&self, daemon: &dyn Daemon, request: Request) -> Result<Option<Decision>> {
+    /// hub's machines, as the hub decides, to its pool only where it is
+    /// `poolable`; none where no machine can take it. It fails while the
+    /// hub cannot be asked.
+    pub async fn place(
+        &self,
+        daemon: &dyn Daemon,
+        request: Request,
+        poolable: bool,
+    ) -> Result<Option<Placing>> {
         if self.is_hub(daemon) {
-            return self.place_for(daemon, request).await;
+            return self.place_for(daemon, request, poolable).await;
         }
-        match self.through_hub(Call::Place { request }).await? {
-            Reply::Placed(decision) => Ok(decision),
+        match self.through_hub(Call::Place { request, poolable }).await? {
+            Reply::Placed(placing) => Ok(placing),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }
 
     /// As the hub: where a start of `request` goes among the connected
-    /// machines, by the configured policy.
+    /// machines: to the pool where it is `poolable` and pools there, else
+    /// where the configured policy places it.
     pub(super) async fn place_for(
         &self,
         daemon: &dyn Daemon,
         request: Request,
-    ) -> Result<Option<Decision>> {
+        poolable: bool,
+    ) -> Result<Option<Placing>> {
         let skipped = request.skipped.clone();
         let eligible = |member: &Member| !skipped.contains(&member.id);
-        self.place_among(daemon, request, eligible).await
+        let policy = self.config.current().machine.hub.placement;
+        if !poolable || policy == Policy::Local {
+            let placed = self.place_among(daemon, request, eligible).await?;
+            return Ok(placed.map(Placing::Machine));
+        }
+        let (snapshot, members) = (self.described_snapshot(daemon, request, eligible)).await?;
+        Ok(match pool::waits_unplaced(&snapshot) {
+            true => Some(Placing::Pool(unplaced(&snapshot, &members))),
+            false => (self.placed(&snapshot, &members).await).map(Placing::Machine),
+        })
     }
 
     /// The modes a start of `request` whose caller picks its mode may run
@@ -239,14 +256,19 @@ impl Hub {
         eligible: impl Fn(&Member) -> bool,
     ) -> Result<Option<Decision>> {
         let (snapshot, members) = (self.described_snapshot(daemon, request, eligible)).await?;
-        let (placement, decided) = self.rank(&snapshot).await;
+        Ok(self.placed(&snapshot, &members).await)
+    }
+
+    /// Where the configured policy places the start of `snapshot`, naming
+    /// the machines among `members`, which the hub's log records; none
+    /// without a machine to go to.
+    async fn placed(&self, snapshot: &Snapshot, members: &[Member]) -> Option<Decision> {
+        let (placement, decided) = self.rank(snapshot).await;
         log!(
             "hub: {}",
-            logged(&snapshot.request, &placement, decided.0, &members)
+            logged(&snapshot.request, &placement, decided.0, members)
         );
-        let waits = decided.0 != Policy::Local && pool::waits_unplaced(&snapshot);
-        let decision = decision(placement, decided, &snapshot.request, &members);
-        Ok(decision.map(|decision| Decision { waits, ..decision }))
+        decision(placement, decided, &snapshot.request, members)
     }
 
     /// The snapshot of `request` among the connected machines that are
@@ -437,17 +459,7 @@ fn machine_name(members: &[Member], id: &MemberId) -> String {
 /// machine it skips, naming the machines among `members`.
 fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[Member]) -> String {
     let name = |id: &MemberId| machine_name(members, id);
-    let work = match &request.agent {
-        Some(start) => match &start.agent {
-            Some(agent) => format!("a start of agent {agent}"),
-            None => "a start of the default agent".to_owned(),
-        },
-        None => "a CI job".to_owned(),
-    };
-    let start = format!(
-        "{work} in {}",
-        request.origin.as_deref().unwrap_or("no repository")
-    );
+    let start = described(request);
     let chosen = match placement.chosen() {
         Some(placed) => format!(
             "goes to machine {} ({:?})",
@@ -456,20 +468,89 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
         ),
         None => "goes to no machine".to_owned(),
     };
-    let skipped: Vec<String> = (placement.skipped.iter())
-        .map(|skipped| format!("{} ({})", name(&skipped.machine), why(skipped, request)))
+    let skipped = logged_skips(&placement.skipped, request, members);
+    format!("{start} {chosen} by {policy}; skipped: {skipped}")
+}
+
+/// What the hub's log records of a start of `request` that waits in its
+/// pool, skipping `skipped` among `members`.
+fn logged_pooled(request: &Request, skipped: &[PlacementSkipped], members: &[Member]) -> String {
+    let start = described(request);
+    let skipped = logged_skips(skipped, request, members);
+    format!("{start} waits in the pool; skipped: {skipped}")
+}
+
+/// How the hub's log names the work of `request`.
+fn described(request: &Request) -> String {
+    let work = match &request.agent {
+        Some(start) => match &start.agent {
+            Some(agent) => format!("a start of agent {agent}"),
+            None => "a start of the default agent".to_owned(),
+        },
+        None => "a CI job".to_owned(),
+    };
+    format!(
+        "{work} in {}",
+        request.origin.as_deref().unwrap_or("no repository")
+    )
+}
+
+/// Each of `skipped` with why a start of `request` skipped it, naming the
+/// machines among `members`; `none` without one.
+fn logged_skips(skipped: &[PlacementSkipped], request: &Request, members: &[Member]) -> String {
+    let skipped: Vec<String> = (skipped.iter())
+        .map(|skipped| {
+            let name = machine_name(members, &skipped.machine);
+            format!("{name} ({})", why(skipped, request))
+        })
         .collect();
-    let skipped = match skipped.is_empty() {
+    match skipped.is_empty() {
         true => "none".to_owned(),
         false => skipped.join(", "),
-    };
-    format!("{start} {chosen} by {policy}; skipped: {skipped}")
+    }
+}
+
+/// The start of `snapshot`, which waits in the hub's pool, with each
+/// connected machine it cannot go to, naming the machines among `members`,
+/// which the hub's log records.
+fn unplaced(snapshot: &Snapshot, members: &[Member]) -> Unplaced {
+    let request = &snapshot.request;
+    let skipped: Vec<PlacementSkipped> = (snapshot.machines.iter())
+        .filter_map(|machine| {
+            let why = request.unfit(machine)?;
+            Some(PlacementSkipped {
+                machine: machine.id.clone(),
+                why,
+            })
+        })
+        .collect();
+    log!("hub: {}", logged_pooled(request, &skipped, members));
+    Unplaced {
+        skipped: named_skips(&skipped, members),
+        agent: started_agent(request),
+    }
+}
+
+/// Each of `skipped`, named as among `members`.
+fn named_skips(skipped: &[PlacementSkipped], members: &[Member]) -> Vec<Skipped> {
+    (skipped.iter())
+        .map(|skipped| Skipped {
+            name: machine_name(members, &skipped.machine),
+            why: skipped.why,
+        })
+        .collect()
+}
+
+/// The agent a start of `request` names, none for one that takes each
+/// machine's default, and for work that launches none.
+fn started_agent(request: &Request) -> Option<String> {
+    (request.agent.as_ref()).and_then(|start| start.agent.clone())
 }
 
 /// Why the log says a start of `request` skipped a machine: what `skipped`
 /// records, and for `no_agent` the agent tool the start names, which that
 /// machine lacks.
-fn why(skipped: &shoal_protocol::placement::Skipped, request: &Request) -> String {
+fn why(skipped: &PlacementSkipped, request: &Request) -> String {
     let named = (request.agent.as_ref()).and_then(|start| start.agent.as_deref());
     match (skipped.why, named) {
         (SkippedBy::NoAgent, Some(agent)) => format!("{}: {}", skipped.why, missing_agent(agent)),
@@ -495,14 +576,8 @@ fn decision(
         reason: chosen.reason,
         policy: decided,
         unanswered,
-        skipped: (placement.skipped.iter())
-            .map(|skipped| Skipped {
-                name: name(&skipped.machine),
-                why: skipped.why,
-            })
-            .collect(),
-        agent: (request.agent.as_ref()).and_then(|start| start.agent.clone()),
-        waits: false,
+        skipped: named_skips(&placement.skipped, members),
+        agent: started_agent(request),
     })
 }
 

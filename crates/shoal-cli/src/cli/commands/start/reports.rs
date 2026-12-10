@@ -9,7 +9,7 @@ use crate::{
 };
 use std::borrow::Cow;
 
-use shoal_protocol::hub::placement::{Decision, Unanswered, missing_agent};
+use shoal_protocol::hub::placement::{Decision, Skipped, Unanswered, missing_agent};
 use shoal_protocol::placement::{Reason, SkippedBy, snapshot::Lifetime};
 use shoal_protocol::protocol::{self as launches, Launched, PooledLaunch};
 
@@ -70,7 +70,11 @@ pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     decision: &Decision,
 ) -> Result<()> {
-    let text = placement_text(placed(decision), decision);
+    let text = placement_text(
+        placed(decision),
+        &decision.skipped,
+        decision.agent.as_deref(),
+    );
     ctx.emit(&text, Started::Placement(decision.clone()))
 }
 
@@ -86,17 +90,19 @@ pub(in crate::cli::commands) fn report_pooled<C: Prints<Started>>(
         space.name
     );
     let text = match &pooled.placement {
-        Some(decision) => placement_text(first, decision),
+        Some(pool) => placement_text(first, &pool.skipped, pool.agent.as_deref()),
         None => first,
     };
     ctx.emit(&text, Started::Pooled(pooled))?;
     Ok(0)
 }
 
-fn placement_text(first: String, decision: &Decision) -> String {
+/// `first`, then a line for each machine of `skipped`, which cannot launch
+/// `agent` where it says so.
+fn placement_text(first: String, skipped: &[Skipped], agent: Option<&str>) -> String {
     std::iter::once(first)
-        .chain(decision.skipped.iter().map(|skipped| {
-            let why = skipped_why(skipped.why, decision.agent.as_deref());
+        .chain(skipped.iter().map(|skipped| {
+            let why = skipped_why(skipped.why, agent);
             format!("Skipped machine {}: {why}", skipped.name)
         }))
         .collect::<Vec<_>>()

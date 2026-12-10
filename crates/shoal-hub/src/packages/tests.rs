@@ -121,6 +121,5 @@ pub(crate) fn decision(machine: &str) -> shoal_protocol::hub::placement::Decisio
         unanswered: None,
         skipped: Vec::new(),
         agent: None,
-        waits: false,
     }
 }

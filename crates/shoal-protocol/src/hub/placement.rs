@@ -21,19 +21,49 @@ pub struct Decision {
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
-    /// Whether no connected machine it may go to starts it now, so a start
-    /// that may wait unplaced waits in the hub's pool instead.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub waits: bool,
 }
 
 impl Decision {
     pub fn missing_agents(&self) -> impl Iterator<Item = (&str, String)> {
-        let agent = self.agent.as_deref();
-        (self.skipped.iter())
-            .filter(|skipped| skipped.why == SkippedBy::NoAgent)
-            .filter_map(move |skipped| Some((skipped.name.as_str(), missing_agent(agent?))))
+        missing_agents(&self.skipped, self.agent.as_deref())
     }
+}
+
+/// Where the hub sends a start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "to", rename_all = "snake_case")]
+pub enum Placing {
+    /// To this machine, at once.
+    Machine(Decision),
+    /// To the hub's pool, where the machines that fit it bid for it.
+    Pool(Unplaced),
+}
+
+/// A start that waits in the hub's pool.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Unplaced {
+    /// The connected machines it cannot go to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    /// The agent the start names, which a `no_agent` skip names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+}
+
+impl Unplaced {
+    pub fn missing_agents(&self) -> impl Iterator<Item = (&str, String)> {
+        missing_agents(&self.skipped, self.agent.as_deref())
+    }
+}
+
+/// Each machine of `skipped` that cannot launch `agent`, with why.
+fn missing_agents<'a>(
+    skipped: &'a [Skipped],
+    agent: Option<&'a str>,
+) -> impl Iterator<Item = (&'a str, String)> {
+    (skipped.iter())
+        .filter(|skipped| skipped.why == SkippedBy::NoAgent)
+        .filter_map(move |skipped| Some((skipped.name.as_str(), missing_agent(agent?))))
 }
 
 /// Why a machine cannot launch `agent`, which placement matches by name.

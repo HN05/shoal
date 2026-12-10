@@ -21,7 +21,6 @@ fn a_no_agent_skip_names_the_start_s_agent_tool() {
             skipped("desk", SkippedBy::Away),
         ],
         agent: Some("claude".into()),
-        waits: false,
     };
     let missing: Vec<_> = decision.missing_agents().collect();
     assert_eq!(missing.len(), 1, "{missing:?}");
