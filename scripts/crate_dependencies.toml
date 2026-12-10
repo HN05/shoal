@@ -421,6 +421,7 @@ dependencies = [
     "shoal-store",
     "shoal-time",
 ]
+dev-dependencies = ["shoal-core"]
 
 [shoal-workers]
 dependencies = [

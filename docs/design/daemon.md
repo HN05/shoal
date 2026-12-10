@@ -675,11 +675,11 @@ only grow and are never reused, so a reader resumes after the last it read.
 - A state entry is a put, the whole new value of one record, or a remove of a
   key. The kind and key sit in the header, so a replay never decodes a
   body's shape.
-- A history entry, a journal event or an agent's edit, changes no live state.
-  It is kept to be read by space, by kind and by age, which the table's
-  indexes serve. [The journal](#journal) and
-  [agents' edits](coordination.md#where-edits-are-kept) say what theirs
-  hold.
+- A history entry, a journal event, an agent's edit or a model response's
+  usage, changes no live state. It is kept to be read by space, by kind and
+  by age, which the table's indexes serve. [The journal](#journal),
+  [agents' edits](coordination.md#where-edits-are-kept) and
+  [usage](usage.md#where-records-are-kept) say what theirs hold.
 
 A write appends its entries in its own transaction, so they commit with its
 other changes or not at all. After a commit that appended entries, the store's
