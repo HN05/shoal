@@ -11,7 +11,11 @@ use backon::ExponentialBuilder;
 use shoal_time::UnixTime;
 use tokio::time::Instant;
 
-/// How long a host is held after each failure in a row.
+/// How long a host is held after `failures` in a row.
+fn hold_length(failures: u32) -> Duration {
+    shoal_retry::delay_before(hold_lengths(), failures)
+}
+
 fn hold_lengths() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(30))
@@ -41,19 +45,11 @@ struct Hold {
 impl Hold {
     /// The hold that `failures` in a row, the last at `now`, start.
     fn after(failures: u32, now: Instant) -> Self {
-        let hold = Self {
-            until: now,
+        Self {
+            until: now + hold_length(failures),
             failures,
             probe: None,
-        };
-        Self {
-            until: now + hold.length(),
-            ..hold
         }
-    }
-
-    fn length(&self) -> Duration {
-        shoal_retry::delay_before(hold_lengths(), self.failures)
     }
 }
 

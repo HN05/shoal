@@ -36,9 +36,9 @@ fn each_further_failure_doubles_the_hold_up_to_five_minutes() {
     let (holds, mut now) = (Holds::default(), Instant::now());
     unreached(&holds, now);
     for length in [60, 120, 240, 300, 300] {
-        now += holds.lock().hosts[HOST].length();
+        now += hold_length(holds.lock().hosts[HOST].failures);
         unreached(&holds, now);
-        assert_eq!(holds.lock().hosts[HOST].length(), secs(length));
+        assert_eq!(hold_length(holds.lock().hosts[HOST].failures), secs(length));
         assert!(holds.admit(HOST, now + secs(length - 1), BOUND).is_err());
     }
 }
@@ -64,7 +64,7 @@ fn an_answer_resets_the_backoff() {
         .unwrap()
         .answered();
     unreached(&holds, start + secs(91));
-    assert_eq!(holds.lock().hosts[HOST].length(), secs(30));
+    assert_eq!(hold_length(holds.lock().hosts[HOST].failures), secs(30));
 }
 
 #[test]
