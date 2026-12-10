@@ -1,6 +1,3 @@
-//! Issue and PR actions against a scripted forge from `fixtures/forge.py`:
-//! the server the daemon sends GitHub's requests to, and an HTTP server on
-//! Forgejo.
 use crate::support;
 
 mod agent_git;
@@ -30,7 +27,6 @@ struct Fixture {
     // its directory.
     _server: Option<Server>,
     base: Base,
-    /// `owner/repository` URL prefix of items on the scripted forge.
     web: String,
 }
 
@@ -42,7 +38,6 @@ impl std::ops::Deref for Fixture {
     }
 }
 
-/// The user's and the agent account's tokens on the scripted forge.
 const AGENT_TOKEN: &str = "[machine.forges.\"{forge}\"]\ntype = \"{type}\"\n\
     user_token = \"usertoken\"\nagent_token = \"agenttoken\"\n";
 
@@ -97,7 +92,6 @@ impl Fixture {
         fixture
     }
 
-    /// Replace the global config, which the next CLI command reads.
     fn write_config(&self, config: &str) {
         fs::write(self.root.path().join(".config/shoal/config.toml"), config).unwrap();
     }
@@ -222,7 +216,6 @@ fn item_actions_send_rest_requests_and_record_events() {
             json!({"kind": "pr", "url": url, "action": "edit"})
         );
 
-        // The forge's own refusal reaches the caller.
         fixture.respond(json!({
             format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
             "POST repos/team/project/issues/8/comments": {"status": 403, "body": {"message": "no write access"}},
@@ -279,8 +272,6 @@ fn an_added_exclusive_label_replaces_the_one_of_its_scope() {
         "{keys:?}"
     );
 
-    // A label the forge leaves out fails the edit, naming the item's labels
-    // and the added ones the repository lacks.
     fixture.respond(json!({
         endpoint: {"body": pull(8, "open", "Fix", &["bug"])},
         labels: {"body": [{"name": "bug"}]},
@@ -292,8 +283,6 @@ fn an_added_exclusive_label_replaces_the_one_of_its_scope() {
         response.to_string().contains("has no label missing"),
         "{response}"
     );
-    // An item without a label of the added one's scope lists no labels
-    // before changing them, only to name those the repository lacks.
     let keys: Vec<_> = fixture
         .requests()
         .into_iter()
@@ -303,7 +292,6 @@ fn an_added_exclusive_label_replaces_the_one_of_its_scope() {
     assert!(keys[..put_at].iter().all(|key| key != labels), "{keys:?}");
 }
 
-/// Forgejo's answer to a list of the teams of a repository a user owns.
 fn user_owned() -> Value {
     json!({"status": 405, "body": {"message": "repo is not owned by an organization"}})
 }
@@ -366,7 +354,6 @@ fn forgejo_lists_organization_labels_and_reviewers_except_the_author() {
         json!([{"name": "kim", "display_name": "Kim Lee", "team": false}])
     );
 
-    // `--repo` reads another repository's.
     fixture.respond(json!({
         "GET repos/ann/tool/labels?limit=50&page=1": {"body": [{"name": "type/bug"}]},
         "GET orgs/ann": {"status": 404, "body": {"message": "GetOrgByName"}},
@@ -518,8 +505,6 @@ fn apps_read_forge_items_through_the_daemon() {
         input: Some("8".parse().unwrap()),
     };
 
-    // The user's app reads as the user, from a workspace or a registered
-    // repository's checkout.
     for context in [workspace(), checkout()] {
         let labels = runtime
             .block_on(forge_reads::labels(&app, context.clone().into()))
@@ -571,7 +556,6 @@ fn apps_read_forge_items_through_the_daemon() {
         fixture.requests();
     }
 
-    // A number without a kind takes the one the forge reports for it.
     let bare_8 = || Selection {
         kind: None,
         input: Some("8".parse().unwrap()),
@@ -584,7 +568,6 @@ fn apps_read_forge_items_through_the_daemon() {
     );
     fixture.requests();
 
-    // What the CLI reads before it acts goes through the daemon too.
     runtime
         .block_on(forge_reads::capabilities(&app, workspace().into()))
         .unwrap();
@@ -635,8 +618,6 @@ fn apps_read_forge_items_through_the_daemon() {
         "{reads:?}"
     );
 
-    // A workspace's agent reads as its agent account, and only from its
-    // workspace.
     let scope = fixture.ok(&["internal", "env", &fixture.id("topic")])["SHOAL_SCOPE_TOKEN"]
         .as_str()
         .unwrap()
@@ -662,8 +643,6 @@ fn apps_read_forge_items_through_the_daemon() {
     let refused = runtime.block_on(forge_reads::labels(&agent, checkout().into()));
     assert!(refused.is_err());
 
-    // A scoped view fetches the agent's token once, for the PR and the logs
-    // of each of its failed checks.
     let script = fixture.root.path().join("agent-token");
     support::install_test_script(
         &script,
@@ -695,8 +674,6 @@ fn apps_read_forge_items_through_the_daemon() {
     let runs = fs::read_to_string(fixture.root.path().join("token-runs")).unwrap();
     assert_eq!(runs.lines().count(), 1, "{runs}");
 
-    // Without an agent token, the user's app reads the logs with the user's
-    // token it already fetched for the view.
     fs::remove_file(fixture.root.path().join("token-runs")).unwrap();
     let command = format!("user_token = {{ cmd = [{:?}] }}", script.to_str().unwrap());
     let user_only = config.replace(
@@ -726,7 +703,6 @@ fn label_pr(fixture: &Fixture) -> Value {
 
 #[test]
 fn unknown_hosts_are_asked_once_which_forge_they_serve() {
-    // The host's token goes to each forge's endpoint on the host, never elsewhere.
     let config = "[machine.forges.\"ghe.invalid\"]\nuser_token = \"enterprise\"\n\
                   agent_token = { same_as = \"user_token\" }\n";
     let fixture = Fixture::new(Forge::GitHub, config);
@@ -753,7 +729,6 @@ fn unknown_hosts_are_asked_once_which_forge_they_serve() {
             .map(|request| request[0].clone())
             .collect()
     };
-    // The CLI asks the daemon, which asks the host and records its answer.
     for _ in 0..2 {
         let labels = fixture.ok_in_topic(&["repo", "labels"]);
         assert_eq!(labels[0]["name"], "bug");
@@ -787,18 +762,14 @@ fn unknown_hosts_are_asked_once_which_forge_they_serve() {
         response["data"]["url"],
         "https://ghe.invalid/team/project/pull/8"
     );
-    // Once the host is known to be GitHub, it is not asked again.
     let requests = fixture.requests();
     assert!(requests.iter().all(|request| request[0] != "GET meta"));
     assert_eq!(requests[0][2], "Bearer enterprise", "{requests:?}");
-    // A pasted link of the host names its forge before anything is asked.
     let url = "https://ghe.invalid/team/project/pull/8";
     let linked = fixture.ok(&["link", url, "related", "--space", &fixture.id("topic")]);
     assert_eq!(linked["registered"], true, "{linked}");
     keys(&fixture);
 
-    // Each reload asks the host again, also when it cannot answer, which
-    // keeps the forge it answered before.
     // Reading the log deletes it, so it is cleared once before each reload and
     // then only read until the request appears.
     let log = fixture.root.path().join("forge/requests.jsonl");
@@ -841,7 +812,6 @@ fn pinned_hosts_are_not_asked_and_unrecognized_ones_name_the_setting() {
             .all(|request| request[0] != "GET meta")
     );
 
-    // A pin outranks the name guess for a pasted link, too.
     git(
         &fixture.repo,
         &[
@@ -895,8 +865,6 @@ fn a_chat_opens_issues_and_acts_on_its_linked_items() {
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
-    // The chat opens an issue and assigns it to itself, which is its only
-    // relation there.
     let opened = in_chat(&["issue", "open", "--title", "Flaky", "--link"]);
     let url = format!("{}/issues/40", fixture.web);
     assert_eq!(
@@ -907,7 +875,6 @@ fn a_chat_opens_issues_and_acts_on_its_linked_items() {
     let links = &chats[0]["links"];
     assert_eq!(links["issues"][0]["url"], json!(url), "{chats}");
     assert_eq!(links["opened"], json!([]), "{chats}");
-    // An action without an item acts on the chat's linked issue.
     fixture.requests();
     in_chat(&["issue", "comment", "--body", "Seen"]);
     let posted: Vec<_> = fixture
@@ -939,8 +906,6 @@ fn a_chat_reading_a_workspaces_worktree_acts_as_itself_with_repo() {
     for (name, value) in env.as_object().unwrap() {
         command.env(name, value.as_str().unwrap());
     }
-    // As without --repo, the chat changes its repository's items as itself,
-    // never as the workspace whose worktree it reads.
     let comment = [
         "--json", "issue", "comment", "40", "--body", "Seen", "--repo",
     ];
@@ -954,7 +919,6 @@ fn a_chat_reading_a_workspaces_worktree_acts_as_itself_with_repo() {
 fn a_chat_marks_its_pr_ready_whatever_its_head_or_itself() {
     let fixture = Fixture::new(Forge::Forgejo, "");
     let (mut agent, _) = fixture.run_chat("planning", &[]);
-    // Nothing linked marks the chat itself.
     let marks = fixture.ok(&["ready", "--space", &fixture.id("planning")]);
     assert_eq!(marks[0]["url"], Value::Null, "{marks}");
     let inbox = fixture.ok(&["inbox"]);
@@ -963,8 +927,6 @@ fn a_chat_marks_its_pr_ready_whatever_its_head_or_itself() {
     let ready = fixture.ok(&["list", "--chats", "--status", "ready"]);
     assert_eq!(ready.to_string().matches("planning").count(), 1, "{ready}");
 
-    // A linked PR is marked whatever its head on the forge, replacing that
-    // mark.
     let mut pr = pull(9, "open", "Fix", &[]);
     pr["head"]["sha"] = json!("prhead");
     fixture.respond(json!({"GET repos/team/project/pulls/9": {"body": pr}}));
@@ -1128,7 +1090,6 @@ fn reviews_comment_as_the_agent_and_leave_verdicts_to_the_user() {
             "token agenttoken"])]
     );
 
-    // A comment off the diff refuses the whole review before anything is posted.
     let off = json!([{"path": "src/a.rs", "line": 2, "body": "Fine"},
         {"path": "src/a.rs", "line": 9, "body": "Why?"}]);
     let refused = fixture.request_as(review("comment", off), Some(&scope));
@@ -1136,7 +1097,6 @@ fn reviews_comment_as_the_agent_and_leave_verdicts_to_the_user() {
     assert!(message.contains("src/a.rs:9"), "{refused}");
     assert!(posts().is_empty());
 
-    // A review bound to a commit the head moved past sends nothing.
     let mut bound = review(
         "comment",
         json!([{"path": "src/a.rs", "line": 2, "body": "Why b?"}]),
@@ -1146,7 +1106,6 @@ fn reviews_comment_as_the_agent_and_leave_verdicts_to_the_user() {
     assert_eq!(refused["type"], "error", "{refused}");
     assert!(posts().is_empty());
 
-    // Verdicts are the user's: refused for the agent, posted as the user otherwise.
     let scoped = fixture.request_as(review("approve", json!([])), Some(&scope));
     assert_eq!(scoped["type"], "error", "{scoped}");
     assert!(fixture.requests().is_empty());
@@ -1229,7 +1188,6 @@ fn pr_review_takes_line_comments_from_arguments_and_a_file_and_watches_skip_it()
         ])
     );
 
-    // The agent's own review is not reported back beside the closing.
     fixture.respond(responses("closed", &[5]));
     let closed = fixture.ok(&["watch", "pr", "--space", &fixture.id("topic")]);
     let kinds: Vec<_> = closed["updates"]
@@ -1300,7 +1258,6 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     }));
     let pr = ["--space", &fixture.id("topic"), "8"];
 
-    // Without a reply, a non-interactive resolve asks for one or for --yes.
     let unanswered = fixture.run(&[&["pr", "resolve", "5"][..], &pr].concat());
     assert!(!unanswered.status.success(), "{}", printed(&unanswered));
     let sent: Vec<_> = fixture
@@ -1310,7 +1267,6 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
         .collect();
     assert_eq!(sent, ["POST graphql"]);
 
-    // A reply goes to the thread's first comment, before the resolution.
     fixture.ok(&[&["pr", "resolve", "5", "--body", "Fixed"][..], &pr].concat());
     let sent = fixture.requests();
     assert_eq!(
@@ -1321,7 +1277,6 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     let query = sent[3][1]["query"].as_str().unwrap();
     assert!(query.contains("resolveReviewThread"), "{query}");
 
-    // A thread someone answered resolves without asking.
     fixture.respond(json!({
         format!("GET {endpoint}"): {"body": pull(8, "open", "Fix", &[])},
         "POST graphql": {"body": threads(json!([{"databaseId": 5}, {"databaseId": 6}]))},
@@ -1329,7 +1284,6 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     fixture.ok(&[&["pr", "resolve", "6"][..], &pr].concat());
     fixture.requests();
 
-    // Comments past a thread's first page are read from the thread itself.
     let first_page = threads(json!([{"databaseId": 5}]));
     let mut first_page_more = first_page.clone();
     first_page_more["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][0]["comments"]
@@ -1449,7 +1403,6 @@ fn pr_views_count_the_base_commits_the_head_lacks() {
         let view = &fixture.ok(&args)[0];
         assert_eq!(view["pr"]["behind"], 3, "{view}");
 
-        // A closed PR is not compared.
         fixture.respond(json!({
             "GET repos/team/project/pulls/8": {"body": pull(8, "closed", "Fix", &[])},
             "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
@@ -1466,7 +1419,6 @@ fn pr_views_count_the_base_commits_the_head_lacks() {
         );
     }
 
-    // GitLab counts them on the merge request when asked.
     let fixture = Fixture::new(Forge::GitHub, "");
     let remote = "git@gitlab.com:team/project.git";
     git(&fixture.repo, &["remote", "set-url", "origin", remote]);
@@ -1548,7 +1500,6 @@ fn views_count_reactions_and_mark_the_logins_own() {
     );
     assert!(view.get("errors").is_none(), "{view}");
 
-    // Without a token, a public repository's reactions are still listed.
     fixture.write_config("");
     fixture.ok(&["config", "reload"]);
     let view = &fixture.ok(&["view", "i3", "--space", &fixture.id("topic")])[0];
@@ -1583,13 +1534,11 @@ fn views_read_another_repositorys_item_by_its_url() {
     assert_eq!(view["comments"][0]["body"], "Same", "{view}");
     assert!(view.get("errors").is_none(), "{view}");
     assert_eq!(scoped(&fixture, &["view", &url])[0]["title"], "Crash");
-    // Its repository's URL and its number name it from outside any space.
     let tool = fixture.web.replace("team/project", "team/tool");
     let mut outside = fixture.command();
     outside.current_dir(fixture.root.path());
     let view = &fixture.ok_from(&mut outside, &["view", "--repo", &tool, "i5"])[0];
     assert_eq!(view["url"], url, "{view}");
-    // Watching it stays limited to the workspace's repository.
     let watched = fixture.run(&[
         "watch",
         &url,
@@ -1613,7 +1562,6 @@ fn changes_in_another_repository_are_the_users_alone() {
     }));
     let url = fixture.web.replace("team/project", "team/tool") + "/issues/5";
     let comment = ["issue", "comment", url.as_str(), "--body", "Same"];
-    // A workspace process reads it but leaves changing it to the user.
     let output = fixture.run(
         &[
             &["run", "--workspace", &fixture.id("topic"), "--"][..],
@@ -1625,12 +1573,10 @@ fn changes_in_another_repository_are_the_users_alone() {
     let refused = String::from_utf8_lossy(&output.stderr);
     assert!(refused.contains("own repository"), "{}", printed(&output));
     assert!(fixture.requests().is_empty());
-    // A registered repository --repo names keeps out an item of another.
     let mut outside = fixture.command();
     outside.current_dir(fixture.root.path());
     let pinned = fixture.output(outside.args(comment).args(["--repo", "repo"]));
     assert!(!pinned.status.success(), "{}", printed(&pinned));
-    // So does one without an origin, which has no forge to act on.
     let local = repository_with(fixture.root.path(), "local", &[("tracked", "local\n")]);
     fixture.ok(&["repo", "add", local.to_str().unwrap()]);
     let mut outside = fixture.command();
@@ -1639,8 +1585,6 @@ fn changes_in_another_repository_are_the_users_alone() {
     let refused = String::from_utf8_lossy(&pinned.stderr);
     assert!(refused.contains("no origin"), "{}", printed(&pinned));
     assert!(fixture.requests().is_empty());
-    // The user comments from outside any space, with nothing registered
-    // there, as the user's own login.
     let mut outside = fixture.command();
     outside.current_dir(fixture.root.path());
     let commented = fixture.ok_from(&mut outside, &comment);
@@ -1696,10 +1640,7 @@ fn github_reactions_find_inline_comments_and_remove_by_id() {
         &pr,
     ]
     .concat());
-    // A reaction that is already there is not sent again.
     fixture.ok(&[&["pr", "react", "heart"][..], &pr].concat());
-    // Another item's comment, and a PR named as an issue, are refused
-    // before anything is sent.
     let missing = fixture.run(&[&["pr", "react", "+1", "--comment", "99"][..], &pr].concat());
     assert!(!missing.status.success(), "{}", printed(&missing));
     let issue = ["issue", "react", "+1", "--space", &fixture.id("topic"), "8"];
@@ -1734,7 +1675,6 @@ fn forge_reactions_list_what_the_instance_allows_or_githubs() {
     );
 
     let fixture = Fixture::new(Forge::GitHub, "");
-    // GitHub's reactions are fixed, so the forge is not asked.
     fixture.ok_in_topic(&["forge", "reactions"]);
     assert!(fixture.requests().is_empty());
 }
@@ -1761,7 +1701,6 @@ fn forgejo_reactions_are_removed_by_content_and_left_when_already_as_asked() {
         &target,
     ]
     .concat());
-    // Removing a reaction that is not there changes nothing.
     fixture.ok(&[&["issue", "react", "heart", "--remove"][..], &target].concat());
     assert_eq!(
         writes(&fixture),
@@ -1789,7 +1728,6 @@ fn comment_edits_change_only_the_logins_own_comments_and_are_not_reported_back()
     fixture.respond(json!({
         "GET repos/team/project/issues/8": issue("open"),
         "GET repos/team/project/issues/8/comments?limit=50&page=1": comments("Fixd"),
-        // Views read the discussion at once.
         "GET repos/team/project/issues/8/comments": comments("Fixd"),
         "GET user": {"body": {"login": "me"}},
         "PATCH repos/team/project/issues/comments/2":
@@ -1813,13 +1751,10 @@ fn comment_edits_change_only_the_logins_own_comments_and_are_not_reported_back()
     };
     let edited = edit("2");
     assert!(edited.status.success(), "{}", printed(&edited));
-    // Someone else's comment, and another item's, are refused before
-    // anything is sent.
     let others = edit("1");
     assert!(!others.status.success(), "{}", printed(&others));
     let missing = edit("99");
     assert!(!missing.status.success(), "{}", printed(&missing));
-    // A comment that already says the body is left unchanged.
     fs::write(&note, "Fixd").unwrap();
     let unchanged = edit("2");
     assert!(unchanged.status.success(), "{}", printed(&unchanged));
@@ -1833,7 +1768,6 @@ fn comment_edits_change_only_the_logins_own_comments_and_are_not_reported_back()
         .rfind(|event| event["kind"] == "item_changed")
         .unwrap();
     assert_eq!(event["item"]["action"], "edit_comment", "{event}");
-    // The edit is the agent's own change, unlike closing in the web interface.
     fixture.respond(json!({
         "GET repos/team/project/issues/8": issue("closed"),
         "GET repos/team/project/issues/8/comments?limit=50&page=1": comments("Fixed"),
@@ -1911,7 +1845,6 @@ fn forgejo_comment_edits_attach_files_to_the_comment() {
         fixture.ok(&[&args[..], &["--attach", &image], body].concat());
     };
     edit(&["--body-file", &note]);
-    // Without a new body the files go after the current one.
     edit(&[]);
     let upload = json!([
         format!("POST {comment}/assets?name=login.png"),
@@ -1961,8 +1894,6 @@ fn github_comment_edits_attach_files_uploaded_to_the_repository() {
     );
 }
 
-/// `shots/login.png` and `shots/demo.mp4` under the fixture, and a body file
-/// beside them that references the image.
 fn attachment_files(fixture: &Fixture) -> [String; 3] {
     let shots = fixture.root.path().join("shots");
     fs::create_dir_all(&shots).unwrap();
@@ -2020,7 +1951,6 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
         ]
     );
 
-    // Files are checked before anything is sent.
     let text = fixture.root.path().join("notes.txt");
     fs::write(&text, "").unwrap();
     let refused = fixture.run(&[
@@ -2035,7 +1965,6 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(fixture.requests().is_empty());
 
-    // Without files nothing needs the working directory, which may be gone.
     let deleted = fixture.root.path().join("deleted");
     fs::create_dir(&deleted).unwrap();
     let output = support::isolated(fixture.root.path(), "bash")
@@ -2064,7 +1993,6 @@ fn github_comments_embed_files_uploaded_to_the_repository() {
 
 #[test]
 fn gitlab_uploads_send_a_form_as_the_agent() {
-    // The scripted forge answers for GitLab too.
     let config = "[machine.forges.\"gitlab.com\"]\nagent_token = \"agenttoken\"\n";
     let fixture = Fixture::new(Forge::GitHub, config);
     git(
@@ -2171,8 +2099,6 @@ fn forgejo_attaches_files_to_the_comment_or_item_that_shows_them() {
         .map(|request| (request[0].clone(), request[1].clone()))
         .collect();
     let upload = |name: &str, kind: &str, bytes: u64| json!({"field": "attachment", "file": name, "type": kind, "bytes": bytes});
-    // The comment exists before its files, which the forge keeps with it,
-    // and links to files that are neither images nor videos.
     assert_eq!(
         sent,
         [
@@ -2204,7 +2130,6 @@ fn forgejo_attaches_files_to_the_comment_or_item_that_shows_them() {
         ]
     );
 
-    // An edit without a description adds the files after the current one.
     let alt = format!("{image}#Login screen");
     fixture.ok(&[
         "issue",
@@ -2229,7 +2154,6 @@ fn forgejo_attaches_files_to_the_comment_or_item_that_shows_them() {
         ]
     );
 
-    // A new issue opens naming its files, which then go into its description.
     let body = format!("Seen with ![]({image})");
     let opened = fixture.ok(&[
         "issue",
@@ -2362,7 +2286,6 @@ fn watches_read_every_page_of_a_discussion() {
     fixture.link_before_discussion(&["link", "i8", "assigned", "--space", &fixture.id("topic")]);
     let first = fixture.ok(&["watch", "i", "--space", &fixture.id("topic")]);
     assert_eq!(first["updates"][0]["kind"], "comment", "{first}");
-    // Only the second page changes; the timeout is a hang guard.
     respond("edited");
     let edited = fixture.ok(&[
         "watch",
@@ -2394,7 +2317,6 @@ fn watches_deliver_item_activity_while_git_fails_in_the_worktree() {
         updates.iter().any(|update| update["kind"] == "comment"),
         "{result}"
     );
-    // The branch's conflict check needs Git, so it alone reports a failure.
     assert!(
         updates
             .iter()
@@ -2440,7 +2362,6 @@ fn watches_report_a_failed_item_lookup_without_failing() {
     assert_eq!(updates[0]["kind"], "lookup_failed", "{failed}");
     let message = updates[0]["message"].as_str().unwrap();
     assert!(message.starts_with("issue lookup failed: "), "{message}");
-    // An item named on the command line still fails, as a mistyped one would.
     let named = fixture.run(&[
         "watch",
         "i8",
@@ -2503,7 +2424,6 @@ fn watches_do_not_report_the_agents_own_comments_back() {
         "--body-file",
         body,
     ]);
-    // A comment posted before attaching its files failed is the agent's too.
     let [_, image, _] = attachment_files(&fixture);
     fixture.respond(json!({
         "GET settings/attachment": attachment_settings(true, "", 1),
@@ -2522,8 +2442,6 @@ fn watches_do_not_report_the_agents_own_comments_back() {
     ]);
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert!(!failed.status.success(), "{stderr}");
-    // Closing in the web interface is someone else's change; the agent's own
-    // comments beside it are not reported.
     fixture.respond(json!({
         "GET repos/team/project/issues/8": issue("closed"),
         "GET repos/team/project/issues/8/comments?limit=50&page=1": comments(&[1, 2, 3]),
@@ -2538,7 +2456,6 @@ fn watches_do_not_report_the_agents_own_comments_back() {
     assert_eq!(kinds, ["closed"], "{closed}");
 }
 
-/// The first page of an issue's discussion as `forge` reads it.
 fn discussion_page(forge: Forge, number: u64) -> String {
     let page = match forge {
         Forge::GitHub => "per_page=100",
@@ -2569,7 +2486,6 @@ fn watches_read_unchanged_items_as_not_modified() {
         let first = fixture.ok(&["watch", "i", "--space", &fixture.id("topic")]);
         assert_eq!(first["updates"][0]["kind"], "comment", "{first}");
         fixture.requests();
-        // The remembered discussion stands for the one the forge did not send.
         respond("closed");
         let closed = fixture.ok(&["watch", "i", "--space", &fixture.id("topic")]);
         assert_eq!(closed["updates"].as_array().unwrap().len(), 1, "{closed}");
@@ -2629,7 +2545,6 @@ fn a_rate_limited_forge_slows_watches_instead_of_failing_lookups() {
         watch.kill().unwrap();
         let output = watch.wait_with_output().unwrap();
         assert!(running, "{}", String::from_utf8_lossy(&output.stdout));
-        // The forge is asked once; until the limit ends, no request goes out.
         let discussion = fixture
             .requests()
             .into_iter()
@@ -2652,7 +2567,6 @@ fn selectors_select_the_issue_or_pr_they_name() {
         "labels": [], "pull_request": null});
     let pr_issue = json!({"number": 9, "title": "Fix", "state": "open", "body": "",
         "labels": [], "pull_request": {"merged": false}});
-    // Marked ready below, the PR's head is the workspace's HEAD.
     let mut pr = pull(9, "open", "Fix", &[]);
     pr["head"]["sha"] = json!(git(&fixture.topic(), &["rev-parse", "HEAD"]).trim());
     fixture.respond(json!({
@@ -2660,7 +2574,6 @@ fn selectors_select_the_issue_or_pr_they_name() {
         "GET repos/team/project/issues/9": {"body": pr_issue},
         "GET repos/team/project/pulls/9": {"body": pr.clone()},
     }));
-    // Several kinds fit, so a bare number is refused with each form.
     let bare = fixture.run(&["link", "8", "assigned", "--space", &fixture.id("topic")]);
     let refused = String::from_utf8_lossy(&bare.stderr);
     assert!(refused.contains("i8, pr8, ci8"), "{}", printed(&bare));
@@ -2676,7 +2589,6 @@ fn selectors_select_the_issue_or_pr_they_name() {
 
     let marks = fixture.ok(&["ready", "pr9", "--space", &fixture.id("topic")]);
     assert_eq!(marks[0]["kind"], "pr", "{marks}");
-    // Once the PR merges, `ready` marks only the issue and says why.
     let mut merged = pull(9, "merged", "Fix", &[]);
     merged["head"] = pr["head"].clone();
     fixture.respond(json!({
@@ -2693,8 +2605,6 @@ fn selectors_select_the_issue_or_pr_they_name() {
     assert_eq!(links["issues"], json!([]), "{links}");
     assert_eq!(links["prs"], json!([fix]));
 
-    // A selector names the kind without asking the forge, as forges with
-    // separate issue and PR numbers need.
     fixture.ok(&["link", "pr10", "related", "--space", &fixture.id("topic")]);
     fixture.respond(json!({}));
     fixture.requests();
@@ -2736,8 +2646,6 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
     let watched = fixture.ok(&["watch", "pr", "--space", &fixture.id("topic")]);
     assert_eq!(watched["updates"][0]["kind"], "comment", "{watched}");
 
-    // `view` shows every linked item with its relation; an assigned one
-    // takes no other.
     fixture.ok(&["link", "pr10", "related", "--space", &fixture.id("topic")]);
     let refused = fixture.run(&["link", "pr8", "opened", "--space", &fixture.id("topic")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
@@ -2825,8 +2733,6 @@ fn pr_and_issue_commands_act_on_linked_or_named_items() {
         [json!(["POST repos/team/project/issues/3/comments", {"body": "Seen twice\n"}])]
     );
 
-    // A workspace process proposes the merge, bound to the head it reads,
-    // and merges nothing.
     let shoal = support::shoal_binary();
     let merge = ["merge", "pr", "--method", "rebase"];
     let scoped = fixture.run(
@@ -2920,7 +2826,6 @@ fn issues_open_with_labels_and_link_on_request() {
         fixture.respond(json!({
             "POST repos/team/project/issues": {"status": 201, "body": {"number": 40}},
             "PUT repos/team/project/issues/40/labels": {"body": []},
-            // Forgejo reads the unlabeled issue before labeling it.
             "GET repos/team/project/issues/40": match forge {
                 Forge::GitHub => json!([{"body": created}]),
                 Forge::Forgejo => json!([
@@ -2950,7 +2855,6 @@ fn issues_open_with_labels_and_link_on_request() {
         assert_eq!(opened["labels"], json!(["bug"]));
         assert_eq!(opened["created"], true);
         assert_eq!(opened["linked"], forge == Forge::GitHub);
-        // The issue is assigned when linked, else recorded as opened.
         let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
         let item = json!([{"kind": "issue", "url": url, "title": "Flaky"}]);
         let (opened, issues) = match forge == Forge::GitHub {
@@ -3005,7 +2909,6 @@ fn pr_open_pushes_creates_and_links_or_finds_the_open_pr() {
             &fixture.repo,
             &["config", "remote.origin.pushurl", remote.to_str().unwrap()],
         );
-        // Linking a PR Shoal just read needs no second lookup.
         let list = match forge {
             Forge::GitHub => "GET repos/team/project/pulls?state=open&head=team%3Atopic",
             Forge::Forgejo => "GET repos/team/project/pulls?state=open&limit=50&page=1",
@@ -3056,7 +2959,6 @@ fn pr_open_pushes_creates_and_links_or_finds_the_open_pr() {
             fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["prs"].clone();
         assert_eq!(links, json!([{"kind": "pr", "url": url, "title": "Fix"}]));
 
-        // An open PR for the branch is linked instead of opening another.
         fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("topic")]);
         let mut responses: Value =
             serde_json::from_str(&fs::read_to_string(root.join("forge/responses.json")).unwrap())
@@ -3240,7 +3142,6 @@ fn auto_merges_are_scheduled_and_cancelled_with_the_merge_command() {
             json!([format!("DELETE {endpoint}/merge"), null]),
         ]
     );
-    // The checks already pass, so the forge merges the PR at once.
     let merged = json!({"body": pull(8, "merged", "Fix", &[])});
     fixture.respond(responses(json!([open, merged])));
     let (ok, text) = merge(&["--auto", "--method", "merge"]);
@@ -3268,7 +3169,6 @@ fn a_space_with_one_open_pr_merges_it_by_the_repositorys_default_style() {
         format!("POST {endpoint}/merge"): {"body": {}},
     }));
     fixture.link_before_discussion(&["link", "pr8", "assigned", "--space", &fixture.id("topic")]);
-    // A flag of a local merge is refused once the PR decides the path.
     let refused = fixture.run(&["merge", "--space", &fixture.id("topic"), "--push"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     fixture.requests();
@@ -3307,7 +3207,6 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
         String::from_utf8_lossy(&output.stdout),
         "i40  open    Flaky watch  [bug]\n"
     );
-    // Outside a workspace, a bad filter fails before a repository is chosen.
     for filter in [&["--label", ""][..], &["--author", " "], &[" "]] {
         let output = fixture
             .command()
@@ -3320,7 +3219,6 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("cannot be empty"), "{filter:?}: {stderr}");
     }
-    // So does a repository that names none, for every command taking --repo.
     for args in [
         &["issue", "ls"][..],
         &["forge", "api", "repos/{owner}/{repo}"],
@@ -3335,8 +3233,6 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("names no repository"), "{args:?}: {stderr}");
     }
-    // Without a repository there, a command that needs only one asks for
-    // --repo, and a registered repository's name selects its checkout.
     let output = fixture
         .command()
         .current_dir(fixture.root.path())
@@ -3351,7 +3247,6 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    // A listing longer than one protocol frame arrives in several.
     let pages: serde_json::Map<String, Value> = (0..4)
         .map(|page| {
             let items: Vec<Value> = (1..=100)
@@ -3441,9 +3336,7 @@ fn lists_search_another_repository_with_the_same_filters() {
     let listed = fixture.ok_in_topic(&list);
     let url = fixture.web.replace("team/project", "team/tool") + "/issues/5";
     assert_eq!(listed[0]["url"], url, "{listed}");
-    // A workspace process searches it as the agent account.
     assert_eq!(scoped(&fixture, &list)[0]["url"], url);
-    // Named by its URL, it needs no workspace or registered checkout.
     let tool = fixture.web.replace("team/project", "team/tool");
     let mut by_url = list;
     by_url[3] = &tool;
@@ -3532,7 +3425,6 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
         )
     );
 
-    // Never show a stale failure after the same check succeeds on this head.
     responses["GET repos/team/project/commits/head/statuses?limit=50&page=1"]["body"][0]["status"] =
         json!("success");
     fixture.respond(responses.clone());
@@ -3540,8 +3432,6 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
     assert_eq!(result["type"], "error", "{result}");
     assert_eq!(fixture.requests().len(), 2);
 
-    // Scoped protocol clients cannot select another workspace, but read
-    // another repository, whose host is asked here which forge it serves.
     fixture.ok(&[
         "create",
         fixture.repo.to_str().unwrap(),
@@ -3567,7 +3457,6 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
         "{asked:?}"
     );
 
-    // Missing API support is an explicit failure, not an empty successful log.
     responses["GET repos/team/project/commits/head/statuses?limit=50&page=1"]["body"][0]["status"] =
         json!("failure");
     responses["GET repos/team/project/actions/jobs/18345/logs"] =
@@ -3746,11 +3635,9 @@ fn check_logs_are_read_from_a_registered_checkout_as_its_agent_account() {
     let log = in_checkout(&["view", "pr8", "--check", "rust"]);
     assert_eq!(log["failed_step"], "Main Test", "{log}");
     assert!(agent_read_log(&fixture));
-    // --repo names the registered repository from anywhere.
     let repo = fixture.repo.to_str().unwrap();
     let log = fixture.ok(&["view", "pr8", "--check", "rust", "--repo", repo]);
     assert_eq!(log["failed_step"], "Main Test", "{log}");
-    // Nothing is linked outside a workspace.
     let output = (fixture.command().current_dir(&fixture.repo))
         .args(["view", "pr", "--check", "rust"])
         .output()
@@ -3773,7 +3660,6 @@ fn view_leaves_successful_checks_quiet() {
     view_automatically_includes_failed_logs_and_leaves_successful_checks_quiet("success");
 }
 
-/// View a PR whose `rust` check had `outcome`, with and without comments.
 fn view_automatically_includes_failed_logs_and_leaves_successful_checks_quiet(outcome: &str) {
     let fixture = Fixture::new(Forge::Forgejo, "");
     let mut responses = failed_check_responses();
@@ -3927,8 +3813,6 @@ fn status_finds_the_chats_that_link_a_pr() {
     agent.wait().unwrap();
 }
 
-/// A chat's watch looks its PR up on the forge first, as a workspace's
-/// does, so a PR the forge lacks is refused and left unwatched.
 #[test]
 fn a_chats_watch_of_a_pr_the_forge_lacks_is_refused() {
     let fixture = Fixture::new(Forge::Forgejo, "");
@@ -3958,7 +3842,6 @@ fn a_chats_watch_reports_the_failed_step_of_a_check() {
     responses["GET repos/team/project/issues/8/comments?limit=50&page=1"] = json!({"body": []});
     responses["GET repos/team/project/pulls/8/reviews?limit=50&page=1"] = json!({"body": []});
     fixture.respond(responses);
-    // The chat reads the check's log from its repository's checkout.
     let result = fixture.ok(&[
         "watch",
         "pr8",
@@ -3972,7 +3855,6 @@ fn a_chats_watch_reports_the_failed_step_of_a_check() {
         .unwrap_or_else(|| panic!("{result}"));
     let message = ci["message"].as_str().unwrap();
     assert!(message.contains("Main Test"), "{message}");
-    // Without a number the log is the chat's linked PR's.
     fixture.ok(&[
         "link",
         "pr8",
@@ -4107,7 +3989,6 @@ fn ci_actions_rerun_failed_jobs_and_cancel_running_runs_on_the_head() {
         ["POST repos/team/project/actions/runs/1/rerun-failed-jobs"]
     );
 
-    // Jobs of one run share its cancellation.
     let cancel = ci("cancel", json!(["lint", "fmt"]));
     assert_eq!(cancel["data"]["checks"], json!(["lint", "fmt"]), "{cancel}");
     assert_eq!(posts(), ["POST repos/team/project/actions/runs/2/cancel"]);
@@ -4121,7 +4002,6 @@ fn ci_actions_rerun_failed_jobs_and_cancel_running_runs_on_the_head() {
         json!({"kind": "pr", "url": url, "action": "cancel"})
     );
 
-    // A named check must be in the state the action needs.
     let refused = ci("rerun", json!(["lint"]));
     assert_eq!(refused["type"], "error", "{refused}");
     assert!(posts().is_empty());
@@ -4139,7 +4019,6 @@ fn ci_actions_rerun_failed_jobs_and_cancel_running_runs_on_the_head() {
     assert_eq!(rerun["checks"], json!(["rust"]), "{rerun}");
     assert_eq!(posts(), ["POST repos/team/project/actions/jobs/11/rerun"]);
 
-    // A registered checkout acts too, but links nothing to default to.
     let repository =
         fixture.ok(&["status", &fixture.id("topic")])["workspace"]["repository_id"].clone();
     let in_checkout = |item: Value| {
@@ -4165,8 +4044,6 @@ fn forgejo_ci_cancels_runs_and_reruns_jobs_from_release_17_as_the_scoped_agent()
             {"context": "docs", "status": "pending", "target_url": "/team/project/actions/runs/2765/jobs/0"},
             {"context": "lint", "status": "failure", "target_url": "/team/project/actions/runs/2764/jobs/0"}
         ]}},
-        // A run of an older commit can hold the head's checks, and
-        // cancelling it frees them.
         "GET repos/team/project/actions/runs?run_number=2765": {"body": {"workflow_runs": [
             {"id": 9331, "index_in_repo": 2765, "commit_sha": "old"}
         ]}},
@@ -4213,7 +4090,6 @@ fn forgejo_ci_cancels_runs_and_reruns_jobs_from_release_17_as_the_scoped_agent()
         "GET repos/team/project/actions/runs?run_number=2764": {"body": {"workflow_runs": [
             {"id": 9330, "index_in_repo": 2764, "commit_sha": "head", "status": "failure"}
         ]}},
-        // Shoal reads the job again after its rerun, to see it restarted.
         "GET repos/team/project/actions/runs/9330/jobs": [
             {"body": [{"id": 18340, "name": "lint", "run_id": 9330, "status": "failure",
                 "attempt": 1}]},
@@ -4264,8 +4140,6 @@ fn ci_runs_start_on_the_workspace_branch_with_inputs() {
         [json!([dispatch, {"ref": "topic", "inputs": {"level": "full", "note": "a=b"}}])]
     );
 
-    // Workspace processes start runs on the branches of the workspaces
-    // their scope reaches and on the default branch.
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
     let scope = exported["SHOAL_SCOPE_TOKEN"].as_str().unwrap();
     let start = |branch: &str| {
@@ -4292,7 +4166,6 @@ fn ci_runs_start_on_the_workspace_branch_with_inputs() {
     );
     assert_eq!(unscoped["data"]["branch"], "main", "{unscoped}");
 
-    // Bad arguments are refused before the workspace picker.
     for (args, error) in [
         (&["--branch", " "], "branch must be nonempty"),
         (&["--input", " =x"], "expected NAME=VALUE"),
@@ -4317,7 +4190,6 @@ fn workflow_links_start_runs_in_their_repository_on_their_branch() {
         other: {"status": 204},
         "GET repos/other/tool": {"body": {"full_name": "other/tool", "default_branch": "trunk"}},
     }));
-    // A workflow's page in the workspace's repository runs on its branch.
     let page = "https://github.com/team/project/actions/workflows/deps.yml";
     let started = fixture.ok(&["ci", "run", page, "--space", &fixture.id("topic")]);
     assert_eq!(
@@ -4325,7 +4197,6 @@ fn workflow_links_start_runs_in_their_repository_on_their_branch() {
         json!({"workflow": "deps.yml", "branch": "topic"}),
         "{started}"
     );
-    // A workflow file's URL also names the branch.
     let file = "https://github.com/team/project/blob/release/1/.github/workflows/deps.yml";
     let started = fixture.ok(&["ci", "run", file, "--space", &fixture.id("topic")]);
     assert_eq!(started["branch"], "release/1", "{started}");
@@ -4336,8 +4207,6 @@ fn workflow_links_start_runs_in_their_repository_on_their_branch() {
             json!([own, {"ref": "release/1", "inputs": {}}])
         ]
     );
-    // Outside a workspace, another repository's run starts on its default
-    // branch.
     let started = fixture.ok(&[
         "ci",
         "run",
@@ -4352,8 +4221,6 @@ fn workflow_links_start_runs_in_their_repository_on_their_branch() {
         writes(&fixture),
         [json!([other, {"ref": "trunk", "inputs": {}}])]
     );
-    // GitHub reports no run URL, and ci ls would list only the workspace's
-    // repository.
     let output = fixture.run(&[
         "ci",
         "run",
@@ -4398,8 +4265,6 @@ fn forgejo_workflow_links_of_another_repository_link_the_run_for_the_user_only()
         [json!([dispatch, {"ref": "main", "inputs": {}, "return_run_info": true}])]
     );
 
-    // Workspace processes start runs only in their repository, on a branch
-    // their scope reaches.
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
     let scope = exported["SHOAL_SCOPE_TOKEN"].as_str().unwrap();
     let own_file = format!(
@@ -4452,8 +4317,6 @@ fn ci_runs_are_started_viewed_and_listed_from_a_registered_checkout() {
     };
     let url = format!("{}/actions/runs/2765", fixture.web);
 
-    // A chat's checkout has no workspace branch, so runs start and are
-    // listed on the repository's default branch, and none is linked.
     let started = in_checkout(&["ci", "run", "deps.yml"]);
     assert_eq!(
         started,
@@ -4471,7 +4334,6 @@ fn ci_runs_are_started_viewed_and_listed_from_a_registered_checkout() {
     );
     let runs = in_checkout(&["ci", "ls"]);
     assert_eq!(runs[0]["url"], url, "{runs}");
-    // --repo names the registered repository from anywhere.
     let repo = fixture.repo.to_str().unwrap();
     let runs = fixture.ok(&["ci", "ls", "--repo", repo]);
     assert_eq!(runs[0]["url"], url, "{runs}");
@@ -4503,8 +4365,6 @@ fn a_chat_runs_ci_on_the_default_branch_and_acts_on_its_linked_prs_runs() {
         dispatch: {"status": 201, "body": {"id": 9332, "run_number": 2766}},
     }));
 
-    // With nothing linked, runs are listed and start on the default branch,
-    // and the chat follows the run it started.
     assert_eq!(
         fixture.ok(&["ci", "ls", "--space", &fixture.id("planning")]),
         json!([])
@@ -4523,7 +4383,6 @@ fn a_chat_runs_ci_on_the_default_branch_and_acts_on_its_linked_prs_runs() {
     let opened = &chats[0]["links"]["opened"];
     assert_eq!(opened[0]["url"], started["url"], "{chats}");
 
-    // A linked PR's head is where its runs and checks are.
     fixture.ok(&[
         "link",
         "pr8",
@@ -4564,7 +4423,6 @@ fn forgejo_ci_runs_link_the_run_they_start() {
         writes(&fixture),
         [json!([dispatch, {"ref": "topic", "inputs": {}, "return_run_info": true}])]
     );
-    // The run is linked as opened, so watches follow it.
     assert_eq!(started["linked"], true, "{started}");
     let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
     assert_eq!(
@@ -4595,7 +4453,6 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
     let respond = |status: &str| respond_at(status, "2026-11-21T23:08:00+01:00");
     respond("running");
     let url = format!("{}/actions/runs/2765", fixture.web);
-    // Assigned items drive completion, so a run is only opened or related.
     let output = fixture.run(&[
         "link",
         "ci2765",
@@ -4612,7 +4469,6 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
         (&json!("ci"), &json!(url), &json!("running")),
         "{viewed}"
     );
-    // A running run has nothing to report, so this wait can only time out.
     let running = fixture.ok(&[
         "watch",
         "ci",
@@ -4639,8 +4495,6 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
     );
     let message = update["message"].as_str().unwrap_or_default();
     assert!(message.contains("Tests"), "{finished}");
-    // The finished run stays watched for a later attempt, which a rerun
-    // between two reads leaves failed with a later stop.
     let rerun = fixture.ok(&[
         "watch",
         "ci",
@@ -4677,7 +4531,6 @@ fn linked_runs_are_viewed_and_watched_for_each_finish() {
     ]);
     let links = &fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"];
     assert_eq!(links["related"], json!([]), "{links}");
-    // Unlinking drops the run's cursor, so linking it again watches it afresh.
     fixture.ok(&["link", "ci2765", "opened", "--space", &fixture.id("topic")]);
     let again = fixture.ok(&[
         "watch",
@@ -4736,7 +4589,6 @@ fn a_chat_links_views_and_watches_items_as_a_workspace_does() {
         .map(|item| &item["url"])
         .collect();
     assert_eq!(urls, [&json!(pr), &json!(run)], "{selected}");
-    // The chat's record lists its links as a workspace's does.
     let chats = fixture.chats();
     let links = &chats[0]["links"];
     assert_eq!(
@@ -4748,7 +4600,6 @@ fn a_chat_links_views_and_watches_items_as_a_workspace_does() {
     let viewed = fixture.ok(&["view", "ci", "--space", &fixture.id("planning")]);
     assert_eq!(viewed[0]["state"], "running", "{viewed}");
 
-    // The chat watches its run as a workspace does.
     let running = fixture.ok(&[
         "watch",
         "ci",
@@ -4782,8 +4633,6 @@ fn a_chat_links_views_and_watches_items_as_a_workspace_does() {
         "--space",
         &fixture.id("planning"),
     ]);
-    // A bare number names the kind of the chat's item under any relation,
-    // without asking the forge.
     fixture.ok(&[
         "link",
         "pr11",
@@ -4844,7 +4693,6 @@ fn github_reports_runs_waiting_for_approval_and_approves_them_as_the_user() {
     assert_eq!(status["prs"][0]["waiting_runs"], waiting, "{status}");
     fixture.requests();
 
-    // Approving lets a contributor's code run, so a worker proposes it.
     let shoal = support::shoal_binary();
     let scoped = |approve: &[&str]| {
         fixture.run(
@@ -4855,11 +4703,8 @@ fn github_reports_runs_waiting_for_approval_and_approves_them_as_the_user() {
             .concat(),
         )
     };
-    // It reads which runs wait, which its approval request names, and
-    // approves none until a decision approves them.
     let proposed = scoped(&["ci", "approve", "--pr", "8"]);
     assert_eq!(proposed.status.code(), Some(2), "{}", printed(&proposed));
-    // A run that waits for nothing is refused before anything asks.
     let refused = scoped(&["ci", "approve", &url(22)]);
     assert_eq!(refused.status.code(), Some(1), "{}", printed(&refused));
     let requests = fixture.requests();
@@ -4939,7 +4784,6 @@ fn forgejo_lists_runs_waiting_for_approval_but_leaves_approving_to_its_web_ui() 
         "GET repos/team/project/commits/head/status?limit=50": {"body": {"total_count": 0, "statuses": []}},
         "GET repos/team/project/pulls/8/reviews?limit=50&page=1": {"body": []},
         "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
-        // The waiting run is on the second page, after a full first page.
         "GET repos/team/project/actions/runs?limit=50&page=1&head_sha=head": {"body": {
             "workflow_runs": (2700..2750).map(|number| run(number, false)).collect::<Vec<_>>(),
             "total_count": 51}},
@@ -5004,8 +4848,6 @@ fn ci_run_actions_rerun_and_cancel_runs_of_the_workspace_branch() {
         ])]
     );
 
-    // Workspace processes act only on runs of the branches their scope
-    // reaches and of the default branch.
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
     let scope = exported["SHOAL_SCOPE_TOKEN"].as_str().unwrap();
     let act = |run: &str, action: &str, scope| {
@@ -5037,8 +4879,6 @@ fn ci_run_actions_rerun_and_cancel_runs_of_the_workspace_branch() {
         ])]
     );
 
-    // Workspace processes act on no run of another repository, and nothing
-    // names a run but its URL or number.
     let other = act(
         "https://github.com/other/project/actions/runs/12",
         "cancel",
@@ -5073,18 +4913,15 @@ fn runs_of_another_repository_are_read_linked_and_acted_on_by_the_user() {
         fixture.web.replace("/team/project", "/other/project")
     );
 
-    // Outside a workspace, the run's URL names its repository.
     let view = fixture.ok(&["view", &other]);
     assert_eq!(
         (&view["url"], &view["branch"]),
         (&json!(other), &json!("main"))
     );
     assert_eq!(view["logs"][0]["text"], "advisory found\n", "{view}");
-    // Its repository's URL lists its runs, on its default branch.
     let repository = fixture.web.replace("/team/project", "/other/project");
     let runs = fixture.ok(&["ci", "ls", "--repo", &repository]);
     assert_eq!(runs[0]["url"], other, "{runs}");
-    // A workflow's URL of another repository than --repo names starts none.
     let workflow = format!("{repository}/actions?workflow=deps.yml");
     let output = fixture.run(&["ci", "run", &workflow, "--repo", &fixture.web]);
     assert!(!output.status.success(), "{}", printed(&output));
@@ -5099,7 +4936,6 @@ fn runs_of_another_repository_are_read_linked_and_acted_on_by_the_user() {
         ])]
     );
 
-    // Inside one, it is viewed, linked and watched like a run of its own.
     let viewed = fixture.ok(&["view", &other, "--space", &fixture.id("topic")]);
     assert_eq!(viewed["url"], other, "{viewed}");
     fixture.ok(&["link", &other, "related", "--space", &fixture.id("topic")]);
@@ -5125,8 +4961,6 @@ fn runs_of_another_repository_are_read_linked_and_acted_on_by_the_user() {
     );
     fixture.ok(&["unlink", &other, "related", "--space", &fixture.id("topic")]);
 
-    // Workspace processes read its runs, and link, watch and act only
-    // within their own repository.
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
     let scope = exported["SHOAL_SCOPE_TOKEN"].as_str().unwrap();
     for method in [
@@ -5203,8 +5037,6 @@ fn forgejo_ci_run_actions_cancel_by_run_number_and_rerun_from_release_17() {
             null
         ])]
     );
-    // `--failed` reruns a finished run's failed jobs one by one, reading
-    // them again after each rerun.
     let job = |id: u64, name: &str, status: &str, attempt: u64| json!({"id": id, "name": name, "run_id": 9331, "status": status, "attempt": attempt});
     let build = job(18344, "build", "success", 1);
     fixture.respond(json!({
@@ -5280,8 +5112,6 @@ fn forgejo_workspace_processes_cancel_runs_of_their_own_prs_on_any_head() {
             null
         ])]
     );
-    // Another branch's PR, and a fork's PR of a branch of the same name,
-    // are not the workspace's.
     for run in ["2766", "2767"] {
         let refused = cancel(run);
         assert_eq!(refused["type"], "error", "{refused}");
@@ -5296,7 +5126,6 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
     head_pull["head"]["sha"] = json!("head");
     let run = json!({"id": 9331, "index_in_repo": 2765, "prettyref": "topic",
         "workflow_id": "deps.yml", "status": "failure"});
-    // Logs longer than the tail a run's view keeps and than one frame.
     let audit = format!(
         "{}⭐ Run Audit\nadvisory found\n⚙️ [runner]: exitcode '1': failure\n",
         "checking advisories\n".repeat(4096)
@@ -5348,14 +5177,12 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
                 "url": format!("{url}/jobs/1")}
         ])
     );
-    // Only the failed job's log is read.
     let logs = view["logs"].as_array().unwrap();
     assert_eq!(logs.len(), 1, "{view}");
     assert_eq!(logs[0]["name"], "audit");
     // Forgejo 17 lists the job's steps, which name the failing one.
     assert_eq!(logs[0]["failed_step"], "Audit dependencies");
     assert_eq!(logs[0]["job_url"], format!("{url}/jobs/1"));
-    // The view keeps a failed job's tail; selecting a job reads its whole log.
     assert_eq!(logs[0]["truncated"], true);
     assert!(audit.ends_with(logs[0]["text"].as_str().unwrap()), "{view}");
 
@@ -5381,7 +5208,6 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
     ]);
     assert_eq!(log["text"], audit);
 
-    // The workspace's branch is listed unless another is named.
     let runs = fixture.ok(&[
         "ci",
         "ls",
@@ -5397,7 +5223,6 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
         json!([{"url": url, "branch": "topic", "workflow": "deps.yml", "state": "failed",
             "result": "failure"}])
     );
-    // A PR's runs are those on its head commit.
     let runs = fixture.ok(&["ci", "ls", "--pr", "pr8", "--space", &fixture.id("topic")]);
     assert_eq!(runs[0]["url"], url, "{runs}");
     let output = fixture.run(&["ci", "ls", "--pr", "8", "--branch", "topic"]);
@@ -5410,7 +5235,6 @@ fn forgejo_ci_runs_are_viewed_with_failed_logs_and_listed_by_branch_or_pr() {
 fn ci_run_views_read_every_page_of_jobs_and_tell_apart_jobs_of_one_name() {
     let fixture = Fixture::new(Forge::GitHub, "");
     let job = |id: u64, name: &str, conclusion: &str| json!({"id": id, "name": name, "status": "completed", "conclusion": conclusion});
-    // Eleven pages: a successful "test" job first, and a failed one last.
     let mut responses = json!({
         "GET repos/team/project/actions/runs/12": {"body": {"id": 12, "head_branch": "topic",
             "status": "completed", "conclusion": "failure",
@@ -5432,8 +5256,6 @@ fn ci_run_views_read_every_page_of_jobs_and_tell_apart_jobs_of_one_name() {
     fixture.respond(responses);
     let view = fixture.ok(&["view", "ci12", "--space", &fixture.id("topic")]);
     assert_eq!(view["jobs"].as_array().unwrap().len(), 1001);
-    // The failed job on the last page is the one whose log is read, though a
-    // successful job shares its name.
     let logs = view["logs"].as_array().unwrap();
     assert_eq!(logs.len(), 1, "{view}");
     assert_eq!(
@@ -5460,7 +5282,6 @@ fn ci_run_views_read_every_page_of_jobs_and_tell_apart_jobs_of_one_name() {
     ]);
     assert_eq!(log["text"], "boom\n", "{log}");
 
-    // A run's job log and a PR's check log are selected apart.
     for args in [
         &["view", "ci12", "--check", "test"][..],
         &["view", "8", "--job", "test"],
@@ -5470,7 +5291,6 @@ fn ci_run_views_read_every_page_of_jobs_and_tell_apart_jobs_of_one_name() {
     }
 }
 
-/// Run a Shoal command inside the workspace, as its agent would.
 fn scoped(fixture: &Fixture, args: &[&str]) -> Value {
     let shoal = support::shoal_binary();
     let output = fixture.run(
@@ -5491,9 +5311,8 @@ fn scoped(fixture: &Fixture, args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The keys and bodies of requests that change something on the forge.
-/// They leave out the daemon's background poll, which only reads, whenever
-/// its pass runs.
+/// The daemon's background poll, which only reads, runs whenever its pass
+/// does.
 fn writes(fixture: &Fixture) -> Vec<Value> {
     fixture
         .requests()
@@ -5503,8 +5322,7 @@ fn writes(fixture: &Fixture) -> Vec<Value> {
         .collect()
 }
 
-/// Whether a logged request only reads: a GET, or a GraphQL query, such as
-/// GitHub's read of a PR's review threads.
+/// GitHub reads a PR's review threads with a GraphQL query.
 fn reads(request: &Value) -> bool {
     let key = request[0].as_str().unwrap();
     key.starts_with("GET")
@@ -5514,7 +5332,6 @@ fn reads(request: &Value) -> bool {
                 .is_some_and(|query| query.starts_with("query")))
 }
 
-/// The workspace's new agent messages.
 fn messages(fixture: &Fixture) -> Vec<String> {
     fixture
         .ok(&["alert", "list", "--unread", "--space", &fixture.id("topic")])
@@ -5548,8 +5365,6 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     assert_eq!(proposed["status"], "pending");
     assert_eq!(proposed["specification"]["issue"]["title"], "Flaky");
     assert_eq!(proposed["specification"]["workspace"]["branch"], "topic");
-    // Repeating the command returns the same proposal; asking to link it is
-    // another proposal.
     assert_eq!(
         scoped(&fixture, &open)["proposed"]["selector"],
         proposed["selector"]
@@ -5564,8 +5379,6 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["space"], "topic");
 
-    // A worktree replaced while the proposal waits is refused before
-    // anything is sent, and the proposal stays.
     let workspace = fixture.ok(&["status", &fixture.id("topic")])["workspace"].clone();
     let marker =
         Path::new(workspace["checkout"]["git_dir"].as_str().unwrap()).join("shoal-workspace");
@@ -5596,7 +5409,6 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     assert!(told[0].contains(&id), "{told:?}");
     assert!(told[0].ends_with(&format!("{url} was opened.")), "{told:?}");
 
-    // The user opens directly whatever the setting says.
     let direct = fixture.ok(&[
         "issue",
         "open",
@@ -5608,8 +5420,6 @@ fn proposed_issues_open_on_approval_with_the_users_edits() {
     assert_eq!(direct["created"], true);
 }
 
-/// The output of a chat's agent opening an issue under `config`, and the
-/// authorization of each issue the forge received.
 fn chat_issue_open(config: &str) -> (std::process::Output, Vec<Value>) {
     let fixture = Fixture::new(Forge::Forgejo, config);
     let (mut agent, chat) = fixture.run_chat("planning", &[]);
@@ -5645,8 +5455,6 @@ fn a_chats_change_signs_in_with_the_agent_token() {
     assert_eq!(posts, [json!("token agenttoken")]);
 }
 
-/// Without an agent token, a chat's change is refused before it reaches
-/// the forge, naming the token, though the user's login is set.
 #[test]
 fn a_chats_change_without_an_agent_token_names_it() {
     let (output, posts) = chat_issue_open(
@@ -5663,7 +5471,6 @@ fn a_chats_change_without_an_agent_token_names_it() {
     assert!(posts.is_empty(), "{posts:?}");
 }
 
-/// An agent token that names the user's login makes changes with it.
 #[test]
 fn a_chats_change_takes_the_users_login_by_same_as() {
     let (output, posts) = chat_issue_open(
@@ -5674,9 +5481,6 @@ fn a_chats_change_takes_the_users_login_by_same_as() {
     assert_eq!(posts, [json!("token usertoken")]);
 }
 
-/// A chat's agent proposes an issue as a workspace's does, from no branch
-/// or commit; approval opens it from the chat's checkout and assigns it to
-/// the chat.
 #[test]
 fn a_chats_proposed_issue_opens_from_its_checkout_on_approval() {
     let fixture = Fixture::new(Forge::GitHub, "[permissions]\nissue_open = 'propose'\n");
@@ -5713,7 +5517,6 @@ fn a_chats_proposed_issue_opens_from_its_checkout_on_approval() {
         .unwrap()
         .to_owned();
     assert!(writes(&fixture).is_empty());
-    // The chat's agent lists its own proposals and withdraws one.
     assert_eq!(in_chat(&["approvals"]).as_array().unwrap().len(), 2);
     in_chat(&["approvals", "withdraw", &other]);
     let id = proposed["selector"].as_str().unwrap().to_owned();
@@ -5757,8 +5560,6 @@ fn a_chats_proposed_issue_opens_from_its_checkout_on_approval() {
     agent.wait().unwrap();
 }
 
-/// A chat whose permission opens issues directly opens one a workspace
-/// below it proposes, with its edits, as the user would.
 #[test]
 fn a_parent_with_the_permission_opens_a_proposal_below_it_with_its_edits() {
     let config = "[permissions]\nissue_open = 'propose'\n\
@@ -5846,7 +5647,6 @@ fn denied_and_duplicate_issue_proposals_reach_the_agent_and_outlive_the_workspac
         "GET repos/team/project/issues/40": issue(40, "Flaky"),
         "GET repos/team/project/issues/12": issue(12, "Known"),
         "POST repos/team/project/issues/12/comments": {"status": 201, "body": {"id": 1}},
-        // The first attempt to add the duplicate's finding fails.
         "POST repos/team/project/issues/40/comments": {"status": 500,
             "body": {"message": "unavailable"}},
     });
@@ -5899,8 +5699,6 @@ fn denied_and_duplicate_issue_proposals_reach_the_agent_and_outlive_the_workspac
         );
     }
 
-    // The remaining proposal belongs to the repository, so it stays when the
-    // workspace goes and opens through the repository's checkout.
     fixture.ok(&["rm", "--wait", &fixture.id("topic"), "--yes"]);
     let listed = fixture.ok(&["approvals"]);
     assert_eq!(listed.as_array().unwrap().len(), 1);
@@ -5909,13 +5707,11 @@ fn denied_and_duplicate_issue_proposals_reach_the_agent_and_outlive_the_workspac
     let inbox = fixture.ok(&["inbox"]);
     assert_eq!(inbox[0]["kind"], "approval", "{inbox}");
     assert_eq!(inbox.as_array().unwrap().len(), 1);
-    // Another repository's inbox leaves it out.
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     let filtered = |repo: &Path| fixture.ok(&["inbox", "--repo", repo.to_str().unwrap()]);
     assert_eq!(filtered(&other), json!([]));
     assert_eq!(filtered(&fixture.repo).as_array().unwrap().len(), 1);
-    // Invalid details are refused before the picker would ask which request.
     let blank = fixture.run(&["approvals", "--approve", "--title", " "]);
     assert!(!blank.status.success(), "{}", printed(&blank));
     let comment = json!(["POST repos/team/project/issues/40/comments",
@@ -5929,7 +5725,6 @@ fn denied_and_duplicate_issue_proposals_reach_the_agent_and_outlive_the_workspac
             comment.clone(),
         ]
     );
-    // The request keeps the opened issue, so approving again only finishes it.
     let url = format!("{}/issues/40", fixture.web);
     assert_eq!(fixture.ok(&["approvals"])[0]["url"], url);
     responses["POST repos/team/project/issues/40/comments"] =
@@ -5960,7 +5755,6 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     let head = || git(&path, &["rev-parse", "HEAD"]).trim().to_owned();
 
-    // The branch is pushed and the PR waits for approval at that commit.
     let first = scoped(&fixture, &["pr", "open"])["proposed"].clone();
     assert_eq!(first["target"], "pr_open");
     assert_eq!(first["specification"]["commit"], head());
@@ -5975,7 +5769,6 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
         "pr_proposal"
     );
 
-    // A newer commit outdates the request; the agent is told to propose again.
     git_with_identity(&path, &["commit", "-q", "--allow-empty", "-m", "more"]);
     let first_id = first["selector"].as_str().unwrap().to_owned();
     let stale = fixture.run(&["approvals", "--approve", &first_id]);
@@ -5986,7 +5779,6 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
     assert_ne!(second["selector"], first["selector"]);
     assert_eq!(second["specification"]["commit"], head());
 
-    // A commit pushed past Shoal outdates the request too.
     let pushed = git_with_identity(
         &path,
         &[
@@ -6029,8 +5821,6 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
     );
     let messages = messages(&fixture);
     assert!(messages[0].contains(&url), "{}", messages[0]);
-    // Outdated requests stay until the workspace goes, so their numbers are
-    // not reused for newer ones.
     let listed = fixture.ok(&["approvals"]);
     let statuses: Vec<_> = listed
         .as_array()
@@ -6084,14 +5874,12 @@ fn a_proposed_fork_pr_opens_only_at_the_commit_the_fork_has() {
         "alice/project"
     );
 
-    // The approved commit in another fork does not stand in for the proposed one.
     let bob = root.join("bob.git");
     git(
         &path,
         &["push", "-q", bob.to_str().unwrap(), "HEAD:refs/heads/topic"],
     );
     config(&["config", "remote.pushDefault", "bob"]);
-    // Proposing again from the other fork replaces the pending proposal.
     let reproposed = scoped(&fixture, &["pr", "open"])["proposed"].clone();
     assert_ne!(reproposed["selector"], proposed["selector"]);
     assert_eq!(
@@ -6101,7 +5889,6 @@ fn a_proposed_fork_pr_opens_only_at_the_commit_the_fork_has() {
     outdated(&proposed["selector"]);
     config(&["config", "remote.pushDefault", "alice"]);
 
-    // The fork's branch on the forge decides, whatever the push URL reached.
     respond(&"0".repeat(40));
     let proposed = scoped(&fixture, &["pr", "open"])["proposed"].clone();
     outdated(&proposed["selector"]);
@@ -6143,7 +5930,6 @@ fn proposed_issues_keep_their_attachments_until_decided() {
         &image,
     ];
     let proposed = scoped(&fixture, &open)["proposed"].clone();
-    // The copies are named by the proposal, so proposing again finds it.
     assert_eq!(
         scoped(&fixture, &open)["proposed"]["selector"],
         proposed["selector"]
@@ -6152,7 +5938,6 @@ fn proposed_issues_keep_their_attachments_until_decided() {
         .as_str()
         .unwrap()
         .to_owned();
-    // They live in the repository's directory, not Shoal's state.
     let copies = Path::new(&kept).ancestors().nth(3).unwrap().to_owned();
     assert!(copies.ends_with(".proposals"), "{kept}");
     assert!(
@@ -6162,14 +5947,12 @@ fn proposed_issues_keep_their_attachments_until_decided() {
     let body = proposed["specification"]["issue"]["body"].as_str().unwrap();
     assert!(body.contains(&kept), "{body}");
 
-    // Changing a file proposes anew and leaves the earlier copy alone.
     fs::write(&image, "png2").unwrap();
     let changed = scoped(&fixture, &open)["proposed"].clone();
     assert_ne!(changed["selector"], proposed["selector"]);
     assert_eq!(fs::read_to_string(&kept).unwrap(), "png");
     fixture.ok(&["approvals", "--deny", changed["selector"].as_str().unwrap()]);
 
-    // The agent's files are gone by the time the user approves.
     fs::remove_dir_all(fixture.root.path().join("shots")).unwrap();
     fixture.ok(&[
         "approvals",
@@ -6203,7 +5986,6 @@ fn an_issue_approval_that_fails_after_opening_finishes_on_retry() {
     let fixture = Fixture::new(Forge::Forgejo, "[permissions]\nissue_open = 'propose'\n");
     let mut responses = json!({
         "POST repos/team/project/issues": {"status": 201, "body": {"number": 40}},
-        // Forgejo labels the issue after opening it; the first attempt fails.
         "PUT repos/team/project/issues/40/labels": {"status": 500,
             "body": {"message": "unavailable"}},
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
@@ -6251,7 +6033,6 @@ fn a_pr_approval_that_fails_after_opening_finishes_on_retry() {
         "GET repos/team/project/pulls?state=open&head=team%3Atopic": {"body": []},
         "POST repos/team/project/pulls": {"status": 201, "body": {"number": 9}},
         "GET repos/team/project/pulls/9": {"body": pull(9, "open", "initial", &["bug"])},
-        // Labeling the new PR fails the first time.
         "PUT repos/team/project/issues/9/labels": {"status": 500,
             "body": {"message": "unavailable"}},
     });
@@ -6276,9 +6057,7 @@ fn a_pr_approval_that_fails_after_opening_finishes_on_retry() {
     responses["PUT repos/team/project/issues/9/labels"] = json!({"body": []});
     fixture.respond(responses);
 
-    // A workspace renamed meanwhile does not get the old branch's PR linked.
     let shoal = support::shoal_binary();
-    // The workspace keeps its name through its branch's renames.
     let topic = fixture.id("topic");
     let rename = |to: &str| {
         let renamed = fixture.run(&[
@@ -6315,8 +6094,6 @@ fn a_finding_that_reached_the_forge_is_not_posted_again() {
     let issue = json!({"body": {"number": 40, "title": "Flaky", "state": "open", "labels": []}});
     fixture.respond(json!({
         "POST repos/team/project/issues": {"status": 201, "body": {"number": 40}},
-        // Approval reads the issue it opened and the comment's item; reading
-        // it after the comment is posted fails, in a way not tried again.
         "GET repos/team/project/issues/40": [issue, issue,
             {"status": 403, "body": {"message": "unavailable"}}],
         "POST repos/team/project/issues/40/comments": {"status": 201, "body": {"id": 1}},
@@ -6338,7 +6115,6 @@ fn a_finding_that_reached_the_forge_is_not_posted_again() {
         &flaky,
     ]);
     let approved = fixture.ok(&["approvals", "--approve", &flaky]);
-    // The user hears what the comment's posting could not finish.
     assert!(
         approved["warnings"][0]
             .as_str()
@@ -6380,16 +6156,12 @@ fn issues_open_from_a_registered_checkout_under_its_settings() {
         (output, stderr)
     };
 
-    // Outside a workspace and a checkout, nothing names the repository.
     let (output, stderr) = open_in(fixture.root.path(), &["--label", "type/bug"]);
     assert!(!output.status.success(), "{stderr}");
-    // The repository's required labels apply as in a workspace.
     let (_, stderr) = open_in(&fixture.repo, &["--label", "bug"]);
     assert!(stderr.contains("type/"), "{stderr}");
-    // Opening from a checkout assigns the issue to no workspace.
     let (output, stderr) = open_in(&fixture.repo, &["--label", "type/bug", "--link"]);
     assert!(!output.status.success(), "{stderr}");
-    // A workspace process acts from its own workspace.
     let repository =
         fixture.ok(&["status", &fixture.id("topic")])["workspace"]["repository_id"].clone();
     let method = json!({"open_issue": {"checkout": repository, "repository": null,
@@ -6399,7 +6171,6 @@ fn issues_open_from_a_registered_checkout_under_its_settings() {
     assert_eq!(scoped["type"], "error", "{scoped}");
     assert!(writes(&fixture).is_empty());
 
-    // The user's chat opens directly, whatever `issue_open` says.
     let (output, stderr) = open_in(&fixture.repo, &["--label", "type/bug", "--json"]);
     assert!(output.status.success(), "{stderr}");
     let opened: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -6416,8 +6187,6 @@ fn issues_open_from_a_registered_checkout_under_its_settings() {
     );
 }
 
-/// The output of the user's comment from the registered checkout under
-/// `config`, and the authorization of each comment the forge received.
 fn checkout_comment(config: &str) -> (std::process::Output, Vec<Value>) {
     let fixture = Fixture::new(Forge::Forgejo, config);
     fixture.respond(json!({
@@ -6438,8 +6207,6 @@ fn checkout_comment(config: &str) -> (std::process::Output, Vec<Value>) {
     (output, posts)
 }
 
-/// The user's own change from a registered checkout uses the user's login,
-/// though an agent token is set.
 #[test]
 fn the_users_checkout_changes_use_the_users_login() {
     let (output, posts) = checkout_comment(AGENT_TOKEN);
@@ -6494,13 +6261,11 @@ fn item_commands_act_from_a_registered_checkout() {
     let viewed = in_checkout(&["--json", "view", "i40", "--no-comments"]);
     let viewed: Value = serde_json::from_slice(&viewed.stdout).unwrap();
     assert_eq!(viewed[0]["url"], format!("{}/issues/40", fixture.web));
-    // Commands that read the PR before acting read it from the checkout too.
     let reviewers = in_checkout(&["--json", "pr", "reviewers", "8"]);
     let reviewers: Value = serde_json::from_slice(&reviewers.stdout).unwrap();
     assert_eq!(reviewers[0]["name"], "kim", "{reviewers}");
     let resolved = in_checkout(&["--json", "pr", "resolve", "6", "8"]);
     assert!(resolved.status.success(), "{}", printed(&resolved));
-    // Another repository's reads work there as in a workspace.
     fixture.respond(json!({
         "GET repos/team/tool/labels?per_page=100&page=1": {"body": [{"name": "bug"}]},
         "GET repos/team/tool": {"body": {"name": "tool"}},
@@ -6518,7 +6283,6 @@ fn item_commands_act_from_a_registered_checkout() {
     ];
     let read: Value = serde_json::from_slice(&in_checkout(&api).stdout).unwrap();
     assert_eq!(read, json!({"name": "tool"}));
-    // A checkout links nothing, so the item must be named.
     for args in [&["issue", "close"][..], &["view"]] {
         let refused = in_checkout(args);
         assert!(!refused.status.success(), "{args:?}: {}", printed(&refused));
@@ -6546,7 +6310,6 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
             {"body": {"total_count": 0, "statuses": []}},
         "POST repos/team/project/actions/jobs/11/rerun": {"status": 201},
     }));
-    // Outside every workspace and checkout, as a client such as Quay runs.
     let outside = |args: &[&str]| {
         fixture
             .command()
@@ -6570,12 +6333,10 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
     let labels = read(&["repo", "labels", "--repo", "repo"]);
     assert_eq!(labels[0]["name"], "bug", "{labels}");
-    // An item URL of a registered repository names it as well.
     let url = format!("{}/issues/40", fixture.web);
     let viewed = read(&["view", &url, "--no-comments"]);
     assert_eq!(viewed[0]["title"], "Flaky", "{viewed}");
     fixture.requests();
-    // So do CI actions on a PR's checks, which change no workspace.
     let rerun = read(&[
         "ci", "rerun", "--pr", "8", "--check", "rust", "--repo", "repo",
     ]);
@@ -6600,17 +6361,12 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
         let output = outside(args);
         assert!(!output.status.success(), "{args:?}: {}", printed(&output));
     };
-    // Nothing is linked without a workspace, so the PR must be named.
     refused(&["ci", "rerun", "--repo", "repo"]);
     refused(&["issue", "close", "40", "--repo", "elsewhere"]);
     assert!(writes(&fixture).is_empty());
-    // A workspace process names it too, and reaches it from its own
-    // workspace.
     let listed = scoped(&fixture, &["issue", "ls", "flaky", "--repo", "repo"]);
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
 
-    // A path names the repository from the current directory, and a name
-    // that also names another registration is ambiguous.
     read(&[
         "issue", "comment", "40", "--body", "Seen", "--repo", "./repo",
     ]);
@@ -6642,7 +6398,6 @@ fn approving_a_proposal_warns_about_the_repository_conventions() {
         Forge::GitHub,
         "[permissions]\nissue_open = 'propose'\n[issue]\nrequired_labels = ['type/']\n",
     );
-    // The forge reports the opened issue without the label it was given.
     fixture.respond(json!({
         "POST repos/team/project/issues": {"status": 201, "body": {"number": 40}},
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
@@ -6662,7 +6417,6 @@ fn approving_a_proposal_warns_about_the_repository_conventions() {
 
 #[test]
 fn issues_for_other_repositories_wait_for_approval_unless_settings_say_otherwise() {
-    // The workspace's required labels do not apply to another repository.
     let fixture = Fixture::new(Forge::GitHub, "[issue]\nrequired_labels = ['type/']\n");
     fixture.respond(json!({
         "POST repos/team/tool/issues": {"status": 201, "body": {"number": 5}},
@@ -6684,7 +6438,6 @@ fn issues_for_other_repositories_wait_for_approval_unless_settings_say_otherwise
         proposed["specification"]["repository"],
         "https://github.com/team/tool"
     );
-    // Naming it by URL is the same proposal.
     let by_url = [
         &["issue", "open", "--repo", "git@github.com:team/tool.git"][..],
         &open[4..],
@@ -6696,7 +6449,6 @@ fn issues_for_other_repositories_wait_for_approval_unless_settings_say_otherwise
     );
     assert!(writes(&fixture).is_empty());
 
-    // Another repository's issue cannot be the workspace's assignment.
     let shoal = support::shoal_binary();
     let exec = ["run", "--workspace", &fixture.id("topic"), "--", shoal];
     let linked = fixture.run(&[&exec[..], &open, &["--link"]].concat());
@@ -6723,7 +6475,6 @@ fn issues_for_other_repositories_wait_for_approval_unless_settings_say_otherwise
     );
     assert!(told[0].ends_with(&format!("{url} was opened.")), "{told:?}");
 
-    // A repository can turn it off for agents; the user still opens directly.
     let repo = fixture.repo.to_str().unwrap();
     fixture.ok(&[
         "config",
@@ -6767,8 +6518,6 @@ fn agents_open_issues_directly_on_another_forge_when_allowed() {
     assert_eq!(opened["url"], url);
     assert_eq!(opened["created"], true);
     assert_eq!(opened["linked"], false);
-    // The workspace's commands cannot label an issue there, so nothing
-    // suggests it.
     assert!(opened.get("warnings").is_none(), "{opened}");
     assert_eq!(
         writes(&fixture),
@@ -6783,7 +6532,6 @@ fn agents_open_issues_directly_on_another_forge_when_allowed() {
 #[test]
 fn api_requests_reach_any_path_and_agents_only_read() {
     let fixture = Fixture::new(Forge::Forgejo, AGENT_TOKEN);
-    // Longer than one protocol frame, so it arrives in pieces.
     let branches: Vec<Value> = (0..400)
         .map(|n| json!({"name": format!("b{n}"), "commit": {"message": "\"x\"".repeat(100)}}))
         .collect();
@@ -6818,7 +6566,6 @@ fn api_requests_reach_any_path_and_agents_only_read() {
         ]
     );
 
-    // Outside a workspace, a bad path fails before a repository is chosen.
     let output = fixture
         .command()
         .current_dir(fixture.root.path())
@@ -6829,7 +6576,6 @@ fn api_requests_reach_any_path_and_agents_only_read() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("`..`"), "{stderr}");
 
-    // `{owner}` and `{repo}` name the repository `--repo` names.
     fixture.respond(json!({"GET repos/team/tool": {"body": {"name": "tool"}}}));
     let other = [
         "forge",
@@ -6844,8 +6590,6 @@ fn api_requests_reach_any_path_and_agents_only_read() {
         [json!(["GET repos/team/tool", null, "token usertoken"])]
     );
 
-    // Braces and brackets go out in one request, percent-encoded where a
-    // URL path needs it, never expanded as a glob.
     fixture.respond(json!({"GET repos/team/project/%7Ba,b%7D[1-2]": {"body": {"one": true}}}));
     let globbed = fixture.ok_in_topic(&["forge", "api", "repos/{owner}/{repo}/{a,b}[1-2]"]);
     assert_eq!(globbed, json!({"one": true}));
@@ -6861,7 +6605,6 @@ fn api_requests_reach_any_path_and_agents_only_read() {
         "GET repos/team/project/branches?limit=400&page=1": {"body": branches},
     }));
 
-    // The agent reads as itself, and writes only when the repository lets it.
     assert_eq!(scoped(&fixture, &["forge", "api", path]), json!(branches));
     assert_eq!(
         fixture.requests(),
@@ -6903,8 +6646,6 @@ fn downloads_read_files_on_the_forge_with_its_login() {
     let output = fixture.run_in_topic(&["forge", "download", &url, "-o", "-"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(output.stdout, b"PNG");
-    // A workspace process downloads as its agent account, and a chat in the
-    // registered checkout with the user's logins.
     scoped(&fixture, &["forge", "download", &url, "-o", saved_arg]);
     let in_checkout = fixture
         .command()
@@ -6923,7 +6664,6 @@ fn downloads_read_files_on_the_forge_with_its_login() {
         ]
     );
 
-    // A malformed URL fails before a repository is chosen.
     let output = fixture
         .command()
         .current_dir(fixture.root.path())
@@ -6934,7 +6674,6 @@ fn downloads_read_files_on_the_forge_with_its_login() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("HTTP"), "{stderr}");
 
-    // The login goes to no other host.
     let output = fixture.run_in_topic(&[
         "forge",
         "download",
@@ -6948,7 +6687,6 @@ fn downloads_read_files_on_the_forge_with_its_login() {
 
 #[test]
 fn gitlab_downloads_read_an_upload_from_its_api_route() {
-    // The scripted forge answers for GitLab too.
     let config = "[machine.forges.\"gitlab.com\"]\nagent_token = \"agenttoken\"\n";
     let fixture = Fixture::new(Forge::GitHub, config);
     let root = fixture.root.path();
@@ -6985,9 +6723,6 @@ fn gitlab_downloads_read_an_upload_from_its_api_route() {
     );
 }
 
-/// Git's credential helper gives a scoped process the agent token of an
-/// HTTPS host, and the user's own processes and other protocols nothing;
-/// a token it cannot read stops Git instead of letting it ask for another.
 #[test]
 fn the_git_credential_helper_answers_scoped_processes_with_the_agent_token() {
     let broken = "[machine.forges.\"broken.example\"]\ntype = \"forgejo\"\nagent_token = { cmd = [\"false\"] }\n";
