@@ -31,8 +31,11 @@ shows, say so when you ask.
   with `shoal pr open`.
 - To save it locally, write only what the committed config lacks or must
   change, since the committed config still applies beneath it option by
-  option. Nothing writes files beside the local config, so give its commands
-  inline. Test the setup script with `shoal setup` in a throwaway workspace,
+  option. Write each script it runs, such as setup or a hook, as an
+  executable file in the `.shoal` directory that holds the local config,
+  whose path `shoal repo config <repository>` prints. Name the script in the
+  config by its path relative to that directory. Test the setup script with
+  `shoal setup` in a throwaway workspace,
   `shoal create --repo <repository> --no-branch`; your `shoal done` removes it.
 
 Finish with `shoal done`.

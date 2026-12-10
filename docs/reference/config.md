@@ -34,9 +34,10 @@ repository already has.
   file exists, with the scripts the config runs. It checks the config, tests
   the setup script with `shoal setup`, commits the files and opens a PR.
 - **Save locally**: the agent writes the repository's
-  [local config](#store-repository-config-outside-git), with its commands
-  inline. It tests the setup script with `shoal setup` in a throwaway child
-  workspace, which its `shoal done` removes.
+  [local config](#store-repository-config-outside-git), and the scripts it
+  runs as executables in the `.shoal` directory that holds it. It tests the
+  setup script with `shoal setup` in a throwaway child workspace, which its
+  `shoal done` removes.
 
 ## Inspect effective configuration
 
