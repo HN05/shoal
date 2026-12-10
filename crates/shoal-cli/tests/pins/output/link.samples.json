@@ -249,6 +249,11 @@
       "resolved_at": 1795900060
     },
     "selector": "s4/t4",
+    "settling": {
+      "outcome": "wont-fix",
+      "post": 3,
+      "reason": "Only tests call it"
+    },
     "space": "laptop",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
     "space_number": 4
@@ -272,6 +277,11 @@
     "name": "fix-login",
     "opener": "user",
     "selector": "s6/t6",
+    "settling": {
+      "outcome": "false-positive",
+      "post": 4,
+      "reason": "The caller checks it"
+    },
     "space": "fix-login",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
     "space_number": 6,
@@ -302,6 +312,11 @@
       "resolved_at": 1795900300
     },
     "selector": "s8/t8",
+    "settling": {
+      "issue": "#12",
+      "outcome": "deferred",
+      "post": 5
+    },
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
     "space_number": 8
@@ -331,6 +346,11 @@
       "resolved_at": 1795900420
     },
     "selector": "s10/t10",
+    "settling": {
+      "outcome": "wont-fix",
+      "post": 3,
+      "reason": "Only tests call it"
+    },
     "space": "laptop",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
     "space_number": 10
@@ -375,6 +395,11 @@
       "resolved_at": 1795900540
     },
     "selector": "s12/t12",
+    "settling": {
+      "outcome": "false-positive",
+      "post": 4,
+      "reason": "The caller checks it"
+    },
     "space": "fix-login",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
     "space_number": 12
@@ -418,6 +443,11 @@
       "resolved_at": 1795900660
     },
     "selector": "s14/t14",
+    "settling": {
+      "issue": "#12",
+      "outcome": "deferred",
+      "post": 5
+    },
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
     "space_number": 14

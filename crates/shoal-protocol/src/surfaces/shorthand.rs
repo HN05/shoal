@@ -10,10 +10,19 @@ impl Surface {
         let unmarked = recommended.filter(|_| marked.is_none());
         let mut parts: Vec<Part> = (1..)
             .zip(choices)
-            .map(|(number, choice)| button(number, choice, marked == Some(number)))
+            .map(|(number, choice)| button(&number.to_string(), choice, marked == Some(number)))
             .collect();
         parts.extend(unmarked.map(|text| note("recommendation", format!("Recommended: {text}"))));
         parts.extend(reason.map(|reason| note("reason", format!("Reason: {reason}"))));
+        column(parts)
+    }
+
+    /// A surface offering one button per action of `actions`, each with
+    /// its label, whose answer names the action.
+    pub fn buttons(actions: &[(&str, &str)]) -> Self {
+        let parts = (actions.iter())
+            .map(|(action, label)| button(action, label, false))
+            .collect();
         column(parts)
     }
 
@@ -28,13 +37,13 @@ fn marked(choices: &[String], recommended: &str) -> Option<usize> {
     })
 }
 
-fn button(number: usize, choice: &str, recommended: bool) -> Part {
-    let (id, label) = (format!("choice-{number}"), format!("choice-{number}-label"));
+fn button(action: &str, choice: &str, recommended: bool) -> Part {
+    let (id, label) = (format!("choice-{action}"), format!("choice-{action}-label"));
     let variant = if recommended { "primary" } else { "default" };
     let components = vec![
         json!({
             "id": id, "component": "Button", "child": label, "variant": variant,
-            "action": {"event": {"name": number.to_string()}},
+            "action": {"event": {"name": action}},
         }),
         json!({"id": label, "component": "Text", "text": choice}),
     ];

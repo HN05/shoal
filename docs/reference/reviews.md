@@ -154,6 +154,17 @@ resolve` and one outcome with its data:
 | `duplicate` | Another thread makes the same point | `--of <thread>` |
 | `withdrawn` | It no longer applies | `--reason`, optional |
 
+A blocker resolved as `false-positive`, `wont-fix` or `deferred` stays open
+until its reviewer or you agree. The resolve posts the outcome with Agree and
+Disagree choices, which wake the reviewer. The reviewer, or you, answers:
+
+```sh
+shoal send s3/t4 --action agree      # Resolves the finding with that outcome
+shoal send s3/t4 --action disagree   # Keeps it open
+```
+
+Your own resolve of a blocker needs nobody's agreement.
+
 Fix a finding after `shoal thread switch` to its thread. The edits made then
 belong to the thread, and the next review checks the finding against them.
 

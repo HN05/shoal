@@ -38,6 +38,7 @@ pub(crate) mod rechecks;
 mod records;
 
 mod resolving;
+pub(crate) mod settling;
 mod stored;
 
 pub use chat::{number_of, record_replies as record_chat_replies};

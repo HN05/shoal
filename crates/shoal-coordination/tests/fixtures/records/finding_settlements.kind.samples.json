@@ -1,0 +1,29 @@
+[
+  {
+    "outcome": {
+      "outcome": "wont-fix",
+      "reason": "Only tests call it"
+    },
+    "post_id": 9,
+    "proposer": "work",
+    "thread_id": 4
+  },
+  {
+    "outcome": {
+      "outcome": "false-positive",
+      "reason": "The caller checks it"
+    },
+    "post_id": 10,
+    "proposer": "work",
+    "thread_id": 5
+  },
+  {
+    "outcome": {
+      "issue": "#12",
+      "outcome": "deferred"
+    },
+    "post_id": 11,
+    "proposer": "work",
+    "thread_id": 6
+  }
+]

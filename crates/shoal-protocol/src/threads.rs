@@ -427,6 +427,51 @@ pub struct Resolution {
     pub resolved_at: crate::time::UnixTime,
 }
 
+/// An outcome a finding's holder proposed, and the post whose surface asks
+/// the reviewer to agree to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Settling {
+    #[serde(flatten)]
+    pub outcome: Disputed,
+    pub post: i64,
+}
+
+/// An outcome that disputes a reviewer's finding: its claim is wrong, or
+/// holds but the code stays or other work fixes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "outcome", rename_all = "kebab-case")]
+pub enum Disputed {
+    FalsePositive { reason: String },
+    WontFix { reason: String },
+    Deferred { issue: String },
+}
+
+impl Disputed {
+    /// `outcome` when it disputes a finding.
+    pub fn of(outcome: &Outcome) -> Option<Self> {
+        match outcome.clone() {
+            Outcome::FalsePositive { reason } => Some(Self::FalsePositive { reason }),
+            Outcome::WontFix { reason } => Some(Self::WontFix { reason }),
+            Outcome::Deferred { issue } => Some(Self::Deferred { issue }),
+            Outcome::Answered
+            | Outcome::Done
+            | Outcome::Fixed
+            | Outcome::Duplicate { .. }
+            | Outcome::Withdrawn { .. }
+            | Outcome::Closed { .. } => None,
+        }
+    }
+
+    /// The outcome that resolves the finding once agreed.
+    pub fn outcome(&self) -> Outcome {
+        match self.clone() {
+            Self::FalsePositive { reason } => Outcome::FalsePositive { reason },
+            Self::WontFix { reason } => Outcome::WontFix { reason },
+            Self::Deferred { issue } => Outcome::Deferred { issue },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Thread {
     /// Its record's ID, which outlasts a change of its number.
@@ -449,6 +494,11 @@ pub struct Thread {
     pub posts: Vec<Post>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<Resolution>,
+    /// The outcome its holder proposed for a reviewer's blocker, which
+    /// waits for the reviewer's or the user's agreement; the thread stays
+    /// open until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settling: Option<Settling>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub working: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

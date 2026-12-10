@@ -42,6 +42,7 @@ crate::output::one_of! {
 crate::output::one_of! {
     /// What `shoal send` prints: the alert it sent, the final message it marks
     /// to send, or the thread it posted in.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Delivered {
         Sent(shoal_protocol::alerts::Sent),
         Marked(shoal_protocol::chat_marks::ChatMarked),

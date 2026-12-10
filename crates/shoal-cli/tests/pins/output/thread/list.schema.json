@@ -819,6 +819,68 @@
       ],
       "type": "object"
     },
+    "Settling": {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "false-positive",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "wont-fix",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "issue": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "deferred",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "issue"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "post": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "post"
+      ],
+      "type": "object"
+    },
     "Severity": {
       "enum": [
         "blocker",
@@ -919,6 +981,16 @@
         },
         "selector": {
           "type": "string"
+        },
+        "settling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Settling"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "space": {
           "$ref": "#/$defs/SpaceName"

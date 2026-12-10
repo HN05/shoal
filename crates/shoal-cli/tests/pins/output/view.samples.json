@@ -534,6 +534,11 @@
             "resolved_at": 1795900120
           },
           "selector": "s5/t5",
+          "settling": {
+            "outcome": "wont-fix",
+            "post": 3,
+            "reason": "Only tests call it"
+          },
           "space": "Plan",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
           "space_number": 5
@@ -551,6 +556,11 @@
           "name": "fix-login",
           "opener": "user",
           "selector": "s6/t6",
+          "settling": {
+            "outcome": "false-positive",
+            "post": 4,
+            "reason": "The caller checks it"
+          },
           "space": "fix-login",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
           "space_number": 6,
@@ -576,6 +586,11 @@
             "resolved_at": 1795900240
           },
           "selector": "s7/t7",
+          "settling": {
+            "issue": "#12",
+            "outcome": "deferred",
+            "post": 5
+          },
           "space": "laptop",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
           "space_number": 7
@@ -602,6 +617,11 @@
             "resolved_at": 1795900300
           },
           "selector": "s8/t8",
+          "settling": {
+            "outcome": "wont-fix",
+            "post": 3,
+            "reason": "Only tests call it"
+          },
           "space": "Plan",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
           "space_number": 8
@@ -651,6 +671,11 @@
             "resolved_at": 1795900420
           },
           "selector": "s10/t10",
+          "settling": {
+            "outcome": "false-positive",
+            "post": 4,
+            "reason": "The caller checks it"
+          },
           "space": "laptop",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
           "space_number": 10
@@ -692,6 +717,11 @@
             "resolved_at": 1795900540
           },
           "selector": "s12/t12",
+          "settling": {
+            "issue": "#12",
+            "outcome": "deferred",
+            "post": 5
+          },
           "space": "fix-login",
           "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
           "space_number": 12

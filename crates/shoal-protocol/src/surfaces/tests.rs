@@ -57,6 +57,16 @@ fn the_choices_shorthand_passes_its_own_checks() {
 }
 
 #[test]
+fn an_actions_surface_passes_its_checks_and_takes_each_action_by_name() {
+    let surface = Surface::buttons(&[("agree", "Agree"), ("disagree", "Disagree")]);
+    assert_eq!(surface.clone().checked(&[]).unwrap(), surface);
+    let label = |id| surface.action(id).map(|action| action.label);
+    assert_eq!(label("agree").as_deref(), Some("Agree"));
+    assert_eq!(label("disagree").as_deref(), Some("Disagree"));
+    assert!(surface.resolve("1", Default::default()).is_err());
+}
+
+#[test]
 fn a_surface_of_another_shape_or_catalog_is_refused() {
     let stream = Surface::new(
         json!({"version": "1.0", "updateComponents": {"surfaceId": "s", "components": []}}),

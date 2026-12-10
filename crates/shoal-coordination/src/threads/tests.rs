@@ -1043,6 +1043,16 @@ pub(crate) async fn finding(
     workspace: &Workspace,
     reviewer: &Workspace,
 ) -> Thread {
+    finding_of(fixture, workspace, reviewer, Severity::ShouldFix).await
+}
+
+/// [`finding`] of `severity`.
+pub(crate) async fn finding_of(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    reviewer: &Workspace,
+    severity: Severity,
+) -> Thread {
     let (id, reviewer) = (workspace.id.clone(), reviewer.id.clone());
     (fixture.store())
         .write(move |tx| {
@@ -1053,7 +1063,7 @@ pub(crate) async fn finding(
                     review,
                     reviewer: &reviewer,
                     workspace: &id,
-                    severity: Severity::ShouldFix,
+                    severity,
                     title: "Unclear",
                     body: "Name it.",
                     code: Vec::new(),

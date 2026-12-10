@@ -64,6 +64,12 @@ pub trait Requester: Copy {
     /// since the review then attests the influencer's work.
     fn vouches_for_reviews(self) -> bool;
 
+    /// Whether its settling of a reviewer's blocker needs nobody's
+    /// agreement, and its answer to a holder's proposed outcome agrees or
+    /// disagrees for the reviewer: the user's do, and a space's process's
+    /// do not.
+    fn agrees_for_reviewers(self) -> bool;
+
     /// Whether its terminal attaches to an agent that runs on another
     /// machine, which lets placement start its `--here` launch there: the
     /// user's does, and a space's process cannot.
@@ -186,6 +192,10 @@ impl Requester for &Caller {
     }
 
     fn vouches_for_reviews(self) -> bool {
+        self.is_root()
+    }
+
+    fn agrees_for_reviewers(self) -> bool {
         self.is_root()
     }
 

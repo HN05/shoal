@@ -767,7 +767,11 @@ lines. Once the review is submitted, its summary and all its threads reach
 the workspace's agent in one message, and its coordinator as one line.
 
 The holder resolves a finding's thread with `thread resolve` and an outcome,
-or posts in it with `send`, which wakes the reviewer to answer there. The next
+or posts in it with `send`, which wakes the reviewer to answer there. A
+blocker resolved as `false-positive`, `wont-fix` or `deferred` stays open
+until the reviewer or the user agrees: the resolve posts Agree and Disagree
+choices, answered with `send <thread> --action agree|disagree`. Disagreeing
+keeps the finding open. The next
 review checks each `fixed` finding against the edits made for its thread.
 When the problem remains, it reopens the thread with a post saying why.
 

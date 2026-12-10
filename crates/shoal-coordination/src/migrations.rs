@@ -10,6 +10,7 @@ use crate::code::CodeKind;
 use crate::edits::baselines::{BaseKind, CommandKind, EditReportKind};
 use crate::edits::records::{EntryKind, NumberingKind, PointerKind, StateKind, SwitchKind};
 use crate::scope::tokens::ScopeKind;
+use crate::threads::settling::SettlingKind;
 use crate::threads::{HolderKind, LinkKind, PostFileKind, PostKind, ThreadStateKind};
 
 mod edit_index_in_records;
@@ -45,6 +46,7 @@ pub static SCHEMA: Schema = Schema {
         PostFileKind::INFO,
         CodeKind::INFO,
         RequestKind::INFO,
+        SettlingKind::INFO,
     ],
     table_references: &[],
 };

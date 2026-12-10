@@ -136,6 +136,7 @@ fn thread(
         created_at: stored.created_at,
         posts: Vec::new(),
         resolution,
+        settling: super::settling::shown(state, stored.id)?,
         working: crate::edits::records::works_for(state, &stored.holder_id, stored.id),
         held: stored.held,
         edits: Vec::new(),
@@ -724,6 +725,7 @@ pub(super) fn set_resolution(
         ..thread
     };
     stored::put(tx, resolved);
+    super::settling::clear(tx, id);
     crate::edits::records::drop_stale_switches(tx, id)?;
     let after = resolution.map(|resolution| &resolution.outcome);
     if before.as_ref() != after

@@ -46,6 +46,7 @@ fn thread(opener: Sender, holder: Holder, posts: Vec<Post>) -> Thread {
         created_at: crate::time::UnixTime::from_seconds(1),
         posts,
         resolution: None,
+        settling: None,
         working: false,
         held: false,
         edits: Vec::new(),
@@ -306,4 +307,24 @@ fn a_thread_number_keeps_its_form_on_the_wire() {
         let json = serde_json::to_string(&number).unwrap();
         assert_eq!(serde_json::from_str::<ThreadNumber>(&json).unwrap(), number);
     }
+}
+
+#[test]
+fn only_an_outcome_that_disputes_a_finding_is_disputed_and_reads_back() {
+    let disputing = [
+        Outcome::FalsePositive {
+            reason: "The caller checks it".into(),
+        },
+        Outcome::WontFix {
+            reason: "Only tests call it".into(),
+        },
+        Outcome::Deferred {
+            issue: "#12".into(),
+        },
+    ];
+    for outcome in disputing {
+        let disputed = Disputed::of(&outcome).expect("it disputes the finding");
+        assert_eq!(disputed.outcome(), outcome);
+    }
+    assert_eq!(Disputed::of(&Outcome::Fixed), None);
 }

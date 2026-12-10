@@ -131,6 +131,7 @@ fn a_release_records_the_opening_then_each_held_post_that_forwards_nothing() {
             post_of("Or SQLite?", None),
         ],
         resolution: None,
+        settling: None,
         working: false,
         held: true,
         edits: Vec::new(),

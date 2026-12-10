@@ -177,9 +177,13 @@ pub(super) async fn resolve(
 ) -> Result<i32> {
     let from = acting_space(ctx).await?;
     let thread = threads::resolve(&ctx.paths, number, resolving, from).await?;
-    let settled = match &thread.resolution {
-        Some(resolution) => resolution.outcome.describe(),
-        None => "reopened".into(),
+    let settled = match (&thread.resolution, &thread.settling) {
+        (Some(resolution), _) => resolution.outcome.describe(),
+        (None, Some(settling)) => format!(
+            "waits for its reviewer or the user to agree to {}",
+            settling.outcome.outcome().describe()
+        ),
+        (None, None) => "reopened".into(),
     };
     ctx.emit(
         &format!("Thread {} {settled}.", thread.number.thread()),

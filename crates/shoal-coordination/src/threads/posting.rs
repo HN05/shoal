@@ -25,7 +25,7 @@ use crate::{
     daemon::Records,
     follow_ups::{FollowUp, FollowUps},
     model::Space,
-    scope::Caller,
+    scope::{Caller, Requester as _},
 };
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 
@@ -248,6 +248,7 @@ pub fn record_post(
         },
     )?;
     crate::edits::records::point(tx, recorded, attached.edits)?;
+    super::settling::answered(tx, id, post)?;
     let thread = records::reread(tx, id)?;
     records::ensure_fits(&thread)?;
     let mut follow_ups = delivery::changed();
@@ -281,7 +282,14 @@ impl Coordination {
         let code = self.new_code(daemon, caller, code).await?;
         let edits = self.named_edits(daemon, caller, None, &edits).await?;
         let thread = self.readable_thread(daemon, caller, number).await?;
-        let side = self.posting_side(daemon, caller, &thread).await?;
+        let side = match super::settling::answers_for_reviewer(
+            caller.agrees_for_reviewers(),
+            &thread,
+            &post,
+        ) {
+            true => Some(Side::Opener),
+            false => self.posting_side(daemon, caller, &thread).await?,
+        };
         let attached: Vec<&str> = (attachments.iter())
             .filter_map(|file| file.path.file_name()?.to_str())
             .collect();

@@ -12,9 +12,9 @@ use shoal_store::Write;
 use super::{
     delivery::{self, Party, Texts},
     rechecks::{self, Seen},
-    records,
+    records, settling,
 };
-use crate::scope::Caller;
+use crate::scope::{Caller, Requester as _};
 
 impl Coordination {
     /// Resolve the thread `number` for `caller` as `resolving` says, or
@@ -43,6 +43,14 @@ impl Coordination {
                     .await?,
             ),
         };
+        if let Some(resolution) = &resolution {
+            let agrees_itself = caller.agrees_for_reviewers();
+            if settling::needs_agreement(&thread, side, &resolution.outcome, agrees_itself) {
+                return self
+                    .propose_settlement(daemon, caller, &thread, &resolution.outcome)
+                    .await;
+            }
+        }
         let by = match Sender::of_party(&caller.space_id) {
             Sender::User => "the user".to_owned(),
             Sender::Space | Sender::Shoal => self.speaker(daemon, caller).await?.label(),

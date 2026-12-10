@@ -378,6 +378,10 @@ Withdrawing takes back the holder's unread alerts of the thread, so nobody is
 asked to decide what no longer matters. The other side hears of any other
 resolution once it has heard of the thread.
 
+A holder's resolve of a reviewer's blocker that disputes it only proposes the
+outcome, until the reviewer or the user agrees, as
+[reviews](reviews.md#a-disputed-blocker-needs-the-reviewers-agreement) say.
+
 ### Reading and linking
 
 A space took part in a thread as the space the thread is numbered in, or as

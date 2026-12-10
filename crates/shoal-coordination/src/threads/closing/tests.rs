@@ -34,6 +34,7 @@ fn closed(space: &str, holder: &str, resolver: &str, cause: CloseCause) -> Threa
             by_space: Some(SpaceId::from(resolver)),
             resolved_at: UnixTime::from_seconds(2),
         }),
+        settling: None,
         working: false,
         held: false,
         edits: Vec::new(),

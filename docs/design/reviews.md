@@ -104,6 +104,17 @@ the earlier reviews alone, as inputs to the message, so the question carries
 no cap on rounds and no score. A round is a reviewed commit, so reviewers of
 several agents that review the same commit share its round.
 
+### A disputed blocker needs the reviewer's agreement
+
+The holder settles a blocker as `fixed` or `duplicate` alone, since the next
+review checks a fix, and a duplicate leaves its original open. Settling one
+any other way disputes the reviewer's claim. So the resolve proposes the
+outcome instead, in a post whose Agree and Disagree choices wake the
+reviewer. The finding stays open, and keeps its review from attesting, until
+the reviewer or the user agrees. A disagreement keeps it open. The user's own
+resolve needs nobody's agreement, since the attestation guards the user's
+judgment.
+
 ### Wrong claims are fixed in the rules
 
 A finding resolved `false-positive` stays with its review. Later reviews of
