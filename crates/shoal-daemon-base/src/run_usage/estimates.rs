@@ -89,7 +89,7 @@ fn calibrated<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Opt
         (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
     };
     let errors = errors(runs, key, &own, measure)?;
-    calibration::part(central, source, &errors, own.stopped_share())
+    calibration::part(central, source, &errors)
 }
 
 /// The prediction errors that set the margin of `key`'s `measure`, whose

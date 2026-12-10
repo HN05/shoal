@@ -18,8 +18,7 @@ fn own_estimate(history: &History) -> Option<Estimate> {
         errors: history.errors(),
         source: EstimateSource::Own,
     };
-    let stopped = history.stopped_share();
-    let memory = part(history.central()?, EstimateSource::Own, &errors, stopped)?;
+    let memory = part(history.central()?, EstimateSource::Own, &errors)?;
     Some(estimate(memory, None))
 }
 
@@ -56,16 +55,25 @@ fn a_stop_raises_the_estimate_above_the_stopped_peak() {
 }
 
 #[test]
-fn a_stop_raises_a_steady_key_s_estimate_by_as_much_as_it_passed_its_prediction() {
+fn a_stop_sets_the_floor_and_the_errors_the_margin_above_it() {
+    let mut history = whole(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 12]);
+    history.0.push(Observation::AtLeast(12 * GIB));
+
+    // The errors are eight of nothing and two of half the prediction, of
+    // which the 90th percentile is 0.5: 12 GiB and half again.
+    assert_eq!(margin_share(&history.errors()), Some(0.5));
+    let raised = own_estimate(&history).map(|estimate| estimate.memory);
+    assert_eq!(raised, Some(18 * GIB));
+}
+
+#[test]
+fn a_lone_stop_on_a_steady_key_adds_only_its_errors_margin() {
     let mut history = whole(&[8; 30]);
     history.0.push(Observation::AtLeast(12 * GIB));
 
-    assert_eq!(history.stopped_share(), 0.5);
     let raised = own_estimate(&history).map(|estimate| estimate.memory);
-    assert_eq!(raised, Some(18 * GIB));
 
-    history.0.push(Observation::Exact(8 * GIB));
-    assert_eq!(history.stopped_share(), 0.0);
+    assert_eq!(raised, Some(12 * GIB));
 }
 
 #[test]
@@ -189,7 +197,7 @@ fn a_key_without_errors_is_unknown() {
         errors: Vec::new(),
         source: EstimateSource::Repository,
     };
-    assert_eq!(part(GIB as f64, EstimateSource::Own, &errors, 0.0), None);
+    assert_eq!(part(GIB as f64, EstimateSource::Own, &errors), None);
 }
 
 /// Histories of a few runs, whole or stopped, of up to 32 GiB.

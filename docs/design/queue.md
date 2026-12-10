@@ -504,11 +504,11 @@ lower bound on what the job needs. So did one admitted without an estimate,
 whose peak is the only evidence. A run stopped within its estimate tells
 nothing: protection stops by rank, not by who overran, so it may have been
 stopped for work beside it. Until a later whole run says what it needs,
-the central prediction is at least the highest such peak, and the margin at
-least the share by which the run passed its prediction, since it would have
-gone further. Its error also joins the job's errors, so the margin stays
-higher after a whole run follows. The next admission then waits for more than the stopped run reached,
-rather than admitting the job where it was stopped again. A run cut short for
+the central prediction is at least the highest such peak. The margin comes
+from the job's errors as for any run, and the stop's error joins them, so it
+stays higher after a whole run follows. The next admission then waits for
+more than the stopped run reached, rather than admitting the job where it was
+stopped again. A run cut short for
 any other reason, such as `shoal stop` or the machine's sleep, says nothing of
 what the job needs, and the estimate leaves it out.
 
