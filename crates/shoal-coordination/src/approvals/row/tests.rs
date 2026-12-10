@@ -287,5 +287,9 @@ fn specifications() -> Vec<serde_json::Value> {
         serde_json::json!({
             "action": "shoal read 4, reading worktree 2 (w2)", "worktree": "w2",
         }),
+        serde_json::json!({
+            "action": "add skill notes to source mac (sha256 0123456789abcdef)",
+            "detail": "+Take notes\n",
+        }),
     ]
 }

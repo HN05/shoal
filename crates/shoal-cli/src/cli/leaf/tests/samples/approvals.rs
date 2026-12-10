@@ -199,6 +199,15 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             json!({"action": "shoal worktree write, reaching worktree 2", "worktree": "w2"}),
             json!({}),
         ),
+        request(
+            25,
+            "action/skills",
+            json!({
+                "action": "add skill notes to source mac (sha256 0123456789abcdef)",
+                "detail": "diff --git a/notes/SKILL.md b/notes/SKILL.md\n+Take notes\n",
+            }),
+            json!({}),
+        ),
     ])
 }
 

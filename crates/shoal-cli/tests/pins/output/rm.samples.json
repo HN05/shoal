@@ -144,6 +144,7 @@
       "pr_review": "propose",
       "push": "deny",
       "read_any_space": "direct",
+      "skills": "propose",
       "skip_queue": "propose",
       "triggers": "propose",
       "user_holds": "propose"

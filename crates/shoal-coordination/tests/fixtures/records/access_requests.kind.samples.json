@@ -881,5 +881,28 @@
     },
     "status": "pending",
     "target": "hold/review-26"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-27",
+    "lifetime": "workspace",
+    "name": "review-27",
+    "number": {
+      "item": 27,
+      "number": "3.27",
+      "space_number": 3
+    },
+    "order": 27,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "action": "add skill notes to source mac (sha256 0123456789abcdef)",
+      "detail": "+Take notes\n"
+    },
+    "status": "pending",
+    "target": "hold/review-27"
   }
 ]

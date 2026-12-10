@@ -166,7 +166,7 @@ fn print_details(ctx: &Context, request: &ApprovalRequest) {
     for line in ui::aligned(detail_rows(request), palette) {
         outln!("  {line}");
     }
-    if let Some(body) = proposed_body(request).filter(|body| !body.trim().is_empty()) {
+    if let Some(body) = shown_body(&request.specification).filter(|body| !body.trim().is_empty()) {
         outln!();
         for line in body.lines() {
             outln!("  {line}");
@@ -220,15 +220,15 @@ fn proposed_labels(request: &ApprovalRequest) -> Option<&Vec<String>> {
         })
 }
 
-fn proposed_body(request: &ApprovalRequest) -> Option<&str> {
-    request
-        .proposed_issue()
-        .map(|proposed| proposed.issue.body.as_str())
-        .or_else(|| {
-            request
-                .proposed_pull()
-                .map(|proposed| proposed.pull.body.as_str())
-        })
+/// The text shown below the details: a proposal's body, or what an action
+/// shows besides itself, such as a skill's diff.
+fn shown_body(specification: &Specification) -> Option<&str> {
+    match specification {
+        Specification::Issue(proposed) => Some(&proposed.issue.body),
+        Specification::Pull(proposed) => Some(&proposed.pull.body),
+        Specification::Action(action) => action.detail.as_deref(),
+        _ => None,
+    }
 }
 
 /// The settings an approval grants as `key=value` pairs; nested settings
@@ -251,7 +251,11 @@ fn settings(specification: &Specification) -> String {
         }
     }
     let mut pairs = Vec::new();
-    if let Ok(value) = serde_json::to_value(specification) {
+    if let Ok(mut value) = serde_json::to_value(specification) {
+        // An action's detail shows below the rows, as a body does.
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("detail");
+        }
         flatten("", &value, &mut pairs);
     }
     pairs.join("  ")
@@ -484,3 +488,6 @@ pub(super) fn declined(ctx: &Context, request: &ApprovalRequest) -> Result<i32> 
     )?;
     Ok(EXIT_BUSY)
 }
+
+#[cfg(test)]
+mod tests;

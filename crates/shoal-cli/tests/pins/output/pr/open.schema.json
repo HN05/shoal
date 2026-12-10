@@ -6,6 +6,12 @@
         "action": {
           "type": "string"
         },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "repository": {
           "anyOf": [
             {

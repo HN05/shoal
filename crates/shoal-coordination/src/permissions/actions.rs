@@ -452,6 +452,7 @@ fn action_request(caller: &Caller, action: Action) -> ApprovalRequest {
                 Reached::Worktree { worktree } => Some(worktree),
                 Reached::Space { .. } => None,
             }),
+            detail: action.detail,
         }),
         Lifetime::Lease,
         Some(&reason),

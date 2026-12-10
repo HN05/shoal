@@ -618,10 +618,10 @@ are the ones agents meet most:
 With `propose`, the command exits 2 with `approval_pending` and the request.
 The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
-mode holds every key at `direct`, except `daemon`, `triggers` and
+mode holds every key at `direct`, except `daemon`, `triggers`, `skills` and
 `api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
-`ci_approve`, `pr_review`, `triggers` and `user_holds`, and are denied the
-rest.
+`ci_approve`, `pr_review`, `triggers`, `skills` and `user_holds`, and are
+denied the rest.
 
 ### Approval requests
 

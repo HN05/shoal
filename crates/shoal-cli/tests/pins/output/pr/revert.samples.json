@@ -251,6 +251,7 @@
         "pr_review": "deny",
         "push": "deny",
         "read_any_space": "direct",
+        "skills": "propose",
         "skip_queue": "deny",
         "triggers": "deny",
         "user_holds": "deny"
@@ -635,6 +636,7 @@
         "pr_review": "deny",
         "push": "deny",
         "read_any_space": "direct",
+        "skills": "propose",
         "skip_queue": "deny",
         "triggers": "deny",
         "user_holds": "deny"
@@ -1299,6 +1301,7 @@
             "ci_approve",
             "pr_review",
             "triggers",
+            "skills",
             "read_any_space",
             "control_any_space"
           ]
@@ -4500,6 +4503,7 @@
       "space_number": 3,
       "specification": {
         "action": "admin",
+        "detail": "diff --git a/notes/SKILL.md b/notes/SKILL.md\n+Take notes\n",
         "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "space": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
       },

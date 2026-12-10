@@ -19,7 +19,7 @@ fn every_permission() -> Value {
         "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
-        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
+        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose",
         "read_any_space": "deny", "control_any_space": "propose",
     })
 }

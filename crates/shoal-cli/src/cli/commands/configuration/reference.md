@@ -765,6 +765,7 @@ decide = "deny"                       # "deny" or "direct"
 ci_approve = "propose"                # "deny", "propose" or "direct"
 pr_review = "propose"                 # "deny", "propose" or "direct"
 triggers = "propose"                  # "deny", "propose" or "direct"
+skills = "propose"                    # "deny", "propose" or "direct"
 read_any_space = "direct"             # "deny", "propose" or "direct"
 control_any_space = "deny"            # "deny", "propose" or "direct"
 ```
@@ -798,6 +799,10 @@ Each key governs these actions:
 - `pr_review`: approving and requesting changes on PRs, as the host's
   [`review_token`](#forges).
 - `triggers`: pausing, resuming and running [triggers](#triggers).
+- `skills`: adding and removing skills in a
+  [skill source](#content-sources) with `shoal skill add` and `rm`. Under
+  `"propose"`, the request shows the skill's diff, and approval lets the
+  same command, with the same files, proceed once.
 - `read_any_space`: reading spaces outside the agent's own space and those
   below it, as those below it. Under `"propose"`, a command that reads such a
   space asks once to read it. An agent that controls a space reads it too.

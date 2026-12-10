@@ -631,6 +631,16 @@
             }
           ]
         },
+        "skills": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "skip_queue": {
           "anyOf": [
             {

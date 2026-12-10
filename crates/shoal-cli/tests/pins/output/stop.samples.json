@@ -52,6 +52,7 @@
           "pr_review": "deny",
           "push": "deny",
           "read_any_space": "direct",
+          "skills": "propose",
           "skip_queue": "deny",
           "triggers": "deny",
           "user_holds": "deny"
@@ -456,6 +457,7 @@
           "pr_review": "deny",
           "push": "deny",
           "read_any_space": "direct",
+          "skills": "propose",
           "skip_queue": "deny",
           "triggers": "deny",
           "user_holds": "deny"

@@ -273,6 +273,10 @@ pub struct ActionSpecification {
     /// has access to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<WorktreeId>,
+    /// What the decider reads besides the action, such as a skill's diff,
+    /// which the approval binds too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

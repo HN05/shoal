@@ -471,6 +471,9 @@
 # pr_review = "propose"
 # Pausing, resuming and running triggers: "deny", "propose" or "direct".
 # triggers = "propose"
+# Adding and removing skills in a skill source with shoal skill add and rm:
+# "deny", "propose" or "direct".
+# skills = "propose"
 # Reading spaces outside the agent's own space and those below it, as those
 # below it: "deny", "propose" or "direct".
 # read_any_space = "direct"

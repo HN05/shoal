@@ -16,7 +16,8 @@ fn steps() -> serde_json::Value {
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
                     "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
-                    "triggers": "deny", "read_any_space": "deny", "control_any_space": "propose",
+                    "triggers": "deny", "skills": "propose", "read_any_space": "deny",
+                    "control_any_space": "propose",
                 },
                 "model": {"model": "opus", "effort": "high"}, "args": ["--verbose"],
                 "fork": "s1",
@@ -126,7 +127,8 @@ fn vouched() -> impl Iterator<Item = serde_json::Value> {
     })
 }
 
-/// Permissions that take each source in turn, by their keys' order.
+/// Permissions that take each source in turn, by their keys' order, but
+/// for `skills`.
 fn permissions() -> serde_json::Value {
     let mut permissions =
         serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();
@@ -136,5 +138,7 @@ fn permissions() -> serde_json::Value {
     for (key, source) in keys.iter().zip(sources) {
         permissions[key]["from"] = json!(source);
     }
+    // The value spaces migration 32 gave the rows that lacked the key.
+    permissions["skills"] = json!({"from": "mode", "value": "deny"});
     permissions
 }

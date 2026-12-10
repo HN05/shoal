@@ -43,6 +43,7 @@
           "pr_review": "propose",
           "push": "deny",
           "read_any_space": "deny",
+          "skills": "propose",
           "skip_queue": "deny",
           "triggers": "deny",
           "user_holds": "propose"
@@ -245,16 +246,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -357,16 +362,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -462,16 +471,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -565,16 +578,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -663,16 +680,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -764,16 +785,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -868,16 +893,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -971,16 +1000,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1069,16 +1102,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1170,16 +1207,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1274,16 +1315,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1377,16 +1422,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1475,16 +1524,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1576,16 +1629,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1680,16 +1737,20 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
@@ -1723,6 +1784,108 @@
         "kind": "agent"
       },
       "controls_every_space": true,
+      "granted": {
+        "key": "skills"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skills": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skip_queue": {
+          "from": "given",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-20"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
       "granted": {
         "key": "read_any_space"
       },
@@ -1783,21 +1946,25 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
       "priority": 50,
-      "reads_every_space": false,
+      "reads_every_space": true,
       "space": "hub-space"
     },
     "waits": {
@@ -1806,7 +1973,7 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-20"
+    "workspace_id": "work-21"
   },
   {
     "for_agent": true,
@@ -1820,7 +1987,10 @@
       "setup": true
     },
     "vouched": {
-      "controls_every_space": false,
+      "agent": {
+        "kind": "user"
+      },
+      "controls_every_space": true,
       "granted": {
         "key": "control_any_space"
       },
@@ -1881,21 +2051,25 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
       "priority": 50,
-      "reads_every_space": true,
+      "reads_every_space": false,
       "space": "hub-space"
     },
     "waits": {
@@ -1904,7 +2078,7 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-21"
+    "workspace_id": "work-22"
   },
   {
     "for_agent": true,
@@ -1919,9 +2093,12 @@
     },
     "vouched": {
       "agent": {
-        "kind": "user"
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
       },
-      "controls_every_space": true,
+      "controls_every_space": false,
       "granted": {
         "control": [
           "work-1"
@@ -1993,21 +2170,25 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
       "priority": 50,
-      "reads_every_space": false,
+      "reads_every_space": true,
       "space": "hub-space"
     },
     "waits": {
@@ -2016,7 +2197,7 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-22"
+    "workspace_id": "work-23"
   },
   {
     "for_agent": true,
@@ -2031,12 +2212,11 @@
     },
     "vouched": {
       "agent": {
-        "agent": "claude",
-        "execution": "e1",
-        "kind": "agent",
-        "session": "s1"
+        "agent": "codex",
+        "execution": "e2",
+        "kind": "agent"
       },
-      "controls_every_space": false,
+      "controls_every_space": true,
       "permissions": {
         "admin": {
           "from": "given",
@@ -2094,21 +2274,25 @@
           "from": "mode",
           "value": "direct"
         },
-        "skip_queue": {
-          "from": "parent",
-          "value": "direct"
+        "skills": {
+          "from": "mode",
+          "value": "deny"
         },
-        "triggers": {
+        "skip_queue": {
           "from": "given",
           "value": "direct"
         },
-        "user_holds": {
+        "triggers": {
           "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
           "value": "direct"
         }
       },
       "priority": 50,
-      "reads_every_space": true,
+      "reads_every_space": false,
       "space": "hub-space"
     },
     "waits": {
@@ -2117,6 +2301,6 @@
       ],
       "for": "blockers"
     },
-    "workspace_id": "work-23"
+    "workspace_id": "work-24"
   }
 ]

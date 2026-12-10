@@ -313,6 +313,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
+        "skills",
         "read_any_space",
         "control_any_space"
       ],
@@ -370,6 +371,9 @@
         "read_any_space": {
           "$ref": "#/$defs/Permission4"
         },
+        "skills": {
+          "$ref": "#/$defs/Permission4"
+        },
         "skip_queue": {
           "$ref": "#/$defs/Permission4"
         },
@@ -396,6 +400,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
+        "skills",
         "read_any_space",
         "control_any_space"
       ],
@@ -535,6 +540,16 @@
           ]
         },
         "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skills": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

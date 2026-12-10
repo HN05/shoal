@@ -16,6 +16,9 @@ pub struct Action {
     /// The space outside the caller's subtree, or the worktree, it reaches,
     /// which a `read_any_space` or `control_any_space` approval binds by ID.
     pub reached: Option<Reached>,
+    /// What the decider reads besides the action, such as a skill's diff,
+    /// which approval binds too.
+    pub detail: Option<String>,
 }
 
 impl Action {
@@ -26,6 +29,15 @@ impl Action {
             action: action.into(),
             repository: None,
             reached: None,
+            detail: None,
+        }
+    }
+
+    /// This action, shown with `detail`.
+    pub fn with_detail(self, detail: String) -> Self {
+        Self {
+            detail: Some(detail),
+            ..self
         }
     }
 
@@ -49,6 +61,7 @@ impl Action {
             action: request_text(request),
             repository,
             reached: None,
+            detail: None,
         }
     }
 }

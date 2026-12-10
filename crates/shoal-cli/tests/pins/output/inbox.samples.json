@@ -545,6 +545,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -1149,6 +1150,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
+              "skills",
               "read_any_space",
               "control_any_space"
             ]
@@ -1754,6 +1756,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -2302,6 +2305,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
+              "skills",
               "read_any_space",
               "control_any_space"
             ]
@@ -3228,6 +3232,10 @@
             "value": "deny"
           },
           "read_any_space": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "skills": {
             "from": "parent",
             "value": "direct"
           },
@@ -4602,6 +4610,7 @@
             "space_number": 3,
             "specification": {
               "action": "admin",
+              "detail": "diff --git a/notes/SKILL.md b/notes/SKILL.md\n+Take notes\n",
               "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466",
               "space": "6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"
             },
@@ -5739,6 +5748,7 @@
           "pr_review": "direct",
           "push": "deny",
           "read_any_space": "direct",
+          "skills": "propose",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -6573,6 +6583,10 @@
             "value": "deny"
           },
           "read_any_space": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "skills": {
             "from": "parent",
             "value": "direct"
           },

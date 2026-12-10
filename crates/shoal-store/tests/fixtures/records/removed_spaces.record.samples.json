@@ -37,6 +37,7 @@
             "pr_review": "propose",
             "push": "deny",
             "read_any_space": "deny",
+            "skills": "propose",
             "skip_queue": "deny",
             "triggers": "deny",
             "user_holds": "propose"
