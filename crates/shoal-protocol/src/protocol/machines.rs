@@ -41,6 +41,10 @@ pub enum MachineMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
+    /// Add a skill to a skill source, or remove one, as the caller's
+    /// `skills` permission allows. Answers with
+    /// [`super::Body::SkillChange`].
+    ChangeSkill(crate::skills::SkillChange),
 }
 
 impl MachineMethod {
@@ -48,7 +52,8 @@ impl MachineMethod {
         match self {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
-            | Self::CaffeinateMachine { .. } => false,
+            | Self::CaffeinateMachine { .. }
+            | Self::ChangeSkill(_) => false,
             Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
         }
     }
@@ -58,7 +63,8 @@ impl MachineMethod {
             Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
-            | Self::CaffeinateMachine { .. } => false,
+            | Self::CaffeinateMachine { .. }
+            | Self::ChangeSkill(_) => false,
         }
     }
 }
@@ -73,6 +79,8 @@ impl MachineMethod {
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
             | Self::ListSkills { .. } => Forwarding::Online,
+            // The path it names is on the caller's machine.
+            Self::ChangeSkill(_) => Forwarding::Never,
         }
     }
 
@@ -82,7 +90,8 @@ impl MachineMethod {
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
-            | Self::ListSkills { .. } => None,
+            | Self::ListSkills { .. }
+            | Self::ChangeSkill(_) => None,
         }
     }
 }

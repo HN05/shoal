@@ -39,6 +39,9 @@ pub(super) async fn handle(
         MachineMethod::ListSkills { machine } => {
             Body::Skills(manager.skill_listing(caller, machine.as_deref()).await?)
         }
+        MachineMethod::ChangeSkill(change) => {
+            Body::SkillChange(super::skills::change(manager, caller, change).await?)
+        }
     }))
 }
 
@@ -49,7 +52,8 @@ impl Checked for MachineMethod {
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
-            | Self::ListSkills { .. } => None,
+            | Self::ListSkills { .. }
+            | Self::ChangeSkill(_) => None,
         }
     }
 }
@@ -61,7 +65,8 @@ impl Scoped for MachineMethod {
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         match users_only(self) {
-            // What the user-wide skill directories hold is no space's.
+            // What the user-wide skill directories and the skill sources
+            // hold is no space's; the `skills` permission governs a change.
             None => Ok(None),
             Some(reason) => Err(Refusal::new(Reason::NotReady, reason).into()),
         }
@@ -77,7 +82,7 @@ fn users_only(method: &MachineMethod) -> Option<&'static str> {
         MachineMethod::CaffeinateMachine { .. } | MachineMethod::ReadKeepAwake { .. } => {
             "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
         }
-        MachineMethod::ListSkills { .. } => return None,
+        MachineMethod::ListSkills { .. } | MachineMethod::ChangeSkill(_) => return None,
     };
     Some(reason)
 }

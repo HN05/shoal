@@ -40,6 +40,7 @@ mod resources;
 pub(in crate::daemon) mod reviews;
 mod secrets;
 mod simulators;
+mod skills;
 pub(super) mod spaces;
 mod subscriptions;
 mod threads;

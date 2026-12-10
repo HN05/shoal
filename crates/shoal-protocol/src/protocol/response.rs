@@ -296,6 +296,7 @@ response_bodies! {
     MachineCaffeinated(crate::caffeine::Caffeine),
     KeepAwake(crate::caffeine::KeepAwakeState),
     Skills(crate::skills::SkillListing),
+    SkillChange(crate::skills::SkillChangeOutcome),
     SlowUnits(Vec<crate::slow_units::SlowUnit>),
     ChangeLogEntries(Vec<crate::change_log::Entry>),
     ChangeLogRecords(Vec<crate::change_log::RecordLine>),
