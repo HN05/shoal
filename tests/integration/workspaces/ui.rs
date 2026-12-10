@@ -1,5 +1,3 @@
-//! Pickers, navigation, shell completion, the inbox, and the status and lists
-//! of spaces.
 use super::approvals::pending_approval;
 use super::forge::{forgejo_pull, script_api};
 use super::resources::RESOURCE_CONFIG;
@@ -11,7 +9,6 @@ fn setup_completion_exempts_only_the_callers_own_execution() {
     let fixture = Fixture::new();
     fixture.add("first");
     let shoal = support::shoal_binary();
-    // Completion for setup, run inside `first` through `depth` nested execs.
     let first_id = fixture.id("first");
     let complete = |depth: usize| {
         let mut words = vec![];
@@ -24,7 +21,6 @@ fn setup_completion_exempts_only_the_callers_own_execution() {
         assert!(output.status.success(), "{}", printed(&output));
         String::from_utf8(output.stdout).unwrap()
     };
-    // Spaces complete by number, described by their name.
     let own = complete(1);
     assert!(own.lines().any(|line| line == "s1:first"), "{own}");
     let nested = complete(2);
@@ -111,10 +107,8 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             "{args:?}"
         );
     }
-    // Spaces complete by number.
     let completions = complete(&["status", ""], fixture.root.path());
     assert!(completions.contains(&"s1".into()), "{completions:?}");
-    // A command taking several workspaces offers each one once.
     let choices = complete(&["rm", "--wait", "1", ""], fixture.root.path());
     assert!(choices.contains(&"s2".into()), "{choices:?}");
     assert!(!choices.contains(&"s1".into()), "{choices:?}");
@@ -134,12 +128,10 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             .filter(|(_, v)| v.starts_with('-'))
             .all(|(i, _)| i > target)
     );
-    // `--all` comes once, before a scope's workspaces, until it is typed.
     let choices = complete(&["resume", ""], fixture.root.path());
     assert_eq!(choices[0], "--all", "{choices:?}");
     assert!(choices.contains(&"s1".into()), "{choices:?}");
     assert_eq!(choices.iter().filter(|v| *v == "--all").count(), 1);
-    // Resume describes each workspace by what it would resume.
     let resumable = || {
         let output = fixture
             .command()
@@ -157,7 +149,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         choices.contains("s1:first: stopped: 1 command"),
         "{choices}"
     );
-    // Other commands name why they would refuse a workspace.
     let described = |args: &[&str]| {
         let mut words = vec!["shoal"];
         words.extend_from_slice(args);
@@ -176,7 +167,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    // Workspaces without what the command acts on are left out.
     for args in [
         vec!["stop", ""],
         vec!["done", "--undo", ""],
@@ -200,7 +190,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     ]);
     let completions = described(&["release", "hold", "--space", ""]);
     assert!(completions.contains(&"s2:second".into()), "{completions:?}");
-    // A workspace that is not ready shows its state.
     let failed = fixture
         .command()
         .args([
@@ -236,7 +225,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     assert!(!completions.contains(&"--all".into()), "{completions:?}");
     let cwd = Path::new(first["path"].as_str().unwrap());
     fs::write(cwd.join(".shoal.toml"), "[commands]\nreview = ['tuicr']\n").unwrap();
-    // Complete the command name with an unknown workspace already on the line.
     let names = fixture
         .command()
         .env("SHOAL_STATE_DIR", fixture.root.path().join("state"))
@@ -301,7 +289,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             "resource",
             "devices",
             "--space",
-            // An ID no workspace has.
             "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09",
             "--member",
             "b",
@@ -333,7 +320,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         String::from_utf8_lossy(&scoped.stderr)
     );
     let text = String::from_utf8(scoped.stdout).unwrap();
-    // Only `first`, the scope's own workspace.
     assert!(text.lines().any(|line| line == "s1"), "{text}");
     assert!(!text.lines().any(|line| line == "s2"), "{text}");
     assert!(!fixture.root.path().join("wrong-state").exists());
@@ -549,7 +535,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         status["pr_cleanup"]["urls"][0],
         "https://forge.example/team/repo/pulls/7"
     );
-    // The busy signing permit notified about the waiter, not this workspace.
     assert_eq!(status["unread_notifications"], 0);
     assert_eq!(
         fixture.ok(&["status", &fixture.id("waiter")])["unread_notifications"],
@@ -646,7 +631,6 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     assert!(own.status.success());
     let own: Value = serde_json::from_slice(&own.stdout).unwrap();
     assert_eq!(own[0]["name"], "summary");
-    // Another workspace finds the holder among the spaces it reads.
     let other = scoped("waiter");
     assert!(other.status.success(), "{}", printed(&other));
     let other: Value = serde_json::from_slice(&other.stdout).unwrap();
@@ -713,14 +697,11 @@ fn workspace_targets_precede_directory_and_picker_fallback() {
             command.args(action).args(explicit);
             let output = command.output().unwrap();
             if picker && action == ["stop"] {
-                // Stop leaves the idle workspaces out of its picker, which
-                // has nothing to offer.
                 assert!(!output.status.success(), "{}", printed(&output));
                 assert!(!picked.exists());
                 continue;
             }
             if picker && action == ["status"] {
-                // Outside a space, status shows Shoal's own.
                 assert!(output.status.success(), "{}", printed(&output));
                 assert!(!picked.exists());
                 continue;
@@ -1144,8 +1125,6 @@ fn cd_previous_returns_to_the_workspace_left_and_navigates_with_json() {
         );
         assert_eq!(fs::read_to_string(&directive).unwrap(), format!("{to}\n"));
     }
-    // A scoped process's shell is its agent's, which never moves, also
-    // once it clears its scope token.
     fs::write(&directive, "").unwrap();
     let scoped = fixture
         .command()
@@ -1209,8 +1188,6 @@ fn previous_space_returns_to_a_chat_only_where_the_command_acts_on_chats() {
     fixture.ok(&["status", &fixture.id("planning")]);
     let previous = fixture.ok(&["status", "-"]);
     assert_eq!(previous["chat"]["id"], chat.as_str(), "{previous}");
-    // A command that refuses the chat keeps it out of the history its `-`
-    // reads.
     let diff = fixture.run(&["diff", &fixture.id("first")]);
     assert!(diff.status.success(), "{}", printed(&diff));
     let refused = fixture.run(&["diff", &fixture.id("planning")]);
@@ -1252,7 +1229,6 @@ head -n 1 "$HOME/picker-input"
                     support::shoal_binary(),
                 ]
             } else if key == "ctrl-o" {
-                // `shoal list` opens the same picker when its output is a terminal.
                 vec!["list"]
             } else {
                 vec![]
@@ -1269,7 +1245,6 @@ head -n 1 "$HOME/picker-input"
             let input = fs::read_to_string(fixture.root.path().join("picker-input")).unwrap();
             assert!(input.contains(workspace["id"].as_str().unwrap()), "{input}");
             assert_eq!(input.contains("Add workspace"), !scoped);
-            // Every key is bound, and those the view leaves out unbound at start.
             let unbound = scoped.then_some("ctrl-t,ctrl-a,ctrl-s,ctrl-d");
             let binds: String = [
                 "enter", "ctrl-t", "ctrl-f", "ctrl-v", "ctrl-a", "ctrl-e", "ctrl-o", "ctrl-s",
@@ -1283,13 +1258,11 @@ head -n 1 "$HOME/picker-input"
             if let Some(keys) = unbound {
                 assert!(args.contains(&format!("start:unbind({keys})")), "{args}");
             }
-            // Workspace processes have no inbox to switch to.
             assert_eq!(args.contains("tab:transform("), !scoped, "{args}");
             match key {
                 "cancel" => {
                     assert_eq!(output.status.code(), Some(130), "{transcript}");
                 }
-                // An unknown key, and viewing a workspace that links nothing.
                 "ctrl-z" | "ctrl-v" => {
                     assert!(!output.status.success(), "{transcript}");
                 }
@@ -1301,8 +1274,6 @@ head -n 1 "$HOME/picker-input"
             }
         }
     }
-    // `--print` lists on a terminal instead of opening the picker, as a
-    // redirected listing does.
     fs::remove_file(fixture.root.path().join("picker-input")).ok();
     fixture.interactive(&["list"], "");
     assert!(!fixture.root.path().join("picker-input").exists());
@@ -1349,11 +1320,9 @@ esac
         )
     };
 
-    // With nothing that needs the user, bare shoal shows the work going on.
     let (_, _, args, rows) = open("", "");
     assert!(args.contains("--prompt\nspaces> \n"), "{args}");
     assert!(rows.contains(asker["id"].as_str().unwrap()), "{rows}");
-    // An empty inbox still opens, so Tab can reach the other views.
     fixture.terminal_command(fixture.command().arg("inbox").env("PICK", ""), "", true);
     let args = read("picker-args");
     assert!(args.contains("--prompt\ninbox> \n"), "{args}");
@@ -1369,7 +1338,6 @@ esac
     let listed = fixture.run(&["internal", "menu-rows", "inbox"]);
     let listed = String::from_utf8(listed.stdout).unwrap();
     assert!(listed.starts_with(&format!("thread:{id}:")), "{listed}");
-    // Tab names the next view by the prompt fzf shows.
     let next = |prompt: &str| {
         let output = fixture
             .command()
@@ -1398,7 +1366,6 @@ esac
             && to_inbox.ends_with("internal menu-rows inbox\n"),
         "{to_inbox}"
     );
-    // Notifications name their workspace, and showing them marks them read.
     let sent = scoped_command(&fixture, "asker", &["send", "build finished"]);
     assert!(sent.status.success(), "{}", printed(&sent));
     let shown = fixture.run(&["internal", "menu-rows", "alerts"]);
@@ -1412,7 +1379,6 @@ esac
         fixture.ok(&["alert", "list", "--unread"]),
         serde_json::json!([])
     );
-    // A workspace process cannot see them, even having cleared its token.
     let sent = scoped_command(&fixture, "asker", &["send", "agent only"]);
     assert!(sent.status.success(), "{}", printed(&sent));
     let cleared = fixture
@@ -1429,7 +1395,6 @@ esac
         "{}",
         printed(&cleared)
     );
-    // Nor list every recipient's alerts.
     let cleared = fixture
         .command()
         .args(["run", "--workspace", &fixture.id("asker"), "--", "sh", "-c"])
@@ -1443,7 +1408,6 @@ esac
         "{}",
         printed(&cleared)
     );
-    // Nor withdraw what the user sent, or send as the user.
     let asker_id = fixture.id("asker");
     let sent = fixture.ok(&["send", "--space", &asker_id, "from the user"]);
     let id = sent["alerts"][0].to_string();
@@ -1477,8 +1441,6 @@ esac
         1,
         "the refused listing marked nothing read"
     );
-    // Nor list the inbox without its token; with it, it gets its own items
-    // printed instead of the picker it could not act from.
     let cleared = fixture
         .command()
         .args(["run", "--workspace", &fixture.id("asker"), "--", "sh", "-c"])
@@ -1507,13 +1469,11 @@ esac
     assert!(!fixture.root.path().join("picker-input").exists());
     assert!(transcript.contains("Which database?"), "{transcript}");
 
-    // Inside a workspace with items, it starts searching for them.
     let path = Path::new(asker["path"].as_str().unwrap());
     fixture.interactive_command(fixture.command().current_dir(path).env("PICK", ""), "");
     let args = read("picker-args");
     assert!(args.contains("--query\n'asker\n"), "{args}");
 
-    // Now bare shoal opens on the inbox, and Enter answers the thread.
     let (output, transcript, args, rows) = open("thread:", "Postgres\n");
     assert!(!args.contains("--query"), "{args}");
     assert!(output.status.success(), "{transcript}");
@@ -1525,8 +1485,6 @@ esac
     assert!(args.contains("internal menu-next"), "{args}");
     assert!(rows.contains("Which database?"), "{rows}");
     assert_eq!(fixture.ok(&["inbox"]), serde_json::json!([]));
-    // A row Tab loaded is chosen like the first view's: Enter on a
-    // notification enters its workspace.
     let (output, transcript, _, _) = open(&format!("=alert:{}", fixture.id("quiet")), "");
     assert!(output.status.success(), "{transcript}");
     assert!(transcript.contains("quiet"), "{transcript}");
@@ -1561,7 +1519,6 @@ esac
     };
     let id = pending["selector"].as_str().unwrap();
     let workspace = agent["id"].as_str().unwrap();
-    // A request listed with another creation time is not the one shown.
     let (output, transcript) = decide(&format!("=approval:{workspace}:{id}:1"));
     assert!(
         !output.status.success(),
@@ -1588,7 +1545,6 @@ fn workspace_pickers_offer_all_workspaces_after_the_workspaces() {
             .is_some_and(|row| row.starts_with("--all\t")),
         "{rows}"
     );
-    // Stop leaves out workspaces with nothing running.
     let (output, rows) = fixture.pick(&["stop"], "", "");
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(rows.is_empty(), "{rows}");
@@ -1602,14 +1558,11 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let idle = fixture.add("idle");
     let gone = fixture.add("gone");
     let idle_path = Path::new(idle["path"].as_str().unwrap());
-    // Nothing to resume: no picker.
     let (output, rows) = fixture.pick(&["resume"], "--all", "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.is_empty(), "{rows}");
     fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);
     let gone = gone["id"].as_str().unwrap();
-    // Only the spaces whose agent can resume are offered, each with what it
-    // would resume; idle and removed workspaces stay out.
     fixture.save_stopped_command(&second);
     let (output, rows) = fixture.pick(&["resume"], second["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -1619,7 +1572,6 @@ fn resume_picker_describes_what_each_space_would_resume() {
         rows[0].contains("second") && rows[0].contains("stopped: 1 command"),
         "{rows:?}"
     );
-    // Restore's picker offers the removed workspaces, by ID.
     let (_, rows) = fixture.pick(&["restore"], "", "");
     let rows = rows.lines().collect::<Vec<_>>();
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -1630,7 +1582,6 @@ fn resume_picker_describes_what_each_space_would_resume() {
         "{}",
         printed(&output)
     );
-    // A current workspace without stopped work falls back to the picker.
     fixture.save_stopped_command(&first);
     let (output, rows) = fixture.pick_in(idle_path, &["resume"], first["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -1641,8 +1592,6 @@ fn resume_picker_describes_what_each_space_would_resume() {
         "{}",
         printed(&output)
     );
-    // A space with nothing to resume fails the run, and `--execution` names
-    // one space's.
     let refused = fixture.run(&["resume", &fixture.id("first"), &fixture.id("idle")]);
     assert!(!refused.status.success());
     let refused = fixture.run(&[
@@ -1653,7 +1602,6 @@ fn resume_picker_describes_what_each_space_would_resume() {
         "any",
     ]);
     assert!(!refused.status.success());
-    // Several workspaces resume together, each with stopped work.
     fixture.save_stopped_command(&first);
     fixture.save_stopped_command(&second);
     let picked = format!(
@@ -1702,7 +1650,6 @@ fn repository_commands_pick_an_omitted_repository() {
 fn omitted_repositories_come_from_the_current_checkout() {
     let fixture = Fixture::new();
     git(&fixture.repo, &["branch", "topic"]);
-    // No terminal: only the checkout can supply the repository.
     let run = |args: &[&str]| {
         fixture
             .command()
@@ -1718,7 +1665,6 @@ fn omitted_repositories_come_from_the_current_checkout() {
     for args in [&["start"][..], &["repo", "rename"]] {
         assert!(!run(args).status.success(), "{args:?}");
     }
-    // Following the hints passes the branch and the name, not a repository.
     let repo = fixture.repo.to_str().unwrap();
     let output = run(&["--json", "create", repo, "--branch", "fresh"]);
     assert!(output.status.success(), "{}", printed(&output));
@@ -1858,7 +1804,6 @@ fn inbox_lists_untracked_worktrees_until_they_are_adopted() {
             .unwrap()
             .contains("untracked")
     });
-    // Workspace processes see only their own tree.
     let scoped = fixture
         .command()
         .args([
@@ -2104,7 +2049,6 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
             );
         }
     }
-    // JSON/piped invocations must not silently choose the current workspace.
     let output = fixture
         .command()
         .current_dir(first["path"].as_str().unwrap())
@@ -2155,13 +2099,11 @@ fn outside_a_checkout_issue_open_picks_a_workspace_and_repo_commands_a_repositor
     let workspace = fixture.add("linked");
     let repository = fixture.ok(&["repo", "ls"])[0].clone();
     let offered = |args: &[&str]| {
-        // No row matches the choice, so the picker cancels.
         let (_, rows) = fixture.pick(args, "none", "\n");
         rows.lines()
             .map(|row| row.split('\t').next().unwrap().to_owned())
             .collect::<Vec<_>>()
     };
-    // `--link` links the new issue to the workspace picked.
     assert_eq!(
         offered(&["issue", "open", "--title", "Bug", "--link"]),
         [workspace["id"].as_str().unwrap()]
@@ -2204,7 +2146,6 @@ fn text_listings_show_numbers_rather_than_ids() {
         String::from_utf8(output.stdout).unwrap()
     };
 
-    // Each row leads with its marker, then its space's number.
     let queue = text(&["queue", "--print"]);
     assert!(!queue.contains(entry), "{queue}");
     let leads = |line: &str| line.split_whitespace().nth(1) == Some(number.as_str());
