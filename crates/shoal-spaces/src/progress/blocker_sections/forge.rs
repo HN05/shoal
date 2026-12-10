@@ -12,6 +12,7 @@ use shoal_forge::items::action::ActionRequests;
 use shoal_forge::items::item::ItemRequests;
 use shoal_forge_types::items::{
     action::{Action, Edit},
+    item::ItemState,
     link::ItemKind,
     reference::ItemRef,
 };
@@ -158,6 +159,24 @@ impl Spaces {
             lines.extend(gone.into_iter().map(|target| (identity.clone(), target)));
         }
         Ok((lines, Some(claim)))
+    }
+
+    /// The open issues and PRs the "Blocked by" section of `issue` lists.
+    pub async fn section_blockers(&self, issue: &ItemRef) -> Result<Vec<ItemRef>> {
+        let body = self.issue_body(issue).await?;
+        let account = self.forges.user_account();
+        let mut open = Vec::new();
+        for item in super::listed_items(&body) {
+            let Some(kind) = item.kind().item() else {
+                continue;
+            };
+            let forge = self.forges.item_forge(&item).await?;
+            let read = forge.read(&account, kind, item.number().get()).await?;
+            if read.item.state == ItemState::Open {
+                open.push(item);
+            }
+        }
+        Ok(open)
     }
 
     async fn issue_body(&self, issue: &ItemRef) -> Result<String> {

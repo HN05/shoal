@@ -1,6 +1,7 @@
 //! What holds a launch's agent: the spaces, queued agents and issues the
-//! launch names, and the issues its forge records as blocking the issue the
-//! agent works on. Every launch's agent, in a chat or a workspace, new or
+//! launch names, and the issues and PRs that its forge records as blocking
+//! the issue the agent works on, or that issue's "Blocked by" section
+//! lists. Every launch's agent, in a chat or a workspace, new or
 //! existing, is held the same way.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -50,7 +51,8 @@ impl<'a> AgentWork<'a> {
 impl Spaces {
     /// Nothing for an agent the launch starts now. Otherwise what it names,
     /// and, unless it brings a task of its own and so does not work on its
-    /// issue, the open issues the forge records as blocking that issue.
+    /// issue, the open issues the forge records as blocking that issue and
+    /// those its "Blocked by" section lists.
     pub(super) async fn launch_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -67,12 +69,34 @@ impl Spaces {
         let on_issue = launch.task.is_empty() && launch.prompt.is_none();
         let forge = match (work.repository, work.issue) {
             (Some(repository), Some(issue)) if on_issue => {
-                let issue = ItemInput::Url(issue.clone());
-                (self.forge_blockers(daemon, repository, &issue, caller)).await?
+                let input = ItemInput::Url(issue.clone());
+                let mut forge = (self.forge_blockers(daemon, repository, &input, caller)).await?;
+                for listed in self.listed_blockers(issue).await {
+                    if !forge.contains(&listed) {
+                        forge.push(listed);
+                    }
+                }
+                forge
             }
             _ => Vec::new(),
         };
         Ok([named, forge].concat())
+    }
+
+    /// The open issues and PRs the "Blocked by" section of `issue` lists,
+    /// which hold its agent on any machine of the hub. A body that cannot
+    /// be read leaves them out, as a forge that cannot list dependencies
+    /// does.
+    async fn listed_blockers(&self, issue: &ItemRef) -> Vec<Blocker> {
+        match self.section_blockers(issue).await {
+            Ok(items) => items.into_iter().map(Blocker::from).collect(),
+            Err(error) => {
+                crate::log!(
+                    "the items {issue}'s Blocked by section lists do not block its agent, since its body cannot be read: {error:#}"
+                );
+                Vec::new()
+            }
+        }
     }
 
     /// An issue is named by its URL, which a space without a `repository`

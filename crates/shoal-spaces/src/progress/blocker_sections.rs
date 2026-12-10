@@ -260,16 +260,35 @@ pub fn deleted<'a>(body: &str, targets: impl IntoIterator<Item = &'a str>) -> BT
         .collect()
 }
 
+/// The issues and PRs the "Blocked by" section of `body` lists, each once,
+/// whoever wrote their lines.
+pub fn listed_items(body: &str) -> Vec<ItemRef> {
+    let mut items: Vec<ItemRef> = Vec::new();
+    for line in list_items(BLOCKED_BY.contents(body)) {
+        let named = line[2..].split_whitespace().next().unwrap_or_default();
+        let Ok(item) = named.trim_end_matches(':').parse::<ItemRef>() else {
+            continue;
+        };
+        let new = !(items.iter()).any(|listed| listed.identity() == item.identity());
+        if item.kind().item().is_some() && new {
+            items.push(item);
+        }
+    }
+    items
+}
+
+/// The list items of the section `contents`, each from its marker.
+fn list_items(contents: Option<&str>) -> impl Iterator<Item = &str> {
+    (contents.into_iter())
+        .flat_map(str::lines)
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("- ") || line.starts_with("* "))
+}
+
 /// Whether a list item of the section `contents` names `target`, as a word
 /// of its own.
 fn shows(contents: Option<&str>, target: &str) -> bool {
-    let Some(contents) = contents else {
-        return false;
-    };
-    let items = (contents.lines())
-        .map(str::trim_start)
-        .filter(|line| line.starts_with("- ") || line.starts_with("* "));
-    items.into_iter().any(|line| names(line, target))
+    list_items(contents).any(|line| names(line, target))
 }
 
 fn names(line: &str, target: &str) -> bool {

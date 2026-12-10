@@ -213,3 +213,24 @@ fn a_deleted_line_lifts_only_a_listed_blocker() {
     let listing = blocker(BlockerKind::Pr, &pr(5), SectionState::Listing);
     assert_eq!(listing.deleted_line(&deleted), None);
 }
+
+#[test]
+fn a_section_lists_the_items_its_lines_name_whoever_wrote_them() {
+    let body = format!(
+        "Intro\n\n{}\n**Blocked by**\n\n- {REPO}/issues/12: Needs the API\n* {REPO}/pulls/13\n\
+         - Space s4 (api): Waits <!-- shoal:space x -->\n- {REPO}/issues/12\n\
+         - {REPO}/actions/runs/7: Red\n{}",
+        BLOCKED_BY.start, BLOCKED_BY.end
+    );
+    let listed: Vec<String> = listed_items(&body)
+        .iter()
+        .map(|item| item.url().to_owned())
+        .collect();
+    assert_eq!(listed, [issue(12).url(), &format!("{REPO}/pulls/13")]);
+}
+
+#[test]
+fn a_body_without_a_section_lists_nothing() {
+    let body = format!("- {REPO}/issues/12");
+    assert!(listed_items(&body).is_empty());
+}
