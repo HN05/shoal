@@ -130,6 +130,10 @@ dependencies = [
     "shoal-subprocess",
 ]
 
+[shoal-curves]
+dependencies = []
+dev-dependencies = ["shoal-core"]
+
 [shoal-daemon]
 dependencies = [
     "shoal-agents",

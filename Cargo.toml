@@ -53,6 +53,7 @@ shoal-client = { path = "crates/shoal-client" }
 shoal-config-derive = { path = "crates/shoal-config-derive" }
 shoal-coordination = { path = "crates/shoal-coordination" }
 shoal-core = { path = "crates/shoal-core" }
+shoal-curves = { path = "crates/shoal-curves" }
 shoal-daemon = { path = "crates/shoal-daemon" }
 shoal-daemon-base = { path = "crates/shoal-daemon-base" }
 shoal-demos = { path = "crates/shoal-demos" }

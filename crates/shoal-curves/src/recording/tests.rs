@@ -1,0 +1,181 @@
+use proptest::prelude::*;
+
+use super::*;
+
+const SECOND: Duration = Duration::from_secs(1);
+
+/// A reading `seconds` into the run of `memory` bytes, with `cpu`.
+fn read(seconds: u64, memory: u64, cpu: Option<Cpu>) -> Reading {
+    Reading {
+        at: Duration::from_secs(seconds),
+        memory,
+        cpu,
+    }
+}
+
+/// Each step's memory, `None` for a step without a reading.
+fn memories(curve: &Curve) -> Vec<Option<u64>> {
+    (curve.steps().iter())
+        .map(|step| step.map(|step| step.memory))
+        .collect()
+}
+
+#[test]
+fn a_step_keeps_the_highest_memory_and_the_mean_cpu_of_its_reads() {
+    let mut recording = Recording::new(READ_STEP);
+    let mut counter = CpuCounter::default();
+    // A second of CPU time each second, then three seconds in one.
+    for (second, memory, total) in [(1, 10, 1), (2, 40, 2), (3, 20, 3), (4, 30, 6)] {
+        let cpu = counter.used(SECOND * total);
+        recording.record(read(second, memory, Some(cpu)));
+    }
+    let curve = recording.curve();
+    assert_eq!(curve.step(), READ_STEP);
+    assert_eq!(
+        curve.steps(),
+        [Some(Step {
+            memory: 40,
+            millicores: Some(1500),
+        })]
+    );
+}
+
+#[test]
+fn a_step_without_a_reading_holds_none() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(read(1, 10, None));
+    recording.record(read(12, 30, None));
+    assert_eq!(memories(&recording.curve()), [Some(10), None, Some(30)]);
+}
+
+#[test]
+fn cpu_counts_over_the_time_since_the_previous_reading() {
+    let mut recording = Recording::new(READ_STEP);
+    // A core for the 10 seconds before the reading, the step's only one.
+    recording.record(read(10, 10, Some(Cpu::Used(SECOND * 10))));
+    // Half a core since then.
+    recording.record(read(20, 10, Some(Cpu::Cores(0.5))));
+    let cores: Vec<_> = (recording.curve().steps().iter())
+        .map(|step| step.and_then(|step| step.millicores))
+        .collect();
+    assert_eq!(cores, [None, None, Some(1000), None, Some(500)]);
+}
+
+#[test]
+fn skipped_time_holds_no_reading_and_counts_no_cpu() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(read(1, 10, Some(Cpu::Cores(1.0))));
+    // Paused from the 2nd second to the 20th.
+    recording.skip(SECOND * 20);
+    recording.record(read(21, 10, Some(Cpu::Used(SECOND))));
+    let steps: Vec<_> = (recording.curve().steps().iter())
+        .map(|step| step.map(|step| step.millicores))
+        .collect();
+    assert_eq!(
+        steps,
+        [Some(Some(1000)), None, None, None, Some(Some(1000))]
+    );
+}
+
+#[test]
+fn a_step_whose_reads_had_no_cpu_holds_none() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(read(1, 10, None));
+    let step = recording.curve().steps()[0].unwrap();
+    assert_eq!(step.millicores, None);
+}
+
+#[test]
+fn a_reading_past_the_last_step_doubles_the_step() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(read(0, 10, None));
+    recording.record(read(5, 20, None));
+    recording.record(read(MAX_STEPS as u64 * 5, 30, None));
+    let curve = recording.curve();
+    assert_eq!(curve.step(), READ_STEP * 2);
+    assert_eq!(curve.steps().len(), MAX_STEPS / 2 + 1);
+    assert_eq!(memories(&curve)[0], Some(20));
+    assert_eq!(memories(&curve)[MAX_STEPS / 2], Some(30));
+}
+
+#[test]
+fn a_counter_that_went_back_adds_nothing() {
+    let mut counter = CpuCounter::default();
+    counter.used(SECOND * 5);
+    assert_eq!(counter.used(SECOND * 2), Cpu::Used(Duration::ZERO));
+    assert_eq!(counter.used(SECOND * 3), Cpu::Used(SECOND));
+}
+
+/// Readings of a run of up to a few days, each `(seconds, memory, cores)`.
+fn readings() -> impl Strategy<Value = Vec<(u64, u64, Option<f64>)>> {
+    let reading = (0..300_000u64, any::<u64>(), proptest::option::of(0.0..64.0));
+    proptest::collection::vec(reading, 0..200)
+}
+
+/// A recording of `readings` in steps of `step` seconds, in time order.
+fn recorded(step: u64, mut readings: Vec<(u64, u64, Option<f64>)>) -> Recording {
+    readings.sort_by_key(|(at, ..)| *at);
+    let mut recording = Recording::new(Duration::from_secs(step));
+    for (at, memory, cores) in readings {
+        recording.record(read(at, memory, cores.map(Cpu::Cores)));
+    }
+    recording
+}
+
+proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn a_curve_holds_at_most_its_step_limit(step in 1..20u64, readings in readings()) {
+        let curve = recorded(step, readings).curve();
+        prop_assert!(curve.steps().len() <= MAX_STEPS);
+    }
+
+    #[test]
+    fn each_reading_s_step_holds_at_least_its_memory(
+        step in 1..20u64,
+        readings in readings(),
+    ) {
+        let curve = recorded(step, readings.clone()).curve();
+        for (at, memory, _) in readings {
+            let index = (at / curve.step().as_secs()) as usize;
+            let held = curve.steps()[index].map(|step| step.memory);
+            prop_assert!(held >= Some(memory), "{held:?} at {at}s is below {memory}");
+        }
+    }
+
+    #[test]
+    fn a_curve_keeps_the_run_s_peak(step in 1..20u64, readings in readings()) {
+        let peak = readings.iter().map(|(_, memory, _)| *memory).max();
+        let curve = recorded(step, readings).curve();
+        let kept = curve.steps().iter().flatten().map(|step| step.memory).max();
+        prop_assert_eq!(kept, peak);
+    }
+
+    #[test]
+    fn a_step_s_cpu_lies_within_the_rates_read_in_it(
+        step in 1..20u64,
+        readings in readings(),
+    ) {
+        let curve = recorded(step, readings.clone()).curve();
+        let seconds = curve.step().as_secs();
+        for (index, kept) in curve.steps().iter().enumerate() {
+            let Some(millicores) = kept.and_then(|kept| kept.millicores) else {
+                continue;
+            };
+            let rates = (readings.iter())
+                .filter(|(at, ..)| *at / seconds == index as u64)
+                .filter_map(|(_, _, cores)| *cores)
+                .map(|cores| cores * 1000.0);
+            let (low, high) = rates.fold((f64::MAX, f64::MIN), |(low, high), rate| {
+                (low.min(rate), high.max(rate))
+            });
+            let mean = f64::from(millicores);
+            // The step's mean rounds to whole milliseconds and millicores.
+            prop_assert!(
+                mean >= low.floor() - 1.0 && mean <= high.ceil() + 1.0,
+                "{mean} lies outside {low}..{high}"
+            );
+        }
+    }
+}

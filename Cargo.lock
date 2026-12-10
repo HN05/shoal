@@ -4987,6 +4987,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-curves"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "shoal-core",
+]
+
+[[package]]
 name = "shoal-daemon"
 version = "0.28.0"
 dependencies = [

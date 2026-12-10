@@ -1,0 +1,180 @@
+//! Building a run's curve from what it reads while it runs.
+use std::time::Duration;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::curve::{Curve, MAX_STEPS, Step};
+
+/// The step of a run read every second, as the wrapper reads a command and
+/// the daemon a seed build.
+pub const READ_STEP: Duration = Duration::from_secs(5);
+
+/// A run's curve as the run builds it, which it keeps until it ends. Once a
+/// reading falls past [`MAX_STEPS`] steps, the step doubles and each pair of
+/// steps merges into one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Recording {
+    step_seconds: u64,
+    /// What the readings of each step found, `None` for a step without one.
+    steps: Vec<Option<Gathered>>,
+    /// When the latest reading was made, in milliseconds since the run
+    /// started, from which the next reading's CPU counts.
+    read_ms: u64,
+}
+
+/// What the readings of one step found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+struct Gathered {
+    /// The most memory a reading found, in bytes.
+    memory: u64,
+    /// The CPU time the readings counted, in milliseconds.
+    cpu_ms: u64,
+    /// The time over which they counted it, in milliseconds.
+    counted_ms: u64,
+}
+
+/// What a run held and used when it was read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reading {
+    /// How long after the run started it was read.
+    pub at: Duration,
+    /// The memory it held, in bytes.
+    pub memory: u64,
+    /// The CPU it used since its previous reading, `None` where that could
+    /// not be read.
+    pub cpu: Option<Cpu>,
+}
+
+/// The CPU a run used since its previous reading.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cpu {
+    /// The CPU time it used, as a counter of its processes' time shows.
+    Used(Duration),
+    /// The cores it used on average, as a sampler that reads it on its own
+    /// schedule measures them.
+    Cores(f64),
+}
+
+impl Recording {
+    /// A recording without a reading, in steps of `step`, at least a second.
+    pub fn new(step: Duration) -> Self {
+        Self {
+            step_seconds: step.as_secs().max(1),
+            steps: Vec::new(),
+            read_ms: 0,
+        }
+    }
+
+    /// Add `reading` to the step it falls in, doubling the step until that
+    /// is one of the first [`MAX_STEPS`].
+    pub fn record(&mut self, reading: Reading) {
+        let at = millis(reading.at);
+        let counted_ms = at.saturating_sub(self.read_ms);
+        self.read_ms = self.read_ms.max(at);
+        let gathered = Gathered {
+            memory: reading.memory,
+            cpu_ms: reading.cpu.map_or(0, |cpu| cpu_ms(cpu, counted_ms)),
+            counted_ms: reading.cpu.map_or(0, |_| counted_ms),
+        };
+        let index = self.index_at(at);
+        if self.steps.len() <= index {
+            self.steps.resize(index + 1, None);
+        }
+        let step = &mut self.steps[index];
+        *step = Some(step.map_or(gathered, |earlier| earlier.and(gathered)));
+    }
+
+    /// Count nothing over the time until `at` after the start, as while the
+    /// run was paused, so the steps it covers hold no reading and the next
+    /// reading's CPU counts from `at`.
+    pub fn skip(&mut self, at: Duration) {
+        self.read_ms = self.read_ms.max(millis(at));
+    }
+
+    /// The curve the readings so far make.
+    pub fn curve(&self) -> Curve {
+        let steps = self.steps.iter().map(|step| step.map(Gathered::step));
+        Curve::new(self.step_seconds, steps.collect())
+    }
+
+    /// The step `at` milliseconds after the start falls in, once the step
+    /// is long enough that it is one of the first [`MAX_STEPS`].
+    fn index_at(&mut self, at: u64) -> usize {
+        loop {
+            let index = at / self.step_seconds.saturating_mul(1000);
+            match usize::try_from(index) {
+                Ok(index) if index < MAX_STEPS => return index,
+                _ => self.halve(),
+            }
+        }
+    }
+
+    /// Double the step, merging each pair of steps into one.
+    fn halve(&mut self) {
+        let pairs = self.steps.chunks(2);
+        self.steps = pairs
+            .map(|pair| pair.iter().flatten().copied().reduce(Gathered::and))
+            .collect();
+        self.step_seconds = self.step_seconds.saturating_mul(2);
+    }
+}
+
+impl Gathered {
+    /// What `self` and `other`, the readings of two steps or of one, found
+    /// together: the higher memory, and the CPU over both.
+    fn and(self, other: Self) -> Self {
+        Self {
+            memory: self.memory.max(other.memory),
+            cpu_ms: self.cpu_ms.saturating_add(other.cpu_ms),
+            counted_ms: self.counted_ms.saturating_add(other.counted_ms),
+        }
+    }
+
+    /// The step a curve keeps of what the readings found.
+    fn step(self) -> Step {
+        let millicores = (self.counted_ms > 0).then(|| {
+            let mean = u128::from(self.cpu_ms) * 1000 / u128::from(self.counted_ms);
+            u32::try_from(mean).unwrap_or(u32::MAX)
+        });
+        Step {
+            memory: self.memory,
+            millicores,
+        }
+    }
+}
+
+/// The CPU time, in milliseconds, that `cpu` stands for over the
+/// `counted_ms` milliseconds since the previous reading.
+fn cpu_ms(cpu: Cpu, counted_ms: u64) -> u64 {
+    match cpu {
+        Cpu::Used(used) => millis(used),
+        // Saturates, and a negative or NaN rate counts as none.
+        Cpu::Cores(cores) => (cores * counted_ms as f64).round() as u64,
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Turns a counter of a run's CPU time since its start into the CPU each
+/// reading adds.
+#[derive(Debug, Default)]
+pub struct CpuCounter {
+    counted: Duration,
+}
+
+impl CpuCounter {
+    /// The CPU the run used since the previous reading, its counter showing
+    /// `total` now. A counter that went back, as a process tree's does when
+    /// a process leaves it, adds nothing this time, and counts from there.
+    pub fn used(&mut self, total: Duration) -> Cpu {
+        let used = total.saturating_sub(self.counted);
+        self.counted = total;
+        Cpu::Used(used)
+    }
+}
+
+#[cfg(test)]
+mod tests;
