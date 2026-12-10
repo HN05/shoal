@@ -1,5 +1,3 @@
-//! An agent's Git over HTTPS to a host with an agent token, against the
-//! scripted forge's HTTPS server.
 use std::fs;
 
 use serde_json::json;

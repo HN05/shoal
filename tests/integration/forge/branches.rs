@@ -1,4 +1,3 @@
-//! `shoal branch ls` and `shoal branch delete` against the scripted Forgejo.
 use std::{collections::BTreeMap, path::PathBuf, process::Output};
 
 use serde_json::{Value, json};
@@ -6,13 +5,8 @@ use serde_json::{Value, json};
 use super::{Fixture, Forge};
 use crate::support::{git, git_with_identity, printed};
 
-/// A commit no checkout has, as the forge may report one.
 const UNFETCHED: &str = "f00df00df00df00df00df00df00df00df00df00d";
 
-/// A Forgejo fixture whose checkout has a branch the default branch took by
-/// a squash merge, one it took by a rebase merge and one it lacks, and whose
-/// `topic` workspace has a commit of its own, each pushed to the forge's
-/// repository; `config` adds to the global config.
 struct Branches {
     fixture: Fixture,
     heads: BTreeMap<&'static str, String>,
@@ -128,15 +122,12 @@ impl Branches {
             .collect()
     }
 
-    /// `branch delete` from the `topic` workspace by the user with `args`.
     fn delete(&self, args: &[&str]) -> Output {
         let topic = self.fixture.id("topic");
         let args = [&["branch", "delete", "--space", &topic][..], args].concat();
         self.fixture.run(&args)
     }
 
-    /// `branch delete` with `args` by a process of the space `space`, with
-    /// its scope.
     fn delete_as(&self, space: &str, args: &[&str]) -> Output {
         let id = self.fixture.id(space);
         let env = self.fixture.ok(&["internal", "env", &id]);
@@ -157,8 +148,6 @@ impl Branches {
             .collect()
     }
 
-    /// Each branch a push asked the forge to delete since the last call,
-    /// with the login it signed in with.
     fn deletions(&self) -> Vec<(String, String)> {
         let pushes = self.fixture.requests();
         let pushes = (pushes.iter()).filter(|request| request[0] == "PUSH team/project");
@@ -186,7 +175,6 @@ fn head(repo: &std::path::Path) -> String {
     git(repo, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
-/// What `listed` says decides whether a branch can go, by branch name.
 fn decided(listed: &BTreeMap<String, Value>) -> BTreeMap<&str, Value> {
     (listed.iter())
         .map(|(name, branch)| {
@@ -230,7 +218,6 @@ fn branch_ls_says_what_decides_whether_each_branch_can_go() {
         ),
         "{topic}"
     );
-    // The user reads with their own login.
     let reads = branches.fixture.requests();
     assert!(
         reads.iter().all(|request| request[2] == "token usertoken"),
@@ -266,7 +253,6 @@ fn branch_delete_deletes_none_while_one_cannot_go() {
             (8, "unmerged", "someone/project", "rebased"),
         ],
     );
-    // Each refused branch keeps the merged one named with it.
     for refused in [
         "main", "kept", "topic", "rebased", "unmerged", "gone", "missing",
     ] {
@@ -276,14 +262,11 @@ fn branch_delete_deletes_none_while_one_cannot_go() {
         assert!(stderr.contains(&format!("{refused}: ")), "{stderr}");
         assert_eq!(branches.deleted(), Vec::<String>::new(), "{refused}");
     }
-    // An open PR from a fork's branch of the same name keeps no branch here,
-    // and --force deletes what the default branch lacks.
     branches.respond(&[], &[(9, "unmerged", "someone/project", "main")]);
     let output = branches.delete(&["squashed", "unmerged", "--force"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(branches.deleted(), ["squashed", "unmerged"]);
 
-    // A branch that moved since it was read is not deleted.
     branches.respond(&[], &[]);
     let mut responses: Value = serde_json::from_str(
         &std::fs::read_to_string(branches.fixture.root.path().join("forge/responses.json"))
@@ -293,7 +276,6 @@ fn branch_delete_deletes_none_while_one_cannot_go() {
     responses["GET repos/team/project/branches/rebased"] =
         json!({"body": {"commit": {"id": branches.heads["main"]}}});
     branches.fixture.respond(responses);
-    // Nor is one named before it.
     let moved = branches.delete(&["squashed", "rebased"]);
     assert!(!moved.status.success(), "{}", printed(&moved));
     assert_eq!(branches.deleted(), Vec::<String>::new());
@@ -314,7 +296,6 @@ fn branch_delete_keeps_a_branch_pushed_to_after_its_check() {
     assert_eq!(branches.deleted(), Vec::<String>::new());
     assert_eq!(branches.pushed("squashed").as_ref(), Some(later));
 
-    // The user's deletion signs in with their own login.
     let deleted = branches.delete(&["rebased"]);
     assert!(deleted.status.success(), "{}", printed(&deleted));
     assert_eq!(
@@ -337,7 +318,6 @@ fn an_agent_deletes_branches_as_its_push_permission_allows() {
     let pending = branches.delete_as("topic", &["squashed", "rebased"]);
     assert_eq!(pending.status.code(), Some(2), "{}", printed(&pending));
     assert_eq!(branches.deleted(), Vec::<String>::new());
-    // One request per branch, each naming the commit it deletes.
     let requests = branches.fixture.ok(&["approvals"]);
     let requests = requests.as_array().unwrap();
     assert_eq!(requests.len(), 2, "{requests:?}");
@@ -351,7 +331,6 @@ fn an_agent_deletes_branches_as_its_push_permission_allows() {
         let number = request["selector"].as_str().unwrap();
         branches.fixture.ok(&["approvals", "--approve", number]);
     }
-    // An approval binds the commit: a branch that moved asks again.
     let mut moved = branches.heads.clone();
     moved.insert("rebased", branches.heads["main"].clone());
     branches.respond_at(&moved, &[], &[]);
@@ -359,7 +338,6 @@ fn an_agent_deletes_branches_as_its_push_permission_allows() {
     assert_eq!(again.status.code(), Some(2), "{}", printed(&again));
     assert_eq!(branches.deleted(), Vec::<String>::new());
     branches.respond(&[], &[]);
-    // A login of the user's own in the home's netrc goes unused.
     std::fs::write(
         branches.fixture.root.path().join(".netrc"),
         "machine 127.0.0.1 login netrc password usernetrc\n",
@@ -408,8 +386,6 @@ fn an_agent_deletes_an_active_spaces_branch_only_within_its_scope() {
     );
     assert_eq!(branches.deleted(), Vec::<String>::new());
 
-    // A workspace whose pushed branch merged goes on in its newer local
-    // commits.
     let mut pushed = branches.heads.clone();
     pushed.insert("other", branches.heads["main"].clone());
     branches.respond_at(&pushed, &[], &[]);
@@ -418,8 +394,6 @@ fn an_agent_deletes_an_active_spaces_branch_only_within_its_scope() {
     assert_eq!(branches.deleted(), Vec::<String>::new());
     branches.respond(&[], &[]);
 
-    // Its own branch, one below it and a finished space's go, unmerged ones
-    // only with --force.
     let unforced = branches.delete_as("topic", &["topic"]);
     assert!(!unforced.status.success(), "{}", printed(&unforced));
     let deleted = branches.delete_as("topic", &["topic", "child", "finished", "--force"]);
