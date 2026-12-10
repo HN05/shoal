@@ -1,5 +1,3 @@
-/// A place watcher's poll: run a host's listing command on a multi-threaded
-/// runtime and split its lines into fields, as reading `zmx list` does.
 #[cfg(target_os = "linux")]
 #[test]
 fn polling_a_host_keeps_memory_bounded() {
@@ -8,18 +6,18 @@ fn polling_a_host_keeps_memory_bounded() {
     const GROWTH_LIMIT_KIB: u64 = 8 * 1024;
 
     let listing = tempfile::NamedTempFile::new().unwrap();
-    std::fs::write(listing.path(), host_listing()).unwrap();
+    std::fs::write(listing.path(), zmx_list_output()).unwrap();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
     let growth = runtime.block_on(async {
         for _ in 0..WARM_UP {
-            poll(listing.path()).await;
+            poll_like_a_place_watcher(listing.path()).await;
         }
         let before = anonymous_kib();
         for _ in 0..POLLS {
-            poll(listing.path()).await;
+            poll_like_a_place_watcher(listing.path()).await;
         }
         anonymous_kib().saturating_sub(before)
     });
@@ -29,9 +27,8 @@ fn polling_a_host_keeps_memory_bounded() {
     );
 }
 
-/// Sessions as `zmx list` prints them: tab-separated `key=value` fields.
 #[cfg(target_os = "linux")]
-fn host_listing() -> String {
+fn zmx_list_output() -> String {
     (0..20)
         .map(|n| {
             format!(
@@ -46,7 +43,7 @@ fn host_listing() -> String {
 }
 
 #[cfg(target_os = "linux")]
-async fn poll(listing: &std::path::Path) {
+async fn poll_like_a_place_watcher(listing: &std::path::Path) {
     let output = tokio::process::Command::new("cat")
         .arg(listing)
         .stdin(std::process::Stdio::null())
@@ -66,7 +63,6 @@ async fn poll(listing: &std::path::Path) {
     assert!(!sessions.is_empty());
 }
 
-/// This process's anonymous memory, resident or swapped.
 #[cfg(target_os = "linux")]
 fn anonymous_kib() -> u64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
