@@ -38,3 +38,37 @@ impl ContainerOwner {
         ]
     }
 }
+
+/// What removing a CI job's containers deletes: the containers, then the
+/// named volumes they mount and the networks they joined, which a container
+/// in use keeps.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobContainerRemoval {
+    pub containers: Vec<String>,
+    pub volumes: Vec<String>,
+    pub networks: Vec<String>,
+}
+
+impl JobContainerRemoval {
+    pub fn is_empty(&self) -> bool {
+        self.containers.is_empty() && self.volumes.is_empty() && self.networks.is_empty()
+    }
+
+    /// What this removal and `other` delete, each once.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        for (list, more) in [
+            (&mut self.containers, other.containers),
+            (&mut self.volumes, other.volumes),
+            (&mut self.networks, other.networks),
+        ] {
+            list.extend(more);
+            list.sort();
+            list.dedup();
+        }
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests;

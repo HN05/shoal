@@ -233,7 +233,10 @@ impl Runner {
                 self.record_job_rerun(job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;
             }
-            self.remove_job_containers(daemon, job).await;
+            // The job's end tries again what fails here.
+            if let Err(error) = self.remove_job_containers(daemon, job).await {
+                log!("runner: the containers of {}: {error:#}", job.job.job.name);
+            }
             Ok(())
         };
         let stopped = (daemon

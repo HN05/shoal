@@ -48,27 +48,3 @@ async fn the_sweep_keeps_the_directory_of_a_job_being_claimed() {
         .unwrap();
     assert!(!directory.exists());
 }
-
-#[tokio::test]
-async fn the_container_sweep_spares_the_jobs_still_claimed() {
-    let runtime = crate::stand_in::containers::Runtime::default();
-    let supplied = runtime.clone();
-    let fixture = Fixture::supplying("", move |daemon| {
-        daemon.job_containers = Box::new(supplied);
-    })
-    .await;
-    let job = serde_json::from_value(json!({
-        "job": {"handle": "h", "id": 1, "run": 1, "name": "build", "labels": ["docker"]},
-        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
-    }))
-    .unwrap();
-    let claim = fixture.record_claim("claimed", &job, None, None).await;
-
-    fixture.runner.sweep_job_containers(&*fixture.daemon).await;
-
-    let sweeps = runtime.sweeps.lock().unwrap().clone();
-    assert_eq!(
-        sweeps,
-        [std::collections::HashSet::from([claim.workspace_id])]
-    );
-}

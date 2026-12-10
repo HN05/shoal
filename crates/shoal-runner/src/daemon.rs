@@ -12,6 +12,7 @@ use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::containers::JobContainerRemoval;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -344,12 +345,21 @@ pub trait JobContainers: Send + Sync {
     /// API on this machine.
     fn container_host(&self) -> BoxFuture<'_, Option<String>>;
 
-    /// Remove the containers of the CI job in `space`, with their volumes
-    /// and networks.
-    fn remove_job_containers<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// What removing the containers of the CI job in `space` deletes, as
+    /// the runtime lists them now.
+    fn job_container_removal<'a>(
+        &'a self,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<JobContainerRemoval>>;
 
-    /// Remove the containers of each CI job whose space is not in `live`.
-    fn sweep_job_containers<'a>(&'a self, live: &'a HashSet<SpaceId>) -> BoxFuture<'a, Result<()>>;
+    /// The spaces of the CI jobs whose containers the runtime lists.
+    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<SpaceId>>>;
+
+    /// Delete what `removal` names.
+    fn remove_job_containers<'a>(
+        &'a self,
+        removal: &'a JobContainerRemoval,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The hub, which pools and reruns the CI jobs of its machines.

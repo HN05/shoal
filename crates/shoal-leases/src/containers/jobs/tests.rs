@@ -56,8 +56,8 @@ fn a_removal_deletes_the_named_volumes_and_the_job_s_own_networks() {
     ]));
     let containers: Vec<&Listed> = listed.iter().collect();
     assert_eq!(
-        Removal::of(&containers),
-        Removal {
+        removal_of(&containers),
+        JobContainerRemoval {
             containers: vec!["job".into(), "service".into()],
             volumes: vec!["random".into(), "random-env".into()],
             networks: vec!["WORKFLOW-random".into()],

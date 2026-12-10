@@ -2,15 +2,17 @@
 //! through the runtime's API, and Shoal finds them by the labels it gave
 //! them, so it removes exactly a job's containers, with their volumes and
 //! networks.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use shoal_daemon_base::containers::{ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL};
+use shoal_daemon_base::containers::{
+    ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval,
+};
 use shoal_ids::space_ids::SpaceId;
 
 use super::engine::Engine;
-use crate::{Leases, env::Environment, log};
+use crate::{Leases, env::Environment};
 use shoal_protocol::containers::ContainerRuntime;
 
 /// The networks every runtime has, which no job removes.
@@ -26,43 +28,40 @@ impl Leases {
         Some(engine.docker_host())
     }
 
-    /// Remove the containers of the CI job in `space` that `owner` ran,
-    /// with their volumes and networks.
-    pub async fn remove_job_containers(
+    /// What removing the containers of the CI job in `space` that `owner`
+    /// ran deletes, by what the runtime lists now.
+    pub async fn job_container_removal(
         &self,
         owner: &ContainerOwner,
         space: &SpaceId,
-    ) -> Result<()> {
+    ) -> Result<JobContainerRemoval> {
         let Some(engine) = self.job_engine().await else {
-            return Ok(());
+            return Ok(JobContainerRemoval::default());
         };
         let listed = list(&engine).await?;
         let jobs = job_containers(&listed, owner);
-        let Some(containers) = jobs.get(space) else {
-            return Ok(());
-        };
-        remove(&engine, &Removal::of(containers)).await
+        Ok(jobs
+            .get(space)
+            .map_or_else(Default::default, |containers| removal_of(containers)))
     }
 
-    /// Remove the containers that `owner` ran for a CI job that is no
-    /// longer `live`, as a job whose daemon or runner crashed leaves them.
-    pub async fn sweep_job_containers(
-        &self,
-        owner: &ContainerOwner,
-        live: &HashSet<SpaceId>,
-    ) -> Result<()> {
+    /// The spaces of the CI jobs that `owner` ran whose containers the
+    /// runtime lists, running or not.
+    pub async fn job_container_spaces(&self, owner: &ContainerOwner) -> Result<Vec<SpaceId>> {
+        let Some(engine) = self.job_engine().await else {
+            return Ok(Vec::new());
+        };
+        let listed = list(&engine).await?;
+        Ok(job_containers(&listed, owner).into_keys().collect())
+    }
+
+    /// Delete the containers of `removal`, then their volumes and networks.
+    /// Where no runtime serves its API any more, nothing is left to delete.
+    pub async fn remove_job_containers(&self, removal: &JobContainerRemoval) -> Result<()> {
         let Some(engine) = self.job_engine().await else {
             return Ok(());
         };
-        let listed = list(&engine).await?;
-        for (space, containers) in job_containers(&listed, owner) {
-            if live.contains(&space) {
-                continue;
-            }
-            log!("runner: removing the containers the ended CI job in {space} left");
-            remove(&engine, &Removal::of(&containers)).await?;
-        }
-        Ok(())
+        remove(&engine, removal).await
     }
 
     /// The API of the runtime that runs CI jobs' containers.
@@ -153,6 +152,24 @@ impl Listed {
         (self.names.iter()).map(|name| name.strip_prefix('/').unwrap_or(name))
     }
 
+    /// What removing it deletes: it, with the named volumes it mounts and
+    /// the networks it joined, which forgejo-runner made for the job alone.
+    fn removal(&self) -> JobContainerRemoval {
+        let volumes = (self.mounts.iter())
+            .filter(|mount| mount.kind == "volume")
+            .filter_map(|mount| mount.name.clone());
+        let networks = (self.network_settings.as_ref())
+            .and_then(|settings| settings.networks.as_ref())
+            .into_iter()
+            .flat_map(|networks| networks.keys())
+            .filter(|network| !SHARED_NETWORKS.contains(&network.as_str()));
+        JobContainerRemoval {
+            containers: vec![self.id.clone()],
+            volumes: volumes.collect(),
+            networks: networks.cloned().collect(),
+        }
+    }
+
     /// Whether no Shoal job's label marks it, as a step's container.
     fn unlabelled(&self) -> bool {
         self.label(JOB_SPACE_LABEL).is_none()
@@ -193,43 +210,16 @@ fn job_containers<'a>(
     jobs
 }
 
-/// What removing a job's containers deletes.
-#[derive(Debug, Default, PartialEq)]
-struct Removal {
-    containers: Vec<String>,
-    volumes: Vec<String>,
-    networks: Vec<String>,
-}
-
-impl Removal {
-    /// The `containers` with the named volumes they mount and the networks
-    /// they joined, which forgejo-runner made for the job alone.
-    fn of(containers: &[&Listed]) -> Self {
-        let mut removal = Self::default();
-        for container in containers {
-            removal.containers.push(container.id.clone());
-            let volumes = (container.mounts.iter())
-                .filter(|mount| mount.kind == "volume")
-                .filter_map(|mount| mount.name.clone());
-            removal.volumes.extend(volumes);
-            let networks = (container.network_settings.as_ref())
-                .and_then(|settings| settings.networks.as_ref())
-                .into_iter()
-                .flat_map(|networks| networks.keys())
-                .filter(|network| !SHARED_NETWORKS.contains(&network.as_str()));
-            removal.networks.extend(networks.cloned());
-        }
-        for list in [&mut removal.volumes, &mut removal.networks] {
-            list.sort();
-            list.dedup();
-        }
-        removal
-    }
+/// What removing `containers` deletes, each once.
+fn removal_of(containers: &[&Listed]) -> JobContainerRemoval {
+    (containers.iter())
+        .map(|container| container.removal())
+        .fold(JobContainerRemoval::default(), JobContainerRemoval::merged)
 }
 
 /// Delete the containers of `removal`, then their volumes and networks,
 /// which a container in use keeps.
-async fn remove(engine: &Engine, removal: &Removal) -> Result<()> {
+async fn remove(engine: &Engine, removal: &JobContainerRemoval) -> Result<()> {
     for id in &removal.containers {
         let path = format!("/containers/{id}?force=true&v=true");
         engine

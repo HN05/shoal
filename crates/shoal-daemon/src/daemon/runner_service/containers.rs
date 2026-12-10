@@ -1,10 +1,8 @@
 //! The containers of the runner's CI jobs, which the leases' runtime runs
 //! and the daemon's state directory marks as its own.
-use std::collections::HashSet;
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::containers::ContainerOwner;
+use shoal_daemon_base::containers::{ContainerOwner, JobContainerRemoval};
 use shoal_ids::space_ids::SpaceId;
 use shoal_runner::daemon::JobContainers;
 
@@ -15,17 +13,34 @@ impl JobContainers for Manager {
         Box::pin(self.leases.job_container_host())
     }
 
-    fn remove_job_containers<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn job_container_removal<'a>(
+        &'a self,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<JobContainerRemoval>> {
         Box::pin(async move {
-            let owner = ContainerOwner::of_state(&self.paths.state);
-            self.leases.remove_job_containers(&owner, space).await
+            let owner = self.container_owner();
+            self.leases.job_container_removal(&owner, space).await
         })
     }
 
-    fn sweep_job_containers<'a>(&'a self, live: &'a HashSet<SpaceId>) -> BoxFuture<'a, Result<()>> {
+    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<SpaceId>>> {
         Box::pin(async move {
-            let owner = ContainerOwner::of_state(&self.paths.state);
-            self.leases.sweep_job_containers(&owner, live).await
+            let owner = self.container_owner();
+            self.leases.job_container_spaces(&owner).await
         })
+    }
+
+    fn remove_job_containers<'a>(
+        &'a self,
+        removal: &'a JobContainerRemoval,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.leases.remove_job_containers(removal))
+    }
+}
+
+impl Manager {
+    /// The owner of the containers of this daemon's CI jobs.
+    pub(crate) fn container_owner(&self) -> ContainerOwner {
+        ContainerOwner::of_state(&self.paths.state)
     }
 }

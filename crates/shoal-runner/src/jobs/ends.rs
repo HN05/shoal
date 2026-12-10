@@ -38,32 +38,6 @@ impl Runner {
         self.remove_unclaimed_job_directories().await
     }
 
-    /// Remove the containers of `job`, with their volumes and networks,
-    /// logging a failure, which the sweep of job containers retries once
-    /// the job has ended.
-    pub(super) async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) {
-        let removed = (daemon.job_containers())
-            .remove_job_containers(&job.workspace_id)
-            .await;
-        if let Err(error) = removed {
-            log!("runner: the containers of {}: {error:#}", job.job.job.name);
-        }
-    }
-
-    /// Remove the containers of every job no longer claimed, as a job whose
-    /// runner or daemon crashed leaves them, logging a failure, which the
-    /// next pass retries.
-    async fn sweep_job_containers(&self, daemon: &dyn Daemon) {
-        let swept = async {
-            let claimed = self.claimed_jobs().await?;
-            let live = (claimed.into_iter()).map(|job| job.workspace_id).collect();
-            daemon.job_containers().sweep_job_containers(&live).await
-        };
-        if let Err(error) = swept.await {
-            log!("runner: the containers of ended CI jobs: {error:#}");
-        }
-    }
-
     /// Have the runner end the job the ended execution `id` ran now, instead
     /// of on its next poll, so its workspace goes as soon as it can.
     pub async fn wake_runner_for_ended_job(&self, id: &ExecutionId) {
@@ -81,12 +55,16 @@ impl Runner {
         }
     }
 
-    /// Finish the ended `job`. A removal that fails is told to the user and
-    /// tried again on the next pass.
+    /// Finish the ended `job`. A removal that fails is tried again on the
+    /// next pass; one of its workspace is told to the user.
     async fn finish_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.keep_job_usage(job).await?;
         if job.execution_id.is_some() {
-            self.remove_job_containers(daemon, job).await;
+            // Its claim keeps what is left to remove for the next pass.
+            if let Err(error) = self.remove_job_containers(daemon, job).await {
+                log!("runner: the containers of {}: {error:#}", job.job.job.name);
+                return Ok(());
+            }
             self.stop_job_leftovers(daemon, job).await;
         }
         if let Err(error) = self.delete_job_runner(job).await {
