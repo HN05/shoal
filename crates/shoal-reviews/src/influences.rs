@@ -10,6 +10,8 @@ use shoal_store::{Key, State, Write};
 
 use crate::reviews::{InfluenceKind, Review, ReviewId};
 use crate::{Reviews, daemon::Daemon, store};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::repository::Selector;
 
 shoal_store::stored_record! {
     /// What parties other than the user did to a reviewer, which goes with
@@ -91,32 +93,69 @@ impl Reviews {
             .await
     }
 
-    /// Record that `caller`'s message to every agent it reaches
-    /// influences each reviewer it reaches, before the message goes out,
-    /// since the message names none of them.
+    /// Record that `caller`'s message to every agent it reaches, of
+    /// `repository` when it names one, influences each reviewer it reaches,
+    /// before the message goes out, since the message names none of them.
     pub async fn record_broadcast_influence(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
+        repository: Option<&Selector>,
     ) -> Result<()> {
         if !caller.influences_reviewers() {
             return Ok(());
         }
+        let repository = match repository {
+            Some(selector) => Some(
+                daemon
+                    .repositories()
+                    .select_repository(selector.clone())
+                    .await?
+                    .id,
+            ),
+            None => None,
+        };
         let reviewers = self.store.read(|db| store::reviewer_spaces(db)).await?;
         for reviewer in reviewers {
-            // A reviewer the caller does not reach, or one gone meanwhile,
-            // gets no message.
-            if daemon
-                .scope()
-                .controls(caller, &reviewer)
-                .await
-                .unwrap_or(false)
-            {
+            if reached(daemon, caller, &reviewer, repository.as_ref()).await {
                 (self.record_influence_on(caller, &reviewer, InfluenceKind::Message)).await?;
             }
         }
         Ok(())
     }
+}
+
+/// Whether a message from `caller` to every agent of `repository`, or of
+/// every repository without one, reaches the reviewer in the space
+/// `reviewer`, as [`broadcast_reaches`] decides. One gone meanwhile gets no
+/// message.
+async fn reached(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    reviewer: &SpaceId,
+    repository: Option<&RepositoryId>,
+) -> bool {
+    let controls = (daemon.scope().controls(caller, reviewer).await).unwrap_or(false);
+    let workspace = daemon.spaces().workspace_by_id(reviewer).await.ok();
+    let of = workspace
+        .as_ref()
+        .map(|workspace| workspace.repository_id());
+    broadcast_reaches(controls, of, repository)
+}
+
+/// Whether a message to every agent the sender `controls`, of
+/// `repository` when it names one, reaches a reviewer of the repository
+/// `of`, none once the reviewer is gone.
+pub(crate) fn broadcast_reaches(
+    controls: bool,
+    of: Option<&RepositoryId>,
+    repository: Option<&RepositoryId>,
+) -> bool {
+    let in_repository = match repository {
+        Some(repository) => of == Some(repository),
+        None => of.is_some(),
+    };
+    controls && in_repository
 }
 
 impl Reviews {

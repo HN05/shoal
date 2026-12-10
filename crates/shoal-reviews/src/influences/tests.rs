@@ -51,3 +51,16 @@ fn an_influence_touches_the_pending_review_and_those_with_open_findings() {
     );
     assert_eq!(touched(None, &finished[..1]), []);
 }
+
+#[test]
+fn a_broadcast_reaches_a_reviewer_the_sender_controls_in_its_repository() {
+    let (repo, other) = (RepositoryId::from("repo"), RepositoryId::from("other"));
+    assert!(broadcast_reaches(true, Some(&repo), None));
+    assert!(broadcast_reaches(true, Some(&repo), Some(&repo)));
+    assert!(!broadcast_reaches(true, Some(&other), Some(&repo)));
+    assert!(!broadcast_reaches(false, Some(&repo), None));
+    assert!(
+        !broadcast_reaches(true, None, None),
+        "a reviewer gone meanwhile"
+    );
+}
