@@ -42,6 +42,17 @@ pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
 /// Record `workspace`, whose worktree Git created and whose setup has yet
 /// to finish, and return the number the store gives it in place of the
 /// record's.
+/// Record that the agent of the space `id`, which Shoal did not launch,
+/// reports `state`.
+pub fn agent_state(tx: &Write<'_>, id: &SpaceId, state: shoal_protocol::state::AgentState) {
+    let reported = crate::agent_states::StoredAgentState {
+        space_id: id.clone(),
+        state,
+        execution_id: None,
+    };
+    tx.put(&crate::agent_states::AgentStateWriter::new(), reported);
+}
+
 pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> {
     let Checkout::Created { base, git_dir } = &workspace.checkout else {
         bail!("a seeded workspace has its worktree");

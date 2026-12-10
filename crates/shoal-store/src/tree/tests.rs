@@ -44,12 +44,7 @@ fn an_agent_reporting_its_turn_state_receives_what_a_space_sends_up() -> Result<
     let mut db = migrated()?;
     let (parent, child) = child_below_parent(&db)?;
     let tx = crate::test_support::write_with(&mut db, &[])?;
-    let reported = crate::agent_states::StoredAgentState {
-        space_id: parent.clone(),
-        state: shoal_protocol::state::AgentState::Idle,
-        execution_id: None,
-    };
-    tx.put(&crate::agent_states::AgentStateWriter::new(), reported);
+    seeds::agent_state(&tx, &parent, shoal_protocol::state::AgentState::Idle);
     let none = TrackedAgents::default();
     assert_eq!(
         receiver_above(&tx.read(), &child, &none)?,
