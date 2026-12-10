@@ -113,7 +113,7 @@ async fn look_up_among(
     among: impl AsyncFnOnce() -> Result<Vec<SpaceId>>,
 ) -> Result<Vec<Target>> {
     let mut looked_up = look_up_all(ctx, given, flags).await?;
-    if looked_up.iter().any(Target::picks) {
+    if looked_up.iter().any(Target::chooses) {
         keep_among(&mut looked_up, &among().await?)?;
     }
     Ok(looked_up)
@@ -230,7 +230,8 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
         let taken = match target {
             Target::Item(_, Choice::Pick(found)) => !found.is_empty(),
             Target::Item(_, Choice::One(id)) | Target::Numbered(_, id) => among.contains(id),
-            Target::Item(_, Choice::Offered(_)) | Target::Named(_) | Target::Set(_) => true,
+            Target::Set(set) => !set.members.is_empty(),
+            Target::Item(_, Choice::Offered(_)) | Target::Named(_) => true,
         };
         match target {
             Target::Item(item, _) => ensure!(taken, "{item} selects no space this command takes"),
@@ -241,7 +242,10 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
                     number = Selector::from(number)
                 )
             }
-            Target::Named(_) | Target::Set(_) => {}
+            Target::Set(set) => {
+                ensure!(taken, "{} names no space this command takes", set.set)
+            }
+            Target::Named(_) => {}
         }
     }
     Ok(())
@@ -317,6 +321,12 @@ enum Target {
 impl Target {
     fn picks(&self) -> bool {
         matches!(self, Self::Item(_, Choice::Pick(_) | Choice::Offered(_)))
+    }
+
+    /// Whether it selects among spaces, which a command that takes only
+    /// some narrows first: a picker's or a set's.
+    fn chooses(&self) -> bool {
+        self.picks() || matches!(self, Self::Set(_))
     }
 }
 

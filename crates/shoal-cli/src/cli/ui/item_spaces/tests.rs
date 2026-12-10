@@ -202,3 +202,31 @@ fn an_item_selects_among_only_the_spaces_the_command_takes() {
     let none = Offers::new(HashMap::from([(id(52), Offer::Lacking)]), None);
     assert!(taken_among(&pr(), vec![found(52)], &none, false).is_err());
 }
+
+fn set_of(number: &[u64]) -> Target {
+    let Ok(shoal_selectors::Query::Set(set)) = "s:done".parse() else {
+        panic!("s:done is a set");
+    };
+    let members = (number.iter())
+        .map(|number| space_sets::Member {
+            id: id(*number),
+            line: format!("s{number}"),
+        })
+        .collect();
+    Target::Set(SetSpaces { set, members })
+}
+
+#[test]
+fn a_set_keeps_only_the_spaces_the_command_takes() {
+    let mut targets = [set_of(&[52, 60])];
+    assert!(targets.iter().any(Target::chooses));
+    keep_among(&mut targets, &[id(60)]).unwrap();
+    let [Target::Set(set)] = &targets else {
+        panic!("the target is no longer a set");
+    };
+    let kept: Vec<&SpaceId> = set.members.iter().map(|member| &member.id).collect();
+    assert_eq!(kept, [&id(60)]);
+    let mut none = [set_of(&[52])];
+    let message = format!("{:#}", keep_among(&mut none, &[id(60)]).unwrap_err());
+    assert!(message.contains("s:done names no space"), "{message}");
+}
