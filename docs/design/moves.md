@@ -175,7 +175,8 @@ A move other than a copy refuses that before anything stops, naming each
 wait, since a queue cannot yet wait for a space on another machine
 ([#4344](https://git.henriknordvik.com/HN05/shoal/issues/4344)). A move that
 waits for its caller's turn to end checks again when it starts, and a
-refusal then reaches the caller's agent.
+refusal then reaches the caller's agent. Once the move records the spaces
+it takes, the queue refuses a new wait for them.
 
 ### Recovery
 

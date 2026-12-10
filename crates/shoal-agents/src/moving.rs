@@ -22,3 +22,20 @@ pub(crate) fn ensure_not_moving(
     }
     Ok(())
 }
+
+/// Refuse a wait for the space `id` while it is among the `moving` spaces:
+/// the move would end it here and so clear the wait.
+pub(crate) fn ensure_waitable(
+    db: &Connection,
+    moving: &HashSet<SpaceId>,
+    id: &SpaceId,
+) -> Result<()> {
+    if moving.contains(id) {
+        let space = shoal_store::spaces::shown(db, id)?;
+        let message = format!(
+            "a move of space {space} is in progress; wait for it once the move ends, from the machine it moved to"
+        );
+        return Err(Refusal::new(Reason::MoveInProgress, message).into());
+    }
+    Ok(())
+}

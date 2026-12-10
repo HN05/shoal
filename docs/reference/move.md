@@ -107,7 +107,8 @@ entry, which `shoal resume` queues there without that wait.
 A move, other than a copy, is refused before it stops anything when an
 agent queued here waits for a space it takes or the agent queued there. The
 refusal names each wait. Move the spaces once those agents have started, or
-cancel their launches with `shoal queue cancel`.
+cancel their launches with `shoal queue cancel`. While a move is under way,
+a new wait for a space it takes is refused.
 
 ### Spaces that stay
 

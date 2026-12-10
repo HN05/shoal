@@ -87,10 +87,28 @@ fn ensure_spaces_exist(
 }
 
 /// The space or queued launch of `repository`, other than `entry`, that
+/// `selector` names, as [`selected`] finds it, refusing a space a move
+/// takes.
+fn space(
+    db: &Read<'_>,
+    records: &dyn Records,
+    entry: Option<&QueueEntryId>,
+    repository: Option<&RepositoryId>,
+    selector: &str,
+) -> Result<(BlockerKind, String)> {
+    let (kind, target) = selected(db, records, entry, repository, selector)?;
+    if kind == BlockerKind::Space {
+        let moving = records.spaces().moving_spaces(db.state());
+        crate::moving::ensure_waitable(db, &moving, &SpaceId::from(target.clone()))?;
+    }
+    Ok((kind, target))
+}
+
+/// The space or queued launch of `repository`, other than `entry`, that
 /// `selector` names, of any repository for a launch in none, as a space's
 /// own blockers are. A launch that already opened its workspace stands for
 /// that workspace.
-fn space(
+fn selected(
     db: &Read<'_>,
     records: &dyn Records,
     entry: Option<&QueueEntryId>,

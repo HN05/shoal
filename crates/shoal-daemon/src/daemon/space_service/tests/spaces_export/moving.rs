@@ -726,6 +726,52 @@ async fn a_move_refuses_to_take_a_space_a_queued_agent_here_waits_for() {
     assert_eq!(state, QueueState::Queued);
 }
 
+/// A queued agent cannot start to wait for a space a move takes, which
+/// the move would end here and so clear the wait.
+#[tokio::test]
+async fn a_queued_agent_cannot_wait_for_a_space_a_move_takes() {
+    let (source, exporting, repo, _origin) = exporter().await;
+    let mut created = Vec::new();
+    for name in ["moving", "waiting"] {
+        let creating = exporting.create_workspace(&repo.id, name.into(), None, None, None);
+        created.push(creating.await.unwrap());
+    }
+    let [moving, waiting] = <[Workspace; 2]>::try_from(created).unwrap();
+    let record = MoveRecord {
+        space: moving.id.clone(),
+        destination: MoveDestination::File {
+            path: source.path().join("moving.shoal"),
+        },
+        ticket: MoveTicket::generate(),
+        carrying: Carrying::Subtree,
+        unsaved: UnsavedWork::All,
+        phase: MovePhase::Packing,
+        checkpoints: Default::default(),
+        saved_before: Default::default(),
+    };
+    (exporting.store)
+        .write(move |tx| crate::daemon::spaces::export::records::insert(tx, &record))
+        .await
+        .unwrap();
+    let request = crate::model::QueueRequest {
+        blockers: vec![shoal_protocol::progress::Blocker::Space(
+            moving.id.to_string(),
+        )],
+        ..launch_in(&waiting, false)
+    };
+
+    let refused = exporting.agents.queue_add(&*exporting, request).await;
+
+    let Err(error) = refused else {
+        panic!("the wait is refused");
+    };
+    assert_eq!(
+        Reason::of(&error),
+        Some(Reason::MoveInProgress),
+        "{error:#}"
+    );
+}
+
 /// The move of the space `id` that `manager` records.
 async fn recorded(manager: &Manager, id: &SpaceId) -> Option<MoveRecord> {
     let id = id.clone();
