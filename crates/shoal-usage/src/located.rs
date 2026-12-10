@@ -92,10 +92,11 @@ fn sizes(found: &Found, parser: &agent_sessions::Session) -> Result<BTreeMap<Pat
 }
 
 impl Located {
-    /// A reading of its files from their start, after an earlier one that
-    /// ended where `recorded` says.
-    pub fn reading(&self, recorded: BTreeMap<PathBuf, u64>) -> SessionFiles {
-        SessionFiles::new(self.store.parser(), self.main.clone(), recorded)
+    /// A reading of its files from their start, whose records hold
+    /// `source`, after an earlier one that recorded them to where
+    /// `recorded` says.
+    pub fn into_reading(self, source: Source, recorded: BTreeMap<PathBuf, u64>) -> SessionFiles {
+        SessionFiles::new((self.store, self.found, self.main), source, recorded)
     }
 
     /// What each of its records holds beside its response.

@@ -75,14 +75,15 @@ pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStat
 }
 
 /// Record the usage of the sessions of the space `selector` names once the
-/// turn of its agent `execution` runs ended.
+/// turn of its agent `execution` runs ended at `ended`.
 async fn record_turn_usage(
     daemon: &dyn Daemon,
     selector: &SpaceSelector,
     execution: Option<&ExecutionId>,
+    ended: UnixTime,
 ) {
     match daemon.spaces().space(selector).await {
-        Ok(space) => daemon.usage().record_turn(&space.id, execution),
+        Ok(space) => daemon.usage().record_turn(&space.id, execution, ended),
         Err(error) => crate::log!("usage of the turn in {selector} not recorded: {error:#}"),
     }
 }
@@ -368,7 +369,8 @@ impl Agents {
                 made,
             )
             .await?;
-        record_turn_usage(daemon, selector, execution.as_ref()).await;
+        let ended = UnixTime::from_system_time(made.unwrap_or_else(SystemTime::now));
+        record_turn_usage(daemon, selector, execution.as_ref(), ended).await;
         Ok(status)
     }
 
@@ -441,7 +443,7 @@ impl Agents {
                 None,
             )
             .await?;
-        record_turn_usage(daemon, selector, execution.as_ref()).await;
+        record_turn_usage(daemon, selector, execution.as_ref(), UnixTime::now()).await;
         Ok(status)
     }
 

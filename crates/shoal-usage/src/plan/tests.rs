@@ -12,9 +12,12 @@ fn session(execution: &str, current: bool) -> ReportedSession {
     }
 }
 
+const ENDED: UnixTime = UnixTime::from_seconds(100);
+
 fn turn_ended(execution: Option<&str>) -> Cause {
     Cause::TurnEnded {
         execution: execution.map(ExecutionId::from),
+        ended: ENDED,
     }
 }
 
@@ -23,7 +26,7 @@ fn a_turn_settles_the_sessions_its_agent_runs() {
     let ran = session("e1", true);
     assert_eq!(
         step(&turn_ended(Some("e1")), &ran, false),
-        Some(Step::Settle)
+        Some(Step::Settle { ended: ENDED })
     );
     assert_eq!(step(&turn_ended(Some("e2")), &ran, true), None);
 }
@@ -32,7 +35,7 @@ fn a_turn_settles_the_sessions_its_agent_runs() {
 fn a_turn_without_an_execution_settles_the_current_session() {
     assert_eq!(
         step(&turn_ended(None), &session("e1", true), false),
-        Some(Step::Settle)
+        Some(Step::Settle { ended: ENDED })
     );
     assert_eq!(step(&turn_ended(None), &session("e1", false), true), None);
 }
@@ -60,6 +63,17 @@ fn a_start_reads_only_sessions_with_unread_bytes() {
         step(&Cause::Started, &session("e1", false), true),
         Some(Step::Finish)
     );
+}
+
+#[test]
+fn an_exit_finishes_the_unreported_sessions_its_agent_ran() {
+    let exited = Cause::Exited {
+        execution: ExecutionId::from("e1"),
+    };
+    let ran = ExecutionId::from("e1");
+    assert_eq!(unreported_step(&exited, &ran), Some(Step::Finish));
+    assert_eq!(unreported_step(&exited, &ExecutionId::from("e2")), None);
+    assert_eq!(unreported_step(&turn_ended(Some("e1")), &ran), None);
 }
 
 fn files(files: &[(&str, u64)]) -> BTreeMap<PathBuf, u64> {

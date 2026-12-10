@@ -83,9 +83,11 @@ async fn a_turn_end_records_each_response_of_the_agents_session() {
     let transcript = fixture.transcript("c1");
     append(&transcript, &(prompt() + &block("m1", 1) + &block("m1", 2)));
     let mut readings = Readings::default();
-    fixture
-        .meter
-        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture.meter.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     fixture
         .meter
         .read_asked(&fixture.daemon, &mut readings)
@@ -124,17 +126,21 @@ async fn a_later_turn_records_only_the_responses_it_added() {
     let transcript = fixture.transcript("c1");
     let mut readings = Readings::default();
     append(&transcript, &(prompt() + &block("m1", 1)));
-    fixture
-        .meter
-        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture.meter.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     fixture
         .meter
         .read_asked(&fixture.daemon, &mut readings)
         .await;
     append(&transcript, &(prompt() + &block("m2", 1)));
-    fixture
-        .meter
-        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture.meter.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     fixture
         .meter
         .read_asked(&fixture.daemon, &mut readings)
@@ -152,9 +158,11 @@ async fn a_restarted_daemon_reads_what_was_left_unread_and_counts_nothing_again(
     fixture.session(&space, "e1", "c1", true);
     let transcript = fixture.transcript("c1");
     append(&transcript, &(prompt() + &block("m1", 1)));
-    fixture
-        .meter
-        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture.meter.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     (fixture.meter)
         .read_asked(&fixture.daemon, &mut Readings::default())
         .await;
@@ -163,7 +171,11 @@ async fn a_restarted_daemon_reads_what_was_left_unread_and_counts_nothing_again(
     let mut readings = Readings::default();
     restarted.ask(space.clone(), Cause::Started);
     restarted.read_asked(&fixture.daemon, &mut readings).await;
-    restarted.turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    restarted.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     restarted.read_asked(&fixture.daemon, &mut readings).await;
     assert_eq!(
         told(&fixture).await,
@@ -177,9 +189,11 @@ async fn a_start_leaves_a_session_read_to_its_end() {
     let space = fixture.space("s1", "worker").await;
     fixture.session(&space, "e1", "c1", true);
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
-    fixture
-        .meter
-        .turn_ended(space.clone(), Some(ExecutionId::from("e1")));
+    fixture.meter.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
     let mut readings = Readings::default();
     fixture
         .meter
@@ -212,12 +226,16 @@ async fn a_forks_copies_of_another_spaces_responses_count_once() {
         &(copied + &prompt() + &block("m2", 1)),
     );
     let mut readings = Readings::default();
-    fixture
-        .meter
-        .turn_ended(parent.clone(), Some(ExecutionId::from("e1")));
-    fixture
-        .meter
-        .turn_ended(child.clone(), Some(ExecutionId::from("e2")));
+    fixture.meter.turn_ended(
+        parent.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
+    fixture.meter.turn_ended(
+        child.clone(),
+        Some(ExecutionId::from("e2")),
+        UnixTime::now(),
+    );
     fixture
         .meter
         .read_asked(&fixture.daemon, &mut readings)
@@ -244,5 +262,36 @@ async fn an_exit_records_the_response_its_turn_left_open() {
         .read_asked(&fixture.daemon, &mut readings)
         .await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+    assert!(readings.sessions.is_empty(), "a finished reading is kept");
+}
+
+#[tokio::test]
+async fn an_exit_records_what_a_session_its_space_forgot_gained() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.session(&space, "e1", "c1", true);
+    let transcript = fixture.transcript("c1");
+    append(&transcript, &(prompt() + &block("m1", 1)));
+    let mut readings = Readings::default();
+    (fixture.meter).turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    append(&transcript, &(prompt() + &block("m2", 1)));
+    fixture.forget(&space, "c1");
+    fixture.meter.exited(space.clone(), ExecutionId::from("e1"));
+    fixture
+        .meter
+        .read_asked(&fixture.daemon, &mut readings)
+        .await;
+    assert_eq!(
+        told(&fixture).await,
+        [told_as("s1", "m1", 1, 11), told_as("s1", "m2", 2, 11)]
+    );
     assert!(readings.sessions.is_empty(), "a finished reading is kept");
 }

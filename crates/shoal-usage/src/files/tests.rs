@@ -1,12 +1,18 @@
 use std::{fs::OpenOptions, io::Write as _};
 
-use agent_sessions::ClaudeCode;
 use serde_json::{Value, json};
-use shoal_protocol::transcripts::SessionFiles as Listed;
+use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
+use shoal_protocol::{integrations::IntegrationKind, transcripts::SessionFiles as Listed};
+use shoal_time::UnixTime;
 
 use super::*;
+use crate::record::{Agent, Tool};
 
 const MAIN: &str = "project/s1.jsonl";
+const SUBAGENT: &str = "project/s1/subagents/agent-a1.jsonl";
+
+/// A time after every report the tests write that states one.
+const LATER: UnixTime = UnixTime::from_seconds(4_000_000_000);
 
 fn line(record: &Value) -> String {
     format!("{record}\n")
@@ -19,6 +25,10 @@ fn prompt() -> String {
 /// The `block`th report of the response `id`, or of a response without an
 /// ID; its output grows with each.
 fn block(id: Option<&str>, block: u64) -> String {
+    line(&report(id, block))
+}
+
+fn report(id: Option<&str>, block: u64) -> Value {
     let usage = json!({"input_tokens": 5, "output_tokens": block * 10 + 1});
     let mut message = json!({
         "model": "claude-opus-5-5",
@@ -28,7 +38,33 @@ fn block(id: Option<&str>, block: u64) -> String {
     if let Some(id) = id {
         message["id"] = json!(id);
     }
-    line(&json!({"type": "assistant", "message": message}))
+    json!({"type": "assistant", "message": message})
+}
+
+/// [`block`] as the tool reports it at `at`.
+fn block_at(id: &str, block: u64, at: &str) -> String {
+    let mut record = report(Some(id), block);
+    record["timestamp"] = json!(at);
+    line(&record)
+}
+
+fn source() -> Source {
+    Source {
+        machine: None,
+        execution: ExecutionId::from("e1"),
+        session: AgentSessionId::from("s1"),
+        tool: Tool {
+            name: "claude".to_owned(),
+            version: None,
+        },
+        mode: "worker".to_owned(),
+        origin: None,
+        account: None,
+    }
+}
+
+fn store(kind: IntegrationKind) -> &'static dyn transcripts::Store {
+    transcripts::store(kind).expect("Shoal keeps the tool's sessions")
 }
 
 struct Directory(tempfile::TempDir);
@@ -36,12 +72,12 @@ struct Directory(tempfile::TempDir);
 impl Directory {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(directory.path().join("project")).unwrap();
+        std::fs::create_dir_all(directory.path().join("project/s1/subagents")).unwrap();
         Self(directory)
     }
 
-    fn append(&self, text: &str) {
-        let path = self.0.path().join(MAIN);
+    fn append_to(&self, file: &str, text: &str) {
+        let path = self.0.path().join(file);
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -50,19 +86,27 @@ impl Directory {
         file.write_all(text.as_bytes()).unwrap();
     }
 
-    fn found(&self) -> Found {
+    fn append(&self, text: &str) {
+        self.append_to(MAIN, text);
+    }
+
+    fn found(&self, files: &[&str]) -> Found {
         Found {
             directory: self.0.path().to_owned(),
             files: Listed {
-                transcript: Some(PathBuf::from(MAIN)),
-                files: vec![PathBuf::from(MAIN)],
+                transcript: Some(PathBuf::from(files[0])),
+                files: files.iter().map(PathBuf::from).collect(),
             },
         }
     }
 
     fn reading(&self, recorded: BTreeMap<PathBuf, u64>) -> SessionFiles {
-        let parser = Session::new(ClaudeCode::default());
-        SessionFiles::new(parser, PathBuf::from(MAIN), recorded)
+        let listed = (
+            store(IntegrationKind::Claude),
+            self.found(&[MAIN]),
+            MAIN.into(),
+        );
+        SessionFiles::new(listed, source(), recorded)
     }
 }
 
@@ -70,11 +114,8 @@ impl Directory {
 fn told(responses: &[Response]) -> Vec<(Option<String>, Option<u32>, u64)> {
     (responses.iter())
         .map(|response| {
-            (
-                response.usage.response.clone(),
-                response.turn,
-                response.usage.output,
-            )
+            let usage = &response.usage;
+            (usage.response.clone(), response.turn, usage.output)
         })
         .collect()
 }
@@ -84,14 +125,13 @@ fn a_turn_counts_each_response_once_at_its_last_report() -> Result<()> {
     let directory = Directory::new();
     directory.append(&(prompt() + &block(Some("m1"), 1) + &block(Some("m1"), 2)));
     let mut counted = Counted::default();
-    let advanced =
-        directory
-            .reading(BTreeMap::new())
-            .advance(&directory.found(), Step::Read, &mut counted)?;
+    let advanced = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Read, &mut counted)?;
     assert_eq!(told(&advanced.responses), []);
     let reading = advanced.reading.expect("a read keeps the reading");
     directory.append(&(block(Some("m1"), 3) + &block(Some("m2"), 1)));
-    let advanced = reading.advance(&directory.found(), Step::Settle, &mut counted)?;
+    let advanced = reading.advance(Step::Settle { ended: LATER }, &mut counted)?;
     assert_eq!(
         told(&advanced.responses),
         [
@@ -103,18 +143,60 @@ fn a_turn_counts_each_response_once_at_its_last_report() -> Result<()> {
 }
 
 #[test]
+fn a_turns_end_leaves_open_the_responses_reported_after_it() -> Result<()> {
+    let directory = Directory::new();
+    let first = block_at("m1", 1, "2026-12-10T10:00:00Z");
+    let next = prompt() + &block_at("m2", 1, "2026-12-10T10:00:05Z");
+    directory.append(&(prompt() + &first + &next));
+    let mut counted = Counted::default();
+    let ended = UnixTime::from_rfc3339("2026-12-10T10:00:01Z").unwrap();
+    let advanced = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Settle { ended }, &mut counted)?;
+    assert_eq!(
+        told(&advanced.responses),
+        [(Some("m1".into()), Some(1), 11)]
+    );
+    let reading = advanced.reading.expect("a settled reading is kept");
+    directory.append(&block_at("m2", 2, "2026-12-10T10:00:06Z"));
+    let advanced = reading.advance(Step::Settle { ended: LATER }, &mut counted)?;
+    assert_eq!(
+        told(&advanced.responses),
+        [(Some("m2".into()), Some(2), 21)]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_reading_ends_where_the_whole_records_it_read_end() -> Result<()> {
     let directory = Directory::new();
     let whole = prompt() + &block(Some("m1"), 1);
     directory.append(&(whole.clone() + "{\"type\":"));
-    let advanced = directory.reading(BTreeMap::new()).advance(
-        &directory.found(),
-        Step::Finish,
-        &mut Counted::default(),
-    )?;
+    let advanced = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Finish, &mut Counted::default())?;
     let expected = BTreeMap::from([(PathBuf::from(MAIN), whole.len() as u64)]);
     assert_eq!(advanced.ends, expected);
     assert!(advanced.reading.is_none(), "a finished reading is kept");
+    Ok(())
+}
+
+#[test]
+fn a_reading_ends_before_a_report_that_waits_for_its_subagents_turn() -> Result<()> {
+    let directory = Directory::new();
+    directory.append(&prompt());
+    directory.append_to(SUBAGENT, &(prompt() + &block(None, 1)));
+    let listed = (
+        store(IntegrationKind::Claude),
+        directory.found(&[MAIN, SUBAGENT]),
+        MAIN.into(),
+    );
+    let reading = SessionFiles::new(listed, source(), BTreeMap::new());
+    let advanced = reading.advance(Step::Read, &mut Counted::default())?;
+    assert_eq!(
+        advanced.ends.get(Path::new(SUBAGENT)),
+        Some(&(prompt().len() as u64))
+    );
     Ok(())
 }
 
@@ -123,17 +205,15 @@ fn a_reading_after_a_restart_counts_nothing_an_earlier_one_counted() -> Result<(
     let directory = Directory::new();
     directory.append(&(prompt() + &block(Some("m1"), 1) + &block(None, 1)));
     let mut counted = Counted::default();
-    let first = directory.reading(BTreeMap::new()).advance(
-        &directory.found(),
-        Step::Settle,
-        &mut counted,
-    )?;
+    let settle = Step::Settle { ended: LATER };
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(settle, &mut counted)?;
     assert_eq!(told(&first.responses).len(), 2);
     directory.append(&(prompt() + &block(None, 2)));
-    let again =
-        directory
-            .reading(first.ends)
-            .advance(&directory.found(), Step::Settle, &mut counted)?;
+    let again = directory
+        .reading(first.ends)
+        .advance(settle, &mut counted)?;
     assert_eq!(told(&again.responses), [(None, Some(2), 21)]);
     Ok(())
 }
@@ -143,20 +223,67 @@ fn a_file_written_anew_is_read_from_its_start() -> Result<()> {
     let directory = Directory::new();
     directory.append(&(prompt() + &block(Some("m1"), 1) + &prompt()));
     let mut counted = Counted::default();
-    let first = directory.reading(BTreeMap::new()).advance(
-        &directory.found(),
-        Step::Settle,
-        &mut counted,
-    )?;
+    let settle = Step::Settle { ended: LATER };
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(settle, &mut counted)?;
     std::fs::write(
         directory.0.path().join(MAIN),
         prompt() + &block(Some("m2"), 1),
     )?;
     let reading = first.reading.expect("a settled reading is kept");
-    let again = reading.advance(&directory.found(), Step::Settle, &mut counted)?;
+    let again = reading.advance(settle, &mut counted)?;
     let responses: Vec<_> = (again.responses.iter())
         .map(|response| response.usage.response.clone())
         .collect();
     assert_eq!(responses, [Some("m2".to_owned())]);
+    Ok(())
+}
+
+/// A Codex rollout of the thread `thread`, holding `records`.
+fn rollout(directory: &Directory, thread: &str, records: &[Value]) -> String {
+    let file = format!("2026/12/10/rollout-2026-12-10T10-00-00-{thread}.jsonl");
+    std::fs::create_dir_all(directory.0.path().join("2026/12/10")).unwrap();
+    let text: String = records.iter().map(line).collect();
+    directory.append_to(&file, &text);
+    file
+}
+
+fn codex_usage(response: &str) -> Value {
+    json!({
+        "type": "token_usage_record",
+        "payload": {"response_id": response, "usage": {"input_tokens": 5, "output_tokens": 1}},
+    })
+}
+
+#[test]
+fn a_codex_subagents_own_rollout_is_read_with_its_session() -> Result<()> {
+    let directory = Directory::new();
+    let started = json!({"type": "event_msg", "payload": {
+        "type": "sub_agent_activity",
+        "event_id": "e",
+        "agent_thread_id": "child",
+        "kind": "started",
+    }});
+    let prompt = json!({"type": "event_msg", "payload": {"type": "user_message", "message": "go"}});
+    let main = rollout(&directory, "parent", &[prompt, started, codex_usage("r1")]);
+    rollout(&directory, "child", &[codex_usage("r2")]);
+    let found = directory.found(&[&main]);
+    let listed = (store(IntegrationKind::Codex), found, PathBuf::from(&main));
+    let reading = SessionFiles::new(listed, source(), BTreeMap::new());
+    let advanced = reading.advance(Step::Finish, &mut Counted::default())?;
+    let responses: Vec<_> = (advanced.responses.iter())
+        .map(|response| (response.usage.response.clone(), response.agent.clone()))
+        .collect();
+    let child = Agent::Subagent {
+        id: Some("child".to_owned()),
+    };
+    assert_eq!(
+        responses,
+        [
+            (Some("r2".to_owned()), child),
+            (Some("r1".to_owned()), Agent::Main)
+        ]
+    );
     Ok(())
 }

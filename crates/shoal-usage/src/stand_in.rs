@@ -105,6 +105,14 @@ impl Fixture {
         });
     }
 
+    /// Forget that an agent of the space `space` ran the session
+    /// `session`, as a done space's agent does as it ends.
+    pub fn forget(&self, space: &SpaceId, session: &str) {
+        let mut spaces = lock(&self.daemon.spaces);
+        let (_, sessions) = spaces.get_mut(space).expect("a recorded space");
+        sessions.retain(|reported| reported.session.as_str() != session);
+    }
+
     /// The transcript of the Claude Code session `session`.
     pub fn transcript(&self, session: &str) -> PathBuf {
         let project = self.root.path().join(".claude/projects/-work-app");

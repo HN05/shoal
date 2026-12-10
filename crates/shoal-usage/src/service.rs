@@ -9,11 +9,7 @@ use shoal_daemon_base::log;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
-use shoal_protocol::{
-    env::Environment,
-    model::Space,
-    transcripts::{Found, SpaceSessions},
-};
+use shoal_protocol::{env::Environment, model::Space, transcripts::SpaceSessions};
 use shoal_store::Store;
 use shoal_time::UnixTime;
 use tokio::sync::Notify;
@@ -24,7 +20,7 @@ use crate::{
     files::{Advanced, SessionFiles},
     history,
     located::{self, Copied, Located},
-    plan::{self, Cause, Step},
+    plan::{self, Cause},
     positions::{self, Position},
     reading::{Counted, Response},
     source::Source,
@@ -73,10 +69,10 @@ impl Meter {
     }
 
     /// Record the usage of the sessions of the space `space` once the turn
-    /// of its agent `execution` runs ended; without one, of its current
-    /// agent.
-    pub fn turn_ended(&self, space: SpaceId, execution: Option<ExecutionId>) {
-        self.ask(space, Cause::TurnEnded { execution });
+    /// of its agent `execution` runs ended at `ended`; without an
+    /// execution, of its current agent.
+    pub fn turn_ended(&self, space: SpaceId, execution: Option<ExecutionId>, ended: UnixTime) {
+        self.ask(space, Cause::TurnEnded { execution, ended });
     }
 
     /// Record the rest of the usage of the sessions the agent `execution`
@@ -133,10 +129,10 @@ impl Meter {
         (sessions.sessions).retain(|session| plan::concerns(&asked.cause, session));
         let copied = copied(daemon, &space).await?;
         for located in self.locate(sessions).await? {
-            let source = located.source(&copied);
-            (self.read_session(readings, &space.id, located, &asked.cause, &source)).await?;
+            (self.read_session(readings, &space.id, located, &asked.cause, &copied)).await?;
         }
-        Ok(())
+        self.finish_unreported(readings, &space.id, &asked.cause)
+            .await
     }
 
     /// Count the responses each space this machine has recorded, once for
@@ -165,15 +161,15 @@ impl Meter {
     }
 
     /// Record the responses of `located`, a session of the space `space`,
-    /// whose records hold `source`, that a reading `cause` asks for
-    /// completes, with where its reading ended.
+    /// that a reading `cause` asks for completes, with where its reading
+    /// ended. Its records copy in `copied`.
     async fn read_session(
         &self,
         readings: &mut Readings,
         space: &SpaceId,
         located: Located,
         cause: &Cause,
-        source: &Source,
+        copied: &Copied,
     ) -> Result<()> {
         let key = (space.clone(), located.reported.session.clone());
         let recorded = self.recorded(&key);
@@ -181,15 +177,64 @@ impl Meter {
         let Some(step) = plan::step(cause, &located.reported, unread) else {
             return Ok(());
         };
-        let reading = (readings.sessions.remove(&key)).unwrap_or_else(|| located.reading(recorded));
+        let source = located.source(copied);
+        let reading = match readings.sessions.remove(&key) {
+            Some(mut reading) => {
+                reading.renew(located.found, source);
+                reading
+            }
+            None => located.into_reading(source, recorded),
+        };
+        let advance = move |counted: &mut Counted| reading.advance(step, counted);
+        self.take_step(readings, key, advance).await
+    }
+
+    /// Record the responses that a reading `cause` asks for completes of
+    /// the sessions of the space `space` that it keeps in memory but the
+    /// space no longer reports.
+    async fn finish_unreported(
+        &self,
+        readings: &mut Readings,
+        space: &SpaceId,
+        cause: &Cause,
+    ) -> Result<()> {
+        let unreported: Vec<_> = (readings.sessions.iter())
+            .filter(|((of, _), _)| of == space)
+            .filter_map(|(key, reading)| {
+                let step = plan::unreported_step(cause, &reading.source.execution)?;
+                Some((key.clone(), step))
+            })
+            .collect();
+        for (key, step) in unreported {
+            let Some(mut reading) = readings.sessions.remove(&key) else {
+                continue;
+            };
+            let advance = move |counted: &mut Counted| {
+                reading.relist()?;
+                reading.advance(step, counted)
+            };
+            self.take_step(readings, key, advance).await?;
+        }
+        Ok(())
+    }
+
+    /// Record the responses that `advance`, a step of the reading of the
+    /// session `key` names, completes, with where it ended, and keep the
+    /// reading unless it finished.
+    async fn take_step(
+        &self,
+        readings: &mut Readings,
+        key: (SpaceId, AgentSessionId),
+        advance: impl FnOnce(&mut Counted) -> Result<Advanced> + Send + 'static,
+    ) -> Result<()> {
         let read = async {
-            let advanced = advance(reading, located.found, step, &mut readings.counted).await?;
+            let advanced = on_pool(&mut readings.counted, advance).await?;
             let position = Position {
                 space: key.0.clone(),
                 session: key.1.clone(),
                 files: advanced.ends,
             };
-            self.record(source, advanced.responses, position).await?;
+            (self.record(&advanced.source, advanced.responses, position)).await?;
             anyhow::Ok(advanced.reading)
         };
         match read.await {
@@ -235,17 +280,15 @@ impl Meter {
     }
 }
 
-/// `reading` once it read what `found`, its session's files, gained and
-/// took `step`, on the blocking pool, counting in `counted`.
-async fn advance(
-    reading: SessionFiles,
-    found: Found,
-    step: Step,
+/// What `advance`, a step of a reading, returns, run on the blocking pool
+/// with `counted`.
+async fn on_pool(
     counted: &mut Counted,
+    advance: impl FnOnce(&mut Counted) -> Result<Advanced> + Send + 'static,
 ) -> Result<Advanced> {
     let mut taken = std::mem::take(counted);
     let advanced = tokio::task::spawn_blocking(move || {
-        let advanced = reading.advance(&found, step, &mut taken);
+        let advanced = advance(&mut taken);
         (advanced, taken)
     });
     let (advanced, taken) = advanced.await.context("read the session's files")?;

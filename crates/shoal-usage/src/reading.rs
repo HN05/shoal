@@ -72,6 +72,8 @@ struct Started {
 /// A usage a file reported, before its agent and turn are known.
 #[derive(Debug)]
 struct Report {
+    /// Where its record starts in its file.
+    offset: u64,
     at: Option<UnixTime>,
     usage: TokenUsage,
 }
@@ -112,6 +114,32 @@ impl Reading {
         )
     }
 
+    /// The responses still open that `counted` did not count, of the turn
+    /// that ended at `ended`: those reported then or before, or at no
+    /// stated time. A later report belongs to a turn that goes on.
+    pub fn settle_until(&mut self, ended: UnixTime, counted: &mut Counted) -> Vec<Response> {
+        let mut settled: Vec<(PathBuf, Response)> = Vec::new();
+        self.open.retain(|file, response| {
+            let done = response.at.is_none_or(|at| at <= ended);
+            if done {
+                settled.push((file.clone(), response.clone()));
+            }
+            !done
+        });
+        settled.sort_by(|(left, _), (right, _)| left.cmp(right));
+        new_in(
+            settled.into_iter().map(|(_, response)| response).collect(),
+            counted,
+        )
+    }
+
+    /// Where the earliest report of `file` that waits for its subagent's
+    /// turn starts; none while none waits.
+    pub fn held_from(&self, file: &Path) -> Option<u64> {
+        let held = self.held.get(file)?;
+        held.iter().map(|report| report.offset).min()
+    }
+
     /// The responses of the session's end, once its agent has exited: those
     /// still open, and those of subagents whose turn it never told, with
     /// none.
@@ -139,6 +167,7 @@ impl Reading {
             } => self.started(subagent, id, tool_call.as_deref()),
             EventKind::Usage(usage) => {
                 let report = Report {
+                    offset: event.offset,
                     at: (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339),
                     usage: usage.clone(),
                 };

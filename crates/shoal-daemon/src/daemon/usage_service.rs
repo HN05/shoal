@@ -7,6 +7,7 @@ use shoal_protocol::{
     hub::Machine,
     model::{Repository, Space},
     space_names::SpaceSelector,
+    time::UnixTime,
     transcripts::SpaceSessions,
 };
 use shoal_usage::daemon::{Daemon, Machines, Repositories, Spaces};
@@ -61,8 +62,8 @@ impl Machines for Manager {
 }
 
 impl shoal_agents::daemon::Usage for Manager {
-    fn record_turn(&self, space: &SpaceId, execution: Option<&ExecutionId>) {
-        self.usage.turn_ended(space.clone(), execution.cloned());
+    fn record_turn(&self, space: &SpaceId, execution: Option<&ExecutionId>, ended: UnixTime) {
+        (self.usage).turn_ended(space.clone(), execution.cloned(), ended);
     }
 
     fn record_exit(&self, space: &SpaceId, execution: &ExecutionId) {

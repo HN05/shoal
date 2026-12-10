@@ -415,9 +415,14 @@ pub trait Turns: Send + Sync {
 #[interface]
 pub trait Usage: Send + Sync {
     /// Record the usage of the sessions of the space `space` once the turn
-    /// of its agent `execution` runs ended; without one, of its current
-    /// agent.
-    fn record_turn(&self, space: &SpaceId, execution: Option<&ExecutionId>);
+    /// of its agent `execution` runs ended at `ended`; without an
+    /// execution, of its current agent.
+    fn record_turn(
+        &self,
+        space: &SpaceId,
+        execution: Option<&ExecutionId>,
+        ended: shoal_protocol::time::UnixTime,
+    );
 
     /// Record the rest of the usage of the sessions the agent `execution`
     /// ran in the space `space`, once it ended.
