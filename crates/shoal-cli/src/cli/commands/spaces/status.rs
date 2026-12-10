@@ -82,14 +82,14 @@ async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Re
 }
 
 /// The set `text` names, refused with why when it has a set's shape, a
-/// filter or a step, but names none; none for other text.
+/// filter or a step, but names none; none for other text, such as a URL.
 fn set_of(text: Option<&str>) -> Result<Option<Set>> {
     let Some(text) = text else {
         return Ok(None);
     };
     match Query::parse(text) {
         Ok(Query::Set(set)) => Ok(Some(set)),
-        Err(refusal) if text.contains([':', '/']) => Err(refusal.into()),
+        Err(refusal) if !text.contains("://") && text.contains([':', '/']) => Err(refusal.into()),
         _ => Ok(None),
     }
 }

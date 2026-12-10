@@ -11,4 +11,6 @@ fn a_set_is_shown_as_its_members_and_a_malformed_one_is_refused() {
     assert!(refused.contains("takes no filter `done`"), "{refused}");
     assert_eq!(set_of(Some("s3")).unwrap(), None);
     assert_eq!(set_of(Some("resource")).unwrap(), None);
+    let url = "https://forge.example/team/repo/pulls/7/";
+    assert_eq!(set_of(Some(url)).unwrap(), None);
 }
