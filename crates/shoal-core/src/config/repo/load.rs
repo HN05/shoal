@@ -89,11 +89,19 @@ impl std::fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
+/// The names a worktree's config file may have, the default first.
+const WORKTREE_FILES: [&str; 2] = [".shoal.toml", ".shoal/config.toml"];
+
+/// The config file of the worktree at `workspace_dir`: the one of its names
+/// that exists, else the default name.
+pub fn worktree_config_path(workspace_dir: &Path) -> PathBuf {
+    let paths = WORKTREE_FILES.map(|name| workspace_dir.join(name));
+    let found = paths.iter().find(|path| path.exists()).cloned();
+    found.unwrap_or_else(|| workspace_dir.join(WORKTREE_FILES[0]))
+}
+
 pub fn load(workspace_dir: &Path) -> Result<(RepoConfig, modes::Files)> {
-    let paths = [
-        workspace_dir.join(".shoal.toml"),
-        workspace_dir.join(".shoal/config.toml"),
-    ];
+    let paths = WORKTREE_FILES.map(|name| workspace_dir.join(name));
     let found: Vec<_> = paths.iter().filter(|p| p.exists()).collect();
     if found.len() > 1 {
         return Err(Rejected(

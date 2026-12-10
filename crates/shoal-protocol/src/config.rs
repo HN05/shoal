@@ -1,4 +1,5 @@
 pub mod answers;
+pub mod check;
 pub mod edit;
 pub mod hooks;
 pub mod modes;

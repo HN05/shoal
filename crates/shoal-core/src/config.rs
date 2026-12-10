@@ -1,5 +1,6 @@
 pub(crate) mod agents;
 pub(crate) mod apps;
+pub mod check;
 pub mod daemon_log;
 pub mod forges;
 pub mod gate;
