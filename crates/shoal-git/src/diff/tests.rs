@@ -34,3 +34,20 @@ async fn a_patch_leaves_out_the_repositorys_external_diff_tool_and_prefixes() {
     );
     assert!(patch.contains("\n+++ b/tracked\n"), "{patch}");
 }
+
+#[tokio::test]
+async fn directories_diff_by_their_files() {
+    let root = tempfile::tempdir().unwrap();
+    for (directory, contents) in [("old", "one\n"), ("new", "two\n")] {
+        std::fs::create_dir(root.path().join(directory)).unwrap();
+        std::fs::write(root.path().join(directory).join("SKILL.md"), contents).unwrap();
+    }
+    let diff = super::between_directories(root.path(), "old", "new")
+        .await
+        .unwrap();
+    assert!(diff.contains("-one\n+two\n"), "{diff}");
+    let same = super::between_directories(root.path(), "old", "old")
+        .await
+        .unwrap();
+    assert_eq!(same, "");
+}

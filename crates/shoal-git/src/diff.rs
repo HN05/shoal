@@ -7,6 +7,27 @@ use tokio::process::Command;
 
 use super::run;
 
+/// The diff from the directory `old` to `new`, both relative to `root`,
+/// outside any repository; empty when they hold the same files.
+pub async fn between_directories(root: &Path, old: &str, new: &str) -> Result<String> {
+    let mut command = Command::new(super::PROGRAM);
+    crate::env::hand_down(command.as_std_mut());
+    command
+        .current_dir(root)
+        .args(["diff", "--no-index", "--no-color", "--no-ext-diff"])
+        .args(["--src-prefix=", "--dst-prefix=", "--"])
+        .args([old, new]);
+    let output = super::bounded(command).capture().await?;
+    // Exit status 1 means the directories differ.
+    match output.status.code() {
+        Some(0 | 1) => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
+        _ => anyhow::bail!(
+            "git diff {old} {new}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    }
+}
+
 pub async fn fork_point(repo: &Path, rev: &str) -> Result<CommitId> {
     Ok(run(repo, &["merge-base", "--fork-point", rev, "HEAD"])
         .await?

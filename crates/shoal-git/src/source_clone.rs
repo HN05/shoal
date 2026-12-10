@@ -3,11 +3,11 @@
 //! the remote.
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use shoal_refs::{BranchName, CommitId};
 use tokio::process::Command;
 
-use super::{PROGRAM, config_value, resolve_commit, run_isolated};
+use super::{PROGRAM, config_value, isolated_command, resolve_commit, run_isolated};
 
 /// The keys in the clone's config that record what it was cloned for, which
 /// `git remote get-url` cannot tell once `insteadOf` rewrites the URL.
@@ -56,6 +56,124 @@ pub async fn fetch(repo: &Path) -> Result<Option<CommitId>> {
 pub async fn check_out(repo: &Path, commit: &CommitId) -> Result<()> {
     run_isolated(repo, &["reset", "--quiet", "--hard", commit.as_str()]).await?;
     run_isolated(repo, &["clean", "--quiet", "-ffdx"]).await?;
+    Ok(())
+}
+
+/// The branch of the remote that the clone at `repo` follows, which an
+/// edit pushes to.
+pub async fn followed_branch(repo: &Path) -> Result<BranchName> {
+    let upstream = run_isolated(repo, &["rev-parse", "--abbrev-ref", UPSTREAM]).await?;
+    let branch = (upstream.trim().strip_prefix("origin/"))
+        .with_context(|| format!("the clone follows {upstream:?}, not a branch of origin"))?;
+    Ok(BranchName::from(branch))
+}
+
+/// The commit the clone at `repo` has checked out.
+pub async fn head(repo: &Path) -> Result<CommitId> {
+    resolve_commit(repo, "HEAD", run_isolated).await
+}
+
+/// Check out `commit` of the clone at `repo` at `worktree`, a new worktree
+/// on no branch, where an edit is made and pushed while the clone itself
+/// stays as the remote has it.
+pub async fn add_edit_worktree(repo: &Path, worktree: &Path, commit: &CommitId) -> Result<()> {
+    super::detached::remove(worktree).await?;
+    run_isolated(repo, &["worktree", "prune"]).await?;
+    let path = worktree
+        .to_str()
+        .context("the edit worktree's path is no UTF-8")?;
+    run_isolated(
+        repo,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            "--",
+            path,
+            commit.as_str(),
+        ],
+    )
+    .await
+    .map(drop)
+}
+
+/// Commit everything that changed under `path`, relative to `worktree`,
+/// ignored files included, with `message`, with the user's identity;
+/// whether there was anything to commit.
+pub async fn commit_path(worktree: &Path, path: &str, message: &str) -> Result<bool> {
+    // Forced: an ignore rule of the source must not drop a file of the edit.
+    run_isolated(worktree, &["add", "--all", "--force", "--", path]).await?;
+    let staged = run_isolated(worktree, &["diff", "--cached", "--name-only"]).await?;
+    if staged.trim().is_empty() {
+        return Ok(false);
+    }
+    run_isolated(worktree, &["commit", "--quiet", "--message", message]).await?;
+    Ok(true)
+}
+
+/// How a push of an edit ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Pushed {
+    Done(CommitId),
+    /// The remote's branch moved on, so the push would have dropped commits.
+    Rejected,
+}
+
+/// Push the commit checked out at `worktree` to `branch` of `origin`.
+pub async fn push(worktree: &Path, branch: &BranchName) -> Result<Pushed> {
+    let head = resolve_commit(worktree, "HEAD", run_isolated).await?;
+    let refspec = format!("HEAD:{}", super::local_ref(branch));
+    let mut command = isolated_command(worktree);
+    command.args([
+        "push",
+        "--porcelain",
+        "--no-verify",
+        "--",
+        "origin",
+        &refspec,
+    ]);
+    let output = super::bounded(command).capture().await?;
+    if output.status.success() {
+        return Ok(Pushed::Done(head));
+    }
+    if rejected(&String::from_utf8_lossy(&output.stdout)) {
+        return Ok(Pushed::Rejected);
+    }
+    bail!(
+        "git push to {branch}: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    )
+}
+
+/// Whether `git push --porcelain` printed that the remote refused a ref
+/// because it moved on.
+fn rejected(porcelain: &str) -> bool {
+    (porcelain.lines()).any(|line| line.starts_with('!') && line.contains("[rejected]"))
+}
+
+/// Fetch `branch` and replay the edit at `worktree` onto it, unless the
+/// remote changed `path` since `base`, the commit the edit was checked
+/// against: a change there needs the edit planned and approved again.
+pub async fn rebase_onto_remote(
+    worktree: &Path,
+    branch: &BranchName,
+    base: &CommitId,
+    path: &str,
+) -> Result<()> {
+    run_isolated(worktree, &[super::FETCH_SAFE_ARGS, &["origin"]].concat()).await?;
+    let onto = format!("origin/{branch}");
+    let mut diff = isolated_command(worktree);
+    diff.args(["diff", "--quiet", base.as_str(), &onto, "--", path]);
+    // `git diff --quiet` exits 1 when the path changed.
+    if super::output_unless(diff, 1).await?.is_none() {
+        bail!("{path} changed on {branch} since this change was planned; run the command again");
+    }
+    if let Err(error) = run_isolated(worktree, &["rebase", "--quiet", &onto]).await {
+        // Leave no rebase in progress for the worktree's removal to trip on.
+        let _ = run_isolated(worktree, &["rebase", "--abort"]).await;
+        return Err(error.context(format!("rebase the edit onto {onto}")));
+    }
     Ok(())
 }
 
