@@ -3,11 +3,14 @@
 use std::{future::Future, time::Duration};
 
 use anyhow::Result;
+use backon::{ExponentialBuilder, Retryable};
 
-/// How many times a request is sent before its failure is returned.
-const ATTEMPTS: u32 = 4;
-/// The wait before the second attempt, doubled before each later one.
-const FIRST_WAIT: Duration = Duration::from_secs(1);
+/// The waits before a request is sent again, and how many times it is.
+fn resends() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_times(3)
+}
 
 /// Which failures a request may be sent again after.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,22 +70,14 @@ impl Resend {
 
 /// What `send` returns, calling it again, after a longer wait each time,
 /// while it fails in a way `resend` allows and attempts remain.
-pub(crate) async fn resending<T, F, Fut>(resend: Resend, mut send: F) -> Result<T>
+pub(crate) async fn resending<T, F, Fut>(resend: Resend, send: F) -> Result<T>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T>>,
 {
-    let mut wait = FIRST_WAIT;
-    for _ in 1..ATTEMPTS {
-        match send().await {
-            Err(error) if resend.allows(&error) => {
-                tokio::time::sleep(wait).await;
-                wait *= 2;
-            }
-            result => return result,
-        }
-    }
-    send().await
+    send.retry(resends())
+        .when(|error| resend.allows(error))
+        .await
 }
 
 #[cfg(test)]

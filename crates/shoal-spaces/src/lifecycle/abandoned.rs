@@ -6,6 +6,7 @@
 //! for `failed` too.
 use crate::Spaces;
 use crate::model::EventCause;
+use shoal_retry::Delays;
 use shoal_selectors::Selector;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
@@ -13,6 +14,7 @@ use shoal_store::transitions::Transition;
 use std::time::Duration;
 
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
@@ -104,26 +106,27 @@ impl Failing {
     }
 }
 
-/// Run `attempt` after a delay that doubles from [`RETRY_FIRST`] up to
-/// [`RETRY_MAX`] until it succeeds, and say whether it did before
-/// `stopped`.
+/// Run `attempt` after each of the delays of [`retries`] until it succeeds,
+/// and say whether it did before `stopped`.
 async fn retried<F: Future<Output = Result<()>>>(
     stopped: impl Fn() -> bool,
     mut attempt: impl FnMut() -> F,
 ) -> bool {
-    let mut delay = RETRY_FIRST;
+    let mut delays = Delays::new(retries());
     while !stopped() {
-        tokio::time::sleep(delay).await;
+        tokio::time::sleep(delays.take()).await;
         if attempt().await.is_ok() {
             return true;
         }
-        delay = (delay * 2).min(RETRY_MAX);
     }
     false
 }
 
-const RETRY_FIRST: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(30);
+fn retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30))
+}
 
 /// Fail the workspace `id` that an operation which ended early held in
 /// `held` at `generation`. One another path moved on since, or held again,

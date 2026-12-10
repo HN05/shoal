@@ -6,12 +6,14 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
+use backon::ExponentialBuilder;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     Member, MemberKind, PublicKey, Renamed,
     link::{Call, Reply},
 };
+use shoal_retry::Delays;
 
 use crate::{
     Hub,
@@ -26,10 +28,12 @@ use shoal_store::State;
 /// The most characters a member's name holds.
 const MAX_NAME_CHARS: usize = 40;
 
-/// The first wait before telling a machine its name again, which doubles
-/// up to [`MAX_RETRY`].
-const FIRST_RETRY: Duration = Duration::from_secs(1);
-const MAX_RETRY: Duration = Duration::from_secs(5 * 60);
+/// The waits before telling a machine its name again.
+fn name_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(5 * 60))
+}
 
 impl Hub {
     /// Rename the member `selector` names to `name`, on the hub itself or
@@ -118,13 +122,12 @@ impl Hub {
     /// Tell the member `id` the name the hub records for it again, after
     /// each failure, until it keeps one.
     async fn keep_telling_name(self: Arc<Self>, id: MemberId) {
-        let mut wait = FIRST_RETRY;
+        let mut delays = Delays::new(name_retries());
         loop {
-            tokio::time::sleep(wait).await;
+            tokio::time::sleep(delays.take()).await;
             if self.told_recorded_name(&id).await {
                 return;
             }
-            wait = (wait * 2).min(MAX_RETRY);
         }
     }
 

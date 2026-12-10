@@ -17,6 +17,7 @@ test-support = []
 [dependencies]
 agent-sessions.workspace = true
 anyhow.workspace = true
+backon.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
@@ -34,6 +35,7 @@ shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
+shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true

@@ -20,8 +20,9 @@ gives each machine an ID at pairing, and every request addresses a machine by
 that ID. So nothing assumes that a machine is one hop away.
 
 Every machine connects out to the hub and keeps one link open. It opens the
-link again with backoff. The hub never dials a machine, so only the hub needs
-an address the others reach.
+link again with a backoff spread at random, so the machines a restarted hub
+dropped do not all come back at once. The hub never dials a machine, so only
+the hub needs an address the others reach.
 
 ## The link
 

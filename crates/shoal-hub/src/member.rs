@@ -2,12 +2,14 @@
 //! backoff once it is lost.
 use shoal_daemon_base::notifications::About;
 use shoal_protocol::alerts::AlertKind;
+use shoal_retry::Delays;
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     HubRole, Membership, Route,
@@ -41,10 +43,14 @@ pub(crate) use follow::reads_state;
 use connect::Transport;
 use open::{Expected, LinkRefused, Opened, Plan, Welcomed};
 
-/// The first wait before opening a lost link again, which doubles up to
-/// [`MAX_BACKOFF`].
-const FIRST_BACKOFF: Duration = Duration::from_secs(1);
-const MAX_BACKOFF: Duration = Duration::from_secs(5 * 60);
+/// The waits before opening a lost link again. They are spread, so the
+/// members a restarted hub dropped do not all come back at once.
+fn reconnects() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(5 * 60))
+        .with_jitter()
+}
 
 /// This machine's link to the hub, while it is a member of one.
 #[derive(Default)]
@@ -332,21 +338,21 @@ enum Attempt {
 /// Keep this machine's link to the hub it joined, until the daemon stops.
 pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
     let mut reloaded = hub.config.watch();
-    let mut backoff = FIRST_BACKOFF;
+    let mut delays = Delays::new(reconnects());
     loop {
         hub.member.attempt();
         let attempt = hub.link_attempt(&*daemon).await;
         let retry = match attempt {
             Ok(Attempt::Idle(problem)) => {
                 hub.member.down(problem);
-                None
+                false
             }
             Ok(attempt) => match hub.keep_link(&daemon, attempt).await {
                 Kept::Served => {
-                    backoff = FIRST_BACKOFF;
-                    Some(backoff)
+                    delays.reset();
+                    true
                 }
-                Kept::Failed => Some(backoff),
+                Kept::Failed => true,
                 // What the link reads changed, and the notice that said so
                 // is spent: read it again at once.
                 Kept::Stopped => {
@@ -357,13 +363,12 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
             Err(error) => {
                 log!("hub: {error:#}");
                 hub.member.down(Some(format!("{error:#}")));
-                Some(backoff)
+                true
             }
         };
-        if let Some(delay) = retry {
-            backoff = (backoff * 2).min(MAX_BACKOFF);
+        if retry {
             tokio::select! {
-                () = tokio::time::sleep(delay) => continue,
+                () = tokio::time::sleep(delays.take()) => continue,
                 _ = reloaded.changed() => {}
                 () = hub.member.wake.notified() => {}
             }
@@ -373,7 +378,7 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
                 () = hub.member.wake.notified() => {}
             }
         }
-        backoff = FIRST_BACKOFF;
+        delays.reset();
         reloaded.borrow_and_update();
     }
 }

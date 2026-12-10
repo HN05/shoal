@@ -17,6 +17,7 @@ test-support = []
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 hex.workspace = true
 http-body-util = "0.1"
@@ -32,6 +33,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 shoal-git.workspace = true
 shoal-http.workspace = true
+shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-text.workspace = true
 tempfile.workspace = true

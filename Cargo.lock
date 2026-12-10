@@ -3977,6 +3977,7 @@ name = "shoal-daemon-base"
 version = "0.27.4"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "hex",
  "proptest",
@@ -3995,6 +3996,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-retry",
  "shoal-states",
  "shoal-store",
  "tempfile",
@@ -4033,6 +4035,7 @@ name = "shoal-forge"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "schemars 1.2.3",
  "serde",
@@ -4149,6 +4152,7 @@ name = "shoal-hub"
 version = "0.27.4"
 dependencies = [
  "anyhow",
+ "backon",
  "base64",
  "futures-util",
  "hex",
@@ -4173,6 +4177,7 @@ dependencies = [
  "shoal-ids",
  "shoal-interface-derive",
  "shoal-protocol",
+ "shoal-retry",
  "shoal-schedule",
  "shoal-selectors",
  "shoal-states",
@@ -4505,6 +4510,7 @@ version = "0.27.4"
 dependencies = [
  "agent-sessions",
  "anyhow",
+ "backon",
  "futures-util",
  "hex",
  "proptest",
@@ -4524,6 +4530,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-retry",
  "shoal-selectors",
  "shoal-states",
  "shoal-store",

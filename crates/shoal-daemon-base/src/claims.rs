@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use shoal_protocol::profile::{self, Kind, Source};
+use shoal_retry::Delays;
 use shoal_store::{Store, Write};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -601,15 +603,14 @@ impl Release {
     /// holds back what waits for it until the daemon exits. A store that
     /// shuts down leaves it to the next daemon run.
     async fn retry(self, id: ClaimId) {
-        let mut delay = RELEASE_RETRY_FIRST;
+        let mut delays = Delays::new(release_retries());
         while !self.store.is_shut_down() {
-            tokio::time::sleep(delay).await;
+            tokio::time::sleep(delays.take()).await;
             if let Ok(wakes) = self.release(id).await {
                 log!("claim {id:?} released");
                 self.signals.wake(wakes);
                 return;
             }
-            delay = (delay * 2).min(RELEASE_RETRY_MAX);
         }
     }
 
@@ -620,10 +621,12 @@ impl Release {
     }
 }
 
-/// How long a release the store refused waits before it tries again, which
-/// doubles after each refusal up to [`RELEASE_RETRY_MAX`].
-const RELEASE_RETRY_FIRST: Duration = Duration::from_secs(1);
-const RELEASE_RETRY_MAX: Duration = Duration::from_secs(30);
+/// How long a release the store refused waits before it tries again.
+fn release_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30))
+}
 
 impl Claim {
     pub fn id(&self) -> ClaimId {
