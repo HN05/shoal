@@ -91,13 +91,22 @@ fn a_rebuilt_diff_names_what_happened_to_each_file() -> Result<()> {
     Ok(())
 }
 
+/// A file GitLab says it left out, or an edited file without hunks, would
+/// drop from the diff unnoticed.
 #[test]
-fn a_file_too_large_for_gitlab_to_list_refuses_the_rebuild() {
-    let mut files = listed();
-    files[0]["diff"] = "".into();
-    files[0]["too_large"] = true.into();
-    let refused = rebuilt(&files).unwrap_err().to_string();
-    assert!(refused.contains("edited.txt"), "{refused}");
+fn a_file_whose_hunks_gitlab_left_out_refuses_the_rebuild() {
+    let without_hunks = |field: Option<&str>| {
+        let mut files = listed();
+        files[0]["diff"] = "".into();
+        if let Some(field) = field {
+            files[0][field] = true.into();
+        }
+        rebuilt(&files)
+    };
+    for field in [Some("too_large"), Some("collapsed"), None] {
+        let refused = without_hunks(field).unwrap_err().to_string();
+        assert!(refused.contains("edited.txt"), "{field:?}: {refused}");
+    }
 }
 
 /// What `git apply --check` says of `diff` in `directory`, run apart from

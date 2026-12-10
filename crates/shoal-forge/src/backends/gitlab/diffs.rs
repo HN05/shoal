@@ -59,7 +59,8 @@ struct ChangedFile<'a> {
     renamed: bool,
     /// Its hunks, without the file's header.
     hunks: &'a str,
-    too_large: bool,
+    /// GitLab left its hunks out, as too large or collapsed.
+    left_out: bool,
 }
 
 impl<'a> ChangedFile<'a> {
@@ -79,20 +80,28 @@ impl<'a> ChangedFile<'a> {
             deleted: flag("deleted_file"),
             renamed: flag("renamed_file"),
             hunks: file["diff"].as_str().unwrap_or_default(),
-            too_large: flag("too_large"),
+            left_out: flag("too_large") || flag("collapsed"),
         })
     }
 
     /// Its part of the diff: its header, then its hunks.
     fn diff(&self) -> Result<String> {
         ensure!(
-            !self.too_large,
-            "GitLab leaves out the diff of {}, which it finds too large",
+            !self.lacks_hunks(),
+            "GitLab lists {} without its hunks, so the diff cannot include its change",
             self.new_path
         );
         let mut diff = self.header();
         diff.push_str(&self.body());
         Ok(diff)
+    }
+
+    /// Whether GitLab left out hunks the file has: it says so, or an
+    /// edited file, whose change only hunks can show, has none.
+    fn lacks_hunks(&self) -> bool {
+        let edited =
+            !(self.added || self.deleted || self.renamed) && self.old_mode == self.new_mode;
+        self.left_out || (edited && self.hunks.is_empty())
     }
 
     /// The lines Git writes before a file's hunks: the paths, and what
