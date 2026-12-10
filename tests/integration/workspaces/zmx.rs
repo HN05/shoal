@@ -1,10 +1,6 @@
-//! zmx sessions: tracked terminal launches, detached sessions and `shoal
-//! attach`.
 use super::*;
 
-/// Wait until no session `PASSTHROUGH_ZMX` detached under `home` still runs
-/// sent text. Those run in sessions of their own, which outlive the test.
-/// One that never ends fails the test with what it printed.
+/// Detached sessions run in sessions of their own, which outlive the test.
 pub(crate) fn wait_zmx_sessions_ended(home: &Path) {
     let running = || -> Vec<String> {
         (fs::read_dir(home).unwrap())
@@ -31,8 +27,6 @@ pub(crate) fn wait_zmx_sessions_ended(home: &Path) {
     );
 }
 
-/// The processes whose command line names `home`, with their parents and
-/// states, one per line.
 fn processes_under(home: &Path) -> String {
     let listed = std::process::Command::new("ps")
         .args(["-A", "-o", "pid=,ppid=,stat=,args="])
@@ -46,8 +40,6 @@ fn processes_under(home: &Path) -> String {
         .join("\n")
 }
 
-/// The `zmx list` line of session `name`, one Shoal created for `workspace`
-/// in the fixture's state directory.
 pub(crate) fn created_zmx_session(fixture: &Fixture, name: &str, workspace: &str) -> String {
     use sha2::Digest;
 
@@ -104,8 +96,6 @@ fn terminal_agents_run_tracked_in_a_labelled_zmx_session_unless_nested_or_detach
     let worker = &calls[1][4..];
     let session = worker.iter().position(|arg| arg == "session").unwrap();
     assert_eq!(worker[session - 1], "internal");
-    // The session names the host that opened it and closes with its
-    // workspace, and its agent begins a new session.
     assert_eq!(
         worker[session + 1..session + 12],
         [
@@ -124,7 +114,6 @@ fn terminal_agents_run_tracked_in_a_labelled_zmx_session_unless_nested_or_detach
     );
     assert_eq!(runs(), "persist tracked\n");
 
-    // A session name in use gets the next suffix.
     fs::write(
         home.join("zmx-sessions"),
         format!("  name=persist\tpid=1\tclients=0\tshoal.workspace={id}\n"),
@@ -149,7 +138,6 @@ fn terminal_agents_run_tracked_in_a_labelled_zmx_session_unless_nested_or_detach
         "persist-2"
     );
 
-    // Inside a session or without a terminal, the agent runs in place.
     let before = zmx_calls(&fixture).len();
     let (output, transcript) = launch(fixture.command().env("ZMX_SESSION", "outer").args([
         "start",
@@ -199,12 +187,10 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
         "machine.max_heavy_agents = 1\n[agents.pi]\ncommand = ['sh', '-c', 'shift; echo \"$ZMX_SESSION ${SHOAL_EXECUTION_ID:+tracked} $*\" >> \"$HOME/agent-runs\"', 'agent', '{args}']\n",
     ));
     let home = fixture.root.path();
-    // The queue starts an agent with input, so the daemon needs the fake zmx.
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     let repo = fixture.repo.to_str().unwrap();
     let runs = || fs::read_to_string(home.join("agent-runs")).unwrap_or_default();
 
-    // An agent with input starts in a detached session that runs the plan.
     let (output, transcript) = fixture.terminal_command(
         fixture.command().args([
             "start",
@@ -231,7 +217,6 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     let calls = zmx_calls(&fixture);
     assert_eq!(calls[1], ["run", "background", "-d", "true"]);
     assert_eq!(calls[2], ["list"]);
-    // Only sessions Shoal created carry the creation label.
     assert_eq!(calls[3][..3], ["set", "background", "shoal.created=1"]);
     assert!(calls[3][3].starts_with("shoal.state="), "{calls:?}");
     assert_eq!(calls[4][..2], ["send", "background"]);
@@ -292,7 +277,6 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     assert_eq!(runs(), "background tracked go\nfocused tracked \n");
     assert!(!directive.exists(), "{transcript}");
 
-    // A workspace without an agent the caller's shell enters.
     let (output, transcript) = fixture.terminal_command(
         fixture
             .command()
@@ -361,11 +345,8 @@ fn background_create_opens_the_workspace_shell_in_its_session() {
 #[test]
 fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
     let fixture = Fixture::new();
-    // The daemon's queue opens the sessions, so it finds this zmx too.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let mut expected = Vec::new();
-    // Sessions are named after their workspaces' directories, not their
-    // branches.
     for branch in ["team/first", "team/second"] {
         let workspace = fixture.add(branch);
         let path = Path::new(workspace["path"].as_str().unwrap());
@@ -397,7 +378,6 @@ fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // The daemon's queue starts each restore in a detached session.
     let sent = |calls: &[Vec<String>], name: &str| {
         let send = ["send".to_owned(), name.to_owned()];
         calls.iter().find(|call| call.starts_with(&send)).cloned()
@@ -428,7 +408,6 @@ fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
 #[test]
 fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     let fixture = Fixture::new();
-    // The daemon's queue opens the session, so it finds this zmx too.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Claude's default restore command would run whatever `claude` the
     // runner has, which may never exit; this one fails at once.
@@ -455,7 +434,6 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // The daemon's queue starts the restore in a detached session of its own.
     let sent = |calls: &[Vec<String>]| {
         let send = ["send".to_owned(), "single".to_owned()];
         calls.iter().find(|call| call.starts_with(&send)).cloned()
@@ -478,8 +456,6 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     });
     wait_zmx_sessions_ended(fixture.root.path());
 
-    // Focused, the agent's session takes this terminal; its restore fails
-    // as the detached one did, so only the zmx calls show the path taken.
     fs::remove_file(fixture.root.path().join("zmx-calls")).unwrap();
     fixture.save_agent(&id, "single-agent", record);
     fixture.terminal_command(
@@ -505,9 +481,7 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
         shoal
     )));
     let home = fixture.root.path();
-    // The daemon closes the session, so it needs the fake zmx too.
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
-    // The fake session outlives its agent, as one with a shell would.
     fs::write(home.join("zmx-keep-sessions"), "").unwrap();
     let (output, transcript) = fixture.terminal_command(
         fixture.command().args([
@@ -529,7 +503,6 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // The watcher has the daemon close the session Shoal recorded creating.
     let watched = || fs::read_to_string(home.join("zmx-calls")).unwrap_or_default();
     let ended = try_wait_for(|| {
         watched()
@@ -546,7 +519,6 @@ fn a_detached_session_stays_open_without_close_when_done() {
     let fixture = Fixture::with_config(Some(&format!(
         "terminal.close_when_done = false\n{UNLIMITED_AGENTS}[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n"
     )));
-    // The queue starts the agent, so the daemon needs the fake zmx.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (output, transcript) = fixture.terminal_command(
         fixture.command().args([
@@ -568,7 +540,6 @@ fn a_detached_session_stays_open_without_close_when_done() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // The queue opens the agent's session once it starts the agent.
     let sent = try_wait_for(|| {
         (zmx_calls(&fixture).into_iter())
             .find(|call| call.starts_with(&["send".into(), "open".into()]))
@@ -662,7 +633,6 @@ fn an_idle_codex_with_updates_is_prompted_in_its_zmx_session() {
         .into_iter()
         .filter(|call| call[0] == "send")
         .collect();
-    // One prompt, pasted as a whole and submitted.
     let [prompt] = &sent[..] else {
         panic!("{sent:?}");
     };
@@ -704,12 +674,9 @@ fn zmx_agent_exit_resets_input_modes_for_the_calling_shell() {
     assert!(disabled > enabled, "zmx leaked mouse reporting mode");
 }
 
-/// A Claude that waits to be stopped, running for a workspace inside a fake
-/// zmx session. Dropping it stops the agent, so a test that fails first leaves
-/// nothing running.
+/// A test that fails first leaves nothing running.
 pub(crate) struct SessionAgent<'a> {
     fixture: &'a Fixture,
-    /// The workspace's ID, which still selects it once a test renames it.
     workspace: String,
     agent: Child,
 }
@@ -729,9 +696,6 @@ impl Drop for SessionAgent<'_> {
     }
 }
 
-/// Run a [`SessionAgent`] for `workspace` inside the fake zmx session
-/// `session`, returning once the daemon lists it as a running agent there,
-/// as attach discovery reads it.
 pub(crate) fn agent_in_session<'a>(
     fixture: &'a Fixture,
     workspace: &str,
@@ -793,12 +757,9 @@ fn attach_selects_a_session_of_the_workspace() {
     };
     let (output, _) = fixture.interactive(&["attach", &fixture.id("persist")], "");
     assert!(!output.status.success());
-    // Without a session anywhere, there is nothing to pick.
     let (output, _) = fixture.interactive(&["attach"], "");
     assert!(!output.status.success());
 
-    // Sessions are found where the daemon recorded the agents, whatever
-    // their labels say.
     let session = |name: &str| format!("  name={name}\tpid=1\tclients=0\tshoal.workspace=w0\n");
     fs::write(
         home.join("zmx-sessions"),
@@ -814,7 +775,6 @@ fn attach_selects_a_session_of_the_workspace() {
         printed(&output)
     );
     assert_eq!(attached(), ["attach", "persist"]);
-    // The picker leaves out a workspace without a session.
     let idle = fixture.add("idle");
     let (output, rows) = fixture.pick(&["attach"], workspace["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -854,7 +814,6 @@ fn attach_previous_returns_to_the_session_last_detached_from() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // A session that ends while attached is not one to return to.
     fs::write(home.join("zmx-attach-ends-session"), "").unwrap();
     let (output, transcript) = fixture.interactive(&["attach", &fixture.id("persist")], "");
     assert!(
@@ -913,7 +872,6 @@ fn attach_previous_returns_to_a_running_chat() {
         );
     }
     assert_eq!(previous(), ["attach", "chat"]);
-    // A chat whose agent exited is passed over, as a removed workspace is.
     fixture.end_chat_agent(&talk);
     chat_agent.wait().unwrap();
     assert_eq!(previous(), ["attach", "persist"]);
@@ -936,8 +894,6 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // An agent launched here runs in a new session this terminal attaches
-    // to, which outlives the detach.
     install_test_script(home.join("bin/claude"), "#!/bin/sh\nexit 0\n");
     fs::write(home.join("zmx-attach-detaches"), "").unwrap();
     let mut launch = fixture.command();
@@ -957,7 +913,6 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
     );
     fs::remove_file(home.join("zmx-attach-detaches")).unwrap();
     fs::write(home.join("zmx-sessions"), &listed).unwrap();
-    // Its workspace's agent, started once the launch's ended, runs there.
     let launched = agent_in_session(&fixture, "launched", "launched");
     let (output, transcript) = fixture.interactive(&["attach", "-"], "");
     assert!(
@@ -973,9 +928,6 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
     drop((launched, other));
 }
 
-/// `attach` to a workspace whose agent exited, leaving no session, resumes
-/// its last session and attaches once the restored agent runs, which the
-/// daemon starts as a new execution.
 #[test]
 fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     let fixture = Fixture::with_config(Some(
@@ -983,7 +935,6 @@ fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     ));
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
-    // zmx lists the sessions the daemon opens.
     fs::write(home.join("zmx-keep-sessions"), "").unwrap();
     let workspace = fixture.add("exited");
     fixture.save_last_session(
@@ -1021,13 +972,10 @@ fn attach_reaches_a_session_shoal_opened_for_a_workspace_without_an_agent() {
     let workspace = fixture.add("failed");
     fixture.add("finished");
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
-    // A detached launch whose setup failed keeps its shell, which no
-    // execution records.
     let response = fixture.request(serde_json::json!({"record_owned_place":{
         "workspace": fixture.id("failed"), "origin": {"host": "zmx", "place": "failed"}
     }}));
     assert_eq!(response["type"], "ok", "{response}");
-    // The record of a session that has ended outlives it.
     let response = fixture.request(serde_json::json!({"record_owned_place":{
         "workspace": fixture.id("finished"), "origin": {"host": "zmx", "place": "finished"}
     }}));
@@ -1050,7 +998,6 @@ fn attach_reaches_a_session_shoal_opened_for_a_workspace_without_an_agent() {
         printed(&output)
     );
     assert_eq!(attached(), ["attach", "failed"]);
-    // The picker offers the workspace whose session is open, and only it.
     let (output, rows) = fixture.pick(&["attach"], workspace["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
     let rows = rows.lines().collect::<Vec<_>>();
@@ -1074,8 +1021,6 @@ fn a_later_session_under_a_recorded_name_is_not_the_recorded_one() {
         listed(),
         serde_json::json!([{"name": "persist", "agent": "claude", "clients": 0}])
     );
-    // A record left by a wrapper that crashed outlives its session; another
-    // session under the name is not the recorded one.
     fs::write(&sessions, "  name=persist\tpid=2\tcreated=20\tclients=0\n").unwrap();
     assert_eq!(listed(), serde_json::json!([]));
     drop(agent);
@@ -1102,7 +1047,6 @@ fn status_lists_workspace_sessions_and_survives_a_failed_listing() {
     let status = fixture.ok(&["status", &fixture.id("persist")]);
     assert_eq!(status["sessions"], serde_json::json!([]));
     assert!(status["sessions_error"].is_string(), "{status}");
-    // The agent stops through the daemon, which reads zmx again.
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     drop(agent);
 }
@@ -1174,7 +1118,6 @@ fn terminal_agent_launches_refuse_a_missing_zmx_before_creating_anything() {
             .success()
     );
 
-    // Without a terminal, --here runs the agent in place, outside zmx.
     let output = fixture
         .command()
         .args([
@@ -1186,8 +1129,6 @@ fn terminal_agent_launches_refuse_a_missing_zmx_before_creating_anything() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// From the user's terminal, a workspace at a commit opens its shell in its
-/// session too, once its setup is done.
 #[test]
 fn background_create_at_a_commit_opens_the_workspace_shell_in_its_session() {
     let fixture = Fixture::with_config(Some("terminal.focus = false\n"));
