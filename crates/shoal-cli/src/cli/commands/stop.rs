@@ -188,12 +188,8 @@ pub(super) async fn stop(
     processes: UntrackedProcesses,
 ) -> Result<StoppedSpace> {
     let confirm = |unproven: &RemoteError| {
-        if !yes {
-            let action = format!(
-                "{}; check that nothing of it still runs. Treat it as stopped",
-                unproven.message
-            );
-            ensure!(ui::confirm(ctx, &action, "--yes")?, "stop canceled");
+        if let Some(question) = acknowledgement_question(unproven, yes) {
+            ensure!(ui::confirm(ctx, &question, "--yes")?, "stop canceled");
         }
         Ok(true)
     };
@@ -221,16 +217,30 @@ pub(super) async fn stop_confirming(
         Ok(cancelled) => return Ok(cancelled),
         Err(error) => error,
     };
-    let Some(unproven) = error
-        .downcast_ref::<RemoteError>()
-        .filter(|remote| remote.code == ErrorCode::UnprovenStop)
-    else {
+    let Some(unproven) = unproven(&error) else {
         return Err(error);
     };
     if !confirm(unproven)? {
         return Err(error);
     }
     request_stop(true).await
+}
+
+/// The daemon's refusal of a stop it cannot prove ended, which the user may
+/// acknowledge; none for another error.
+fn unproven(error: &anyhow::Error) -> Option<&RemoteError> {
+    (error.downcast_ref::<RemoteError>()).filter(|remote| remote.code == ErrorCode::UnprovenStop)
+}
+
+/// What `shoal stop` asks before it treats the execution `unproven` names
+/// as stopped; nothing once `yes` confirmed it.
+fn acknowledgement_question(unproven: &RemoteError, yes: bool) -> Option<String> {
+    (!yes).then(|| {
+        format!(
+            "{}; check that nothing of it still runs. Treat it as stopped",
+            unproven.message
+        )
+    })
 }
 
 pub(super) fn continue_hint(targets: &str) -> String {
@@ -245,3 +255,6 @@ pub(super) fn stopping() -> Acting {
         crate::client::stopping::stop_space(space, false, QueuedLaunches::Cancel, processes)
     })
 }
+
+#[cfg(test)]
+mod tests;
