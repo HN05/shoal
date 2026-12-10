@@ -1,4 +1,3 @@
-//! The CLI's commands and how each runs.
 use crate::paths::PathsExt;
 use shoal_protocol::reach::Question;
 mod absorb;
@@ -367,5 +366,4 @@ fn dispatch(
     }
 }
 
-/// Exit status for a request the daemon declined because capacity is busy.
 pub(crate) const EXIT_BUSY: i32 = 2;

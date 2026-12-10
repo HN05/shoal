@@ -1,4 +1,3 @@
-//! `shoal network` and `shoal daemon connect`.
 use anyhow::Result;
 
 use crate::cli::{args::network::NetworkCommand, context::Context};

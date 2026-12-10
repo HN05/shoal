@@ -1,4 +1,3 @@
-//! What each key of the picker does.
 use crate::cli::args::changes::DiffArgs;
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
@@ -164,9 +163,6 @@ fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
     })
 }
 
-/// Read and answer a thread, decide an approval as it was listed, attach to an
-/// agent that needs input, show a failure, view ready work, open a demo,
-/// show the daemon's status for failing cleanup, or enter a workspace.
 async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
     Ok(Choice::Run(Box::new(match row {
         Row::Thread { number, .. } => {
@@ -275,7 +271,6 @@ fn stop(space: Option<SpaceSelector>) -> Command {
     }))
 }
 
-/// “+ Add workspace” starts a worker in a new workspace.
 fn add() -> Command {
     Command::Create(CreateCommand::Start(Box::new(StartArgs {
         mode: Some(crate::config::modes::ModeName::DEFAULT),

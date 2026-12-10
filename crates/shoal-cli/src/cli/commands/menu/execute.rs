@@ -1,5 +1,3 @@
-//! Starting a workspace's agent, or running a desktop app or a shell
-//! command in it, as chosen.
 use anyhow::{Context as _, Result};
 
 use crate::cli::args::space_arg::{ItemSpace, SpaceArg};
@@ -20,12 +18,10 @@ enum ExecuteChoice {
     /// An agent, started as the workspace's worker here, as
     /// `shoal start --in <workspace> --mode worker --agent <name> --here`.
     Agent(crate::agent::Agent),
-    /// A desktop app, opened as `shoal open --app <app>`.
     App(DesktopApp),
     Shell,
 }
 
-/// Desktop apps the menu offers beside agents, each with its label.
 const APPS: [(&str, DesktopApp); 3] = [
     ("claude app", DesktopApp::Claude),
     ("codex app", DesktopApp::Codex),

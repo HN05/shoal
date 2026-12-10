@@ -1,4 +1,3 @@
-//! `shoal queue start` and `cancel`.
 use anyhow::{Result, ensure};
 use shoal_selectors::Selector;
 
@@ -15,10 +14,8 @@ use crate::{
 };
 use shoal_protocol::{hub::MachineSelector, model::PooledEntry, space_names::SpaceSelector};
 
-/// How `shoal queue start` starts what it picks.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Starting {
-    /// Attach this terminal to the agent's session.
     pub attach: bool,
     /// The machine a pooled start goes to, else the hub's placement picks.
     pub machine: Option<MachineSelector>,
@@ -77,9 +74,6 @@ async fn authorize_elsewhere(ctx: &Context) -> Result<()> {
     crate::cli::commands::authorization::authorize_key(ctx, skip_queue).await
 }
 
-/// Grant the start that waits in the hub's pool for `space` to the
-/// machine `machine` names, else the one the hub's placement picks, which
-/// starts its agent at once.
 async fn grant_pooled<C: Prints<Granted>>(
     ctx: &CommandContext<C>,
     space: PooledEntry,
@@ -103,7 +97,6 @@ async fn grant_pooled<C: Prints<Granted>>(
     Ok(0)
 }
 
-/// Cancel the entry or pooled start `entry` names, else the one picked.
 pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     ctx: &CommandContext<C>,
     entry: Option<String>,
@@ -113,8 +106,6 @@ pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     cancel_target(ctx, target).await
 }
 
-/// Cancel `target`: remove an entry from its queue, or take a start out of
-/// the hub's pool.
 pub(super) async fn cancel_target<C: Prints<QueueEntry> + Prints<PooledEntry>>(
     ctx: &CommandContext<C>,
     target: Target,

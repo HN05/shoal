@@ -1,4 +1,3 @@
-//! `shoal progress`.
 use crate::cli::args::coordination::ProgressArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
@@ -82,7 +81,6 @@ fn changes(status: Option<String>, steps: bool) -> Result<Vec<ProgressChange>> {
     Ok(changes)
 }
 
-/// A change of the space's blockers, whose blocker may yet resolve.
 enum BlockerChange {
     Add {
         blocker: NamedBlocker,
@@ -132,7 +130,6 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
 }
 
 impl BlockerChange {
-    /// The change, with its blocker resolved in the repository of `space`.
     async fn resolve(self, ctx: &Context, space: &SpaceSelector) -> Result<ProgressChange> {
         Ok(match self {
             Self::Add {

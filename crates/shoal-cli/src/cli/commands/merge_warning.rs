@@ -1,4 +1,3 @@
-//! Asking before a merge that brings its target sensitive files it changed too.
 use anyhow::{Result, ensure};
 
 use crate::{

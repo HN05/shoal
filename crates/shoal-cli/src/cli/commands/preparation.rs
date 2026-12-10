@@ -1,5 +1,3 @@
-//! Following and reporting a workspace's preparation for a start, a creation or
-//! a setup.
 mod prepared;
 mod reports;
 mod starting;

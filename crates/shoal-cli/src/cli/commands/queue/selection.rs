@@ -1,5 +1,3 @@
-//! The entry or pooled start a `shoal queue` command acts on, named or
-//! picked.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::model::PooledEntry;
@@ -12,8 +10,6 @@ use crate::{
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// The entry a command acts on: its ID, with the other machine whose
-/// queue holds it, if any.
 pub(super) struct Selected {
     pub(super) id: String,
     pub(super) machine: Option<MemberId>,
@@ -41,8 +37,6 @@ impl Selected {
     }
 }
 
-/// What `shoal queue cancel` acts on: a queue's entry, or a start that
-/// waits in the hub's pool.
 pub(super) enum Target {
     Entry(Box<Selected>),
     Pooled(PooledEntry),
@@ -60,7 +54,6 @@ impl From<Waiting> for Target {
     }
 }
 
-/// What waits to start, as the queue's pickers offer it.
 #[derive(Clone)]
 pub(super) enum Waiting {
     Entry(Box<MachineEntry>),
@@ -68,7 +61,6 @@ pub(super) enum Waiting {
 }
 
 impl Waiting {
-    /// The waiting entries of `queues`, then the starts in the hub's pool.
     fn in_queues(queues: Queues) -> Vec<Self> {
         let entries = (queues.entries.into_iter())
             .filter(|listed| listed.entry.state == QueueState::Queued)
@@ -98,7 +90,6 @@ impl Waiting {
         }
     }
 
-    /// The ID that names it to the daemon.
     pub(super) fn selector(&self) -> String {
         match self {
             Self::Entry(listed) => listed.entry.id.to_string(),
@@ -107,13 +98,10 @@ impl Waiting {
     }
 }
 
-/// What waits in every joined machine's queue and in the hub's pool.
 pub(super) async fn waiting(ctx: &Context) -> Result<Vec<Waiting>> {
     Ok(Waiting::in_queues(queued_agents::everywhere(ctx).await?))
 }
 
-/// The pooled start or entry `selector` names, else the one picked among
-/// all that wait.
 pub(super) async fn target(
     ctx: &Context,
     selector: Option<String>,
@@ -128,7 +116,6 @@ pub(super) async fn target(
     Ok(pick(ctx, &waiting, prompt).await?.into())
 }
 
-/// The start in the hub's pool whose space `selector` names, if any.
 pub(super) async fn named_pooled(
     ctx: &Context,
     selector: Option<&str>,
@@ -178,7 +165,6 @@ async fn named(ctx: &Context, selector: String) -> Result<Selected> {
     named_in(ctx, &queues, selector).await
 }
 
-/// [`named`] among `queues`.
 async fn named_in(ctx: &Context, queues: &Queues, selector: String) -> Result<Selected> {
     if let Some(listed) = queues.find(&selector) {
         return Ok(Selected::of(listed));
@@ -233,8 +219,6 @@ pub(super) async fn pick(ctx: &Context, waiting: &[Waiting], prompt: &str) -> Re
         .context("picker returned an unknown entry")
 }
 
-/// The picker's entries for `waiting`, each labelled with its row in the
-/// queue's listing.
 async fn picker_entries(ctx: &Context, waiting: &[Waiting]) -> Result<ui::Entries> {
     let entries: Vec<MachineEntry> = waiting.iter().filter_map(Waiting::entry).cloned().collect();
     let pooled: Vec<PooledEntry> = waiting

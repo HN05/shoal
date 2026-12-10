@@ -1,8 +1,6 @@
-//! How `shoal update` and `shoal network ls` show a hub's rollout.
 use crate::update::HOMEBREW_UPGRADE;
 use shoal_protocol::hub::rollouts::{Rollout, Stage, StageEnd};
 
-/// What a machine's row says of its `stage`.
 pub(in crate::cli::commands) fn stage_text(stage: &Stage) -> String {
     match stage {
         Stage::Staging => "staging".into(),
@@ -14,8 +12,6 @@ pub(in crate::cli::commands) fn stage_text(stage: &Stage) -> String {
     }
 }
 
-/// What a line says of where `rollout` stands, for a hub that runs
-/// `running`.
 pub(in crate::cli::commands) fn rollout_line(rollout: &Rollout, running: &str) -> String {
     let target = &rollout.target;
     match &rollout.end {
@@ -30,7 +26,6 @@ pub(in crate::cli::commands) fn rollout_line(rollout: &Rollout, running: &str) -
     }
 }
 
-/// A line for each machine of `rollout`: its name and its stage.
 pub(in crate::cli::commands) fn machine_lines(rollout: &Rollout) -> Vec<String> {
     let width = (rollout.machines.iter())
         .map(|machine| machine.name.chars().count())

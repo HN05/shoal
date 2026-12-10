@@ -1,4 +1,3 @@
-//! `shoal acquire port` and the port listing.
 use crate::cli::args::resources::{AcquirePortArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::LeafCommand;

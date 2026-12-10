@@ -1,6 +1,5 @@
 use super::*;
 
-/// An entry of `kind` for the space `space`, on fedora unless `here`.
 fn listed(id: &str, kind: &str, space: &str, here: bool) -> MachineEntry {
     serde_json::from_value(serde_json::json!({
         "machine": {"id": "fedora", "name": "fedora"},
@@ -90,7 +89,6 @@ fn a_space_selector_refuses_several_entries_without_an_agent_entry() {
     );
 }
 
-/// A start that waits in the hub's pool for the space `space`, number 5.
 fn pooled(space: &str) -> PooledEntry {
     serde_json::from_value(serde_json::json!({"id": space, "number": 5, "name": "docs"})).unwrap()
 }

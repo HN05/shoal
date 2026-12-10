@@ -1,4 +1,3 @@
-//! Reporting the requests the hub holds for offline machines.
 use anyhow::Result;
 use shoal_protocol::hub::routing::Queued;
 
@@ -11,8 +10,6 @@ pub(super) fn queued(ctx: &Context, queued: &Queued) -> Result<i32> {
     Ok(0)
 }
 
-/// Report the requests the hub holds for offline machines, `queued`, each
-/// once per machine with how many of `noun` it holds there.
 pub(super) fn queued_each(ctx: &Context, queued: &[Queued], noun: &str) -> Result<()> {
     for (machine, count) in per_machine(queued) {
         let message = match count {

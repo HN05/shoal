@@ -1,5 +1,3 @@
-//! Operations from the CLI: the daemon starts the work in a worker of its own,
-//! and the command follows it, showing what its processes write.
 use std::io::Stderr;
 
 use anyhow::Result;
@@ -47,7 +45,6 @@ pub(super) fn steps(ctx: &Context) -> Steps {
     Steps(Spinner::stderr(ctx.json, doing(None)))
 }
 
-/// A spinner naming what the operation does.
 pub(super) struct Steps(Spinner<Stderr>);
 
 impl Display for Steps {

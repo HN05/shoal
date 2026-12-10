@@ -1,5 +1,3 @@
-//! The rows each view lists, and the picker ids that tell what a chosen row
-//! stands for.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::reach::Question;
 use std::{
@@ -31,7 +29,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 const ADD_ENTRY: &str = "add-workspace";
 
-/// How many recent alerts the alerts view lists.
 const ALERTS_SHOWN: u32 = 50;
 
 /// What a row stands for, by the picker id it is chosen with: an inbox
@@ -310,8 +307,6 @@ async fn inbox_rows(ctx: &Context) -> Result<Entries> {
         .collect())
 }
 
-/// Every workspace by status, then number, then the other joined machines'
-/// spaces, then an entry that adds one unless workspace processes ask.
 async fn space_rows(ctx: &Context, scoping: Scoping) -> Result<Entries> {
     let repos = ui::repository_choices(crate::client::repositories::list(&ctx.paths).await?).await;
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
@@ -355,8 +350,6 @@ async fn elsewhere_rows(ctx: &Context, palette: Palette) -> Entries {
 #[cfg(test)]
 mod tests;
 
-/// A thread's or approval request's number in a row's ID: `S.N`, which
-/// [`parse_row_number`] reads back.
 fn row_number(number: ItemNumber) -> String {
     format!("{}.{}", number.space.get(), number.item)
 }

@@ -27,8 +27,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Open the picker on `start`, or bare on the inbox unless nothing needs
-/// the user, searching for the current workspace's items when it has any.
 /// The bare `shoal` picker, which runs the command picked; on its own it
 /// prints Shoal's status for its cleanup row and a thread it opens.
 pub(super) struct Menu;
@@ -62,8 +60,6 @@ pub(super) async fn choose(ctx: &Context, start: Option<View>) -> Result<Choice>
     keys::command(ctx, Action::of(picked.action)?, Row::parse(picked.id)?).await
 }
 
-/// An exact search for the current workspace's name when `entries` hold
-/// items of it.
 async fn current_items(ctx: &Context, entries: &Entries) -> Result<Option<String>> {
     let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
@@ -112,8 +108,6 @@ pub(super) async fn print_rows(ctx: &Context, view: View) -> Result<i32> {
     Ok(0)
 }
 
-/// Print the fzf actions that switch from the view fzf shows, named by its
-/// prompt, to the next one.
 pub(super) fn print_next(ctx: &Context) -> Result<i32> {
     let scoping = ctx.scoping();
     let views = View::available(scoping);

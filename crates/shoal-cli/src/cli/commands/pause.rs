@@ -1,4 +1,3 @@
-//! `shoal pause` and `shoal unpause`.
 use anyhow::Result;
 use shoal_protocol::pause::{Paused, Unpaused};
 
@@ -36,7 +35,6 @@ pub(super) async fn unpause(
     Ok(0)
 }
 
-/// The machine a command acts on, as its message names it.
 pub(super) fn which(machine: Option<&str>) -> String {
     match machine {
         Some(machine) => format!("machine {machine}"),

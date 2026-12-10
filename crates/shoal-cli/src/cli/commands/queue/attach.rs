@@ -1,4 +1,3 @@
-//! `shoal queue start --attach`.
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::hub::Machine;
 
@@ -55,9 +54,6 @@ pub(super) async fn started<C: Prints<QueueEntry>>(
     sessions::attach(ctx, Some(SpaceSelector::id(&workspace)), Some(session)).await
 }
 
-/// Attach to the agent the start of `entry` started on `machine`, which
-/// waits for it as `entry_session` waits here, through the space it starts
-/// in.
 async fn started_elsewhere<C: Prints<QueueEntry>>(
     ctx: &CommandContext<C>,
     entry: &QueueEntry,

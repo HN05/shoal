@@ -1,4 +1,3 @@
-//! `shoal network rename`.
 use anyhow::Result;
 use shoal_protocol::hub::Renamed;
 

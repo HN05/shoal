@@ -1,4 +1,3 @@
-//! A local merge of a workspace's branch into the default branch.
 use crate::cli::{args::merge::MergeArgs as Merging, context::CommandContext};
 use anyhow::Result;
 

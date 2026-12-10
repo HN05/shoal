@@ -1,4 +1,3 @@
-//! `shoal network ls` and `shoal network revoke`.
 use anyhow::Result;
 use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked, RevokedMember};
 use shoal_selectors::Selector;
@@ -52,7 +51,6 @@ fn listener_line(listener: &Listener) -> String {
     }
 }
 
-/// What a line says of the rollout the hub records, if any.
 fn rollout_line(overview: &Overview) -> Option<String> {
     let rollout = overview.rollout.as_ref()?;
     let hub = overview.members.iter().find(|member| member.hub);
@@ -60,7 +58,6 @@ fn rollout_line(overview: &Overview) -> Option<String> {
     Some(super::rollout_line(rollout, running))
 }
 
-/// What `member`'s row says of its stage in the rollout the hub records.
 fn stage(overview: &Overview, member: &Member) -> String {
     let machines = (overview.rollout.iter()).flat_map(|rollout| &rollout.machines);
     (machines.into_iter())
@@ -69,8 +66,6 @@ fn stage(overview: &Overview, member: &Member) -> String {
         .unwrap_or_default()
 }
 
-/// A row for each member, then for each revoked one whose number the hub
-/// still holds back.
 fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     let now = UnixTime::now();
     let revoked = (overview.revoked.iter()).map(|revoked| revoked_row(revoked, now));

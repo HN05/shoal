@@ -1,6 +1,5 @@
 use super::*;
 
-/// A launch waiting on this machine in the space `ui`.
 fn launch() -> Waiting {
     Waiting::Entry(Box::new(
         serde_json::from_value(serde_json::json!({

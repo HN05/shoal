@@ -1,4 +1,3 @@
-//! `shoal network join` and `shoal network leave`.
 use anyhow::{Context as _, Result};
 use shoal_protocol::protocol::JoinVia;
 

@@ -1,7 +1,5 @@
 use super::*;
 
-/// An entry of `kind` waiting on this machine when `here`, else on fedora,
-/// in the space `space` when it names one.
 fn listed(kind: &str, here: bool, space: Option<&str>) -> MachineEntry {
     serde_json::from_value(serde_json::json!({
         "machine": {"id": "fedora", "name": "fedora"},

@@ -1,4 +1,3 @@
-//! The picker's views, with the keys each binds.
 use super::keys::Action;
 use crate::{cli::ui::PickerView, scoping::Scoping};
 

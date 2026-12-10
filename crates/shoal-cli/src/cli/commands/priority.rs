@@ -1,4 +1,3 @@
-//! `shoal priority`.
 use crate::cli::args::coordination::PriorityArgs;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;

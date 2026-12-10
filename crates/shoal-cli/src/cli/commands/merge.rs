@@ -1,4 +1,3 @@
-//! `shoal merge`.
 use crate::cli::ui::Acting;
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use crate::client::output::items::Merged as MergeOutcome;
@@ -102,7 +101,6 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
     }
 }
 
-/// The space a refusal names: the one `--space` gave, else this one.
 fn named_space(args: &MergeArgs) -> String {
     match &args.space {
         Some(space) => format!("space {space}"),

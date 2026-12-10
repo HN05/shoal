@@ -1,5 +1,3 @@
-//! What a start reports of the workspace a launch recorded, and how a
-//! creation without an agent enters it.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts;
 use anyhow::Result;
@@ -176,8 +174,6 @@ pub(super) fn report_workspace<C: Prints<starts::Started>>(
     }
 }
 
-/// What a start says of the workspace it recorded, `reused` or created,
-/// shown as `name`: `Created workspace 84, api, on branch api at /work/api`.
 fn recorded_line(workspace: &crate::model::Workspace, name: &str, reused: bool) -> String {
     format!(
         "{} workspace {}, {name}, {}",
@@ -187,9 +183,6 @@ fn recorded_line(workspace: &crate::model::Workspace, name: &str, reused: bool) 
     )
 }
 
-/// Where the workspace's worktree is, for messages: `on branch <branch> at
-/// <path>`, or `at <commit> in <path>` with what a workspace at a commit was
-/// made for.
 pub(in crate::cli::commands) fn location_phrase(workspace: &crate::model::Workspace) -> String {
     use crate::model::Head;
     let path = workspace.path.display();

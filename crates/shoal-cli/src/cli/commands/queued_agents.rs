@@ -1,4 +1,3 @@
-//! The agent queue's entries as `shoal start`, `list` and `queue` use them.
 use crate::client::output::starts::Started;
 use shoal_protocol::reach::Question;
 
@@ -40,12 +39,10 @@ pub(super) async fn current(ctx: &Context, launch: &QueueEntry) -> Result<Option
     Ok(entries.into_iter().find(|entry| entry.id == launch.id))
 }
 
-/// Every joined machine's queue, this machine's first.
 pub(super) async fn everywhere(ctx: &Context) -> Result<Queues> {
     queue::everywhere(&ctx.paths).await
 }
 
-/// Every joined machine's entries that `filter` keeps.
 pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues> {
     let mut queues = everywhere(ctx).await?;
     (queues.entries).retain(|listed| filter.keeps_machine_entry(listed));

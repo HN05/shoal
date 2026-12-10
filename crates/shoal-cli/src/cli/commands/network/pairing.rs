@@ -1,4 +1,3 @@
-//! `shoal network pair`.
 use anyhow::Result;
 
 use crate::{

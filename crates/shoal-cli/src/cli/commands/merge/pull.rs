@@ -1,4 +1,3 @@
-//! Merging a PR on the forge.
 use crate::cli::context::CommandContext;
 use anyhow::Result;
 

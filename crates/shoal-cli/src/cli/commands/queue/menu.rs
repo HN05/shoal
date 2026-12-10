@@ -1,5 +1,3 @@
-//! `shoal queue` on a terminal: pick a waiting entry or pooled start, then
-//! what to do with it.
 use anyhow::Result;
 
 use super::{

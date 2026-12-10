@@ -1,5 +1,3 @@
-//! `shoal daemon connect`: the relay a joined machine reaches the hub's daemon
-//! by.
 use anyhow::Result;
 
 use crate::cli::context::Context;

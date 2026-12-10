@@ -1,4 +1,3 @@
-//! `shoal queue`.
 mod attach;
 mod changes;
 mod listing;
