@@ -5,7 +5,11 @@ use std::time::Duration;
 use shoal_acp::{
     Permission, PermissionAnswer, PermissionKind, PlanStep, StepStatus, StopReason, TurnError,
 };
-use shoal_protocol::progress::{self, ProgressChange, StepState};
+use shoal_protocol::{
+    approvals::{ApprovalRequest, DecisionStatus},
+    progress::{self, ProgressChange, StepState},
+    tool_calls::ToolCall,
+};
 
 /// The first prompt of a session: the task, after the instructions when the
 /// agent did not take them as its system prompt; none when there is
@@ -95,12 +99,51 @@ pub(super) fn steps(plan: Vec<PlanStep>) -> Option<ProgressChange> {
     crate::agent_hooks::plan::single_lines(ProgressChange::Steps(steps))
 }
 
-/// The answer to a permission request: its option that allows the call
-/// once, or none, which cancels the call.
-pub(super) fn permission(request: &Permission) -> PermissionAnswer {
-    match request.option(PermissionKind::AllowOnce) {
+/// The tool call a permission request asks to make, as the daemon decides
+/// it.
+pub(super) fn tool_call(request: &Permission) -> ToolCall {
+    ToolCall {
+        id: request.tool_call_id.clone(),
+        title: request.title.clone(),
+        kind: request.kind.clone(),
+        input: request.input.clone(),
+    }
+}
+
+/// The answer to a permission request whose tool call is `allowed` or
+/// not: its option that allows the call once, or that rejects it, once
+/// before always; none cancels the call.
+pub(super) fn permission(request: &Permission, allowed: bool) -> PermissionAnswer {
+    let kinds = match allowed {
+        true => &[PermissionKind::AllowOnce][..],
+        false => &[PermissionKind::RejectOnce, PermissionKind::RejectAlways][..],
+    };
+    match kinds.iter().find_map(|&kind| request.option(kind)) {
         Some(option) => PermissionAnswer::Selected(option.to_owned()),
         None => PermissionAnswer::Cancelled,
+    }
+}
+
+/// Where the approval request a tool call waits for stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Decided {
+    Waiting,
+    /// Approved, which asking for the call again uses up.
+    Approved,
+    /// Denied, withdrawn or outdated, which rejects the call.
+    Refused,
+}
+
+/// Where the request `asked` stands, as its number shows `now`: a request
+/// that took its number meanwhile is another, which leaves it refused.
+pub(super) fn decided(asked: &ApprovalRequest, now: &ApprovalRequest) -> Decided {
+    match now.status {
+        _ if now.key != asked.key => Decided::Refused,
+        DecisionStatus::Pending => Decided::Waiting,
+        DecisionStatus::Approved => Decided::Approved,
+        DecisionStatus::Denied | DecisionStatus::Outdated | DecisionStatus::Withdrawn => {
+            Decided::Refused
+        }
     }
 }
 

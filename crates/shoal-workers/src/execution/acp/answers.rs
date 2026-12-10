@@ -1,0 +1,205 @@
+//! How the wrapper answers an ACP agent's permission requests and
+//! elicitations: through the daemon, until they are decided or the turn
+//! that made them ends.
+use std::{future::Future, sync::Arc, time::Duration};
+
+use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer};
+use shoal_protocol::{
+    approvals::ApprovalRequest, threads::OutcomeKind, tool_calls::ToolCall,
+    tool_calls::ToolCallVerdict,
+};
+use tokio::sync::watch;
+
+use super::{asks::Asks, decide, question};
+use crate::execution::wake::RETRY_INTERVAL;
+
+/// How often a tool call that waits for its approval request reads it.
+const APPROVAL_POLL: Duration = Duration::from_secs(2);
+
+/// What ends the agent's waiting requests before they are answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Interrupt {
+    /// The client cancelled the agent's turn.
+    Cancelled,
+    /// The agent's turn ended.
+    TurnEnded,
+}
+
+/// The interrupts of the agent's turns, numbered, with the latest.
+#[derive(Clone)]
+pub(super) struct Interrupts(watch::Sender<(u64, Option<Interrupt>)>);
+
+impl Interrupts {
+    pub(super) fn new() -> Self {
+        Self(watch::Sender::new((0, None)))
+    }
+
+    pub(super) fn interrupt(&self, interrupt: Interrupt) {
+        self.0
+            .send_modify(|(count, latest)| (*count, *latest) = (*count + 1, Some(interrupt)));
+    }
+
+    /// How many interrupts there have been.
+    pub(super) fn count(&self) -> u64 {
+        self.0.borrow().0
+    }
+
+    /// The next interrupt from now on.
+    pub(super) fn next(&self) -> impl Future<Output = Interrupt> + Send + 'static {
+        let mut receiver = self.0.subscribe();
+        async move {
+            // A client that is gone ends every turn.
+            let _ = receiver.changed().await;
+            receiver.borrow().1.unwrap_or(Interrupt::TurnEnded)
+        }
+    }
+}
+
+/// The answer to the permission request `request`: the option its tool
+/// call's verdict picks, or a cancel once `interrupted`, which withdraws
+/// the approval request it waits for.
+pub(super) async fn permission(
+    asks: Arc<dyn Asks>,
+    request: Permission,
+    interrupted: impl Future<Output = Interrupt>,
+) -> PermissionAnswer {
+    let call = decide::tool_call(&request);
+    let mut settling = Settling::Asking;
+    tokio::pin!(interrupted);
+    loop {
+        settling = tokio::select! {
+            _ = &mut interrupted => {
+                if let Settling::Waiting(pending) = &settling {
+                    withdraw(&*asks, pending).await;
+                }
+                return PermissionAnswer::Cancelled;
+            }
+            next = settling.next(&*asks, &call) => next,
+        };
+        if let Settling::Decided(allowed) = settling {
+            return decide::permission(&request, allowed);
+        }
+    }
+}
+
+/// Where a tool call's verdict stands.
+enum Settling {
+    /// The daemon is asked for its verdict.
+    Asking,
+    /// It waits for the decision of this approval request.
+    Waiting(Box<ApprovalRequest>),
+    /// It is allowed, or not.
+    Decided(bool),
+}
+
+impl Settling {
+    /// Where it stands after its next step.
+    async fn next(&self, asks: &dyn Asks, call: &ToolCall) -> Self {
+        match self {
+            Self::Asking => match asks.tool_call(call.clone()).await {
+                Ok(ToolCallVerdict::Allow) => Self::Decided(true),
+                Ok(ToolCallVerdict::Reject) => Self::Decided(false),
+                Ok(ToolCallVerdict::Pending(request)) => Self::Waiting(request),
+                Err(error) => {
+                    eprintln!("shoal: cannot ask about the agent's tool call: {error:#}");
+                    tokio::time::sleep(RETRY_INTERVAL).await;
+                    Self::Asking
+                }
+            },
+            Self::Waiting(pending) => {
+                tokio::time::sleep(APPROVAL_POLL).await;
+                match asks.approval(pending.number).await {
+                    Ok(now) => match decide::decided(pending, &now) {
+                        decide::Decided::Waiting => Self::Waiting(pending.clone()),
+                        // Asking again uses the approval up.
+                        decide::Decided::Approved => Self::Asking,
+                        decide::Decided::Refused => Self::Decided(false),
+                    },
+                    Err(error) => {
+                        let number = pending.number.approval();
+                        eprintln!("shoal: cannot read approval {number}: {error:#}");
+                        Self::Waiting(pending.clone())
+                    }
+                }
+            }
+            Self::Decided(allowed) => Self::Decided(*allowed),
+        }
+    }
+}
+
+async fn withdraw(asks: &dyn Asks, pending: &ApprovalRequest) {
+    if let Err(error) = asks.withdraw(pending.number).await {
+        let number = pending.number.approval();
+        eprintln!("shoal: cannot withdraw approval {number}: {error:#}");
+    }
+}
+
+/// The answer to the elicitation `request`, asked as a question to the
+/// coordinator: the reply there, or once `interrupted`, a cancel for a
+/// cancelled turn and a decline for an ended one, which withdraws the
+/// question. A request this client cannot ask is declined.
+pub(super) async fn elicitation(
+    asks: Arc<dyn Asks>,
+    request: Elicitation,
+    interrupted: impl Future<Output = Interrupt>,
+) -> ElicitationAnswer {
+    let Some(form) = request.form else {
+        return ElicitationAnswer::Decline;
+    };
+    let (name, post) = question::question(&request.message, &form);
+    tokio::pin!(interrupted);
+    let asked = tokio::select! {
+        interrupt = &mut interrupted => return interrupted_answer(interrupt),
+        asked = asks.ask(name, post) => asked,
+    };
+    let thread = match asked {
+        Ok(thread) => thread,
+        Err(error) => {
+            eprintln!("shoal: cannot ask the agent's question: {error:#}");
+            return ElicitationAnswer::Decline;
+        }
+    };
+    let asked = thread.posts.last().map_or(0, |post| post.id);
+    let mut after = asked;
+    loop {
+        let replied = tokio::select! {
+            interrupt = &mut interrupted => {
+                resolve(&*asks, &thread, OutcomeKind::Withdrawn).await;
+                return interrupted_answer(interrupt);
+            }
+            replied = asks.await_post(&thread, after) => replied,
+        };
+        match replied {
+            Ok(now) => {
+                if let Some(answer) = question::reply(&form, &now, asked) {
+                    if now.resolution.is_none() {
+                        resolve(&*asks, &now, OutcomeKind::Answered).await;
+                    }
+                    return answer;
+                }
+                after = now.posts.last().map_or(after, |post| post.id);
+            }
+            Err(error) => {
+                eprintln!("shoal: cannot read the reply to the agent's question: {error:#}");
+                tokio::time::sleep(RETRY_INTERVAL).await;
+            }
+        }
+    }
+}
+
+fn interrupted_answer(interrupt: Interrupt) -> ElicitationAnswer {
+    match interrupt {
+        Interrupt::Cancelled => ElicitationAnswer::Cancel,
+        Interrupt::TurnEnded => ElicitationAnswer::Decline,
+    }
+}
+
+async fn resolve(asks: &dyn Asks, thread: &shoal_protocol::threads::Thread, outcome: OutcomeKind) {
+    if let Err(error) = asks.resolve(thread, outcome).await {
+        let number = thread.number.thread();
+        eprintln!("shoal: cannot resolve thread {number}: {error:#}");
+    }
+}
+
+#[cfg(test)]
+mod tests;

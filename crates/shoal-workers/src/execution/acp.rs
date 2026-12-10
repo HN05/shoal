@@ -1,10 +1,13 @@
 //! The wrapper as the Agent Client Protocol client of the agent it runs: it
 //! starts the agent's session, sends its first prompt and then its updates,
-//! reports its turns and plan, and cancels its turn. See
-//! `docs/design/agents.md`.
+//! reports its turns and plan, has its requests decided, and cancels its
+//! turn. See `docs/design/agents.md`.
+mod answers;
+mod asks;
 mod conversation;
 mod decide;
 mod opening;
+mod question;
 mod reports;
 mod session_file;
 mod updates;
@@ -19,6 +22,8 @@ use tokio::{process::Child, sync::watch, task::JoinHandle};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
 use crate::{caller::Caller, model::ExecutionPlan, state::AgentState};
+use answers::{Interrupt, Interrupts};
+use asks::Asks;
 use conversation::Conversation;
 use decide::Ended;
 pub(crate) use opening::Opening;
@@ -35,6 +40,7 @@ pub(super) struct Client {
     task: JoinHandle<()>,
     session: watch::Receiver<Option<shoal_acp::Session>>,
     turn: watch::Receiver<bool>,
+    interrupts: Interrupts,
 }
 
 impl Client {
@@ -51,8 +57,13 @@ impl Client {
         let from_agent = (child.stdout.take()).context("the agent's output is no pipe")?;
         let paths = caller.paths.in_space_scope(plan.scope_token.clone());
         let updates = Box::new(FromDaemon::new(paths.clone(), &plan.space));
-        let reports = Reports::start(paths, SpaceSelector::id(&plan.space.id));
-        let serving = Serving::new(opening, &plan.space.path, reports, updates);
+        let space = SpaceSelector::id(&plan.space.id);
+        let asks = Arc::new(asks::FromDaemon {
+            paths: paths.clone(),
+            space: space.clone(),
+        });
+        let reports = Reports::start(paths, space);
+        let serving = Serving::new(opening, &plan.space.path, reports, updates, asks);
         let io = (to_agent.compat_write(), from_agent.compat());
         Ok(Self::serve(serving, io))
     }
@@ -68,18 +79,22 @@ impl Client {
     ) -> Self {
         let session = serving.sessions.subscribe();
         let turn = serving.turns.subscribe();
+        let interrupts = serving.interrupts.clone();
         Self {
             task: tokio::spawn(serving.run(io)),
             session,
             turn,
+            interrupts,
         }
     }
 
-    /// Ask the agent to end its running turn, if it runs one.
+    /// Ask the agent to end its running turn, if it runs one, which ends
+    /// the requests the turn waits on.
     pub(super) fn cancel_turn(&self) {
         if !*self.turn.borrow() {
             return;
         }
+        self.interrupts.interrupt(Interrupt::Cancelled);
         if let Some(session) = &*self.session.borrow()
             && let Err(error) = session.cancel()
         {
@@ -111,26 +126,32 @@ struct Serving {
     updates: Box<dyn Source>,
     sessions: watch::Sender<Option<shoal_acp::Session>>,
     turns: watch::Sender<bool>,
+    interrupts: Interrupts,
     setup: shoal_acp::Setup,
     opening: Opening,
 }
 
 impl Serving {
     /// What serves an agent in `directory`, starting its session as
-    /// `opening` says, prompting it with what `updates` holds, and tells
-    /// `reports` of it.
+    /// `opening` says, prompting it with what `updates` holds, having
+    /// `asks` decide its requests, and tells `reports` of it.
     fn new(
         opening: &Opening,
         directory: &std::path::Path,
         reports: Reports,
         updates: Box<dyn Source>,
+        asks: Arc<dyn Asks>,
     ) -> Self {
+        let interrupts = Interrupts::new();
+        let conversation =
+            Conversation::new(&opening.sessions, reports.clone(), asks, interrupts.clone());
         Self {
-            conversation: Arc::new(Conversation::new(&opening.sessions, reports.clone())),
+            conversation: Arc::new(conversation),
             reports,
             updates,
             sessions: watch::Sender::new(None),
             turns: watch::Sender::new(false),
+            interrupts,
             setup: opening.setup(directory),
             opening: opening.clone(),
         }
@@ -223,10 +244,12 @@ impl Serving {
     }
 
     /// Prompt `session` with `prompt`, in a turn reported as started,
-    /// report the turn until it ends, and return how it ended.
+    /// report the turn until it ends, and return how it ended. The turn's
+    /// end ends the requests it left waiting.
     async fn turn(&self, session: &shoal_acp::Session, prompt: String) -> Ended {
         self.turns.send_replace(true);
         let ended = decide::ended(&session.prompt(prompt).await);
+        self.interrupts.interrupt(Interrupt::TurnEnded);
         self.report_end(&ended);
         self.turns.send_replace(false);
         ended

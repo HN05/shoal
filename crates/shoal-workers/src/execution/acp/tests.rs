@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, DuplexStream};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{updates::Delivery, *};
+use super::{asks::stand_in::Scripted, updates::Delivery, *};
 
 /// The agent's side of a client's pipes, which the test scripts.
 struct FakeAgent {
@@ -141,7 +141,14 @@ fn client_opened_with(
         calls,
         turn: turn.clone(),
     };
-    let serving = Serving::new(&opening, directory.path(), reports, Box::new(updates));
+    let (asks, _) = Scripted::new();
+    let serving = Serving::new(
+        &opening,
+        directory.path(),
+        reports,
+        Box::new(updates),
+        Arc::new(asks),
+    );
     let _ = turn.set(serving.turns.subscribe());
     let io = (to_agent.compat_write(), from_agent.compat());
     let agent = FakeAgent {
@@ -203,6 +210,53 @@ async fn a_cancel_during_a_turn_sends_session_cancel_and_reports_no_end() {
 
     client.end().await;
     assert_eq!(made(&mut reports), [Report::State(AgentState::Working)]);
+}
+
+#[tokio::test]
+async fn a_cancel_answers_the_permission_request_its_turn_left_waiting() {
+    let directory = tempfile::tempdir().unwrap();
+    let (client, mut agent, mut reports, _asked) = client(&directory, Vec::new());
+    let prompt = agent.take_first_prompt().await;
+    turn_is(&client, true).await;
+    let options = json!([{"optionId": "once", "name": "Once", "kind": "allow_once"}]);
+    agent
+        .write(
+            json!({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission",
+            "params": {"sessionId": "s1", "options": options,
+                "toolCall": {"toolCallId": "t1", "title": "Run tests"}}}),
+        )
+        .await;
+    let waiting = loop {
+        match reports.recv().await.map(|(report, _)| report) {
+            Some(Report::Session(_) | Report::State(AgentState::Working)) => {}
+            other => break other,
+        }
+    };
+    assert_eq!(waiting, Some(Report::State(AgentState::Waiting)));
+
+    client.cancel_turn();
+    let mut sent = Vec::new();
+    for _ in 0..2 {
+        sent.push(agent.read().await.expect("the client sent nothing"));
+    }
+    let answer = (sent.iter()).find(|message| message["id"] == 90);
+    assert_eq!(
+        answer.map(|answer| answer["result"]["outcome"].clone()),
+        Some(json!({"outcome": "cancelled"})),
+        "{sent:?}"
+    );
+    assert!(
+        sent.iter()
+            .any(|message| message["method"] == "session/cancel"),
+        "{sent:?}"
+    );
+    agent
+        .write(json!({"jsonrpc": "2.0", "id": prompt["id"],
+            "result": {"stopReason": "cancelled"}}))
+        .await;
+    turn_is(&client, false).await;
+    client.end().await;
+    assert_eq!(made(&mut reports), []);
 }
 
 #[tokio::test]

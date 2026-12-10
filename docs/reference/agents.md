@@ -860,8 +860,35 @@ normally. One that ends with `refusal` also alerts the space's coordinator. A
 `cancelled` turn ends as the interrupt or stop that cancelled it records. An error in answer to the prompt is a failed turn
 Shoal does not [retry](#turns-shoal-does-not-retry).
 
-The wrapper answers each permission request with its option that allows the
-call once, and declines each elicitation.
+### Permission requests
+
+The tool's own config decides which tool calls ask for permission. The space's
+`agent_tool_calls` [permission](modes.md#mode-permissions) decides each call
+that asks:
+
+- `direct` picks the request's option that allows the call once.
+- `gate` has the [gate](approvals.md#the-gate) decide it.
+- `propose` makes an [approval request](approvals.md#approval-requests) that
+  names the call's title, kind, input and ID. Approving it picks the option
+  that allows the call once, and denying it the option that rejects it. The
+  agent's own message of the decision is that option.
+- `deny` picks the option that rejects the call.
+
+A request without the option its decision picks gets `cancelled`. Cancelling
+the turn withdraws a pending approval request and answers `cancelled`.
+
+### Elicitations
+
+Each elicitation of a form becomes a `question` thread to the space's
+coordinator, named after the form's title or the first line of the agent's
+message. A form of one choice offers a button per option. Any other form offers
+a [surface](threads.md) with an input per field, a `submit` action and a
+`decline` action. The answer becomes the elicitation's response, and the
+wrapper resolves the thread as answered.
+
+The agent's request is declined when the thread is resolved without an answer,
+when its turn ends, and when it asks for something other than a form, such as
+a URL. A cancelled turn cancels it. Either withdraws the thread.
 
 ### The session file
 

@@ -332,6 +332,15 @@ line the user types there goes to the space as the user's message, the path
 Quay's messages take. The view needs no terminal host, so an attach from
 another machine runs it on the viewer's terminal there, as any attach does.
 
+The agent's permission requests and elicitations have no terminal to ask in,
+so Shoal decides them as it decides other actions. The tool's own config
+decides which tool calls ask. The daemon decides each call that does by the
+space's `agent_tool_calls` permission, as
+[Agent tool calls](permissions.md#agent-tool-calls) says. An elicitation
+becomes a `question` thread to the coordinator, the party that answers the
+agent's other questions. A request that waits ends with the turn: a cancel
+withdraws its approval request or thread.
+
 A stop cancels the agent's turn and closes its input before it stops the
 process, so the agent ends its turn cleanly. An interrupt reaches the wrapper
 as a control over its daemon connection, since there is no terminal to type
@@ -340,9 +349,6 @@ reports none for it.
 
 ACP launches do not yet support everything a terminal launch does:
 
-- The wrapper answers each permission request with its allow-once option, and
-  declines each elicitation, since Shoal does not yet decide them. A tool's
-  own config that asks before a call therefore does not ask the user.
 - Shoal neither resumes nor forks an ACP session. `session/load` and
   `session/fork` are what would carry them.
 

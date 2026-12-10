@@ -1,12 +1,17 @@
 use shoal_acp::{Handler as _, PermissionKind, PermissionOption};
 
-use super::*;
+use shoal_protocol::tool_calls::ToolCallVerdict;
+
+use super::{super::asks::stand_in::Scripted, *};
 
 type Received = tokio::sync::mpsc::UnboundedReceiver<(Report, std::time::SystemTime)>;
 
 fn conversation(file: &Path) -> (Conversation, Received) {
     let (reports, received) = Reports::to_test();
-    (Conversation::new(file, reports), received)
+    let (asks, _) = Scripted::new();
+    let asks = asks.with_verdicts([ToolCallVerdict::Allow]);
+    let conversation = Conversation::new(file, reports, Arc::new(asks), Interrupts::new());
+    (conversation, received)
 }
 
 #[tokio::test]
