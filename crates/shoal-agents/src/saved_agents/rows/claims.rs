@@ -63,11 +63,8 @@ pub fn claim_of(state: &State, execution: &ExecutionId) -> Option<ClaimId> {
 /// it saved, as the execution goes: its wrapper restores nothing more, even
 /// one that disconnected before its restore started.
 pub fn release_with_execution(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    let Some(claim) = claim_of(&tx.state(), execution) else {
-        return Ok(FollowUps::default());
-    };
-    let _ = claims::release(tx, claim)?;
-    Ok(FollowUps::wake(Wake::Claims))
+    let released = release(tx, execution)?;
+    Ok(FollowUps::wake_if(released, Wake::Claims))
 }
 
 /// Release, with what they saved, the claims the restores of `executions`
@@ -75,12 +72,30 @@ pub fn release_with_execution(tx: &Write<'_>, execution: &ExecutionId) -> Result
 pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
     let mut released = false;
     for execution in executions {
-        if let Some(claim) = claim_of(&tx.state(), execution) {
-            let _ = claims::release(tx, claim)?;
-            released = true;
-        }
+        released |= release(tx, execution)?;
     }
     Ok(FollowUps::wake_if(released, Wake::Claims))
+}
+
+/// Release the claim a restore holds on what `execution` saved, clearing it
+/// from the record at once so the rest of the write sees it free; whether
+/// there was one.
+fn release(tx: &Write<'_>, execution: &ExecutionId) -> Result<bool> {
+    let Some(saved) = read(&tx.state(), execution).cloned() else {
+        return Ok(false);
+    };
+    let Some(claim) = saved.claim else {
+        return Ok(false);
+    };
+    update(
+        tx,
+        StoredSaved {
+            claim: None,
+            ..saved
+        },
+    );
+    let _ = claims::release(tx, claim)?;
+    Ok(true)
 }
 
 /// Refuse what `executions` saved while a restore holds any of it.

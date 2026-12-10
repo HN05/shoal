@@ -336,7 +336,7 @@ fn a_space_the_store_lacks_saves_nothing() -> Result<()> {
 #[test]
 fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
     let space = SpaceId::from("space");
     seeds::bare_space(&tx, &space)?;
     let execution = ExecutionId::from("execution");
@@ -350,13 +350,13 @@ fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
 
     let _ = release_with_execution(&tx, &execution)?;
-    tx.commit()?;
 
-    let tx = write_with(&mut db, crate::migrations::TESTED)?;
-    // The saved agent stays for `shoal resume`, unclaimed.
+    // The saved agent stays for `shoal resume`, unclaimed at once, so the
+    // rest of the write may claim it again.
     let kept = of_space(&tx.state(), &space);
     assert_eq!(kinds(&kept), [("execution", SavedKind::Stopped)]);
     assert!(!kept[0].claimed);
+    assert!(claim(&tx, &DaemonRun::new(), &execution)?.claimed);
     Ok(())
 }
 
