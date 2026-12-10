@@ -1,6 +1,3 @@
-//! Forgejo, and Gitea, which serves the same API: GitHub's REST shapes
-//! under `/api/v1`, sent with the account's token for the host, else
-//! anonymously.
 use anyhow::Result;
 use serde_json::Value;
 
@@ -67,8 +64,8 @@ impl Backend for Forgejo {
         repo.send_signed(account, &url, request).await
     }
 
-    /// Forgejo's Actions lists apply `limit` only with `page`, and without
-    /// one list every run, which can exceed the response bound.
+    /// Forgejo's Actions lists apply `limit` only with `page`, and without one
+    /// list every run, which can exceed the response bound.
     fn raw_read(&self, endpoint: String) -> String {
         first_page(endpoint)
     }
@@ -85,7 +82,6 @@ impl Backend for Forgejo {
         full_page(response, size)
     }
 
-    /// Public repositories are readable without a login, which has none.
     async fn own_login(&self, repo: &ForgeRepo, account: &Account) -> Result<Option<String>> {
         if account.authorization(repo).await?.is_none() {
             return Ok(None);
@@ -97,8 +93,6 @@ impl Backend for Forgejo {
     }
 }
 
-/// `endpoint` with `page=1` added when its query sets `limit` without a
-/// page; the first page is the default where the forge applies `limit`.
 fn first_page(endpoint: String) -> String {
     let (request, fragment) = endpoint.split_at(endpoint.find('#').unwrap_or(endpoint.len()));
     let Some((_, query)) = request.split_once('?') else {

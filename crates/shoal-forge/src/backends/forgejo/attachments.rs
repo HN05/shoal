@@ -1,6 +1,3 @@
-//! Forgejo's attached files. Forgejo takes an item's or comment's files only
-//! once it exists, so the instance's attachment settings are checked before
-//! it is posted.
 use std::io::Read;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -23,8 +20,8 @@ use shoal_forge_types::{
 mod sniff;
 
 impl Attachments for Forgejo {
-    /// The instance's settings are checked here, since an upload they refuse
-    /// would fail only after its comment or item is posted.
+    /// Forgejo takes an item's or comment's files only once it exists, so an
+    /// upload the instance's settings refuse would fail only after it is posted.
     async fn check_uploads(
         &self,
         repo: &ForgeRepo,
@@ -95,7 +92,6 @@ impl Settings {
         serde_json::from_value(response).context("read the forge's attachment settings")
     }
 
-    /// Refuse an attachment the instance would refuse to upload.
     fn check(&self, attachment: &Attachment) -> Result<()> {
         ensure!(self.enabled, "the forge does not accept attached files");
         let path = attachment.path.display();
@@ -116,8 +112,7 @@ impl Settings {
         Ok(())
     }
 
-    /// Whether an entry allows the attachment's extension or the media type
-    /// Forgejo detects in it.
+    /// Forgejo matches media types against the type it detects in the file.
     fn allows(&self, attachment: &Attachment) -> Result<bool> {
         let content_type = detected_type(attachment)?;
         let extension = attachment
@@ -143,7 +138,6 @@ impl Settings {
     }
 }
 
-/// The media type Forgejo detects in the attachment's leading bytes.
 fn detected_type(attachment: &Attachment) -> Result<&'static str> {
     let path = attachment.path.display();
     let mut head = Vec::with_capacity(sniff::SNIFF_LEN);

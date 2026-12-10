@@ -12,8 +12,6 @@ fn runner() -> RegisteredRunner {
     }
 }
 
-/// A Forgejo whose job 8 runs as task `task`, and that answers an update of
-/// a task with `result`.
 fn forgejo(task: u64, result: &'static str) -> Server {
     Server::start(move |request| {
         let body = match request.line.as_str() {

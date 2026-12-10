@@ -1,5 +1,3 @@
-//! Forgejo's and Gitea's reviews, each posted with its line comments in one
-//! request.
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -34,8 +32,6 @@ use shoal_forge_types::{
 mod reviewers;
 
 impl Reviews for Forgejo {
-    /// The users Forgejo offers as reviewers, and the teams of an
-    /// organization's repository.
     async fn reviewers(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
         let (users, teams) = tokio::try_join!(
             reviewers::users(repo, account),
@@ -55,8 +51,6 @@ impl Reviews for Forgejo {
         Ok(threads::thread(&reviews, comment))
     }
 
-    /// A reply is a comment of the thread's review on the first comment's
-    /// lines.
     fn reply(
         &self,
         repo: &ForgeRepo,
@@ -126,16 +120,13 @@ impl Reviews for Forgejo {
     }
 }
 
-/// The PR's diff as Forgejo serves it.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let number = PullNumber::new(current.item.number);
     let diff = Forgejo.pull_diff(repo, account, number).await?;
     Diff::parse(&String::from_utf8_lossy(&diff))
 }
 
-/// The request that posts `review` of PR `number` with its line comments,
-/// of the head commit Shoal read. A comment's position is its line on its
-/// side, and zero on the other.
+/// A comment's position is its line on its side, and zero on the other.
 fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submission {
     let event = match review.verdict {
         ReviewVerdict::Comment => "COMMENT",
@@ -167,8 +158,7 @@ fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submis
     Submission::posting(vec![Request::new(HttpMethod::Post, endpoint, Some(body))])
 }
 
-/// The activity key of the review a review post's `response` describes,
-/// which counts its line comments.
+/// Forgejo counts a review's line comments in the review.
 fn keys(response: &Value) -> Result<Vec<String>> {
     let id = response.get("id").context("the review has no ID")?;
     Ok(vec![activity_key("reviews", id)])

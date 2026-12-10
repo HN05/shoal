@@ -9,8 +9,8 @@ use crate::{
 use shoal_forge_types::ForgeRepo;
 
 impl Conventions for Forgejo {
-    /// Forgejo lists an organization's labels, which its repositories'
-    /// items take too, apart from the repository's own.
+    /// An organization's labels, which its repositories' items take too, are
+    /// listed apart from the repository's own.
     async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {
         let endpoint = repo.repo_endpoint("labels");
         let (mut labels, organization) = tokio::try_join!(

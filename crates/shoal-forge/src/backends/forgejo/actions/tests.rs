@@ -43,7 +43,6 @@ fn web_job_locations_are_repository_bound_and_use_indices() {
         !rerun_error(older).is::<OlderRun>(),
         "a rerun says what to do"
     );
-    // A run of an older commit can still hold the head's check.
     assert_eq!(
         run_id(&runs, RunNumber::new(2765), None).unwrap(),
         RunId::new(9331)
@@ -59,8 +58,8 @@ fn web_job_locations_are_repository_bound_and_use_indices() {
         RunId::new(9331)
     );
     assert!(run_id(&runs, RunNumber::new(2765), Some("earlier")).is_err());
-    // A pull_request_target run ran on the base branch's commit and posts
-    // its statuses on the PR's head.
+    // A pull_request_target run ran on the base branch's commit and posts its
+    // statuses on the PR's head.
     let runs = json!({"workflow_runs": [{
         "id": 9331, "index_in_repo": 2765, "commit_sha": "base", "event": "pull_request",
         "trigger_event": "pull_request_target", "event_payload": payload.to_string(),
@@ -94,7 +93,6 @@ fn failed_steps_are_the_marked_or_unfinished_step() {
     let marked = "⭐ Run Main Checkout\n  ✅  Success - Main Checkout\n⭐ Run Main Test\n\
                   test result: FAILED\n  ❌  Failure - Main Test\n⚙️ [runner]: exitcode '101': failure\n";
     assert_eq!(failed_step(marked).as_deref(), Some("Main Test"));
-    // Later steps of a job log can go unmarked.
     let unmarked = "⭐ Run Main Checkout\n  ✅  Success - Main Checkout\nrustc 1.98.1\n\
                     test result: FAILED\n⚙️ [runner]: exitcode '101': failure\n🏁  Job failed\n";
     assert_eq!(failed_step(unmarked), None);

@@ -19,7 +19,6 @@ fn added_exclusive_labels_replace_those_of_their_scope() {
         replaced_labels(&edit, &labels, complexity),
         ["complexity/small"]
     );
-    // Both labels must be exclusive.
     let small = |name: &str| name == "complexity/small";
     assert!(replaced_labels(&edit, &labels, small).is_empty());
     assert_eq!(
@@ -33,8 +32,6 @@ fn added_exclusive_labels_replace_those_of_their_scope() {
 }
 
 #[test]
-/// Matching both ways is Forgejo's keyword search. Only a search with text
-/// ranks by relevance; Forgejo lists others newest first.
 fn searches_go_through_the_issue_list_for_either_kind() {
     let mut search = Search {
         state: StateFilter::All,

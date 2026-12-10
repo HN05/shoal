@@ -1,4 +1,3 @@
-//! What Forgejo and Gitea support, release by release.
 use anyhow::Result;
 
 use super::version;
@@ -10,8 +9,8 @@ use shoal_forge_types::{
 };
 
 impl ServerSupport for Forgejo {
-    /// Forgejo reruns runs and jobs through its API from release 17 and
-    /// hands a runner a named job from release 15; Gitea does neither.
+    /// Forgejo reruns runs and jobs through its API from release 17 and hands a
+    /// runner a named job from release 15; Gitea does neither.
     async fn server_support(
         &self,
         repo: &ForgeRepo,

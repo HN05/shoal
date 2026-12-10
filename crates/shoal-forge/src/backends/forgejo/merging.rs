@@ -25,9 +25,8 @@ use shoal_forge_types::{
 };
 
 impl Merging for Forgejo {
-    /// Forgejo counts only the commits a comparison's head has beyond its
-    /// base, so comparing from the PR's head to its base counts those the
-    /// head lacks.
+    /// Forgejo counts only the commits a comparison's head has beyond its base,
+    /// so comparing from the PR's head to its base counts those the head lacks.
     async fn behind(
         &self,
         repo: &ForgeRepo,
@@ -40,8 +39,8 @@ impl Merging for Forgejo {
         github_rest::behind(repo, account, number, compare, "total_commits").await
     }
 
-    /// Forgejo merges only by a named style, so a merge without one takes
-    /// the repository's default.
+    /// Forgejo merges only by a named style, so a merge without one takes the
+    /// repository's default.
     async fn prepare_merge(
         &self,
         repo: &ForgeRepo,
@@ -116,15 +115,12 @@ fn merge_endpoint(repo: &ForgeRepo, current: &Current) -> String {
     )
 }
 
-/// How a merge merges.
 struct Merge<'a> {
     method: Option<MergeMethod>,
     message: Option<&'a str>,
     delete_branch: bool,
 }
 
-/// Merge the PR as `merge` says at the head it had when read, now or once
-/// its checks succeed when `when_checks_succeed`.
 fn merge_request(
     repo: &ForgeRepo,
     current: &Current,

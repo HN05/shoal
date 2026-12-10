@@ -1,7 +1,3 @@
-//! Which runner took a job Shoal's runner claimed. Forgejo names a job's
-//! runner only in the first line of its log, which `forgejo-runner` writes
-//! as it takes the task: `Runner <UUID> (version:…) received task …`. A log
-//! that does not start so names no runner yet.
 use anyhow::Result;
 use serde_json::Value;
 use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
@@ -15,7 +11,6 @@ use crate::{
     },
 };
 
-/// The runner that took `job`.
 pub(super) async fn job_taker(
     repo: &ForgeRepo,
     account: &Account,
@@ -33,9 +28,6 @@ pub(super) async fn job_taker(
     Ok(log_taker(&log))
 }
 
-/// What the job `value` tells of its taker without its log: none ever for
-/// an attempt other than the one with `handle`, as a rerun starts, or for
-/// one that ended without a task; none yet for one that waits.
 fn untaken(value: &Value, handle: &str) -> Option<JobTaker> {
     if (value["handle"].as_str()).is_some_and(|latest| latest != handle) {
         return Some(JobTaker::Nobody);
@@ -54,7 +46,10 @@ fn untaken(value: &Value, handle: &str) -> Option<JobTaker> {
     })
 }
 
-/// The runner the first line of the job log `log` names.
+/// Forgejo names a job's runner only in the first line of its log, which
+/// `forgejo-runner` writes as it takes the task:
+/// `Runner <UUID> (version:…) received task …`. A log that does not start so
+/// names no runner yet.
 fn log_taker(log: &str) -> JobTaker {
     let log = plain::without_timestamps(log);
     let first = log.lines().next().unwrap_or_default();

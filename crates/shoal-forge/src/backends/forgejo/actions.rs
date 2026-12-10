@@ -1,4 +1,3 @@
-//! Forgejo Actions, which a commit status links by its run's URL.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
@@ -28,7 +27,6 @@ use shoal_forge_types::{
     numbers::{JobId, RunId, RunNumber},
 };
 
-/// The log of the failed check `name` on the current head of PR `url`.
 pub(crate) async fn failed_check_log(
     repo: &ForgeRepo,
     account: &Account,
@@ -78,8 +76,7 @@ pub(crate) async fn failed_check_log(
         .with_job(job_url(repo, target)))
 }
 
-/// The names that select the check Forgejo names `<workflow> / <job>
-/// (<event>)`: without the event, without the workflow, or without both.
+/// Forgejo names a check `<workflow> / <job> (<event>)`.
 pub(crate) fn short_check_names(name: &str) -> Vec<String> {
     let without_event = (name.strip_suffix(')'))
         .and_then(|rest| rest.rsplit_once(" ("))
@@ -105,15 +102,12 @@ fn without_workflow(name: &str) -> Option<&str> {
     name.split_once(" / ").map(|(_, job)| job)
 }
 
-/// Whether `word` is an event's name, such as `pull_request`.
 fn is_event(word: &str) -> bool {
     !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
 }
 
-/// The operation that applies `action` to `job`, and the checks it reaches.
 /// One failed job reruns alone, with the jobs that need it; several of one
 /// run rerun the run, which Forgejo reruns only once none of its jobs runs.
-/// A cancellation cancels the job's run.
 pub(crate) fn operation(
     jobs: &[Job],
     selected: &[Job],
@@ -164,8 +158,6 @@ fn run_of(job: &Job) -> Option<RunNumber> {
     }
 }
 
-/// The failed job at `job_index` in the run numbered `run_number`, which
-/// must have run on `head`.
 pub(crate) async fn failed_job(
     repo: &ForgeRepo,
     account: &Account,
@@ -183,8 +175,8 @@ pub(crate) async fn failed_job(
     failed_job_at(&jobs, job_index, run_id)
 }
 
-/// The first step the job's step list marks as failing, which Forgejo
-/// serves from release 17; older servers do not find the job.
+/// Forgejo lists a job's steps from release 17; older servers do not find
+/// the job.
 pub(crate) async fn listed_failed_step(
     repo: &ForgeRepo,
     account: &Account,
@@ -204,10 +196,8 @@ fn failed_listed_step(job: &Value) -> Option<String> {
     (!name.is_empty()).then(|| name.chars().take(256).collect())
 }
 
-/// The step the runner marks as failing, or the one it started last before
-/// the job's failure when that step did not succeed. A job log may mark only
-/// its first steps, so a step that succeeded says nothing about which later
-/// one failed.
+/// A job log may mark only its first steps, so a step that succeeded says
+/// nothing about which later one failed.
 pub(crate) fn failed_step(log: &str) -> Option<String> {
     let mut current = None;
     for line in log.lines() {
@@ -236,8 +226,6 @@ fn job_url(repo: &ForgeRepo, target: &str) -> String {
     }
 }
 
-/// The API ID of the run numbered `number` in the repository, which must
-/// have run on `head` when it names one.
 pub(crate) async fn run_id_for(
     repo: &ForgeRepo,
     account: &Account,
@@ -253,7 +241,6 @@ pub(crate) async fn run_id_for(
     run_id(&runs, number, head)
 }
 
-/// A check's run that ran on an older commit than the PR's head.
 #[derive(Debug)]
 pub(crate) struct OlderRun {
     number: RunNumber,
@@ -271,8 +258,6 @@ impl std::fmt::Display for OlderRun {
 
 impl std::error::Error for OlderRun {}
 
-/// Why a check's rerun failed, saying what checks the head instead when
-/// its run ran on an older commit.
 pub(crate) fn rerun_error(error: anyhow::Error) -> anyhow::Error {
     match error.downcast_ref::<OlderRun>() {
         Some(older) => anyhow::anyhow!(
@@ -282,7 +267,6 @@ pub(crate) fn rerun_error(error: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// The state of a run or job from its status.
 pub(crate) fn state(status: &Value) -> Result<JobState> {
     Ok(match status.as_str() {
         Some("waiting" | "blocked") => JobState::Waiting,
@@ -293,7 +277,6 @@ pub(crate) fn state(status: &Value) -> Result<JobState> {
     })
 }
 
-/// The result of a finished run or job from its status.
 pub(crate) fn result(status: &Value) -> Option<CheckState> {
     status
         .as_str()
@@ -301,8 +284,8 @@ pub(crate) fn result(status: &Value) -> Option<CheckState> {
         .and_then(CheckState::result)
 }
 
-/// The state of a run's job. A cancelled job was cancelled, while a run's
-/// cancelled status can also hide a failed job.
+/// A run's cancelled status can hide a failed job, so a job's state comes
+/// from the job.
 pub(crate) fn job_state(job: &Value) -> Result<JobState> {
     match job["status"].as_str() {
         Some("cancelled") => Ok(JobState::Cancelled),
@@ -310,8 +293,7 @@ pub(crate) fn job_state(job: &Value) -> Result<JobState> {
     }
 }
 
-/// Whether a pending commit status reports a Forgejo Actions job that no
-/// runner has taken, which only its description tells.
+/// Only its description tells a pending status of a job no runner has taken.
 pub(crate) fn status_waits(status: &Value) -> bool {
     matches!(
         status["description"].as_str(),
@@ -319,14 +301,12 @@ pub(crate) fn status_waits(status: &Value) -> bool {
     )
 }
 
-/// Whether a failed commit status reports a Forgejo Actions job that was
-/// cancelled, which Forgejo reports as failed and only its description
-/// tells apart.
+/// Forgejo reports a cancelled job's status as failed, and only its
+/// description tells them apart.
 pub(crate) fn status_cancelled(status: &Value) -> bool {
     status["description"].as_str() == Some("Has been cancelled")
 }
 
-/// The one run a list filtered by `number` holds.
 pub(crate) fn numbered_run(runs: &Value, number: RunNumber) -> Result<&Value> {
     let runs = runs["workflow_runs"]
         .as_array()
@@ -355,15 +335,12 @@ pub(crate) fn job_location(repo: &ForgeRepo, target: &str) -> Result<(RunNumber,
     Ok((RunNumber::new(run), job))
 }
 
-/// The log at `endpoint` as plain text.
 pub(crate) async fn job_log(repo: &ForgeRepo, account: &Account, endpoint: &str) -> Result<JobLog> {
     let request = (Request::get(endpoint.to_owned()).text()).tail_limited(MAX_LOG_BYTES);
     let served = served_log(repo, account, &request).await?;
     Ok(JobLog::served(&served, |log| repo.kind().plain_log(log)))
 }
 
-/// The whole log at `endpoint` as Forgejo serves it, refused beyond
-/// [`MAX_LOG_BYTES`].
 pub(crate) async fn whole_job_log(
     repo: &ForgeRepo,
     account: &Account,
@@ -373,8 +350,8 @@ pub(crate) async fn whole_job_log(
     Ok(served_log(repo, account, &request).await?.body)
 }
 
-/// The log `request` asks for, read without following redirects or
-/// exposing the login.
+/// The log is read without following redirects, so the login goes nowhere
+/// else.
 async fn served_log(repo: &ForgeRepo, account: &Account, request: &Request) -> Result<Text> {
     let url = format!(
         "{}://{}/api/v1/{}",
@@ -399,7 +376,6 @@ fn run_id(runs: &Value, number: RunNumber, head: Option<&str>) -> Result<RunId> 
         .context("Actions run has no ID")
 }
 
-/// The failed job at `index` among the jobs of the run `run`.
 fn failed_job_at(jobs: &Value, index: usize, run: RunId) -> Result<Rerun> {
     let job = jobs
         .as_array()

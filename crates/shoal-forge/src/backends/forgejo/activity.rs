@@ -117,13 +117,13 @@ impl RestReads for Forgejo {
     }
 }
 
-/// Whether a Forgejo review record is a submitted review. Requesting a
-/// reviewer adds a `REQUEST_REVIEW` record, and a draft is `PENDING`.
+/// Requesting a reviewer adds a `REQUEST_REVIEW` record, and a draft is
+/// `PENDING`.
 fn submitted(review: &Value) -> bool {
     !matches!(review["state"].as_str(), Some("PENDING" | "REQUEST_REVIEW"))
 }
 
-/// Forgejo's combined status; a commit without statuses has `"statuses": null`.
+/// A commit without statuses has `"statuses": null`.
 fn statuses(combined: &Value) -> Result<Vec<HeadCheck>> {
     let statuses = match &combined["statuses"] {
         Value::Null => &[][..],

@@ -1,5 +1,3 @@
-//! Forgejo's review threads. Its API reports only reviews' inline comments,
-//! so Shoal groups them into threads as its web UI does.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -16,12 +14,9 @@ use shoal_forge_types::{
     numbers::{CommentId, PullNumber},
 };
 
-/// How many reviews' comments are read at once; a burst of connections can
-/// be refused.
+/// A burst of connections can be refused.
 const REVIEW_READS: usize = 4;
 
-/// Each review of a PR with its inline comments, or why they could not be
-/// read, a few reviews at a time.
 pub(crate) async fn review_comments(
     repo: &ForgeRepo,
     account: &Account,
@@ -39,8 +34,6 @@ pub(crate) async fn review_comments(
         .await)
 }
 
-/// Each review of a PR with its inline comments, failing when any could
-/// not be read.
 pub(crate) async fn all_review_comments(
     repo: &ForgeRepo,
     account: &Account,
@@ -53,7 +46,6 @@ pub(crate) async fn all_review_comments(
         .collect()
 }
 
-/// The inline comments Forgejo lists under `review`.
 async fn inline_comments_of(
     repo: &ForgeRepo,
     account: &Account,
@@ -68,7 +60,6 @@ async fn inline_comments_of(
     repo.send(account, &Request::get(endpoint)).await
 }
 
-/// The Forgejo thread with `comment`.
 pub(crate) fn thread(reviews: &[(Value, Value)], comment: CommentId) -> Option<Thread> {
     let comments = inline_comments(reviews);
     let found = comments.iter().find(|(_, value)| value["id"] == comment)?;
@@ -92,7 +83,6 @@ pub(crate) fn thread(reviews: &[(Value, Value)], comment: CommentId) -> Option<T
     })
 }
 
-/// Each inline comment with the ID of the review that lists it.
 fn inline_comments(reviews: &[(Value, Value)]) -> Vec<(u64, &Value)> {
     reviews
         .iter()
@@ -107,7 +97,8 @@ fn inline_comments(reviews: &[(Value, Value)]) -> Vec<(u64, &Value)> {
         .collect()
 }
 
-/// What makes a Forgejo conversation: Forgejo adds a comment to the one of
+/// Forgejo's API reports only reviews' inline comments, so Shoal groups them
+/// into threads as its web UI does: Forgejo adds a comment to the thread of
 /// its review that ends on the same line, and starts one otherwise.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ThreadKey {
@@ -127,7 +118,7 @@ pub(crate) fn thread_key(review: u64, comment: &Value) -> ThreadKey {
     }
 }
 
-/// The first line a comment covers, negative on the old side.
+/// Negative on the old side.
 fn first_line(comment: &Value) -> i64 {
     let side = |field: &str| comment[field].as_i64().filter(|line| *line > 0);
     side("position")
@@ -135,8 +126,8 @@ fn first_line(comment: &Value) -> i64 {
         .unwrap_or_default()
 }
 
-/// The first comment and resolution of each Forgejo thread. Forgejo marks
-/// resolution on one comment of the thread, which the web UI shows for all.
+/// Forgejo marks resolution on one comment of the thread, which the web UI
+/// shows for all.
 pub(crate) fn threads(comments: &[(u64, &Value)]) -> BTreeMap<ThreadKey, (u64, bool)> {
     let mut threads: BTreeMap<_, (u64, bool)> = BTreeMap::new();
     for (review, comment) in comments {
