@@ -723,6 +723,29 @@ fn a_run_s_workspace_job_starts_before_its_container_jobs_and_runs_keep_their_or
     );
 }
 
+#[test]
+fn a_run_s_workspace_job_starts_first_also_when_it_serves_no_space_and_queued_last() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "container", spaceless_run_job(1, false));
+    snapshot.entries[0].queued_at = at(NOW - 3600);
+    entry(&mut snapshot, "other-run", spaceless_run_job(2, false));
+    snapshot.entries[1].queued_at = at(NOW - 1800);
+    entry(&mut snapshot, "workspace", spaceless_run_job(1, true));
+    assert_eq!(order(&snapshot), ["workspace", "other-run", "container"]);
+}
+
+/// A job of CI run `run` that serves no space.
+fn spaceless_run_job(run: u64, leads: bool) -> Work {
+    let Work::Job { run, tier, .. } = run_job(run, "pr", leads) else {
+        unreachable!("run_job makes a job")
+    };
+    Work::Job {
+        run,
+        tier,
+        spaces: Vec::new(),
+    }
+}
+
 /// A CI job of `tier` that serves no space.
 fn spaceless_job(tier: Tier) -> Work {
     Work::Job {

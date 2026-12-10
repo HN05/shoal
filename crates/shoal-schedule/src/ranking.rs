@@ -337,19 +337,25 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
     }
 }
 
-/// Deal out the arrivals of each CI run's jobs again, so that its jobs that
-/// run in a Shoal workspace arrive first.
+/// Deal out the places of each CI run's jobs again, so that its jobs that
+/// run in a Shoal workspace come first. A place is when the job's space
+/// started, or the job queued where it serves none, with its arrival: the
+/// keys that order a run's jobs once their rank ties.
 fn lead_within_runs(placed: &mut [(&Entry, Placed)]) {
-    let jobs: Vec<(usize, &RunPlace, usize)> = (placed.iter().enumerate())
+    type Place = (UnixTime, usize);
+    let jobs: Vec<(usize, &RunPlace, Place)> = (placed.iter().enumerate())
         .filter_map(|(index, (entry, placed))| match &entry.work {
-            Work::Job { run: Some(run), .. } => Some((index, run, placed.arrival)),
+            Work::Job { run: Some(run), .. } => {
+                Some((index, run, (placed.started, placed.arrival)))
+            }
             _ => None,
         })
         .collect();
-    let keyed: Vec<(&RunPlace, usize)> = jobs.iter().map(|&(_, run, key)| (run, key)).collect();
-    let arrivals = run_order::lead_within_runs(&keyed);
-    for ((index, _, _), arrival) in jobs.iter().zip(arrivals) {
-        placed[*index].1.arrival = arrival;
+    let keyed: Vec<(&RunPlace, Place)> = jobs.iter().map(|&(_, run, key)| (run, key)).collect();
+    let places = run_order::lead_within_runs(&keyed);
+    for ((index, _, _), (started, arrival)) in jobs.iter().zip(places) {
+        let job = &mut placed[*index].1;
+        (job.started, job.arrival) = (started, arrival);
     }
 }
 
