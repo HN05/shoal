@@ -19,30 +19,34 @@ pub(super) async fn read(
     engine: &Engine,
     projects: &[ContainerProject],
 ) -> Vec<(SpaceId, Result<ContainerUsage>)> {
-    let containers = match running_containers(engine, projects).await {
-        Ok(containers) => containers,
+    let listed: Vec<Listed> = match engine.get(&listing_path()).await {
+        Ok(listed) => listed.unwrap_or_default(),
         Err(error) => {
             return (projects.iter())
                 .map(|project| (project.workspace_id.clone(), Err(anyhow!("{error:#}"))))
                 .collect();
         }
     };
-    let all = containers.iter().flat_map(|(_, ids)| ids.iter().cloned());
-    let samples = sample_each(engine, all.collect()).await;
-    (containers.into_iter())
-        .map(|(project, ids)| (project.workspace_id.clone(), project_usage(&ids, &samples)))
-        .collect()
+    let groups = (projects.iter())
+        .map(|project| {
+            let containers = project_containers(&listed, &project.project);
+            (project.workspace_id.clone(), containers)
+        })
+        .collect();
+    grouped_usage(engine, groups).await
 }
 
-/// Each of `projects` with the IDs of its running containers.
-async fn running_containers<'a>(
+/// What the containers of each group use together, as `engine` reads them,
+/// each group with the space it counts for.
+pub(super) async fn grouped_usage(
     engine: &Engine,
-    projects: &'a [ContainerProject],
-) -> Result<Vec<(&'a ContainerProject, Vec<String>)>> {
-    let listed: Vec<Listed> = engine.get(&listing_path()).await?.unwrap_or_default();
-    Ok((projects.iter())
-        .map(|project| (project, project_containers(&listed, &project.project)))
-        .collect())
+    groups: Vec<(SpaceId, Vec<String>)>,
+) -> Vec<(SpaceId, Result<ContainerUsage>)> {
+    let all = groups.iter().flat_map(|(_, ids)| ids.iter().cloned());
+    let samples = sample_each(engine, all.collect()).await;
+    (groups.into_iter())
+        .map(|(space, ids)| (space, project_usage(&ids, &samples)))
+        .collect()
 }
 
 /// What each of `containers` uses, by its ID. Each sample waits for a

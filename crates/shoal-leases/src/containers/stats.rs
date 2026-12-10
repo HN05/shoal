@@ -1,14 +1,15 @@
-//! What each workspace's running containers use, as the runtime reads
-//! them: the containers Compose labelled with the project name Shoal gave
-//! it, so no Compose file is read.
-use shoal_daemon_base::containers::ContainerUsage;
+//! What each space's running containers use, as the runtime reads them:
+//! the containers Compose labelled with the project name Shoal gave a
+//! workspace's project, so no Compose file is read, and those Shoal
+//! labelled with a CI job's space.
+use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 
-use super::{engine::Engine, records};
-use crate::{Leases, env::Environment};
+use super::{engine::Engine, jobs, records};
+use crate::{Leases, env::Environment, log};
 use shoal_protocol::containers::{ContainerProject, ContainerRuntime};
 
 /// The label Compose gives each container of a project, holding its name.
@@ -25,6 +26,7 @@ impl Leases {
     pub async fn container_usage(
         &self,
         limit: Duration,
+        owner: &ContainerOwner,
     ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
         let recorded = records::list(&self.store.state(), None);
         let active: Vec<ContainerProject> = (recorded.into_iter())
@@ -32,7 +34,8 @@ impl Leases {
             .map(|recorded| recorded.project)
             .collect();
         let environment = self.config.inherited();
-        let read = async {
+        let configured = self.config.current().machine.containers.runtime;
+        let projects = async {
             let mut usage = Vec::new();
             for runtime in ContainerRuntime::ALL {
                 let projects = active.iter().filter(|project| project.runtime == runtime);
@@ -41,12 +44,38 @@ impl Leases {
             }
             usage
         };
+        // Each read samples for a second, so they run at once.
+        let read = async {
+            let (mut usage, jobs) =
+                tokio::join!(projects, read_jobs(configured, environment, owner));
+            usage.extend(jobs);
+            usage
+        };
         (tokio::time::timeout(limit, read).await).with_context(|| {
             format!(
                 "the container runtime did not answer within {} seconds",
                 limit.as_secs()
             )
         })
+    }
+}
+
+/// What the running containers of each CI job `owner` ran use, by the job's
+/// space, on the runtime that runs them.
+async fn read_jobs(
+    configured: Option<ContainerRuntime>,
+    environment: &Environment,
+    owner: &ContainerOwner,
+) -> Vec<(SpaceId, Result<ContainerUsage>)> {
+    let Some(engine) = jobs::job_engine(configured, environment).await else {
+        return Vec::new();
+    };
+    match jobs::running_job_containers(&engine, owner).await {
+        Ok(groups) => api::grouped_usage(&engine, groups).await,
+        Err(error) => {
+            log!("container usage of CI jobs: {error:#}");
+            Vec::new()
+        }
     }
 }
 

@@ -399,7 +399,10 @@ memory rose by a build's worth tells it to build through `shoal run`.
 
 A workspace's containers count in its usage. The daemon reads them from the
 container runtime's stats, by the project name Shoal gave them. A settled
-agent's memory thus includes the services its work started.
+agent's memory thus includes the services its work started. A CI job's
+containers count in its workspace's usage, found by the
+[labels](runner.md#shoal-finds-a-jobs-containers-by-their-labels) Shoal gave
+them.
 
 The daemon reads the stats through the Docker Engine API, which Docker and
 Podman both serve on a Unix socket. A sample thus starts no process. It finds

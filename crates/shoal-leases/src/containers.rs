@@ -4,6 +4,7 @@
 mod automatic;
 mod compose;
 mod engine;
+mod jobs;
 pub mod records;
 mod stats;
 

@@ -1,6 +1,8 @@
 //! The sampler of what each space's processes and containers use.
 use std::sync::Arc;
 
+use shoal_daemon_base::containers::ContainerOwner;
+
 use shoal_spaces::workspace_usage::{CONTAINER_READ_LIMIT, SAMPLE_INTERVAL, sample};
 
 use super::{Manager, work_memory::UnreadContainers};
@@ -8,13 +10,14 @@ use super::{Manager, work_memory::UnreadContainers};
 pub(super) async fn run(manager: Arc<Manager>) {
     let mut unread = UnreadContainers::default();
     let usage = &manager.spaces.usage;
+    let owner = ContainerOwner::of_state(&manager.paths.state);
     loop {
         let sampled = async {
             let tracked = usage.with_workspaces(|usages| usages.tracked());
             let oneshots = manager.gate.unfinished_runs();
             let (sample, containers) = tokio::join!(
                 sample(&manager.store, &manager.inventories, tracked, oneshots),
-                manager.leases.container_usage(CONTAINER_READ_LIMIT)
+                manager.leases.container_usage(CONTAINER_READ_LIMIT, &owner)
             );
             let missed = usage.with_workspaces(|usages| usages.record(sample, containers));
             unread.observe(&manager, missed).await;

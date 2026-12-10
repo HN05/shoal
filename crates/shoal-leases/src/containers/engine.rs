@@ -4,7 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use http_body_util::{BodyExt, Empty};
-use hyper::{Request, StatusCode, body::Bytes, header::HOST};
+use hyper::{Method, Request, StatusCode, body::Bytes, header::HOST};
 use hyper_util::rt::TokioIo;
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::net::UnixStream;
@@ -43,14 +43,19 @@ impl Engine {
     /// Whether the API answers its ping within [`PING_LIMIT`], so a socket
     /// that accepts but never answers leaves time to run the commands.
     async fn answers(&self) -> bool {
-        let ping = tokio::time::timeout(PING_LIMIT, self.request("/_ping")).await;
+        let ping = tokio::time::timeout(PING_LIMIT, self.request(Method::GET, "/_ping")).await;
         matches!(ping, Ok(Ok((status, _))) if status.is_success())
+    }
+
+    /// The `DOCKER_HOST` that names this API.
+    pub(super) fn docker_host(&self) -> String {
+        format!("unix://{}", self.socket.display())
     }
 
     /// The JSON answer to `GET path`, or none for a thing the runtime does
     /// not have, such as a container that has gone.
     pub(super) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>> {
-        let (status, body) = (self.request(path).await)
+        let (status, body) = (self.request(Method::GET, path).await)
             .with_context(|| format!("GET {path} on {}", self.socket.display()))?;
         match status {
             StatusCode::NOT_FOUND => Ok(None),
@@ -61,9 +66,20 @@ impl Engine {
         }
     }
 
-    /// The status and body of the answer to `GET path`, on a connection of
-    /// its own.
-    async fn request(&self, path: &str) -> Result<(StatusCode, Bytes)> {
+    /// `DELETE path`; a thing the runtime no longer has counts as deleted.
+    pub(super) async fn delete(&self, path: &str) -> Result<()> {
+        let (status, body) = (self.request(Method::DELETE, path).await)
+            .with_context(|| format!("DELETE {path} on {}", self.socket.display()))?;
+        match status {
+            StatusCode::NOT_FOUND => Ok(()),
+            status if status.is_success() => Ok(()),
+            status => bail!("DELETE {path}: {status}: {}", message(&body)),
+        }
+    }
+
+    /// The status and body of the answer to `method path`, on a connection
+    /// of its own.
+    async fn request(&self, method: Method, path: &str) -> Result<(StatusCode, Bytes)> {
         let stream = UnixStream::connect(&self.socket).await?;
         let (mut sender, connection) =
             hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
@@ -71,7 +87,9 @@ impl Engine {
         // request, even one whose caller gave up.
         tokio::spawn(connection);
         // The API ignores the host, but HTTP/1.1 requires one.
-        let request = Request::get(path)
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
             .header(HOST, "localhost")
             .body(Empty::<Bytes>::new())?;
         let response = sender.send_request(request).await?;
