@@ -630,7 +630,8 @@ fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
 pub(crate) fn install_recording_agent(fixture: &Fixture, agent: &str) {
     install_test_script(
         fixture.root.path().join("bin").join(agent),
-        "#!/bin/sh\npwd > \"$HOME/chat-cwd\"\nprintf '%s\\0' \"$@\" > \"$HOME/chat-args\"\necho \"${ZMX_SESSION:-none}\" >> \"$HOME/chat-sessions\"\nif [ -z \"$SHOAL_WORKSPACE_PATH\" ]; then echo \"$SHOAL_SPACE\"; fi > \"$HOME/chat-id\"\necho \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/chat-scope\"\necho \"$SHOAL_OUTPUT\" > \"$HOME/chat-output\"\necho \"$SHOAL_WORKSPACE_PATH$SHOAL_WORKSPACE\" > \"$HOME/chat-workspace\"\n",
+        "#!/bin/sh\npwd > \"$HOME/chat-cwd\"\nprintf '%s\\0' \"$@\" > \"$HOME/chat-args\"\necho \"${ZMX_SESSION:-none}\" >> \"$HOME/chat-sessions\"\nif [ -z \"$SHOAL_WORKSPACE_PATH\" ]; then echo \"$SHOAL_SPACE\"; fi > \"$HOME/chat-id\"\necho \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/chat-scope\"\necho \"$SHOAL_OUTPUT\" > \"$HOME/chat-output\"\necho \"$SHOAL_WORKSPACE_PATH$SHOAL_WORKSPACE\" > \"$HOME/chat-workspace\"\n\
+         previous=\nfor arg in \"$@\"; do\n  if [ \"$previous\" = --settings ] && [ -f \"$arg\" ]; then cat \"$arg\" > \"$HOME/chat-settings\"; fi\n  previous=$arg\ndone\n",
     );
 }
 
@@ -820,7 +821,9 @@ fn chat_runs_the_agent_in_the_checkout_in_a_labelled_zmx_session() {
     assert_eq!(args[0], "--append-system-prompt");
     assert!(args[1].contains(checkout.to_str().unwrap()), "{}", args[1]);
     assert_eq!(args[2], "--settings");
-    let hooks: Value = serde_json::from_str(&args[3]).unwrap();
+    // The proxy merges Shoal's settings into a file that ends with the agent.
+    let settings = fs::read_to_string(fixture.root.path().join("chat-settings")).unwrap();
+    let hooks: Value = serde_json::from_str(&settings).unwrap();
     let commands = |event: &str| -> Vec<String> {
         (hooks["hooks"][event].as_array().unwrap().iter())
             .map(|group| group["hooks"][0]["command"].as_str().unwrap().to_owned())

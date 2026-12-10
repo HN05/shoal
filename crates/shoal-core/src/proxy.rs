@@ -55,6 +55,72 @@ impl Proxy {
     }
 }
 
+/// The proxy a tool's agents go through, as `[agents.<name>] proxy` names
+/// it: none, the built-in one that only adds Shoal's retries, or a
+/// `[machine.proxies]` entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Choice {
+    Off,
+    Retry,
+    Named(String),
+}
+
+impl Choice {
+    const OFF: &str = "none";
+    const RETRY: &str = "retry";
+
+    /// The names a `[machine.proxies]` entry may not take.
+    pub(crate) const BUILT_IN: [&str; 2] = [Self::OFF, Self::RETRY];
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Off => Self::OFF,
+            Self::Retry => Self::RETRY,
+            Self::Named(name) => name,
+        }
+    }
+
+    /// The `[machine.proxies]` entry this choice names, if it names one.
+    pub(crate) fn entry(&self) -> Option<&str> {
+        match self {
+            Self::Off | Self::Retry => None,
+            Self::Named(name) => Some(name),
+        }
+    }
+
+    /// The proxy this choice names among `defined`; none when it is off or
+    /// names no entry there.
+    pub(crate) fn proxy(
+        &self,
+        defined: &std::collections::BTreeMap<String, Proxy>,
+    ) -> Option<Proxy> {
+        match self {
+            Self::Off => None,
+            Self::Retry => Some(Proxy {
+                upstream: None,
+                key: None,
+            }),
+            Self::Named(name) => defined.get(name).cloned(),
+        }
+    }
+}
+
+impl Serialize for Choice {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Choice {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(deserializer)?.as_str() {
+            Self::OFF => Self::Off,
+            Self::RETRY => Self::Retry,
+            name => Self::Named(name.to_owned()),
+        })
+    }
+}
+
 pub const KEY_HEADER: &str = "x-shoal-proxy-key";
 
 /// The environment is the agent's alone, while any local user can read its

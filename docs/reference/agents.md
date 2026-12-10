@@ -453,11 +453,14 @@ A tool's
 sends its tracked agents' API requests through Shoal's retrying proxy. The
 proxy forwards them to the `upstream` of a
 [`[machine.proxies.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#proxies)
-entry.
+entry. The built-in `retry` has no upstream, and `none` turns the proxy off.
+Claude Code and its launch profiles go through `retry` unless config names
+another, and other tools through none.
 
 Only Claude Code, Codex and their launch profiles go through a proxy. A launch
 of another tool that names one is refused. A launch profile inherits its
-base's `proxy`, and its own `proxy` replaces it.
+base's `proxy`, and its own replaces it. A profile that takes its own login
+off its base's gateway thus sets `proxy = "retry"` or `proxy = "none"`.
 
 A chat's agent goes through the proxy as a workspace's agent does. A desktop
 app that `shoal open` hands a space to runs without it.
@@ -478,7 +481,8 @@ names another key command gives that command a minute.
 
 ### Proxies without an upstream
 
-A proxy without `upstream` only adds the retries. It sends each agent's
+A proxy without `upstream`, such as the built-in `retry`, only adds the
+retries. It sends each agent's
 requests where they would go without the proxy. Shoal finds that address when
 the agent launches, from the environment the agent runs with, its tool's
 `env_remove` included:

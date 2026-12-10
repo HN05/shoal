@@ -2,13 +2,17 @@ use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
 
-use crate::proxy::Proxy;
+use crate::proxy::{Choice, Proxy};
 
 pub(crate) type Proxies = BTreeMap<String, Proxy>;
 
 pub(crate) fn validate(proxies: &Proxies) -> Result<()> {
     for (name, proxy) in proxies {
         crate::validate::name("proxy", name)?;
+        ensure!(
+            !Choice::BUILT_IN.contains(&name.as_str()),
+            "machine.proxies.{name}: {name:?} is a built-in proxy; name the entry otherwise"
+        );
         proxy.validate(name)?;
     }
     Ok(())
@@ -19,7 +23,7 @@ pub(crate) fn validate_references(
     proxies: &Proxies,
 ) -> Result<()> {
     for (name, agent) in agents {
-        if let Some(proxy) = &agent.proxy {
+        if let Some(proxy) = agent.proxy.as_ref().and_then(Choice::entry) {
             ensure!(
                 proxies.contains_key(proxy),
                 "agents.{name}.proxy names {proxy:?}, which no [machine.proxies.{proxy}] defines"
@@ -36,7 +40,7 @@ pub(crate) fn validate_routes(tools: &crate::ai::Tools, proxies: &Proxies) -> Re
     let codex = tools
         .values()
         .filter(|tool| tool.integration == crate::ai::IntegrationKind::Codex);
-    for proxy in codex.filter_map(|tool| tool.proxy.as_ref()) {
+    for proxy in codex.filter_map(|tool| tool.proxy.entry()) {
         let Some(upstream) = proxies.get(proxy).and_then(|proxy| proxy.upstream.as_ref()) else {
             continue;
         };
@@ -65,9 +69,6 @@ fn is_codex_api(url: &str) -> bool {
 pub(crate) fn routes(tools: &crate::ai::Tools, proxies: &Proxies) -> BTreeMap<String, Proxy> {
     tools
         .values()
-        .filter_map(|tool| {
-            let proxy = proxies.get(tool.proxy.as_ref()?)?.clone();
-            Some((tool.name.clone(), proxy))
-        })
+        .filter_map(|tool| Some((tool.name.clone(), tool.proxy.proxy(proxies)?)))
         .collect()
 }

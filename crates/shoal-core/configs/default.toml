@@ -180,6 +180,9 @@
 # Each AI tool's launch settings, merged option by option with a repository's.
 # [agents.claude]
 # command = ["claude"]
+# The [machine.proxies] entry its agents' API requests go through, "retry"
+# for Shoal's retries alone, or "none". Claude Code defaults to "retry".
+# proxy = "none"
 
 # [agents.codex]
 # command = ["codex", "{args}"]

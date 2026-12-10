@@ -45,7 +45,7 @@ pub struct Agent {
     pub(crate) env_remove: Vec<String>,
     pub(crate) retry: Option<bool>,
     pub(crate) prompt_cache_minutes: Option<u64>,
-    pub(crate) proxy: Option<String>,
+    pub(crate) proxy: Option<crate::proxy::Choice>,
     pub(crate) transport: Option<Transport>,
 }
 

@@ -2712,7 +2712,8 @@ fn without_launch_arguments<'a>(args: &[&'a str]) -> Vec<&'a str> {
             continue;
         }
         match (arg, args.clone().next()) {
-            ("--settings", Some(value)) if value.contains("internal deliver") => {}
+            ("--settings", Some(value))
+                if value.contains("internal deliver") || is_proxy_settings(value) => {}
             ("-c", Some(value))
                 if value.starts_with("hooks.")
                     || *value == "sandbox_workspace_write.network_access=true" => {}
@@ -2725,6 +2726,12 @@ fn without_launch_arguments<'a>(args: &[&'a str]) -> Vec<&'a str> {
         args.next();
     }
     remaining
+}
+
+/// The settings file the proxy of a Claude Code agent merges every
+/// `--settings` of its launch into.
+fn is_proxy_settings(value: &str) -> bool {
+    Path::new(value).ends_with("claude-settings.json")
 }
 
 pub(crate) fn strip_shoal_arguments(text: &str, separator: char) -> String {

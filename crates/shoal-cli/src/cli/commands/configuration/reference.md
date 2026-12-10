@@ -353,11 +353,11 @@ one skill, named by its folder. See
 [machine.proxies.cliproxy]
 upstream = "http://127.0.0.1:8317"   # A gateway's server root; optional
 key = { env = "CLIPROXY_API_KEY" }   # Optional; needs an upstream
-
-[machine.proxies.retry]              # No upstream: only adds the retries
 ```
 
-A proxy is Shoal's retrying proxy for an agent's API requests.
+A proxy is Shoal's retrying proxy for an agent's API requests. The built-in
+`retry` is a proxy without an upstream, and `none` names no proxy, so no entry
+takes either name.
 
 - `upstream` is where it forwards them: a gateway's server root, which Claude
   Code and Codex share. Without it, requests go where they would without the
@@ -568,6 +568,7 @@ transport = "acp"       # "terminal" (default) or "acp"
 base = "claude"
 env = { CLAUDE_CONFIG_DIR = "~/.claude-direct" }
 env_remove = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
+proxy = "retry"         # Shoal's retries without claude's gateway
 
 [agents.happy]
 enabled = false         # Offer happy-claude and happy-codex
@@ -639,8 +640,10 @@ user arguments stay literal.
   or starting with `~/`. Shoal creates it, for a tool with only a `skill_dir`
   too.
 - `proxy` names the [proxy](#proxies) the tool's agents send their API
-  requests through. Only Claude Code, Codex and their launch profiles take
-  one.
+  requests through: a `[machine.proxies]` entry, `retry` for the built-in
+  proxy without an upstream, or `none`. It defaults to `retry` for Claude Code
+  and its launch profiles, and `none` for other tools. Only Claude Code, Codex
+  and their launch profiles take a proxy.
 
 See [agents](../../../../../../docs/reference/agents.md#ai-tools).
 

@@ -129,7 +129,9 @@ CLI.
 ### One proxy per agent
 
 Each tracked agent whose tool names a proxy gets its own, which its wrapper
-runs. A daemon restart thus never cuts a stream, and the proxy ends with the
+runs. Claude Code's agents go through the built-in `retry` unless config names
+another, so they get the proxy's retries without any config. Shoal infers no
+proxy from a tool's environment: a profile says what it wants with `proxy`. A daemon restart thus never cuts a stream, and the proxy ends with the
 agent. The integration points the agent at the proxy, since it knows how its
 tool takes a base URL.
 

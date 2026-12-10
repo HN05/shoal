@@ -24,10 +24,12 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
         upstream("claude-fast").as_deref(),
         Some("http://127.0.0.1:8317")
     );
-    assert!(parse("[machine.proxies.retry]\n[agents.codex]\nproxy = 'retry'\n").is_ok());
     assert!(!routes.contains_key("codex"));
     for text in [
         "[agents.claude]\nproxy = 'missing'\n",
+        "[agents.notes]\nproxy = 'retry'\n",
+        "[machine.proxies.retry]\n",
+        "[machine.proxies.none]\nupstream = 'http://host'\n",
         "[machine.proxies.local]\nupstream = 'ftp://host'\n",
         "[machine.proxies.local]\nkey = 'sk-gateway'\n",
         "[machine.proxies.local]\nupstream = 'http://host'\nkey = 'two words'\n",
@@ -37,6 +39,45 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
     ] {
         assert!(parse(text).is_err(), "{text}");
     }
+}
+
+#[test]
+fn claude_codes_agents_go_through_the_retry_proxy_unless_config_names_another() {
+    let config = parse(
+        "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\nkey = 'sk-gateway'\n\
+         [agents.claude-direct]\nbase = 'claude'\n\
+         [agents.codex-fast]\nbase = 'codex'\n",
+    )
+    .unwrap();
+    let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
+    for name in ["claude", "claude-direct"] {
+        assert_eq!(routes[name].route(), Route::OwnLogin, "{name}");
+    }
+    for name in ["codex", "codex-fast", "pi"] {
+        assert!(!routes.contains_key(name), "{name}");
+    }
+}
+
+#[test]
+fn a_profile_replaces_or_turns_off_the_proxy_its_base_names() {
+    let config = parse(
+        "[machine.proxies.cliproxy]\nupstream = 'http://127.0.0.1:8317'\nkey = 'sk-gateway'\n\
+         [agents.claude]\nproxy = 'cliproxy'\n\
+         [agents.claude-fast]\nbase = 'claude'\n\
+         [agents.claude-fable]\nbase = 'claude'\nproxy = 'retry'\n\
+         [agents.claude-off]\nbase = 'claude'\nproxy = 'none'\n\
+         [agents.codex]\nproxy = 'retry'\n",
+    )
+    .unwrap();
+    let routes = routes(&config.tools().unwrap(), &config.machine.proxies);
+    let keyed = Route::Keyed {
+        upstream: "http://127.0.0.1:8317".into(),
+    };
+    assert_eq!(routes["claude"].route(), keyed);
+    assert_eq!(routes["claude-fast"].route(), keyed);
+    assert_eq!(routes["claude-fable"].route(), Route::OwnLogin);
+    assert!(!routes.contains_key("claude-off"));
+    assert_eq!(routes["codex"].route(), Route::OwnLogin);
 }
 
 #[test]

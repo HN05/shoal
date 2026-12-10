@@ -31,7 +31,7 @@ pub struct Tool {
     pub(crate) bases: Vec<String>,
     skill_dir: Option<SkillDir>,
     pub retry: bool,
-    pub(crate) proxy: Option<String>,
+    pub(crate) proxy: crate::proxy::Choice,
     configured_prompt_cache: Option<Duration>,
     default_prompt_cache: Duration,
     pub(crate) model: ModelChoice,
@@ -152,7 +152,7 @@ fn tool(entries: &Agents, name: &str) -> Tool {
         bases: lineage[1..].iter().map(|base| (*base).to_owned()).collect(),
         skill_dir: skill_directory(&configured, builtin),
         retry: retries(&configured, integration),
-        proxy: configured.iter().find_map(|agent| agent.proxy.clone()),
+        proxy: proxy(&configured, integration),
         configured_prompt_cache: configured
             .iter()
             .find_map(|agent| agent.prompt_cache_minutes)
@@ -205,6 +205,18 @@ fn retries(configured: &[&Agent], integration: IntegrationKind) -> bool {
         .iter()
         .find_map(|agent| agent.retry)
         .unwrap_or(integration == IntegrationKind::Claude)
+}
+
+/// The proxy a tool's agents go through: the nearest one configured along
+/// its bases, else the built-in `retry` for Claude Code's.
+fn proxy(configured: &[&Agent], integration: IntegrationKind) -> crate::proxy::Choice {
+    let default = match integration {
+        IntegrationKind::Claude => crate::proxy::Choice::Retry,
+        _ => crate::proxy::Choice::Off,
+    };
+    (configured.iter())
+        .find_map(|agent| agent.proxy.clone())
+        .unwrap_or(default)
 }
 
 fn arguments(configured: &[&Agent], builtin: Option<&Provider>) -> Arguments {

@@ -31,7 +31,7 @@ pub(crate) struct AgentToolConfig {
     pub(crate) prompt_cache_minutes: Option<u64>,
     pub(crate) transport: Option<crate::ai::Transport>,
     pub(crate) skill_dir: Option<PathBuf>,
-    pub(crate) proxy: Option<String>,
+    pub(crate) proxy: Option<crate::proxy::Choice>,
 }
 
 /// One layer's agents on their own: each entry's names, commands, argument

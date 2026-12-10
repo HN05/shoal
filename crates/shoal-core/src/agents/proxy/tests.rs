@@ -63,7 +63,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
     let joined = read(&routed[2]);
     assert_eq!(joined["model"], "opus", "{joined}");
     assert_eq!(joined["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:4000");
-    let plain = crate::config::Config::from_toml("").unwrap();
+    let plain = crate::config::Config::from_toml("[agents.claude]\nproxy = 'none'\n").unwrap();
     let plain = plain.resolve(&Default::default()).unwrap();
     let mut command: Vec<OsString> = vec!["claude".into(), "--continue".into()];
     with_proxy_args(&plain, &"claude".into(), &mut command);
