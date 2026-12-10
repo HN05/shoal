@@ -235,13 +235,13 @@ fn reattachment_keeps_its_wire_spelling() {
 
 #[test]
 fn program_status_reports_keep_their_wire_spelling() {
-    use crate::program_status::{ProgramState, ProgramStatus, Waits};
+    use crate::program_status::{ProgramState, ProgramStatus, StatusSource, Waits};
     let report = |state, message: Option<&str>| Control::ProgramStatus {
         status: ProgramStatus {
             state,
             title: "Fix login".into(),
             message: message.map(Into::into),
-            turn: false,
+            source: StatusSource::ShoalRecords,
         },
     };
     let blocked = report(

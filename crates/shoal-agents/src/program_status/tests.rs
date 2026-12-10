@@ -4,7 +4,7 @@ use crate::state::{AgentState, TurnFailure};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     item_numbers::ItemNumber,
-    program_status::{ProgramState, Waits},
+    program_status::{ProgramState, StatusSource, Waits},
 };
 
 fn facts() -> Facts {
@@ -143,7 +143,7 @@ fn the_hooks_turn_shows_only_for_an_agent_that_does_not_report_itself() {
     let status = decision::status(&working, false);
     assert_eq!(status.state, ProgramState::Working { progress: Some(25) });
     assert_eq!(status.message.as_deref(), Some("Reproduced the redirect"));
-    assert!(status.turn);
+    assert_eq!(status.source, StatusSource::AgentHooksTurn);
     let waiting = Facts {
         turn: Some(AgentState::Waiting),
         ..working
@@ -161,6 +161,6 @@ fn the_hooks_turn_shows_only_for_an_agent_that_does_not_report_itself() {
     assert_eq!(reported(&idle).0, ProgramState::Idle);
     let status = decision::status(&idle, true);
     assert_eq!(status.state, ProgramState::Clear);
-    assert!(!status.turn);
+    assert_eq!(status.source, StatusSource::ShoalRecords);
     assert_eq!(reported(&facts()).0, ProgramState::Clear);
 }

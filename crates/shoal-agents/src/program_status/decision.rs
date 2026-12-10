@@ -1,7 +1,7 @@
 //! Which report the space's facts make: the first that holds of what waits
 //! for the user, a failure, finished work, a stop, then the turn the
 //! agent's hooks report for an agent that does not report itself.
-use shoal_protocol::program_status::{ProgramState, ProgramStatus, Waits};
+use shoal_protocol::program_status::{ProgramState, ProgramStatus, StatusSource, Waits};
 
 use super::facts::Facts;
 use crate::daemon::Steps;
@@ -9,19 +9,19 @@ use crate::state::AgentState;
 
 /// The report of `facts`, for an agent that `reports_itself` or not.
 pub fn status(facts: &Facts, reports_itself: bool) -> ProgramStatus {
-    let (state, message, turn) = match shoals_own(facts) {
-        Some((state, message)) => (state, message, false),
-        None if reports_itself => (ProgramState::Clear, None, false),
+    let (state, message, source) = match shoals_own(facts) {
+        Some((state, message)) => (state, message, StatusSource::ShoalRecords),
+        None if reports_itself => (ProgramState::Clear, None, StatusSource::ShoalRecords),
         None => {
             let (state, message) = turn(facts.turn, &facts.progress);
-            (state, message, true)
+            (state, message, StatusSource::AgentHooksTurn)
         }
     };
     ProgramStatus {
         state,
         title: facts.name.clone(),
         message,
-        turn,
+        source,
     }
 }
 

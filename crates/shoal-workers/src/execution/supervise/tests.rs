@@ -50,7 +50,7 @@ async fn adjacent_controls_child() {
             state: shoal_protocol::program_status::ProgramState::Idle,
             title: "workspace".into(),
             message: None,
-            turn: true,
+            source: shoal_protocol::program_status::StatusSource::AgentHooksTurn,
         },
     };
     for control in [

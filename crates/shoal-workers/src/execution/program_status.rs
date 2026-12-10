@@ -11,7 +11,7 @@ use std::{
 };
 
 use rustix::fs::{Mode, OFlags};
-use shoal_protocol::program_status::{ProgramState, ProgramStatus};
+use shoal_protocol::program_status::{ProgramState, ProgramStatus, StatusSource};
 use writer::{Writer, Written};
 
 /// How long the query waits for replies: only a terminal that answers
@@ -93,12 +93,12 @@ fn exit_report(last: &ProgramStatus, code: i32) -> Option<ProgramStatus> {
         state,
         title: last.title.clone(),
         message,
-        turn: false,
+        source: StatusSource::ShoalRecords,
     };
     if code != 0 {
         return Some(report(ProgramState::Error, Some(exit_message(code))));
     }
-    last.turn.then(|| report(ProgramState::Clear, None))
+    (last.source == StatusSource::AgentHooksTurn).then(|| report(ProgramState::Clear, None))
 }
 
 /// The exit `code` as the wrapper reports it, which names a signal past 128.

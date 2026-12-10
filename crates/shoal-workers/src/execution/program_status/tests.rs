@@ -8,7 +8,7 @@ fn status(state: ProgramState, message: Option<&str>) -> ProgramStatus {
         state,
         title: "Fix login".into(),
         message: message.map(Into::into),
-        turn: false,
+        source: StatusSource::ShoalRecords,
     }
 }
 
@@ -99,7 +99,7 @@ fn a_failed_exit_reports_its_code_or_signal() {
 #[test]
 fn a_clean_exit_clears_the_turn_and_keeps_shoals_own_report() {
     let turn = ProgramStatus {
-        turn: true,
+        source: StatusSource::AgentHooksTurn,
         ..status(ProgramState::Working { progress: None }, None)
     };
     assert_eq!(exit_report(&turn, 0).unwrap().state, ProgramState::Clear);

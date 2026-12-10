@@ -10,10 +10,22 @@ pub struct ProgramStatus {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// The state is the turn the agent's hooks report, which ends when the
-    /// agent exits.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub turn: bool,
+    #[serde(default, skip_serializing_if = "StatusSource::is_shoal_records")]
+    pub source: StatusSource,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusSource {
+    #[default]
+    ShoalRecords,
+    AgentHooksTurn,
+}
+
+impl StatusSource {
+    fn is_shoal_records(&self) -> bool {
+        *self == Self::ShoalRecords
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
