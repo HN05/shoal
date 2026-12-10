@@ -3,11 +3,6 @@
     "ItemRef": {
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "MemberId": {
       "type": "string"
     },
@@ -22,7 +17,9 @@
       "type": "string"
     },
     "job": {
-      "$ref": "#/$defs/JobId"
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "member_id": {
       "$ref": "#/$defs/MemberId"

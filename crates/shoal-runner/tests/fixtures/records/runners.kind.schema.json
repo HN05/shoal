@@ -3,16 +3,13 @@
     "RepositoryId": {
       "type": "string"
     },
-    "RunnerId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "StoredRunner": {
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/RunnerId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "token": {
           "type": "string"

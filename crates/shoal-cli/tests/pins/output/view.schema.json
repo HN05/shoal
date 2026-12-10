@@ -272,7 +272,9 @@
           "type": "string"
         },
         "id": {
-          "$ref": "#/$defs/CommentId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "reactions": {
           "items": {
@@ -288,11 +290,6 @@
         "body"
       ],
       "type": "object"
-    },
-    "CommentId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "CommitId": {
       "type": "string"
@@ -730,11 +727,6 @@
       ],
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "JobState": {
       "enum": [
         "failed",
@@ -1040,11 +1032,6 @@
         "auto_merge"
       ],
       "type": "object"
-    },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "Reaction": {
       "properties": {
@@ -1413,7 +1400,9 @@
           "type": "string"
         },
         "id": {
-          "$ref": "#/$defs/CommentId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "line": {
           "format": "uint64",
@@ -1439,7 +1428,9 @@
           ]
         },
         "thread": {
-          "$ref": "#/$defs/CommentId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -1520,7 +1511,9 @@
     "RunJob": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/JobId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "name": {
           "type": "string"
@@ -1589,13 +1582,11 @@
           "type": "array"
         },
         "pull": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "result": {

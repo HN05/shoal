@@ -1936,11 +1936,6 @@
     "ItemRef": {
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "JobRun": {
       "properties": {
         "commit": {
@@ -2121,7 +2116,9 @@
           "additionalProperties": false,
           "properties": {
             "pr": {
-              "$ref": "#/$defs/PullNumber"
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -2726,11 +2723,6 @@
       ],
       "type": "object"
     },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "Pushes": {
       "enum": [
         "deny",
@@ -3147,11 +3139,6 @@
         "unresolved"
       ],
       "type": "object"
-    },
-    "RunId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "ServiceLimit": {
       "enum": [
@@ -3773,12 +3760,20 @@
     "Trigger": {
       "oneOf": [
         {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
           "properties": {
             "pull": {
               "properties": {
                 "number": {
-                  "$ref": "#/$defs/PullNumber"
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -3803,10 +3798,6 @@
             "branch"
           ],
           "type": "object"
-        },
-        {
-          "const": "other",
-          "type": "string"
         }
       ]
     },
@@ -3845,7 +3836,9 @@
           "type": "string"
         },
         "id": {
-          "$ref": "#/$defs/JobId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "labels": {
           "items": {
@@ -3857,7 +3850,9 @@
           "type": "string"
         },
         "run": {
-          "$ref": "#/$defs/RunId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -3907,13 +3902,11 @@
           "default": null
         },
         "builds_on": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "checkout": {

@@ -2188,11 +2188,6 @@
       ],
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "JobRun": {
       "properties": {
         "commit": {
@@ -2328,7 +2323,9 @@
           "additionalProperties": false,
           "properties": {
             "pr": {
-              "$ref": "#/$defs/PullNumber"
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -3171,11 +3168,6 @@
       ],
       "type": "object"
     },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "PullSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -3635,11 +3627,6 @@
         "unresolved"
       ],
       "type": "object"
-    },
-    "RunId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "SecretSpecification": {
       "additionalProperties": false,
@@ -4170,12 +4157,20 @@
     "Trigger": {
       "oneOf": [
         {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
           "properties": {
             "pull": {
               "properties": {
                 "number": {
-                  "$ref": "#/$defs/PullNumber"
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -4200,10 +4195,6 @@
             "branch"
           ],
           "type": "object"
-        },
-        {
-          "const": "other",
-          "type": "string"
         }
       ]
     },
@@ -4239,11 +4230,13 @@
     "Unrecordable": {
       "oneOf": [
         {
-          "const": "forge",
-          "type": "string"
-        },
-        {
-          "const": "other_forge",
+          "enum": [
+            "forge",
+            "other_forge",
+            "disabled",
+            "plan",
+            "cross_repository"
+          ],
           "type": "string"
         },
         {
@@ -4257,18 +4250,6 @@
             "kind"
           ],
           "type": "object"
-        },
-        {
-          "const": "disabled",
-          "type": "string"
-        },
-        {
-          "const": "plan",
-          "type": "string"
-        },
-        {
-          "const": "cross_repository",
-          "type": "string"
         }
       ]
     },
@@ -4318,7 +4299,9 @@
           "type": "string"
         },
         "id": {
-          "$ref": "#/$defs/JobId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "labels": {
           "items": {
@@ -4330,7 +4313,9 @@
           "type": "string"
         },
         "run": {
-          "$ref": "#/$defs/RunId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -4380,13 +4365,11 @@
           "default": null
         },
         "builds_on": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "checkout": {

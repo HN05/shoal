@@ -36,11 +36,6 @@
       ],
       "type": "string"
     },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "Run": {
       "properties": {
         "branch": {
@@ -60,13 +55,11 @@
           ]
         },
         "pull": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "result": {

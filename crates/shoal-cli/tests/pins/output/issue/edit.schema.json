@@ -142,11 +142,13 @@
     "Unrecordable": {
       "oneOf": [
         {
-          "const": "forge",
-          "type": "string"
-        },
-        {
-          "const": "other_forge",
+          "enum": [
+            "forge",
+            "other_forge",
+            "disabled",
+            "plan",
+            "cross_repository"
+          ],
           "type": "string"
         },
         {
@@ -160,18 +162,6 @@
             "kind"
           ],
           "type": "object"
-        },
-        {
-          "const": "disabled",
-          "type": "string"
-        },
-        {
-          "const": "plan",
-          "type": "string"
-        },
-        {
-          "const": "cross_repository",
-          "type": "string"
         }
       ]
     }

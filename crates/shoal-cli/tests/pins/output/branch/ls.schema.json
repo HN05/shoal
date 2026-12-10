@@ -54,7 +54,9 @@
         },
         "open_prs": {
           "items": {
-            "$ref": "#/$defs/PullNumber"
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "type": "array"
         },
@@ -81,11 +83,6 @@
         "open_prs"
       ],
       "type": "object"
-    },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "SpaceId": {
       "type": "string"
