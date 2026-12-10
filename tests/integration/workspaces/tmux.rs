@@ -1,15 +1,11 @@
-//! tmux as a terminal host, against an isolated tmux server each test starts
-//! in its fixture; skipped where tmux is not installed. Test commands never
-//! inherit the runner's tmux variables, and `TMUX_TMPDIR` puts the default
-//! server's socket in the fixture, so nothing reaches the user's server.
+//! Test commands never inherit the runner's tmux variables, and
+//! `TMUX_TMPDIR` puts the default server's socket in the fixture, so nothing
+//! reaches the user's server.
 use super::*;
 
-/// The fixture's default tmux server, killed with the test, and the pane of
-/// the session it started with, a shell the user opened.
 struct TmuxServer {
     root: PathBuf,
     socket: String,
-    /// `TMUX` as tmux sets it in the user's pane.
     tmux_var: String,
     session: String,
     users: String,
@@ -20,9 +16,6 @@ impl TmuxServer {
         Self::start_on(fixture, "default")
     }
 
-    /// The server listening on the socket `name` of the fixture's socket
-    /// directory, where only `default` is the one commands reach by
-    /// default.
     fn start_on(fixture: &Fixture, name: &str) -> Option<Self> {
         if !Command::new("tmux")
             .arg("-V")
@@ -40,8 +33,6 @@ impl TmuxServer {
         }
         // tmux makes its socket directory below `TMUX_TMPDIR`, not that.
         fs::create_dir_all(root.join("t")).unwrap();
-        // The server's environment is every pane's: the fixture's tools,
-        // and a plain shell.
         let output = support::isolated(&root, "tmux")
             .env("PATH", fixture.interactive_path())
             .env("SHELL", "/bin/sh")
@@ -53,7 +44,6 @@ impl TmuxServer {
                 "-d",
                 "-s",
                 "caller",
-                // A named window keeps its name instead of the command's.
                 "-n",
                 "mine",
                 "-P",
@@ -100,19 +90,16 @@ impl TmuxServer {
             .collect()
     }
 
-    /// `command` as if run in the user's pane.
     fn inside<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         command
             .env("TMUX", &self.tmux_var)
             .env("TMUX_PANE", &self.users)
     }
 
-    /// The names of the windows of the user's session.
     fn windows(&self) -> Vec<String> {
         self.lines(&["list-windows", "-t", &self.session, "-F", "#{window_name}"])
     }
 
-    /// Every pane on the server.
     fn panes(&self) -> Vec<String> {
         self.lines(&["list-panes", "-a", "-F", "#{pane_id}"])
     }
@@ -121,13 +108,10 @@ impl TmuxServer {
         self.panes().iter().any(|open| open == pane)
     }
 
-    /// The server's process and start time, which tell its panes apart from
-    /// those of a later server.
     fn instance(&self) -> String {
         self.lines(&["display", "-p", "-t", &self.users, "#{pid}:#{start_time}"])[0].clone()
     }
 
-    /// Type `args` for this test's Shoal into `pane`, as a user would.
     fn type_shoal(&self, fixture: &Fixture, pane: &str, args: &str) {
         let line = format!(
             " '{}' --state-dir '{}' {args}",
@@ -172,8 +156,6 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_panes() {
         sessions(&fixture, "placed") == ["placed"]
     });
 
-    // An agent in the user's own pane is recorded where it runs, but the
-    // pane stays the user's.
     tmux.type_shoal(
         &fixture,
         &tmux.users,
@@ -207,7 +189,6 @@ fn split_placement_opens_additions_beside_the_callers_pane() {
     );
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     wait_for_agent(&fixture, "placed");
-    // The split leaves the user's window its name.
     assert_eq!(tmux.windows(), windows);
     assert_eq!(tmux.panes().len(), 2);
 
@@ -221,7 +202,6 @@ fn split_placement_opens_additions_beside_the_callers_pane() {
 
 #[test]
 fn tmux_off_leaves_launches_from_its_panes_to_zmx() {
-    // The agent exits at once, so the attached zmx session ends.
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
@@ -279,12 +259,10 @@ fn removal_closes_a_recorded_pane_only_on_the_server_that_created_it() {
 }
 
 impl TmuxServer {
-    /// A new window named `name` beside the user's, returning its pane.
     fn new_window(&self, name: &str) -> String {
         self.lines(&["new-window", "-d", "-n", name, "-P", "-F", "#{pane_id}"])[0].clone()
     }
 
-    /// `pane` on this server, as Shoal records a place in it.
     fn origin(&self, pane: &str) -> Value {
         serde_json::json!({"host": "tmux", "place": pane, "owned": true,
             "data": {"socket": self.socket}, "instance": self.instance()})
@@ -300,8 +278,6 @@ fn a_workspace_title_from_outside_tmux_relabels_the_window_on_its_recorded_serve
         return;
     };
     fixture.add("titled");
-    // Shoal labelled its window with the branch, as the workspace had no
-    // title; the user's window is the user's.
     let opened = tmux.new_window("titled");
     for pane in [&opened, &tmux.users] {
         let recorded = fixture.request(serde_json::json!({"record_owned_place": {
@@ -321,12 +297,9 @@ fn chat_rename_relabels_a_tmux_window_that_still_shows_the_old_name() {
         return;
     };
     let repository = fixture.ok(&["repo", "ls"])[0].clone();
-    // The chats last while this test's process runs.
     let start = |name: &str, pane: &str| {
         fixture.chat_at(&repository, name, serde_json::json!(tmux.origin(pane)));
     };
-    // Shoal opened `talk`'s window under its name; `notes` runs in the
-    // window the user named.
     start("talk", &tmux.new_window("talk"));
     start("notes", &tmux.users);
 
@@ -373,7 +346,6 @@ fn demos_open_in_the_configured_session_outside_tmux_and_take_input() {
             .to_owned()
     };
     wait_until("the demo to run", || screen().contains("ready"));
-    // Typing reaches the demo even while its pane shows copy mode.
     let panes = tmux.lines(&["list-panes", "-a", "-F", "#{pane_id} #{window_name}"]);
     let (pane, _) = panes
         .iter()

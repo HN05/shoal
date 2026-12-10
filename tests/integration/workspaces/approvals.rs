@@ -1,5 +1,3 @@
-//! Approvals and scope: execution scope, exported environments, approval
-//! requests and their pickers, and pushes that wait for approval.
 #[cfg(target_os = "macos")]
 use super::simulators::SIM_CONFIG;
 use super::*;
@@ -33,7 +31,6 @@ fn execution_scope_limits_management_and_expires() {
     let output = scoped(&["--json", "list"]);
     assert!(output.status.success());
     let list: Value = serde_json::from_slice(&output.stdout).unwrap();
-    // It lists every space it reads, its own first, controlling only its own.
     assert_eq!(list[0]["name"], "worker");
     assert_eq!(list[0]["controls"], true);
     let others = &list.as_array().unwrap()[1..];
@@ -72,7 +69,6 @@ fn execution_scope_limits_management_and_expires() {
     assert!(!output.status.success(), "{}", printed(&output));
     fixture.ok(&["stop", &fixture.id("worker")]);
     assert!(!sibling.wait().unwrap().success());
-    // An agent's output default does not reach the hook its setup runs.
     let output = fixture
         .command()
         .env("SHOAL_OUTPUT", "json")
@@ -226,7 +222,6 @@ fn redirected_requests_are_inspected_without_prompting_or_deciding() {
     );
     let posts = fixture.ok(&["view", &number])["posts"].clone();
     assert_eq!(posts.as_array().unwrap().len(), 1, "{posts}");
-    // An explicit decision remains scriptable with redirected output.
     let (output, transcript) = fixture.interactive_command(
         fixture
             .command()
@@ -295,7 +290,6 @@ fn approval_list_shortcuts_decide_in_place_and_reload_the_list() {
                 &["acquire", "port", "web", "--reason", "serve preview"],
             )));
         }
-        // Runs the key's actions on the first row as fzf would, then leaves.
         install_test_script(
             fixture.root.path().join("bin/fzf"),
             r#"#!/bin/sh
@@ -357,7 +351,6 @@ fn approval_list_shortcuts_refuse_a_request_that_changed_since_it_was_listed() {
     let id = pending["selector"].as_str().unwrap().to_owned();
     let row = approval_row(&fixture, &pending);
     let (shown, _) = row.split_once(':').unwrap();
-    // The same number with another record, as a replacement would list.
     let stale = format!("{shown}:{}", "0".repeat(64));
     let output = fixture
         .command()
@@ -388,8 +381,6 @@ fn approval_list_shortcuts_find_requests_of_workspaces_below_the_caller() {
         &["acquire", "port", "web", "--reason", "serve preview"],
     ));
     let row = approval_row(&fixture, &pending);
-    // The parent lists the child's requests with `--workspace child`; its
-    // decision reaches the daemon, which decides only routed requests.
     let output = scoped_command(
         &fixture,
         "parent",
@@ -426,7 +417,6 @@ fn thread_picker_answers_the_selected_thread_with_the_action_picked() {
     let id = question["selector"].as_str().unwrap().to_owned();
     let (output, rows) = fixture.pick(&["thread", "list"], &format!("{id} action:1"), "");
     assert!(output.status.success(), "{}", printed(&output));
-    // The recommended action comes first, where the picker starts.
     assert!(rows.starts_with("action:1\t"), "{rows}");
     let answer = latest(&fixture, &id);
     assert_eq!(answer["text"], "SQLite", "{answer}");
@@ -544,7 +534,6 @@ fn thread_picker_answers_an_options_input_with_none() {
         "{answer}"
     );
 
-    // From the command line, an empty value selects none too.
     let question = ask(
         &fixture,
         "asker",
@@ -660,8 +649,6 @@ fn approval_row(fixture: &Fixture, request: &Value) -> String {
     format!("{id}:{digest}")
 }
 
-/// A command whose permission the CLI asks the daemon for before it runs
-/// waits for the approval request as one the daemon asks for does.
 #[test]
 fn a_command_the_cli_authorizes_reports_its_pending_approval() {
     let fixture = Fixture::new();
@@ -670,9 +657,6 @@ fn a_command_the_cli_authorizes_reports_its_pending_approval() {
     assert_eq!(pending["target"], "action/admin", "{pending}");
 }
 
-/// A scoped process starts a setup only as its `admin` permission allows,
-/// which a worker's mode leaves to an approval, asked before the setup
-/// creates anything.
 #[test]
 fn a_scoped_setup_asks_the_admin_permission() {
     let fixture = Fixture::new();
@@ -881,7 +865,6 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     let id = id.as_str();
     assert_eq!(pending["specification"]["member"], "alpha");
     assert_eq!(pending["specification"]["mode"], "permit");
-    // Listed once routed: to space 0, as no space above has an agent.
     let mut routed = pending.clone();
     routed["routed"] = true.into();
     assert_eq!(fixture.ok(&["approvals"])[0], routed);
@@ -1363,8 +1346,6 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
         let output = scoped(&args);
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
     }
-    // A process with the exported environment opens workspaces only below
-    // its own.
     let below = scoped(&[
         "create",
         fixture.repo.to_str().unwrap(),
@@ -1454,7 +1435,6 @@ fn exported_tokens_expire_on_revocation_and_successful_removal() {
     fixture.ok(&["rm", "--wait", &fixture.id("external"), "--yes"]);
     let removed = inspect(second_token);
     assert!(!removed.status.success());
-    // The branch had no commits, so removal deleted it too.
     fixture.ok(&[
         "create",
         fixture.repo.to_str().unwrap(),
@@ -1467,8 +1447,6 @@ fn exported_tokens_expire_on_revocation_and_successful_removal() {
     );
 }
 
-/// A bare `origin` of the fixture's repository holding its `main`, as a
-/// path.
 fn bare_origin(fixture: &Fixture) -> String {
     let remote = fixture.root.path().join("remote.git");
     git(
@@ -1482,9 +1460,6 @@ fn bare_origin(fixture: &Fixture) -> String {
     remote.to_owned()
 }
 
-/// What an agent launch adds for pushes to `remote`: the helper on the
-/// PATH, and the system config file whose rewrite sends pushes to the remote
-/// through it.
 fn push_gate(fixture: &Fixture, command: &mut Command, remote: &str) {
     let helper = fixture.root.path().join("push-gate");
     fs::create_dir_all(&helper).unwrap();
@@ -1513,8 +1488,6 @@ fn push_gate(fixture: &Fixture, command: &mut Command, remote: &str) {
         .env_remove("GIT_CONFIG_NOSYSTEM");
 }
 
-/// The agent of workspace `name` pushing its HEAD to `branch` of `remote`,
-/// with the workspace's scope, as `shoal run` gives it.
 fn agent_push(fixture: &Fixture, name: &str, path: &Path, remote: &str, branch: &str) -> Output {
     let mut push = fixture.command();
     push_gate(fixture, push.current_dir(path), remote);
@@ -1537,8 +1510,6 @@ fn an_agent_push_waits_for_approval_and_approving_runs_it() {
         refs.contains("refs/heads/pusher")
     };
 
-    // Your own push from the worktree carries no workspace scope, so the
-    // helper pushes it at once.
     let mut own = support::isolated(fixture.root.path(), "git");
     push_gate(&fixture, own.current_dir(path), remote);
     let own = own
@@ -1553,7 +1524,6 @@ fn an_agent_push_waits_for_approval_and_approving_runs_it() {
     let refs = git(fixture.root.path(), &["--git-dir", remote, "for-each-ref"]);
     assert!(refs.contains("refs/heads/yours"), "{refs}");
 
-    // The agent's push carries the workspace's scope.
     let push = agent_push(&fixture, "pusher", path, remote, "pusher");
     let stderr = String::from_utf8_lossy(&push.stderr);
     assert!(!push.status.success(), "{stderr}");
@@ -1580,8 +1550,6 @@ fn an_agent_push_waits_for_approval_and_approving_runs_it() {
     );
 }
 
-/// A gate agent: it runs a command that reads the space it decides for and
-/// one that would change it, recording each one's exit status, then denies.
 const GATE_AGENT: &str = r#"#!/bin/sh
 dir='{dir}'
 '{shoal}' status '{space}' --json > "$dir/status.json" 2> "$dir/status.err"
@@ -1591,8 +1559,6 @@ echo $? > "$dir/rename.code"
 echo '{"verdict":"deny","reason":"looked","rule":""}'
 "#;
 
-/// The gate's `shoal` commands read the requesting space, and the daemon
-/// refuses them any change.
 #[test]
 fn the_gate_reads_with_shoal_and_changes_nothing() {
     let fixture = Fixture::with_config(Some(
