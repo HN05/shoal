@@ -13,7 +13,7 @@ use crate::state::BlockerKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::{
     events::BlockerEvent,
-    progress::{PlanStep, RecordedBlocker, Step, StepNumber},
+    progress::{PlanStep, RecordedBlocker, Recording, Step, StepNumber},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +26,17 @@ pub struct Stored {
 }
 
 impl Stored {
+    /// Whether a dependency or line of `issue` records the blocker, which
+    /// names `blocker`.
+    pub(super) fn records(&self, issue: &ItemRef, blocker: &ItemRef) -> bool {
+        let on = match &self.blocker.recorded {
+            Some(Recording::Dependency { issue, .. } | Recording::Section { issue, .. }) => issue,
+            Some(Recording::ShoalOnly { .. }) | None => return false,
+        };
+        let names = self.item.as_ref().map(ItemRef::identity);
+        on.identity() == issue.identity() && names == Some(blocker.identity())
+    }
+
     /// The issue or PR `blocker` names, as reading it finds it now.
     pub fn item_of(blocker: &RecordedBlocker) -> Option<ItemRef> {
         let names_item = matches!(blocker.kind, BlockerKind::Issue | BlockerKind::Pr);
@@ -158,6 +169,27 @@ impl Plan {
         self.blockers = kept;
         let events = (cleared.into_iter())
             .map(|(stored, how)| self.event(&stored, Some(how)))
+            .collect();
+        (self, events)
+    }
+
+    /// Takes off the blockers that the dependency or line of `blocker` on
+    /// `issue` records, which someone removed. Also returns the journal
+    /// records of those it took off.
+    pub(super) fn lifted_from(
+        mut self,
+        issue: &ItemRef,
+        blocker: &ItemRef,
+    ) -> (Self, Vec<BlockerEvent>) {
+        let (lifted, kept) = (std::mem::take(&mut self.blockers).into_iter())
+            .partition::<Vec<_>, _>(|stored| stored.records(issue, blocker));
+        self.blockers = kept;
+        let how = format!(
+            "lifted: its blocker was removed from #{}",
+            issue.number().get()
+        );
+        let events = (lifted.iter())
+            .map(|stored| self.event(stored, Some(how.clone())))
             .collect();
         (self, events)
     }

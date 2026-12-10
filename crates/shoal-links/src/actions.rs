@@ -313,6 +313,32 @@ impl Links {
         Ok(acted.item)
     }
 
+    /// Record `edited`, a change of the issue or PR `item` that Shoal made
+    /// for the space `id` while it held the claim on the change, as the
+    /// space's own, so only other spaces' watches report it.
+    pub async fn record_space_edit(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        item: &ItemRef,
+        edited: Edited,
+    ) -> Result<()> {
+        let Some(kind) = item.kind().item() else {
+            return Ok(());
+        };
+        let target = Target {
+            kind,
+            number: item.number().get(),
+            url: item.to_string(),
+        };
+        let own = Own {
+            state: None,
+            authored: Vec::new(),
+            edited,
+        };
+        (self.record_own_action(daemon, id, target, ItemChange::Edit, own)).await
+    }
+
     /// Record the comment or reply a failed action posted as the workspace's
     /// own, so polling does not report it back, and return the failure.
     async fn record_failed_post(

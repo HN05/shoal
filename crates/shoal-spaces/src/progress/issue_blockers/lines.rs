@@ -63,6 +63,25 @@ pub fn all(state: &State) -> Vec<IssueLine> {
     state.all::<IssueLineKind>().cloned().collect()
 }
 
+/// List `blocker` in the "Blocked by" section of `issue`, queueing the
+/// sections it changes; a line it lists already stays as it is.
+pub fn add(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) {
+    if db
+        .state()
+        .get::<IssueLineKind>(&key(issue, blocker))
+        .is_some()
+    {
+        return;
+    }
+    let line = IssueLine {
+        issue: issue.clone(),
+        blocker: blocker.clone(),
+        listed: false,
+    };
+    blocker_sections::queue(db, &line.items());
+    db.put(&IssueLineWriter::new(), line);
+}
+
 /// Take the line of `blocker` out of the section of `issue`, queueing the
 /// sections it changes. Returns whether the issue had it.
 pub fn remove(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) -> bool {

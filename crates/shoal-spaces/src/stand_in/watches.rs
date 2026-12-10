@@ -29,4 +29,13 @@ impl Watches for Queued {
     fn record_shoal_edit<'a>(&'a self, _: &'a ItemRef, _: Edited) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
+
+    fn record_space_edit<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a ItemRef,
+        _: Edited,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 }

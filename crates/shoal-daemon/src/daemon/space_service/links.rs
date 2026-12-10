@@ -456,4 +456,13 @@ impl shoal_spaces::daemon::Watches for Manager {
     ) -> BoxFuture<'a, ()> {
         Box::pin(self.links.record_shoal_edit(url, edited))
     }
+
+    fn record_space_edit<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        url: &'a ItemRef,
+        edited: shoal_forge::updates::Edited,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.record_space_edit(self, id, url, edited))
+    }
 }

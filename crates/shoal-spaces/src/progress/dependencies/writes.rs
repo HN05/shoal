@@ -51,7 +51,7 @@ pub(super) fn attempt(db: &Write<'_>, pair: &Pair) {
 }
 
 /// Forget the attempts at `pairs`, whose answers are recorded.
-pub(super) fn forget<'a>(db: &Write<'_>, pairs: impl IntoIterator<Item = &'a Pair>) {
+pub(crate) fn forget<'a>(db: &Write<'_>, pairs: impl IntoIterator<Item = &'a Pair>) {
     for pair in pairs {
         db.remove(&AttemptWriter::new(), &key(&pair.issue, &pair.blocker));
     }

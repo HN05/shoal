@@ -300,6 +300,16 @@ pub trait Watches: Send + Sync {
     /// while it held the claim on the change, as every space's own, so no
     /// watch reports it back.
     fn record_shoal_edit<'a>(&'a self, url: &'a ItemRef, edited: Edited) -> BoxFuture<'a, ()>;
+
+    /// Record `edited`, a change Shoal made of the item `url` for the space
+    /// `id` while it held the claim on the change, as that space's own, so
+    /// only other spaces' watches report it.
+    fn record_space_edit<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        url: &'a ItemRef,
+        edited: Edited,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The assignees Shoal adds on the forge for the agents of spaces.

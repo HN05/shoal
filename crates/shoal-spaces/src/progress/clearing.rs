@@ -215,8 +215,22 @@ fn clear(
         return Ok((None, FollowUps::default()));
     };
     let (after, cleared) = before.clone().cleared(found, gone);
-    let (after, dependencies) = settle(tx, id, &before, after)?;
-    let (changed, written) = write(tx, id, &before, after, &[], now)?;
+    record_cleared(tx, id, &before, after, cleared, now)
+}
+
+/// Runs in the caller's transaction: replaces the plan `before` with
+/// `after`, from which the blockers `cleared` journals went. None unless
+/// any did, with what follows and the forge work their dependencies take.
+pub(super) fn record_cleared(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    before: &Plan,
+    after: Plan,
+    cleared: Vec<BlockerEvent>,
+    now: UnixTime,
+) -> Result<(Option<Cleared>, FollowUps)> {
+    let (after, dependencies) = settle(tx, id, before, after)?;
+    let (changed, written) = write(tx, id, before, after, &[], now)?;
     let follow_ups = written.and(dependencies);
     if !changed {
         return Ok((None, follow_ups));

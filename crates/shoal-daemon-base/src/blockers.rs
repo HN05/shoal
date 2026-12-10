@@ -28,3 +28,15 @@ pub enum Readiness {
     /// What still blocks it, by name or URL.
     Waiting(Vec<String>),
 }
+
+/// A change of an issue's own blockers, with each item resolved: the issue,
+/// the issues and PRs it gains and loses, the account that changes it, and
+/// the space that changes it, whose own edit the change is; none for the
+/// user's own.
+pub struct IssueBlockerEdit {
+    pub space: Option<shoal_ids::space_ids::SpaceId>,
+    pub issue: shoal_forge_types::items::reference::ItemRef,
+    pub account: shoal_forge::transport::account::Account,
+    pub add: Vec<shoal_forge_types::items::reference::ItemRef>,
+    pub remove: Vec<shoal_forge_types::items::reference::ItemRef>,
+}

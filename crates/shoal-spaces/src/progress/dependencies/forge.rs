@@ -32,15 +32,15 @@ use crate::time::UnixTime;
 use shoal_protocol::hub::directory::HubView;
 
 /// An issue's forge, as the account its changes act as.
-struct IssueForge {
-    issue: ItemRef,
-    number: IssueNumber,
-    forge: ForgeRepo,
-    account: Account,
+pub(in crate::progress) struct IssueForge {
+    pub issue: ItemRef,
+    pub number: IssueNumber,
+    pub forge: ForgeRepo,
+    pub account: Account,
 }
 
 impl IssueForge {
-    async fn dependencies(&self) -> Result<Vec<Dependency>> {
+    pub(in crate::progress) async fn dependencies(&self) -> Result<Vec<Dependency>> {
         (self.forge.issue_dependencies(&self.account, self.number)).await
     }
 }
@@ -173,8 +173,7 @@ impl Spaces {
     }
 
     /// Record a dependency Shoal just added or removed as every space's own
-    /// edit of the issue, under the URL the forge lists it by. A failed read
-    /// only lets watches report it.
+    /// edit of the issue.
     async fn record_own(
         &self,
         daemon: &dyn Daemon,
@@ -182,21 +181,8 @@ impl Spaces {
         blocker: &ItemRef,
         added: bool,
     ) {
-        let url = match added {
-            false => Ok(Some(blocker.url().to_owned())),
-            true => (target.dependencies().await).map(|listed| {
-                (listed.iter())
-                    .find(|listed| blocks(listed, blocker))
-                    .map(|listed| listed.blocker.url().to_owned())
-            }),
-        };
-        match url {
-            Ok(Some(url)) => {
-                let edited = Edited::dependency(&url, added);
-                (daemon.watches().record_shoal_edit(&target.issue, edited)).await;
-            }
-            Ok(None) => {}
-            Err(error) => crate::log!("Shoal's dependency of {} unread: {error:#}", target.issue),
+        if let Some(edited) = own_edit(target, blocker, added).await {
+            (daemon.watches().record_shoal_edit(&target.issue, edited)).await;
         }
     }
 
@@ -315,7 +301,11 @@ impl Spaces {
         Ok((removed, claim))
     }
 
-    async fn issue_forge(&self, issue: &str, account: Account) -> Result<IssueForge> {
+    pub(in crate::progress) async fn issue_forge(
+        &self,
+        issue: &str,
+        account: Account,
+    ) -> Result<IssueForge> {
         let issue: ItemRef = issue.parse().context("read the issue's URL")?;
         let forge = self.forges.item_forge(&issue).await?;
         let number = issue.issue()?;
@@ -325,6 +315,34 @@ impl Spaces {
             forge,
             account,
         })
+    }
+}
+
+/// The edit of the issue of `target` that adding or removing `blocker`
+/// just made, under the URL the forge lists it by. A failed read, which
+/// only lets watches report it, is logged.
+pub(in crate::progress) async fn own_edit(
+    target: &IssueForge,
+    blocker: &ItemRef,
+    added: bool,
+) -> Option<Edited> {
+    let url = match added {
+        false => Ok(Some(blocker.url().to_owned())),
+        true => (target.dependencies().await).map(|listed| {
+            (listed.iter())
+                .find(|listed| blocks(listed, blocker))
+                .map(|listed| listed.blocker.url().to_owned())
+        }),
+    };
+    match url {
+        Ok(url) => url.map(|url| Edited::dependency(&url, added)),
+        Err(error) => {
+            crate::log!(
+                "the dependency of {} on {blocker} unread: {error:#}",
+                target.issue
+            );
+            None
+        }
     }
 }
 
@@ -355,7 +373,7 @@ pub(super) fn works_elsewhere(view: &HubView, issue: &ItemRef) -> bool {
 /// Whether the forge's `dependency` records `blocker`. A blocker's stored
 /// URL may take another route than the one the forge's listing builds, so
 /// they compare by the items they name.
-pub(super) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
+pub(in crate::progress) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
     dependency.blocker.identity() == blocker.identity()
 }
 

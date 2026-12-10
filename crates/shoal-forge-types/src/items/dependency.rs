@@ -1,11 +1,14 @@
-//! An issue's "blocked by" dependencies, as a forge records them, and why
-//! a forge cannot record one.
+//! An issue's "blocked by" dependencies, as a forge records them, why a
+//! forge cannot record one, and what a change of an issue's blockers did.
 use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::items::{link::LinkKind, reference::ItemRef};
+use crate::items::{
+    link::LinkKind,
+    reference::{ItemInput, ItemRef},
+};
 
 /// An item the forge records as blocking an issue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,4 +63,50 @@ impl fmt::Display for Unrecordable {
             }
         }
     }
+}
+
+/// The issues and PRs an issue gains and loses as blockers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct BlockerChanges {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub add: Vec<ItemInput>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub remove: Vec<ItemInput>,
+}
+
+impl BlockerChanges {
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.remove.is_empty()
+    }
+}
+
+/// What a change did to one blocker of an issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IssueBlocker {
+    pub blocker: ItemRef,
+    #[serde(flatten)]
+    pub change: BlockerChange,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum BlockerChange {
+    /// Recorded as a dependency of the issue.
+    Dependency,
+    /// The forge recorded the dependency already.
+    Existing,
+    /// Listed in the issue's "Blocked by" section, since no dependency can
+    /// record it.
+    Line { reason: Unrecordable },
+    /// Its dependency, its line, or both, removed; neither where the issue
+    /// recorded neither.
+    Removed { dependency: bool, line: bool },
+}
+
+/// What a change of an issue's blockers did to each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IssueBlockers {
+    pub issue: ItemRef,
+    pub blockers: Vec<IssueBlocker>,
 }

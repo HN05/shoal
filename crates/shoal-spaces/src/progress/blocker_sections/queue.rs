@@ -35,7 +35,7 @@ pub fn queue<'a>(db: &Write<'_>, items: impl IntoIterator<Item = &'a String>) {
 }
 
 /// Every queued item.
-pub(super) fn all(state: &State) -> Vec<String> {
+pub(crate) fn all(state: &State) -> Vec<String> {
     state
         .all::<QueuedKind>()
         .map(|queued| queued.item.clone())

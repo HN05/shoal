@@ -93,7 +93,7 @@ pub type Outcome = Result<Recorded, Unrecordable>;
 
 impl Stored {
     /// The blocker's dependency with where Shoal's part in it stands.
-    fn dependency(&self) -> Option<(Pair, DependencyState)> {
+    pub(super) fn dependency(&self) -> Option<(Pair, DependencyState)> {
         match &self.blocker.recorded {
             Some(Recording::Dependency { issue, state }) => {
                 Some((Pair::of(issue, self.item.as_ref()?), *state))
@@ -196,6 +196,17 @@ impl Plan {
         settled.writes = !(&waiting(&self) - &waiting(before)).is_empty();
         settled.abandoned = &waiting(before) - &tied;
         (self, settled)
+    }
+
+    /// Hand the dependency `pair` names over to its issue: each blocker
+    /// that owns it as one Shoal wrote leaves it on the forge when it goes.
+    pub(super) fn taken_over(mut self, pair: &Pair) -> Self {
+        for stored in &mut self.blockers {
+            if stored.dependency() == Some((pair.clone(), DependencyState::Written)) {
+                stored.set_state(DependencyState::Existing);
+            }
+        }
+        self
     }
 
     /// Record what the forge said of each dependency in `outcomes` on the
