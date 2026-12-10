@@ -74,6 +74,19 @@ pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStat
         .collect()
 }
 
+/// Record the usage of the sessions of the space `selector` names once the
+/// turn of its agent `execution` runs ended.
+async fn record_turn_usage(
+    daemon: &dyn Daemon,
+    selector: &SpaceSelector,
+    execution: Option<&ExecutionId>,
+) {
+    match daemon.spaces().space(selector).await {
+        Ok(space) => daemon.usage().record_turn(&space.id, execution),
+        Err(error) => crate::log!("usage of the turn in {selector} not recorded: {error:#}"),
+    }
+}
+
 fn status(recorded: &Recorded) -> AgentStatus {
     AgentStatus {
         state: recorded.state,
@@ -344,16 +357,19 @@ impl Agents {
             .turns()
             .end_marked_turn(selector, execution.as_ref(), turn_end.final_message))
         .await;
-        self.record_agent_state(
-            daemon,
-            selector,
-            AgentState::Idle,
-            execution,
-            session,
-            ending,
-            made,
-        )
-        .await
+        let status = self
+            .record_agent_state(
+                daemon,
+                selector,
+                AgentState::Idle,
+                execution.clone(),
+                session,
+                ending,
+                made,
+            )
+            .await?;
+        record_turn_usage(daemon, selector, execution.as_ref()).await;
+        Ok(status)
     }
 
     /// Record the turn a hook starts with the updates it delivers, a wake
@@ -414,16 +430,19 @@ impl Agents {
             ),
             ..TurnEnding::ended()
         };
-        self.record_agent_state(
-            daemon,
-            selector,
-            AgentState::Idle,
-            execution,
-            None,
-            ending,
-            None,
-        )
-        .await
+        let status = self
+            .record_agent_state(
+                daemon,
+                selector,
+                AgentState::Idle,
+                execution.clone(),
+                None,
+                ending,
+                None,
+            )
+            .await?;
+        record_turn_usage(daemon, selector, execution.as_ref()).await;
+        Ok(status)
     }
 
     /// How long the prompt cache of the agent in the space `selector` names

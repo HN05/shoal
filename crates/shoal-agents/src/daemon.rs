@@ -80,6 +80,7 @@ pub trait Daemon: Send + Sync {
     fn conversions(&self) -> &dyn Conversions;
     fn merges(&self) -> &dyn Merges;
     fn turns(&self) -> &dyn Turns;
+    fn usage(&self) -> &dyn Usage;
     fn repositories(&self) -> &dyn Repositories;
     fn settings(&self) -> &dyn Settings;
     fn alerts(&self) -> &dyn Alerts;
@@ -408,6 +409,19 @@ pub trait Turns: Send + Sync {
         execution: Option<&'a ExecutionId>,
         final_message: Option<String>,
     ) -> BoxFuture<'a, ()>;
+}
+
+/// The usage records of the responses in agents' sessions.
+#[interface]
+pub trait Usage: Send + Sync {
+    /// Record the usage of the sessions of the space `space` once the turn
+    /// of its agent `execution` runs ended; without one, of its current
+    /// agent.
+    fn record_turn(&self, space: &SpaceId, execution: Option<&ExecutionId>);
+
+    /// Record the rest of the usage of the sessions the agent `execution`
+    /// ran in the space `space`, once it ended.
+    fn record_exit(&self, space: &SpaceId, execution: &ExecutionId);
 }
 
 /// The registered repositories, whose paths agents trust.

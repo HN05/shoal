@@ -101,6 +101,7 @@ pub(crate) mod test_support;
 #[cfg(target_os = "linux")]
 mod tier_weights;
 mod turn_ends;
+mod usage_service;
 mod viewer_terminals;
 mod walked_away;
 mod work_memory;
@@ -167,6 +168,7 @@ pub struct Manager {
     pub(crate) gateway: shoal_protocol::devices::GatewayCredential,
     pub demos: shoal_demos::Demos,
     pub skills: Arc<shoal_skills::Skills>,
+    pub usage: Arc<shoal_usage::Meter>,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
     /// The open items of the repositories subscriptions follow.
     pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
@@ -336,6 +338,9 @@ pub async fn run(
     });
     spawn_supervised(&mut background, &manager, "webhooks", |manager| {
         shoal_runner::triggers::serve_webhooks(manager.runner.clone(), manager)
+    });
+    spawn_supervised(&mut background, &manager, "usage", |manager| async move {
+        manager.usage.run(&*manager).await;
     });
     spawn_supervised(&mut background, &manager, "turn retries", |manager| {
         turn_retry::run(manager.agents.clone())

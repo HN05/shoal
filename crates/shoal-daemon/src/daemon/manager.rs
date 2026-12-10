@@ -207,6 +207,11 @@ impl Manager {
                 space_removals.clone(),
             )),
         );
+        let usage = Arc::new(shoal_usage::Meter::new(
+            store.clone(),
+            paths.home.clone(),
+            config_state.inherited().clone(),
+        ));
         let spaces = shoal_spaces::Spaces::new(
             store.clone(),
             gates.clone(),
@@ -248,6 +253,7 @@ impl Manager {
             gateway,
             demos,
             skills,
+            usage,
             forges,
             open_items: Default::default(),
             inventories,

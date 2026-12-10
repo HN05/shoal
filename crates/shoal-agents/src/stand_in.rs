@@ -38,6 +38,7 @@ mod spaces;
 mod terminals;
 mod thread_records;
 mod turns;
+mod usage;
 mod viewers;
 
 use std::{
@@ -251,6 +252,7 @@ pub(crate) struct Supplied {
     conversions: Box<dyn Conversions>,
     merges: Box<dyn Merges>,
     turns: Box<dyn Turns>,
+    usage: Box<dyn Usage>,
     repositories: Box<dyn Repositories>,
     settings: Box<dyn Settings>,
     alerts: Box<dyn Alerts>,
@@ -291,6 +293,7 @@ impl Supplied {
             conversions: Box::new(recorded.clone()),
             merges: Box::new(Absent),
             turns: Box::new(recorded.clone()),
+            usage: Box::new(recorded.clone()),
             repositories: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
             alerts: Box::new(recorded.clone()),
@@ -360,6 +363,10 @@ impl Daemon for Supplied {
 
     fn turns(&self) -> &dyn Turns {
         &*self.turns
+    }
+
+    fn usage(&self) -> &dyn Usage {
+        &*self.usage
     }
 
     fn repositories(&self) -> &dyn Repositories {

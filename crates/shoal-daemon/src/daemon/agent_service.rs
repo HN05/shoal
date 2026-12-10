@@ -105,6 +105,10 @@ impl Daemon for Manager {
         self
     }
 
+    fn usage(&self) -> &dyn shoal_agents::daemon::Usage {
+        self
+    }
+
     fn repositories(&self) -> &dyn Repositories {
         self
     }

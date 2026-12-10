@@ -332,6 +332,7 @@ impl Ended {
         let (exiting, decision) = (&self.exiting, &self.decision);
         let (space, id) = (&exiting.space, &exiting.id);
         if let Some(agent) = &exiting.agent {
+            daemon.usage().record_exit(&space.id, id);
             self.alert(agents, daemon, agent).await;
         }
         let acknowledged = match decision.acknowledge {
