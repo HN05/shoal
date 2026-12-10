@@ -98,19 +98,17 @@ async fn viewer_process(fixture: &Fixture, demo: &Running) -> Identity {
     viewer.unwrap().expect("the viewer runs").process
 }
 
-/// Run `future` with the clock paused until `resumed` holds, checked every
-/// [`START_POLL`] of paused time, and with real time from then on.
-async fn paused_until<T>(future: impl Future<Output = T>, resumed: impl Fn() -> bool) -> T {
+/// Run `future` with the clock paused through `span` of paused time, and
+/// with real time from then on.
+async fn paused_through<T>(future: impl Future<Output = T>, span: Duration) -> T {
     tokio::time::pause();
     let mut future = std::pin::pin!(future);
-    while !resumed() {
-        tokio::select! {
-            output = &mut future => {
-                tokio::time::resume();
-                return output;
-            }
-            () = tokio::time::sleep(START_POLL) => {}
+    tokio::select! {
+        output = &mut future => {
+            tokio::time::resume();
+            return output;
         }
+        () = tokio::time::sleep(span) => {}
     }
     tokio::time::resume();
     future.await
@@ -291,14 +289,13 @@ async fn a_viewer_an_earlier_daemon_left_starting_that_never_serves_is_replaced(
     (fixture.demos.record_viewer(&demo.execution_id, &starting))
         .await
         .unwrap();
-    // Paused only until the wait for it to serve reaches its limit and the
-    // stuck viewer is killed, so the stop's own guards keep real time.
+    // Paused only through the wait for it to serve, so the kill and the
+    // stop's guards that follow keep real time.
     let opening = open(&fixture, &demo);
-    let refused = paused_until(opening, || !runs(&process))
-        .await
-        .err()
-        .unwrap();
+    let refused = paused_through(opening, START_LIMIT).await.err().unwrap();
     assert_eq!(Reason::of(&refused), Some(Reason::NotReady), "{refused:#}");
+    let refusal = format!("{refused:#}");
+    assert!(refusal.contains("took no connection"), "{refusal}");
     assert!(!runs(&process), "the stuck viewer still runs");
     // The next open starts a viewer of its own.
     assert_eq!(open(&fixture, &demo).await.unwrap(), port);
