@@ -96,18 +96,14 @@ fn conflicts_are_reported_again_for_a_new_head_or_base_once_confirmed() {
 }
 
 #[test]
-fn a_sources_failures_are_reported_once_per_interval() {
+fn a_sources_failures_are_reported_once_per_outage() {
     let start = UnixTime::from_seconds(1000);
     let second = Duration::from_secs(1);
-    let observed = |error: Option<&str>| {
-        let mut snapshot = Snapshot::default();
+    let poll = |previous: &Snapshot, error: Option<&str>, now| {
+        let mut next = Snapshot::default();
         if let Some(error) = error {
-            snapshot.errors.insert("CI".into(), error.into());
+            next.errors.insert("CI".into(), error.into());
         }
-        snapshot
-    };
-    let poll = |previous: &Snapshot, error, now| {
-        let mut next = observed(error);
         next.normalize(previous, now);
         let kinds = previous
             .changes(&next, "pr")
@@ -116,65 +112,44 @@ fn a_sources_failures_are_reported_once_per_interval() {
             .collect::<Vec<_>>();
         (next, kinds)
     };
-    let (first, kinds) = poll(&Snapshot::default(), Some("refused after 2 ms"), start);
+    let (first, kinds) = poll(&Snapshot::default(), Some("did not finish"), start);
     assert_eq!(kinds, [UpdateKind::LookupFailed]);
-    // Neither another error nor a passing poll in between reports it again.
-    let (changed, kinds) = poll(&first, Some("refused after 6 ms"), start + second);
+    // Neither another error nor a passing poll in between reports it again,
+    // however long the outage lasts.
+    let (changed, kinds) = poll(&first, Some("could not resolve host"), start + second);
     assert!(kinds.is_empty());
     let (passed, kinds) = poll(&changed, None, start + second * 2);
     assert!(kinds.is_empty());
+    let mut outage = passed;
+    let errors = [
+        "could not resolve host",
+        "did not finish",
+        "could not resolve host",
+    ];
+    for (intervals, error) in (1..).zip(errors) {
+        let now = start + FAILURE_REPORT_INTERVAL * intervals - second;
+        let (next, kinds) = poll(&outage, Some(error), now);
+        assert!(kinds.is_empty(), "{kinds:?} after {intervals} intervals");
+        outage = next;
+    }
+    // A source that has not failed for the interval has recovered.
+    let last_failure = start + FAILURE_REPORT_INTERVAL * 3 - second;
     let (quiet, kinds) = poll(
-        &passed,
-        Some("broken pipe"),
-        start + FAILURE_REPORT_INTERVAL - second,
+        &outage,
+        None,
+        last_failure + FAILURE_REPORT_INTERVAL - second,
     );
     assert!(kinds.is_empty());
-    let (again, kinds) = poll(&quiet, Some("broken pipe"), start + FAILURE_REPORT_INTERVAL);
-    assert_eq!(kinds, [UpdateKind::LookupFailed]);
-    let (recovered, kinds) = poll(&again, None, start + FAILURE_REPORT_INTERVAL * 2);
+    assert!(!quiet.reported.is_empty());
+    let (recovered, kinds) = poll(&quiet, None, last_failure + FAILURE_REPORT_INTERVAL);
     assert!(kinds.is_empty());
     assert!(recovered.reported.is_empty());
-}
-
-#[test]
-fn a_failure_is_reported_once_until_it_changes_or_its_source_recovers() {
-    let start = UnixTime::from_seconds(1000);
-    let second = Duration::from_secs(1);
-    let poll = |previous: &Snapshot, error: Option<&str>, now| {
-        let mut next = Snapshot::default();
-        if let Some(error) = error {
-            next.errors.insert("merge conflicts".into(), error.into());
-        }
-        next.normalize(previous, now);
-        let reported = !previous.changes(&next, "branch").is_empty();
-        (next, reported)
-    };
-    let later = start + FAILURE_REPORT_INTERVAL * 3;
-    let (first, reported) = poll(&Snapshot::default(), Some("timed out"), start);
-    assert!(reported);
-    let (same, reported) = poll(&first, Some("timed out"), start + FAILURE_REPORT_INTERVAL);
-    assert!(!reported);
-    let (same, reported) = poll(&same, Some("timed out"), later);
-    assert!(!reported);
-    // A source read between its failures has not recovered.
-    let (passed, _) = poll(&same, None, later + second);
-    let (flapped, reported) = poll(&passed, Some("timed out"), later + FAILURE_REPORT_INTERVAL);
-    assert!(!reported);
-    // One that has not failed for the interval has.
-    let recovery = later + FAILURE_REPORT_INTERVAL * 2;
-    let (recovered, _) = poll(&flapped, None, recovery);
-    let (_, reported) = poll(&recovered, Some("timed out"), recovery + second);
-    assert!(reported);
-    // Another error is reported once the source has not failed with the
-    // reported one for the interval, though it no longer changes.
-    let (changed, reported) = poll(&same, Some("interrupted"), later + second);
-    assert!(!reported);
-    let (_, reported) = poll(
-        &changed,
-        Some("interrupted"),
-        later + FAILURE_REPORT_INTERVAL,
+    let (_, kinds) = poll(
+        &recovered,
+        Some("did not finish"),
+        last_failure + FAILURE_REPORT_INTERVAL * 2,
     );
-    assert!(reported);
+    assert_eq!(kinds, [UpdateKind::LookupFailed]);
 }
 
 #[test]

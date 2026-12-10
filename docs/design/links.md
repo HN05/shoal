@@ -487,14 +487,13 @@ A failed read of a linked item keeps the item's last snapshot and reports
 that reports it. A watch of an item named on the command line still fails, so a
 mistyped item does not wait silently.
 
-A source's lookup failure reaches the agent at most once per report interval.
-An intermittent failure varies its error and passes between polls, so each
-failure would otherwise end a wait. A failure that repeats reaches the agent
-once, since each repeat would start an idle agent's turn with nothing new. It
-reaches the agent again once its source fails with another error, or recovers
-and fails anew. A source recovers once it has not failed with the reported
-error for the interval, so a read between failures, such as a forge host that
-resolves only at times, does not count.
+A source's lookup failure reaches the agent once per outage, since each repeat
+would start an idle agent's turn with nothing new. An outage varies its error,
+as a request that times out becomes a host that does not resolve, and passes
+between polls, so the error a failure names does not count. It reaches the
+agent again only once its source recovers and fails anew. A source recovers
+once it has not failed for the report interval, so a read between failures,
+such as a forge host that resolves only at times, does not count.
 
 A forge's rate limit makes polls wait instead of reporting lookup failures, and
 the user gets one alert. A lookup failure would ask an agent to act on what only

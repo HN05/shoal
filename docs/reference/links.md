@@ -504,12 +504,10 @@ a `lookup_failed` update instead of failing the watch. The item's last
 observation stands until a lookup succeeds. A watch of an item named on the
 command line fails when that item cannot be read.
 
-Each source's failures are reported at most once every 10 minutes, whatever the
-error and however often a poll in between succeeds. A failure that repeats is
-reported once. It is reported again only once its source fails with another
-error and the reported one has not recurred for 10 minutes, or once the source
-has not failed for 10 minutes and fails again. `shoal status` and `shoal view`
-show the current error.
+Each source's failures are reported once per outage, whatever the error and
+however often a poll in between succeeds. They are reported again only once
+the source has not failed for 10 minutes and fails again. `shoal status` and
+`shoal view` show the current error.
 
 A forge's [rate limit](issues.md#rate-limits-and-retries) makes polls wait
 instead of reporting lookup failures.

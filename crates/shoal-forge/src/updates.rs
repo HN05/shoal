@@ -19,10 +19,9 @@ use shoal_forge_types::{
     updates::{SnapshotKind, SnapshotState, Update, UpdateKind},
 };
 
-/// How long a source's reported failure stands after the source last failed
-/// with its error, however the source's error changes or it passes in
-/// between, so a source failing intermittently cannot end a wait on every
-/// poll.
+/// How long a source's reported failure stands after the source last
+/// failed, however its error changes or it passes in between, so a source
+/// failing intermittently cannot end a wait on every poll.
 const FAILURE_REPORT_INTERVAL: Duration = Duration::from_secs(600);
 
 /// The failed jobs a finished run's update names; `view ci` lists them all.
@@ -111,7 +110,7 @@ pub struct Snapshot {
 }
 
 /// The error a source's failure was reported with, and when the source last
-/// failed with it.
+/// failed, with that error or another.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ReportedFailure {
     pub(crate) at: UnixTime,
@@ -252,7 +251,7 @@ impl Snapshot {
             emit(kind, message, None);
         }
         for (source, error) in &next.errors {
-            if self.reported_error(source) != next.reported_error(source) {
+            if !self.reported.contains_key(source) {
                 emit(
                     UpdateKind::LookupFailed,
                     format!("{source} lookup failed: {error}"),
@@ -547,25 +546,24 @@ impl Snapshot {
         self.state = state;
     }
 
-    /// Keeps each source's reported failure, moved to `now` while the
-    /// source fails with that error, until the source has not failed with
-    /// it for the interval, and reports a failing source without one at
-    /// `now`. So `changes` reports a failure once, until its source fails
-    /// with another error or recovers for the interval, since each repeat
-    /// would only wake an idle agent with nothing new; a source that passes
-    /// between failures, as one whose host resolves only at times, has not
-    /// recovered. A source's failures are reported at most once per
-    /// interval.
+    /// Keeps each source's reported failure until the source has not failed
+    /// for the interval, moved to `now` while the source fails with any
+    /// error, and reports a failing source without one at `now`. So
+    /// `changes` reports a source's failures once per outage, since each
+    /// repeat would only wake an idle agent with nothing new: an outage
+    /// varies its error, as a timeout turns into a host that does not
+    /// resolve, and a source that passes between failures, as one whose
+    /// host resolves only at times, has not recovered.
     fn schedule_failure_reports(&mut self, previous: &Self, now: UnixTime) {
         let errors = &self.errors;
         self.reported = (previous.reported.iter())
-            .filter_map(|(source, reported)| {
+            .filter(|(_, reported)| now.duration_since(reported.at) < FAILURE_REPORT_INTERVAL)
+            .map(|(source, reported)| {
                 let mut reported = reported.clone();
-                if errors.get(source) == Some(&reported.error) {
+                if errors.contains_key(source) {
                     reported.at = now;
                 }
-                let recent = now.duration_since(reported.at) < FAILURE_REPORT_INTERVAL;
-                recent.then(|| (source.clone(), reported))
+                (source.clone(), reported)
             })
             .collect();
         for (source, error) in &self.errors {
@@ -574,11 +572,6 @@ impl Snapshot {
                 error: error.clone(),
             });
         }
-    }
-
-    /// The error of `source`'s failure that stands reported.
-    fn reported_error(&self, source: &str) -> Option<&str> {
-        (self.reported.get(source)).map(|reported| reported.error.as_str())
     }
 
     /// Record each comment of `source` by its ID.
