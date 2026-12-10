@@ -9,6 +9,23 @@
       ],
       "type": "string"
     },
+    "Origin": {
+      "properties": {
+        "index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reviewer": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "reviewer",
+        "index"
+      ],
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -19,6 +36,16 @@
         },
         "by": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "copy_of": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "kind": {
           "$ref": "#/$defs/InfluenceKind"

@@ -417,6 +417,7 @@ async fn a_wake_records_no_review_for_a_reviewer_influenced_since_the_request_fo
                 by: SpaceId::from("work"),
                 at: UnixTime::from_seconds(3),
                 reviews: Vec::new(),
+                copy_of: None,
             };
             influences::record(tx, &reviewer_space(tx)?, influence);
             assert_eq!(woken(tx)?, None);
@@ -445,6 +446,7 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_o
                 by: SpaceId::from("work"),
                 at: UnixTime::from_seconds(3),
                 reviews: Vec::new(),
+                copy_of: None,
             };
             influences::record(tx, &reviewer, influence);
             set_vouched(tx, first, 1);

@@ -85,6 +85,7 @@ impl Reviews {
                     by,
                     at,
                     reviews: touched(pending, &finished),
+                    copy_of: None,
                 };
                 record(tx, &reviewer, influence);
                 Ok(())
@@ -184,8 +185,8 @@ pub(crate) struct StoredInfluences {
     influences: Vec<StoredInfluence>,
 }
 
-/// One influence: how, by which space, when, and the reviews it touched,
-/// as [`touched`] picks them.
+/// One influence: how, by which space, when, the reviews it touched, as
+/// [`touched`] picks them, and for a copy, the influence it copies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredInfluence {
     pub kind: InfluenceKind,
@@ -193,6 +194,27 @@ pub(crate) struct StoredInfluence {
     pub at: UnixTime,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reviews: Vec<ReviewId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<Origin>,
+}
+
+/// Where an influence was recorded first: the reviewer it was on, and its
+/// place among that reviewer's influences, which only grow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Origin {
+    reviewer: SpaceId,
+    index: usize,
+}
+
+impl StoredInfluence {
+    /// Where it was recorded first, as the influence at `index` among those
+    /// on `reviewer`.
+    fn origin(&self, reviewer: &SpaceId, index: usize) -> Origin {
+        self.copy_of.clone().unwrap_or_else(|| Origin {
+            reviewer: reviewer.clone(),
+            index,
+        })
+    }
 }
 
 /// The reviews an influence on a reviewer touches: those it writes,
@@ -241,7 +263,7 @@ fn bring_into(
     let mut influences = of_reviewer(&tx.state(), &reviewer);
     let new = match reviewer == *agreeing {
         true => touch_all(&mut influences, id),
-        false => copy_into(&mut influences, heard, id),
+        false => copy_into((&reviewer, &mut influences), (agreeing, heard), id),
     };
     if !new {
         return Ok(());
@@ -268,34 +290,30 @@ pub(crate) fn touch_all(influences: &mut [StoredInfluence], id: ReviewId) -> boo
     touched
 }
 
-/// Add to `influences`, those on another reviewer, a copy that touches
-/// review `id` of each of `heard` that none of them copies yet: whether
-/// one was new.
+/// Add to `influences`, those on the reviewer in the space `reviewer`, a
+/// copy that touches review `id` of each of `heard`, those on the reviewer
+/// in the space `agreeing`, that none of them copies yet: whether one was
+/// new.
 pub(crate) fn copy_into(
-    influences: &mut Vec<StoredInfluence>,
-    heard: &[StoredInfluence],
+    (reviewer, influences): (&SpaceId, &mut Vec<StoredInfluence>),
+    (agreeing, heard): (&SpaceId, &[StoredInfluence]),
     id: ReviewId,
 ) -> bool {
-    let copied = |influence: &StoredInfluence| {
-        (influences.iter()).any(|held| held.reviews.contains(&id) && held.is_copy_of(influence))
-    };
-    let new: Vec<StoredInfluence> = (heard.iter())
-        .filter(|influence| !copied(influence))
-        .map(|influence| StoredInfluence {
+    let copied: Vec<Origin> = (influences.iter().enumerate())
+        .filter(|(_, held)| held.reviews.contains(&id))
+        .map(|(index, held)| held.origin(reviewer, index))
+        .collect();
+    let new: Vec<StoredInfluence> = (heard.iter().enumerate())
+        .map(|(index, influence)| (influence.origin(agreeing, index), influence))
+        .filter(|(origin, _)| !copied.contains(origin))
+        .map(|(origin, influence)| StoredInfluence {
             reviews: vec![id],
+            copy_of: Some(origin),
             ..influence.clone()
         })
         .collect();
     influences.extend_from_slice(&new);
     !new.is_empty()
-}
-
-impl StoredInfluence {
-    /// Whether it records the same influence as `other`: its kind, by the
-    /// same space at the same time.
-    fn is_copy_of(&self, other: &StoredInfluence) -> bool {
-        (&self.kind, &self.by, &self.at) == (&other.kind, &other.by, &other.at)
-    }
 }
 
 /// Record `influence` on the reviewer in the space `reviewer`.

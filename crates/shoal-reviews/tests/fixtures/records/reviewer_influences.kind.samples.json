@@ -30,5 +30,22 @@
       }
     ],
     "reviewer": "reviewer"
+  },
+  {
+    "influences": [
+      {
+        "at": 1,
+        "by": "work",
+        "copy_of": {
+          "index": 0,
+          "reviewer": "reviewer"
+        },
+        "kind": "message",
+        "reviews": [
+          5
+        ]
+      }
+    ],
+    "reviewer": "other"
   }
 ]

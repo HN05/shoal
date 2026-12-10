@@ -14,6 +14,15 @@ pub(super) fn influences() -> Vec<StoredInfluences> {
                 {"kind": "permissions", "by": "work", "at": 4},
             ],
         },
+        {
+            "reviewer": "other",
+            "influences": [
+                {
+                    "kind": "message", "by": "work", "at": 1, "reviews": [5],
+                    "copy_of": {"reviewer": "reviewer", "index": 0},
+                },
+            ],
+        },
     ]);
     serde_json::from_value(influences).unwrap()
 }
@@ -88,17 +97,36 @@ fn an_agreement_brings_every_earlier_influence_into_its_review() {
 #[test]
 fn another_reviewer_s_review_gets_a_copy_of_each_influence_once() {
     let heard = influences().remove(0).influences;
-    let mut other = Vec::new();
-    assert!(copy_into(&mut other, &heard, ReviewId(5)));
-    assert_eq!(other.len(), heard.len());
+    let (agreeing, other) = (SpaceId::from("reviewer"), SpaceId::from("other"));
+    let mut copies = Vec::new();
+    let copy = |copies: &mut Vec<_>, heard: &[StoredInfluence], id| {
+        copy_into((&other, copies), (&agreeing, heard), ReviewId(id))
+    };
+    assert!(copy(&mut copies, &heard, 5));
+    assert_eq!(copies.len(), heard.len());
     assert!(
-        (other.iter()).all(|influence| influence.reviews == [ReviewId(5)]),
-        "{other:?}"
+        (copies.iter()).all(|influence| influence.reviews == [ReviewId(5)]),
+        "{copies:?}"
     );
-    assert!(
-        !copy_into(&mut other, &heard, ReviewId(5)),
-        "copied already"
-    );
-    assert!(copy_into(&mut other, &heard[..1], ReviewId(6)));
-    assert_eq!(other.len(), heard.len() + 1);
+    assert!(!copy(&mut copies, &heard, 5), "copied already");
+    assert!(copy(&mut copies, &heard[..1], 6));
+    assert_eq!(copies.len(), heard.len() + 1);
+}
+
+#[test]
+fn a_copy_tells_an_influence_from_another_in_the_same_second() {
+    let heard = influences().remove(0).influences;
+    let (agreeing, other) = (SpaceId::from("reviewer"), SpaceId::from("other"));
+    // The other reviewer's own message, by the same space in the same
+    // second as the first one heard.
+    let mut own = vec![StoredInfluence {
+        reviews: vec![ReviewId(5)],
+        ..heard[0].clone()
+    }];
+    assert!(copy_into(
+        (&other, &mut own),
+        (&agreeing, &heard[..1]),
+        ReviewId(5)
+    ));
+    assert_eq!(own.len(), 2, "{own:?}");
 }
