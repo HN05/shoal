@@ -369,6 +369,47 @@ fn reviewer_space(tx: &Write<'_>) -> Result<SpaceId> {
 }
 
 #[tokio::test]
+async fn a_wake_records_no_review_for_a_reviewer_influenced_since_the_request_found_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let first = requested(tx, &ReviewTarget::Workspace, "one")?;
+            submit_with(tx, &records(), first, (0, Vec::new()))?;
+            let (space, agent) = (SpaceId::from("reviewer"), Agent::from("claude"));
+            let (head, base) = (CommitId::from("two"), CommitId::from("base"));
+            let woken = |tx: &Write<'_>| {
+                let commits = Commits {
+                    head: &head,
+                    base: &base,
+                };
+                let now = UnixTime::from_seconds(4);
+                let work = SpaceId::from("work");
+                wake(
+                    tx,
+                    &work,
+                    &ReviewTarget::Workspace,
+                    (&space, &agent),
+                    (commits, None),
+                    now,
+                )
+            };
+            let influence = influences::StoredInfluence {
+                kind: crate::reviews::InfluenceKind::Message,
+                by: SpaceId::from("work"),
+                at: UnixTime::from_seconds(3),
+                reviews: Vec::new(),
+            };
+            influences::record(tx, &reviewer_space(tx)?, influence);
+            assert_eq!(woken(tx)?, None);
+            assert_eq!(reviewing(&tx.state(), &space), None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_the_review() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory).await;

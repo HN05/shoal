@@ -187,8 +187,9 @@ holder's resolves and the reviewer's agreement, influences recorded before
 their message reaches the reviewer, the user's vouches, pushes, rebases and
 daemon restarts. Its ghost state tracks what each reviewer heard. Its
 invariants keep an attested commit covered by a finished review whose findings
-are resolved, a disputed blocker settled only as its reviewer or the user
-agreed, and a cancelled review without findings.
+are resolved and whose reviewer heard nothing the user did not vouch for, a
+disputed blocker settled only as its reviewer or the user agreed, and a
+cancelled review without findings.
 
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).

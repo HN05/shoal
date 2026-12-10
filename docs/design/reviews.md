@@ -295,7 +295,10 @@ since the vouch attests the work of whoever influenced the reviewer.
 ### An influenced reviewer is not woken again
 
 A request never wakes an influenced reviewer, and starts a new one instead. So
-a reviewer's later rounds never inherit what the reviewed agent told it.
+a reviewer's later rounds never inherit what the reviewed agent told it. The
+write that records the woken reviewer's review checks this again, so an
+influence that comes after the request found the reviewer starts a new one
+too.
 
 ## Review gates
 

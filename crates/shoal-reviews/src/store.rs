@@ -199,6 +199,41 @@ fn oldest_first<'s>(reviews: impl Iterator<Item = &'s StoredReview>) -> Vec<Revi
     ids
 }
 
+/// Record the reviews a request asks of the reviewer in the space
+/// `reviewer`, which runs `agent`: one of the whole change `commits`, as
+/// [`request`] does, or one of each commit of `parts`, as
+/// [`request_series`] does, whose first it returns.
+pub(crate) fn ask(
+    tx: &Write<'_>,
+    workspace_id: &SpaceId,
+    target: &ReviewTarget,
+    asked: (&SpaceId, &Agent),
+    (commits, parts): (Commits<'_>, Option<&[SeriesCommit]>),
+    now: UnixTime,
+) -> Result<ReviewId> {
+    match parts {
+        None => request(tx, workspace_id, target, asked, commits, now),
+        Some(parts) => request_series(tx, workspace_id, target, asked, (commits, parts), now),
+    }
+}
+
+/// Record the reviews the reviewer in the space `reviewer` is woken for, as
+/// [`ask`] does, unless anyone but the user influenced it since the request
+/// found it: none then, since a request never wakes an influenced reviewer.
+pub(crate) fn wake(
+    tx: &Write<'_>,
+    workspace_id: &SpaceId,
+    target: &ReviewTarget,
+    (reviewer, agent): (&SpaceId, &Agent),
+    asked: (Commits<'_>, Option<&[SeriesCommit]>),
+    now: UnixTime,
+) -> Result<Option<ReviewId>> {
+    if influences::influenced(&tx.state(), reviewer) {
+        return Ok(None);
+    }
+    ask(tx, workspace_id, target, (reviewer, agent), asked, now).map(Some)
+}
+
 /// A pending review that a reviewer writes of one of `spaces`, or that one
 /// of them writes as a reviewer.
 pub fn written_by_reviewers(state: &State, spaces: &[SpaceId]) -> Option<ReviewId> {

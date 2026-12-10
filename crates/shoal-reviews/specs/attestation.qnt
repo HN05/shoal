@@ -205,23 +205,28 @@ module attestation {
     | _ => Set()
   }
 
+  // A new reviewer's space, which records its review.
+  action started(commit: str): bool = {
+    val fresh = REVIEWERS.exclude(reviewers(st))
+    all {
+      fresh != Set(),
+      nondet reviewer = fresh.oneOf()
+      st' = recorded(st, reviewer, commit),
+    }
+  }
+
   // `record_request`: a start makes a new reviewer's space and records
-  // its review; a wake records the review unless its reviewer writes
-  // another (`store::request`).
+  // its review. A wake records the review unless its reviewer writes
+  // another (`store::request`), and starts a new reviewer instead when
+  // anyone but the user influenced it since the plan (`store::wake`).
   action record: bool = all {
     plannedOf(st.request) != Set(),
     val planned = plannedOf(st.request).getOnlyElement()
     match planned.plan {
-      | Start => {
-        val fresh = REVIEWERS.exclude(reviewers(st))
-        all {
-          fresh != Set(),
-          nondet reviewer = fresh.oneOf()
-          st' = recorded(st, reviewer, planned.commit),
-        }
-      }
+      | Start => started(planned.commit)
       | Wake(reviewer) =>
         if (pendingOf(st, reviewer) != Set()) st' = { ...st, request: Idle }
+        else if (influenced(st, reviewer)) started(planned.commit)
         else st' = recorded(st, reviewer, planned.commit)
       | Reviewing(id) => st' = { ...st, request: Recorded(id) }
     },
@@ -475,11 +480,18 @@ module attestation {
     reviewsOf(st, c).forall(other => not(unresolved(st, other)) and st.reviews.get(other).state != Pending),
   }))
 
+  // A review that attests a commit was written and settled with no
+  // influence the user did not vouch for it over.
+  val attestedIsUnsteered: bool = COMMITS.forall(c => attesting(st, c).forall(id =>
+    st.taint.get(id).subseteq(vouchedOver(st, id))
+  ))
+
   val invariants: bool = all {
     onePendingPerReviewer,
     cancelledHasNoFindings,
     disputedBlockerAgreed,
     attestedIsCovered,
+    attestedIsUnsteered,
   }
 
   // ---- Scenarios
@@ -561,4 +573,22 @@ module attestation {
       .then(reviewerAnswers(4, true))
       .then(all { assert(attesting(st, "h1") == Set() and during(st, 1) == Set(3)), vouch })
       .then(all { assert(attesting(st, "h1") == Set(1)), st' = st })
+
+  // The reviewed agent messages the reviewer after a request found it
+  // and before the request records its review: a new reviewer takes the
+  // review.
+  run aWakeAfterAnInfluenceStartsANewReviewerTest =
+    init
+      .then(plan(false))
+      .then(record)
+      .then(tell)
+      .then(submit)
+      .then(plan(false))
+      .then(all { assert(st.request == Planned({ plan: Wake(st.reviews.get(1).reviewer), commit: "h1" })), influence })
+      .then(hear)
+      .then(record)
+      .then(all {
+        assert(st.reviews.get(3).reviewer != st.reviews.get(1).reviewer and st.taint.get(3) == Set()),
+        tell,
+      })
 }

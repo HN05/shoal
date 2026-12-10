@@ -139,22 +139,24 @@ impl Reviews {
                 let start = self
                     .resume(daemon, review, row, &subject, (&request.model, terms))
                     .await?;
-                Ok(Requested {
+                return Ok(Requested {
                     review: self.review(daemon, review).await?,
                     start,
-                })
+                });
             }
             Plan::Wake { reviewer } => {
                 let space = daemon.spaces().workspace_by_id(&reviewer).await?;
                 let reviewer = (&space, &agent, &request.model);
-                (self.wake(daemon, &subject, &target, reviewer, terms)).await
+                let woken = self.wake(daemon, &subject, &target, reviewer, terms);
+                if let Some(requested) = woken.await? {
+                    return Ok(requested);
+                }
             }
-            Plan::Start => {
-                let parent = reviewer_parent(&subject, caller);
-                let reviewer = (&agent, &request.model);
-                (self.start(daemon, &subject, &target, parent, reviewer, terms)).await
-            }
+            Plan::Start => {}
         }
+        let parent = reviewer_parent(&subject, caller);
+        let reviewer = (&agent, &request.model);
+        (self.start(daemon, &subject, &target, parent, reviewer, terms)).await
     }
 
     /// The reviews reviewers wrote of `subject`'s workspace, or for a PR
@@ -176,7 +178,8 @@ impl Reviews {
     /// commit to review, then it is told; or, where no agent of its own has
     /// started there, as after a launch that failed, its agent starts with
     /// `model`, told by its start. The review and its message follow
-    /// `terms`.
+    /// `terms`. None when anyone but the user influenced the reviewer since
+    /// the request found it, for a new reviewer to take the review.
     async fn wake(
         &self,
         daemon: &dyn Daemon,
@@ -184,13 +187,17 @@ impl Reviews {
         target: &ReviewTarget,
         (space, agent, model): (&Workspace, &Agent, &ModelChoice),
         terms: Terms,
-    ) -> Result<Requested> {
+    ) -> Result<Option<Requested>> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
         let parts = commits_to_review(subject, (reviewed, space), terms, &earlier).await?;
         let starts = space.agent.is_none();
         let asked = (reviewed, space, parts.as_deref());
-        let id = (self.record_request(subject, target, asked, (agent, !starts))).await?;
+        let woken = Asked::Woken { untold: !starts };
+        let recorded = self.record_request(subject, target, asked, (agent, woken));
+        let Some(id) = recorded.await? else {
+            return Ok(None);
+        };
         let moved = daemon
             .reviewer_spaces()
             .move_reviewer(&space.id, &subject.head);
@@ -211,10 +218,10 @@ impl Reviews {
                 None
             }
         };
-        Ok(Requested {
+        Ok(Some(Requested {
             review: self.review(daemon, id).await?,
             start,
-        })
+        }))
     }
 
     /// Finish handing review `id` of `subject` to the reviewer `row` names,
@@ -301,7 +308,9 @@ impl Reviews {
         let earlier = self.earlier(daemon, subject, &space).await?;
         let parts = commits_to_review(subject, (reviewed, &space), terms, &earlier).await?;
         let asked = (reviewed, &space, parts.as_deref());
-        let id = (self.record_request(subject, target, asked, (agent, false))).await?;
+        let id = (self.record_request(subject, target, asked, (agent, Asked::New)))
+            .await?
+            .context("a new reviewer's review is recorded")?;
         let start = ReviewerStart {
             task: self.task(id, subject, &space, &earlier, terms).await?,
             space: space.id,
@@ -349,16 +358,16 @@ impl Reviews {
     }
 
     /// Record the review of `reviewed`'s work that the reviewer in `space`,
-    /// which runs `agent`, is asked for, `untold` until a message tells it:
-    /// one of the whole change, or one of each commit of `parts`, whose
-    /// first it returns.
+    /// which runs `agent`, is `asked` for: one of the whole change, or one
+    /// of each commit of `parts`, whose first it returns; none for a woken
+    /// reviewer that anyone but the user influenced meanwhile.
     async fn record_request(
         &self,
         subject: &Subject,
         target: &ReviewTarget,
         (reviewed, space, parts): (&Workspace, &Workspace, Option<&[SeriesCommit]>),
-        (agent, untold): (&Agent, bool),
-    ) -> Result<ReviewId> {
+        (agent, asked): (&Agent, Asked),
+    ) -> Result<Option<ReviewId>> {
         let (reviewed, reviewer) = (reviewed.id.clone(), space.id.clone());
         let (head, base) = (subject.head.clone(), subject.base.clone());
         let (target, agent, now) = (target.clone(), agent.clone(), UnixTime::now());
@@ -369,15 +378,20 @@ impl Reviews {
                     head: &head,
                     base: &base,
                 };
-                let asked = (&reviewer, &agent);
-                let id = match &parts {
-                    None => store::request(tx, &reviewed, &target, asked, commits, now)?,
-                    Some(parts) => {
-                        store::request_series(tx, &reviewed, &target, asked, (commits, parts), now)?
+                let reviewer = (&reviewer, &agent);
+                let commits = (commits, parts.as_deref());
+                match asked {
+                    Asked::New => {
+                        store::ask(tx, &reviewed, &target, reviewer, commits, now).map(Some)
                     }
-                };
-                store::set_untold(tx, id, untold);
-                Ok(id)
+                    Asked::Woken { untold } => {
+                        let id = store::wake(tx, &reviewed, &target, reviewer, commits, now)?;
+                        if let Some(id) = id {
+                            store::set_untold(tx, id, untold);
+                        }
+                        Ok(id)
+                    }
+                }
             })
             .await
     }
@@ -430,6 +444,15 @@ async fn commits_to_review(
     let series = series::by_commit(&reviewer.path, commits, terms.unit).await?;
     let series = series.filter(|series| series::splits(series));
     Ok(series.map(|series| commits::to_review(series, (earlier, &reviewed.id))))
+}
+
+/// The reviewer a request records its review for.
+#[derive(Debug, Clone, Copy)]
+enum Asked {
+    /// A new one, which its start tells of the review.
+    New,
+    /// One it wakes, `untold` until its message tells it.
+    Woken { untold: bool },
 }
 
 /// The settings that decide `subject`'s review: its workspace's, or its
