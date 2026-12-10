@@ -1205,7 +1205,8 @@ async fn cache_expires_in(manager: &Manager, workspace: &Workspace, offset: i64)
         .store
         .write(move |db| {
             let at = UnixTime::from_seconds(UnixTime::now().seconds() + offset);
-            shoal_agents::turn_state::store::expire_cache_at(db, &id, at)
+            shoal_agents::turn_state::store::expire_cache_at(db, &id, at);
+            Ok(())
         })
         .await
         .unwrap();

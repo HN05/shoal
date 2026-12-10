@@ -8,7 +8,6 @@ shoal-agents = [
     "agent_queue",
     "agent_queue_blockers",
     "agent_sessions",
-    "agent_states",
     "executions",
     "failed_launches",
     "queue_entries",
@@ -16,8 +15,6 @@ shoal-agents = [
     "saved_work",
     "space_agent_state",
     "space_turn_retries",
-    "space_turns",
-    "turn_retries",
 ]
 shoal-coordination = [
     "access_requests",
@@ -83,7 +80,9 @@ shoal-store = [
 # The crate that alone makes each writer of a core record kind that
 # `stored_record!` declares with `writer = pub Writer;`, as `Writer = "crate"`.
 [writers]
+AgentStateWriter = "shoal-agents"
 RegisteredRepositoryWriter = "shoal-repositories"
+TurnRetryWriter = "shoal-agents"
 
 # The tables each crate writes that another crate owns, which break the rule
 # today. Each entry must still match a write, so the change that moves a

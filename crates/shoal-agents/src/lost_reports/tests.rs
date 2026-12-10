@@ -302,7 +302,7 @@ async fn a_lost_report_whose_record_failed_is_recovered_on_the_next_pass() {
         }
     };
     fail_writes(
-        "CREATE TRIGGER full BEFORE INSERT ON space_agent_state
+        "CREATE TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='space_agent_state'
          BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
     )
     .await;
@@ -436,12 +436,7 @@ async fn a_failed_turn_lost_before_a_later_idle_report_is_still_retried() {
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;
 
     let id = workspace.id.clone();
-    let retry = fixture
-        .agents
-        .store
-        .read(move |db| crate::turn_retry::get(db, &id))
-        .await
-        .unwrap();
+    let retry = crate::turn_retry::get(&fixture.agents.store.state(), &id);
     assert!(retry.is_some(), "the failed turn is retried");
     assert_eq!(
         state(&fixture, &workspace).await.unwrap().state,

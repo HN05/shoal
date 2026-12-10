@@ -2,26 +2,9 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-agents -E 'test(a_new_database_takes)'
 
-CREATE TABLE turn_retries (
-    space_id TEXT PRIMARY KEY REFERENCES space_turn_retries(space_id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE agent_states (
-    space_id TEXT PRIMARY KEY REFERENCES space_agent_state(space_id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE queue_entries (
     entry_id TEXT PRIMARY KEY REFERENCES agent_queue(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "space_turns" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE saved_work (

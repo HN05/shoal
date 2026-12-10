@@ -80,6 +80,64 @@ fn move_journal_bounds(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each space's reported turn state and turn retry,
+/// before their tables go.
+pub(super) fn move_turns_into_records(db: &Connection) -> Result<()> {
+    move_agent_states(db)?;
+    move_turn_retries(db)
+}
+
+/// Each space's state, with the execution that reported it.
+fn move_agent_states(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,state,execution_id FROM space_agent_state")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, state): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut reported = Map::from_iter([
+            ("space_id".to_owned(), Value::from(space.as_str())),
+            ("state".to_owned(), Value::from(state)),
+        ]);
+        if let Some(execution) = row.get::<_, Option<String>>(2)? {
+            reported.insert("execution_id".into(), Value::from(execution));
+        }
+        let key = Key::new(space.as_str());
+        put_moved(
+            db,
+            "space_agent_state",
+            &key,
+            Some(&SpaceId::from(space)),
+            &reported,
+        )?;
+    }
+    Ok(())
+}
+
+/// Each space's retry, with the execution it retries.
+fn move_turn_retries(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT space_id,execution_id,delivered FROM space_turn_retries")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, execution): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut retry = Map::from_iter([
+            ("space_id".to_owned(), Value::from(space.as_str())),
+            ("execution_id".to_owned(), Value::from(execution)),
+        ]);
+        if row.get::<_, bool>(2)? {
+            retry.insert("delivered".into(), Value::from(true));
+        }
+        let key = Key::new(space.as_str());
+        put_moved(
+            db,
+            "space_turn_retries",
+            &key,
+            Some(&SpaceId::from(space)),
+            &retry,
+        )?;
+    }
+    Ok(())
+}
+
 /// The JSON object `text` holds.
 fn object(text: &str) -> Result<Map<String, Value>> {
     match serde_json::from_str(text).context("read a stored record")? {

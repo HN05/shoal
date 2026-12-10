@@ -106,7 +106,7 @@ async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
                     prompt_cache_expires_at: None,
                     interrupted: false,
                 },
-            )?;
+            );
             Ok(())
         })
         .await

@@ -78,7 +78,7 @@ pub(super) fn insert(
     if edits.is_empty() {
         return Ok(Vec::new());
     }
-    let (turn, execution) = outside.turns().agent_turn(tx, &made.space_id)?;
+    let (turn, execution) = outside.turns().agent_turn(&tx.state(), &made.space_id);
     let thread = current_thread(&tx.state(), &made.space_id);
     let recorded = record(tx, made, (turn, execution), thread, edits)?;
     protocol(tx, &recorded)

@@ -499,19 +499,6 @@ CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
             'record', json(OLD.record)));
 END;
 
-CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
-WHEN OLD.state IS NOT NEW.state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
-END;
-
 CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
 WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling') BEGIN
     SELECT journal_append('ready', NEW.id, json_object('record', json(NEW.record)));

@@ -268,6 +268,7 @@ fn a_request_past_a_leaving_decider_keeps_the_parties_above_a_stopped_requester(
         start: Start::PastLeaving { requester, leaving },
         elsewhere: Vec::new(),
     };
-    assert_eq!(walk.parties(&db, &agents)?, [top, SpaceId::root()]);
+    let read = shoal_store::test_support::read_with(&db, &[])?;
+    assert_eq!(walk.parties(&read, &agents)?, [top, SpaceId::root()]);
     Ok(())
 }

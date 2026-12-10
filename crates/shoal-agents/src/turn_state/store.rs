@@ -1,32 +1,49 @@
-//! How the store keeps each space's last reported turn state: core's row
-//! holds the state and the execution that reported it, which core's
-//! triggers and reads name, and the agents schema keeps the rest in a
-//! record keyed on that row, and the space's turn count apart, so the count
-//! outlasts the state.
+//! How the store keeps each space's last reported turn state: core's record
+//! holds the state and the execution that reported it, which the journal
+//! and the tree's walks read, and the agents' record the rest, keyed on
+//! it. The space's turn count is a record of its own, which outlasts the
+//! state.
+use std::collections::HashSet;
+
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_store::Write;
+use shoal_store::agent_states::{self, AgentStateKind, AgentStateWriter, StoredAgentState};
 use shoal_store::among::Among;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, Read, State, Write};
 
+use crate::kind_references::{self, OfSpace};
 use crate::state::{AgentState, ExecutionState};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// What a space's last reported turn state keeps beside its state and
-    /// execution.
-    pub StateRecord(StoredState) in agent_states.record;
+    /// execution, which goes with core's record of them.
+    pub(crate) StateKind(StoredState) kind agent_states {
+        const REFERENCES: &'static [Reference<StoredState>] = &[REPORTED];
+
+        fn key(stored: &StoredState) -> Key {
+            Key::new(stored.space_id.as_str())
+        }
+
+        fn space(stored: &StoredState) -> Option<SpaceId> {
+            Some(stored.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StateWriter;
     samples = vec![
         StoredState {
+            space_id: "space-0".into(),
             since: UnixTime::from_seconds(1_795_721_037),
             prompt_cache_expires_at: Some(UnixTime::from_seconds(1_795_721_337)),
             interrupted: true,
         },
         StoredState {
+            space_id: "space-1".into(),
             since: UnixTime::from_seconds(1_795_721_037),
             prompt_cache_expires_at: None,
             interrupted: false,
@@ -36,14 +53,38 @@ shoal_store::stored_record! {
 
 shoal_store::stored_record! {
     /// How many turns a space's agents started.
-    pub TurnRecord(StoredTurn) in space_turns.record;
+    pub(crate) TurnKind(StoredTurn) kind space_turns {
+        const REFERENCES: &'static [Reference<StoredTurn>] = &[kind_references::space()];
+
+        fn key(stored: &StoredTurn) -> Key {
+            Key::new(stored.space_id.as_str())
+        }
+
+        fn space(stored: &StoredTurn) -> Option<SpaceId> {
+            Some(stored.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![StoredTurn { turn: 3 }];
+    writer = TurnWriter;
+    samples = ["space-0", "space-1"]
+        .map(|space| StoredTurn {
+            space_id: space.into(),
+            turn: 3,
+        })
+        .into();
 }
 
-/// What a state's row keeps in its record.
+/// The agents' record of a state goes with core's.
+const REPORTED: Reference<StoredState> = Reference::kind::<AgentStateKind>(
+    "reported",
+    |stored| Some(Key::new(stored.space_id.as_str())),
+    OnRemove::Cascade,
+);
+
+/// What a state keeps beside core's record of it.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredState {
+pub(crate) struct StoredState {
+    space_id: SpaceId,
     since: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prompt_cache_expires_at: Option<UnixTime>,
@@ -51,10 +92,17 @@ pub struct StoredState {
     interrupted: bool,
 }
 
-/// What a space's turn count's row keeps.
+/// A space's turn count.
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredTurn {
+pub(crate) struct StoredTurn {
+    space_id: SpaceId,
     turn: i64,
+}
+
+impl OfSpace for StoredTurn {
+    fn space_id(&self) -> &SpaceId {
+        &self.space_id
+    }
 }
 
 /// The state a space recorded last.
@@ -71,142 +119,141 @@ pub(crate) struct Recorded {
     pub interrupted: bool,
 }
 
-const SELECT: &str = "SELECT s.space_id,s.state,s.execution_id,a.record
-    FROM space_agent_state s JOIN agent_states a ON a.space_id=s.space_id";
-
-fn recorded_row(row: &Row<'_>) -> rusqlite::Result<(SpaceId, Recorded)> {
-    let StoredState {
-        since,
-        prompt_cache_expires_at,
-        interrupted,
-    } = row.get::<_, Json<StateRecord>>("record")?.into_inner();
+/// What `state` records of the state core's record `reported` holds.
+fn recorded_of(state: &State, reported: &StoredAgentState) -> Option<(SpaceId, Recorded)> {
+    let stored = state.get::<StateKind>(&Key::new(reported.space_id.as_str()))?;
     let recorded = Recorded {
-        state: row.get("state")?,
-        execution: row.get("execution_id")?,
-        since,
-        prompt_cache_expires_at,
-        interrupted,
+        state: reported.state,
+        execution: reported.execution_id.clone(),
+        since: stored.since,
+        prompt_cache_expires_at: stored.prompt_cache_expires_at,
+        interrupted: stored.interrupted,
     };
-    Ok((row.get("space_id")?, recorded))
+    Some((reported.space_id.clone(), recorded))
 }
 
 /// The state the space `id` recorded last.
-pub(crate) fn recorded(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    let found = db
-        .prepare_cached(&format!("{SELECT} WHERE s.space_id=?1"))?
-        .query_row([id], recorded_row)
-        .optional()?;
-    Ok(found.map(|(_, recorded)| recorded))
+pub(crate) fn recorded(state: &State, id: &SpaceId) -> Option<Recorded> {
+    let reported = agent_states::get(state, id)?;
+    recorded_of(state, reported).map(|(_, recorded)| recorded)
 }
 
 /// The state the agent `execution` runs reported last, with its space.
-pub(crate) fn reported_by(
-    db: &Connection,
-    execution: &ExecutionId,
-) -> Result<Option<(SpaceId, Recorded)>> {
-    Ok(db
-        .prepare_cached(&format!("{SELECT} WHERE s.execution_id=?1"))?
-        .query_row([execution], recorded_row)
-        .optional()?)
+pub(crate) fn reported_by(state: &State, execution: &ExecutionId) -> Option<(SpaceId, Recorded)> {
+    recorded_of(state, agent_states::of_execution(state, execution)?)
 }
 
 /// Every space's last recorded state.
-pub(crate) fn all(db: &Connection) -> Result<Vec<(SpaceId, Recorded)>> {
-    let mut statement = db.prepare_cached(SELECT)?;
-    let rows = statement.query_map([], recorded_row)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub(crate) fn all(state: &State) -> Vec<(SpaceId, Recorded)> {
+    (agent_states::all(state))
+        .filter_map(|reported| recorded_of(state, reported))
+        .collect()
 }
 
 /// The last recorded states, of every space or only `id`, that an agent
 /// can still be in: one reported from outside a tracked execution, or from
 /// one a wrapper reports for.
-pub(crate) fn current(db: &Connection, id: Option<&SpaceId>) -> Result<Vec<(SpaceId, Recorded)>> {
-    let mut statement = db.prepare_cached(&current_where("(?1 IS NULL OR s.space_id=?1)"))?;
-    let rows = statement.query_map(params![id, ExecutionState::Unknown], recorded_row)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The states [`current`] reads, of the spaces `among` covers.
-pub(crate) fn current_among(db: &Connection, among: &Among) -> Result<Vec<(SpaceId, Recorded)>> {
-    let mut statement = db.prepare_cached(&current_where(&Among::condition("s.space_id")))?;
-    let rows = statement.query_map(params![among, ExecutionState::Unknown], recorded_row)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The last recorded states an agent can still be in where `condition`
-/// holds, with the running state bound as `?2`.
-fn current_where(condition: &str) -> String {
-    format!(
-        "{SELECT} LEFT JOIN executions e ON e.id=s.execution_id
-         WHERE (s.execution_id IS NULL OR e.state<>?2) AND {condition}"
+pub(crate) fn current(db: &Read<'_>, id: Option<&SpaceId>) -> Result<Vec<(SpaceId, Recorded)>> {
+    let reported = all(db.state()).into_iter();
+    still_current(
+        db,
+        reported.filter(|(space, _)| id.is_none_or(|id| id == space)),
     )
 }
 
+/// The states [`current`] reads, of the spaces `among` covers.
+pub(crate) fn current_among(db: &Read<'_>, among: &Among) -> Result<Vec<(SpaceId, Recorded)>> {
+    let reported = all(db.state()).into_iter();
+    still_current(
+        db,
+        reported.filter(|(space, _)| among.ids().contains(space)),
+    )
+}
+
+/// Those of `reported` an agent can still be in.
+fn still_current(
+    db: &Connection,
+    reported: impl Iterator<Item = (SpaceId, Recorded)>,
+) -> Result<Vec<(SpaceId, Recorded)>> {
+    let reporting = reporting_executions(db)?;
+    Ok(reported
+        .filter(|(_, recorded)| {
+            (recorded.execution.as_ref()).is_none_or(|execution| reporting.contains(execution))
+        })
+        .collect())
+}
+
+/// The executions a wrapper reports for, whose state the daemon knows.
+fn reporting_executions(db: &Connection) -> Result<HashSet<ExecutionId>> {
+    let mut statement = db.prepare_cached("SELECT id FROM executions WHERE state<>?1")?;
+    let rows = statement.query_map([ExecutionState::Unknown], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Record `recorded` as the space `id`'s last state.
-pub(crate) fn put(db: &Write<'_>, id: &SpaceId, recorded: &Recorded) -> Result<()> {
+pub(crate) fn put(tx: &Write<'_>, id: &SpaceId, recorded: &Recorded) {
+    let reported = StoredAgentState {
+        space_id: id.clone(),
+        state: recorded.state,
+        execution_id: recorded.execution.clone(),
+    };
+    tx.put(&AgentStateWriter::new(), reported);
     let stored = StoredState {
+        space_id: id.clone(),
         since: recorded.since,
         prompt_cache_expires_at: recorded.prompt_cache_expires_at,
         interrupted: recorded.interrupted,
     };
-    db.execute(
-        "INSERT INTO space_agent_state(space_id,state,execution_id) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET
-             state=excluded.state,execution_id=excluded.execution_id",
-        params![id, recorded.state, recorded.execution],
-    )?;
-    db.execute(
-        "INSERT INTO agent_states(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<StateRecord>::new(stored)],
-    )?;
-    Ok(())
+    tx.put(&StateWriter::new(), stored);
+}
+
+/// Forget the state the execution `id` reported, which ended.
+pub(crate) fn forget_reported_by(tx: &Write<'_>, id: &ExecutionId) {
+    if let Some(reported) = agent_states::of_execution(&tx.state(), id) {
+        let key = Key::new(reported.space_id.as_str());
+        tx.remove(&AgentStateWriter::new(), &key);
+    }
 }
 
 /// The turns the agents of the space `id` started, which names the turn
 /// its agent is in.
-pub(crate) fn turn(db: &Connection, id: &SpaceId) -> Result<i64> {
-    let record = db
-        .prepare_cached("SELECT record FROM space_turns WHERE space_id=?1")?
-        .query_row([id], |row| row.get::<_, Json<TurnRecord>>(0))
-        .optional()?;
-    Ok(record.map_or(0, |record| record.into_inner().turn))
+pub(crate) fn turn(state: &State, id: &SpaceId) -> i64 {
+    let stored = state.get::<TurnKind>(&Key::new(id.as_str()));
+    stored.map_or(0, |stored| stored.turn)
 }
 
 /// Count a turn the agent of the space `id` starts.
-pub(crate) fn count_turn(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let turn = StoredTurn {
-        turn: turn(db, id)? + 1,
-    };
-    db.execute(
-        "INSERT INTO space_turns(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<TurnRecord>::new(turn)],
-    )?;
-    Ok(())
+pub(crate) fn count_turn(tx: &Write<'_>, id: &SpaceId) {
+    let turn = turn(&tx.state(), id) + 1;
+    let space_id = id.clone();
+    tx.put(&TurnWriter::new(), StoredTurn { space_id, turn });
+}
+
+/// Forget the state the space `id` reported, as when its agent is gone.
+#[cfg(any(test, feature = "test-support"))]
+pub fn forget(tx: &Write<'_>, id: &SpaceId) {
+    tx.remove(&AgentStateWriter::new(), &Key::new(id.as_str()));
 }
 
 /// Move the start of the space `id`'s state back by `by`, as though it
 /// began that much earlier.
 #[cfg(any(test, feature = "test-support"))]
-pub fn backdate(db: &Write<'_>, id: &SpaceId, by: std::time::Duration) -> Result<()> {
-    if let Some(recorded) = recorded(db, id)? {
+pub fn backdate(tx: &Write<'_>, id: &SpaceId, by: std::time::Duration) {
+    if let Some(recorded) = recorded(&tx.state(), id) {
         let since = recorded.since - by;
-        put(db, id, &Recorded { since, ..recorded })?;
+        put(tx, id, &Recorded { since, ..recorded });
     }
-    Ok(())
 }
 
 /// Have the prompt cache of the space `id`'s agent expire at `at`.
 #[cfg(any(test, feature = "test-support"))]
-pub fn expire_cache_at(db: &Write<'_>, id: &SpaceId, at: UnixTime) -> Result<()> {
-    if let Some(recorded) = recorded(db, id)? {
+pub fn expire_cache_at(tx: &Write<'_>, id: &SpaceId, at: UnixTime) {
+    if let Some(recorded) = recorded(&tx.state(), id) {
         let prompt_cache_expires_at = Some(at);
         let recorded = Recorded {
             prompt_cache_expires_at,
             ..recorded
         };
-        put(db, id, &recorded)?;
+        put(tx, id, &recorded);
     }
-    Ok(())
 }

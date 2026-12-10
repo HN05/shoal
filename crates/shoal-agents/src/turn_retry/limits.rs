@@ -139,11 +139,11 @@ fn rewrite_pending(
     decide: impl Fn(&Recorded) -> Option<StoredRetry>,
 ) -> Result<FollowUps> {
     let mut changed = false;
-    for recorded in store::pending(tx, None)? {
+    for recorded in store::pending(&tx.state(), None) {
         let retry = decide(&recorded).filter(|retry| *retry != recorded.retry);
         if let Some(retry) = retry {
             changed = true;
-            store::set(tx, &recorded.space, retry)?;
+            store::set(tx, &recorded.space, retry);
         }
     }
     Ok(FollowUps::wake_if(changed, Wake::TurnRetry))

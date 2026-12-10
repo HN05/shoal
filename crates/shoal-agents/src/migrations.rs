@@ -22,7 +22,9 @@ use crate::sessions::pending::CloseKind;
 use crate::subagents::{RequestKind, SubagentKind};
 use crate::trust::EnvironmentKind;
 use crate::turn_retry::ResetKind;
+use crate::turn_retry::store::RetryKind;
 use crate::turn_retry::unretried::UnretriedKind;
+use crate::turn_state::store::{StateKind, TurnKind};
 use crate::wake_timers::TimerKind;
 
 mod records;
@@ -31,7 +33,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 24,
+    version: 25,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -57,6 +59,9 @@ pub static SCHEMA: Schema = Schema {
         ResetKind::INFO,
         UnretriedKind::INFO,
         AgentOperations::INFO,
+        StateKind::INFO,
+        TurnKind::INFO,
+        RetryKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
@@ -167,6 +172,11 @@ const MIGRATIONS: &[Migration] = &[
             "record",
             &["rank", "first"],
         )])),
+    ),
+    (
+        25,
+        include_str!("migrations/0025_turn_records.sql"),
+        Some(Step::Before(records::turns::move_into_records)),
     ),
 ];
 

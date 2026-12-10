@@ -11,13 +11,7 @@ use std::sync::Arc;
 
 /// The turn generation the space `id` records.
 async fn turn(fixture: &Fixture, id: &SpaceId) -> i64 {
-    let id = id.clone();
-    fixture
-        .agents
-        .store
-        .read(move |db| store::turn(db, &id))
-        .await
-        .unwrap()
+    store::turn(&fixture.agents.store.state(), id)
 }
 
 #[tokio::test]
@@ -93,12 +87,7 @@ async fn an_interrupt_stays_with_the_execution_whose_turn_it_ended() {
     ))
     .await
     .unwrap();
-    let interrupted = fixture
-        .agents
-        .store
-        .write(|db| interrupted(db, &"second".into()))
-        .await
-        .unwrap();
+    let interrupted = interrupted(&fixture.agents.store.state(), &"second".into());
     assert!(!interrupted);
 }
 
@@ -263,7 +252,7 @@ async fn a_chat_stopped_or_removed_before_the_write_takes_no_report() {
                     interrupted: None,
                     woken: false,
                 };
-                Ok((save(tx, &*records, &report)?, get(tx, &id)?))
+                Ok((save(tx, &*records, &report)?, get(&tx.state(), &id)))
             })
             .await
             .unwrap();

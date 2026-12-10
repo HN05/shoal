@@ -35,45 +35,40 @@ use self::store::Recorded;
 
 /// The turn the agent of the space `id` is in, as the space counts them,
 /// and its execution.
-pub fn turn_of(db: &Connection, id: &SpaceId) -> Result<(Option<i64>, Option<ExecutionId>)> {
-    let Some(recorded) = store::recorded(db, id)? else {
-        return Ok((None, None));
+pub fn turn_of(state: &State, id: &SpaceId) -> (Option<i64>, Option<ExecutionId>) {
+    let Some(recorded) = store::recorded(state, id) else {
+        return (None, None);
     };
-    Ok((Some(store::turn(db, id)?), recorded.execution))
+    (Some(store::turn(state, id)), recorded.execution)
 }
 
-pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
-    Ok(store::recorded(db, id)?.map(|recorded| status(&recorded)))
+pub fn get(state: &State, id: &SpaceId) -> Option<AgentStatus> {
+    store::recorded(state, id).map(|recorded| status(&recorded))
 }
 
 /// Whether an agent Shoal did not launch reports its turn in the space `id`.
-pub fn untracked(db: &Connection, id: &SpaceId) -> Result<bool> {
-    Ok(untracked_among(db, &Among::new([id]))?.contains(id))
+pub fn untracked(state: &State, id: &SpaceId) -> bool {
+    untracked_among(state, &Among::new([id])).contains(id)
 }
 
 /// The spaces `among` covers where an agent Shoal did not launch reports
 /// its turn.
-pub fn untracked_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT space_id FROM space_agent_state WHERE execution_id IS NULL AND {}",
-        Among::condition("space_id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn untracked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
+    (reported_untracked(state).into_iter())
+        .filter(|space| among.ids().contains(space))
+        .collect()
 }
 
 /// The last reported state while an agent can still be in it: one reported
 /// from outside a tracked execution, or from one that runs. An `unknown`
 /// execution may have died with its wrapper or may reattach after a daemon
 /// restart, so its state stays recorded and shows again once it runs.
-pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
+pub fn current(db: &Read<'_>, id: &SpaceId) -> Result<Option<AgentStatus>> {
     Ok(current_among(db, &Among::new([id]))?.remove(id))
 }
 
 /// The states [`current`] reads, of each space `among` covers that has one.
-pub fn current_among(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, AgentStatus>> {
+pub fn current_among(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentStatus>> {
     let current = store::current_among(db, among)?.into_iter();
     Ok(current
         .map(|(id, recorded)| (id, status(&recorded)))
@@ -99,68 +94,61 @@ pub struct Idle {
 
 /// The spaces whose agent is idle while it can still be, as [`current`]
 /// reads it.
-pub fn idle(db: &Connection) -> Result<Vec<Idle>> {
-    let mut idle = Vec::new();
-    for (space, recorded) in store::current(db, None)? {
-        if recorded.state == AgentState::Idle {
-            let turn = store::turn(db, &space)?;
-            idle.push(Idle {
-                space,
-                since: recorded.since,
-                turn,
-            });
-        }
-    }
-    Ok(idle)
+pub fn idle(db: &Read<'_>) -> Result<Vec<Idle>> {
+    let idle = (store::current(db, None)?.into_iter())
+        .filter(|(_, recorded)| recorded.state == AgentState::Idle)
+        .map(|(space, recorded)| Idle {
+            turn: store::turn(db.state(), &space),
+            space,
+            since: recorded.since,
+        });
+    Ok(idle.collect())
 }
 
 /// Whether the agent of the space `id` is still idle in the turn generation
 /// `turn`, while it can still be, as [`current`] reads it: no turn started
 /// since and no other execution reported.
-pub fn idle_in(db: &Connection, id: &SpaceId, turn: i64) -> Result<bool> {
+pub fn idle_in(db: &Read<'_>, id: &SpaceId, turn: i64) -> Result<bool> {
     let idle = (store::current(db, Some(id))?.iter())
         .any(|(_, recorded)| recorded.state == AgentState::Idle);
-    Ok(idle && store::turn(db, id)? == turn)
+    Ok(idle && store::turn(db.state(), id) == turn)
 }
 
 /// Whether an interrupt ended the last turn of the agent `execution` runs,
 /// which leaves it idle without the hook that ends its other turns.
-pub fn interrupted(db: &Connection, execution: &ExecutionId) -> Result<bool> {
-    Ok(store::reported_by(db, execution)?.is_some_and(|(_, recorded)| recorded.interrupted))
+pub fn interrupted(state: &State, execution: &ExecutionId) -> bool {
+    store::reported_by(state, execution).is_some_and(|(_, recorded)| recorded.interrupted)
 }
 
 /// The state the agent `execution` runs reported last, while it lasts.
-pub fn reported_by_execution(
-    db: &Connection,
-    execution: &ExecutionId,
-) -> Result<Option<AgentState>> {
-    Ok(store::reported_by(db, execution)?.map(|(_, recorded)| recorded.state))
+pub fn reported_by_execution(state: &State, execution: &ExecutionId) -> Option<AgentState> {
+    store::reported_by(state, execution).map(|(_, recorded)| recorded.state)
 }
 
 /// The turn state each execution reported last, and whether an interrupt
 /// ended its last turn.
-pub fn reported_turns(db: &Connection) -> Result<HashMap<ExecutionId, (AgentState, bool)>> {
-    Ok((store::all(db)?.into_iter())
+pub fn reported_turns(state: &State) -> HashMap<ExecutionId, (AgentState, bool)> {
+    (store::all(state).into_iter())
         .filter_map(|(_, recorded)| {
             Some((recorded.execution?, (recorded.state, recorded.interrupted)))
         })
-        .collect())
+        .collect()
 }
 
 /// Every space's last reported state.
-pub fn all(db: &Connection) -> Result<Vec<(SpaceId, AgentState)>> {
-    Ok((store::all(db)?.into_iter())
+pub fn all(state: &State) -> Vec<(SpaceId, AgentState)> {
+    (store::all(state).into_iter())
         .map(|(space, recorded)| (space, recorded.state))
-        .collect())
+        .collect()
 }
 
 /// The spaces whose agent reports its turn state without an execution, as
 /// one Shoal did not launch does.
-pub(crate) fn reported_untracked(db: &Connection) -> Result<HashSet<SpaceId>> {
-    Ok((store::all(db)?.into_iter())
+pub(crate) fn reported_untracked(state: &State) -> HashSet<SpaceId> {
+    (store::all(state).into_iter())
         .filter(|(_, recorded)| recorded.execution.is_none())
         .map(|(space, _)| space)
-        .collect())
+        .collect()
 }
 
 /// The turn a stopped execution last reported, while its record lasts.
@@ -204,7 +192,7 @@ pub fn keep_reported_turn(tx: &Write<'_>, id: &ExecutionId) -> Result<FollowUps>
 }
 
 fn reported_by(db: &Read<'_>, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
-    let Some((_, recorded)) = store::reported_by(db, id)? else {
+    let Some((_, recorded)) = store::reported_by(db.state(), id) else {
         return Ok(None);
     };
     Ok(Some(StoppedTurn {
@@ -216,16 +204,9 @@ fn reported_by(db: &Read<'_>, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
 
 impl Agents {
     /// The turn state the agent of `id` reported last, which a stop's
-    /// handoff keeps; unknown when it cannot be read.
+    /// handoff keeps.
     pub async fn reported_turn(&self, id: &ExecutionId) -> Option<AgentState> {
-        let execution = id.to_owned();
-        let reported = (self.store)
-            .read(move |db| reported_by_execution(db, &execution))
-            .await;
-        reported.unwrap_or_else(|error| {
-            crate::log!("turn of execution {id} unreadable: {error:#}");
-            None
-        })
+        reported_by_execution(&self.store.state(), id)
     }
 
     /// Keep the state execution `id` last reported in the recovery record it
@@ -325,7 +306,7 @@ impl Agents {
         state: AgentState,
     ) -> Result<AgentStatus> {
         let id = daemon.spaces().space(selector).await?.id.to_owned();
-        let recorded = self.store.read(move |db| get(db, &id)).await?;
+        let recorded = get(&self.store.state(), &id);
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
 
@@ -762,14 +743,14 @@ fn save(
     if !takes_report(tx, &report.space)? {
         return Ok((None, FollowUps::default()));
     }
-    let recorded = store::recorded(tx, &report.space)?;
+    let recorded = store::recorded(&tx.state(), &report.space);
     let starts = report.starts_turn(recorded.as_ref());
     if starts && report.state == AgentState::Working && stopped(&tx.state(), report) {
         return Ok((None, FollowUps::default()));
     }
     let changed = write_state(tx, report, recorded.as_ref(), starts)?;
     let previous = recorded.map(|recorded| recorded.state);
-    crate::turn_retry::follow_state(tx, &report.space, report.state)?;
+    crate::turn_retry::follow_state(tx, &report.space, report.state);
     crate::idle_wakes::sleep::follow_state(tx, &report.space, previous, report.state);
     crate::engagement::follow_state(tx, &report.space, previous, report.state, report.at);
     crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed);
@@ -781,7 +762,7 @@ fn save(
         let execution = report.execution.as_ref();
         crate::turn_retry::unretried::follow_state(tx, execution, previous, report.state);
     }
-    let status = get(tx, &report.space)?.expect("agent state was just recorded");
+    let status = get(&tx.state(), &report.space).expect("agent state was just recorded");
     Ok((Some(status), FollowUps::wake_if(changed, Wake::Agents)))
 }
 
@@ -824,12 +805,12 @@ fn write_state(
     starts: bool,
 ) -> Result<bool> {
     if starts {
-        store::count_turn(db, &report.space)?;
+        store::count_turn(db, &report.space);
     }
     let next = report.recorded_over(recorded);
     let changed = starts || recorded != Some(&next);
     if changed {
-        store::put(db, &report.space, &next)?;
+        store::put(db, &report.space, &next);
     }
     Ok(changed)
 }

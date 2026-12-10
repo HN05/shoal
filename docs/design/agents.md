@@ -457,8 +457,11 @@ queue's among them. It:
 The crate keeps its records as record kinds of the agents schema, held in the
 store's [live state](daemon.md#live-state). A record that belongs to a space
 or an execution, such as a sleep, a timer, a protection stop or a subagent,
-is keyed on it and goes with it. A record of the machine, such as its pause or
-caffeine, is the one of its kind. A record that must outlive its space, such
+is keyed on it and goes with it. Core keeps each space's reported turn state
+and turn retry as kinds of its own, which the journal and the tree's walks
+read and this crate alone writes; the crate's records of the rest extend them
+and go with them. A record of the machine, such as its pause or caffeine, is
+the one of its kind. A record that must outlive its space, such
 as a place Shoal created or a reply time, refers to nothing and goes as its
 own rule says. Each change of a kind is small, so the log keeps little for
 the changes hooks report most often.

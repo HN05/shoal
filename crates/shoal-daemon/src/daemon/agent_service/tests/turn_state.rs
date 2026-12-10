@@ -70,7 +70,8 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
             let space = workspace.id.clone();
             move |db| {
                 let by = std::time::Duration::from_secs(60);
-                shoal_agents::turn_state::store::backdate(db, &space, by)
+                shoal_agents::turn_state::store::backdate(db, &space, by);
+                Ok(())
             }
         })
         .await

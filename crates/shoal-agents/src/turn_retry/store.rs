@@ -1,16 +1,17 @@
-//! How the store keeps each space's turn retry: core's row holds the space,
-//! the execution it retries and whether it was delivered, and the agents
-//! schema keeps the rest in a record keyed on that row.
+//! How the store keeps each space's turn retry: core's record holds the
+//! execution it retries and whether it was delivered, and the agents'
+//! record the rest, keyed on it.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 #[cfg(test)]
 use shoal_protocol::executions::AccountFingerprint;
 use shoal_protocol::executions::UpstreamAccount;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::turn_retries::{self, StoredTurnRetry, TurnRetryKind, TurnRetryWriter};
+use shoal_store::{Key, State, Write};
 
 use super::RESET_MARGIN;
 use crate::state::TurnFailure;
@@ -19,10 +20,48 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A space's turn retry: the failure it retries, its attempt, when it is
     /// due, the reset it waits past and the key of the upstream limit whose
-    /// lift it waits for.
-    pub RetryRecord(StoredRetry) in turn_retries.record;
+    /// lift it waits for. It goes with core's record of the retry.
+    pub(crate) RetryKind(StoredSpaceRetry) kind turn_retries {
+        const REFERENCES: &'static [Reference<StoredSpaceRetry>] = &[RETRIED];
+
+        fn key(stored: &StoredSpaceRetry) -> Key {
+            Key::new(stored.space_id.as_str())
+        }
+
+        fn space(stored: &StoredSpaceRetry) -> Option<SpaceId> {
+            Some(stored.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
+    writer = RetryWriter;
+    samples = (retry_samples().into_iter().zip(0..))
+        .map(|(retry, at)| StoredSpaceRetry {
+            space_id: format!("space-{at}").into(),
+            retry,
+        })
+        .collect();
+}
+
+/// The agents' record of a retry goes with core's.
+const RETRIED: Reference<StoredSpaceRetry> = Reference::kind::<TurnRetryKind>(
+    "retried",
+    |stored| Some(Key::new(stored.space_id.as_str())),
+    OnRemove::Cascade,
+);
+
+/// A space's retry, as its kind keeps it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSpaceRetry {
+    space_id: SpaceId,
+    #[serde(flatten)]
+    retry: StoredRetry,
+}
+
+/// Retries of each failure, and of an upstream limit's key with a model
+/// and without.
+#[cfg(test)]
+fn retry_samples() -> Vec<StoredRetry> {
+    vec![
         StoredRetry {
             failure: TurnFailure::RateLimited,
             attempt: 2,
@@ -77,7 +116,7 @@ shoal_store::stored_record! {
                 model: None,
             }),
         },
-    ];
+    ]
 }
 
 /// What a space's retry keeps in its record.
@@ -124,93 +163,86 @@ pub struct Recorded {
     pub retry: StoredRetry,
 }
 
-const SELECT: &str = "SELECT r.space_id,r.execution_id,r.delivered,t.record
-    FROM space_turn_retries r JOIN turn_retries t ON t.space_id=r.space_id";
-
-fn recorded(row: &Row<'_>) -> rusqlite::Result<Recorded> {
-    Ok(Recorded {
-        space: row.get(0)?,
-        execution: row.get(1)?,
-        delivered: row.get(2)?,
-        retry: row.get::<_, Json<RetryRecord>>(3)?.into_inner(),
+/// What `state` records of the retry core's record `retried` holds.
+fn recorded_of(state: &State, retried: &StoredTurnRetry) -> Option<Recorded> {
+    let stored = state.get::<RetryKind>(&Key::new(retried.space_id.as_str()))?;
+    Some(Recorded {
+        space: retried.space_id.clone(),
+        execution: retried.execution_id.clone(),
+        delivered: retried.delivered,
+        retry: stored.retry.clone(),
     })
 }
 
 /// The retry of the space `id`, delivered or not.
-pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    Ok(db
-        .prepare_cached(&format!("{SELECT} WHERE r.space_id=?1"))?
-        .query_row([id], recorded)
-        .optional()?)
+pub fn get(state: &State, id: &SpaceId) -> Option<Recorded> {
+    recorded_of(state, turn_retries::get(state, id)?)
 }
 
 /// Each retry not delivered yet, of every space or only those of the
 /// execution `execution`.
-pub fn pending(db: &Connection, execution: Option<&ExecutionId>) -> Result<Vec<Recorded>> {
-    let mut statement = db.prepare_cached(&format!(
-        "{SELECT} WHERE r.delivered=0 AND (?1 IS NULL OR r.execution_id=?1)"
-    ))?;
-    let rows = statement.query_map([execution], recorded)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub fn pending(state: &State, execution: Option<&ExecutionId>) -> Vec<Recorded> {
+    let retried: Vec<&StoredTurnRetry> = match execution {
+        Some(execution) => turn_retries::of_execution(state, execution).collect(),
+        None => turn_retries::all(state).collect(),
+    };
+    (retried.into_iter())
+        .filter(|retried| !retried.delivered)
+        .filter_map(|retried| recorded_of(state, retried))
+        .collect()
 }
 
 /// Record `retry` of the failed turn of `execution` as the space `id`'s,
 /// not delivered, in place of the one it had.
-pub fn put(
-    db: &Write<'_>,
-    id: &SpaceId,
-    execution: &ExecutionId,
-    retry: StoredRetry,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_turn_retries(space_id,execution_id,delivered) VALUES (?1,?2,0)
-         ON CONFLICT(space_id) DO UPDATE SET execution_id=excluded.execution_id,delivered=0",
-        params![id, execution],
-    )?;
-    db.execute(
-        "INSERT INTO turn_retries(space_id,record) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<RetryRecord>::new(retry)],
-    )?;
-    Ok(())
+pub fn put(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, retry: StoredRetry) {
+    let retried = StoredTurnRetry {
+        space_id: id.clone(),
+        execution_id: execution.clone(),
+        delivered: false,
+    };
+    tx.put(&TurnRetryWriter::new(), retried);
+    set(tx, id, retry);
 }
 
 /// Keep `retry` as the space `id`'s retry, which stays as delivered as it
 /// was.
-pub fn set(db: &Write<'_>, id: &SpaceId, retry: StoredRetry) -> Result<()> {
-    db.execute(
-        "UPDATE turn_retries SET record=?2 WHERE space_id=?1",
-        params![id, Json::<RetryRecord>::new(retry)],
-    )?;
-    Ok(())
+pub fn set(tx: &Write<'_>, id: &SpaceId, retry: StoredRetry) {
+    let space_id = id.clone();
+    tx.put(&RetryWriter::new(), StoredSpaceRetry { space_id, retry });
 }
 
 /// Record the space `id`'s retry delivered.
-pub fn mark_delivered(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE space_turn_retries SET delivered=1 WHERE space_id=?1",
-        [id],
-    )?;
-    Ok(())
+pub fn mark_delivered(tx: &Write<'_>, id: &SpaceId) {
+    if let Some(retried) = turn_retries::get(&tx.state(), id) {
+        let delivered = StoredTurnRetry {
+            delivered: true,
+            ..retried.clone()
+        };
+        tx.put(&TurnRetryWriter::new(), delivered);
+    }
 }
 
 /// Drop the space `id`'s retry, or only one `delivered` or not.
-pub fn delete(db: &Write<'_>, id: &SpaceId, delivered: Option<bool>) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_turn_retries WHERE space_id=?1 AND (?2 IS NULL OR delivered=?2)",
-        params![id, delivered],
-    )?;
-    Ok(())
+pub fn delete(tx: &Write<'_>, id: &SpaceId, delivered: Option<bool>) {
+    let state = tx.state();
+    let retried = turn_retries::get(&state, id);
+    if retried
+        .is_some_and(|retried| delivered.is_none_or(|delivered| retried.delivered == delivered))
+    {
+        tx.remove(&TurnRetryWriter::new(), &Key::new(id.as_str()));
+    }
 }
 
 /// Drop the retry of the failed turn of `execution`, which ended, unless a
 /// restore of it waits in the queue to deliver it.
-pub fn execution_ended(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_turn_retries WHERE execution_id=?1
-            AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=?1)",
+pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
+    if !shoal_store::exists(
+        tx,
+        "SELECT 1 FROM agent_queue WHERE execution_id=?1",
         [execution],
-    )?;
+    )? {
+        forget_of_execution(tx, execution, |_| true);
+    }
     Ok(())
 }
 
@@ -218,11 +250,30 @@ pub fn execution_ended(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
 /// queue, while it is undelivered and the execution has ended. A delivered
 /// one stays until the turn it started ends, which a restore the daemon
 /// starts runs in a new execution.
-pub fn restore_ended(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_turn_retries WHERE execution_id=?1 AND delivered=0
-            AND NOT EXISTS (SELECT 1 FROM executions WHERE id=?1)",
-        [execution],
-    )?;
+pub fn restore_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
+    if !execution_recorded(tx, execution)? {
+        forget_of_execution(tx, execution, |retried| !retried.delivered);
+    }
     Ok(())
+}
+
+/// Whether the store still records the execution `id`.
+fn execution_recorded(db: &Connection, id: &ExecutionId) -> Result<bool> {
+    shoal_store::exists(db, "SELECT 1 FROM executions WHERE id=?1", [id])
+}
+
+/// Forget the retries of the failed turns of `execution` that `forgets`.
+fn forget_of_execution(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    forgets: impl Fn(&StoredTurnRetry) -> bool,
+) {
+    let state = tx.state();
+    for retried in turn_retries::of_execution(&state, execution).filter(|retried| forgets(retried))
+    {
+        tx.remove(
+            &TurnRetryWriter::new(),
+            &Key::new(retried.space_id.as_str()),
+        );
+    }
 }

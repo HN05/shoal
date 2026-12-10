@@ -172,7 +172,7 @@ impl TurnRecords for SpaceRecords {
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
             restart: restarts::record::current(db.state(), id)?,
             restarting: restarts::record::restarting(db.state(), id)?,
-            untracked: turn_state::untracked(db, id)?,
+            untracked: turn_state::untracked(db.state(), id),
         })
     }
 
@@ -184,7 +184,7 @@ impl TurnRecords for SpaceRecords {
         for id in restarts::record::restarting_among(db.state(), among)? {
             turns.entry(id).or_default().restarting = true;
         }
-        for id in turn_state::untracked_among(db, among)? {
+        for id in turn_state::untracked_among(db.state(), among) {
             turns.entry(id).or_default().untracked = true;
         }
         let asleep = crate::daemon::agent_queue::asleep::among(db, among, self.readings())?;
@@ -197,13 +197,13 @@ impl TurnRecords for SpaceRecords {
 
 impl WakeRecords for SpaceRecords {
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-        turn_retry::cancel(tx, id)?;
+        turn_retry::cancel(tx, id);
         wake_timers::cancel(tx, id);
         Ok(())
     }
 
     fn turn_retry(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<TurnRetry>> {
-        turn_retry::get(db, id)
+        Ok(turn_retry::get(db.state(), id))
     }
 }
 

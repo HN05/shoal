@@ -1691,7 +1691,8 @@ async fn a_hooked_agent_is_due_a_wake_once_no_wait_has_run_for_a_while() {
         .store
         .write(move |db| {
             let by = std::time::Duration::from_secs(delay);
-            shoal_agents::turn_state::store::backdate(db, &id, by)
+            shoal_agents::turn_state::store::backdate(db, &id, by);
+            Ok(())
         })
         .await
         .unwrap();

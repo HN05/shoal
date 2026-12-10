@@ -151,14 +151,7 @@ impl Agents {
     /// Whether the agent of `execution` idles after an interrupt ended its
     /// last turn.
     pub async fn turn_interrupted(&self, execution: &ExecutionId) -> bool {
-        let id = execution.to_owned();
-        let interrupted = (self.store)
-            .read(move |db| crate::turn_state::interrupted(db, &id))
-            .await;
-        interrupted.unwrap_or_else(|error| {
-            crate::log!("interrupt of execution {execution} unreadable: {error:#}");
-            false
-        })
+        crate::turn_state::interrupted(&self.store.state(), execution)
     }
 }
 

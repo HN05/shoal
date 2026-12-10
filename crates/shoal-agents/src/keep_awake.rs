@@ -116,7 +116,7 @@ impl Agents {
 
 /// Whether an agent has `work`, the spaces `own` having agents of their own.
 fn agents_have_work(db: &Read, records: &dyn Records, own: &OwnAgents, work: Work) -> Result<bool> {
-    for (id, state) in turn_state::all(db)? {
+    for (id, state) in turn_state::all(db.state()) {
         let work = match (state, work) {
             (AgentState::Working, _) => true,
             (AgentState::Idle, Work::TurnsAndWatches) => {

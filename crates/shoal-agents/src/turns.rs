@@ -7,8 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 use crate::{
     Agents, model::Execution, model::RunningAgent, process::execution::Processes,
@@ -33,7 +32,7 @@ impl Turn {
 /// The turn each execution last reported, an idle one working while it
 /// runs a subagent at `now`, with the records of the idle ones.
 fn reported(db: &Read<'_>, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
-    let mut turns = last_turns(db)?;
+    let mut turns = last_turns(db.state());
     count_subagents(&mut turns, subagents::running(db.state(), now));
     let mut idle = Vec::new();
     for (id, _) in turns.iter().filter(|(_, turn)| turn.idle()) {
@@ -43,19 +42,19 @@ fn reported(db: &Read<'_>, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>,
 }
 
 /// The turn each execution last reported.
-fn last_turns(db: &Connection) -> Result<HashMap<ExecutionId, Turn>> {
+fn last_turns(state: &State) -> HashMap<ExecutionId, Turn> {
     let mut turns = HashMap::new();
-    for (space, recorded) in crate::turn_state::store::all(db)? {
+    for (space, recorded) in crate::turn_state::store::all(state) {
         if let Some(execution) = recorded.execution {
             let turn = Turn {
                 state: recorded.state,
                 since: recorded.since,
-                generation: crate::turn_state::store::turn(db, &space)?,
+                generation: crate::turn_state::store::turn(state, &space),
             };
             turns.insert(execution, turn);
         }
     }
-    Ok(turns)
+    turns
 }
 
 /// Count the idle `turns` of the executions that run a subagent, as

@@ -33,8 +33,8 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
+use shoal_store::{State, Write};
 
 use crate::config::{Config, Effective};
 use crate::repository::Selector;
@@ -457,11 +457,7 @@ pub trait ReviewRecords: Send + Sync {
 pub trait TurnRecords: Send + Sync {
     /// The turn the agent of the space `space` is in, as the space counts
     /// them, and its execution.
-    fn agent_turn(
-        &self,
-        db: &Connection,
-        space: &SpaceId,
-    ) -> Result<(Option<i64>, Option<ExecutionId>)>;
+    fn agent_turn(&self, state: &State, space: &SpaceId) -> (Option<i64>, Option<ExecutionId>);
 }
 
 /// The alerts queued for agents.

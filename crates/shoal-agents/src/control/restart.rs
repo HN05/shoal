@@ -45,7 +45,7 @@ impl Agents {
             .read(|db| {
                 Ok((
                     shoal_store::all_executions(db)?,
-                    turn_state::reported_turns(db)?,
+                    turn_state::reported_turns(db.state()),
                     stops::all(db.state()),
                     record::renewals(db.state())?,
                     crate::executions::registrations::restarted_from(db.state()),

@@ -1,7 +1,14 @@
 use anyhow::Result;
+use rusqlite::Connection;
+use shoal_store::Read;
 use shoal_store::test_support::{migrated, seeds};
 
 use super::*;
+
+/// A read of `db`'s tables and records.
+fn read(db: &Connection) -> Read<'_> {
+    shoal_store::test_support::read_with(db, &[]).unwrap()
+}
 
 /// The spaces `top`, `middle` below it and `child` below that.
 fn line(db: &Connection) -> Result<[SpaceId; 3]> {
@@ -20,11 +27,11 @@ fn the_parties_above_end_at_space_0_after_those_elsewhere() -> Result<()> {
     let [top, _, child] = line(&db)?;
     let agents = TrackedAgents::of(&[top.clone(), child.clone()]);
     let far = SpaceId::from("far");
-    let parties = parties_above(&db, &child, &agents, vec![far.clone()])?;
+    let parties = parties_above(&read(&db), &child, &agents, vec![far.clone()])?;
     assert_eq!(parties, [top.clone(), far, SpaceId::root()]);
     // A space with an agent of its own asks the nearest party above.
     assert_eq!(
-        deciders(&db, &child, &agents, Vec::new())?,
+        deciders(&read(&db), &child, &agents, Vec::new())?,
         [top, SpaceId::root()]
     );
     Ok(())
@@ -36,12 +43,12 @@ fn the_parties_above_its_coordinator_decide_for_a_space_without_an_agent() -> Re
     let [top, middle, child] = line(&db)?;
     let agents = TrackedAgents::of(&[top.clone(), middle]);
     assert_eq!(
-        deciders(&db, &child, &agents, Vec::new())?,
+        deciders(&read(&db), &child, &agents, Vec::new())?,
         [top.clone(), SpaceId::root()]
     );
     // The user acts in a top-level space without one, and decides for it.
     assert_eq!(
-        deciders(&db, &top, &TrackedAgents::default(), Vec::new())?,
+        deciders(&read(&db), &top, &TrackedAgents::default(), Vec::new())?,
         [SpaceId::root()]
     );
     Ok(())
@@ -53,16 +60,16 @@ fn the_parties_from_a_space_count_it_while_it_has_an_agent() -> Result<()> {
     let [top, middle, _] = line(&db)?;
     let agents = TrackedAgents::of(&[top.clone(), middle.clone()]);
     assert_eq!(
-        parties_from(&db, &middle, &agents, Vec::new())?,
+        parties_from(&read(&db), &middle, &agents, Vec::new())?,
         [middle.clone(), top.clone(), SpaceId::root()]
     );
     let agents = TrackedAgents::of(std::slice::from_ref(&top));
     assert_eq!(
-        parties_from(&db, &middle, &agents, Vec::new())?,
+        parties_from(&read(&db), &middle, &agents, Vec::new())?,
         [top, SpaceId::root()]
     );
     assert_eq!(
-        parties_from(&db, &SpaceId::root(), &agents, Vec::new())?,
+        parties_from(&read(&db), &SpaceId::root(), &agents, Vec::new())?,
         [SpaceId::root()]
     );
     Ok(())

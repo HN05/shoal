@@ -6,7 +6,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Records;
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
 
@@ -98,7 +97,7 @@ enum Working {
 /// The coordinator works while the space, which `own` may list, has no
 /// agent of its own.
 fn working_coordinator(
-    db: &Connection,
+    db: &shoal_store::Read<'_>,
     id: &SpaceId,
     own: &OwnAgents,
     agents: &TrackedAgents,

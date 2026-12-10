@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "AgentState": {
+      "enum": [
+        "working",
+        "waiting",
+        "idle"
+      ],
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "execution_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "state": {
+      "$ref": "#/$defs/AgentState"
+    }
+  },
+  "required": [
+    "space_id",
+    "state"
+  ],
+  "title": "StoredAgentState",
+  "type": "object"
+}

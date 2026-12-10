@@ -145,11 +145,7 @@ impl Manager {
     /// Whether the agent of the space `id` is idle and the hook of the
     /// agent the `hooked` execution runs cannot wake it.
     async fn wakeable(&self, id: &SpaceId, hooked: Option<&ExecutionId>) -> Result<bool> {
-        let space = id.clone();
-        let state = self
-            .store
-            .read(move |db| crate::daemon::turn_state::get(db, &space))
-            .await?;
+        let state = crate::daemon::turn_state::get(&self.store.state(), id);
         let Some(idle) = state.filter(|status| status.state == crate::state::AgentState::Idle)
         else {
             return Ok(false);

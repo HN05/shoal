@@ -1,0 +1,16 @@
+[
+  {
+    "execution_id": "run-0",
+    "space_id": "working",
+    "state": "working"
+  },
+  {
+    "execution_id": "run-1",
+    "space_id": "waiting",
+    "state": "waiting"
+  },
+  {
+    "space_id": "idle",
+    "state": "idle"
+  }
+]

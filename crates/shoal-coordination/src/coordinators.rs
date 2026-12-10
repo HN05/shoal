@@ -1,12 +1,14 @@
 //! Who acts for a space from above: whether it has an agent of its own,
 //! which passes its events up, and the spaces that decide its requests.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 use shoal_store::tree::{self, TrackedAgents};
 
 /// Whether the space `id` has an agent among `agents`.
-pub fn has_running_agent(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<bool> {
+pub fn has_running_agent(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<bool> {
+    let agents = agents.with_reporting(db.state());
     shoal_store::exists(
         db,
         &format!("SELECT 1 WHERE {}", tree::has_agent("?1")),
@@ -19,7 +21,7 @@ pub fn has_running_agent(db: &Connection, id: &SpaceId, agents: &TrackedAgents) 
 /// own has its coordinator act there, so the parties above that coordinator
 /// decide what it requests.
 pub fn deciders(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
     agents: &TrackedAgents,
     elsewhere: Vec<SpaceId>,
@@ -36,7 +38,7 @@ pub fn deciders(
 /// `elsewhere`, those on the machines above, then space 0, which ends every
 /// walk up.
 pub fn parties_above(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
     agents: &TrackedAgents,
     elsewhere: Vec<SpaceId>,
@@ -51,7 +53,7 @@ pub fn parties_above(
 /// through it, nearest first: `id` itself while it has an agent, then the
 /// parties [`parties_above`] it lists.
 pub fn parties_from(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
     agents: &TrackedAgents,
     elsewhere: Vec<SpaceId>,

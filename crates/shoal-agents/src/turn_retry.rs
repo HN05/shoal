@@ -15,7 +15,6 @@ use anyhow::Result;
 use backon::ExponentialBuilder;
 use shoal_daemon_base::signals::Wake;
 
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
@@ -86,24 +85,24 @@ const MAX_STATED_RESET: Duration = Duration::from_secs(8 * 24 * 60 * 60);
 /// How often the loop looks again without a retry to wait for.
 const IDLE_RECHECK: Duration = Duration::from_secs(60 * 60);
 
-pub fn get(db: &Connection, space_id: &SpaceId) -> Result<Option<TurnRetry>> {
-    Ok(store::get(db, space_id)?.map(|recorded| TurnRetry {
+pub fn get(state: &State, space_id: &SpaceId) -> Option<TurnRetry> {
+    store::get(state, space_id).map(|recorded| TurnRetry {
         failure: recorded.retry.failure,
         attempt: recorded.retry.attempt,
         due_at: recorded.retry.due_at,
         delivered: recorded.delivered,
-    }))
+    })
 }
 
 /// Follow a reported turn state: a new turn cancels a retry not delivered
 /// yet, and the end of the turn a delivered retry started finishes it.
-pub(crate) fn follow_state(db: &Write<'_>, space_id: &SpaceId, state: AgentState) -> Result<()> {
+pub(crate) fn follow_state(db: &Write<'_>, space_id: &SpaceId, state: AgentState) {
     let delivered = match state {
         AgentState::Working => false,
         AgentState::Idle => true,
-        AgentState::Waiting => return Ok(()),
+        AgentState::Waiting => return,
     };
-    store::delete(db, space_id, Some(delivered))
+    store::delete(db, space_id, Some(delivered));
 }
 
 /// The waits before the attempts for `failure`, which [`delay`] spreads.
@@ -150,9 +149,9 @@ fn record_failure(
         attempt.now,
     );
     let reset = known_reset(&tx.state(), execution, failed, attempt.now);
-    let previous = previous_attempt(tx, space_id)?;
+    let previous = previous_attempt(&tx.state(), space_id);
     let retry = next_retry(previous, execution, failed.failure, attempt, waited, reset);
-    store::put(tx, space_id, execution, retry)?;
+    store::put(tx, space_id, execution, retry);
     Ok(FollowUps::wake(Wake::TurnRetry))
 }
 
@@ -219,9 +218,9 @@ fn record_reset(
         resets_at: reset,
     };
     tx.put(&ResetWriter::new(), reset_record);
-    let pending = store::pending(tx, Some(execution))?;
+    let pending = store::pending(&tx.state(), Some(execution));
     for recorded in &pending {
-        store::set(tx, &recorded.space, recorded.retry.clone().held_past(reset))?;
+        store::set(tx, &recorded.space, recorded.retry.clone().held_past(reset));
     }
     Ok(FollowUps::wake_if(!pending.is_empty(), Wake::TurnRetry))
 }
@@ -241,12 +240,12 @@ struct PreviousAttempt {
 }
 
 /// Decode the space's most recent attempt, when one is recorded.
-fn previous_attempt(db: &Connection, space_id: &SpaceId) -> Result<Option<PreviousAttempt>> {
-    Ok(store::get(db, space_id)?.map(|recorded| PreviousAttempt {
+fn previous_attempt(state: &State, space_id: &SpaceId) -> Option<PreviousAttempt> {
+    store::get(state, space_id).map(|recorded| PreviousAttempt {
         execution: recorded.execution,
         delivered: recorded.delivered,
         retry: recorded.retry,
-    }))
+    })
 }
 
 /// The attempt of a turn of `execution` that ended on `failure`. It is the
@@ -286,8 +285,8 @@ fn next_attempt(
 }
 
 /// Drop the space's retry.
-pub fn cancel(db: &Write<'_>, space_id: &SpaceId) -> Result<()> {
-    store::delete(db, space_id, None)
+pub fn cancel(db: &Write<'_>, space_id: &SpaceId) {
+    store::delete(db, space_id, None);
 }
 
 /// A due retry, with whether it may be delivered: the reporting execution
@@ -301,11 +300,11 @@ struct Due {
 }
 
 /// The spaces whose retry is due at `now`.
-fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
-    Ok((store::pending(db, None)?.into_iter())
+fn due_spaces(state: &State, now: UnixTime) -> Vec<SpaceId> {
+    (store::pending(state, None).into_iter())
         .filter(|recorded| recorded.retry.due_at <= now)
         .map(|recorded| recorded.space)
-        .collect())
+        .collect()
 }
 
 /// Where a space's work stands, as `shoal done` records it.
@@ -333,10 +332,10 @@ fn due(
     space_id: &SpaceId,
     now: UnixTime,
 ) -> Result<Option<Due>> {
-    let Some(retry) = store::get(db, space_id)? else {
+    let Some(retry) = store::get(&db.state(), space_id) else {
         return Ok(None);
     };
-    let state = crate::turn_state::store::recorded(db, space_id)?;
+    let state = crate::turn_state::store::recorded(&db.state(), space_id);
     let snapshot = DueSnapshot {
         state: state.map(|state| (state.state, state.execution)),
         restored: crate::queue::store::restore_of(db, &retry.execution)?.is_some(),
@@ -369,10 +368,10 @@ fn due_of(snapshot: &DueSnapshot, now: UnixTime) -> Option<Due> {
 }
 
 /// When the next retry not yet delivered is due.
-fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
-    Ok((store::pending(db, None)?.into_iter())
+fn next_due(state: &State) -> Option<UnixTime> {
+    (store::pending(state, None).into_iter())
         .map(|recorded| recorded.retry.due_at)
-        .min())
+        .min()
 }
 
 /// Ask the agent to continue when the space's retry is still due at
@@ -390,20 +389,21 @@ fn deliver(
         return Ok(FollowUps::default());
     };
     if !due.deliverable {
-        cancel(tx, space_id)?;
+        cancel(tx, space_id);
         return Ok(FollowUps::default());
     }
     let message = continuation(due.failure, due.attempt);
     let kind = shoal_daemon_base::alerts::AlertKind::TurnRetried;
     let follow_ups = messages::queue_shoal_message(tx, records, space_id, kind, &message)?;
-    store::mark_delivered(tx, space_id)?;
+    store::mark_delivered(tx, space_id);
     Ok(follow_ups)
 }
 
 /// Hold the space's retry until at least `due_at`, keeping a later
 /// deadline, such as one a reset recorded after the failed delivery.
-fn postpone(db: &Write<'_>, space_id: &SpaceId, due_at: UnixTime) -> Result<()> {
-    if let Some(recorded) = store::get(db, space_id)?.filter(|recorded| !recorded.delivered) {
+fn postpone(db: &Write<'_>, space_id: &SpaceId, due_at: UnixTime) {
+    if let Some(recorded) = store::get(&db.state(), space_id).filter(|recorded| !recorded.delivered)
+    {
         let due_at = recorded.retry.due_at.max(due_at);
         store::set(
             db,
@@ -412,9 +412,8 @@ fn postpone(db: &Write<'_>, space_id: &SpaceId, due_at: UnixTime) -> Result<()> 
                 due_at,
                 ..recorded.retry
             },
-        )?;
+        );
     }
-    Ok(())
 }
 
 /// The message that asks the agent to continue.
@@ -492,8 +491,7 @@ impl Agents {
     /// The failure whose retry, not yet delivered, waits for the agent of
     /// the space `id`.
     pub async fn waiting_turn_retry(&self, id: &SpaceId) -> Result<Option<TurnFailure>> {
-        let id = id.to_owned();
-        let retry = self.store.read(move |tx| get(tx, &id)).await?;
+        let retry = get(&self.store.state(), id);
         Ok(retry
             .filter(|retry| !retry.delivered)
             .map(|retry| retry.failure))
@@ -523,11 +521,10 @@ impl Agents {
     /// queue, holds up no other and waits the first delay again. When the
     /// next one is due.
     pub async fn deliver_turn_retries(&self, now: UnixTime) -> Result<Option<UnixTime>> {
-        let due = self.store.read(move |tx| due_spaces(tx, now)).await?;
-        for space_id in due {
+        for space_id in due_spaces(&self.store.state(), now) {
             self.deliver_turn_retry(space_id, now).await?;
         }
-        self.store.read(|db| next_due(db)).await
+        Ok(next_due(&self.store.state()))
     }
 
     /// Deliver the space's retry due at `now`, or postpone it by the first
@@ -543,7 +540,10 @@ impl Agents {
                 log!("turn retry for {space_id} not delivered: {error:#}");
                 let due_at = now + FIRST_DELAY;
                 (self.store)
-                    .write(move |tx| postpone(tx, &space_id, due_at))
+                    .write(move |tx| {
+                        postpone(tx, &space_id, due_at);
+                        Ok(())
+                    })
                     .await?;
             }
         }

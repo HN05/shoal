@@ -157,27 +157,6 @@ fn cases() -> Vec<Case> {
             vec![json!({"space_id": "work", "kind": "parent_changed", "parent": null})],
         ),
         case(
-            "space_agent_state_set",
-            "",
-            "INSERT INTO space_agent_state(space_id,state) VALUES ('work','working')",
-            vec![json!({"space_id": "work", "kind": "agent_state",
-                "agent_state": {"state": "working"}})],
-        ),
-        case(
-            "space_agent_state_changed",
-            "INSERT INTO space_agent_state(space_id,state) VALUES ('work','working')",
-            "UPDATE space_agent_state SET state='idle' WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "agent_state",
-                "agent_state": {"state": "idle"}})],
-        ),
-        case(
-            "space_agent_state_cleared",
-            "INSERT INTO space_agent_state(space_id,state) VALUES ('work','working')",
-            "DELETE FROM space_agent_state WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "agent_state",
-                "agent_state": {"state": null}})],
-        ),
-        case(
             "space_created",
             "",
             "BEGIN;

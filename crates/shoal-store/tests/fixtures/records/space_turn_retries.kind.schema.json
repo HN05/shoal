@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "delivered": {
+      "type": "boolean"
+    },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "execution_id"
+  ],
+  "title": "StoredTurnRetry",
+  "type": "object"
+}

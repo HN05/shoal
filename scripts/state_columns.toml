@@ -12,6 +12,9 @@ observations = [
     # floor passes the repositories' migration that moved its rows into
     # records.
     "repository_operations.state",
+    # Core keeps the spaces' reported turn states, unwritten, until the
+    # floor passes the agents' migration that moved the rows that refer to
+    # them.
     "space_agent_state.state",
     # Core keeps the spaces' operations table, unwritten, until the floor
     # passes the spaces' migration that moved its rows into records.

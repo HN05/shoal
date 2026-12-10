@@ -4,7 +4,6 @@ use anyhow::Result;
 use shoal_daemon_base::callers::reach::Question;
 
 use anyhow::bail;
-use rusqlite::Connection;
 use shoal_store::tree::{self, OwnAgents, Receiver};
 
 use crate::{
@@ -335,7 +334,7 @@ enum Found {
 /// The coordinator of the space `id` for an event from `source`, as
 /// [`Coordination::route_up`] finds it.
 fn receiver(
-    db: &Connection,
+    db: &shoal_store::Read<'_>,
     id: &SpaceId,
     source: Source,
     agents: &tree::TrackedAgents,

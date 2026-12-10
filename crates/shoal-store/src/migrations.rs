@@ -3,11 +3,13 @@
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
 use crate::agent_handoffs::HandoffKind;
+use crate::agent_states::AgentStateKind;
 use crate::applied_reports::AppliedKind;
 use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::repositories::{RepositoryKind, table_reference};
 use crate::schema::{EACH, FieldEdit, LOG, Migration, Schema, Step, TableReference};
+use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
 mod records;
@@ -31,12 +33,14 @@ pub static CORE: Schema = Schema {
         HandoffKind::INFO,
         AppliedKind::INFO,
         ReachedKind::INFO,
+        AgentStateKind::INFO,
+        TurnRetryKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 465;
+pub const SCHEMA_VERSION: i64 = 466;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -166,6 +170,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         465,
         include_str!("migrations/0465_no_blocker_recordings.sql"),
         Some(Step::Fields(BLOCKER_RECORDING_FIELDS)),
+    ),
+    (
+        466,
+        include_str!("migrations/0466_turn_records.sql"),
+        Some(Step::Before(records::move_turns_into_records)),
     ),
 ];
 

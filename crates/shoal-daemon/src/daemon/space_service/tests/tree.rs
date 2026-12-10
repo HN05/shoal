@@ -1186,10 +1186,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "DELETE FROM space_agent_state WHERE space_id=?1",
-                [&requester],
-            )?;
+            shoal_agents::turn_state::store::forget(db, &requester);
             Ok(())
         })
         .await

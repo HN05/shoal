@@ -30,8 +30,8 @@ use shoal_protocol::model::{Located, QueueEntry, Repository, Space, Workspace};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
+use shoal_store::{State, Write};
 
 use crate::{
     config::{Config, Effective},
@@ -544,12 +544,8 @@ impl ReviewRecords for CoordinationRecords {
 }
 
 impl TurnRecords for CoordinationRecords {
-    fn agent_turn(
-        &self,
-        db: &Connection,
-        space: &SpaceId,
-    ) -> Result<(Option<i64>, Option<ExecutionId>)> {
-        crate::daemon::turn_state::turn_of(db, space)
+    fn agent_turn(&self, state: &State, space: &SpaceId) -> (Option<i64>, Option<ExecutionId>) {
+        crate::daemon::turn_state::turn_of(state, space)
     }
 }
 

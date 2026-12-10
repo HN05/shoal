@@ -265,11 +265,7 @@ async fn due_at(
     fixture: &crate::stand_in::Fixture,
     workspace: &crate::model::Workspace,
 ) -> UnixTime {
-    let space = workspace.id.clone();
-    let retry = (fixture.agents.store)
-        .read(move |db| super::super::get(db, &space))
-        .await
-        .unwrap();
+    let retry = super::super::get(&fixture.agents.store.state(), &workspace.id);
     retry.unwrap().due_at
 }
 

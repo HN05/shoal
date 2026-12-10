@@ -2,7 +2,6 @@
 //! recording that party's decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::transitions::Transition;
@@ -162,7 +161,7 @@ impl Walk {
 
     /// The parties, nearest first, with the spaces here that have one of
     /// `agents`. Space 0 ends them.
-    fn parties(&self, db: &Connection, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
+    fn parties(&self, db: &shoal_store::Read<'_>, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
         let elsewhere = self.elsewhere.clone();
         Ok(match &self.start {
             Start::Requester(requester) => deciders(db, requester, agents, elsewhere)?,
@@ -722,7 +721,7 @@ impl Coordination {
         self.store
             .write(move |tx| {
                 ensure!(
-                    walk.parties(tx, &agents)?.contains(&decider),
+                    walk.parties(&tx.read(), &agents)?.contains(&decider),
                     "approval request {number}: its decider left the spaces above it meanwhile",
                     number = number.approval()
                 );

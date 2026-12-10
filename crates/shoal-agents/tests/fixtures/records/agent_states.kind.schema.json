@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -22,9 +25,13 @@
     },
     "since": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "space_id",
     "since"
   ],
   "title": "StoredState",

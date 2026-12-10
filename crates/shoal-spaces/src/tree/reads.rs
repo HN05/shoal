@@ -11,6 +11,7 @@ use shoal_store::tree::{
 };
 
 use crate::model::SpaceRef;
+use shoal_store::Read;
 
 /// The recursive query `taken(id, depth)` of the space `?1` and each space
 /// its removal takes before it: the spaces below it. The parents a space
@@ -100,7 +101,8 @@ pub fn delegated_elsewhere(
 }
 
 /// As [`has_agent`] counts one.
-pub fn with_agents(db: &Connection, agents: &TrackedAgents) -> Result<HashSet<SpaceId>> {
+pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<SpaceId>> {
+    let agents = agents.with_reporting(db.state());
     Ok(db
         .prepare(&format!(
             "SELECT id FROM spaces WHERE {}",

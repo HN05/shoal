@@ -98,7 +98,7 @@ fn record(
     execution: &ExecutionId,
     failure: TurnFailure,
 ) -> Result<bool> {
-    cancel(tx, space_id)?;
+    cancel(tx, space_id);
     let noted = self::failure(&tx.state(), execution).is_some();
     let execution_id = execution.clone();
     tx.put(

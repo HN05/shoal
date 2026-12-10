@@ -235,7 +235,7 @@ fn record(
     };
     // Its last session keeps the turn it ended in, which goes with its
     // record.
-    let turn = crate::turn_state::reported_by_execution(tx, id)?;
+    let turn = crate::turn_state::reported_by_execution(&tx.state(), id);
     let decision = exit::exit(
         &exiting.facts,
         &exiting.ending,

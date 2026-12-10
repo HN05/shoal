@@ -649,7 +649,8 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
             .store
             .write(move |db| {
                 let by = std::time::Duration::from_secs(idle_for);
-                shoal_agents::turn_state::store::backdate(db, &id, by)
+                shoal_agents::turn_state::store::backdate(db, &id, by);
+                Ok(())
             })
             .await
             .unwrap();

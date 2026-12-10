@@ -35,7 +35,8 @@ struct Row {
 pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
     let mut spaces = HashMap::new();
     for mut row in rows(db)? {
-        row.started |= started::agent_started(db.state(), &row.id);
+        row.started |= started::agent_started(db.state(), &row.id)
+            || shoal_store::agent_states::get(db.state(), &row.id).is_some();
         let space = space(db, &row)?;
         spaces.insert(row.id, space);
     }
@@ -47,7 +48,6 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
         .prepare(&format!(
             "SELECT s.id,s.number,s.record AS space_record,
                 s.id NOT IN (SELECT id FROM workspaces)
-                    OR EXISTS(SELECT 1 FROM space_agent_state WHERE space_id=s.id)
              FROM spaces s WHERE NOT {}",
             shoal_store::spaces::built_in("s.id")
         ))?

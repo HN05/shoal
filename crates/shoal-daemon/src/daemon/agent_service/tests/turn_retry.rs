@@ -82,8 +82,7 @@ type Running = (
 const RETRY_ON: &str = "[agents.claude]\nretry = true\n";
 
 async fn retry(manager: &Manager, workspace: &Workspace) -> Option<TurnRetry> {
-    let id = workspace.id.clone();
-    manager.store.read(move |db| get(db, &id)).await.unwrap()
+    get(&manager.store.state(), &workspace.id)
 }
 
 async fn fail(
@@ -224,13 +223,9 @@ async fn a_chats_failed_turn_waits_past_its_reset_until_the_chat_is_done() {
         )
     };
     fail(TurnFailure::RateLimited).await.unwrap();
-    let id = chat.id.clone();
-    let pending = || {
-        let id = id.clone();
-        manager.store.read(move |db| get(db, &id))
-    };
+    let pending = || get(&manager.store.state(), &chat.id);
     assert_eq!(
-        pending().await.unwrap().map(|retry| retry.due_at),
+        pending().map(|retry| retry.due_at),
         Some(reset + RESET_MARGIN)
     );
     deliver_now(&manager).await;
@@ -245,13 +240,13 @@ async fn a_chats_failed_turn_waits_past_its_reset_until_the_chat_is_done() {
     assert_eq!(messages, [continuation(TurnFailure::RateLimited, 1)]);
 
     fail(TurnFailure::Overloaded).await.unwrap();
-    assert!(pending().await.unwrap().is_some());
+    assert!(pending().is_some());
     manager
         .spaces
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
-    assert_eq!(pending().await.unwrap(), None);
+    assert_eq!(pending(), None);
 }
 
 /// Disk space left out of a restore's wait, as the restores of agents

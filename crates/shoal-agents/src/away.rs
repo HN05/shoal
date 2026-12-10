@@ -252,7 +252,7 @@ impl Agents {
     async fn working_spaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
             .read(|tx| {
-                let working = (turn_state::all(tx)?.into_iter())
+                let working = (turn_state::all(tx.state()).into_iter())
                     .filter(|(_, state)| *state == AgentState::Working)
                     .map(|(id, _)| id);
                 Ok(working.collect())

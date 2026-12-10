@@ -3,6 +3,9 @@
     "AccountFingerprint": {
       "type": "string"
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "TurnFailure": {
       "enum": [
         "rate_limited",
@@ -81,13 +84,17 @@
           "type": "null"
         }
       ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "space_id",
     "failure",
     "attempt",
     "due_at"
   ],
-  "title": "StoredRetry",
+  "title": "StoredSpaceRetry",
   "type": "object"
 }

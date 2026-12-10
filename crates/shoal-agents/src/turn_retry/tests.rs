@@ -1,3 +1,4 @@
+use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
@@ -54,13 +55,7 @@ async fn another_agent(fixture: &Fixture, name: &str) -> (Workspace, ExecutionId
 const RETRY_ON: &str = "[agents.claude]\nretry = true\n";
 
 async fn retry(fixture: &Fixture, workspace: &Workspace) -> Option<TurnRetry> {
-    let id = workspace.id.clone();
-    fixture
-        .agents
-        .store
-        .read(move |db| get(db, &id))
-        .await
-        .unwrap()
+    get(&fixture.agents.store.state(), &workspace.id)
 }
 
 async fn fail(
@@ -434,8 +429,10 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
                 at_middle(failed_at),
             )?;
             assert_eq!(recorded, retrying);
-            let first = get(tx, &id)?.context("retry after the reset")?.due_at;
-            cancel(tx, &id)?;
+            let first = get(&tx.state(), &id)
+                .context("retry after the reset")?
+                .due_at;
+            cancel(tx, &id);
             assert_eq!(record_reset(tx, &execution, None)?, FollowUps::default());
             // ... or the failure is recorded first, and the reset holds it.
             let recorded = record_failure(
@@ -447,9 +444,9 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
                 at_middle(failed_at),
             )?;
             assert_eq!(recorded, retrying);
-            assert!(get(tx, &id)?.context("retry")?.due_at < reset);
+            assert!(get(&tx.state(), &id).context("retry")?.due_at < reset);
             assert_eq!(record_reset(tx, &execution, Some(reset))?, retrying);
-            let second = get(tx, &id)?.context("held retry")?.due_at;
+            let second = get(&tx.state(), &id).context("held retry")?.due_at;
             Ok::<_, anyhow::Error>((first, second))
         })
         .await?;
@@ -479,8 +476,8 @@ async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result
             )?;
             // The reset lands between the failed delivery and its postponement.
             let _held = record_reset(tx, &execution, Some(reset))?;
-            postpone(tx, &id, failed_at + FIRST_DELAY)?;
-            Ok::<_, anyhow::Error>(get(tx, &id)?.context("held retry")?.due_at)
+            postpone(tx, &id, failed_at + FIRST_DELAY);
+            Ok::<_, anyhow::Error>(get(&tx.state(), &id).context("held retry")?.due_at)
         })
         .await?;
     assert_eq!(due_at, reset + RESET_MARGIN);
@@ -511,7 +508,7 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                     failure.into(),
                     at_middle(now),
                 )?;
-                let pending = get(tx, &id)?.context("pending usage-limit retry")?;
+                let pending = get(&tx.state(), &id).context("pending usage-limit retry")?;
                 assert!(pending.due_at > now);
                 let delivered = deliver(tx, &*records, &id, pending.due_at)?;
                 assert_eq!(delivered, FollowUps::wake(Wake::Messages));
@@ -528,12 +525,14 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                 failure.into(),
                 at_middle(now),
             )?;
-            get(tx, &id)?.context("retry after eight days")
+            get(&tx.state(), &id).context("retry after eight days")
         })
         .await?;
     assert!(pending.attempt > 8);
     let reopened = Connection::open(fixture.agents.paths.database())?;
-    assert_eq!(get(&reopened, &workspace.id)?, Some(pending.clone()));
+    let reloaded = shoal_store::test_support::read_with(&reopened, crate::migrations::TESTED)?;
+    assert_eq!(get(reloaded.state(), &workspace.id), Some(pending.clone()));
+    drop(reloaded);
     drop(reopened);
     fixture.agents.deliver_turn_retries(pending.due_at).await?;
     assert_eq!(
@@ -826,10 +825,10 @@ fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
         resets_at: None,
         limit: None,
     };
-    store::put(&tx, &id, &execution, pending).unwrap();
-    store::mark_delivered(&tx, &id).unwrap();
+    store::put(&tx, &id, &execution, pending);
+    store::mark_delivered(&tx, &id);
     store::restore_ended(&tx, &execution).unwrap();
-    let kept = store::get(&tx, &id).unwrap();
+    let kept = store::get(&tx.state(), &id);
     assert!(kept.is_some_and(|kept| kept.delivered));
 }
 

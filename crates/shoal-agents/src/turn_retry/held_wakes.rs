@@ -3,8 +3,8 @@
 //! they stay unread until the retry's message, or an alert from the user or
 //! another agent, wakes the agent, and arrive with it.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::State;
 
 use super::RESET_MARGIN;
 use crate::{Agents, messages, state::TurnFailure, time::UnixTime};
@@ -14,20 +14,16 @@ impl Agents {
     /// for now: its turn retry waits for a limit to lift, and no alert from
     /// the user or another agent waits for it.
     pub async fn wakes_held(&self, id: &SpaceId) -> Result<bool> {
-        let (id, now) = (id.to_owned(), UnixTime::now());
-        self.store
-            .read(move |db| {
-                let party_waits = messages::party_alert_unread(db.state(), &id);
-                Ok(!party_waits && waits_for_lift(db, &id, now)?)
-            })
-            .await
+        let (state, now) = (self.store.state(), UnixTime::now());
+        let party_waits = messages::party_alert_unread(&state, id);
+        Ok(!party_waits && waits_for_lift(&state, id, now))
     }
 }
 
 /// Whether the space's turn retry, not delivered yet, waits at `now` for a
 /// limit to lift.
-fn waits_for_lift(db: &Connection, id: &SpaceId, now: UnixTime) -> Result<bool> {
-    Ok(super::store::get(db, id)?.is_some_and(|recorded| waits_for_limit(&recorded, now)))
+fn waits_for_lift(state: &State, id: &SpaceId, now: UnixTime) -> bool {
+    super::store::get(state, id).is_some_and(|recorded| waits_for_limit(&recorded, now))
 }
 
 /// Whether `recorded`, not delivered yet, waits at `now` for a limit to

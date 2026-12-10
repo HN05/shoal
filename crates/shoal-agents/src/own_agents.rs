@@ -18,7 +18,7 @@ impl Agents {
         let records = self.records.clone();
         let mut running = (self.store)
             .read(move |db| {
-                let mut running = turn_state::reported_untracked(db)?;
+                let mut running = turn_state::reported_untracked(db.state());
                 running.extend(records.spaces().converting_to_workspaces(db)?);
                 Ok(running)
             })
@@ -36,9 +36,7 @@ impl Agents {
     /// An agent saved for `shoal resume` and a failed launch report nothing
     /// until someone acts.
     pub async fn working_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let mut working = (self.store)
-            .read(|db| turn_state::reported_untracked(db))
-            .await?;
+        let mut working = turn_state::reported_untracked(&self.store.state());
         working.extend(self.running_agent_workspaces().await);
         working.extend(self.recorded_agent_spaces().await?);
         working.extend(self.admissible_agent_workspaces().await?);

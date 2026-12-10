@@ -166,11 +166,11 @@ fn interacted_with(db: &Read<'_>, id: &ExecutionId) -> Result<Interacted> {
 /// Whether the agent of execution `id` is still idle in the turn
 /// generation `between` names.
 fn idle_in_turn(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bool> {
-    let Some((space, recorded)) = crate::turn_state::store::reported_by(db, id)? else {
+    let Some((space, recorded)) = crate::turn_state::store::reported_by(db.state(), id) else {
         return Ok(false);
     };
     Ok(recorded.state == AgentState::Idle
-        && crate::turn_state::store::turn(db, &space)? == between.turn)
+        && crate::turn_state::store::turn(db.state(), &space) == between.turn)
 }
 
 /// Record that `protection` stops the agent of execution `id` at its
@@ -210,10 +210,9 @@ pub fn delete(tx: &Write<'_>, id: &ExecutionId) {
 /// the turn state it reported before, so nothing counts it idle in a turn
 /// it ended before its stop until it reports its own; its space's turn
 /// count continues.
-fn resume(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
+fn resume(db: &Write<'_>, id: &ExecutionId) {
     delete(db, id);
-    db.execute("DELETE FROM space_agent_state WHERE execution_id=?1", [id])?;
-    Ok(())
+    crate::turn_state::store::forget_reported_by(db, id);
 }
 
 /// Whether a stop is recorded for execution `id`, which a report from it
@@ -295,7 +294,12 @@ impl Agents {
     /// again, as [`resume`] does.
     pub async fn forget_resumed_stop(&self, id: &ExecutionId) -> Result<()> {
         let execution = id.to_owned();
-        self.store.write(move |tx| resume(tx, &execution)).await
+        self.store
+            .write(move |tx| {
+                resume(tx, &execution);
+                Ok(())
+            })
+            .await
     }
 
     /// Forget the stop of the agent of `id`, which its wrapper resumes for
@@ -305,7 +309,7 @@ impl Agents {
         let execution = id.to_owned();
         let follow_ups = (self.store)
             .write(move |tx| {
-                resume(tx, &execution)?;
+                resume(tx, &execution);
                 let event = crate::restarts::decide::Event::Resume;
                 crate::restarts::record::step(tx, &execution, &event)
             })

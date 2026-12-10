@@ -9,6 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 
 use crate::among::Among;
+use crate::{Read, State};
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
 /// reports turn states from hooks or not, as custom and Happy agents do not.
@@ -18,6 +19,14 @@ pub struct TrackedAgents(Vec<SpaceId>);
 impl TrackedAgents {
     pub fn of(agents: &[SpaceId]) -> Self {
         Self(agents.to_vec())
+    }
+
+    /// These agents and those whose agent reports its turn state in
+    /// `state`, which [`has_agent`] counts.
+    pub fn with_reporting(&self, state: &State) -> Self {
+        let mut agents = self.0.clone();
+        agents.extend(crate::agent_states::reporting_spaces(state));
+        Self(agents)
     }
 
     /// The JSON array of IDs that [`runs_agent`] reads as `?2`.
@@ -132,13 +141,13 @@ pub fn down(descend: &str) -> String {
     )
 }
 
-/// SQL true when the space in `column` has an agent: one that runs, an
-/// agent reporting its turn state, or a queued restore, whose agent
-/// receives what arrived once it starts.
+/// SQL true when the space in `column` has an agent: one that runs or
+/// reports its turn state, among those [`TrackedAgents::with_reporting`]
+/// binds as `?2`, or a queued restore, whose agent receives what arrived
+/// once it starts.
 pub fn has_agent(column: &str) -> String {
     format!(
-        "({} OR EXISTS (SELECT 1 FROM space_agent_state WHERE space_agent_state.space_id={column})
-            OR EXISTS (SELECT 1 FROM agent_queue
+        "({} OR EXISTS (SELECT 1 FROM agent_queue
                 WHERE agent_queue.space_id={column} AND agent_queue.kind='{}'))",
         runs_agent(column),
         shoal_protocol::state::QueueKind::Restore,
@@ -193,7 +202,8 @@ pub fn subtree(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceId>> {
 }
 
 /// The spaces above the space `id` that have an agent, nearest first.
-pub fn spaces_above(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
+pub fn spaces_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
+    let agents = agents.with_reporting(db.state());
     Ok(db
         .prepare(&format!(
             "{} SELECT id FROM up WHERE depth > 0 AND {} ORDER BY depth",
@@ -218,19 +228,20 @@ pub enum Receiver {
 /// Where what the space `id` sends up goes: to the nearest party above it
 /// that takes it, a space with an agent or else space 0, or to the first
 /// space above that this machine has not, where the tree goes on first.
-pub fn receiver_above(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
+pub fn receiver_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
     receiver(db, id, agents, 1)
 }
 
 /// [`receiver_above`], counting the space `id` itself, one of this
 /// machine's, as the nearest party.
-pub fn receiver_from(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
+pub fn receiver_from(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
     receiver(db, id, agents, 0)
 }
 
 /// The receiver from the space `id` up, from the depth `from`. A space this
 /// machine no longer has leads nowhere but to space 0.
-fn receiver(db: &Connection, id: &SpaceId, agents: &TrackedAgents, from: u32) -> Result<Receiver> {
+fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: u32) -> Result<Receiver> {
+    let agents = agents.with_reporting(db.state());
     let found = db
         .query_row(
             &format!(

@@ -3,22 +3,26 @@
     "attempt": 2,
     "due_at": 1795721037,
     "failure": "rate_limited",
-    "resets_at": 1795720977
+    "resets_at": 1795720977,
+    "space_id": "space-0"
   },
   {
     "attempt": 1,
     "due_at": 1795721037,
-    "failure": "overloaded"
+    "failure": "overloaded",
+    "space_id": "space-1"
   },
   {
     "attempt": 1,
     "due_at": 1795721037,
-    "failure": "server_error"
+    "failure": "server_error",
+    "space_id": "space-2"
   },
   {
     "attempt": 1,
     "due_at": 1795721037,
-    "failure": "other"
+    "failure": "other",
+    "space_id": "space-3"
   },
   {
     "attempt": 1,
@@ -31,7 +35,8 @@
       },
       "model": "opus"
     },
-    "resets_at": 1795720977
+    "resets_at": 1795720977,
+    "space_id": "space-4"
   },
   {
     "attempt": 1,
@@ -42,6 +47,7 @@
         "account": "5e8b",
         "upstream": "https://gateway.example"
       }
-    }
+    },
+    "space_id": "space-5"
   }
 ]

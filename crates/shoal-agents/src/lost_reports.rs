@@ -222,11 +222,7 @@ impl Agents {
         if hook_reports::last_delivered(&self.paths, space).is_some_and(|last| last > made) {
             return Ok(false);
         }
-        let id = space.to_owned();
-        let current = self
-            .store
-            .read(move |db| crate::turn_state::get(db, &id))
-            .await?;
+        let current = crate::turn_state::get(&self.store.state(), space);
         Ok(self.report_times.is_latest(space, current.as_ref(), made))
     }
 

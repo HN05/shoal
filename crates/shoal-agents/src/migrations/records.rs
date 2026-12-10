@@ -12,6 +12,7 @@ pub(super) mod executions;
 pub(super) mod machine;
 pub(super) mod operations;
 pub(super) mod spaces;
+pub(super) mod turns;
 
 /// A table whose rows become records of a kind.
 struct Moved {
