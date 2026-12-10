@@ -44,8 +44,8 @@ impl Items for GitLab {
         rest::list_items(repo, account, kind, &endpoint, search).await
     }
 
-    /// A merge request names the project it comes from only by ID, so one
-    /// from a fork reads that project for its path.
+    /// A merge request names the project it comes from only by ID, so one from
+    /// a fork reads that project for its path.
     async fn pull_details(
         &self,
         repo: &ForgeRepo,
@@ -65,7 +65,6 @@ impl Items for GitLab {
         Ok(pull)
     }
 
-    /// Look up the IDs of the users the edit adds that `current` has none for.
     async fn prepare_edit(
         &self,
         repo: &ForgeRepo,
@@ -95,9 +94,9 @@ impl Items for GitLab {
         Ok(())
     }
 
-    /// One update with every changed field; GitLab adds and removes labels by
-    /// name, keeps draft state in the title, replaces reviewers and assignees
-    /// by user ID and clears a milestone with ID 0.
+    /// GitLab adds and removes labels by name, keeps draft state in the title,
+    /// replaces reviewers and assignees by user ID and clears a milestone with
+    /// ID 0.
     fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
         let item = &current.item;
         let mut fields = serde_json::Map::new();
@@ -176,7 +175,6 @@ impl Items for GitLab {
         if head.repository.eq_ignore_ascii_case(&repo.path) {
             return Ok(listed);
         }
-        // A merge request names the project it comes from only by its ID.
         let fork = repo
             .sibling(head.repository)
             .read_repository(account)
@@ -226,7 +224,6 @@ impl ItemShapes for GitLab {
         "id"
     }
 
-    /// An issue or merge request as GitLab reports it.
     fn current(
         &self,
         repo: &ForgeRepo,
@@ -338,9 +335,8 @@ impl ItemShapes for GitLab {
         ))
     }
 
-    /// Only merge requests within the project: a fork is another project.
-    /// A fork's merge request names its project only by ID, which the
-    /// listing already matched.
+    /// A fork is another project, whose merge request names it only by ID, which
+    /// the listing already matched.
     fn has_head(&self, repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
         let own = head.repository.eq_ignore_ascii_case(&repo.path);
         pull["source_branch"] == head.branch.as_str()
@@ -371,13 +367,12 @@ impl ItemShapes for GitLab {
 /// Merge statuses during which GitLab has not yet decided mergeability.
 const UNDECIDED: [&str; 4] = ["unchecked", "checking", "preparing", "approvals_syncing"];
 
-/// Title prefixes that make a merge request a draft, including the former `WIP:`.
+/// Includes the former `WIP:`.
 const DRAFT: DraftMarker = DraftMarker {
     prefixes: &["Draft:", "[Draft]", "(Draft)", "Draft -", "WIP:"],
     marker: "Draft:",
 };
 
-/// The IDs of the users `names`, which `current` records.
 fn user_ids(current: &Current, names: &[String]) -> Result<Vec<u64>> {
     names
         .iter()
@@ -391,7 +386,7 @@ fn user_ids(current: &Current, names: &[String]) -> Result<Vec<u64>> {
         .collect()
 }
 
-/// Label names, listed as strings unless details were requested.
+/// GitLab lists label names as strings unless details were requested.
 fn labels(labels: &Value) -> Vec<String> {
     labels
         .as_array()
@@ -401,9 +396,9 @@ fn labels(labels: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The list endpoint that runs `search` for items of `kind`. GitLab keeps
-/// merged merge requests apart from closed ones, so a search for closed ones
-/// lists all and leaves the open ones for the caller to drop.
+/// GitLab keeps merged merge requests apart from closed ones, so a search
+/// for closed ones lists all and leaves the open ones for the caller to
+/// drop.
 fn search_endpoint(kind: ItemKind, search: &Search) -> String {
     let state = match (search.state, kind) {
         (StateFilter::Open, _) => "opened",
@@ -427,6 +422,5 @@ fn search_endpoint(kind: ItemKind, search: &Search) -> String {
     endpoint
 }
 
-/// The URLs of the open issues among `links` that block the linked issue.
 #[cfg(test)]
 mod tests;

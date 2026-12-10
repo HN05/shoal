@@ -76,7 +76,6 @@ impl RestReads for Bitbucket {
         statuses(&repo.pages(account, &format!("{pr}/statuses")).await?)
     }
 
-    /// Each participant's approval or change request.
     async fn verdicts(
         &self,
         repo: &ForgeRepo,
@@ -121,8 +120,6 @@ async fn view_details(
     })
 }
 
-/// Fills the item's comments and returns a pull request's reviews: one
-/// per inline thread, and one per approval or change request.
 async fn view_discussion(
     repo: &ForgeRepo,
     account: &Account,
@@ -157,7 +154,6 @@ async fn view_discussion(
     Ok(Some(reviews))
 }
 
-/// The newest status of each build, by its key.
 fn statuses(statuses: &[Value]) -> Result<Vec<HeadCheck>> {
     let keyed = statuses
         .iter()
@@ -187,7 +183,6 @@ fn statuses(statuses: &[Value]) -> Result<Vec<HeadCheck>> {
     Ok(rest::latest_by_key(keyed))
 }
 
-/// Participants who approved or requested changes.
 fn verdicts(pull: &Value) -> Result<Vec<(String, Verdict)>> {
     let mut verdicts = Vec::new();
     for participant in pull["participants"]
@@ -206,7 +201,6 @@ fn verdicts(pull: &Value) -> Result<Vec<(String, Verdict)>> {
     Ok(verdicts)
 }
 
-/// Comments, and a review for each inline thread with its replies.
 fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
     let comments = listed(comments);
     let root = roots(&comments);
@@ -252,7 +246,6 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
     )
 }
 
-/// An inline comment on the new side, or the old side of a removed line.
 fn review_comment(comment: &Value, thread: CommentId, resolved: bool) -> ReviewComment {
     let inline = &comment["inline"];
     ReviewComment {

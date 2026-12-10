@@ -1,5 +1,3 @@
-//! GitLab's reviews, posted as draft notes that GitLab publishes together
-//! with the body and the requested changes.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
@@ -34,8 +32,7 @@ use shoal_forge_types::{
 };
 
 impl Reviews for GitLab {
-    /// The project's members, inherited ones included; GitLab asks no
-    /// group for a review.
+    /// GitLab asks no group for a review.
     async fn reviewers(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
         let users = repo.pages(account, &repo.repo_endpoint("users")).await?;
         Ok(users
@@ -146,8 +143,7 @@ impl Reviews for GitLab {
     }
 }
 
-/// The diff of the merge request's version at its head, with the commits
-/// that version compares, which positions on it name.
+/// Positions on the diff name the commits its version compares.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let head = current
         .head_sha
@@ -162,7 +158,6 @@ async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<
     version_diff(&repo.send(account, &version).await?)
 }
 
-/// The ID of the version GitLab keeps of the diff at `head`.
 fn head_version(versions: &Value, head: &str) -> Result<u64> {
     versions
         .as_array()
@@ -174,7 +169,6 @@ fn head_version(versions: &Value, head: &str) -> Result<u64> {
         .context("a diff version has no ID")
 }
 
-/// The diff a version read reports, with the commits it compares.
 fn version_diff(version: &Value) -> Result<Diff> {
     let commit = |field: &str| {
         text(&version[field]).with_context(|| format!("the diff version has no {field}"))
@@ -195,17 +189,15 @@ fn version_diff(version: &Value) -> Result<Diff> {
     })
 }
 
-/// A file as a diff version lists it. A deleted file keeps its path as
-/// its new path.
+/// A deleted file keeps its path as its new path.
 fn changed_file(file: &Value) -> Result<FileDiff> {
     let path = text(&file["new_path"]).context("a changed file has no path")?;
     let old_path = text(&file["old_path"]).unwrap_or_else(|| path.clone());
     FileDiff::new(path, old_path, file["diff"].as_str().unwrap_or_default())
 }
 
-/// The requests that submit `review` of merge request `number`: a draft
-/// note on each line, then publishing them with the body as a summary and
-/// any requested changes, then an approval of the head.
+/// GitLab publishes the draft notes of a review together with the body and
+/// the requested changes.
 fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Result<Submission> {
     let merge_request = repo.item_endpoint(ItemKind::Pr, number.get());
     let drafts = review
@@ -238,8 +230,7 @@ fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Result
     Ok(Submission { drafts, requests })
 }
 
-/// The draft note of a line comment, positioned on its file's line in the
-/// diff version of the review's head: an unchanged line by both numbers.
+/// An unchanged line is positioned by both its numbers.
 fn draft_note(review: &PlacedReview, placed: &Placed) -> Result<Value> {
     let head = review.head.context("PR has no head commit")?;
     let bases = review.bases.context("the PR's diff has no base commits")?;
@@ -264,8 +255,6 @@ fn draft_note(review: &PlacedReview, placed: &Placed) -> Result<Value> {
     }))
 }
 
-/// The request that deletes the draft note a draft request's response
-/// describes.
 fn discard_draft(repo: &ForgeRepo, number: PullNumber, draft: &Value) -> Result<Request> {
     let id = draft["id"].as_u64().context("the draft note has no ID")?;
     let endpoint = format!(
@@ -275,8 +264,6 @@ fn discard_draft(repo: &ForgeRepo, number: PullNumber, draft: &Value) -> Result<
     Ok(Request::new(HttpMethod::Delete, endpoint, None))
 }
 
-/// Refuse a review while `account` has drafts pending on merge request
-/// `number`, which publishing the review would publish with it.
 async fn check(repo: &ForgeRepo, account: &Account, number: PullNumber) -> Result<()> {
     let endpoint = format!(
         "{}/draft_notes",
@@ -292,9 +279,9 @@ async fn check(repo: &ForgeRepo, account: &Account, number: PullNumber) -> Resul
     Ok(())
 }
 
-/// The activity keys of the notes `review` published. Publishing reports
-/// none, so they are the account's newest notes with the review's bodies;
-/// a note whose body GitLab rewrote is reported back like anyone else's.
+/// Publishing reports no notes, so they are the account's newest notes with
+/// the review's bodies; a note whose body GitLab rewrote is reported back
+/// like anyone else's.
 async fn keys(
     repo: &ForgeRepo,
     account: &Account,
@@ -311,8 +298,6 @@ async fn keys(
     Ok(published(&notes, author, review))
 }
 
-/// The keys of the newest of `notes`, newest first, that `author` wrote
-/// with the bodies of `review`, one note for each.
 fn published(notes: &Value, author: &Value, review: &PlacedReview) -> Vec<String> {
     let summary = (!review.body.is_empty()).then_some(review.body);
     let mut bodies: Vec<&str> = (review.comments.iter())
@@ -331,7 +316,6 @@ fn published(notes: &Value, author: &Value, review: &PlacedReview) -> Vec<String
     keys
 }
 
-/// The discussion with note `comment`, which replies and resolution name.
 fn find_thread(discussions: &[Value], comment: CommentId) -> Option<Thread> {
     discussions.iter().find_map(|discussion| {
         let notes = notes(discussion);

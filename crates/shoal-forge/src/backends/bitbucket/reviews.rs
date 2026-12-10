@@ -1,5 +1,3 @@
-//! Bitbucket Cloud's reviews. It takes a review as a comment for each line,
-//! then the body, then the verdict.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -30,7 +28,6 @@ use shoal_forge_types::{
 };
 
 impl Reviews for Bitbucket {
-    /// The members of the repository's workspace, by Atlassian account ID.
     async fn reviewers(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
         let endpoint = format!("workspaces/{}/members", repo.owner());
         let members = repo.pages(account, &endpoint).await?;
@@ -112,15 +109,13 @@ impl Reviews for Bitbucket {
     }
 }
 
-/// The pull request's diff from where its head forks from the
-/// destination, as Bitbucket shows it.
+/// Bitbucket shows a pull request's diff from where its head forks from the
+/// destination.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
     let request = Request::get(diff_endpoint(repo, current)?);
     Diff::parse(&repo.read_text(account, &request).await?.body)
 }
 
-/// The endpoint of the diff from the merge base of the pull request's
-/// head and destination commits to its head.
 fn diff_endpoint(repo: &ForgeRepo, current: &Current) -> Result<String> {
     let head = current
         .head_sha
@@ -132,9 +127,8 @@ fn diff_endpoint(repo: &ForgeRepo, current: &Current) -> Result<String> {
     Ok(repo.repo_endpoint(&format!("diff/{head}..{base}?topic=true")))
 }
 
-/// The requests that post `review` of pull request `number` in order: an
-/// inline comment on each line, the body as a comment, then approving or
-/// requesting changes.
+/// Bitbucket Cloud takes a review as a comment for each line, then the body,
+/// then the verdict.
 fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submission {
     let pull = repo.item_endpoint(ItemKind::Pr, number.get());
     let comment = |body: serde_json::Value| {
@@ -166,7 +160,6 @@ fn submit(repo: &ForgeRepo, number: PullNumber, review: &PlacedReview) -> Submis
     Submission::posting(requests)
 }
 
-/// The thread with `comment`, named by its first comment.
 fn find_thread(comments: &[Value], comment: CommentId) -> Option<Thread> {
     let comments = listed(comments);
     let root = roots(&comments);

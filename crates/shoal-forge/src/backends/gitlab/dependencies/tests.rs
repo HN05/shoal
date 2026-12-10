@@ -96,7 +96,6 @@ async fn listing_keeps_only_blocking_links_by_their_direction() {
     let before = server.received().len();
     let dependents = repo.issue_dependents(&account, IssueNumber::new(4)).await;
     let dependents = dependents.unwrap().expect("GitLab records dependencies");
-    // Both directions come from one read of the links.
     assert_eq!(server.received().len(), before + 1);
     let blocks: Vec<_> = (dependents.blocks.iter())
         .map(|item| item.url.number().get())

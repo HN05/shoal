@@ -1,5 +1,3 @@
-//! Bitbucket's branches. Its branch restrictions protect a branch from
-//! deletion by a pattern or by the branch's kind in the branching model.
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -87,9 +85,8 @@ impl OpenPulls for Bitbucket {
     }
 }
 
-/// The branches `listed`, each protected where a restriction of
-/// `restricted` matches it, by a pattern or by its kind in the repository's
-/// branching `model`.
+/// Bitbucket's branch restrictions protect a branch from deletion by a
+/// pattern or by the branch's kind in the branching model.
 fn restricted_branches(
     listed: &[Value],
     restricted: &[Value],
@@ -105,8 +102,6 @@ fn restricted_branches(
         .collect()
 }
 
-/// Whether `restriction` names the branch `name`, as `model` defines the
-/// kinds of branch a restriction may name.
 fn restriction_matches(restriction: &Value, model: &Value, name: &str) -> bool {
     match restriction["branch_match_kind"].as_str() {
         Some("glob") => {
@@ -118,8 +113,8 @@ fn restriction_matches(restriction: &Value, model: &Value, name: &str) -> bool {
     }
 }
 
-/// Whether `name` is a branch of `kind` in the branching `model`: its
-/// development or production branch by name, any other kind by its prefix.
+/// The branching model names its development and production branches, and
+/// any other kind of branch by its prefix.
 fn model_matches(model: &Value, kind: &str, name: &str) -> bool {
     match kind {
         "development" | "production" => {
@@ -136,8 +131,7 @@ fn model_matches(model: &Value, kind: &str, name: &str) -> bool {
     }
 }
 
-/// Whether the branch restriction pattern `pattern`, where `*` stands for
-/// any text, matches `name`.
+/// In a branch restriction's pattern, `*` stands for any text.
 fn glob_matches(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.split('*');
     let first = parts.next().unwrap_or_default();

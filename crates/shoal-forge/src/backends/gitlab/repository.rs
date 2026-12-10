@@ -1,4 +1,3 @@
-//! GitLab's repository endpoints and push access.
 use anyhow::Result;
 
 use crate::{

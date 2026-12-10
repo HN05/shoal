@@ -224,7 +224,6 @@ fn comment_authors_are_the_login_by_uuid_not_nickname() {
     let namesake = json!({"uuid": "{2}", "nickname": "sam"});
     assert!(same_account(&user, &json!({"uuid": "{1}", "nickname": "sam"})).unwrap());
     assert!(!same_account(&user, &namesake).unwrap());
-    // A deleted account's comment names no user.
     assert!(!same_account(&user, &Value::Null).unwrap());
     assert!(same_account(&json!({"nickname": "sam"}), &namesake).is_err());
 }

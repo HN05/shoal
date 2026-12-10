@@ -86,7 +86,6 @@ impl RestReads for GitLab {
         statuses(&repo.pages(account, &endpoint).await?)
     }
 
-    /// Reviewers' states, with every approval as an approving review.
     async fn verdicts(
         &self,
         repo: &ForgeRepo,
@@ -136,8 +135,6 @@ async fn view_details(
     })
 }
 
-/// The merge GitLab makes once the pipeline succeeds, squashed as the merge
-/// request says.
 fn auto_merge(merge_request: &Value) -> Option<AutoMerge> {
     let method = if merge_request["squash"] == true {
         MergeMethod::Squash
@@ -149,8 +146,6 @@ fn auto_merge(merge_request: &Value) -> Option<AutoMerge> {
     })
 }
 
-/// Fills the item's comments and returns a merge request's reviews: one
-/// per diff thread, and one per approval or change request.
 async fn view_discussion(
     repo: &ForgeRepo,
     account: &Account,
@@ -185,7 +180,6 @@ async fn view_discussion(
     Ok(Some(reviews))
 }
 
-/// The item's notes that people wrote, without GitLab's system notes.
 async fn item_notes(
     repo: &ForgeRepo,
     account: &Account,
@@ -198,7 +192,7 @@ async fn item_notes(
     Ok(notes)
 }
 
-/// Reviewers' latest states, then approvals, which outrank them.
+/// Approvals outrank reviewers' states.
 fn verdicts(reviewers: &Value, approvals: &Value) -> Result<Vec<(String, Verdict)>> {
     let mut verdicts = Vec::new();
     for reviewer in reviewers.as_array().context("reviewers are not a list")? {
@@ -220,7 +214,6 @@ fn verdicts(reviewers: &Value, approvals: &Value) -> Result<Vec<(String, Verdict
     Ok(verdicts)
 }
 
-/// Comments, and a review for each thread on the diff.
 fn discussions(discussions: &[Value]) -> (Vec<Comment>, Vec<Review>) {
     let mut comments = Vec::new();
     let mut reviews = Vec::new();
@@ -257,7 +250,6 @@ fn discussions(discussions: &[Value]) -> (Vec<Comment>, Vec<Review>) {
     (comments, reviews)
 }
 
-/// A diff note on the new side, or the old side of a removed line.
 fn review_comment(note: &Value, thread: CommentId) -> ReviewComment {
     let position = &note["position"];
     ReviewComment {
@@ -277,8 +269,8 @@ fn review_comment(note: &Value, thread: CommentId) -> ReviewComment {
     }
 }
 
-/// The newest status of each name, with a failure the job is allowed as a
-/// warning, which does not fail the PR's checks.
+/// A failure the job is allowed counts as a warning, which does not fail the
+/// PR's checks.
 fn statuses(statuses: &[Value]) -> Result<Vec<HeadCheck>> {
     latest_statuses(statuses)?
         .into_iter()

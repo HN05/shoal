@@ -1,6 +1,3 @@
-//! GitLab's attached files, uploaded to the project. Its web routes for an
-//! uploaded file take no access token, so downloads read the same file
-//! through the API.
 use anyhow::{Context, Result, ensure};
 
 use super::GitLab;
@@ -16,8 +13,8 @@ use crate::{
 use shoal_forge_types::{ForgeRepo, items::attach::Attachment};
 
 impl Attachments for GitLab {
-    /// GitLab's web routes for uploads take no access token, so the file
-    /// is read from the API route that serves the same upload.
+    /// GitLab's web routes for uploads take no access token, so the file is read
+    /// from the API route that serves the same upload.
     async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
         let endpoint = api_route(url)?;
         let url = format!("{}://{}/api/v4/{endpoint}", repo.web_scheme(), repo.host);
@@ -46,8 +43,8 @@ impl Attachments for GitLab {
     }
 }
 
-/// The API endpoint for the upload at `url`, a web URL naming its project or
-/// group by ID, `/-/project/<id>/uploads/<secret>/<file>`, or by path,
+/// An upload's web URL names its project or group by ID,
+/// `/-/project/<id>/uploads/<secret>/<file>`, or by path,
 /// `/<project path>/uploads/<secret>/<file>` and
 /// `/groups/<group path>/-/uploads/<secret>/<file>`.
 fn api_route(url: &str) -> Result<String> {
@@ -60,7 +57,6 @@ fn api_route(url: &str) -> Result<String> {
     )
 }
 
-/// The API endpoint for the upload a web URL's path `segments` name.
 fn route(segments: &[&str]) -> Option<String> {
     let [owner @ .., "uploads", secret, file] = segments else {
         return None;
@@ -76,8 +72,6 @@ fn route(segments: &[&str]) -> Option<String> {
     ))
 }
 
-/// The API endpoint of the project or group the path `segments` before
-/// `uploads` name.
 fn owner_endpoint(segments: &[&str]) -> Option<String> {
     match segments {
         ["-", "project", id] => numeric(id).then(|| format!("projects/{id}")),
@@ -96,7 +90,7 @@ fn numeric(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Whether `segments` name a namespace path, without GitLab's `-` separator.
+/// A namespace path has no GitLab `-` separator.
 fn is_path(segments: &[&str]) -> bool {
     !segments.is_empty()
         && segments
@@ -104,7 +98,6 @@ fn is_path(segments: &[&str]) -> bool {
             .all(|segment| is_name(segment) && *segment != "-")
 }
 
-/// Whether `segment` names something rather than moving along the path.
 fn is_name(segment: &str) -> bool {
     !matches!(segment, "" | "." | "..")
 }

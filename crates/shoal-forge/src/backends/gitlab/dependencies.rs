@@ -1,5 +1,3 @@
-//! GitLab's "is blocked by" issue links, which link only issues and need a
-//! plan with blocking links.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -23,10 +21,8 @@ use shoal_forge_types::{
     raw::HttpMethod,
 };
 
-/// The type of a link from an issue to one that blocks it.
 const BLOCKED_BY: &str = "is_blocked_by";
 
-/// The type of a link from an issue to one it blocks.
 const BLOCKS: &str = "blocks";
 
 impl Dependencies for GitLab {
@@ -44,7 +40,6 @@ impl Dependencies for GitLab {
         of_type(&links, BLOCKED_BY)
     }
 
-    /// Both directions come from one read of the issue's links.
     async fn list_dependents(
         &self,
         repo: &ForgeRepo,
@@ -87,7 +82,6 @@ impl Dependencies for GitLab {
     }
 }
 
-/// The links of issue `number`, of every type.
 async fn links(
     forge: &GitLab,
     repo: &ForgeRepo,
@@ -98,7 +92,6 @@ async fn links(
     repo.pages(account, &endpoint).await.hint_login(forge)
 }
 
-/// The issues `links` link by links of `link_type`.
 fn of_type(links: &[Value], link_type: &str) -> Result<Vec<Listed>> {
     (links.iter())
         .filter(|link| link["link_type"] == link_type)
@@ -106,7 +99,6 @@ fn of_type(links: &[Value], link_type: &str) -> Result<Vec<Listed>> {
         .collect()
 }
 
-/// The request that links `blocker` as blocking issue `number`.
 fn add_request(repo: &ForgeRepo, number: IssueNumber, blocker: &ItemRef) -> Request {
     let endpoint = repo.repo_endpoint(&format!("issues/{number}/links"));
     let body = json!({
@@ -117,8 +109,8 @@ fn add_request(repo: &ForgeRepo, number: IssueNumber, blocker: &ItemRef) -> Requ
     Request::new(HttpMethod::Post, endpoint, Some(body))
 }
 
-/// A linked issue as GitLab lists it, with the project's path from the
-/// issue's web URL, which ends in `/-/` and the issue's route.
+/// The project's path comes from the issue's web URL, which ends in `/-/`
+/// and the issue's route.
 fn listed(link: &Value) -> Result<Listed> {
     let url = link["web_url"]
         .as_str()
@@ -138,8 +130,7 @@ fn listed(link: &Value) -> Result<Listed> {
     })
 }
 
-/// Why GitLab would not record a dependency, as its refusal tells: a plan
-/// without blocking links refuses them.
+/// A plan without blocking links refuses them.
 fn unrecordable(refusal: &Refusal) -> Option<Unrecordable> {
     let plan = refusal
         .message
