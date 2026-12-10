@@ -130,7 +130,7 @@ fn prepared_on_laptop(machines: &Machines, id: &str) -> Value {
 #[test]
 fn a_space_starts_a_child_workspace_on_another_machine_that_clones_its_repository() {
     let machines = machines();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "child"]);
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "child", "workspace");
@@ -143,7 +143,7 @@ fn a_space_starts_a_child_workspace_on_another_machine_that_clones_its_repositor
 #[test]
 fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
     let machines = machines();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "child"]);
     assert!(started.status.success(), "{}", printed(&started));
     // The start shows the workspace, then its agent's queue entry.
@@ -184,13 +184,32 @@ fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
 #[test]
 fn a_start_on_another_machine_waits_for_the_preparation_there() {
     let machines = machines();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "child", "--wait"]);
     assert!(started.status.success(), "{}", printed(&started));
     // It returns the workspace once that machine prepared it.
     let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
     let workspace = shown.next().unwrap().unwrap();
     assert_eq!(workspace["state"], "ready", "{}", printed(&started));
+}
+
+#[test]
+fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
+    let machines = machines();
+    let blocker = workspace(&machines.hub, "blocker");
+    let repo = machines.hub.repo.to_str().unwrap();
+    let args = [repo, "--branch", "child", "--add-blocker", blocker.as_str()];
+    let started = start_in_coordinator(&machines, &args);
+    assert!(started.status.success(), "{}", printed(&started));
+    let child = on_laptop(&machines, "child", "workspace");
+    let child = child["id"].as_str().unwrap();
+    let held = machines.laptop.ok(&["status", child]);
+    let waits = &held["workspace"]["preparation_waits"]["for"];
+    assert_eq!(waits, "blockers", "{held}");
+    machines.hub.ok(&["done", &blocker]);
+    // The laptop prepares it in the scope of its parent, which the hub runs.
+    let status = prepared_on_laptop(&machines, child);
+    assert_eq!(status["workspace"]["state"], "ready", "{status}");
 }
 
 #[test]
@@ -202,7 +221,7 @@ fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
     // Debug builds only open an existing ownership lock of the host.
     fs::write(laptop.join("zmx.shoal-ownership.lock"), "").unwrap();
     fs::write(laptop.join("zmx-keep-sessions"), "").unwrap();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let mut command = machines.hub.command();
     let args = ["start", "--machine", "laptop", "--agent", "pi", &repo];
     command.args(args).args(["--branch", "child", "--here"]);
@@ -420,7 +439,7 @@ fn a_space_copies_to_another_machine_only_what_it_copies_here() {
 #[test]
 fn a_space_starts_a_child_chat_on_another_machine() {
     let machines = machines();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "chat", "--name", "talk"]);
     assert!(started.status.success(), "{}", printed(&started));
     let chat = on_laptop(&machines, "talk", "chat");
@@ -430,7 +449,7 @@ fn a_space_starts_a_child_chat_on_another_machine() {
 #[test]
 fn a_start_on_another_machine_takes_a_mode_only_that_machine_defines() {
     let machines = machines_with(("", &[]), "[modes.remote]\nworktree = false\n");
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "remote", "--name", "talk"]);
     assert!(started.status.success(), "{}", printed(&started));
     // That machine's mode starts a chat there.
@@ -444,7 +463,7 @@ fn a_first_start_on_another_machine_takes_a_mode_its_repository_defines() {
     // cloned yet.
     let tracked = [(".shoal.toml", "[modes.remote]\nworktree = false\n")];
     let machines = machines_with(("", &tracked), "");
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "remote", "--name", "talk"]);
     assert!(started.status.success(), "{}", printed(&started));
     let chat = on_laptop(&machines, "talk", "chat");
@@ -454,7 +473,7 @@ fn a_first_start_on_another_machine_takes_a_mode_its_repository_defines() {
 #[test]
 fn a_start_on_another_machine_carries_a_base_only_this_machine_has() {
     let machines = machines();
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     // A commit past `main` that only the hub has.
     let tree = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "local"];
     let commit = git_with_identity(&machines.hub.repo, &tree);
@@ -514,7 +533,7 @@ fn a_start_on_another_machine_bases_on_a_pushed_commit_its_clone_never_fetched()
         ],
     );
     git(&machines.hub.repo, &["fetch", "-q", "origin"]);
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "x", "--base", commit]);
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "x", "workspace");
@@ -529,7 +548,7 @@ fn the_user_starts_a_space_below_another_machine_s_space_there() {
     machines.laptop.ok(&["repo", "add", &machines.origin]);
     let there = workspace_of(&machines.laptop, "origin", "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    let repo = machines.hub.repo.to_str().unwrap().to_owned();
+    let repo = machines.hub.repo.to_str().unwrap();
     let args = [
         "start",
         &repo,

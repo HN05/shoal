@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 use std::collections::BTreeMap;
@@ -44,6 +45,10 @@ pub(crate) struct StoredPreparation {
     /// The space in whose scope it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) scope_space_id: Option<SpaceId>,
+    /// What the machine that runs that space vouched for it at the start,
+    /// where another machine runs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) vouched: Option<VouchedSpace>,
     /// A launch's agent waits to open the workspace.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) for_agent: bool,

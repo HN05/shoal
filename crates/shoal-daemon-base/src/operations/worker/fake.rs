@@ -1,5 +1,7 @@
 //! A worker tests drive: they write its output and choose its exit.
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_protocol::space_names::SpaceSelector;
 use std::{
     collections::HashMap,
     sync::{
@@ -56,6 +58,22 @@ pub fn take(id: &str) -> Fake {
         .unwrap()
         .remove(id)
         .expect("the operation started a worker")
+}
+
+/// The fake worker of the operation that works in the workspace
+/// `workspace`.
+pub fn take_in(workspace: &SpaceId) -> Fake {
+    let mut started = STARTED.lock().unwrap();
+    let selector = SpaceSelector::id(workspace);
+    let id = (started.iter_mut())
+        .find_map(|(id, fake)| {
+            let named = fake.order.spec.workspace_mut();
+            named
+                .is_some_and(|named| *named == selector)
+                .then(|| id.clone())
+        })
+        .expect("an operation in the workspace started a worker");
+    started.remove(&id).expect("the worker was just found")
 }
 
 impl Fake {

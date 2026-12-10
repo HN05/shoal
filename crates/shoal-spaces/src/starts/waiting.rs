@@ -13,6 +13,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 
 use shoal_store::State;
@@ -41,11 +42,11 @@ struct Waiting {
     waits: PreparationWait,
 }
 
-/// Also holds the space in whose scope it runs.
+/// Also holds the caller in whose scope it runs.
 struct Claimed {
     steps: Preparation,
     env: Option<BTreeMap<String, String>>,
-    scope: Option<SpaceId>,
+    caller: Caller,
 }
 
 impl Spaces {
@@ -63,8 +64,7 @@ impl Spaces {
         {
             Gate::Open => Ok(false),
             Gate::Closed(waits) => {
-                let scope = caller.space_id.clone().unless_root();
-                (self.record_waiting_preparation(&workspace.id, start, scope, &waits)).await?;
+                (self.record_waiting_preparation(&workspace.id, start, caller, &waits)).await?;
                 Ok(true)
             }
         }
@@ -173,10 +173,9 @@ impl Spaces {
     /// its start's coordinator or the user hears of.
     pub async fn release_preparation(&self, daemon: &Arc<dyn Daemon>, id: &SpaceId) {
         let released = async {
-            let Some(Claimed { steps, env, scope }) = self.claim_release(id).await? else {
+            let Some(Claimed { steps, env, caller }) = self.claim_release(id).await? else {
                 return Ok(None);
             };
-            let caller = Caller::of_space(SpaceId::or_root(scope.as_ref()));
             let workspace = SpaceSelector::id(id);
             let spec = OperationSpec::Prepare { workspace, steps };
             self.start_operation(spec, env, &caller).await.map(Some)
@@ -198,19 +197,20 @@ impl Spaces {
             .await
     }
 
-    /// Runs in the scope of the space `scope`.
+    /// Runs in the scope of `caller`, whose space another machine may run.
     async fn record_waiting_preparation(
         &self,
         id: &SpaceId,
         start: &PreparationStart,
-        scope: Option<SpaceId>,
+        caller: &Caller,
         waits: &PreparationWait,
     ) -> Result<()> {
         let waiting = StoredPreparation {
             workspace_id: id.clone(),
             steps: start.steps.clone().into(),
             env: start.env.clone(),
-            scope_space_id: scope,
+            scope_space_id: caller.space_id.clone().unless_root(),
+            vouched: caller.vouched.as_deref().cloned(),
             for_agent: start.for_agent,
             waits: waits.clone().into(),
         };
@@ -279,9 +279,20 @@ fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<
         return Ok(None);
     }
     records::forget(db, id);
+    let caller = scope_caller(waiting.scope_space_id, waiting.vouched);
     Ok(Some(Claimed {
         steps: waiting.steps.into(),
         env: waiting.env,
-        scope: waiting.scope_space_id,
+        caller,
     }))
+}
+
+/// The caller a preparation runs as once it stops waiting: as another
+/// machine vouched for its scope's space at the start, where that machine
+/// runs the space, else as that space here.
+fn scope_caller(scope: Option<SpaceId>, vouched: Option<VouchedSpace>) -> Caller {
+    match vouched {
+        Some(vouched) => Caller::vouched_for(vouched),
+        None => Caller::of_space(SpaceId::or_root(scope.as_ref())),
+    }
 }

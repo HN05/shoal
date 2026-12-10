@@ -724,7 +724,10 @@ else it may do there.
 
 A scoped caller's start that a blocker holds records its workspace below the
 caller at once, as any start does. The waiting preparation records the
-caller's space, in whose scope it runs once the work is done.
+caller's space, in whose scope it runs once the work is done. Where another
+machine runs that space, it also keeps what that machine vouched for the
+caller with the start, and runs as that vouched caller, as the start would
+have.
 
 ## Preparing a workspace
 

@@ -21,6 +21,100 @@
       ],
       "type": "string"
     },
+    "Attacher": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/Agent"
+            },
+            "execution": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentSessionId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "agent",
+            "execution"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ChainedMode": {
+      "properties": {
+        "given": {
+          "$ref": "#/$defs/PermissionsConfig",
+          "default": {}
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "given"
+      ],
+      "type": "object"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "Grant": {
+      "properties": {
+        "control": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "ItemInput": {
       "type": "string"
     },
@@ -114,6 +208,186 @@
         "direct"
       ],
       "type": "string"
+    },
+    "Permission": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Opening"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission2": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/OtherRepositories"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission3": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Pushes"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission4": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Acting"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission5": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Allowed"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "PermissionKey": {
+      "enum": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "skip_queue",
+        "user_holds",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers",
+        "read_any_space",
+        "control_any_space"
+      ],
+      "type": "string"
+    },
+    "PermissionSource": {
+      "enum": [
+        "mode",
+        "given",
+        "parent"
+      ],
+      "type": "string"
+    },
+    "Permissions": {
+      "properties": {
+        "admin": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "api_writes": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "ci_approve": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "control_any_space": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "daemon": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "decide": {
+          "$ref": "#/$defs/Permission5"
+        },
+        "issue_open": {
+          "$ref": "#/$defs/Permission"
+        },
+        "issue_other_repositories": {
+          "$ref": "#/$defs/Permission2"
+        },
+        "merge": {
+          "$ref": "#/$defs/Permission"
+        },
+        "notifications": {
+          "$ref": "#/$defs/Permission5"
+        },
+        "pr_open": {
+          "$ref": "#/$defs/Permission"
+        },
+        "pr_review": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "push": {
+          "$ref": "#/$defs/Permission3"
+        },
+        "read_any_space": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "skip_queue": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "triggers": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "user_holds": {
+          "$ref": "#/$defs/Permission4"
+        }
+      },
+      "required": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "skip_queue",
+        "user_holds",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers",
+        "read_any_space",
+        "control_any_space"
+      ],
+      "type": "object"
     },
     "PermissionsConfig": {
       "additionalProperties": false,
@@ -290,6 +564,12 @@
         }
       },
       "type": "object"
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
     },
     "Pushes": {
       "enum": [
@@ -504,6 +784,62 @@
           "type": "object"
         }
       ]
+    },
+    "VouchedSpace": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attacher"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chat_modes": {
+          "items": {
+            "$ref": "#/$defs/ChainedMode"
+          },
+          "type": "array"
+        },
+        "controls_every_space": {
+          "type": "boolean"
+        },
+        "granted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Grant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissions": {
+          "$ref": "#/$defs/Permissions"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "reads_every_space": {
+          "type": "boolean"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space",
+        "reads_every_space",
+        "controls_every_space",
+        "permissions",
+        "priority"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -532,6 +868,16 @@
     },
     "steps": {
       "$ref": "#/$defs/StoredSteps"
+    },
+    "vouched": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VouchedSpace"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "waits": {
       "$ref": "#/$defs/StoredWait"

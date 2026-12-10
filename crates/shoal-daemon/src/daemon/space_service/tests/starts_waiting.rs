@@ -8,7 +8,7 @@ use crate::protocol::QueuedLaunches;
 use crate::{
     daemon::{
         Manager,
-        test_support::{commit, git, global_config, manager, repository},
+        test_support::{commit, git, global_config, manager, repository, vouched_admin},
         workspace_files::Attacher,
     },
     model::{PreparationWait, Repository, Workspace},
@@ -16,6 +16,7 @@ use crate::{
     removal::{InspectionPolicy, UnsavedWork},
     state::{QueueState, WorkspaceState},
 };
+use shoal_protocol::config::permissions::Acting;
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 
 async fn register(manager: &Manager, temp: &tempfile::TempDir, name: &str) -> Repository {
@@ -54,6 +55,26 @@ async fn start_on(
     (start, base): (WorkspaceStart, Option<String>),
     blockers: Vec<Blocker>,
 ) -> StartedWorkspace {
+    let (opening, preparing) = opening_and_preparing((start, base), blockers);
+    manager
+        .spaces
+        .start_workspace(
+            &manager.daemon(),
+            (&repository.id).into(),
+            opening,
+            preparing,
+            Caller::root(),
+        )
+        .await
+        .unwrap()
+}
+
+/// The start of a new workspace that nothing follows, from `base` when
+/// given, its agent waiting for `blockers`.
+fn opening_and_preparing<'a>(
+    (start, base): (WorkspaceStart, Option<String>),
+    blockers: Vec<Blocker>,
+) -> (Opening<'a>, Preparing<LaunchRequest>) {
     let opening = Opening {
         start,
         base,
@@ -73,17 +94,7 @@ async fn start_on(
         unfollowed: true,
         env: None,
     };
-    manager
-        .spaces
-        .start_workspace(
-            &manager.daemon(),
-            (&repository.id).into(),
-            opening,
-            preparing,
-            Caller::root(),
-        )
-        .await
-        .unwrap()
+    (opening, preparing)
 }
 
 async fn read(manager: &Manager, workspace: &Workspace) -> Workspace {
@@ -208,6 +219,42 @@ async fn a_start_waits_for_disk_space_before_creating_its_worktree() {
     // branch as it is now.
     let branches = git(&repo.path, &["branch", "--list", "ui"]);
     assert_eq!(branches.trim(), "");
+}
+
+#[tokio::test]
+async fn a_waiting_start_from_another_machine_prepares_as_the_caller_it_vouched_for() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let api = create(&manager, &repo, "api").await;
+    let caller = vouched_admin(&manager, &api.id, Acting::Direct).await;
+    let low = "[machine.overload.warning]\ndisk_free_gib = 1000000000\n";
+    manager.publish_config(global_config(low));
+    let ui = (WorkspaceStart::Name("ui".into()), None);
+    let (opening, preparing) = opening_and_preparing(ui, Vec::new());
+    let started = (manager.spaces)
+        .start_workspace(
+            &manager.daemon(),
+            (&repo.id).into(),
+            opening,
+            preparing,
+            &caller,
+        )
+        .await
+        .unwrap();
+    let ui = *started.workspace;
+    assert_eq!(ui.preparation_waits, Some(PreparationWait::Disk));
+
+    manager.publish_config(global_config(""));
+    manager
+        .spaces
+        .start_waiting_preparations(&manager.daemon())
+        .await
+        .unwrap();
+    let worker = crate::daemon::operations::fake::take_in(&ui.id);
+    let token = worker.token.as_ref().expect("the worker acts in a scope");
+    let acting = manager.operations.caller(token).expect("its token is live");
+    assert_eq!(acting.space_id, caller.space_id);
+    assert_eq!(acting.vouched, caller.vouched);
 }
 
 #[tokio::test]

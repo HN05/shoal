@@ -1,4 +1,5 @@
 use serde_json::json;
+use shoal_protocol::config::permissions::{PermissionKey, Permissions, PermissionsConfig};
 
 use super::*;
 
@@ -61,7 +62,8 @@ fn steps() -> serde_json::Value {
 }
 
 /// Waiting preparations as their records keep them, one for each shape
-/// of their steps, with each environment, scope and wait.
+/// of their steps, with each environment, scope and wait, then those in
+/// the scope of a space another machine runs.
 pub(super) fn waiting() -> Vec<StoredPreparation> {
     let extras = [
         json!({"env": {"CI": "1"}, "scope_space_id": "work-1", "for_agent": true,
@@ -72,11 +74,69 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
         json!({"waits": {"for": "disk"}}),
     ];
     let steps = steps().as_array().unwrap().clone();
-    (steps.into_iter().zip(extras).enumerate())
+    let elsewhere = vouched().map(|vouched| {
+        let steps = json!({"setup": true, "post_setup": true,
+            "agent": {"agent": "claude", "prompt": null}});
+        let waiting = json!({"scope_space_id": "hub-space", "vouched": vouched,
+            "for_agent": true, "waits": {"for": "blockers", "blocked_by": ["api"]}});
+        (steps, waiting)
+    });
+    (steps.into_iter().zip(extras).chain(elsewhere).enumerate())
         .map(|(index, (steps, mut waiting))| {
             waiting["workspace_id"] = json!(format!("work-{index}"));
             waiting["steps"] = steps;
             serde_json::from_value(waiting).unwrap()
         })
         .collect()
+}
+
+/// What another machine vouched for a space it runs: a grant of each
+/// permission key, then of spaces and none, across each shape of its agent
+/// and its other fields.
+fn vouched() -> impl Iterator<Item = serde_json::Value> {
+    let grants = (PermissionKey::ALL.iter())
+        .map(|key| Some(json!({"key": key})))
+        .chain([
+            Some(json!({"read": ["work-0"], "control": ["work-1"]})),
+            None,
+        ]);
+    let agents = [
+        None,
+        Some(json!({"kind": "user"})),
+        Some(json!({"kind": "agent", "agent": "claude", "execution": "e1", "session": "s1"})),
+        Some(json!({"kind": "agent", "agent": "codex", "execution": "e2"})),
+    ];
+    (grants.zip(agents.into_iter().cycle()).enumerate()).map(|(index, (granted, agent))| {
+        let mut vouched = json!({"space": "hub-space", "reads_every_space": index % 2 == 0,
+            "controls_every_space": index % 2 == 1, "permissions": permissions(),
+            "priority": 50});
+        if let Some(granted) = granted {
+            vouched["granted"] = granted;
+        }
+        if let Some(agent) = agent {
+            vouched["agent"] = agent;
+        }
+        if index == 1 {
+            vouched["read_only"] = json!(true);
+            vouched["chat_modes"] =
+                json!([{"mode": "worker", "given": {"push": "deny"}}, {"given": {}}]);
+        }
+        vouched
+    })
+}
+
+/// Permissions that take each source in turn.
+fn permissions() -> serde_json::Value {
+    let mut permissions =
+        serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();
+    let sources = ["given", "mode", "parent"].into_iter().cycle();
+    for (permission, source) in permissions
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .zip(sources)
+    {
+        permission["from"] = json!(source);
+    }
+    permissions
 }

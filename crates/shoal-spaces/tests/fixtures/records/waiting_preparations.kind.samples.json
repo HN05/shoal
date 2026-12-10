@@ -171,5 +171,1946 @@
       "for": "disk"
     },
     "workspace_id": "work-4"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "issue_open"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-5"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "kind": "user"
+      },
+      "chat_modes": [
+        {
+          "given": {
+            "push": "deny"
+          },
+          "mode": "worker"
+        },
+        {
+          "given": {}
+        }
+      ],
+      "controls_every_space": true,
+      "granted": {
+        "key": "pr_open"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "read_only": true,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-6"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "granted": {
+        "key": "issue_other_repositories"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-7"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "codex",
+        "execution": "e2",
+        "kind": "agent"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "merge"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-8"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "push"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-9"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "kind": "user"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "api_writes"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-10"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "granted": {
+        "key": "daemon"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-11"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "codex",
+        "execution": "e2",
+        "kind": "agent"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "admin"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-12"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "skip_queue"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-13"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "kind": "user"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "user_holds"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-14"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "granted": {
+        "key": "notifications"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-15"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "codex",
+        "execution": "e2",
+        "kind": "agent"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "decide"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-16"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "ci_approve"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-17"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "kind": "user"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "pr_review"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-18"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "granted": {
+        "key": "triggers"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-19"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "codex",
+        "execution": "e2",
+        "kind": "agent"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "key": "read_any_space"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-20"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "control_any_space"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-21"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "kind": "user"
+      },
+      "controls_every_space": true,
+      "granted": {
+        "control": [
+          "work-1"
+        ],
+        "read": [
+          "work-0"
+        ]
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": false,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-22"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "agent": {
+        "agent": "claude",
+        "execution": "e1",
+        "kind": "agent",
+        "session": "s1"
+      },
+      "controls_every_space": false,
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skip_queue": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "given",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-23"
   }
 ]
