@@ -141,6 +141,16 @@ impl FieldChange {
                     object.push((Value::from(name), packed(value)));
                 }
             }
+            Self::Copy(from) => {
+                let Some(found) = at(object, from) else {
+                    return Ok(());
+                };
+                if at(object, name).is_some() {
+                    bail!("a record holds both {from} and {name}");
+                }
+                let value = object[found].1.clone();
+                object.push((Value::from(name), value));
+            }
         }
         Ok(())
     }

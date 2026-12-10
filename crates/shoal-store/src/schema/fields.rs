@@ -45,6 +45,9 @@ pub enum FieldChange {
     /// The field joins each object at its path that lacks it, with this
     /// value as JSON, as when a record gains a field every row must hold.
     Insert(&'static str),
+    /// The field is added, as a copy of the value its object holds as this
+    /// field, in each object that holds that one.
+    Copy(&'static str),
 }
 
 impl FieldEdit {
@@ -71,6 +74,23 @@ impl FieldEdit {
         path: &'static [&'static str],
     ) -> Self {
         let change = FieldChange::Drop;
+        Self {
+            table,
+            column,
+            path,
+            change,
+        }
+    }
+
+    /// Add the field at `path` of `table.column`'s records, as a copy of
+    /// the field `from` of the object that holds it.
+    pub const fn copy(
+        table: &'static str,
+        column: &'static str,
+        path: &'static [&'static str],
+        from: &'static str,
+    ) -> Self {
+        let change = FieldChange::Copy(from);
         Self {
             table,
             column,
@@ -209,6 +229,16 @@ impl FieldChange {
                 }
                 let value = serde_json::from_str(value)
                     .with_context(|| format!("the value of {name} is no JSON"))?;
+                object.insert(name.to_owned(), value);
+                Ok(true)
+            }
+            Self::Copy(from) => {
+                let Some(value) = object.get(from).cloned() else {
+                    return Ok(false);
+                };
+                if object.contains_key(name) {
+                    bail!("a record holds both {from} and {name}");
+                }
                 object.insert(name.to_owned(), value);
                 Ok(true)
             }

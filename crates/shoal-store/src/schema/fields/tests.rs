@@ -11,6 +11,7 @@ const EDITS: &[FieldEdit] = &[
     FieldEdit::rename("notes", "record", &["parts", EACH, "size"], "bytes"),
     FieldEdit::value("notes", "record", &["kinds"], "old", "new"),
     FieldEdit::insert("notes", "record", &["limits", "skills"], r#""deny""#),
+    FieldEdit::copy("notes", "record", &["owner", "id"], "name"),
 ];
 
 /// A schema whose second version renames and drops fields of its records.
@@ -161,6 +162,37 @@ fn a_value_rename_changes_the_value_and_the_items_that_match() -> Result<()> {
         ]
     );
     assert_eq!(updated(&db)?, [0, 1]);
+    Ok(())
+}
+
+#[test]
+fn a_copy_adds_the_field_to_each_object_that_holds_its_source() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"owner": {"kind": "team", "name": "core"}}),
+        json!({"owner": {"kind": "user"}}),
+        json!({"name": "top"}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&FIELDED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"owner": {"kind": "team", "name": "core", "id": "core"}}),
+            json!({"owner": {"kind": "user"}}),
+            json!({"name": "top"}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0]);
+    Ok(())
+}
+
+#[test]
+fn a_copy_onto_a_field_the_record_holds_fails_the_migration() -> Result<()> {
+    let held = json!({"owner": {"name": "core", "id": "other"}});
+    let mut db = at_first_version(std::slice::from_ref(&held))?;
+    let error = migrate::migrate_registered(&mut db, &[&FIELDED]).unwrap_err();
+    let error = format!("{error:#}");
+    assert!(error.contains("both name and id"), "{error}");
+    assert_eq!(records(&db)?, [held]);
     Ok(())
 }
 

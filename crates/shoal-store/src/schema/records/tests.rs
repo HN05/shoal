@@ -81,6 +81,23 @@ fn an_insert_adds_the_field_where_its_map_lacks_it() -> Result<()> {
 }
 
 #[test]
+fn a_copy_adds_the_field_where_the_map_holds_its_source() -> Result<()> {
+    let source = |fields: &[(&str, Value)]| record(&[("source", record(fields))]);
+    let copy = field("notes", &["source", "id"], FieldChange::Copy("name"));
+    let mut named = source(&[("name", Value::from("core"))]);
+    let mut unnamed = source(&[("kind", Value::from("manual"))]);
+    copy.make(&mut named)?;
+    copy.make(&mut unnamed)?;
+    let core = Value::from("core");
+    assert_eq!(named, source(&[("name", core.clone()), ("id", core)]));
+    assert_eq!(unnamed, source(&[("kind", Value::from("manual"))]));
+    let mut held = source(&[("name", Value::from("core")), ("id", Value::from("x"))]);
+    let error = copy.make(&mut held).unwrap_err();
+    assert!(error.to_string().contains("both name and id"), "{error:#}");
+    Ok(())
+}
+
+#[test]
 fn a_rename_onto_a_field_the_record_holds_fails() {
     let mut value = record(&[("a", Value::from(1)), ("b", Value::from(2))]);
     let rename = field("notes", &["a"], FieldChange::Rename("b"));
