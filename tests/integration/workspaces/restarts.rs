@@ -1,13 +1,7 @@
-//! `shoal restart` starts an agent's session again in a new wrapper, which the
-//! agent queue starts where the agent ran.
 use super::chats::start_test_chat;
 use super::zmx::wait_zmx_sessions_ended;
 use super::*;
 
-/// The old wrapper's process tree cannot start the agent, as one that lost
-/// access to the workspace's volume cannot. The new wrapper, which the agent
-/// queue starts in a detached zmx session, can, the old one finishes, and the
-/// run names that session.
 #[test]
 fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
     let fixture = Fixture::with_config(Some(&format!(
@@ -53,17 +47,14 @@ fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
     };
     assert_eq!(agent_restarted["space"], "renewed", "{restarted}");
     assert_eq!(agent_restarted["agent"], "claude", "{restarted}");
-    // The answer names the detached session the new wrapper runs in.
     assert_eq!(agent_restarted["place"]["host"], "zmx", "{restarted}");
     wait_until("agent to restore", || path.join("restored").exists());
-    // The old wrapper finished, and a new one runs the agent.
     assert!(
         try_wait_for(|| agent.agent.try_wait().unwrap()).is_some(),
         "the old wrapper still runs"
     );
     let new = wait_registered_execution(&fixture, "renewed")["id"].clone();
     assert_ne!(new, old);
-    // The old wrapper's end tells the user of no agent exit.
     let alerts = fixture.ok(&["alert", "list"]);
     let exits = alerts.as_array().into_iter().flatten();
     assert!(
@@ -76,9 +67,6 @@ fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
     wait_zmx_sessions_ended(fixture.root.path());
 }
 
-/// A chat restarts as `shoal resume` resumes it: the daemon saves its
-/// session and stops its agent, then restores it in a zmx session, where the
-/// agent continues the session.
 #[test]
 fn restart_restores_a_chat_in_a_new_place() {
     let fixture = Fixture::with_config(Some(
@@ -109,8 +97,6 @@ fn restart_restores_a_chat_in_a_new_place() {
         });
         wait_until("chat started", || home.join("chat-started").exists());
 
-        // It answers once the chat runs again, in the zmx session it opened,
-        // which is the chat's own.
         let restarted = fixture.ok(&["restart", &fixture.id("talk")]);
         assert_eq!(
             restarted["restarted"],
@@ -121,7 +107,6 @@ fn restart_restores_a_chat_in_a_new_place() {
             }]),
             "{restarted}"
         );
-        // The first agent ended, and the restored one continues its session.
         let (output, transcript) = chat.join().unwrap();
         assert!(
             output.status.success(),
@@ -138,10 +123,6 @@ fn restart_restores_a_chat_in_a_new_place() {
     wait_zmx_sessions_ended(&home);
 }
 
-/// `shoal restart --permission` starts the agent's new wrapper with the
-/// permissions it gives, even wider than its mode's, and the keys it leaves
-/// out keep the values given before, as a later restart without it keeps
-/// them all; an unknown key is refused before the agent stops.
 #[test]
 fn restart_gives_a_workspaces_agent_permissions() {
     let fixture = parent_fixture();
@@ -186,10 +167,6 @@ fn restart_gives_a_workspaces_agent_permissions() {
     wait_zmx_sessions_ended(fixture.root.path());
 }
 
-/// `shoal restart --permission` restores a chat with the permissions it
-/// gives, even wider than its mode's, keeping the keys it leaves out, as a
-/// later restart without it keeps them all; an unknown key is refused
-/// before the chat stops.
 #[test]
 fn restart_gives_a_chats_agent_permissions() {
     let fixture = parent_fixture();
@@ -248,9 +225,6 @@ fn restart_gives_a_chats_agent_permissions() {
     wait_zmx_sessions_ended(&home);
 }
 
-/// A workspace's agent restarts the agent of a workspace and of a chat below
-/// its own, one by one or all of them, and is refused its own and a
-/// workspace outside its tree.
 #[test]
 fn a_workspaces_agent_restarts_the_agents_below_its_workspace() {
     let fixture = parent_fixture();
@@ -258,8 +232,6 @@ fn a_workspaces_agent_restarts_the_agents_below_its_workspace() {
     restarts_the_agents_below(&fixture, &Parent::Workspace("parent"));
 }
 
-/// A chat's agent restarts the agents below its chat as a workspace's agent
-/// does below its workspace.
 #[test]
 fn a_chats_agent_restarts_the_agents_below_its_chat() {
     let fixture = parent_fixture();
@@ -272,8 +244,6 @@ fn a_chats_agent_restarts_the_agents_below_its_chat() {
     agent.wait().unwrap();
 }
 
-/// A workspace's agent resumes a chat below its own that the user's restart
-/// left stopped.
 #[test]
 fn a_workspaces_agent_resumes_the_chats_below() {
     let fixture = parent_fixture();
@@ -281,8 +251,6 @@ fn a_workspaces_agent_resumes_the_chats_below() {
     resumes_the_chats_below(&fixture, &Parent::Workspace("parent"));
 }
 
-/// A chat's agent resumes the chats below its chat, as a workspace's agent
-/// does.
 #[test]
 fn a_chats_agent_resumes_the_chats_below() {
     let fixture = parent_fixture();
@@ -295,8 +263,6 @@ fn a_chats_agent_resumes_the_chats_below() {
     agent.wait().unwrap();
 }
 
-/// A workspace's agent resumes the agent of a workspace below its own that
-/// the user's restart left stopped.
 #[test]
 fn a_workspaces_agent_resumes_the_agents_below_whoever_stopped_them() {
     let fixture = parent_fixture();
@@ -315,7 +281,6 @@ fn a_workspaces_agent_resumes_the_agents_below_whoever_stopped_them() {
     ]);
     let agent = Running::start(&fixture, "child", &child);
     let restored = agent.path.join("restored");
-    // No new wrapper can start, so the restart leaves the agent stopped.
     install_test_script(&zmx, "#!/bin/sh\nexit 1\n");
     let output = fixture.run(&["restart", &fixture.id("child")]);
     assert!(!output.status.success(), "{}", printed(&output));
@@ -328,9 +293,6 @@ fn a_workspaces_agent_resumes_the_agents_below_whoever_stopped_them() {
     wait_zmx_sessions_ended(&home);
 }
 
-/// A fixture whose workspace agents restart with `resume.sh` in their
-/// worktree, whose chats run `agent.sh` in the checkout, and whose detached
-/// places are zmx sessions.
 pub(super) fn parent_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(&format!(
         "{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n"
@@ -347,7 +309,6 @@ pub(super) fn parent_fixture() -> Fixture {
         ),
     )
     .unwrap();
-    // A restore runs the agent again, continuing its session.
     fs::write(
         fixture.repo.join("resume.sh"),
         "exec sh ./agent.sh --resume \"$@\"\n",
@@ -356,11 +317,8 @@ pub(super) fn parent_fixture() -> Fixture {
     fixture
 }
 
-/// The space whose agent runs a test's commands, with its scope.
 pub(super) enum Parent {
-    /// A workspace's process, by the workspace's name.
     Workspace(&'static str),
-    /// A chat's agent.
     Chat {
         name: &'static str,
         id: String,
@@ -369,7 +327,6 @@ pub(super) enum Parent {
 }
 
 impl Parent {
-    /// The chat `id`, named `name`, with the scope token its agent carries.
     pub(super) fn chat(fixture: &Fixture, name: &'static str, id: String) -> Self {
         let scope = fixture.request(serde_json::json!({"issue_scope": {"space": id}}));
         let token = scope["data"].as_str().unwrap().to_owned();
@@ -382,7 +339,6 @@ impl Parent {
         }
     }
 
-    /// Run `shoal --json <args>` as the space's agent runs it.
     pub(super) fn run(&self, fixture: &Fixture, args: &[&str]) -> Output {
         match self {
             Self::Workspace(name) => scoped_command(fixture, name, args),
@@ -398,7 +354,6 @@ impl Parent {
         }
     }
 
-    /// [`Self::run`], which must succeed, returning what it printed.
     pub(super) fn ok(&self, fixture: &Fixture, args: &[&str]) -> Value {
         let output = self.run(fixture, args);
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
@@ -406,9 +361,6 @@ impl Parent {
     }
 }
 
-/// `parent` restarts the agent of the workspace `child` and of the chat
-/// `talk` below it, and is refused its own space and the workspace `other`
-/// outside its tree.
 fn restarts_the_agents_below(fixture: &Fixture, parent: &Parent) {
     let home = fixture.root.path().to_owned();
     let repo = fixture.repo.to_str().unwrap();
@@ -440,7 +392,6 @@ fn restarts_the_agents_below(fixture: &Fixture, parent: &Parent) {
         "the old wrapper still runs"
     );
 
-    // A parent chat's agent marked its own start.
     let _ = fs::remove_file(home.join("chat-started"));
     std::thread::scope(|scope| {
         let chat = scope.spawn(|| {
@@ -476,17 +427,13 @@ fn restarts_the_agents_below(fixture: &Fixture, parent: &Parent) {
     wait_zmx_sessions_ended(&home);
 }
 
-/// A zmx that fails every command, saying so, so the daemon's log tells
-/// these failures from others.
+/// Its message tells these failures from others in the daemon's log.
 const FAILING_ZMX: &str = "#!/bin/sh\necho 'zmx fails in this test' >&2\nexit 1\n";
 
-/// `parent` resumes the chat `talk` below it once the user's restart, which
-/// no place could restore, left the chat stopped.
 fn resumes_the_chats_below(fixture: &Fixture, parent: &Parent) {
     let home = fixture.root.path().to_owned();
     let zmx = home.join("bin/zmx");
     let restored = home.join("chat-restored");
-    // A parent chat's agent marked its own start.
     let _ = fs::remove_file(home.join("chat-started"));
     std::thread::scope(|scope| {
         let chat = scope.spawn(|| {
@@ -520,19 +467,15 @@ fn resumes_the_chats_below(fixture: &Fixture, parent: &Parent) {
     wait_zmx_sessions_ended(&home);
 }
 
-/// The first wrapper of a workspace's agent, which the daemon stops when
-/// the test ends, so a test that fails first leaves nothing running.
+/// A test that fails first leaves nothing running.
 struct Running<'a> {
     fixture: &'a Fixture,
     workspace: &'a str,
-    /// The workspace's worktree.
     path: PathBuf,
     agent: Child,
 }
 
 impl<'a> Running<'a> {
-    /// Start the agent of `workspace`, as `shoal start` reported it, which
-    /// `resume.sh` restores, once it runs.
     fn start(fixture: &'a Fixture, workspace: &'a str, started: &Value) -> Self {
         let path = PathBuf::from(started["path"].as_str().unwrap());
         install_fake_agent(&path);

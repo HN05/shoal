@@ -1,11 +1,8 @@
-//! Happy as an agent host: launches, prompts and chats.
 use super::chats::{CHAT_NAME, after_temp_dirs};
 use super::forge::github_issue;
 use super::start::{GUIDANCE_START, after_guidance, strip_shoal_arguments};
 use super::*;
 
-/// A stand-in for Happy's CLI that records how it was started, writes a line
-/// of output, and then waits to be stopped.
 fn install_fake_happy(fixture: &Fixture) -> PathBuf {
     let bin = fixture.root.path().join("bin");
     let script = bin.join("happy");
@@ -26,7 +23,6 @@ fn process_alive(pid: u32) -> bool {
 
 const HAPPY_ENABLED: &str = "[agents.happy]\nenabled = true\n";
 
-/// No terminal host opens a place: the default one is turned off.
 const NO_HOST: &str = "[terminal]\ndefault_host = 'herdr'\n[terminal.herdr]\nenabled = false\n";
 
 #[test]
@@ -49,7 +45,6 @@ fn happy_agents_are_refused_until_enabled() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    // The refusal comes before any work is created.
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
 }
 
@@ -63,7 +58,6 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
     for (operation, agent) in [("stop", "codex"), ("rm", "claude")] {
         let name = format!("happy-{agent}");
         let launch = if agent == "codex" {
-            // No Happy daemon state: warn, but launch anyway.
             let output = fixture
                 .command()
                 .args([
@@ -92,7 +86,6 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
             let launch: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
             assert!(lines.next().is_none());
             assert_eq!(launch["start"]["happy_daemon_recorded"], false);
-            // Happy's Codex takes Shoal's guidance as its first message.
             let session = launch["start"]["happy_session_id"].as_str().unwrap();
             assert!(server.first_message(session).starts_with(GUIDANCE_START));
             let config: toml::Value = toml::from_str(
@@ -143,7 +136,6 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
             let launch: Value = happy_launch(&output);
             assert_eq!(launch["space"]["id"], workspace["id"]);
             assert_eq!(launch["start"]["happy_daemon_recorded"], true);
-            // Detached Claude launches skip the trust dialog like `shoal claude`.
             let config: Value =
                 serde_json::from_str(&fs::read_to_string(&claude_config).unwrap()).unwrap();
             let repository = fixture.ok(&["repo", "ls"])[0].clone();
@@ -310,7 +302,6 @@ fn happy_issue_prompts_reach_claude_as_arguments_and_codex_as_its_first_message(
                     "test"
                 ]
             );
-            // The guidance and the issue arrive together as its first message.
             let session = launch["start"]["happy_session_id"].as_str().unwrap();
             let message = server.first_message(session);
             let prompt = after_guidance(&message);
@@ -329,7 +320,6 @@ fn happy_issue_prompts_reach_claude_as_arguments_and_codex_as_its_first_message(
     }
 }
 
-/// A local stand-in for Happy's server; killed when dropped.
 struct FakeHappyServer {
     child: Child,
     url: String,
@@ -341,7 +331,6 @@ impl FakeHappyServer {
         Self::start_with(fixture, &[])
     }
 
-    /// A server that refuses every message posted to a session.
     fn rejecting_messages(fixture: &Fixture) -> Self {
         Self::start_with(fixture, &["--reject-messages"])
     }
@@ -373,8 +362,6 @@ impl FakeHappyServer {
         serde_json::from_str(&fs::read_to_string(&self.record).unwrap()).unwrap()
     }
 
-    /// The one message Shoal posted to `session`, of encryption `variant`
-    /// with `key`.
     fn message(&self, session: &str, variant: &str, key: &[u8]) -> Value {
         use base64::Engine;
         let state = self.state();
@@ -387,20 +374,15 @@ impl FakeHappyServer {
         shoal_core::test_support::happy_message(variant, key, &content)
     }
 
-    /// The text of the one message Shoal posted to `session` for the login
-    /// [`log_in_to_happy`] writes.
     fn first_message(&self, session: &str) -> String {
         let message = self.message(session, "legacy", &HAPPY_SECRET);
         message["content"]["text"].as_str().unwrap().to_owned()
     }
 }
 
-/// The account secret of the login [`log_in_to_happy`] writes.
 const HAPPY_SECRET: [u8; 32] = [7; 32];
 
-/// Log the fixture's machine in to Happy on `server`, as a legacy account
-/// whose secret is [`HAPPY_SECRET`]; Happy's Codex needs that to receive its
-/// first message.
+/// Happy's Codex needs a login to receive its first message.
 fn log_in_to_happy(fixture: &Fixture, server: &FakeHappyServer) {
     use base64::Engine;
     let home = fixture.root.path().join(".happy");
@@ -476,7 +458,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
             .unwrap()
             .to_owned();
         assert!(session_id.starts_with("session-"));
-        // The message reached the session, so nothing is left for the user to send.
         assert_eq!(launch["start"].get("prompt_file"), None, "{launch}");
         assert_eq!(launch["start"].get("prompt_delivered"), None, "{launch}");
         let state_dir = Path::new(launch["start"]["log"].as_str().unwrap())
@@ -488,7 +469,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
             .collect();
         assert_eq!(prompts, Vec::<String>::new());
 
-        // The CLI was launched attached to the seeded session.
         wait_until("fake happy record", || record.exists());
         let recorded = fs::read_to_string(&record).unwrap();
         let reconnect = recorded
@@ -509,8 +489,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
             "{recorded}"
         );
 
-        // The server saw a session created the way happy-cli creates them,
-        // a wait for it to come alive, and one encrypted user message.
         let state = server.state();
         let requests = state["requests"].as_array().unwrap();
         let created = requests
@@ -537,7 +515,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
         assert!(requests.iter().any(|r| r["path"] == "/v2/sessions/active"));
         let session_key = base64.decode(fields[1]).unwrap();
         let message = server.message(&session_id, variant, &session_key);
-        // Happy's Codex takes Shoal's guidance as its first message.
         let text = message["content"]["text"].as_str().unwrap();
         assert!(text.starts_with(GUIDANCE_START), "{text}");
         assert_eq!(
@@ -562,7 +539,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
         fs::remove_file(&record).unwrap();
     }
 
-    // A seeded session that no launch will ever attach to is deleted again.
     fixture.add("orphan");
     let launch_orphan = || {
         fixture
@@ -589,7 +565,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
             .output()
             .unwrap()
     };
-    // A missing happy is refused before any session is seeded.
     let happy = fixture.root.path().join("bin/happy");
     fs::remove_file(&happy).unwrap();
     let requests = server.state()["requests"].as_array().unwrap().len();
@@ -599,7 +574,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
         server.state()["requests"].as_array().unwrap().len(),
         requests
     );
-    // An executable that cannot start fails only after seeding.
     install_test_script_with_mode(&happy, "#!/nonexistent/interpreter\n", 0o700);
     let output = launch_orphan();
     assert!(!output.status.success(), "{}", printed(&output));
@@ -615,8 +589,6 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
     assert_eq!(state["sessions"].as_object().unwrap().len(), 2, "{state}");
 }
 
-/// A Happy Codex launch whose session Happy's server cannot create, which
-/// its first message needs, is refused before anything runs.
 #[test]
 fn a_happy_codex_launch_happy_cannot_seed_is_refused_before_it_starts() {
     let fixture = Fixture::with_config(Some(HAPPY_ENABLED));
@@ -636,7 +608,6 @@ fn a_happy_codex_launch_happy_cannot_seed_is_refused_before_it_starts() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("logged in to Happy"), "{stderr}");
     };
-    // Not logged in, then logged in with a token the server refuses.
     start();
     log_in_to_happy(&fixture, &server);
     let wrong = serde_json::json!({"token": "wrong", "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="});
@@ -652,9 +623,6 @@ fn a_happy_codex_launch_happy_cannot_seed_is_refused_before_it_starts() {
     assert_eq!(server.state()["sessions"], serde_json::json!({}));
 }
 
-/// A Happy Codex session that does not receive its first message is no
-/// working launch: Shoal stops it and deletes its seeded session, and the
-/// launch fails.
 #[test]
 fn a_happy_codex_session_that_misses_its_first_message_is_stopped() {
     let fixture = Fixture::with_config(Some(HAPPY_ENABLED));
@@ -671,7 +639,6 @@ fn a_happy_codex_session_that_misses_its_first_message_is_stopped() {
         .output()
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
-    // The session ran and attached before its message was refused.
     assert!(record.exists());
     wait_until("the session to stop", || {
         fixture.ok(&["status", &id])["executions"] == serde_json::json!([])
@@ -729,7 +696,6 @@ done
         .output()
         .unwrap();
     assert!(started.status.success(), "{}", printed(&started));
-    // The start shows the recorded chat, then the session it started.
     let started = String::from_utf8_lossy(&started.stdout);
     let started: Value = serde_json::from_str(started.lines().last().unwrap()).unwrap();
     wait_until("the Happy fixture to publish its launch", || {
@@ -750,8 +716,6 @@ done
     assert_eq!(workspace["state"], "ready");
 }
 
-/// A detached chat's Git asks Shoal's helper for the agent token of a host
-/// with one, after clearing the user's helpers for it.
 #[test]
 fn happy_chats_get_the_agent_token_helper_for_git() {
     let fixture = Fixture::with_config(Some(&format!(
@@ -803,7 +767,6 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     log_in_to_happy(&fixture, &server);
     let repo = fixture.repo.to_str().unwrap();
     let checkout = fs::canonicalize(&fixture.repo).unwrap();
-    // Started from a Rex block, a detached chat still runs elsewhere.
     let rex_bin = fixture.root.path().join("rex-bin");
     install_test_script(rex_bin.join("rex"), "#!/bin/sh\nexit 9\n");
     let chat = |agent: &str| {
@@ -820,7 +783,6 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", printed(&output));
-        // The start shows the recorded chat, then the session it started.
         let started = String::from_utf8_lossy(&output.stdout);
         let started: Value = serde_json::from_str(started.lines().last().unwrap()).unwrap();
         wait_until("fake happy record", || record.exists());
@@ -840,7 +802,6 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
             .collect()
     };
 
-    // Happy's Claude takes the instructions as arguments and waits.
     let (started, recorded) = chat("happy-claude");
     let chat_record = &started["space"];
     assert_eq!(chat_record["agent"], "happy-claude");
@@ -874,9 +835,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     );
     assert_eq!(after_temp_dirs(&claude[7..]), ["--model", "test"]);
     assert_eq!(started["start"]["happy_session_id"], Value::Null);
-    // The chat lasts while the session runs, not the command that started it.
     let pid = started["start"]["pid"].as_u64().unwrap();
-    // Recorded before its agent registered, it runs once it did.
     let mut running = chat_record.clone();
     running["space_state"]["agent"] = serde_json::json!({"state": "running"});
     running["space_state"]["retention"] = serde_json::json!([{"claim": "agent_running"}]);
@@ -890,9 +849,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
         fs::read_to_string(&log).is_ok_and(|output| output.contains("hello from happy"))
     });
 
-    // Happy's Codex takes them as its first message.
     let (started, recorded) = chat("happy-codex");
-    // Names may repeat, so the second chat takes the same one.
     assert_eq!(started["space"]["name"], CHAT_NAME);
     assert_eq!(
         args(&recorded),
@@ -919,8 +876,6 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     });
 }
 
-/// The launch report of a start whose agent Happy took over, its last
-/// line, as opposed to a queue entry.
 fn happy_launch(output: &Output) -> Value {
     assert!(output.status.success(), "{}", printed(output));
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -932,9 +887,6 @@ fn happy_launch(output: &Output) -> Value {
     launch
 }
 
-/// Without a terminal, an agent Happy runs leaves the call at once anyway,
-/// so its start hands it over here, needing no host to start it in the
-/// background; one that waits for other work starts from the queue.
 #[test]
 fn a_start_without_a_terminal_hands_a_happy_agent_over_here() {
     let fixture = Fixture::with_config(Some(&format!("{UNLIMITED_AGENTS}{HAPPY_ENABLED}")));
@@ -956,7 +908,6 @@ fn a_start_without_a_terminal_hands_a_happy_agent_over_here() {
             .unwrap()
     };
     happy_launch(&start(&["--branch", "placed"]));
-    // As does a start of an existing workspace's agent.
     fixture.add("existing");
     let existing = fixture
         .command()
@@ -987,8 +938,6 @@ fn a_start_without_a_terminal_hands_a_happy_agent_over_here() {
     fixture.ok(&["stop", &fixture.id("next")]);
 }
 
-/// Without a terminal, an agent Happy runs starts here only when the agent
-/// limits admit it; with every slot taken it waits in the queue.
 #[test]
 fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     let fixture = Fixture::with_config(Some(&format!(
@@ -1038,7 +987,6 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     let entry: Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
     assert_eq!(entry["state"], "queued", "{stdout}");
     assert!(!record.exists());
-    // It waits as a launch in the workspace it set up, which it keeps.
     let status = fixture.ok(&["status", &fixture.id("happy")]);
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"]))[0]["space_id"],
@@ -1048,8 +996,6 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
         status["cleanup_reason"]["reason"], "queued_agent",
         "{status}"
     );
-    // Once the slot frees, the daemon starts it the way Happy runs, which
-    // needs no terminal host: its agent runs, rather than the start failing.
     fixture.ok(&["rm", "--wait", &fixture.id("first"), "--yes"]);
     first.wait().unwrap();
     let happy = fixture.id("happy");
@@ -1073,9 +1019,6 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     fixture.ok(&["stop", &fixture.id("happy")]);
 }
 
-/// A Happy chat whose session Happy cannot prepare, as without a login,
-/// fails its start through the agent queue, as any chat's start does: the
-/// chat stays with its failed launch for `shoal resume`.
 #[test]
 fn a_happy_chat_whose_start_fails_keeps_its_failed_launch() {
     let fixture = Fixture::with_config(Some(HAPPY_ENABLED));
