@@ -13,6 +13,10 @@ use crate::time::UnixTime;
 /// after the launch left the queue.
 const KEPT: Duration = Duration::from_secs(15 * 60);
 
+/// How long the start of a trigger firing's launch stays recorded, so that
+/// the trigger finds it after a restart however long the daemon was down.
+const KEPT_FOR_FIRING: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
 shoal_store::stored_record! {
     /// Where and when a launch started its agent. It outlives the queue
     /// entry and the workspace, until it expires.
@@ -53,7 +57,11 @@ pub(crate) struct StoredStart {
 impl StoredStart {
     /// Whether it is still kept at `now`.
     fn kept(&self, now: UnixTime) -> bool {
-        self.started_at > now - KEPT
+        let kept = match self.firing {
+            Some(_) => KEPT_FOR_FIRING,
+            None => KEPT,
+        };
+        self.started_at > now - kept
     }
 }
 
