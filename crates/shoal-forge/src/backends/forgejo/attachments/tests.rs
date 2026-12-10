@@ -1,10 +1,10 @@
 use super::*;
 
-fn settings(enabled: bool, allowed_types: &str, max_size: u64) -> Settings {
+fn settings(enabled: bool, allowed_types: &str, max_size_mib: u64) -> Settings {
     Settings {
         enabled,
         allowed_types: allowed_types.to_owned(),
-        max_size,
+        max_size_mib,
     }
 }
 
