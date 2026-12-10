@@ -32,16 +32,20 @@ fn final_message_is_what_the_agent_said_or_none() {
 }
 
 #[test]
-fn every_stop_reason_but_refusal_ends_the_turn_normally() {
+fn the_agents_own_stop_reasons_but_refusal_end_the_turn_normally() {
     for reason in [
         StopReason::EndTurn,
         StopReason::MaxTokens,
         StopReason::MaxTurnRequests,
-        StopReason::Cancelled,
     ] {
         assert_eq!(ended(&Ok(reason)), Ended::Idle, "{reason:?}");
     }
     assert_eq!(ended(&Ok(StopReason::Refusal)), Ended::Refused);
+}
+
+#[test]
+fn a_cancelled_turn_is_left_to_what_cancelled_it() {
+    assert_eq!(ended(&Ok(StopReason::Cancelled)), Ended::Cancelled);
 }
 
 #[test]

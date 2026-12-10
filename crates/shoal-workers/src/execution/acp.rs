@@ -172,7 +172,7 @@ impl Serving {
                 eprintln!("shoal: the agent's turn failed: {error}");
                 self.reports.send(Report::TurnFailed);
             }
-            Ended::Disconnected => {}
+            Ended::Cancelled | Ended::Disconnected => {}
         }
     }
 }

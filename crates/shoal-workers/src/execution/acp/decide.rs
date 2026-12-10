@@ -37,6 +37,9 @@ pub(super) enum Ended {
     /// The agent refused to continue, which leaves it idle and tells the
     /// coordinator.
     Refused,
+    /// The client cancelled the turn, for an interrupt or a stop, which
+    /// records the turn's end itself.
+    Cancelled,
     /// The agent answered with an error Shoal cannot classify.
     Failed(String),
     /// The connection ended first, as when the agent exits.
@@ -46,12 +49,10 @@ pub(super) enum Ended {
 pub(super) fn ended(result: &Result<StopReason, TurnError>) -> Ended {
     match result {
         Ok(StopReason::Refusal) => Ended::Refused,
-        Ok(
-            StopReason::EndTurn
-            | StopReason::MaxTokens
-            | StopReason::MaxTurnRequests
-            | StopReason::Cancelled,
-        ) => Ended::Idle,
+        Ok(StopReason::Cancelled) => Ended::Cancelled,
+        Ok(StopReason::EndTurn | StopReason::MaxTokens | StopReason::MaxTurnRequests) => {
+            Ended::Idle
+        }
         Err(error @ TurnError::Agent { .. }) => Ended::Failed(error.to_string()),
         Err(TurnError::Disconnected(_)) => Ended::Disconnected,
     }

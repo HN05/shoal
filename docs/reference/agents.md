@@ -817,7 +817,8 @@ chat's directory, with:
 
 The first prompt is the one a terminal launch would get: the task, issue or
 run. The mode's instructions lead it when the agent took no system prompt. The
-agent then reads updates with `shoal watch pr`, as an agent no hook wakes does.
+wrapper sends no other prompt: messages, alerts and review results for the
+space wait in its inbox, and do not reach the agent.
 
 ### Turns
 
@@ -832,9 +833,9 @@ The wrapper reports the agent's [state](#agent-state):
 The session's ID is the agent's session. Each `plan` update sets the space's
 [progress](progress.md) steps.
 
-A turn that ends with `end_turn`, `cancelled`, `max_tokens` or
-`max_turn_requests` ends normally. One that ends with `refusal` also alerts the
-space's coordinator. An error in answer to the prompt is a failed turn
+A turn that ends with `end_turn`, `max_tokens` or `max_turn_requests` ends
+normally. One that ends with `refusal` also alerts the space's coordinator. A
+`cancelled` turn ends as the interrupt or stop that cancelled it records. An error in answer to the prompt is a failed turn
 Shoal does not [retry](#turns-shoal-does-not-retry).
 
 The wrapper answers each permission request with its option that allows the
