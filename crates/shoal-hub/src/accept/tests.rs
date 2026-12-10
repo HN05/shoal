@@ -80,3 +80,28 @@ async fn the_end_of_the_hub_role_before_a_link_registered_refuses_it() {
     assert_eq!(refused.reason, RefusalReason::NotHub);
     assert!(hub.links.connected().is_empty());
 }
+
+#[tokio::test]
+async fn an_exiting_hub_refuses_another_release_as_restarting() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, laptop, _) = hub_with_laptop(&root).await;
+    let _held = hub.gates.hold_back(shoal_protocol::protocol::Exit::Restart);
+    let opening = serde_json::json!({
+        "version": "0.0.1",
+        "intent": { "connect": { "member": laptop.id } },
+    });
+
+    let (mut ours, _theirs) = crate::transport::tests::pair();
+    let daemon = StandIn::default();
+    let handshake = hub.handshake(
+        &daemon,
+        &mut ours,
+        shoal_protocol::protocol::VERSION,
+        opening,
+    );
+
+    let Ok(Err(super::Unproven::Refused(refusal))) = handshake.await else {
+        panic!("the exiting hub refused the other release with its version");
+    };
+    assert_eq!(refusal.reason, RefusalReason::Restarting);
+}

@@ -75,11 +75,7 @@ impl Hub {
             Err(error) => return log_failed(&error),
         };
         let Some(operation) = self.gates.operation_unless_exiting().await else {
-            let refusal = refusal(
-                RefusalReason::Restarting,
-                "the hub's daemon is restarting; connect again once it is back",
-            );
-            return self.refuse(channel, refusal, None).await;
+            return self.refuse(channel, restarting(), None).await;
         };
         match self.admit(&**daemon, &mut channel, proven, over).await {
             Ok(Ok(admitted)) => {
@@ -115,6 +111,11 @@ impl Hub {
     ) -> Result<Result<Proven, Unproven>> {
         if !self.is_hub(daemon) {
             return Ok(Err(Unproven::Refused(not_hub())));
+        }
+        // A hub about to restart onto a rollout's release would sign the
+        // release it leaves, which a member that switched first installs.
+        if !same_release(protocol, &opening) && self.gates.exiting().is_some() {
+            return Ok(Err(Unproven::Refused(restarting())));
         }
         if !same_release(protocol, &opening) {
             let refused = self.refuse_version(daemon, &opening, protocol).await;
@@ -515,6 +516,14 @@ fn not_hub() -> Refusal {
 
 /// Log that a link failed to open, with `error` as the hub shows what
 /// another side sent.
+/// The refusal of a link while the hub's daemon exits.
+fn restarting() -> Refusal {
+    refusal(
+        RefusalReason::Restarting,
+        "the hub's daemon is restarting; connect again once it is back",
+    )
+}
+
 fn log_failed(error: &anyhow::Error) {
     log!(
         "hub: a link failed to open: {}",
