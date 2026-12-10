@@ -84,12 +84,17 @@ fn machines_with(hub: &str, server: &str) -> Machines {
 }
 
 fn started(machines: &Machines, args: &[&str]) -> std::process::Output {
+    started_agent(machines, "pi", args)
+}
+
+/// The coordinator's start of `agent` in the hub's repository.
+fn started_agent(machines: &Machines, agent: &str, args: &[&str]) -> std::process::Output {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
     command.env("SHOAL_SCOPE_TOKEN", &token);
     let repo = machines.hub.repo.to_str().unwrap();
     command
-        .args(["start", repo, "--agent", "pi", "--json"])
+        .args(["start", repo, "--agent", agent, "--json"])
         .args(args);
     machines.hub.output(&mut command)
 }
@@ -229,6 +234,18 @@ fn a_heavy_start_with_a_git_profile_only_another_machine_defines_goes_there() {
         machines.server_id.as_str(),
         "{placement}"
     );
+    created_on_server(&machines, "child");
+}
+
+#[test]
+fn a_heavy_start_with_a_model_only_another_machine_passes_goes_there() {
+    let custom = "[agents.custom]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+    let models = "model_args = ['--model', '{model}']\n";
+    let server = format!("machine.max_heavy_agents = 2\n{custom}{models}");
+    let machines = machines_with(custom, &server);
+    let args = ["--branch", "child", "--model", "m"];
+    let started = started_agent(&machines, "custom", &args);
+    assert!(started.status.success(), "{}", printed(&started));
     created_on_server(&machines, "child");
 }
 

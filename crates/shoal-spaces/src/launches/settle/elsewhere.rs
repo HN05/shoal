@@ -210,14 +210,14 @@ impl Spaces {
     }
 
     /// Whether this machine can settle the start, which a start the pool
-    /// keeps needs: its config defines the mode, the agent and the git
-    /// profile the start names, which the machine that settles a start
+    /// keeps needs: its config defines the mode, the agent with its model
+    /// and the git profile the start names, which the machine that settles a start
     /// reads under its own. One it cannot settle goes to the machine
     /// placement chooses, which settles it under its own config.
     async fn settles_pooled(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
         self.defines_git_profile(launch)
             && matches!(self.defines_mode(daemon, launch, caller).await, Ok(true))
-            && matches!(self.knows_agent(daemon, launch).await, Ok(true))
+            && matches!(self.agent_fits(daemon, launch).await, Ok(true))
     }
 
     /// Whether this machine's config defines the git profile the start
@@ -242,15 +242,13 @@ impl Spaces {
         Ok(crate::config::modes::get(&modes, mode).is_ok())
     }
 
-    /// Whether this machine's config knows the agent the start names.
-    async fn knows_agent(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
-        let Some(agent) = &launch.agent else {
-            return Ok(true);
-        };
+    /// Whether this machine's config runs the agent the start names with
+    /// the model and effort it asks for, as settling it here checks.
+    async fn agent_fits(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
         let settings = (daemon.settings())
             .target_settings_with_templates(ConfigTarget::Global)
             .await?;
-        Ok(shoal_core::agents::ensure_known(agent, &settings).is_ok())
+        Ok(super::agent::ensure_agent_fits(launch, &settings).is_ok())
     }
 
     /// A connected machine that registers the origin of `url`, where a
