@@ -156,8 +156,22 @@ impl Default for DaemonRun {
     }
 }
 
-/// A recorded claim's ID.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A recorded claim's ID, which a record that the claim's release clears
+/// keeps as its number.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(transparent)]
 pub struct ClaimId(i64);
 
 #[cfg(any(test, feature = "test-support"))]
@@ -172,13 +186,6 @@ impl ClaimId {
 impl From<ClaimId> for i64 {
     fn from(claim: ClaimId) -> Self {
         claim.0
-    }
-}
-
-/// The claim a record keeps the number of, which its release clears.
-impl From<i64> for ClaimId {
-    fn from(id: i64) -> Self {
-        Self(id)
     }
 }
 

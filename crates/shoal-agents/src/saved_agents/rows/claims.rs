@@ -30,7 +30,7 @@ pub fn claim(tx: &Write<'_>, run: &DaemonRun, execution: &ExecutionId) -> Result
         bail!("execution {execution}'s saved agent is already being restored");
     };
     let claimed = StoredSaved {
-        claim: Some(claim.into()),
+        claim: Some(claim),
         ..saved
     };
     let entry = claimed.entry();

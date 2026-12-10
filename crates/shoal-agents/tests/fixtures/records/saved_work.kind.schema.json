@@ -142,6 +142,10 @@
       ],
       "type": "string"
     },
+    "ClaimId": {
+      "format": "int64",
+      "type": "integer"
+    },
     "Copied": {
       "properties": {
         "earlier_files": {
@@ -1104,10 +1108,13 @@
   ],
   "properties": {
     "claim": {
-      "format": "int64",
-      "type": [
-        "integer",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClaimId"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "execution_id": {

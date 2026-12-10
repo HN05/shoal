@@ -451,7 +451,7 @@ pub(crate) fn samples() -> Vec<StoredSaved> {
     let claimed = StoredSaved {
         execution_id: format!("saved-{}", samples.len()).into(),
         stage: SavedStage::Stopping,
-        claim: Some(7),
+        claim: Some(ClaimId::for_test(7)),
         restorer: Restorer::User,
         ..samples[0].clone()
     };

@@ -70,7 +70,11 @@ shoal_store::stored_record! {
 const CLAIM: Reference<StoredSaved> = Reference::table_cleared(
     "claim",
     ("claims", "id"),
-    |saved| saved.claim.map(|claim| Key::new(claim.to_string())),
+    |saved| {
+        saved
+            .claim
+            .map(|claim| Key::new(i64::from(claim).to_string()))
+    },
     |saved| StoredSaved {
         claim: None,
         ..saved.clone()
@@ -92,7 +96,7 @@ pub(crate) struct StoredSaved {
     stage: SavedStage,
     restorer: Restorer,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    claim: Option<i64>,
+    claim: Option<ClaimId>,
     #[serde(flatten)]
     details: SavedDetails,
 }
@@ -123,7 +127,7 @@ impl StoredSaved {
 
     /// The claim that restores it.
     fn claim(&self) -> Option<ClaimId> {
-        self.claim.map(ClaimId::from)
+        self.claim
     }
 
     /// It as other code reads it.
