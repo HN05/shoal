@@ -1,6 +1,3 @@
-//! Values one machine's settings take from a command another machine of
-//! the hub runs: fetched there each time, and the last one kept while that
-//! machine cannot be reached.
 use std::fs;
 
 use serde_json::json;
@@ -32,7 +29,6 @@ fn a_value_comes_from_the_machine_on_names_and_the_last_one_answers_while_it_is_
     };
 
     assert_eq!(read().unwrap(), "sk-1");
-    // A rotated value applies at once.
     fs::write(&token, "sk-2").unwrap();
     assert_eq!(read().unwrap(), "sk-2");
     fs::write(&token, "sk-3").unwrap();

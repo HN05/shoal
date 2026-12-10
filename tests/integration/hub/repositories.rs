@@ -1,6 +1,3 @@
-//! Repositories across the hub: each machine lists the other machines'
-//! registrations after its own, one entry per origin, and removes one on
-//! the machine that registers it.
 use serde_json::Value;
 
 use super::{
@@ -8,14 +5,12 @@ use super::{
     support::{fixture::Base, git, shoal_binary, wait::wait_for},
 };
 
-/// The other machines' registrations among the entries `listed`.
 pub(super) fn registrations_elsewhere(listed: &Value) -> Vec<Value> {
     (listed.as_array().unwrap().iter())
         .flat_map(|entry| entry["elsewhere"].as_array().cloned().unwrap_or_default())
         .collect()
 }
 
-/// The registration `machine` lists for the machine `on`, once it does.
 fn listed_on(machine: &Base, on: &str) -> Value {
     wait_for(&format!("a repository of {on} listed"), || {
         let listed = machine.ok(&["repo", "ls"]);
@@ -67,12 +62,10 @@ fn a_repository_registered_only_on_another_machine_is_removed_there() {
     let removed = hub.ok(&["repo", "rm", "web", "--yes"]);
     assert_eq!(removed[0]["machine"], "desk");
     assert_eq!(removed[0]["repository_id"], desks["id"]);
-    // Desk still lists the hub's repository, which is not its own.
     let left = desk.ok(&["repo", "ls"]);
     let left = left.as_array().unwrap();
     assert!(left.iter().all(|listed| listed["id"].is_null()), "{left:?}");
     assert!(!desk.repo.exists());
-    // The hub's own repository stays.
     assert!(hub.repo.exists());
 }
 

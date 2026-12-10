@@ -1,7 +1,3 @@
-//! Shared repositories across the hub: sharing a repository on one machine
-//! registers and clones it on every other, a machine that joins later
-//! included, with its local config, and unsharing it leaves their
-//! registrations, no longer shared.
 use std::{fs, path::Path};
 
 use serde_json::Value;
@@ -11,8 +7,6 @@ use super::{
     support::{fixture::Base, wait::wait_for},
 };
 
-/// The registration of `machine` whose source is `origin`, once it is
-/// shared as `shared` says.
 fn registration(machine: &Base, origin: &str, shared: bool) -> Value {
     wait_for(&format!("{origin} registered, shared: {shared}"), || {
         let repositories = machine.ok(&["repo", "ls"]);
@@ -37,7 +31,6 @@ fn a_shared_repository_is_cloned_on_every_machine_and_unsharing_it_leaves_their_
     assert_eq!(cloned["shared_url"], origin.as_str());
     let path = cloned["path"].as_str().unwrap();
     assert!(Path::new(path).join(".git").exists(), "{cloned}");
-    // A machine that joins later clones it too.
     let laptop = machine(false, "app");
     join(&laptop, &hub, "laptop");
     let laptops = registration(&laptop, &origin, true);
@@ -48,8 +41,6 @@ fn a_shared_repository_is_cloned_on_every_machine_and_unsharing_it_leaves_their_
     }
 }
 
-/// Wait until the local config of the repository at `path` on `machine`
-/// reads `text`.
 fn local_config_reads(machine: &Base, path: &str, text: &str) {
     wait_for(
         &format!("the local config of {path} to read {text:?}"),
@@ -85,8 +76,6 @@ fn an_edit_of_a_shared_repository_s_local_config_reaches_every_machine() {
     let edited = hub.ok(&["repo", "config", cloned])["toml"].clone();
     let edited = edited.as_str().unwrap();
     local_config_reads(&desk, repo, edited);
-    // Shared again, an edit made meanwhile gives way to the hub's copy and
-    // stays as a backup.
     desk.ok(&["repo", "unshare", repo]);
     fs::write(desks, MAKE).unwrap();
     desk.ok(&["repo", "share", repo]);

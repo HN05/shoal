@@ -1,4 +1,3 @@
-//! One sequence of space numbers across the hub's machines.
 use std::{collections::HashSet, fs};
 
 use serde_json::Value;
@@ -8,7 +7,6 @@ use super::{
     support::{fixture::Base, wait::wait_for},
 };
 
-/// The number of `machine`'s own space `id`.
 fn number(machine: &Base, id: &str) -> Value {
     let spaces = machine.ok(&["list"]);
     let own = (spaces.as_array().unwrap().iter())
@@ -16,9 +14,6 @@ fn number(machine: &Base, id: &str) -> Value {
     own.unwrap_or_else(|| panic!("no space {id}: {spaces}"))["number"].clone()
 }
 
-/// Point `machine`'s link to the hub at `command`, or back at the command
-/// it joined through for none, and wait until the link is as that leaves
-/// it.
 pub(super) fn reroute(machine: &Base, command: Option<&str>) {
     let file = machine.root.path().join(".config/shoal/config.toml");
     let config = fs::read_to_string(&file).unwrap();

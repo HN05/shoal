@@ -1,5 +1,3 @@
-//! A repository's open issues and PRs, which only the hub's machine reads
-//! for every machine joined to it.
 use std::fs;
 
 use serde_json::{Value, json};
@@ -14,8 +12,6 @@ use super::{
     },
 };
 
-/// Script `machine`'s forge to list one open issue of `team/app` and no
-/// open PRs.
 fn list_one_issue(machine: &Base) {
     forge::respond(
         machine.root.path(),
@@ -28,7 +24,6 @@ fn list_one_issue(machine: &Base) {
     );
 }
 
-/// The forge requests `machine` sent.
 fn forge_requests(machine: &Base) -> Vec<String> {
     let log = machine.root.path().join("forge/requests.jsonl");
     (fs::read_to_string(log).unwrap_or_default().lines())

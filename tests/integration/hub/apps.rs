@@ -1,6 +1,3 @@
-//! The app store across the hub: the hub keeps the entries the machines
-//! share, which every machine reaches through it, while each machine keeps
-//! its own.
 use shoal_client::{
     apps::{self, Watch, Watched},
     connection::Connector,
@@ -62,7 +59,6 @@ fn joined_machines_see_each_others_shared_entries_change_and_refuse_stale_writes
     let laptop = machine(false, "app");
     let (on_hub, on_laptop) = (app(&hub), app(&laptop));
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    // What the laptop kept before it joined.
     runtime.block_on(async {
         written(
             &on_laptop,
@@ -81,8 +77,6 @@ fn joined_machines_see_each_others_shared_entries_change_and_refuse_stale_writes
     });
     join(&laptop, &hub, "laptop");
     runtime.block_on(async {
-        // The hub's shared entries, not those the laptop held, and the
-        // laptop's own entries still.
         assert_eq!(
             read(&on_laptop, AppScope::Shared, "layout/main").await,
             None
@@ -120,14 +114,12 @@ fn joined_machines_see_each_others_shared_entries_change_and_refuse_stale_writes
         let replacing = write("layout/main", Some(laptops.revision));
         let hubs = written(&on_hub, AppScope::Shared, replacing.clone(), b"2").await;
         sees(&mut on_laptop_watch, &hubs).await;
-        // The laptop writes from the revision it read before the hub's.
         let stale = apps::write(&on_laptop, quay(), AppScope::Shared, replacing, b"3").await;
         assert!(apps::stale(&stale.unwrap_err()));
         assert_eq!(
             read(&on_laptop, AppScope::Shared, "layout/main").await,
             Some(b"2".to_vec())
         );
-        // Each machine's own entries stay its own.
         assert_eq!(read(&on_hub, AppScope::Device, "layout/main").await, None);
     });
 }

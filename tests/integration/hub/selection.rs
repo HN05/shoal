@@ -1,7 +1,3 @@
-//! Commands that select the spaces of another joined machine with
-//! `--machine`, or name one there: they take what that machine last
-//! reported, a stop waits at the hub while it is offline, and a resume
-//! never does.
 use serde_json::{Value, json};
 
 use super::{
@@ -10,8 +6,6 @@ use super::{
     support::{daemon_client, fixture::Base, printed, wait::wait_for},
 };
 
-/// The laptop's space `id` as the hub's daemon selects it by machine, once
-/// `ready` holds of it.
 fn reported(hub: &Base, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
     let root = hub.root.path();
     let method =
@@ -26,9 +20,6 @@ fn reported(hub: &Base, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
     })
 }
 
-/// A laptop joined to the hub that runs the agent of its workspace `work`,
-/// with the hub and that workspace's ID, once the hub lists it as one a
-/// stop takes.
 fn running_on_laptop() -> (Base, Base, String) {
     let (hub, laptop) = machines();
     let repo = laptop.repo.to_str().unwrap().to_owned();
@@ -37,7 +28,6 @@ fn running_on_laptop() -> (Base, Base, String) {
     (hub, laptop, work)
 }
 
-/// Take the laptop off the hub, once the hub sees it go.
 fn offline(hub: &Base, laptop: &Base) {
     reroute(laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
@@ -68,7 +58,6 @@ fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name_or_number
         panic!("expected the laptop's space to resume: {resumed}");
     };
     assert_eq!(queued["machine"], "laptop", "{resumed}");
-    // The laptop's queue holds the restore of the agent it stopped.
     assert_eq!(queued["queued"][0]["kind"], "restore", "{resumed}");
 }
 

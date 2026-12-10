@@ -1,5 +1,3 @@
-//! Merging a space another joined machine runs into the default branch of
-//! that machine's checkout, and undoing that merge, from the hub.
 use std::{fs, path::PathBuf};
 
 use serde_json::Value;
@@ -13,8 +11,6 @@ use super::{
     },
 };
 
-/// The hub and a laptop joined to it, with a workspace on the laptop that
-/// the hub lists and a commit there of its own, by ID, with its worktree.
 fn laptop_work(laptop: Base) -> (Base, Base, String, PathBuf) {
     let hub = machine(true, "app");
     let laptop_id = join(&laptop, &hub, "laptop");
@@ -24,8 +20,6 @@ fn laptop_work(laptop: Base) -> (Base, Base, String, PathBuf) {
     (hub, laptop, there, path)
 }
 
-/// Commit a file in the worktree of `machine`'s workspace `id`, returning
-/// the worktree.
 fn commit_in(machine: &Base, id: &str) -> PathBuf {
     let path: PathBuf = machine.ok(&["status", id])["workspace"]["path"]
         .as_str()
@@ -45,15 +39,12 @@ fn the_user_s_terminal_merges_and_unmerges_a_workspace_on_another_machine() {
     let merged = hub.ok(&["merge", "-s", &there]);
     assert_eq!(merged["updated"], true, "{merged}");
     assert_eq!(main(), head);
-    // The hub's own checkout is no part of it.
     assert_ne!(git(&hub.repo, &["rev-parse", "main"]), head);
     let unmerged = hub.ok(&["unmerge", "-s", &there]);
     assert_eq!(unmerged["commit"], before.trim(), "{unmerged}");
     assert_eq!(main(), before);
 }
 
-/// Give `machine`'s repository an upstream for `main` in a bare repository
-/// beside it, returning that repository.
 fn upstream(machine: &Base) -> PathBuf {
     let origin = machine.root.path().join("origin.git");
     let repo = &machine.repo;
@@ -72,7 +63,6 @@ fn upstream(machine: &Base) -> PathBuf {
 
 #[test]
 fn a_merge_on_another_machine_pushes_and_asks_as_that_machine_s_config_says() {
-    // The hub's own config would neither push nor merge without asking.
     let config = "[merge]\npush = true\nconfirm = false\n";
     let laptop = Base::start(home(), config, "app", &[]);
     let origin = upstream(&laptop);

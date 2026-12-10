@@ -1,5 +1,3 @@
-//! Hub integration tests: daemons in temporary homes that take the hub role
-//! or join it through the command transport.
 mod alerts;
 mod apps;
 mod attaching;
@@ -34,8 +32,6 @@ use support::{
     wait::wait_for,
 };
 
-/// A daemon in a temporary home and state directory, with its global
-/// config.
 struct Machine {
     // Dropped first, so the daemon stops before its home goes.
     _guard: DaemonGuard,
@@ -59,7 +55,6 @@ impl Machine {
         }
     }
 
-    /// The hub, once it listens on a port of loopback the system picks.
     fn hub() -> Self {
         let hub = Self::start("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n");
         hub.role_once(|role| !role["listener"]["address"].is_null());
@@ -70,14 +65,12 @@ impl Machine {
         command(self.root.path()).args(args).output().unwrap()
     }
 
-    /// The JSON `args` print, which must succeed.
     fn json(&self, args: &[&str]) -> Value {
         let output = self.run(&[args, &["--json"]].concat());
         assert!(output.status.success(), "{}", printed(&output));
         serde_json::from_slice(&output.stdout).unwrap()
     }
 
-    /// The command that reaches this daemon's socket from another machine.
     fn connect(&self) -> String {
         let state = self.root.path().join("state");
         format!(
@@ -87,7 +80,6 @@ impl Machine {
         )
     }
 
-    /// The hub's members, by name, once `ready` holds of them.
     fn members_once(&self, ready: impl Fn(&[Value]) -> bool) -> Vec<Value> {
         wait_for("the hub's members", || {
             let overview = self.json(&["network", "ls"]);
@@ -96,7 +88,6 @@ impl Machine {
         })
     }
 
-    /// This daemon's hub role once `ready` holds of it.
     fn role_once(&self, ready: impl Fn(&Value) -> bool) -> Value {
         wait_for("the daemon's hub role", || {
             let status = self.json(&["status"]);
@@ -105,7 +96,6 @@ impl Machine {
         })
     }
 
-    /// Join `hub` through the command transport, as `name`.
     fn join_through_command(&self, hub: &Machine, name: &str) -> Value {
         self.json(&[
             "network",
@@ -149,7 +139,6 @@ fn a_machine_joins_through_a_command_and_keeps_its_link() {
         role["route"]["command"].as_array().unwrap().last().unwrap(),
         "connect"
     );
-    // A joined machine asks the hub for codes, which name the hub's URL.
     let listener = hub.json(&["network", "ls"])["listener"]["url"].clone();
     let pairing = laptop.json(&["network", "pair"]);
     let code = pairing["code"].as_str().unwrap();
@@ -162,7 +151,6 @@ fn a_machine_joins_over_the_listener_with_a_code_it_uses_once() {
     let laptop = Machine::start("");
     let pairing = hub.json(&["network", "pair"]);
     let code = pairing["code"].as_str().unwrap();
-    // A computer without Shoal joins with the installer the hub serves.
     let listener = hub.json(&["network", "ls"])["listener"]["url"].clone();
     let install = format!("{}/install", listener.as_str().unwrap());
     assert_eq!(
@@ -201,7 +189,6 @@ fn a_joined_machine_asks_the_hub_to_update_itself() {
     let laptop = Machine::start("");
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    // A development build never replaces itself, which only the hub knows.
     let output = laptop.run(&["update"]);
     assert!(!output.status.success(), "{}", printed(&output));
     let error = String::from_utf8_lossy(&output.stderr);
@@ -355,7 +342,6 @@ fn a_machine_joins_again_after_it_left_or_was_revoked() {
             .count(),
         1
     );
-    // The numbers of the memberships that ended wait out their quiet period.
     assert_eq!(named(&members, "laptop").unwrap()["number"], 4);
 }
 
@@ -446,12 +432,10 @@ fn a_machine_s_set_availability_shows_on_the_hub_and_the_machine() {
     let members = hub.members_once(|members| {
         named(members, "laptop").is_some_and(|member| member["availability"] == set)
     });
-    // The hub's own machine, new to it, goes by its battery.
     let own = members.iter().find(|member| member["hub"] == true).unwrap();
     assert_eq!(own["availability"]["reason"], "new", "{own}");
     let role = laptop.role_once(|role| role["availability"] == set);
     assert_eq!(role["connected"], true);
-    // A changed setting reaches the hub, which answers with what it makes.
     let file = laptop.root.path().join(".config/shoal/config.toml");
     fs::write(&file, "[machine]\navailability = \"always_on\"\n").unwrap();
     laptop.json(&["config", "reload"]);

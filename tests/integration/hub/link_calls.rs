@@ -1,5 +1,3 @@
-//! The hub link calls a request for another joined machine's space makes,
-//! as each daemon's `SHOAL_PROFILE` lines name them.
 use super::{
     directory::{join, listed, machine, workspace},
     support::{
@@ -8,13 +6,10 @@ use super::{
     },
 };
 
-/// A machine that joins the hub, whose daemon prints timing lines.
 fn profiled() -> Base {
     Base::start_with_env(home(), ("", &[("SHOAL_PROFILE", "1")]), "app", &[])
 }
 
-/// The subjects of the `kind` timing lines `machine`'s daemon printed after
-/// the first `from` bytes of its stderr.
 fn timed(machine: &Base, from: usize, kind: &str) -> Vec<String> {
     let output = machine.daemon.output();
     let prefix = format!("profile {kind} ");
@@ -27,9 +22,6 @@ fn timed(machine: &Base, from: usize, kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// The link calls `machine`'s daemon made after the first `from` bytes of
-/// its stderr as the work of one of the spans `of`, such as
-/// `request space_log`, and not of its own.
 fn calls_within(machine: &Base, from: usize, of: &[&str]) -> Vec<String> {
     let calls = timed(machine, from, "link").into_iter();
     calls
