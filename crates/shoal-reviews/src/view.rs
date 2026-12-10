@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{repository::Selector, space_names::SpaceSelector};
+use shoal_refs::CommitId;
 
 use crate::{
     Reviews,
@@ -126,9 +127,9 @@ impl Reviews {
 pub(crate) async fn annotate(daemon: &dyn Daemon, reviews: &mut [Review]) {
     let mut heads = HashMap::new();
     for review in reviews.iter_mut() {
-        let Some(reviewed) = &review.head else {
+        if review.asked_head().is_none() {
             continue;
-        };
+        }
         if !heads.contains_key(&review.workspace_id) {
             let head = match daemon.spaces().workspace_by_id(&review.workspace_id).await {
                 Ok(workspace) => daemon.worktrees().head(&workspace).await.ok(),
@@ -138,6 +139,16 @@ pub(crate) async fn annotate(daemon: &dyn Daemon, reviews: &mut [Review]) {
         }
         review.outdated = heads[&review.workspace_id]
             .as_ref()
-            .map(|head| head != reviewed);
+            .map(|head| is_outdated(review, head));
     }
 }
+
+/// Whether `review` is outdated at the workspace's `head`: HEAD has moved
+/// past the commit its request asked for, which for a review of one commit
+/// of a series is the series' last.
+fn is_outdated(review: &Review, head: &CommitId) -> bool {
+    review.asked_head() != Some(head)
+}
+
+#[cfg(test)]
+mod tests;
