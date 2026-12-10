@@ -304,146 +304,217 @@ pub fn admit(
     occupied: &[Option<RepositoryId>],
     waiting: &[Waiting],
     limits: &Limits,
-    mut recovered: bool,
+    recovered: bool,
 ) -> Admission {
-    let mut total = occupied.len();
-    let mut used: HashMap<&str, usize> = HashMap::new();
-    for repository in occupied.iter().flatten() {
-        *used.entry(repository.as_str()).or_default() += 1;
-    }
-    let mut jobs = limits.jobs.running;
-    let mut rooms = Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced);
-    let mut target = Target::new(limits);
-    let mut admission = Admission::default();
-    for (id, band) in &limits.won {
-        target.claim_won(id, *band);
-        admission.won.push(id.clone());
-    }
-    let mut builds = Builds::new(&limits.timeline);
+    let mut pass = AdmissionPass::new(occupied, limits, recovered);
     for entry in waiting {
-        if let Work::Measured {
-            expected,
-            runs_for,
-            after_stop,
-        } = entry.work
-        {
-            if after_stop && !recovered {
-                continue;
+        match entry.work {
+            Work::Measured { .. } | Work::Job { .. } => pass.admit_build(entry),
+            Work::Launch { .. } | Work::OneShot { .. } | Work::Restore { .. } | Work::Pooled => {
+                pass.admit_agent(entry)
             }
-            let build = (expected, runs_for);
-            let pass = match measured_fit(&builds, &mut target, &rooms, entry, build) {
-                Ok(pass) => pass,
-                Err(held) => {
-                    admission.hold(entry, builds.held(expected, *held));
-                    continue;
-                }
-            };
-            builds.passed(pass);
-            rooms.start(expected, false);
-            recovered &= !after_stop;
-            admission.admit_build(entry, pass);
-            continue;
         }
-        if let Work::Job { cost } = entry.work {
-            let fit = job_fits(
-                &builds,
-                &mut target,
-                &rooms,
-                (&limits.jobs, jobs),
-                entry,
-                cost,
-            );
-            let pass = match fit {
-                Ok(pass) => pass,
-                Err(held) => {
-                    admission.hold(entry, builds.held(cost.memory(), *held));
-                    continue;
-                }
-            };
-            builds.passed(pass);
-            rooms.start(cost.memory(), true);
-            jobs += 1;
-            admission.admit_build(entry, pass);
-            continue;
+    }
+    pass.finish()
+}
+
+/// One admission pass as it weighs the waiting entries in rank order: the
+/// slots, jobs and rooms its starts take, the target set's budget and the
+/// booking of the builds that wait.
+struct AdmissionPass<'a> {
+    limits: &'a Limits,
+    /// The heavy slots in use, machine-wide and by repository.
+    total: usize,
+    used: HashMap<RepositoryId, usize>,
+    jobs: u32,
+    rooms: Rooms,
+    target: Target,
+    builds: Builds<'a>,
+    /// Whether healthy readings let one stopped run start this pass.
+    recovered: bool,
+    admission: Admission,
+}
+
+impl<'a> AdmissionPass<'a> {
+    fn new(occupied: &[Option<RepositoryId>], limits: &'a Limits, recovered: bool) -> Self {
+        let mut used: HashMap<RepositoryId, usize> = HashMap::new();
+        for repository in occupied.iter().flatten() {
+            *used.entry(repository.clone()).or_default() += 1;
         }
-        let own = match entry.work {
-            // Admitted above, under their own limits.
-            Work::Job { .. } | Work::Measured { .. } => continue,
-            Work::OneShot { after_stop: true } if !recovered => continue,
-            Work::Launch { .. } | Work::OneShot { .. } | Work::Pooled => 0,
+        let mut target = Target::new(limits);
+        let mut admission = Admission::default();
+        for (id, band) in &limits.won {
+            target.claim_won(id, *band);
+            admission.won.push(id.clone());
+        }
+        Self {
+            limits,
+            total: occupied.len(),
+            used,
+            jobs: limits.jobs.running,
+            rooms: Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced),
+            target,
+            builds: Builds::new(&limits.timeline),
+            recovered,
+            admission,
+        }
+    }
+
+    /// Weigh the job, command or seed build `entry`: it starts where it
+    /// fits and passes any booking, and otherwise waits, booking its start
+    /// where it is the first to wait for memory.
+    fn admit_build(&mut self, entry: &Waiting) {
+        let (memory, after_stop, slotted) = match entry.work {
+            Work::Measured {
+                expected,
+                after_stop,
+                ..
+            } => (expected, after_stop, false),
+            Work::Job { cost } => (cost.memory(), false, true),
+            _ => return,
+        };
+        if after_stop && !self.recovered {
+            return;
+        }
+        let pass = match self.build_fit(entry) {
+            Ok(pass) => pass,
+            Err(held) => {
+                let held = self.builds.held(memory, *held);
+                self.admission.hold(entry, held);
+                return;
+            }
+        };
+        self.builds.passed(pass);
+        self.rooms.start(memory, slotted);
+        self.jobs += u32::from(slotted);
+        self.recovered &= !after_stop;
+        self.admission.admit_build(entry, pass);
+    }
+
+    /// What holds back the build `entry`, or how it passes a booking.
+    fn build_fit(&mut self, entry: &Waiting) -> Result<Option<Pass>, Box<Held>> {
+        let (builds, target, rooms) = (&self.builds, &mut self.target, &self.rooms);
+        match entry.work {
+            Work::Measured {
+                expected, runs_for, ..
+            } => measured_fit(builds, target, rooms, entry, (expected, runs_for)),
+            Work::Job { cost } => {
+                let jobs = (&self.limits.jobs, self.jobs);
+                job_fits(builds, target, rooms, jobs, entry, cost)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Weigh the agent's start, one-shot run or pooled start `entry`.
+    fn admit_agent(&mut self, entry: &Waiting) {
+        let Some(own) = self.own_slots(entry.work) else {
+            return;
+        };
+        if entry.light {
+            match light_hold(&self.limits.room) {
+                Some(held) => self.admission.hold(entry, Some(held)),
+                None => self.admission.admitted.push(entry.id.clone()),
+            }
+            return;
+        }
+        if let Some(never) = never_admits(self.limits, entry.work) {
+            self.admission.unadmittable.push((entry.id.clone(), never));
+            return;
+        }
+        let won = self.admission.won.contains(&entry.id);
+        let displaces = match self.agent_fit(entry, own, won) {
+            Ok(displaces) => displaces,
+            Err(held) => {
+                self.admission.hold(entry, held);
+                return;
+            }
+        };
+        self.start_agent(entry, own, displaces);
+    }
+
+    /// How many of the used slots are `work`'s own already, none where the
+    /// pass leaves it out: a restore that waits for an update, or a stopped
+    /// run while healthy readings have not recovered.
+    fn own_slots(&self, work: Work) -> Option<usize> {
+        match work {
+            Work::OneShot { after_stop: true } if !self.recovered => None,
+            Work::Launch { .. } | Work::OneShot { .. } | Work::Pooled => Some(0),
             Work::Restore {
                 wake: Wake::Slot | Wake::Update { due: true },
                 ..
-            } => 0,
+            } => Some(0),
             Work::Restore {
                 wake: Wake::Update { due: false },
                 ..
-            } => continue,
-            Work::Restore { .. } if !recovered => continue,
-            Work::Restore { holds_slot, .. } => usize::from(holds_slot),
-        };
-        if entry.light {
-            match light_hold(&limits.room) {
-                Some(held) => admission.hold(entry, Some(held)),
-                None => admission.admitted.push(entry.id.clone()),
-            }
-            continue;
+            } => None,
+            Work::Restore { .. } if !self.recovered => None,
+            Work::Restore { holds_slot, .. } => Some(usize::from(holds_slot)),
+            Work::Job { .. } | Work::Measured { .. } => None,
         }
-        if let Some(never) = never_admits(limits, entry.work) {
-            admission.unadmittable.push((entry.id.clone(), never));
-            continue;
+    }
+
+    /// What holds back the heavy agent `entry`, `own` of whose slots it
+    /// holds already, or whether its start displaces running work: a build
+    /// that waits ranked above it, a count, memory and the rooms. One the
+    /// hub `won` for this machine claimed its memory already.
+    fn agent_fit(&mut self, entry: &Waiting, own: usize, won: bool) -> Result<bool, Unfit> {
+        if self.builds.waiting && !won && !entry.work.passes_waiting_builds() {
+            return Err(Some(HeldBy::BehindBuild));
         }
-        let won = admission.won.contains(&entry.id);
-        if builds.waiting && !won && !entry.work.passes_waiting_builds() {
-            admission.hold(entry, Some(HeldBy::BehindBuild));
-            continue;
-        }
-        let repository = entry.repository.as_ref();
-        let in_repository = repository.map_or(0, |id| used.get(id.as_str()).copied().unwrap_or(0));
         // A one-shot run, such as a review, holds no heavy slot, so no count
         // limits it. An entry a count holds takes no memory from other work,
         // and waits for a slot, which making room frees whatever memory holds
         // it too.
         if !matches!(entry.work, Work::OneShot { .. })
-            && let Some(held) = full_limit(limits, repository, [total, in_repository], own)
+            && let Some(held) = self.full_limit(entry, own)
         {
-            admission.hold(entry, Some(held));
-            continue;
+            return Err(Some(held));
         }
-        let claimed = match entry.work {
-            _ if won => Ok(false),
-            Work::Pooled => target.bid(entry),
-            _ => target.claim(entry, None).map_or(Ok(false), Err),
+        let displaces = match entry.work {
+            _ if won => false,
+            Work::Pooled => self.target.bid(entry).map_err(Some)?,
+            _ => match self.target.claim(entry, None) {
+                Some(held) => return Err(Some(held)),
+                None => false,
+            },
         };
-        let displaces = match claimed {
-            Ok(displaces) => displaces,
-            Err(held) => {
-                admission.hold(entry, Some(held));
-                continue;
-            }
-        };
-        if let Err(held) = rooms.fits_agent() {
-            admission.hold(entry, held);
-            continue;
-        }
-        if !matches!(entry.work, Work::OneShot { .. }) {
-            if let Some(repository) = repository {
-                *used.entry(repository.as_str()).or_default() += 1 - own;
-            }
-            total += 1 - own;
-        }
-        rooms.start(None, true);
-        // Each healthy interval restarts one stopped agent or one-shot run.
-        recovered &= !entry.work.waits_for_recovery();
-        if displaces {
-            admission.displacing.insert(entry.id.clone());
-        }
-        admission.admitted.push(entry.id.clone());
+        self.rooms.fits_agent()?;
+        Ok(displaces)
     }
-    admission.claimants = std::mem::take(&mut target.claimants);
-    admission.agent_memory = target.budget.is_some().then_some(target.agent);
-    admission.displaced = target.displaced();
-    admission
+
+    /// The count the agent's start of `entry` would exceed, `own` of whose
+    /// slots it holds already.
+    fn full_limit(&self, entry: &Waiting, own: usize) -> Option<HeldBy> {
+        let repository = entry.repository.as_ref();
+        let in_repository = (repository).map_or(0, |id| self.used.get(id).copied().unwrap_or(0));
+        full_limit(self.limits, repository, [self.total, in_repository], own)
+    }
+
+    /// Start the agent of `entry`, which takes the slots beyond its `own`,
+    /// and whose start `displaces` running work as its bid says.
+    fn start_agent(&mut self, entry: &Waiting, own: usize, displaces: bool) {
+        if !matches!(entry.work, Work::OneShot { .. }) {
+            if let Some(repository) = entry.repository.as_ref() {
+                *self.used.entry(repository.clone()).or_default() += 1 - own;
+            }
+            self.total += 1 - own;
+        }
+        self.rooms.start(None, true);
+        // Each healthy interval restarts one stopped agent or one-shot run.
+        self.recovered &= !entry.work.waits_for_recovery();
+        if displaces {
+            self.admission.displacing.insert(entry.id.clone());
+        }
+        self.admission.admitted.push(entry.id.clone());
+    }
+
+    fn finish(mut self) -> Admission {
+        self.admission.claimants = std::mem::take(&mut self.target.claimants);
+        self.admission.agent_memory = (self.target.budget.is_some()).then_some(self.target.agent);
+        self.admission.displaced = self.target.displaced();
+        self.admission
+    }
 }
 
 /// The jobs, commands and seed builds waiting as one admission pass
