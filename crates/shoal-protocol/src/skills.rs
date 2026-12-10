@@ -43,8 +43,7 @@ pub enum SkillOrigin {
     Source {
         source: String,
     },
-    /// Installed from a source Shoal cannot read now, which keeps it.
-    Kept,
+    KeptFromUnreadableSource,
     Local,
     Clash {
         sources: Vec<String>,

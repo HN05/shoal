@@ -13,7 +13,7 @@
       {
         "name": "old",
         "origin": {
-          "kind": "kept"
+          "kind": "kept_from_unreadable_source"
         },
         "tools": [
           "codex"

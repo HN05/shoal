@@ -103,7 +103,7 @@ fn entries(directory: &Path, selection: &Selection) -> Result<Vec<(String, Skill
             continue;
         }
         let origin = if managed.contains(&name) {
-            (selection.origins.get(&name).cloned()).unwrap_or(SkillOrigin::Kept)
+            (selection.origins.get(&name).cloned()).unwrap_or(SkillOrigin::KeptFromUnreadableSource)
         } else {
             SkillOrigin::Local
         };

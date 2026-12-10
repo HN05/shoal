@@ -6302,8 +6302,8 @@ class SkillOriginClash:
 
 
 @dataclass(frozen=True)
-class SkillOriginKept:
-    kind: Literal["kept"]
+class SkillOriginKeptFromUnreadableSource:
+    kind: Literal["kept_from_unreadable_source"]
 
 
 @dataclass(frozen=True)
@@ -8161,7 +8161,7 @@ SkillChangeKind = Literal["added", "updated", "removed", "unchanged"]
 SkillOrigin = Union[
     SkillOriginShoal,
     SkillOriginSource,
-    SkillOriginKept,
+    SkillOriginKeptFromUnreadableSource,
     SkillOriginLocal,
     SkillOriginClash,
 ]

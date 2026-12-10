@@ -68,7 +68,11 @@ fn each_entry_shows_its_origin_and_the_tools_that_hold_it() {
         rows,
         [
             ("notes", &SkillOrigin::Local, vec!["claude"]),
-            ("old", &SkillOrigin::Kept, vec!["codex", "opencode"]),
+            (
+                "old",
+                &SkillOrigin::KeptFromUnreadableSource,
+                vec!["codex", "opencode"]
+            ),
             ("pdf", &team, vec!["codex", "opencode"]),
             (
                 "shoal",

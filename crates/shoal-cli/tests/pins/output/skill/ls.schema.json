@@ -39,7 +39,7 @@
         {
           "properties": {
             "kind": {
-              "const": "kept",
+              "const": "kept_from_unreadable_source",
               "type": "string"
             }
           },

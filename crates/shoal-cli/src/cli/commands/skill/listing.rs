@@ -42,7 +42,9 @@ fn skill_row(skill: &SkillStatus) -> [Cell; 3] {
     let (origin, style) = match &skill.origin {
         SkillOrigin::Shoal => ("shoal".to_owned(), Style::Muted),
         SkillOrigin::Source { source } => (format!("source {source}"), Style::Muted),
-        SkillOrigin::Kept => ("kept from an unreadable source".to_owned(), Style::Warning),
+        SkillOrigin::KeptFromUnreadableSource => {
+            ("kept from an unreadable source".to_owned(), Style::Warning)
+        }
         SkillOrigin::Local => ("local".to_owned(), Style::Muted),
         SkillOrigin::Clash { sources, built_in } => {
             let built_in = if *built_in { "shoal, " } else { "" };
