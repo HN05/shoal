@@ -1,7 +1,7 @@
 //! The owning machine's side of a forwarded request, which its daemon
 //! answers under a scope token for the caller the forwarding machine vouches
 //! for. A forwarded request is never forwarded again.
-use shoal_daemon_base::callers::{Access, Caller};
+use shoal_daemon_base::callers::Caller;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
@@ -151,16 +151,7 @@ impl Hub {
     pub fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         Some(match self.vouches.caller(token)? {
             Vouched::User => Caller::root().clone(),
-            Vouched::Space(space) => Caller {
-                space_id: space.space.clone(),
-                execution: None,
-                granted: space.granted.as_deref().cloned(),
-                access: match space.read_only {
-                    true => Access::ReadOnly,
-                    false => Access::Full,
-                },
-                vouched: Some(Arc::new(space)),
-            },
+            Vouched::Space(space) => Caller::vouched_for(space),
         })
     }
 }

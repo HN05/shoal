@@ -65,6 +65,21 @@ impl Caller {
         }
     }
 
+    /// A process of the space `vouched` names, which another machine runs
+    /// and vouches for.
+    pub fn vouched_for(vouched: VouchedSpace) -> Self {
+        Self {
+            space_id: vouched.space.clone(),
+            execution: None,
+            granted: vouched.granted.as_deref().cloned(),
+            access: match vouched.read_only {
+                true => Access::ReadOnly,
+                false => Access::Full,
+            },
+            vouched: Some(Arc::new(vouched)),
+        }
+    }
+
     /// The root, the caller at space 0, which the user's own process, such
     /// as their terminal, acts as by sending its requests without a scope
     /// token. Its scope reaches every space.
