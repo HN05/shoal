@@ -1,5 +1,3 @@
-//! The oldest fzf pickers work with, and the error that names it when an
-//! older one fails.
 use std::process::{Command, ExitStatus};
 
 use anyhow::{Result, anyhow, ensure};

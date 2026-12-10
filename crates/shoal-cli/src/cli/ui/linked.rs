@@ -1,5 +1,3 @@
-//! Choosing one of the issues and PRs a space links, to view it or open it
-//! in the browser.
 use anyhow::{Context as _, Result};
 
 use super::{Key, KeyBindings, WidthLimit, aligned_to, pick_with_keys, picker_width};

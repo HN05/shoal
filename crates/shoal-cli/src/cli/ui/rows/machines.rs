@@ -1,12 +1,9 @@
-//! The machine column of lists that show other joined machines' spaces.
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::directory::HubView;
 
 use super::Cell;
 use crate::{cli::output::Style, time::UnixTime};
 
-/// The machines rows name, from the hub's view of the other machines'
-/// spaces: this one and the others.
 pub struct Machines<'a> {
     view: &'a HubView,
     now: UnixTime,

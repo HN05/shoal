@@ -1,5 +1,3 @@
-//! Choosing the spaces a command acts on: the named ones, the current one, or
-//! those from a picker.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
 use std::collections::HashMap;
@@ -69,8 +67,6 @@ pub async fn select_spaces(
     Ok(selected)
 }
 
-/// The spaces `names` select, as [`select_spaces`] takes named ones, never
-/// offering a picker.
 pub async fn named_spaces(ctx: &Context, names: Vec<SpaceSelector>) -> Result<Vec<SpaceSelector>> {
     let selected = named_workspaces(ctx, names).await?;
     for space in &selected {
@@ -137,8 +133,6 @@ pub async fn select_resumable(
     pick_many(ctx, "Spaces> ", entries).map(|picked| Some(picked_ids(picked)))
 }
 
-/// The picker entries of the workspaces among `resumable`, in its order,
-/// each with what of it resumes.
 fn resumable_workspace_entries(ctx: &Context, resumable: &[ResumableSpace]) -> Entries {
     let (statuses, workspaces): (Vec<_>, Vec<_>) = (resumable.iter())
         .filter_map(|space| {
@@ -167,9 +161,6 @@ pub async fn saved_summaries(paths: &CommandPaths) -> HashMap<SpaceId, SavedSumm
         .collect()
 }
 
-/// What `shoal resume` brings back in `space`, such as `stopped: claude,
-/// 1 command` or `launch failed`, and whether it is unfinished work rather
-/// than only last sessions.
 pub fn resumable(space: &ResumableSpace) -> (String, bool) {
     match (&space.failed_launch, &space.saved) {
         (Some(_), _) => ("launch failed".into(), true),
@@ -177,9 +168,6 @@ pub fn resumable(space: &ResumableSpace) -> (String, bool) {
     }
 }
 
-/// What a space that saved `summary` resumes, such as `stopped: claude,
-/// 1 command`, and whether it is unfinished work rather than only last
-/// sessions; `None` when nothing is saved.
 pub fn saved_status(summary: Option<&SavedSummary>) -> Option<(String, bool)> {
     let summary = summary?;
     let mut parts = (summary.agents.iter())
@@ -248,8 +236,6 @@ pub async fn space_here(ctx: &Context, which: Workspaces) -> Result<Option<Space
     Ok(Some(workspace))
 }
 
-/// The ID of the workspace the current directory is in, never offering a
-/// picker; none outside every workspace.
 async fn current_workspace_id(ctx: &Context) -> Result<Option<SpaceId>> {
     match resolve_workspace(ctx, None, Fallback::CurrentDirectoryOnly).await {
         Ok(Resolution::Current(id)) => Ok(Some(id)),
@@ -312,8 +298,6 @@ pub async fn select_other_space(
     Ok(space)
 }
 
-/// The chat this process runs in, outside any workspace, when no space is
-/// `explicit`.
 pub fn current_chat(ctx: &Context, explicit: &Option<SpaceSelector>) -> Option<SpaceId> {
     if explicit.is_some() {
         return None;
@@ -349,8 +333,6 @@ pub async fn select_space_filter(
     )
 }
 
-/// Pick a space as [`pick_space`] offers them, or every space after them:
-/// `None` for that.
 async fn pick_space_or_all(
     ctx: &Context,
     workspaces: Vec<Workspace>,
@@ -389,9 +371,6 @@ pub async fn pick_space(
     Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
 }
 
-/// The picker entries for `workspaces`, then `chats`, then the other
-/// machines' spaces `offered` names, as the request `acting` sends judges
-/// each.
 async fn space_entries(
     ctx: &Context,
     workspaces: Vec<Workspace>,

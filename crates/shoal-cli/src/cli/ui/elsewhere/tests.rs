@@ -30,7 +30,6 @@ fn view() -> HubView {
     .unwrap()
 }
 
-/// The entries of `view()`'s spaces as `judged` judges them.
 fn entries(judged: &[(&str, Offer)]) -> Entries {
     let judged = (judged.iter())
         .map(|(id, offer)| (SpaceId::from(*id), offer.clone()))

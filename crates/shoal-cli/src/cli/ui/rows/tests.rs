@@ -6,7 +6,6 @@ use shoal_protocol::priority::Priority;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::test_support::states;
 
-/// The tree rows of this machine's `workspaces` and `chats` alone.
 pub(super) fn workspace_tree_rows(
     workspaces: &[Workspace],
     chats: &[Space],
@@ -182,7 +181,6 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     assert!(queue_status_cell(&entry).0.ends_with("97% busy, 95% level"));
 }
 
-/// `entry` of this machine's queue, on the machine `machine` of a hub.
 fn here(machine: Option<&str>, entry: QueueEntry) -> MachineEntry {
     MachineEntry {
         machine: machine.map(|name| shoal_protocol::hub::Machine {
@@ -195,7 +193,6 @@ fn here(machine: Option<&str>, entry: QueueEntry) -> MachineEntry {
     }
 }
 
-/// A launch `name` waiting first in its machine's queue.
 fn waiting(name: &str) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": name,
@@ -894,8 +891,6 @@ fn durations_read_in_minutes_and_seconds() {
     );
 }
 
-/// An asleep agent whose update came shows what holds back its restore,
-/// not the update it no longer waits for.
 #[test]
 fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
     let mut asleep =

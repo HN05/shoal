@@ -43,8 +43,6 @@ fn tree_rows_list_children_below_their_parent() {
     }
 }
 
-/// A CI job's workspace below the system space, whose run is for the PR of
-/// `pull`.
 fn job_for(pull: &Workspace) -> Workspace {
     let mut job = workspace("a", "ci-rust-4", "unused", WorkspaceState::Ready);
     job.head = crate::model::Head::Commit(crate::model::StartingCommit {

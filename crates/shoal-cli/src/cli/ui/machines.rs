@@ -1,5 +1,3 @@
-//! Picking another joined machine. Offline machines are listed but cannot be
-//! picked.
 use anyhow::{Result, ensure};
 use shoal_protocol::hub::{Member, MemberKind, directory::HubView};
 
@@ -41,8 +39,6 @@ fn other_machines(view: &HubView) -> (Vec<&Member>, Vec<&Member>) {
     others.into_iter().partition(|machine| machine.connected)
 }
 
-/// The line that lists the `offline` machines with when the hub last saw
-/// each, as of `now`; none while every machine is online.
 fn offline_header(offline: &[&Member], now: UnixTime) -> Option<String> {
     if offline.is_empty() {
         return None;

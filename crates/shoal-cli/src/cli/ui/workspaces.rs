@@ -1,5 +1,3 @@
-//! Choosing the workspace a command acts on: the named one, the current
-//! one, or one from a picker.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
 
@@ -24,7 +22,6 @@ use crate::{
 use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// How to choose a workspace when the command line names none.
 #[derive(Clone, Copy)]
 pub enum Fallback<'a> {
     /// Use the worktree containing the current directory, else open the
@@ -210,8 +207,6 @@ pub async fn pick_listed_workspace(
     Ok(SpaceId::from(pick(ctx, "Workspace> ", entries)?))
 }
 
-/// The picker entries for `workspaces`, as `offers` judges them, starting
-/// with their state markers when `markers` says.
 pub(super) async fn workspace_entries(
     ctx: &Context,
     workspaces: Vec<Workspace>,

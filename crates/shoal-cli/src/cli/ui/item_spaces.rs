@@ -1,6 +1,3 @@
-//! The space a space argument selects where it names an issue or PR: the
-//! one space the daemon's lookup finds for the item, else one picked among
-//! those it finds.
 use anyhow::{Result, anyhow, bail, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::reach::Question;
@@ -87,7 +84,6 @@ pub async fn given_spaces_among(
     selected_all(ctx, judged(ctx, looked_up).await?).await
 }
 
-/// [`look_up_all`], with only the spaces `among` lists left to each picker.
 async fn look_up_among(
     ctx: &Context,
     given: Vec<SpaceArg>,
@@ -230,7 +226,6 @@ async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
 }
 
 impl LookedUp {
-    /// [`Self::selected`] for an optional argument.
     pub async fn maybe_selected(
         looked_up: Option<Self>,
         ctx: &Context,
@@ -259,7 +254,6 @@ impl LookedUp {
     }
 }
 
-/// The spaces `targets` name by number.
 fn numbers(targets: &[Target]) -> Vec<SpaceSelector> {
     (targets.iter())
         .filter_map(|target| match target {
@@ -269,7 +263,6 @@ fn numbers(targets: &[Target]) -> Vec<SpaceSelector> {
         .collect()
 }
 
-/// A target of several, once its issue or PR is looked up.
 #[derive(Debug)]
 enum Target {
     Named(SpaceSelector),
@@ -317,8 +310,6 @@ async fn check_numbers(ctx: &Context, targets: &mut [Target]) -> Result<()> {
     Ok(())
 }
 
-/// Whether the command takes the space `id`, as `offers` judges it, or else
-/// why not.
 fn taken(id: &SpaceId, offers: &Offers, here: bool) -> std::result::Result<(), String> {
     let shown = (!here || offers.judged(id))
         .then(|| offers.shown(id))
@@ -330,8 +321,6 @@ fn taken(id: &SpaceId, offers: &Offers, here: bool) -> std::result::Result<(), S
     }
 }
 
-/// [`space_targets`] for a command whose pickers offer only the spaces
-/// `among` lists, as [`given_spaces_among`] takes them.
 pub async fn space_targets_among(
     ctx: &Context,
     targets: SpaceTargetArgs,
@@ -344,7 +333,6 @@ pub async fn space_targets_among(
     })
 }
 
-/// The spaces `targets` select, with the one `--pr` or `--issue` names.
 pub async fn space_targets(ctx: &Context, targets: SpaceTargetArgs) -> Result<SpaceTargets> {
     Ok(SpaceTargets {
         space: given_spaces(ctx, targets.space, targets.by_item).await?,
@@ -353,8 +341,6 @@ pub async fn space_targets(ctx: &Context, targets: SpaceTargetArgs) -> Result<Sp
     })
 }
 
-/// The space `space` selects: its own selector, or the space of its issue
-/// or PR.
 pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     match space {
         SpaceArg::Space(selector) => Ok(selector),
@@ -362,7 +348,6 @@ pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     }
 }
 
-/// [`space_of`] for an optional argument.
 pub async fn maybe_space_of(
     ctx: &Context,
     space: Option<SpaceArg>,
@@ -378,7 +363,6 @@ async fn item_space(ctx: &Context, item: &SpaceItem) -> Result<SpaceId> {
     }
 }
 
-/// The spaces the daemon's lookup finds for `item`, as [`choice`] takes them.
 async fn choice_for(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
     let target = SpaceTarget::Item {
         kind: item.kind.into(),
@@ -414,8 +398,6 @@ fn taken_among(
     Ok(offered.into_iter().map(|(space, _)| space).collect())
 }
 
-/// The space picked among `spaces`, which `item` selects, as the daemons
-/// judge them by the command's request.
 async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) -> Result<SpaceId> {
     let (offers, here) = offers_for(ctx).await;
     let offered = offered(spaces, &offers, here);
@@ -426,8 +408,6 @@ async fn pick_among(ctx: &Context, item: &SpaceItem, spaces: Vec<FoundSpace>) ->
     pick_offered(ctx, &offered)
 }
 
-/// The space picked among those a picker offers, each with the reason the
-/// command refuses it, if it does.
 fn pick_offered(ctx: &Context, offered: &[(FoundSpace, Option<String>)]) -> Result<SpaceId> {
     let entries = entries(offered, Palette::stderr(ctx.json));
     Ok(SpaceId::from(pick(ctx, "Space> ", entries)?))
@@ -443,15 +423,12 @@ async fn offers_for(ctx: &Context) -> (Offers, bool) {
     }
 }
 
-/// Warn that the spaces of the other machines are left out of `found`, when
-/// the hub could not be asked.
 pub fn warn_left_out(found: &FoundSpaces) {
     if let Some(error) = &found.unreachable {
         eprintln!("warning: the other machines' spaces are left out: {error}");
     }
 }
 
-/// What selecting among the spaces an item finds comes to.
 #[derive(Debug, PartialEq, Eq)]
 enum Choice {
     One(SpaceId),

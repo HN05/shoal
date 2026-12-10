@@ -1,4 +1,3 @@
-//! The other joined machines' spaces a picker offers after this machine's.
 use shoal_protocol::{
     hub::directory::{HubView, Offered},
     model::HiddenSpaces,

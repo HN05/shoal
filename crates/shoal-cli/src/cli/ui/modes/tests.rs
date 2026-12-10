@@ -1,6 +1,5 @@
 use super::*;
 
-/// Each entry's mode and the space its label names.
 fn listed(options: &[ModeOption]) -> Vec<(String, String)> {
     mode_entries(options, Palette::stdout(true))
         .into_iter()

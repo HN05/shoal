@@ -1,4 +1,3 @@
-//! The mode a start takes, picked among those the daemon offers.
 use anyhow::Result;
 use shoal_protocol::launches::settling::ModeOption;
 
@@ -22,8 +21,6 @@ pub fn pick_mode(ctx: &Context, options: &[ModeOption]) -> Result<ModeName> {
     pick(ctx, "Mode> ", entries).map(ModeName::from)
 }
 
-/// The picker's entries for `options`, in their order, each with the space
-/// it starts.
 fn mode_entries(options: &[ModeOption], palette: Palette) -> Entries {
     let rows = (options.iter())
         .map(|option| {

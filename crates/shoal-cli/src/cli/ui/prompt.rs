@@ -1,5 +1,3 @@
-//! Prompts on the terminal: confirmations, questions with a few answers,
-//! and free text.
 use shoal_workers::preparation::Settling;
 use std::io::{self, Write};
 
@@ -17,8 +15,6 @@ pub fn require_argument(ctx: &Context, what: &str, argument: &str) -> Result<()>
     require_one_of(ctx, what, &[argument])
 }
 
-/// [`require_argument`] for `what` that any one of the command's
-/// `arguments` supplies.
 pub fn require_one_of(ctx: &Context, what: &str, arguments: &[&str]) -> Result<()> {
     if ctx.interactive() {
         return Ok(());
@@ -32,8 +28,6 @@ pub fn require_one_of(ctx: &Context, what: &str, arguments: &[&str]) -> Result<(
     }
 }
 
-/// Refuse to ask what `prompt` asks without a terminal, when its caller
-/// names no argument that supplies it.
 pub(super) fn require_interactive(ctx: &Context, prompt: &str) -> Result<()> {
     if ctx.interactive() {
         return Ok(());

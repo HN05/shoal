@@ -1,6 +1,3 @@
-//! Acting on several items at once: a picker where Tab selects each and
-//! Ctrl-A all of them, one confirmation for all of them, and a report of
-//! what happened to each.
 use anyhow::{Result, ensure};
 
 use super::{Entries, confirm, entry_id, picker_output};
@@ -13,8 +10,6 @@ use crate::{
     client::output::batch::Failure,
 };
 
-/// Tab and Shift-Tab select or clear the highlighted entry without moving
-/// the cursor.
 const TOGGLE: &str = "tab:toggle,btab:toggle";
 
 /// Ctrl-A selects every matching entry, or clears them once all of them
@@ -105,8 +100,6 @@ fn losses_text(action: &str, losses: &[(String, Vec<String>)]) -> String {
     text
 }
 
-/// Print that the command, doing `verb`, failed on `workspace`, and return
-/// the failure as the JSON of a batch lists it.
 pub fn failure(ctx: &Context, verb: &str, workspace: &str, error: &anyhow::Error) -> Failure {
     eprintln!(
         "{} cannot {verb} {workspace}: {error:#}",
@@ -147,8 +140,6 @@ impl<T> Report<T> {
         self.done.push(value);
     }
 
-    /// Record a workspace the command failed on, which does not stop the
-    /// others.
     pub fn failed(&mut self, ctx: &Context, workspace: &str, error: &anyhow::Error) {
         self.failed.push(failure(ctx, self.verb, workspace, error));
     }

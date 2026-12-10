@@ -2,7 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A member `id` named `name` of `kind`, connected or last seen at `seen`.
 fn member(id: &str, name: &str, kind: &str, seen: Option<i64>) -> serde_json::Value {
     let number: u32 = id.parse().unwrap_or(0) + 10;
     json!({
@@ -11,7 +10,6 @@ fn member(id: &str, name: &str, kind: &str, seen: Option<i64>) -> serde_json::Va
     })
 }
 
-/// The hub's view from the machine `here`, with `machines`.
 fn view(machines: Vec<serde_json::Value>) -> HubView {
     serde_json::from_value(json!({"machine": "here", "machines": machines, "spaces": []})).unwrap()
 }

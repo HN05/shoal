@@ -1,4 +1,3 @@
-//! View descriptions, initial picker bindings and in-place transitions.
 use anyhow::{Context as _, Result};
 
 use super::{
@@ -8,7 +7,6 @@ use super::{
 };
 use crate::cli::context::Context;
 
-/// The presentation and available actions of one picker view.
 pub struct PickerView<'a> {
     pub prompt: &'a str,
     pub header: String,
@@ -93,7 +91,6 @@ pub struct ViewPicker<'a> {
     pub keys: &'a [Key],
     /// The command whose output, fzf actions, shows the next view.
     pub next: Option<String>,
-    /// The search the picker starts with.
     pub query: Option<String>,
 }
 

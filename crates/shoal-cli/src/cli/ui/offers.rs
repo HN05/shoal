@@ -1,5 +1,3 @@
-//! How the daemons judge the spaces a picker could offer for the request its
-//! command sends.
 use std::collections::HashMap;
 
 use shoal_ids::space_ids::SpaceId;
@@ -8,8 +6,6 @@ use shoal_protocol::{hub::directory::HubView, model::Offer};
 use super::Acting;
 use crate::cli::{context::Context, everywhere};
 
-/// The daemons' verdicts on the spaces a picker could offer, and the other
-/// machines' spaces as the hub lists them, for a command that reaches them.
 #[derive(Default)]
 pub(super) struct Offers {
     judged: HashMap<SpaceId, Offer>,

@@ -1,9 +1,6 @@
-//! The keys pickers bind, and fzf's names for them.
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Key {
     Enter,
-    /// Ctrl with a lowercase letter.
     Ctrl(char),
 }
 

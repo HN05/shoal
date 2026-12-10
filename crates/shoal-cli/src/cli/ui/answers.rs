@@ -1,5 +1,3 @@
-//! Answering a post's surface: one of its actions with the values it takes, or
-//! a reply in words.
 use anyhow::{Context as _, Result};
 use serde_json::{Map, Value};
 use shoal_protocol::surfaces::{Input, InputKind, SurfaceAction};
@@ -20,7 +18,6 @@ const OPTION: &str = "option:";
 const NO_OPTION: &str = "none";
 
 pub enum Answering {
-    /// Its action `id`, with the values entered for its inputs.
     Action {
         id: String,
         values: Map<String, Value>,

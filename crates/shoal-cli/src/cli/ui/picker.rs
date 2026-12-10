@@ -1,4 +1,3 @@
-//! fzf pickers: one entry, optionally with a key that names the action.
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -64,8 +63,6 @@ pub fn pick(ctx: &Context, prompt: &str, entries: Entries) -> Result<String> {
     Ok(run_picker(ctx, prompt, entries, Vec::new(), false)?.id)
 }
 
-/// [`pick`] under `header`, lines above the entries, such as what they
-/// answer or what the user cannot pick.
 pub fn pick_with_header(
     ctx: &Context,
     prompt: &str,
@@ -97,7 +94,6 @@ pub fn pick_with_keys<T: Clone>(
     })
 }
 
-/// A key that acts on the highlighted entry without leaving the picker.
 pub struct InPlaceKey<'a> {
     pub key: Key,
     pub label: &'a str,
@@ -274,7 +270,6 @@ pub(super) fn picker_output(
     fzf_output(ctx, prompt, entries, extra)
 }
 
-/// `picker_output` for any number of entries, none included.
 pub(super) fn fzf_output(
     ctx: &Context,
     prompt: &str,

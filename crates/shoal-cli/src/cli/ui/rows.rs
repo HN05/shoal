@@ -1,4 +1,3 @@
-//! The aligned rows pickers and lists show, with their status cells.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{
@@ -110,8 +109,6 @@ fn workspace_status_cell(
     }
 }
 
-/// A workspace's latest review as a row names it, such as `review 5
-/// reviewing by 53 Review of fix-login`.
 pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
     let by = (review.reviewer.as_ref())
         .map_or_else(String::new, |reviewer| format!(" by {}", reviewer.label()));
@@ -129,7 +126,6 @@ fn usage_cell(workspace: &Workspace) -> Cell {
     )
 }
 
-/// A duration in minutes and seconds, such as `3m 12s`.
 pub fn duration_label(took: std::time::Duration) -> String {
     match took.as_secs() {
         seconds @ ..60 => format!("{seconds}s"),
@@ -137,8 +133,6 @@ pub fn duration_label(took: std::time::Duration) -> String {
     }
 }
 
-/// How lists and status show what a workspace's processes use:
-/// `12% CPU, 640 MiB`, without CPU until the daemon has measured it.
 pub fn usage_label(usage: &WorkspaceUsage) -> String {
     let memory = size_label(usage.memory_bytes);
     match usage.cpu_percent {
@@ -147,10 +141,6 @@ pub fn usage_label(usage: &WorkspaceUsage) -> String {
     }
 }
 
-/// One aligned row per workspace: a status marker, the number, the name,
-/// the repository when the rows span several (`(id, name)` pairs), the
-/// mode, the status, what its processes use, its progress, and its agent's
-/// status line, else the linked issue's title when known.
 pub fn workspace_rows(
     workspaces: &[Workspace],
     repositories: &[(String, String)],
@@ -178,8 +168,6 @@ fn indented(name: &str, depth: usize) -> String {
     }
 }
 
-/// What a workspace row ends with: its agent's status line, else what it
-/// names as its work.
 fn workspace_text(workspace: &Workspace) -> String {
     match status_line(workspace.progress.as_ref()) {
         Some(status) => status.to_owned(),
@@ -191,11 +179,8 @@ fn status_line(progress: Option<&Progress>) -> Option<&str> {
     progress?.status.as_deref()
 }
 
-/// The most columns a progress cell shows of the step under way.
 const STEP_WIDTH: usize = 32;
 
-/// How far along a space's agent is, as `3/5 Fix the timeout`: the done
-/// steps out of all, and the step under way.
 fn progress_cell(progress: Option<&Progress>) -> Cell {
     let Some(progress) = progress.filter(|progress| !progress.steps.is_empty()) else {
         return (String::new(), None);
@@ -211,8 +196,6 @@ fn progress_cell(progress: Option<&Progress>) -> Cell {
     (text, None)
 }
 
-/// What a workspace row names as its work: the CI job it runs, or the
-/// first linked issue's title when known.
 fn workspace_subject(workspace: &Workspace) -> String {
     match &workspace.job {
         Some(job) => job_subject(job),
@@ -235,8 +218,6 @@ pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> 
         .collect()
 }
 
-/// A chat's row: its status marker, number and name, its mode, its status,
-/// its progress, and its agent's status line, else its agent.
 fn chat_row(
     chat: &Space,
     (status, entries): (ListStatus, &[&QueueEntry]),
@@ -264,8 +245,6 @@ fn chat_row(
     )
 }
 
-/// `workspace_rows` with a status, which picks the marker, and a status cell
-/// per workspace.
 /// `with_markers` starts each row with its state marker, which multi-select
 /// pickers leave out beside their selection marks.
 pub(super) fn rows_with_status(
@@ -317,13 +296,10 @@ pub fn mode_cell(mode: Option<&ModeName>, usual: &ModeName) -> Cell {
     (shown.map(ToString::to_string).unwrap_or_default(), None)
 }
 
-/// A workspace's mode, left out for `worker`.
 pub fn workspace_mode_cell(workspace: &Workspace) -> Cell {
     mode_cell(workspace.mode.as_ref(), &ModeName::DEFAULT)
 }
 
-/// The mode of a space with a worktree or without, as `worktree` says, left
-/// out when it is the usual one there.
 pub fn space_mode_cell(worktree: bool, mode: Option<&ModeName>) -> Cell {
     let usual = match worktree {
         true => ModeName::DEFAULT,
@@ -332,7 +308,6 @@ pub fn space_mode_cell(worktree: bool, mode: Option<&ModeName>) -> Cell {
     mode_cell(mode, &usual)
 }
 
-/// A chat's mode, left out for `chat`.
 pub fn chat_mode_cell(chat: &Space) -> Cell {
     mode_cell(chat.mode.as_ref(), &crate::model::chat_mode())
 }
@@ -344,7 +319,6 @@ fn number_cell(number: SpaceNumber) -> Cell {
     )
 }
 
-/// Rows of `width` with a state marker before their cells cut the title.
 fn title_limit(width: Option<usize>) -> Option<WidthLimit> {
     width.map(|width| WidthLimit {
         column: 7,
@@ -365,9 +339,6 @@ fn queue_status_cell(entry: &QueueEntry) -> Cell {
     (text + &waiting_reasons(entry), Some(status.style()))
 }
 
-/// What a queue entry waits for besides its place, each after a comma:
-/// `, blocked by api`, `, after an update` or `, held by low disk space`,
-/// with a waiting build's estimate, or why a failed launch did not start.
 fn waiting_reasons(entry: &QueueEntry) -> String {
     if let Some(error) = &entry.error {
         return format!(": {error}");
@@ -412,8 +383,6 @@ fn rank_label(rank: &QueueRank) -> String {
     )
 }
 
-/// Why work of a kind that goes first ranks there, as in `ahead of every
-/// priority, as a seed build`.
 fn first_label(first: First) -> String {
     let kind = match first {
         First::SeedBuild => "a seed build",
@@ -421,9 +390,6 @@ fn first_label(first: First) -> String {
     format!("ahead of every priority, as {kind}")
 }
 
-/// The areas a launch shares, each with the spaces holding it, as in
-/// `, sharing area/daemon: 12, 15; area/cli: 3`; nothing when it shares
-/// none.
 fn shared_areas_label(shared: &[SharedArea]) -> String {
     if shared.is_empty() {
         return String::new();
@@ -434,8 +400,6 @@ fn shared_areas_label(shared: &[SharedArea]) -> String {
     format!(", sharing {}", areas.join("; "))
 }
 
-/// The work a rank was taken from and why, as in ` (from 12, blocked on
-/// this)`; nothing for a rank of the entry's own.
 fn inherited_label(inherited: Option<&InheritedRank>) -> String {
     let Some(inherited) = inherited else {
         return String::new();
@@ -477,8 +441,6 @@ pub fn restart_label(restart: &AgentRestart) -> &'static str {
     }
 }
 
-/// The commands that wake the asleep agent of the space numbered `number`
-/// now.
 pub fn wake_now(number: SpaceNumber) -> String {
     format!(
         "wake it now with shoal attach {number} or shoal queue start {number}",
@@ -486,7 +448,6 @@ pub fn wake_now(number: SpaceNumber) -> String {
     )
 }
 
-/// What a queue entry starts: a launch's issue title, a restore, or a CI job.
 fn queue_subject(entry: &QueueEntry) -> String {
     match (entry.kind, &entry.job) {
         (QueueKind::Launch, _) => entry.issue_title.clone().unwrap_or_default(),
@@ -500,8 +461,6 @@ fn queue_subject(entry: &QueueEntry) -> String {
     }
 }
 
-/// `CI job ci.yml / rust for pr12`, naming the workflow where the forge
-/// reports it and the PR or branch the run is for.
 pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
     use crate::forge::ci::runner::Trigger;
     let mut subject = match &queued.run.workflow {
@@ -522,10 +481,6 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
     subject
 }
 
-/// One aligned row per agent queue entry: the number of its space, which
-/// `shoal queue start` and `cancel` take, its space's name, its repository
-/// when the entries span several, its machine when any waits on another,
-/// its mode, its place in its machine's queue, and what it starts.
 /// A row for each of `entries`, then for each start waiting in the hub's
 /// pool, in one table.
 pub fn queue_rows(
@@ -565,9 +520,6 @@ pub fn queue_rows(
         .collect()
 }
 
-/// The cells of a start or CI job that waits in the hub's pool, in
-/// `repository`, whose machine column names the pool and whose last column
-/// a CI job's kind.
 fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
     let task = space.task.map(|task| task.label().to_owned());
     [
@@ -584,7 +536,6 @@ fn pooled_cells(space: &PooledEntry, repository: String) -> [Cell; 7] {
     ]
 }
 
-/// The name of the repository a pooled start starts in, as the hub has it.
 fn pooled_repository(space: &PooledEntry) -> &str {
     (space.repository.as_ref()).map_or("unknown repository", |repository| repository.name.as_str())
 }
@@ -615,7 +566,6 @@ fn queue_machine_cells(entries: &[MachineEntry], pooled: bool) -> Vec<String> {
         .collect()
 }
 
-/// A line for each machine whose queue the listing lacks, with why.
 pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
     let machines = (queues.unreachable.iter())
         .map(|queue| format!("{}: unreachable: {}", queue.machine.name, queue.error));
@@ -624,8 +574,6 @@ pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
     machines.chain(hub).collect()
 }
 
-/// `pr12` or `i3` for a linked item, `workspace` for a mark made
-/// while nothing was linked.
 pub fn mark_label(mark: &ReviewMark) -> String {
     let (Some(kind), Some(url)) = (mark.kind, &mark.url) else {
         return "workspace".into();
@@ -669,7 +617,6 @@ pub fn named_repository_cells<'a>(names: impl Iterator<Item = Option<&'a str>>) 
 
 pub type Cell = (String, Option<Style>);
 
-/// The number of each space a listing names, on any machine, by its ID.
 pub type SpaceNumbers = HashMap<SpaceId, SpaceNumber>;
 
 /// Rows padded into columns two spaces apart. Columns empty in every row are
@@ -689,8 +636,6 @@ pub struct WidthLimit {
 /// A fitted column keeps this many columns however narrow the limit.
 const MIN_FITTED: usize = 12;
 
-/// `aligned`, cutting `limit`'s column with an ellipsis where rows would
-/// exceed its width.
 pub fn aligned_to<const N: usize>(
     rows: Vec<[Cell; N]>,
     palette: Palette,

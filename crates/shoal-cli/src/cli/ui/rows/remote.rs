@@ -1,5 +1,3 @@
-//! The rows of other joined machines' spaces, as their machines last reported
-//! them.
 use shoal_protocol::hub::directory::Listed as Remote;
 
 use super::{
@@ -50,7 +48,6 @@ pub fn judged_remote_rows(
         .collect()
 }
 
-/// The width limit of rows whose machine column comes before the title.
 pub(super) fn machine_title_limit(width: Option<usize>) -> Option<WidthLimit> {
     title_limit(width).map(|limit| WidthLimit {
         column: limit.column + 1,

@@ -1,6 +1,3 @@
-//! What lists read besides a space's record to tell its status: the
-//! agents queued to start in it, and the numbers of the hidden spaces
-//! queued tasks wait in.
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
 use crate::model::{QueueEntry, RepositoryPart, Space, Workspace};
@@ -18,8 +15,6 @@ impl Statuses {
         ListStatus::of_queued(space, &self.queued)
     }
 
-    /// Every status the row of `space` shows: its own, and those of the
-    /// agents queued in it.
     pub fn shown<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<ListStatus> {
         let mut shown = vec![self.of(space)];
         for status in self.entries(space).into_iter().map(ListStatus::of_entry) {
@@ -55,9 +50,6 @@ pub(super) fn place_cell(status: ListStatus, entries: &[&QueueEntry]) -> Cell {
     }
 }
 
-/// A queued agent's status with its place in the queue while it waits, and
-/// what else it waits for: `queued (2)`, `queued (2), after an update`, or
-/// `starting`.
 fn place_label(entry: &QueueEntry) -> String {
     let label = ListStatus::of_entry(entry).label();
     let place = match entry.position {

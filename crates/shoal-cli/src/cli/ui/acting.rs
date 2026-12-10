@@ -1,5 +1,3 @@
-//! What a picker's command does with the space it picks. The daemon judges each
-//! space the picker could offer by the request the command sends.
 use shoal_protocol::{protocol::Operation, space_names::SpaceSelector};
 
 use crate::client::connection::Sendable;
@@ -13,8 +11,6 @@ pub struct Acting {
 }
 
 impl Acting {
-    /// The command sends what `request` builds for the picked space,
-    /// wherever it runs.
     pub fn request<R: Sendable>(
         request: impl Fn(SpaceSelector) -> R + Send + Sync + 'static,
     ) -> Self {

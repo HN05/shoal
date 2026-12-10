@@ -1,4 +1,3 @@
-//! Lists of spaces as one tree: each space below its listed parent.
 use std::collections::HashSet;
 
 use super::{
@@ -15,15 +14,12 @@ use crate::model::{QueueEntry, Space, Workspace};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::directory::Listed as Remote;
 
-/// The spaces a tree lists: this machine's workspaces and chats, and the
-/// other machines' spaces with the machines rows name, if any.
 pub struct Listing<'a> {
     pub workspaces: &'a [Workspace],
     pub chats: &'a [Space],
     pub elsewhere: Option<Elsewhere<'a>>,
 }
 
-/// The other machines' spaces a tree lists, and the machines its rows name.
 pub struct Elsewhere<'a> {
     pub spaces: Vec<&'a Remote>,
     pub machines: Machines<'a>,
@@ -62,7 +58,6 @@ pub fn space_tree_rows(
 enum Listed<'a> {
     Workspace(&'a Workspace),
     Chat(&'a Space),
-    /// A queued entry, with its space's number where it has a space.
     Queued(&'a QueueEntry, Option<SpaceNumber>),
     Elsewhere(&'a Remote),
 }
@@ -78,8 +73,6 @@ impl<'a> Listed<'a> {
         }
     }
 
-    /// The name of its repository, of `(id, name)` pairs for this
-    /// machine's.
     fn repository(&self, repositories: &'a [(String, String)]) -> Option<&'a str> {
         let id = match self {
             Self::Workspace(workspace) => Some(workspace.repository_id()),
@@ -131,7 +124,6 @@ struct SpaceTree<'a> {
     /// queued agents, whose rows have no number, after the numbered spaces
     /// of their status.
     spaces: Vec<(Listed<'a>, ListStatus)>,
-    /// The IDs of the listed spaces.
     ids: HashSet<&'a SpaceId>,
     statuses: &'a Statuses,
     repositories: &'a [(String, String)],
@@ -275,9 +267,6 @@ fn tree_workspace_row(
     )
 }
 
-/// The row of an agent queued to start in a workspace without a row: the
-/// workspace's name, its repository, the agent's mode, its place in the
-/// queue, and what it starts.
 fn queued_row(
     (entry, number): (&QueueEntry, Option<SpaceNumber>),
     status: ListStatus,
