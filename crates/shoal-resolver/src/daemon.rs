@@ -69,6 +69,14 @@ pub struct SpaceFacts {
     pub reported: Option<Reported>,
 }
 
+/// What a list holds of this machine and the other machines of the hub,
+/// with why it holds only this machine's where the hub could not be asked.
+#[derive(Debug, Clone)]
+pub struct Reached<T> {
+    pub members: Vec<T>,
+    pub unreachable: Option<String>,
+}
+
 /// What a provider listed: every member, or only its newest where the
 /// listing reached its cap.
 #[derive(Debug, Clone)]
@@ -116,7 +124,7 @@ pub struct FoundRepository {
 pub trait Spaces: Send + Sync {
     /// Every space `caller` reads, on this machine and the others of the
     /// hub.
-    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>>;
+    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Reached<SpaceFacts>>>;
 
     /// The space numbered `number`, on this machine or another of the hub.
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>>;
@@ -146,7 +154,7 @@ pub trait Machines: Send + Sync {
 #[interface]
 pub trait Repositories: Send + Sync {
     /// Every repository registered on this machine or another of the hub.
-    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>>;
+    fn registered(&self) -> BoxFuture<'_, Result<Reached<RegisteredRepository>>>;
 
     /// The registered repository numbered `number`.
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>>;

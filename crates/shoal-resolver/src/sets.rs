@@ -49,6 +49,9 @@ pub async fn resolve_set(
                     Some(graph) => graph,
                     None => graph.insert(load(daemon, caller).await?),
                 };
+                if partial.is_empty() {
+                    partial.extend(graph.partial.iter().cloned());
+                }
                 let (members, left_out) = members(daemon, caller, &context, graph, set).await?;
                 found.extend(members);
                 partial.extend(left_out);
@@ -75,12 +78,30 @@ pub async fn resolve_set(
 }
 
 async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
+    let spaces = daemon.spaces().readable(caller).await?;
+    let repositories = daemon.repositories().registered().await?;
+    let partial = [
+        spaces.unreachable.as_ref(),
+        repositories.unreachable.as_ref(),
+    ];
+    let partial = unreached(partial.into_iter().flatten().next());
     Ok(Graph {
         here: daemon.machines().here().await?,
-        spaces: daemon.spaces().readable(caller).await?,
+        spaces: spaces.members,
         machines: daemon.machines().machines().await?,
-        repositories: daemon.repositories().registered().await?,
+        repositories: repositories.members,
+        partial,
     })
+}
+
+/// What a set lacks while the hub cannot be asked, for `why`.
+fn unreached(why: Option<&String>) -> Vec<String> {
+    let note = |why| {
+        format!(
+            "the hub cannot be asked, so the other machines' spaces and repositories are left out: {why}"
+        )
+    };
+    why.map(note).into_iter().collect()
 }
 
 /// The members of `set` its filters keep, with what each source that

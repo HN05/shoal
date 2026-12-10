@@ -115,9 +115,14 @@ async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {
 async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Entity> {
     let found = match daemon.repositories().numbered(number).await? {
         Some(found) => Some(found),
-        None => (daemon.repositories().registered().await?.into_iter())
-            .map(|registered| registered.repository)
-            .find(|repository| repository.number == number),
+        None => (daemon
+            .repositories()
+            .registered()
+            .await?
+            .members
+            .into_iter())
+        .map(|registered| registered.repository)
+        .find(|repository| repository.number == number),
     };
     let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
     let (id, name) = (found.id, found.name);
@@ -175,7 +180,7 @@ async fn remote_item(
     number: RepositoryNumber,
     item: RepositoryItem,
 ) -> Result<(Entity, Selector)> {
-    let registered = daemon.repositories().registered().await?;
+    let registered = daemon.repositories().registered().await?.members;
     let found = (registered.into_iter()).find(|found| found.repository.number == number);
     let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
     let origin = found.origin.ok_or_else(|| {
@@ -239,7 +244,7 @@ async fn reported_kind(
     caller: &Caller,
     number: ItemNumber,
 ) -> Result<Option<ItemKind>> {
-    let spaces = daemon.spaces().readable(caller).await?;
+    let spaces = daemon.spaces().readable(caller).await?.members;
     let space = spaces.iter().find(|space| space.number == number.space);
     let Some(reported) = space.and_then(|space| space.reported.as_ref()) else {
         return Ok(None);

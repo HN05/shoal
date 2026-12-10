@@ -27,11 +27,14 @@ use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
-    NumberedItems, Reach, RegisteredRepository, Reported, Repositories, SpaceFacts, Spaces,
+    NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, SpaceFacts,
+    Spaces,
 };
 
 pub(crate) struct StandIn {
     pub spaces: Vec<SpaceFacts>,
+    /// Why the hub cannot be asked, where it cannot.
+    pub unreachable: Option<String>,
     /// The threads this machine lists for each of its spaces.
     pub threads: HashMap<SpaceId, Vec<Thread>>,
     pub unread: Vec<SpaceFacts>,
@@ -230,6 +233,7 @@ pub(crate) fn stand_in() -> StandIn {
     )]);
     StandIn {
         spaces: vec![three, five, six, seven],
+        unreachable: None,
         threads,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
@@ -326,8 +330,11 @@ impl Daemon for StandIn {
 }
 
 impl Spaces for StandIn {
-    fn readable<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>> {
-        ready(self.spaces.clone())
+    fn readable<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Reached<SpaceFacts>>> {
+        ready(Reached {
+            members: self.spaces.clone(),
+            unreachable: self.unreachable.clone(),
+        })
     }
 
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>> {
@@ -367,8 +374,11 @@ impl Machines for StandIn {
 }
 
 impl Repositories for StandIn {
-    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>> {
-        ready(self.repositories.clone())
+    fn registered(&self) -> BoxFuture<'_, Result<Reached<RegisteredRepository>>> {
+        ready(Reached {
+            members: self.repositories.clone(),
+            unreachable: self.unreachable.clone(),
+        })
     }
 
     /// Only this machine's registrations, as the daemon's lookup reads them.

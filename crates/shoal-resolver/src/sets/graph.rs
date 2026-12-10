@@ -26,6 +26,9 @@ pub(crate) struct Graph {
     pub spaces: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
+    /// What the graph lacks, such as the other machines' spaces while the
+    /// hub cannot be asked.
+    pub partial: Vec<String>,
 }
 
 impl Graph {

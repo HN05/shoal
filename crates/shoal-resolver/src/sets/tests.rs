@@ -200,3 +200,15 @@ async fn a_linked_item_no_selector_names_is_left_out_by_name() {
         "{partial}"
     );
 }
+
+#[tokio::test]
+async fn a_set_says_it_lacks_the_other_machines_while_the_hub_cannot_be_asked() {
+    let mut daemon = stand_in();
+    daemon.unreachable = Some("connection refused".into());
+    let selectors: Vec<Query> = vec!["s".parse().unwrap()];
+    let page = Page::default();
+    let members = resolve_set(&daemon, Caller::root(), None, &selectors, &page);
+    let members = members.await.unwrap();
+    let partial = members.partial.join("; ");
+    assert!(partial.contains("connection refused"), "{partial}");
+}

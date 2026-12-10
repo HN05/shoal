@@ -18,6 +18,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::hub::Member;
+use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::Located;
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
@@ -26,7 +27,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadState};
 use shoal_resolver::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
-    NumberedItems, Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
+    NumberedItems, Reach, Reached, RegisteredRepository, Repositories, SpaceFacts, Spaces,
 };
 
 use super::Manager;
@@ -95,6 +96,15 @@ fn found_machine(member: Member) -> FoundMachine {
     }
 }
 
+/// The hub's view `asked` gave, and why it gave none where the hub could
+/// not be asked.
+fn reached(asked: Result<Option<HubView>>) -> (Option<HubView>, Option<String>) {
+    match asked {
+        Ok(view) => (view, None),
+        Err(error) => (None, Some(format!("{error:#}"))),
+    }
+}
+
 /// The repository `id` of this machine, as a request names it.
 fn checkout(id: &RepositoryId) -> RepoTarget {
     RepoTarget::from(ItemContext::Checkout(id.clone()))
@@ -103,12 +113,11 @@ fn checkout(id: &RepositoryId) -> RepoTarget {
 impl Manager {
     /// Every space `caller` reads here, and those the hub lists on the
     /// other machines; only this machine's while the hub cannot be asked.
-    async fn readable_spaces(&self, caller: &Caller) -> Result<Vec<SpaceFacts>> {
+    async fn readable_spaces(&self, caller: &Caller) -> Result<Reached<SpaceFacts>> {
         let here = (self.spaces)
             .listed_spaces(self, caller, Question::Read)
             .await?;
-        let view = self.hub.hub_view(self, caller, Question::Read).await;
-        let view = view.ok().flatten();
+        let (view, unreachable) = reached(self.hub.hub_view(self, caller, Question::Read).await);
         let repositories = self.repositories.list();
         let own = self.own_machine().await?;
         let own = own.as_ref();
@@ -119,7 +128,10 @@ impl Manager {
             .map(|space| facts::here(space, own, &repositories))
             .collect();
         found.extend(view.iter().flat_map(facts::listed));
-        Ok(found)
+        Ok(Reached {
+            members: found,
+            unreachable,
+        })
     }
 
     /// This machine's ID at the hub, as it joined it, which holds while the
@@ -129,7 +141,7 @@ impl Manager {
         Ok(machine.map(|machine| machine.id))
     }
 
-    async fn registered_repositories(&self) -> Result<Vec<RegisteredRepository>> {
+    async fn registered_repositories(&self) -> Result<Reached<RegisteredRepository>> {
         // All at once and in time, so a stalled checkout delays no set and
         // leaves only its own origin unknown.
         let repositories = self.repositories.list();
@@ -138,11 +150,14 @@ impl Manager {
             (repositories.iter()).map(|repository| origins.source_url_in_time(&repository.source));
         let urls = futures_util::future::join_all(reads).await;
         let local: Vec<_> = repositories.into_iter().zip(urls).collect();
-        let view = self.hub.repositories_view(self).await.ok().flatten();
+        let (view, unreachable) = reached(self.hub.repositories_view(self).await);
         let own = self.own_machine().await?;
         let own = own.as_ref();
         let listed = (view.as_ref()).map_or(&[][..], |view| &view.directory.repositories);
-        Ok(facts::registered(local, own, listed))
+        Ok(Reached {
+            members: facts::registered(local, own, listed),
+            unreachable,
+        })
     }
 
     async fn located_space(&self, selector: SpaceSelector) -> Result<Option<FoundSpace>> {
@@ -164,7 +179,7 @@ impl Manager {
 }
 
 impl Spaces for Manager {
-    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<SpaceFacts>>> {
+    fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Reached<SpaceFacts>>> {
         Box::pin(self.readable_spaces(caller))
     }
 
@@ -207,7 +222,7 @@ impl Machines for Manager {
 }
 
 impl Repositories for Manager {
-    fn registered(&self) -> BoxFuture<'_, Result<Vec<RegisteredRepository>>> {
+    fn registered(&self) -> BoxFuture<'_, Result<Reached<RegisteredRepository>>> {
         Box::pin(self.registered_repositories())
     }
 
