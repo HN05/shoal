@@ -718,6 +718,10 @@ pub async fn move_to_file(
 
 /// The ID of an operation that moves the space `id`, which the daemon
 /// counts as a worker it started, for a test that takes its steps itself.
+#[cfg_attr(
+    not(feature = "test-support"),
+    expect(dead_code, reason = "the move tests in `shoal-workers` read it")
+)]
 pub fn move_worker(manager: &Manager, id: &SpaceId) -> String {
     let kind = crate::protocol::operations::OperationKind::Move;
     manager.operations.running_for_test(id.clone(), kind)
@@ -725,6 +729,10 @@ pub fn move_worker(manager: &Manager, id: &SpaceId) -> String {
 
 /// Record the move of the space `id` to `destination` under `ticket`, and
 /// write its package, as a worker the daemon started would.
+#[cfg_attr(
+    not(feature = "test-support"),
+    expect(dead_code, reason = "the move tests in `shoal-workers` read it")
+)]
 pub async fn export_moving(
     manager: &Manager,
     id: &SpaceId,
