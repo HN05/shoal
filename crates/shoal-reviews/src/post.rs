@@ -34,7 +34,7 @@ impl Reviews {
                 url, post: true, ..
             },
             Some(head),
-        ) = (&review.target, &review.head)
+        ) = (&review.target, review.asked_head())
         else {
             return;
         };
@@ -58,11 +58,12 @@ impl Reviews {
     }
 }
 
-/// Submit the review for the commit it covered, `head`, bound to it: when
-/// the PR's head moved, before Shoal read it or before the forge was asked,
-/// every finding goes in the body with a note that it is outdated. Any
-/// other failure is not retried, since the review may have reached the
-/// forge.
+/// Submit the review for the commit its request asked for, `head`, bound
+/// to it: when the PR's head moved, before Shoal read it or before the
+/// forge was asked, every finding goes in the body with a note that it is
+/// outdated. A review of one commit of the series puts every finding in
+/// the body, since its lines are those of that commit. Any other failure
+/// is not retried, since the review may have reached the forge.
 async fn submit(
     daemon: &dyn Daemon,
     review: &Review,
@@ -109,8 +110,18 @@ fn new_review(
     outdated: Option<&CommitId>,
 ) -> NewReview {
     let (placed, elsewhere): (Vec<&Thread>, Vec<&Thread>) =
-        review.threads.iter().partition(|thread| inline(thread));
-    let mut body = review.summary.clone().unwrap_or_default().trim().to_owned();
+        (review.threads.iter()).partition(|thread| review.part.is_none() && inline(thread));
+    let mut body = match (&review.part, &review.head) {
+        (Some(part), Some(commit)) => format!(
+            "Commit {} {} ({} of {}): ",
+            commit.short(),
+            part.subject,
+            part.position,
+            part.count
+        ),
+        _ => String::new(),
+    };
+    body.push_str(review.summary.as_deref().unwrap_or_default().trim());
     if !elsewhere.is_empty() {
         let heading = match placed.is_empty() {
             true => "Findings:",
@@ -145,7 +156,7 @@ fn new_review(
         body,
         // A review of the current head is bound to it, so a push before the
         // forge receives it refuses it; one already outdated says so.
-        commit: review.head.clone().filter(|_| outdated.is_none()),
+        commit: review.asked_head().cloned().filter(|_| outdated.is_none()),
         comments: placed
             .into_iter()
             .filter_map(|thread| {

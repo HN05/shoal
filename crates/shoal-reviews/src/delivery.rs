@@ -24,33 +24,38 @@ impl Reviews {
         let records = self.records.clone();
         let loaded = (self.store)
             .read(move |db| {
-                Ok((
-                    store::load(db, &*records, id)?,
-                    store::cancelled_by(db, id)?,
-                ))
+                let review = store::load(db, &*records, id)?;
+                let series = match review.as_ref().and_then(|review| review.part.as_ref()) {
+                    Some(part) => store::series_of(db, &*records, part.lead)?,
+                    None => Vec::new(),
+                };
+                Ok((review, series, store::cancelled_by(db, id)?))
             })
             .await;
-        let (review, cancelled_by) = match loaded {
-            Ok((Some(review), cancelled_by)) => (review, cancelled_by),
-            Ok((None, _)) => return,
+        let (review, series, cancelled_by) = match loaded {
+            Ok((Some(review), series, cancelled_by)) => (review, series, cancelled_by),
+            Ok((None, ..)) => return,
             Err(error) => {
                 log!("delivering review {id}: {error:#}");
                 return;
             }
+        };
+        let Some(ended) = Ended::of(&review, &series) else {
+            return;
         };
         let kind = AlertKind::ReviewFinished;
         if review.held_by_user() {
             let about = About::space(&review.workspace, &review.workspace_id);
             daemon
                 .notices()
-                .notify(about, kind, agent_message(&review))
+                .notify(about, kind, ended.agent_message())
                 .await;
             return;
         }
         if cancelled_by.as_ref() != Some(&review.workspace_id)
             && let Err(error) = daemon
                 .messages()
-                .message(&review.workspace_id, kind, agent_message(&review))
+                .message(&review.workspace_id, kind, ended.agent_message())
                 .await
         {
             log!("delivering review {id}: {error:#}");
@@ -62,9 +67,42 @@ impl Reviews {
             &review.workspace,
             &review.workspace_id,
             kind,
-            notice(&review),
+            ended.notice(),
         ))
         .await;
+    }
+}
+
+/// What ended: a review, or a series whose commits were reviewed one by
+/// one, once the last of them ended.
+enum Ended<'a> {
+    Review(&'a Review),
+    Series(&'a [Review]),
+}
+
+impl<'a> Ended<'a> {
+    /// What ended with `review`, given the `series` it is one commit of:
+    /// none while another commit of it is still reviewed.
+    fn of(review: &'a Review, series: &'a [Review]) -> Option<Self> {
+        if review.part.is_none() || series.is_empty() {
+            return Some(Self::Review(review));
+        }
+        let done = series.iter().all(|part| !part.state.is_active());
+        done.then_some(Self::Series(series))
+    }
+
+    fn agent_message(&self) -> String {
+        match self {
+            Self::Review(review) => agent_message(review),
+            Self::Series(series) => series_message(series),
+        }
+    }
+
+    fn notice(&self) -> String {
+        match self {
+            Self::Review(review) => notice(review),
+            Self::Series(series) => series_notice(series),
+        }
     }
 }
 
@@ -100,11 +138,67 @@ fn findings_message(review: &Review) -> String {
          user's decision unresolved and ask in a thread with shoal thread open.\n\n\
          {AUTOMATED_NOTE}"
     );
-    let reopened = review.reopened.iter().map(|thread| (thread, true));
-    let entries: Vec<(&Thread, bool)> = (review.threads.iter().map(|thread| (thread, false)))
-        .chain(reopened)
+    listed(message, id, &raised(review), "findings", &ending)
+}
+
+/// The threads `review` opened, then those it reopened, as an alert lists
+/// them, each with its commit for a review of one commit of a series.
+fn raised(review: &Review) -> Vec<Listed<'_>> {
+    let commit = review.part.as_ref().and(review.head.as_ref());
+    let listed = |reopened| {
+        move |thread| Listed {
+            thread,
+            reopened,
+            commit,
+        }
+    };
+    (review.threads.iter().map(listed(false)))
+        .chain(review.reopened.iter().map(listed(true)))
+        .collect()
+}
+
+/// What the workspace's agents receive of a series reviewed commit by
+/// commit: each commit's summary, then the findings of all of them, or
+/// that it was cancelled before any commit's review finished.
+fn series_message(series: &[Review]) -> String {
+    let (Some(first), Some(last)) = (series.first(), series.last()) else {
+        return String::new();
+    };
+    let (first_id, last_id) = (first.id, last.id);
+    if series
+        .iter()
+        .all(|part| part.state != ReviewState::Finished)
+    {
+        return format!(
+            "Reviews {first_id} to {last_id} were cancelled. Request another with shoal review \
+             request."
+        );
+    }
+    let threads: Vec<Thread> = (series.iter())
+        .flat_map(|part| part.threads.iter().cloned())
         .collect();
-    listed(message, id, &entries, "findings", &ending)
+    let counts = match severity_counts(&threads) {
+        counts if counts.is_empty() => "no new findings".to_owned(),
+        counts => counts,
+    };
+    let mut message = format!(
+        "Reviews {first_id} to {last_id}, of your work commit by commit, finished: {counts}."
+    );
+    message.push_str(&commit_lines(series, message.len()));
+    let entries: Vec<Listed<'_>> = series.iter().flat_map(raised).collect();
+    if entries.is_empty() {
+        return message;
+    }
+    let ending = format!(
+        "\n\nEach finding is a thread you hold, on the commit it names. Before fixing one, run \
+         shoal thread switch <thread> so the edits you make are its; fix it in that commit, with \
+         git commit --fixup <commit> and then git rebase --autosquash, so the next review checks \
+         that commit's new version. Resolve it with shoal thread resolve <thread> fixed, \
+         false-positive or wont-fix with --reason, or deferred with --issue. Discuss one with the \
+         reviewer with shoal send <thread>; leave one that needs the user's decision unresolved \
+         and ask in a thread with shoal thread open.\n\n{AUTOMATED_NOTE}"
+    );
+    listed(message, first_id, &entries, "findings", &ending)
 }
 
 /// What the workspace's agents receive of a review the user or a space
@@ -133,27 +227,29 @@ fn comments_message(review: &Review) -> String {
          shoal thread switch <thread> so the edits you make are its; then say what you did \
          with shoal send <thread> \"<text>\", or there why you would not change it."
     );
-    let entries: Vec<(&Thread, bool)> = review
-        .threads
-        .iter()
-        .map(|thread| (thread, false))
-        .collect();
-    listed(message, id, &entries, "comments", &ending)
+    listed(message, id, &raised(review), "comments", &ending)
 }
 
-/// `message` followed by as many of the threads `entries` as fit, each
-/// marked when reopened, then `ending`, saying how many `things` of
-/// review `id` are left out.
+/// A thread an alert lists: one a review opened, or `reopened`, and the
+/// commit it is on for a review of one commit of a series.
+struct Listed<'a> {
+    thread: &'a Thread,
+    reopened: bool,
+    commit: Option<&'a CommitId>,
+}
+
+/// `message` followed by as many of the threads `entries` as fit, then
+/// `ending`, saying how many `things` of review `id` are left out.
 fn listed(
     mut message: String,
     id: ReviewId,
-    entries: &[(&Thread, bool)],
+    entries: &[Listed<'_>],
     things: &str,
     ending: &str,
 ) -> String {
     let omitted = format!("\n\nshoal view review{id} shows the remaining {things}.");
-    for (shown, (thread, reopened)) in entries.iter().enumerate() {
-        let entry = entry(thread, *reopened);
+    for (shown, listed) in entries.iter().enumerate() {
+        let entry = entry(listed);
         // What is left once the ending, the pointer to the rest and the
         // count of entries left out fit.
         let room = MAX_AGENT_MESSAGE_LEN - ending.len() - omitted.len() - 64;
@@ -169,20 +265,78 @@ fn listed(
 }
 
 /// A finding's thread as the alert lists it: its number, severity, place
-/// and title, then its opening post, or for one `reopened` the post that
-/// reopened it.
-fn entry(thread: &Thread, reopened: bool) -> String {
-    let (label, post) = match reopened {
+/// and title, and its commit when it names one, then its opening post, or
+/// for one reopened the post that reopened it.
+fn entry(listed: &Listed<'_>) -> String {
+    let thread = listed.thread;
+    let (label, post) = match listed.reopened {
         false => ("", thread.posts.first()),
         true => (" (reopened: still present)", thread.last_post()),
     };
+    let commit = (listed.commit).map_or(String::new(), |commit| {
+        format!(" (commit {})", commit.short())
+    });
     let text = post.map_or("", |post| post.post.text.as_str());
-    format!("\n\n{}{label}\n{text}", thread.finding_line())
+    format!("\n\n{}{commit}{label}\n{text}", thread.finding_line())
 }
+
+/// One line per review of `series`, with its commit and its summary cut to
+/// one short line, which end where a message of `written` bytes would pass
+/// half an agent message, leaving the rest to the findings.
+fn commit_lines(series: &[Review], written: usize) -> String {
+    let mut lines = String::new();
+    for (shown, part) in series.iter().enumerate() {
+        let commit = part.head.as_ref().map_or("", CommitId::short);
+        let subject = part.part.as_ref().map_or("", |part| part.subject.as_str());
+        let said = match part.state {
+            ReviewState::Finished => part.summary.as_deref().unwrap_or_default(),
+            ReviewState::Pending | ReviewState::Cancelled => "cancelled",
+        };
+        let line = format!("\n- Review {}, {commit} {subject}: {said}", part.id);
+        let line: String = (line.replace(['\n', '\t'], " ").chars())
+            .take(COMMIT_LINE_CHARS)
+            .collect();
+        if written + lines.len() + line.len() > MAX_AGENT_MESSAGE_LEN / 2 {
+            let left = series.len() - shown;
+            let _ = write!(
+                lines,
+                "\n- {left} more are not shown; shoal view review{} shows each.",
+                part.id
+            );
+            break;
+        }
+        lines.push('\n');
+        lines.push_str(line.trim_start());
+    }
+    lines
+}
+
+/// The longest line a commit of a series takes in its alert, so the lines
+/// of a long series leave room for the findings.
+const COMMIT_LINE_CHARS: usize = 240;
 
 /// The coordinator's one line, such as "review 17 finished: 1 blocker".
 fn notice(review: &Review) -> String {
     format!("review {} {}", review.id, review.status())
+}
+
+/// The coordinator's one line of a series reviewed commit by commit, such
+/// as "reviews 17 to 21 finished commit by commit: 1 blocker".
+fn series_notice(series: &[Review]) -> String {
+    let (Some(first), Some(last)) = (series.first(), series.last()) else {
+        return String::new();
+    };
+    let threads: Vec<Thread> = (series.iter())
+        .flat_map(|part| part.raised().cloned())
+        .collect();
+    let found = match severity_counts(&threads) {
+        counts if counts.is_empty() => "no findings".to_owned(),
+        counts => counts,
+    };
+    format!(
+        "reviews {} to {} finished commit by commit: {found}",
+        first.id, last.id
+    )
 }
 
 #[cfg(test)]

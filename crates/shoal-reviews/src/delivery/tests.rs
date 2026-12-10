@@ -91,3 +91,87 @@ fn a_cancelled_review_says_so() {
     let cancelled = agent_message(&review(ReviewState::Cancelled, 0));
     assert!(cancelled.contains("cancelled"), "{cancelled}");
 }
+
+/// Review `id` of the commit `commit`, the `position`th of a series of
+/// two whose first review is 17, in `state` with `findings`.
+fn part(id: i64, commit: &str, position: u32, (state, findings): (ReviewState, u32)) -> Review {
+    Review {
+        id: ReviewId(id),
+        head: Some(commit.into()),
+        summary: Some(format!("Summary {position}.")),
+        part: Some(crate::reviews::CommitPart {
+            series: "s1s1s1s".into(),
+            lead: ReviewId(17),
+            position,
+            count: 2,
+            subject: format!("Commit {position}"),
+            patch_id: commit.to_owned(),
+        }),
+        ..review(state, findings)
+    }
+}
+
+#[test]
+fn a_series_is_delivered_once_its_last_commit_s_review_ended() {
+    let first = part(17, "c1c1c1c", 1, (ReviewState::Finished, 1));
+    let pending = [
+        first.clone(),
+        part(18, "c2c2c2c", 2, (ReviewState::Pending, 0)),
+    ];
+    assert!(Ended::of(&first, &pending).is_none());
+    let done = [
+        first.clone(),
+        part(18, "c2c2c2c", 2, (ReviewState::Finished, 0)),
+    ];
+    let ended = Ended::of(&first, &done).expect("a series whose every review ended is delivered");
+    let message = ended.agent_message();
+    for expected in [
+        "Reviews 17 to 18",
+        "1 blocker",
+        "Review 17, c1c1c1c Commit 1: Summary 1.",
+        "Review 18, c2c2c2c Commit 2: Summary 2.",
+        "s1/t1 blocker at src/a.rs:7: Problem 1 (commit c1c1c1c)",
+        "git commit --fixup",
+    ] {
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+    assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
+    let notice = ended.notice();
+    assert!(notice.contains("reviews 17 to 18"), "{notice}");
+    assert!(notice.contains("1 blocker"), "{notice}");
+}
+
+#[test]
+fn a_series_cancelled_partway_delivers_what_its_finished_reviews_found() {
+    let finished = part(17, "c1c1c1c", 1, (ReviewState::Finished, 1));
+    let cancelled = part(18, "c2c2c2c", 2, (ReviewState::Cancelled, 0));
+    let series = [finished.clone(), cancelled.clone()];
+    let message = series_message(&series);
+    assert!(
+        message.contains("Review 18, c2c2c2c Commit 2: cancelled"),
+        "{message}"
+    );
+    assert!(message.contains("Problem 1"), "{message}");
+    let none_finished = [
+        part(17, "c1c1c1c", 1, (ReviewState::Cancelled, 0)),
+        cancelled,
+    ];
+    let message = series_message(&none_finished);
+    assert!(message.contains("were cancelled"), "{message}");
+}
+
+#[test]
+fn a_long_series_with_long_summaries_fits_one_agent_message() {
+    let series: Vec<Review> = (0..30)
+        .map(|position| {
+            let mut review = part(17 + position, "c1c1c1c", 1, (ReviewState::Finished, 6));
+            review.summary = Some("A long summary that goes on.\n".repeat(140));
+            review
+        })
+        .collect();
+    let message = series_message(&series);
+    assert!(message.len() <= MAX_AGENT_MESSAGE_LEN, "{}", message.len());
+    assert!(message.contains("more are not shown"), "{message}");
+    assert!(message.contains("Problem 1"), "{message}");
+    assert!(message.ends_with(AUTOMATED_NOTE), "{message}");
+}

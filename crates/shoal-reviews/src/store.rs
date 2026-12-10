@@ -271,6 +271,33 @@ pub(crate) fn all_reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Vec<R
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// The reviews of the series review `id` is the first of, in its order,
+/// with their threads; none for a review of a whole change.
+pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Vec<Review>> {
+    let Some(workspace) = workspace(db, id)? else {
+        return Ok(Vec::new());
+    };
+    let rows = records_where(
+        db,
+        "workspace_id=?1 AND id>=?2 ORDER BY id",
+        params![workspace, id],
+    )?;
+    (select::in_series(rows, id).into_iter())
+        .filter_map(|id| load(db, records, id).transpose())
+        .collect()
+}
+
+/// The workspace review `id` is of, none once it is gone.
+fn workspace(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
+    Ok(db
+        .query_row(
+            "SELECT workspace_id FROM reviews WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// The reviews reviewers wrote of the workspace `workspace_id`, newest
 /// first, as the choice of a reviewer to wake reads them.
 pub(crate) fn by_reviewers(
@@ -545,20 +572,6 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
         }
     }
     Ok(listed)
-}
-
-/// The reviews of commit `head` of the workspace `workspace_id`, oldest
-/// first, whatever their state.
-pub fn at_commit(
-    db: &Read<'_>,
-    records: &dyn Records,
-    workspace_id: &SpaceId,
-    head: &CommitId,
-) -> Result<Vec<Review>> {
-    let all = records_where(db, "workspace_id=?1 ORDER BY id", params![workspace_id])?;
-    (select::at_head(all, head).into_iter())
-        .filter_map(|id| load(db, records, id).transpose())
-        .collect()
 }
 
 /// The ID and record of each review `condition` names, in its order.

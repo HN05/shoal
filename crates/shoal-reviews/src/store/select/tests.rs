@@ -3,7 +3,7 @@ use shoal_core::test_support::properties::config;
 use shoal_protocol::time::UnixTime;
 
 use super::*;
-use crate::store::records::StoredReview;
+use crate::store::records::{StoredPart, StoredReview};
 
 fn pr(number: u32) -> ReviewTarget {
     ReviewTarget::Pr {
@@ -69,53 +69,61 @@ fn a_request_wakes_the_newest_reviewer_of_its_agent() {
 }
 
 #[test]
-fn only_the_reviews_of_a_commit_are_at_it() {
-    let head: CommitId = "a1b2c3d".parse().unwrap();
+fn only_the_reviews_of_one_commit_of_a_series_are_in_it() {
     let rows = vec![
-        (ReviewId(1), record(Some("a1b2c3d"))),
-        (ReviewId(2), record(Some("f0e1d2c"))),
-        (ReviewId(3), record(None)),
-        (ReviewId(4), record(Some("a1b2c3d"))),
+        (ReviewId(1), record(None)),
+        (ReviewId(2), part_of(2)),
+        (ReviewId(3), part_of(2)),
+        (ReviewId(4), part_of(4)),
     ];
-    assert_eq!(at_head(rows, &head), [ReviewId(1), ReviewId(4)]);
+    assert_eq!(in_series(rows, ReviewId(2)), [ReviewId(2), ReviewId(3)]);
 }
 
-/// A workspace's review as a generator gives it: its ID and the commit it
+/// The record of a review of one commit of the series review `lead` is
+/// the first of.
+fn part_of(lead: i64) -> StoredReview {
+    StoredReview {
+        part: Some(StoredPart {
+            series: "a1b2c3d".into(),
+            lead: ReviewId(lead),
+            position: 1,
+            count: 2,
+            subject: "One".to_owned(),
+            patch_id: "9f8e7d".to_owned(),
+        }),
+        ..record(Some("f0e1d2c"))
+    }
+}
+
+/// A workspace's review as a generator gives it: its ID and the series it
 /// is of, if any.
-type Given = (i64, Option<u32>);
+type Given = (i64, Option<i64>);
 
 /// A workspace's reviews, in any order.
 fn workspace_reviews() -> impl Strategy<Value = Vec<Given>> {
-    vec(option::of(0..3u32), 0..12)
-        .prop_map(|heads| (1..).zip(heads).collect::<Vec<_>>())
+    vec(option::of(0..3i64), 0..12)
+        .prop_map(|leads| (1..).zip(leads).collect::<Vec<_>>())
         .prop_shuffle()
-}
-
-fn commit(head: u32) -> CommitId {
-    CommitId::from(format!("commit-{head}"))
 }
 
 proptest! {
     #![proptest_config(config())]
 
-    /// The reviews at a commit are those of that commit, in the order the
-    /// rows list them.
+    /// The reviews of a series are those whose record names its first, in
+    /// the order the rows list them.
     #[test]
-    fn the_reviews_at_a_commit_are_its_own_in_order(
+    fn the_reviews_of_a_series_are_its_own_in_order(
         reviews in workspace_reviews(),
-        head in 0..3u32,
+        lead in 0..3i64,
     ) {
         let expected: Vec<_> = (reviews.iter())
-            .filter(|given| given.1 == Some(head))
+            .filter(|given| given.1 == Some(lead))
             .map(|given| ReviewId(given.0))
             .collect();
         let rows = (reviews.iter())
-            .map(|&(id, of)| {
-                let head = of.map(commit);
-                (ReviewId(id), record(head.as_ref().map(CommitId::as_str)))
-            })
+            .map(|&(id, of)| (ReviewId(id), of.map_or_else(|| record(None), part_of)))
             .collect();
-        prop_assert_eq!(at_head(rows, &commit(head)), expected);
+        prop_assert_eq!(in_series(rows, ReviewId(lead)), expected);
     }
 }
 

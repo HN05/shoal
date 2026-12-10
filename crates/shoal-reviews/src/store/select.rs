@@ -83,10 +83,11 @@ fn target_pull(target: &ReviewTarget) -> Option<&ItemRef> {
     }
 }
 
-/// Of `rows`, the IDs of the reviews of commit `head`, in their order.
-pub(super) fn at_head(rows: Vec<(ReviewId, StoredReview)>, head: &CommitId) -> Vec<ReviewId> {
+/// Of `rows`, the IDs of the reviews of the series review `lead` is the
+/// first of, in their order; none for a review of a whole change.
+pub(super) fn in_series(rows: Vec<(ReviewId, StoredReview)>, lead: ReviewId) -> Vec<ReviewId> {
     (rows.into_iter())
-        .filter(|(_, record)| record.head.as_ref() == Some(head))
+        .filter(|(_, record)| record.part.as_ref().is_some_and(|part| part.lead == lead))
         .map(|(id, _)| id)
         .collect()
 }

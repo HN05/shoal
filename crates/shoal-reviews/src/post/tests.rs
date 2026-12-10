@@ -84,3 +84,24 @@ fn a_clean_review_posts_its_summary_without_the_note() {
     assert!(!posted.body.contains(AUTOMATED_NOTE), "{}", posted.body);
     posted.validate().unwrap();
 }
+
+#[test]
+fn a_review_of_one_commit_names_it_and_puts_every_finding_in_the_body() {
+    let mut review = review(vec![finding(1, "src/a.rs", Severity::Blocker)]);
+    review.head = Some("c1c1c1c1c1c1".into());
+    review.part = Some(crate::reviews::CommitPart {
+        series: "0123456789abcdef".into(),
+        lead: ReviewId(9),
+        position: 2,
+        count: 3,
+        subject: "Read the series".to_owned(),
+        patch_id: "9f8e7d".to_owned(),
+    });
+    let posted = new_review(&review, |_| true, None);
+    assert!(posted.comments.is_empty());
+    let expected = "Commit c1c1c1c1c1c1 Read the series (2 of 3): One blocker.";
+    assert!(posted.body.starts_with(expected), "{}", posted.body);
+    assert!(posted.body.contains("src/a.rs:7"), "{}", posted.body);
+    // Bound to the head the series ends at, which the PR shows.
+    assert_eq!(posted.commit, Some("0123456789abcdef".into()));
+}
