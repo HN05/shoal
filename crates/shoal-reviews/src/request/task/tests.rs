@@ -182,3 +182,24 @@ fn an_earlier_finding_of_one_commit_names_that_commit() {
         "{message}"
     );
 }
+
+#[test]
+fn a_long_series_request_names_the_reviews_it_leaves_out() {
+    let reviewer = workspace("reviewer", "repo", "review", Path::new("/reviews/work"));
+    let parts: Vec<Review> = (1..=400)
+        .map(|position| {
+            let mut review = part(6 + i64::from(position), "c1c1c1c", position);
+            if let Some(part) = &mut review.part {
+                part.subject = "A long subject that says a great deal ".repeat(8);
+            }
+            review
+        })
+        .collect();
+    let message = told(ReviewId(7), &reviewer, &[], &parts);
+    assert!(
+        message.len() <= MAX_AGENT_MESSAGE_LEN / 2,
+        "{}",
+        message.len()
+    );
+    assert!(message.contains("to 406: the "), "{message}");
+}

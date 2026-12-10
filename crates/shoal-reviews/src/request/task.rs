@@ -73,20 +73,39 @@ fn request(asked: &Asked<'_>) -> String {
          that a commit breaks in that commit's review. The commits not listed keep their \
          earlier reviews.\n"
     );
-    for part in *parts {
+    message.push_str(&commit_lines(parts));
+    message
+}
+
+/// One line per review of `parts`, with its commit and subject, which end
+/// at a quarter of an agent message, naming the reviews left out.
+fn commit_lines(parts: &[Review]) -> String {
+    let mut lines = String::new();
+    for (shown, part) in parts.iter().enumerate() {
         let (Some(commit), Some(of)) = (&part.head, &part.part) else {
             continue;
         };
-        let _ = write!(
-            message,
-            "\n- Review {}: {} {}",
-            part.id,
-            commit.short(),
-            of.subject
-        );
+        let line = format!("\n- Review {}: {} {}", part.id, commit.short(), of.subject);
+        let line: String = line.chars().take(COMMIT_LINE_CHARS).collect();
+        if lines.len() + line.len() > MAX_AGENT_MESSAGE_LEN / 4 {
+            let last = parts.last().map_or(part.id, |last| last.id);
+            let _ = write!(
+                lines,
+                "\n- Reviews {} to {last}: the {} commits after these, in the series' order; \
+                 shoal view review<ID> names each one's commit.",
+                part.id,
+                parts.len() - shown
+            );
+            break;
+        }
+        lines.push_str(&line);
     }
-    message
+    lines
 }
+
+/// The longest line a commit takes in a series request, so a long series
+/// leaves room for the earlier findings.
+const COMMIT_LINE_CHARS: usize = 160;
 
 /// The list of the `earlier` reviews' findings as resolved, which ends
 /// where a message of `written` bytes would pass half an agent message;
