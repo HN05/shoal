@@ -210,30 +210,47 @@ impl Spaces {
     }
 
     /// Whether this machine can settle the start, which a start the pool
-    /// keeps needs: its config defines the mode and the agent the start
-    /// names. One it cannot settle goes to the machine placement chooses,
-    /// which settles it under its own config.
+    /// keeps needs: its config defines the mode, the agent and the git
+    /// profile the start names, which the machine that settles a start
+    /// reads under its own. One it cannot settle goes to the machine
+    /// placement chooses, which settles it under its own config.
     async fn settles_pooled(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
-        let mode_defined = async {
-            let Some(mode) = launch.mode.as_ref().filter(|_| launch.setup.is_none()) else {
-                return anyhow::Ok(true);
-            };
-            let modes = self.launch_modes(daemon, launch, caller).await?;
-            Ok(crate::config::modes::get(&modes, mode).is_ok())
+        self.defines_git_profile(launch)
+            && matches!(self.defines_mode(daemon, launch, caller).await, Ok(true))
+            && matches!(self.knows_agent(daemon, launch).await, Ok(true))
+    }
+
+    /// Whether this machine's config defines the git profile the start
+    /// names.
+    fn defines_git_profile(&self, launch: &Launch) -> bool {
+        let profiles = &self.config.current().machine.git_profiles;
+        (launch.git_profile.as_deref()).is_none_or(|profile| profiles.profile(profile).is_ok())
+    }
+
+    /// Whether this machine's config defines the mode the start names; a
+    /// setup's mode its setup settles.
+    async fn defines_mode(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<bool> {
+        let Some(mode) = launch.mode.as_ref().filter(|_| launch.setup.is_none()) else {
+            return Ok(true);
         };
-        let agent_known = async {
-            let Some(agent) = &launch.agent else {
-                return anyhow::Ok(true);
-            };
-            let settings = (daemon.settings())
-                .target_settings_with_templates(ConfigTarget::Global)
-                .await?;
-            Ok(shoal_core::agents::ensure_known(agent, &settings).is_ok())
+        let modes = self.launch_modes(daemon, launch, caller).await?;
+        Ok(crate::config::modes::get(&modes, mode).is_ok())
+    }
+
+    /// Whether this machine's config knows the agent the start names.
+    async fn knows_agent(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
+        let Some(agent) = &launch.agent else {
+            return Ok(true);
         };
-        matches!(
-            (mode_defined.await, agent_known.await),
-            (Ok(true), Ok(true))
-        )
+        let settings = (daemon.settings())
+            .target_settings_with_templates(ConfigTarget::Global)
+            .await?;
+        Ok(shoal_core::agents::ensure_known(agent, &settings).is_ok())
     }
 
     /// A connected machine that registers the origin of `url`, where a
