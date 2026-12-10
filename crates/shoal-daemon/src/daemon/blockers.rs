@@ -12,6 +12,8 @@ use shoal_protocol::{progress::Progress, space_names::SpaceSelector};
 
 use shoal_daemon_base::blockers::Target;
 
+mod issue_edits;
+
 impl Manager {
     /// Settle the dependencies that record the spaces' blockers, look up
     /// every forge blocker of the queue and of each space's progress,

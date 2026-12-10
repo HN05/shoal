@@ -62,6 +62,9 @@ pub struct Opened {
     /// what it leaves out of the repository's conventions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// What recording the new issue's blockers did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<crate::items::dependency::IssueBlocker>,
 }
 
 /// An item with the forge-specific facts some actions need.

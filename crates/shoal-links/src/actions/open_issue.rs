@@ -159,6 +159,7 @@ impl Links {
             created: true,
             linked: false,
             warnings: unfinished.into_iter().collect(),
+            blockers: Vec::new(),
         }))
     }
 
@@ -238,6 +239,7 @@ impl Links {
             created: true,
             linked,
             warnings: kept.into_iter().chain(warnings).collect(),
+            blockers: Vec::new(),
         }))
     }
 
@@ -314,6 +316,7 @@ impl Links {
             created: true,
             linked: false,
             warnings,
+            blockers: Vec::new(),
         }))
     }
 

@@ -15,9 +15,14 @@ use crate::daemon::{
     Manager,
     test_support::{configure, git, manager, repository},
 };
-use crate::forge::items::{link::LinkKind, reference::ItemInput};
+use crate::forge::items::{
+    dependency::{BlockerChange, BlockerChanges, Unrecordable},
+    link::LinkKind,
+    reference::ItemInput,
+};
 use crate::model::{Relation, Workspace};
 use crate::state::BlockerKind;
+use shoal_protocol::protocol::{ItemContext, RepoTarget};
 
 /// The body of each issue, by its number.
 type Bodies = Arc<Mutex<HashMap<u64, String>>>;
@@ -116,6 +121,27 @@ impl Forge {
             issue: None,
         };
         self.change(change).await
+    }
+
+    /// Have the workspace add and remove blockers of its issue 42, by
+    /// number, as `shoal issue edit` does.
+    async fn edit_blockers(&self, add: &[u64], remove: &[u64]) -> Vec<BlockerChange> {
+        let inputs = |numbers: &[u64]| numbers.iter().map(|n| ItemInput::Number(*n)).collect();
+        let changes = BlockerChanges {
+            add: inputs(add),
+            remove: inputs(remove),
+        };
+        let target = RepoTarget::from(ItemContext::space(self.selector()));
+        let item = Some(ItemInput::Number(42));
+        let edited = (self.manager)
+            .edit_issue_blockers(&target, item, &changes, Caller::root())
+            .await
+            .unwrap();
+        edited
+            .blockers
+            .into_iter()
+            .map(|blocker| blocker.change)
+            .collect()
     }
 
     /// Write the sections of every queued item, as the writer does.
@@ -249,5 +275,76 @@ async fn deleting_a_line_lifts_its_blocker_and_leaves_the_others() {
     forge.write_sections().await;
     let assigned = forge.body(42);
     assert!(assigned.contains(&run), "{assigned}");
+    assert_eq!(forge.body(12), "Intro");
+}
+
+#[tokio::test]
+async fn an_issue_s_own_line_stays_once_the_space_blocker_goes() {
+    let forge = Forge::new().await;
+    let blocker = || Blocker::Issue(ItemInput::Number(12));
+    forge.block(blocker()).await;
+    let line = BlockerChange::Line {
+        reason: Unrecordable::Disabled,
+    };
+    assert_eq!(forge.edit_blockers(&[12], &[]).await, [line]);
+    let removed = ProgressChange::RemoveBlocker {
+        blocker: blocker(),
+        step: None,
+    };
+    forge.change(removed).await;
+    forge.write_sections().await;
+    let assigned = forge.body(42);
+    let own = format!("- {}\n", forge.issue(12));
+    assert!(assigned.contains(&own), "{assigned}");
+    assert!(
+        forge.body(12).contains(&forge.issue(42)),
+        "{}",
+        forge.body(12)
+    );
+    let gone = BlockerChange::Removed {
+        dependency: false,
+        line: true,
+    };
+    assert_eq!(forge.edit_blockers(&[], &[12]).await, [gone]);
+    forge.write_sections().await;
+    assert_eq!(forge.body(42), "Intro");
+    assert_eq!(forge.body(12), "Intro");
+}
+
+#[tokio::test]
+async fn removing_an_issue_s_blocker_lifts_the_space_blocker_it_records() {
+    let forge = Forge::new().await;
+    forge.block(Blocker::Issue(ItemInput::Number(12))).await;
+    forge.write_sections().await;
+    let gone = BlockerChange::Removed {
+        dependency: false,
+        line: true,
+    };
+    assert_eq!(forge.edit_blockers(&[], &[12]).await, [gone]);
+    let progress = (forge.manager.spaces.space_progress(&forge.selector()))
+        .await
+        .unwrap();
+    let blockers = progress
+        .map(|progress| progress.blockers)
+        .unwrap_or_default();
+    assert!(blockers.is_empty(), "{blockers:?}");
+    forge.write_sections().await;
+    assert_eq!(forge.body(42), "Intro");
+}
+
+#[tokio::test]
+async fn deleting_an_issue_s_own_line_drops_it() {
+    let forge = Forge::new().await;
+    forge.edit_blockers(&[12], &[]).await;
+    forge.write_sections().await;
+    let line = format!("- {}\n", forge.issue(12));
+    let edited = forge.body(42).replace(&line, "");
+    forge.bodies.lock().unwrap().insert(42, edited);
+    (forge.manager.spaces)
+        .clear_progress_blockers(&*forge.manager, &Lookups::new())
+        .await
+        .unwrap();
+    forge.write_sections().await;
+    assert_eq!(forge.body(42), "Intro");
     assert_eq!(forge.body(12), "Intro");
 }

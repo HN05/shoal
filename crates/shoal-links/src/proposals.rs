@@ -157,6 +157,7 @@ impl Links {
         }
         Ok(Proposed {
             proposed: Box::new(request),
+            warnings: Vec::new(),
         })
     }
 

@@ -72,6 +72,18 @@ pub enum ItemMethod {
         target: RepoTarget,
         issue: crate::forge::items::create::NewIssue,
         link: bool,
+        /// The issues and PRs that block the new issue, recorded once it is
+        /// open.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        blockers: Vec<crate::forge::items::reference::ItemInput>,
+    },
+    /// Add and remove blockers of the issue `item` names in the target
+    /// repository, or of the space's linked issue.
+    EditIssueBlockers {
+        #[serde(flatten)]
+        target: RepoTarget,
+        item: Option<crate::forge::items::reference::ItemInput>,
+        changes: crate::forge::items::dependency::BlockerChanges,
     },
     MergeWarning {
         #[serde(flatten)]
@@ -296,6 +308,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
+            | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -341,6 +354,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
+            | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ForgeApi { .. }
@@ -374,6 +388,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
+            | Self::EditIssueBlockers { .. }
             | Self::ItemAction { .. }
             | Self::ForgeApi { .. } => false,
         }
@@ -392,6 +407,7 @@ impl ItemMethod {
             | Self::RevertPull { .. }
             | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
+            | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -426,6 +442,7 @@ impl ItemMethod {
                 Some(Target::Space(workspace))
             }
             Self::OpenIssue { target, .. }
+            | Self::EditIssueBlockers { target, .. }
             | Self::MergeWarning { target, .. }
             | Self::ItemAction { target, .. }
             | Self::ListItems { target, .. }

@@ -214,6 +214,40 @@ machine of the network that works the same issue rewrites the section with its
 own. Where one does, deleting a line there lifts no blocker of this machine,
 since a line that is gone may be one that machine left out.
 
+### Issue blockers
+
+Planned work carries its order on the forge, where every machine and every
+person sees it. So an agent records that one issue blocks another on the
+issue itself, with `shoal issue edit` and `shoal issue open`, apart from any
+space. An issue blocker is a fact about the issue: it outlives the space that
+recorded it, and holds back an agent that starts on the issue, as forge
+dependencies already do. It never stops an agent that already runs, which a
+space's own blocker does.
+
+An issue blocker is a dependency where the forge records one. Elsewhere it is
+a line of the issue's "Blocked by" section, written by the same writer as a
+space blocker's line, with its "Blocks" notice. A record that no space owns
+backs the line, keyed by the identities of the issue and its blocker, so each
+rewrite keeps it. Its line names only the item, since no space gives it a
+reason. Deleting the line drops the record, as deleting a space blocker's
+line lifts that blocker. An issue launch reads the lines of the section
+alongside the forge's dependencies, so a line holds the agent on any machine
+of the network.
+
+The issue's word on its blockers decides over a space's. Adding a dependency
+or line that a space blocker wrote takes it over for the issue, so the
+blocker leaves it on the forge when it goes. Removing one removes it whoever
+wrote it, and lifts each space blocker tied to it at once, as a removal on the
+forge lifts it. Both hold the issue's `issue_dependencies` claim.
+
+A change of an issue's blockers counts as the acting space's own edit of the
+issue, so only other spaces' watches report it. Each machine keeps the lines
+of its own issue blockers, as it does those of its spaces' blockers.
+
+No permission governs an issue's blockers, as none governs `issue edit`: the
+issue is of the space's own repository. Any issue or PR may block it, except
+the issue itself. Cycles are the forge's to refuse.
+
 ### When a blocker clears
 
 One resolver serves [queued launches](queue.md) and spaces. Each poll looks

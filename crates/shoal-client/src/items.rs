@@ -8,6 +8,7 @@ use crate::{
     forge::items::{
         action::Action,
         create::{NewIssue, PullOptions},
+        dependency::{BlockerChanges, IssueBlockers},
         item::Item,
         link::{ItemKind, LinkKind, Selection},
         reference::ItemInput,
@@ -151,6 +152,21 @@ pub fn open_issue(target: RepoTarget, issue: NewIssue, link: bool) -> Prepared<O
         target,
         issue,
         link,
+        blockers: Vec::new(),
+    })
+}
+
+/// Add and remove the blockers `changes` names of the issue `item` names in
+/// the `target` repository, or of the space's linked issue.
+pub fn edit_issue_blockers(
+    target: RepoTarget,
+    item: Option<ItemInput>,
+    changes: BlockerChanges,
+) -> Prepared<IssueBlockers> {
+    Prepared::new(ItemMethod::EditIssueBlockers {
+        target,
+        item,
+        changes,
     })
 }
 

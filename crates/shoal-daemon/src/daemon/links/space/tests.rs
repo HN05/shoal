@@ -134,6 +134,7 @@ async fn a_change_from_a_checkout_is_made_by_a_chat_without_a_repository_acting_
             ..NewIssue::default()
         },
         link: false,
+        blockers: Vec::new(),
     };
     let token = manager.spaces.chat_scope(&master.id).await.unwrap();
     let mut method = open();

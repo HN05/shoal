@@ -142,6 +142,7 @@ impl Links {
                 .chain(unfinished)
                 .chain(checked)
                 .collect(),
+            blockers: Vec::new(),
         }))
     }
 

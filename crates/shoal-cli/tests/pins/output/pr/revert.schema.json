@@ -1940,6 +1940,79 @@
       ],
       "type": "object"
     },
+    "IssueBlocker": {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "dependency",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "existing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "line",
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/Unrecordable"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "dependency": {
+              "type": "boolean"
+            },
+            "line": {
+              "type": "boolean"
+            },
+            "outcome": {
+              "const": "removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "dependency",
+            "line"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "blocker": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "blocker"
+      ],
+      "type": "object"
+    },
     "IssueSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -2952,6 +3025,12 @@
       "properties": {
         "proposed": {
           "$ref": "#/$defs/ApprovalRequest"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -3384,6 +3463,12 @@
           "default": [],
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/IssueBlocker"
           },
           "type": "array"
         },
@@ -4161,6 +4246,42 @@
         "result"
       ],
       "type": "object"
+    },
+    "Unrecordable": {
+      "oneOf": [
+        {
+          "const": "forge",
+          "type": "string"
+        },
+        {
+          "const": "other_forge",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/LinkKind"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "disabled",
+          "type": "string"
+        },
+        {
+          "const": "plan",
+          "type": "string"
+        },
+        {
+          "const": "cross_repository",
+          "type": "string"
+        }
+      ]
     },
     "Value": {
       "anyOf": [

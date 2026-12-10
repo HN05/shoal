@@ -241,11 +241,20 @@ pub(super) async fn handle(
             target,
             issue,
             link,
-        } => Body::Opened(
-            manager
-                .links
+            blockers,
+        } => {
+            let opened = (manager.links)
                 .open_issue(&**manager, &target, issue, link, caller)
-                .await?,
+                .await?;
+            let recorded = manager.record_new_issue_blockers(&target, opened, blockers, caller);
+            Body::Opened(recorded.await)
+        }
+        ItemMethod::EditIssueBlockers {
+            target,
+            item,
+            changes,
+        } => Body::IssueBlockers(
+            (manager.edit_issue_blockers(&target, item, &changes, caller)).await?,
         ),
         ItemMethod::SelectItems {
             target,
@@ -318,6 +327,7 @@ impl Checked for ItemMethod {
             | Self::RevertPull { .. }
             | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
+            | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
             | Self::ItemAction { .. }
             | Self::ListItems { .. }
@@ -440,6 +450,7 @@ impl Scoped for ItemMethod {
                 read_context_space(manager, caller, context).await?
             }
             ItemMethod::OpenIssue { target, .. }
+            | ItemMethod::EditIssueBlockers { target, .. }
             | ItemMethod::ForgeApi { target, .. }
             | ItemMethod::ForgeDownload { target, .. }
             | ItemMethod::ItemAction {
@@ -508,6 +519,7 @@ impl Scoped for ItemMethod {
             | ItemMethod::RevertPull { .. }
             | ItemMethod::MergedPull { .. }
             | ItemMethod::OpenIssue { .. }
+            | ItemMethod::EditIssueBlockers { .. }
             | ItemMethod::MergeWarning { .. }
             | ItemMethod::ItemAction { .. }
             | ItemMethod::ForgeApi { .. }

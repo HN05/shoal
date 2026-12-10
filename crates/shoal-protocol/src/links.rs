@@ -48,6 +48,10 @@ pub struct BranchPush {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Proposed {
     pub proposed: Box<ApprovalRequest>,
+    /// What the proposal leaves undone, such as the blockers of an issue
+    /// that is not open yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]

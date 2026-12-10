@@ -2,6 +2,7 @@
 //! checkout.
 mod accounts;
 mod created;
+mod issue_blockers;
 mod open_issue;
 mod opening;
 
