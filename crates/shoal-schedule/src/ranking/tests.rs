@@ -17,7 +17,7 @@ fn space(snapshot: &mut Snapshot, id: &str, tier: Tier, created: i64) {
             tier,
             steps: Steps::default(),
             created_at: at(created),
-            awaits_worktree: false,
+            awaits_seed: false,
         },
     );
 }
@@ -739,7 +739,7 @@ fn a_seed_build_goes_ahead_of_a_launch_whose_worktree_is_yet_to_be_made() {
         .spaces
         .get_mut(&SpaceId::from("pending"))
         .unwrap()
-        .awaits_worktree = true;
+        .awaits_seed = true;
     entry(&mut snapshot, "launch", launch(Some("pending")));
     entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
     entry(&mut snapshot, "seed", Work::SeedBuild);

@@ -476,6 +476,27 @@ impl Spaces {
     }
 }
 
+/// Whether the workspace `id` waits for a worktree that starts from its
+/// repository's seed.
+pub fn awaits_seeded_worktree(db: &Connection, id: &SpaceId) -> Result<bool> {
+    Ok(rows::read_if_any(db, id)?.is_some_and(|plan| plan.source.takes_seed()))
+}
+
+impl PendingSource {
+    /// Whether the worktree it creates starts from the seed. A copy of a
+    /// live worktree, or of one outside Shoal, takes that worktree's files
+    /// instead.
+    fn takes_seed(&self) -> bool {
+        !matches!(
+            self,
+            Self::Copy {
+                checkpoint: None,
+                ..
+            } | Self::Outside { .. }
+        )
+    }
+}
+
 /// As their plans name them.
 pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<Vec<String>> {
     let mut plans = tx.prepare(&format!(
@@ -586,3 +607,6 @@ pub(in crate::workspace) fn restored_checkpoint(
         _ => None,
     }))
 }
+
+#[cfg(test)]
+mod tests;

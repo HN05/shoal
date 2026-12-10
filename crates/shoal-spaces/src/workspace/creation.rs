@@ -20,8 +20,8 @@ use crate::{
     {spaces, store},
 };
 use anyhow::{Context, Result, bail, ensure};
-pub use pending::pending_revisions;
 pub(super) use pending::{PendingWorktree, start_on_space_branch};
+pub use pending::{awaits_seeded_worktree, pending_revisions};
 use rusqlite::params;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;

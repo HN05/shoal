@@ -144,7 +144,7 @@ holds what it has yet to use of its estimate.
 - A waiting command ranks with its workspace.
 - A seed build prepares the CI jobs of its repository and the launches of
   its workspaces whose worktree is yet to be made, which start from the
-  seed. It waits just ahead of the first of them in the queue, at its
+  seed. A copy of a live workspace takes that workspace's files instead. It waits just ahead of the first of them in the queue, at its
   priority and tier, and takes memory from running work only where that
   entry would. A merge thus pauses or stops no running work unless the work
   that needs the seed outranks it.

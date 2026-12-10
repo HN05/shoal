@@ -637,6 +637,6 @@ fn describe(arrival: &Arrival) -> Space {
         tier: arrival.tier,
         steps: Steps::default(),
         created_at: arrival.at,
-        awaits_worktree: false,
+        awaits_seed: false,
     }
 }
