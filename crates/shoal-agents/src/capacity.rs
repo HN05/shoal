@@ -95,11 +95,12 @@ pub enum Activity {
     Stopped,
     /// A CI job admitted this long ago, expected to use `cost`, whose
     /// workspace holds `memory` now, as its peaks count it, `None` where it
-    /// cannot be read.
+    /// cannot be read, `swapped` of it in swap.
     Job {
         age: Duration,
         cost: JobCost,
         memory: Option<u64>,
+        swapped: u64,
     },
     /// A command or seed build expected to use `expected` bytes, `margin`
     /// of them for how far its predictions miss, none while its estimate is

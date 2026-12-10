@@ -261,8 +261,8 @@ its own. So admission plans memory over time, as EASY backfilling plans a
 cluster's nodes.
 
 Each pass predicts when each running build ends: its start plus its expected
-duration, its pauses left out. Its end frees what it holds and has yet to use,
-less the part of its margin that swap on disk held, since [the
+duration, its pauses left out. Its end frees what it holds in RAM and has yet
+to use, less the part of its margin that swap on disk held, since [the
 reserve](#the-reserve) then needs that swap no more. An agent holds its memory
 without end, and memory outside Shoal holds what it reads now.
 

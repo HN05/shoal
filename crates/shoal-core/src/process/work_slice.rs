@@ -48,17 +48,39 @@ pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
     working_set_in(&slice, space)
 }
 
+/// What the scopes of `space` hold in swap, none outside a slice or
+/// without swap accounting.
+pub fn space_swapped(space: &SpaceId) -> Result<Option<u64>> {
+    let Some(slice) = control_group() else {
+        return Ok(None);
+    };
+    summed_in(&slice, space, super::control_group::swapped)
+}
+
 fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
+    summed_in(slice, space, super::control_group::working_set)
+}
+
+/// The sum of what `read` reads of each scope of `space` in `slice`.
+fn summed_in(
+    slice: &Path,
+    space: &SpaceId,
+    read: fn(&Path) -> Result<Option<u64>>,
+) -> Result<Option<u64>> {
     let mut total = None;
     for (_, tier) in TIER_SLICES {
-        if let Some(held) = scopes_working_set(&slice.join(tier), space)? {
+        if let Some(held) = scopes_sum(&slice.join(tier), space, read)? {
             total = Some(total.unwrap_or(0u64).saturating_add(held));
         }
     }
     Ok(total)
 }
 
-fn scopes_working_set(group: &Path, space: &SpaceId) -> Result<Option<u64>> {
+fn scopes_sum(
+    group: &Path,
+    space: &SpaceId,
+    read: fn(&Path) -> Result<Option<u64>>,
+) -> Result<Option<u64>> {
     let entries = match std::fs::read_dir(group) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -71,7 +93,7 @@ fn scopes_working_set(group: &Path, space: &SpaceId) -> Result<Option<u64>> {
         if name.to_str().and_then(unit_space) != Some(space.as_str()) {
             continue;
         }
-        let held = super::control_group::working_set(&entry.path())?;
+        let held = read(&entry.path())?;
         total = Some(total.unwrap_or(0u64).saturating_add(held.unwrap_or(0)));
     }
     Ok(total)

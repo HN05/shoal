@@ -25,7 +25,7 @@ pub struct Timeline {
 /// A running job, command or seed build as the timeline counts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Running {
-    /// What it holds and has yet to use, which its end frees.
+    /// What it holds in RAM and has yet to use, which its end frees.
     pub holds: u64,
     /// What its estimate adds for how far its predictions miss, which swap
     /// on disk may hold until it ends.
@@ -50,23 +50,36 @@ impl Running {
     /// The admitted command or seed build `run`, none while it is paused:
     /// it then waits to resume as waiting work does.
     pub fn command(run: &RunningMeasured) -> Option<Self> {
-        let holds = (run.expected.max(run.using), run.margin);
+        let holds = (in_ram(run.expected, run.using, run.swapped), run.margin);
         (run.pause == PauseState::Running).then(|| Self::of(holds, run.active, run.runs_for))
     }
 
     /// The running CI job of `activity`, none for other work, where a job
     /// without an estimate counts at an agent's start, `agent`.
     pub fn job(activity: &Activity, agent: u64) -> Option<Self> {
-        let Activity::Job { age, cost, memory } = *activity else {
+        let Activity::Job {
+            age,
+            cost,
+            memory,
+            swapped,
+        } = *activity
+        else {
             return None;
         };
         let expected = cost.memory().unwrap_or(agent);
-        let holds = expected.max(memory.unwrap_or(0));
+        let holds = in_ram(expected, memory.unwrap_or(0), swapped);
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
         let margin =
             (cost.estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
         Some(Self::of((holds, margin), age, runs_for))
     }
+}
+
+/// What a run expected to use `expected` bytes, which holds `using` now,
+/// `swapped` of it in swap, holds in RAM and has yet to use: what its end
+/// frees of RAM.
+fn in_ram(expected: u64, using: u64, swapped: u64) -> u64 {
+    expected.max(using).saturating_sub(swapped)
 }
 
 /// What a run predicted to take `runs_for` has left of that after running

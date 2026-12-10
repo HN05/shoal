@@ -155,3 +155,32 @@ fn a_run_paused_past_its_prediction_has_no_end_left() {
     assert_eq!(remaining(Some(8 * MINUTE), 6 * MINUTE), Some(2 * MINUTE));
     assert_eq!(remaining(None, MINUTE), None);
 }
+
+#[test]
+fn a_build_s_end_frees_only_what_it_holds_in_ram() {
+    // An 8 GiB job holds 4 GiB of it in swap: its end frees 4 GiB of RAM,
+    // so beside 4 GiB free it leaves a 6 GiB build under 2 GiB, too little
+    // for a 3 GiB build that runs past the booking.
+    let job = Activity::Job {
+        age: MINUTE,
+        cost: crate::capacity::JobCost::counted_at(8 * GIB),
+        memory: Some(8 * GIB),
+        swapped: 4 * GIB,
+    };
+    let running = Running::job(&job, 2 * GIB).map(|run| Running {
+        ends_in: Some(5 * MINUTE),
+        ..run
+    });
+    let timeline = Timeline {
+        running: running.into_iter().collect(),
+        ..timeline(&[])
+    };
+
+    let booking = timeline.booking(6 * GIB, (4 * GIB).into());
+
+    assert_eq!(booking.passes(3 * GIB, None), None);
+    assert!(
+        matches!(booking, Booking::At { spare, .. } if spare == 2 * GIB - 1),
+        "{booking:?}"
+    );
+}

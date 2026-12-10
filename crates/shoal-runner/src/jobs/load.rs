@@ -19,6 +19,9 @@ pub struct JobLoad {
     pub cost: JobCost,
     /// What its workspace holds now, as its peaks count it.
     pub memory: Option<u64>,
+    /// What of that its workspace holds in swap, which its end frees no RAM
+    /// of; nothing where no slice reads it.
+    pub swapped: u64,
 }
 
 /// A job starting or running, as the records hold it.
@@ -39,9 +42,8 @@ impl Runner {
             loads.push(JobLoad {
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
                 cost: self.job_cost(&job.repository_id, &job.job).await?,
-                memory: job
-                    .workspace_id
-                    .and_then(|id| workspace_memory(daemon, &id)),
+                memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
+                swapped: (job.workspace_id.as_ref()).map_or(0, workspace_swapped),
             });
         }
         Ok(loads)
@@ -106,6 +108,13 @@ fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
             .workspace_usage(id)
             .map(|usage| usage.memory_bytes),
     }
+}
+
+/// What the scopes of the workspace `id` hold in swap, nothing where no
+/// slice reads it.
+fn workspace_swapped(id: &SpaceId) -> u64 {
+    let swapped = shoal_core::process::work_slice::space_swapped(id);
+    swapped.ok().flatten().unwrap_or(0)
 }
 
 #[cfg(test)]

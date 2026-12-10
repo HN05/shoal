@@ -112,6 +112,7 @@ impl Manager {
                 age: load.age,
                 cost: load.cost,
                 memory: load.memory,
+                swapped: load.swapped,
             })
             .collect())
     }

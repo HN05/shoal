@@ -347,6 +347,8 @@ pub struct RunningMeasured {
     pub expected: u64,
     /// What its estimate adds for how far its predictions miss, in bytes.
     pub margin: u64,
+    /// The memory, in bytes, of what it holds that is in swap.
+    pub swapped: u64,
     /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
     /// Whether it passed the booking of a build ranked above it, as
@@ -807,6 +809,7 @@ impl AgentQueue {
                     using: run.using,
                     expected: measured.expected().unwrap_or(0),
                     margin: measured.margin(),
+                    swapped: run.swapped,
                     pause: run.pause_state,
                     backfilled: run.backfilled,
                 })
