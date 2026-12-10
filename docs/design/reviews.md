@@ -256,8 +256,9 @@ a reviewer's review the writer's comments.
 
 A review that would attest its commit also attests a later commit whose
 series replays the reviewed one change for change, such as after a rebase
-onto a newer default branch. Shoal compares the stable patch ID of each
-commit of the two series, from each one's base. So a rebase needs no new
+onto a newer default branch. Shoal compares the patch ID of each commit of
+the two series, from each one's base, whitespace and binary content
+included. So a rebase needs no new
 review, and a series with a new, changed or merged commit does.
 
 ### A gate refuses an unattested commit

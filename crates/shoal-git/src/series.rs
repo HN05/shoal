@@ -3,8 +3,8 @@ use std::path::Path;
 use anyhow::Result;
 use shoal_refs::CommitId;
 
-/// The stable patch ID of each commit of `base..head` in `repo`, oldest
-/// first; none when the series holds a merge, whose changes no patch ID
+/// The patch ID of each commit of `base..head` in `repo`, oldest first,
+/// which whitespace and binary content change too; none when the series holds a merge, whose changes no patch ID
 /// states. Two series whose IDs are equal make the same changes, commit by
 /// commit, whatever their bases and commit IDs.
 pub async fn patch_ids(
@@ -23,13 +23,14 @@ pub async fn patch_ids(
         "--reverse",
         "--no-color",
         "--no-ext-diff",
+        "--binary",
         "--patch",
         "--format=commit %H",
         &range,
     ]);
     let patches = crate::bounded(log).output().await?;
     let mut patch_id = crate::isolated_command(repo);
-    patch_id.args(["patch-id", "--stable"]);
+    patch_id.args(["patch-id", "--verbatim"]);
     let ids = crate::bounded(patch_id).input(patches).output().await?;
     Ok(Some(
         (ids.lines())

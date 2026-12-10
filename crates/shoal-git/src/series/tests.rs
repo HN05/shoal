@@ -53,3 +53,29 @@ async fn a_series_with_a_merge_has_no_patch_ids() {
     let merged = patch_ids(&repo, &base, &rev(&repo, "HEAD")).await.unwrap();
     assert_eq!(merged, None);
 }
+
+#[tokio::test]
+async fn a_whitespace_or_binary_change_changes_a_series_patch_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let base = rev(&repo, "HEAD");
+    git(&repo, &["switch", "-q", "-c", "work"]);
+    change(&repo, "script.py", "if True:\n    pass\n");
+    fs::write(repo.join("image.bin"), [0_u8, 1, 2]).unwrap();
+    commit(&repo, "image.bin");
+    let reviewed = patch_ids(&repo, &base, &rev(&repo, "HEAD")).await.unwrap();
+
+    git(&repo, &["switch", "-q", "-c", "indented", base.as_ref()]);
+    change(&repo, "script.py", "if True:\n  pass\n");
+    fs::write(repo.join("image.bin"), [0_u8, 1, 2]).unwrap();
+    commit(&repo, "image.bin");
+    let indented = patch_ids(&repo, &base, &rev(&repo, "HEAD")).await.unwrap();
+    assert_ne!(indented, reviewed);
+
+    git(&repo, &["switch", "-q", "-c", "binary", base.as_ref()]);
+    change(&repo, "script.py", "if True:\n    pass\n");
+    fs::write(repo.join("image.bin"), [0_u8, 1, 3]).unwrap();
+    commit(&repo, "image.bin");
+    let binary = patch_ids(&repo, &base, &rev(&repo, "HEAD")).await.unwrap();
+    assert_ne!(binary, reviewed);
+}
