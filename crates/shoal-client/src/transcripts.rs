@@ -1,4 +1,5 @@
 pub mod events;
+mod follow;
 
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::env::Environment;
@@ -13,10 +14,10 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use tokio::{io::BufReader, net::UnixStream};
 
-use crate::connection::{self, Daemon, open_buffered, request};
-use shoal_protocol::protocol::{Body, Responses, SpaceMethod};
+use crate::connection::{Daemon, request};
+use follow::{Follow, Reading};
+use shoal_protocol::protocol::{Body, SpaceMethod};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub async fn space_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Result<SpaceSessions> {
@@ -58,20 +59,13 @@ pub async fn session_transcript(
         .context("look for the session's transcript")
 }
 
-/// A follow of an agent's session, on a connection of its own until it is
-/// dropped. A daemon restart closes the connection; the follow follows
-/// again on the replacement, from where it read each file to.
-pub struct SessionFollow<D> {
-    daemon: D,
-    space: SpaceSelector,
-    /// The session it was asked for, none for the space's current one.
-    named: Option<AgentSessionId>,
-    /// Where it starts each file of a session it follows anew.
-    tail: Option<u64>,
-    responses: Option<Responses<BufReader<UnixStream>>>,
-    session: FollowedSession,
-    cursor: Cursor,
-    first: Option<FollowedSession>,
+/// A follow of an agent's session's files, as the bytes their tools wrote.
+pub struct SessionFollow<D>(Follow<D, Bytes>);
+
+impl<D: Daemon> SessionFollow<D> {
+    pub async fn next(&mut self) -> Result<Followed> {
+        self.0.next().await
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,135 +101,65 @@ pub async fn follow_session<D: Daemon>(
     session: Option<AgentSessionId>,
     start: FollowStart,
 ) -> Result<SessionFollow<D>> {
-    let mut cursor = Cursor::holding(start.from);
-    let bounded = FollowStart {
-        from: cursor.resume(),
-        tail: start.tail,
-    };
-    let (responses, followed) = open(&daemon, &space, &session, &bounded, false).await?;
-    Ok(SessionFollow {
-        daemon,
-        // Its number may name another space by the time it follows again.
-        space: SpaceSelector::id(&followed.space),
-        named: session,
-        tail: start.tail,
-        responses: Some(responses),
-        session: followed.clone(),
-        cursor,
-        first: Some(followed),
-    })
+    let (reading, cursor) = (Bytes { tail: start.tail }, Cursor::holding(start.from));
+    Ok(SessionFollow(
+        Follow::open(daemon, space, session, reading, cursor).await?,
+    ))
 }
 
-/// `again` for a follow that follows again on its own, which is no
-/// interaction with the agent.
-async fn open(
-    daemon: &impl Daemon,
-    space: &SpaceSelector,
-    session: &Option<AgentSessionId>,
-    start: &FollowStart,
-    again: bool,
-) -> Result<(Responses<BufReader<UnixStream>>, FollowedSession)> {
-    let method = SpaceMethod::FollowSession {
-        space: space.clone(),
-        session: session.clone(),
-        start: start.clone(),
-        again,
-    };
-    let (stream, body) = open_buffered(daemon, method).await?;
-    match body {
-        Body::FollowedSession(followed) => Ok((Responses::new(stream), followed)),
-        body => Err(body.unexpected("FollowedSession")),
-    }
+/// Reading a session's files as their bytes, starting a file the follow
+/// starts anew `tail` bytes before its end.
+struct Bytes {
+    tail: Option<u64>,
 }
 
-impl<D: Daemon> SessionFollow<D> {
-    /// What comes next, waiting for the session's tool to write more, and
-    /// following again once a daemon restart closed the connection or the
-    /// space's machine went out of reach.
-    pub async fn next(&mut self) -> Result<Followed> {
-        if let Some(session) = self.first.take() {
-            return Ok(Followed::Session(session));
-        }
-        loop {
-            let Some(responses) = &mut self.responses else {
-                if let Some(session) = self.follow_again().await? {
-                    return Ok(Followed::Session(session));
-                }
-                continue;
-            };
-            let response = match responses.next().await {
-                Ok(response) => response,
-                Err(error) if connection::stream_closed(&error) => {
-                    self.responses = None;
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
-            match response.body.into_result() {
-                // As while the space's machine or the hub restarts.
-                Err(error) if connection::machine_unreachable(&error) => self.responses = None,
-                body => {
-                    if let Some(followed) = self.take(body?)? {
-                        return Ok(followed);
-                    }
-                }
-            }
-        }
-    }
+impl Reading for Bytes {
+    type Cursor = Cursor;
+    type Start = FollowStart;
+    type Item = Followed;
 
-    /// Follow again on a new connection, giving a restarting daemon time to
-    /// come back, from where each file was read to; the session it then
-    /// follows when it is another.
-    async fn follow_again(&mut self) -> Result<Option<FollowedSession>> {
-        let start = FollowStart {
-            from: self.cursor.resume(),
+    fn start(&self, cursor: &mut Cursor) -> FollowStart {
+        FollowStart {
+            from: cursor.resume(),
             tail: self.tail,
+        }
+    }
+
+    fn method(
+        space: SpaceSelector,
+        session: Option<AgentSessionId>,
+        start: FollowStart,
+        again: bool,
+    ) -> SpaceMethod {
+        SpaceMethod::FollowSession {
+            space,
+            session,
+            start,
+            again,
+        }
+    }
+
+    fn session(followed: FollowedSession) -> Followed {
+        Followed::Session(followed)
+    }
+
+    fn take(cursor: &mut Cursor, body: Body) -> Result<Option<Followed>> {
+        let Body::SessionBytes(gained) = body else {
+            return Err(body.unexpected("SessionBytes"));
         };
-        let (daemon, space, named) = (&self.daemon, &self.space, &self.named);
-        let (responses, followed) =
-            connection::after_restart(|| open(daemon, space, named, &start, true)).await?;
-        self.responses = Some(responses);
-        Ok(self.went_on_in(followed))
-    }
-
-    /// What `body`, a frame of the follow, brings that it has not read
-    /// yet, keeping where the bytes it carries end.
-    fn take(&mut self, body: Body) -> Result<Option<Followed>> {
-        match body {
-            Body::FollowedSession(followed) => {
-                self.cursor = Cursor::default();
-                self.session = followed.clone();
-                Ok(Some(Followed::Session(followed)))
-            }
-            Body::SessionBytes(gained) => {
-                let bytes = gained.bytes()?;
-                let read = Chunk {
-                    offset: gained.offset,
-                    size: gained.size,
-                    reset: gained.reset,
-                };
-                let unread = self.cursor.take(&gained.file, read, bytes);
-                Ok(unread.map(|unread| Followed::Bytes {
-                    file: gained.file,
-                    offset: unread.offset,
-                    bytes: unread.bytes,
-                    reset: unread.reset,
-                }))
-            }
-            body => Err(body.unexpected("SessionBytes")),
-        }
-    }
-
-    /// `followed`, the session a follow opened again follows, when it is
-    /// another than the one it followed, which its offsets no longer hold
-    /// for.
-    fn went_on_in(&mut self, followed: FollowedSession) -> Option<FollowedSession> {
-        if followed.session.session == self.session.session.session {
-            return None;
-        }
-        self.cursor = Cursor::default();
-        self.session = followed.clone();
-        Some(followed)
+        let bytes = gained.bytes()?;
+        let read = Chunk {
+            offset: gained.offset,
+            size: gained.size,
+            reset: gained.reset,
+        };
+        let unread = cursor.take(&gained.file, read, bytes);
+        Ok(unread.map(|unread| Followed::Bytes {
+            file: gained.file,
+            offset: unread.offset,
+            bytes: unread.bytes,
+            reset: unread.reset,
+        }))
     }
 }
 
