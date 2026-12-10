@@ -2,7 +2,6 @@
 //! `docs/design/reviews.md` says under Influence: every request group
 //! declares it with no default arm, so a new method decides it.
 use anyhow::Result;
-use shoal_protocol::alerts::Reached;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::protocol::{
     AgentMethod, AlertMethod, AlertTarget, ConversionMethod, LaunchMethod, Operation, ThreadMethod,
@@ -70,7 +69,7 @@ impl Influencing for Operation {
 }
 
 /// A message down to one space influences its agent. One to every space
-/// below names none, so its handler records what it reached.
+/// below names none, so its handler records it on every reviewer.
 impl Influencing for AlertMethod {
     fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
         match self {
@@ -212,22 +211,6 @@ impl Influencing for ConversionMethod {
             | Self::ConvertAgent { space, .. } => Some((space, InfluenceKind::Conversion)),
         }
     }
-}
-
-/// Record that `caller` messaged each space a message to every agent
-/// below `reached`, since such a message names none of them.
-pub(super) async fn record_reached(
-    manager: &Manager,
-    caller: &Caller,
-    reached: &Reached,
-) -> Result<()> {
-    let spaces = [&reached.now, &reached.on_start, &reached.without_agent];
-    for space in spaces.into_iter().flatten() {
-        (manager.reviews)
-            .record_influence_on(caller, &space.space.id, InfluenceKind::Message)
-            .await?;
-    }
-    Ok(())
 }
 
 /// Record that `caller`'s post in the thread `number` influences the agent

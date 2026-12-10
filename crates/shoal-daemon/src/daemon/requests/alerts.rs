@@ -59,6 +59,11 @@ pub(super) async fn handle(
                     .await;
             }
             let acting = acting(manager, caller, from).await?;
+            if to_all {
+                (manager.reviews)
+                    .record_broadcast_influence(&**manager, caller)
+                    .await?;
+            }
             let sent =
                 (manager
                     .coordination
@@ -69,7 +74,6 @@ pub(super) async fn handle(
                     .agents
                     .record_users_message(&**manager, caller, &sent.reached)
                     .await;
-                super::influences::record_reached(manager, caller, &sent.reached).await?;
             }
             Body::Sent(sent)
         }

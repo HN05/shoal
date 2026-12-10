@@ -90,6 +90,33 @@ impl Reviews {
             })
             .await
     }
+
+    /// Record that `caller`'s message to every agent it reaches
+    /// influences each reviewer it reaches, before the message goes out,
+    /// since the message names none of them.
+    pub async fn record_broadcast_influence(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+    ) -> Result<()> {
+        if !caller.influences_reviewers() {
+            return Ok(());
+        }
+        let reviewers = self.store.read(|db| store::reviewer_spaces(db)).await?;
+        for reviewer in reviewers {
+            // A reviewer the caller does not reach, or one gone meanwhile,
+            // gets no message.
+            if daemon
+                .scope()
+                .controls(caller, &reviewer)
+                .await
+                .unwrap_or(false)
+            {
+                (self.record_influence_on(caller, &reviewer, InfluenceKind::Message)).await?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Reviews {

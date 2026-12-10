@@ -153,6 +153,14 @@ pub(crate) fn is_reviewer(db: &Connection, id: &SpaceId) -> Result<bool> {
         .is_some())
 }
 
+/// The spaces of every reviewer, each once.
+pub(crate) fn reviewer_spaces(db: &Connection) -> Result<Vec<SpaceId>> {
+    Ok(db
+        .prepare("SELECT DISTINCT opener_id FROM reviews WHERE opener=?1")?
+        .query_map([OpenerKind::Reviewer], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// The finished reviews the reviewer in the space `reviewer` wrote, with
 /// their threads.
 pub(crate) fn finished_by(

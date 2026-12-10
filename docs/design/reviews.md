@@ -209,7 +209,7 @@ user's own judgment.
 
 Shoal records each influence on the reviewer before the request acts, so a
 crash never leaves an influence unrecorded. A message to every agent names no
-space, so Shoal records it on each reviewer it reached.
+space, so Shoal records it on every reviewer the sender reaches.
 
 An influence touches the review the reviewer writes, and each of its finished
 reviews with findings still open. A reviewer agrees to settle a blocker after
