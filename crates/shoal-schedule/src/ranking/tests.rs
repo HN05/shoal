@@ -768,7 +768,8 @@ fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
     prioritize(&mut snapshot, "prepared", Priority::URGENT);
     entry(&mut snapshot, "prepared", launch(Some("prepared")));
     entry(&mut snapshot, "chat", launch(None));
-    for id in ["seed", "restore", "relaunch", "prepared", "chat"] {
+    pooled(&mut snapshot, "pooled", 2, Some(Priority::URGENT));
+    for id in ["seed", "restore", "relaunch", "prepared", "chat", "pooled"] {
         in_repository(&mut snapshot, id, "a");
     }
     entry(&mut snapshot, "other", spaceless_job(Tier::Checking));

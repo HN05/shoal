@@ -57,9 +57,9 @@ fn starts_from_seed(entry: &Entry, seed: &Entry, snapshot: &Snapshot) -> bool {
 
 /// Whether `space` waits for a worktree that starts from the seed. A pooled
 /// start's space, which this machine records only once it wins the start,
-/// waits for one here.
+/// may be a chat's, so it needs none here.
 fn awaits_seed(space: &SpaceId, snapshot: &Snapshot) -> bool {
-    (snapshot.spaces.get(space)).is_none_or(|space| space.awaits_seed)
+    (snapshot.spaces.get(space)).is_some_and(|space| space.awaits_seed)
 }
 
 /// The rank a seed build takes from the waiting `needing` entry, ranked as

@@ -556,7 +556,8 @@ worktree is yet to be made, such as a launch a blocker holds before
 preparation. Each would otherwise rebuild what the seed builds once, so a
 seed that falls behind the default branch costs every such job. A launch
 whose workspace is prepared already took the seed, and needs none. Nor does
-a copy of a live workspace, which takes that workspace's files instead.
+a copy of a live workspace, which takes that workspace's files instead, or a
+[pooled start](#pooled-starts), which may open a chat.
 
 It therefore goes just ahead of the first waiting entry that starts from its
 seed, at that entry's priority and tier, as [Rank taken from other
