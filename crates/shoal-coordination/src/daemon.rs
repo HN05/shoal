@@ -451,13 +451,15 @@ pub trait ReviewRecords: Send + Sync {
         starts: bool,
     ) -> Result<Option<ReviewId>>;
 
-    /// Record that the reviewer of review `review` agreed to settle its
-    /// finding in the thread `thread`, with what it was told by then.
+    /// Record that the space `by` agreed to settle the finding of review
+    /// `review` in the thread `thread`, with what it was told by then;
+    /// refused unless `by` is the review's reviewer.
     fn record_reviewer_agreement(
         &self,
         tx: &Write<'_>,
         review: ReviewId,
         thread: i64,
+        by: &SpaceId,
     ) -> Result<()>;
 }
 

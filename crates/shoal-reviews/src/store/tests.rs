@@ -460,7 +460,11 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_o
             let submitted = submit_with(tx, &records, second, (0, vec![reopened]))?;
             assert_eq!(submitted, Transition::Moved);
 
-            influences::record_reviewer_agreement(tx, first, finding.id)?;
+            // Only the finding's reviewer agrees, not a space it was
+            // forwarded to.
+            let forwarded = influences::record_reviewer_agreement(tx, first, finding.id, &other);
+            assert!(forwarded.is_err());
+            influences::record_reviewer_agreement(tx, first, finding.id, &reviewer)?;
             let during = |space: &SpaceId, review| {
                 influences::during(influences::of_reviewer(&tx.state(), space), review).count()
             };

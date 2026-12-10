@@ -1,4 +1,4 @@
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::{Caller, Requester as _};
@@ -228,15 +228,26 @@ pub(crate) fn touched(pending: Vec<ReviewId>, finished: &[Review]) -> Vec<Review
     pending.into_iter().chain(open).collect()
 }
 
-/// Record that the reviewer of review `id` agreed to settle its finding
-/// in the thread `thread`: every influence on the reviewer so far comes into
-/// each review that counts the thread, its own and those that reopened it,
-/// since the reviewer agrees with what it was told, even to a finding
-/// reopened after the influence.
-pub fn record_reviewer_agreement(tx: &Write<'_>, id: ReviewId, thread: i64) -> Result<()> {
+/// Record that the space `by`, the reviewer of review `id`, agreed to
+/// settle its finding in the thread `thread`: every influence on the
+/// reviewer so far comes into each review that counts the thread, its own
+/// and those that reopened it, since the reviewer agrees with what it was
+/// told, even to a finding reopened after the influence. Another space,
+/// such as one the finding was forwarded to, is refused: nothing records
+/// what it was told.
+pub fn record_reviewer_agreement(
+    tx: &Write<'_>,
+    id: ReviewId,
+    thread: i64,
+    by: &SpaceId,
+) -> Result<()> {
     let Some(reviewer) = store::reviewer(&tx.state(), id) else {
         return Ok(());
     };
+    ensure!(
+        *by == reviewer,
+        "only the reviewer of review {id}, or the user, agrees to settle its finding"
+    );
     let heard = of_reviewer(&tx.state(), &reviewer);
     if heard.is_empty() {
         return Ok(());

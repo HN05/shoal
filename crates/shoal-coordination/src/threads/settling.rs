@@ -10,7 +10,7 @@ use shoal_protocol::threads::{
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{State, Write};
 
-use super::posting::{self, Attached};
+use super::posting::{self, Attached, Poster};
 use super::records;
 use super::stored::ThreadStateKind;
 use crate::scope::Caller;
@@ -234,7 +234,7 @@ pub(super) fn shown(state: &State, thread_id: i64) -> Result<Option<Settling>> {
     }))
 }
 
-/// Settle `thread` as `post` from `sender` says when it answers the
+/// Settle `thread` as `post` from `poster` says when it answers the
 /// surface of the thread's proposal: an agreement resolves the thread with
 /// the proposed outcome, and a disagreement drops the proposal. The
 /// reviewer's agreement settles its review's finding with everything it was
@@ -242,7 +242,7 @@ pub(super) fn shown(state: &State, thread_id: i64) -> Result<Option<Settling>> {
 pub(super) fn answered(
     tx: &Write<'_>,
     thread: &Thread,
-    sender: Sender,
+    poster: &Poster,
     post: &NewPost,
     outside: &dyn Records,
 ) -> Result<()> {
@@ -257,7 +257,7 @@ pub(super) fn answered(
         return Ok(());
     }
     match Answer::of(&answer.action) {
-        Some(Answer::Agree) => agree(tx, thread, settling, sender, outside),
+        Some(Answer::Agree) => agree(tx, thread, settling, poster, outside),
         Some(Answer::Disagree) => {
             clear(tx, id);
             Ok(())
@@ -266,13 +266,14 @@ pub(super) fn answered(
     }
 }
 
-/// Resolve `thread` with the outcome `settling` proposed, as `sender`
-/// agreed to; a reviewer's agreement is its review's to record.
+/// Resolve `thread` with the outcome `settling` proposed, as `poster`
+/// agreed to; an agreement from a space is its review's to record, or to
+/// refuse.
 fn agree(
     tx: &Write<'_>,
     thread: &Thread,
     settling: StoredSettling,
-    sender: Sender,
+    poster: &Poster,
     outside: &dyn Records,
 ) -> Result<()> {
     let resolution = Resolution {
@@ -283,10 +284,10 @@ fn agree(
     };
     records::set_resolution(tx, thread.id, Some(&resolution))?;
     let review = thread.finding.as_ref().and_then(|finding| finding.review);
-    match (sender, review) {
-        (Sender::Space, Some(review)) => outside
+    match (poster.sender, &poster.space, review) {
+        (Sender::Space, Some(space), Some(review)) => outside
             .reviews()
-            .record_reviewer_agreement(tx, review, thread.id),
+            .record_reviewer_agreement(tx, review, thread.id, &space.id),
         _ => Ok(()),
     }
 }

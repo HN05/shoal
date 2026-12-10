@@ -248,7 +248,7 @@ pub fn record_post(
         },
     )?;
     crate::edits::records::point(tx, recorded, attached.edits)?;
-    super::settling::answered(tx, &thread, poster.sender, post, outside)?;
+    super::settling::answered(tx, &thread, poster, post, outside)?;
     let thread = records::reread(tx, id)?;
     records::ensure_fits(&thread)?;
     let mut follow_ups = delivery::changed();

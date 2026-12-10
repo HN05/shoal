@@ -116,6 +116,10 @@ the reviewer or the user agrees. A disagreement keeps it open. The user's own
 resolve needs nobody's agreement, since the attestation guards the user's
 judgment.
 
+Only the finding's reviewer agrees for the reviewer. Shoal records what a
+reviewer was told and nothing of another space, so an agreement from a space
+the finding was forwarded to is refused.
+
 ### Wrong claims are fixed in the rules
 
 A finding resolved `false-positive` stays with its review. Later reviews of
