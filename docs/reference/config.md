@@ -6,61 +6,37 @@ describes the files, their layers and every option.
 
 ## Set up config
 
-`repo setup` and `config setup` start an agent that writes config with you. It
-runs in the built-in [`setup` mode](modes.md#the-setup-mode). The agent studies how the
-project or machine is used and works out which settings would help. It asks
-you about each setting before it writes it, and writes only what you agree to.
-It reads the options from `shoal config reference`.
-
-Both commands take the same launch options:
-
-- `--agent NAME` picks the agent tool. Without it, Shoal uses `agent.default`,
-  else the agent picker.
-- `--here` runs the agent in this terminal, and `--model` and `--effort`
-  override its configured model and effort, as [Agents](agents.md) describes.
-- Arguments after `--` go to the agent.
-
-A setup agent starts at once, whatever the limits. On a terminal it opens in a tab that takes focus, whatever `terminal.focus`
-says. Without a terminal, or from a scoped process, it starts detached. A
-scoped process runs either command only as its space's
-[`admin` permission](modes.md#permitted-actions) allows.
-
-### Repository config
-
 ```sh
-shoal repo setup my-project
+shoal start -m configure -- "Configure this machine's global config"
+shoal start -m configure -- "Configure my-project"
 ```
 
-`repo setup [repository]` starts the agent in the repository's `shoal-setup`
-workspace. Shoal opens that workspace on the `shoal-setup` branch when none
-exists.
+An agent in the [`configure` mode](modes.md#the-configure-mode) writes config
+with you, in a [chat without a repository](chats.md#master-session). Its task
+names what it configures: this machine's global config, or a repository. The
+agent studies how the machine or project is used and works out which settings
+would help. It asks you about each setting before it writes it, and writes
+only what you agree to. It reads the options from `shoal config reference`.
 
-Before the agent saves the config, it asks you in a [thread](threads.md)
-whether to commit it or save it locally. It skips the question when you have
+The agent writes the global config with `config set`, and a repository's local
+config with `config set --repo`, which keep each file's comments and follow
+its `admin` permission. It runs `config install default` first when the global
+file does not exist. `--machine` starts the chat on the machine it configures,
+so that machine's files change.
+
+For a repository, the agent asks you in a [thread](threads.md) whether to
+commit the config or save it locally. It skips the question when you have
 said already. It also tells you about a committed or local config the
 repository already has.
 
-- **Commit**: the agent writes `.shoal.toml`, or `.shoal/config.toml` when that
-  file exists, and the scripts the config runs. It tests the setup script with
-  `shoal setup`, commits the files and opens a PR.
+- **Commit**: the agent creates a child workspace on the `shoal-config`
+  branch. It writes `.shoal.toml` there, or `.shoal/config.toml` when that
+  file exists, with the scripts the config runs. It checks the config, tests
+  the setup script with `shoal setup`, commits the files and opens a PR.
 - **Save locally**: the agent writes the repository's
-  [local config](#store-repository-config-outside-git) and saves the scripts
-  it runs beside it, named by paths relative to that directory. It commits
-  nothing and tests the setup script with `shoal setup` in its own worktree.
-  Its `shoal done` removes the workspace and its empty branch.
-
-### Global config
-
-```sh
-shoal config setup
-```
-
-`config setup` starts the agent in a
-[chat without a repository](chats.md#master-session) named `setup`. The agent
-writes the global `config.toml` and never a repository's config. It edits the
-file in place and keeps its comments. It then runs `config reload` and tells
-you when the reload rejected the file. When the file does not exist, the
-command first writes the packaged default, as `config install default` does.
+  [local config](#store-repository-config-outside-git), with its commands
+  inline. It tests the setup script with `shoal setup` in a throwaway child
+  workspace, which its `shoal done` removes.
 
 ## Inspect effective configuration
 

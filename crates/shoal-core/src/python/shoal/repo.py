@@ -11,7 +11,6 @@ from .types import (
     MovedRepository,
     RemovedRepository,
     Repository,
-    Start,
     SyncedRepository,
 )
 
@@ -98,31 +97,6 @@ def rm(
             _runtime.switch("--yes", yes),
         ],
         [repository],
-        stdin=stdin,
-    )
-
-
-def setup(
-    repository: Optional[Text] = None,
-    *,
-    here: bool = False,
-    agent: Optional[Text] = None,
-    model: Optional[Text] = None,
-    effort: Optional[Text] = None,
-    args: Optional[List[Text]] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Start:
-    return _runtime.call(
-        "repo setup",
-        [
-            _runtime.switch("--here", here),
-            _runtime.value("--agent", agent),
-            _runtime.value("--model", model),
-            _runtime.value("--effort", effort),
-        ],
-        [repository],
-        trailing=args,
-        separated=False,
         stdin=stdin,
     )
 

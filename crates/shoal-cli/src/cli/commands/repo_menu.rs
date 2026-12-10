@@ -7,7 +7,7 @@ use crate::cli::{
         create::{CreateCommand, StartArgs},
         repository::{
             RepoAddArgs, RepoCommand, RepoConfigArgs, RepoMenuArgs, RepoRenameArgs, RepoRmArgs,
-            RepoSetupArgs, RepositoryCommand,
+            RepositoryCommand,
         },
     },
     context::Context,
@@ -32,7 +32,7 @@ enum RepoMenuAction {
     Register,
     Rename,
     Config,
-    Setup,
+    Configure,
     Delete,
 }
 
@@ -41,7 +41,7 @@ const BINDINGS: &[(Key, &str, RepoMenuAction)] = &[
     (Key::Ctrl('a'), "register", RepoMenuAction::Register),
     (Key::Ctrl('r'), "rename", RepoMenuAction::Rename),
     (Key::Ctrl('o'), "config", RepoMenuAction::Config),
-    (Key::Ctrl('s'), "set up", RepoMenuAction::Setup),
+    (Key::Ctrl('s'), "configure", RepoMenuAction::Configure),
     (Key::Ctrl('d'), "delete", RepoMenuAction::Delete),
 ];
 
@@ -72,13 +72,7 @@ pub(super) async fn choose(ctx: &Context) -> Result<Command> {
         RepoMenuAction::Config => repo(RepoCommand::Config(RepoConfigArgs {
             repository: Some(picked.id),
         })),
-        RepoMenuAction::Setup => repo(RepoCommand::Setup(RepoSetupArgs {
-            repository: Some(picked.id),
-            here: false,
-            agent: None,
-            model: Default::default(),
-            args: vec![],
-        })),
+        RepoMenuAction::Configure => configure(&picked.id),
         RepoMenuAction::Delete => repo(RepoCommand::Rm(RepoRmArgs {
             repository: Some(picked.id),
             machine: Vec::new(),
@@ -102,6 +96,15 @@ fn resolve_action(action: RepoMenuAction, id: &str) -> Result<RepoMenuAction> {
         "select a repository for this action"
     );
     Ok(RepoMenuAction::Register)
+}
+
+/// A chat in the `configure` mode, told to configure the repository `id`.
+fn configure(id: &str) -> Command {
+    Command::Create(CreateCommand::Start(Box::new(StartArgs {
+        mode: Some(crate::config::modes::ModeName::CONFIGURE),
+        args: vec![format!("Configure the repository {id}.").into()],
+        ..Default::default()
+    })))
 }
 
 fn repo(command: RepoCommand) -> Command {

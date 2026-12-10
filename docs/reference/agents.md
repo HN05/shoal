@@ -82,9 +82,8 @@ A launch runs in place inside a zmx session, where `ZMX_SESSION` is set. It also
 runs in place in a pane or block of another enabled host, such as a Herdr pane
 with `terminal.herdr.enabled`.
 
-`-H`/`--here` on `shoal start`, `contribute`, `repo setup` and `config setup`
-runs the launch in this terminal, whatever the host, instead of a new tab or a
-detached session. An agent that `start` or `contribute` then starts runs as the
+`-H`/`--here` on `shoal start` and `contribute` runs the launch in this
+terminal, whatever the host, instead of a new tab or a detached session. An agent that `start` or `contribute` then starts runs as the
 launches above do, such as in a zmx session attached here. A chat runs in
 place.
 
@@ -346,9 +345,8 @@ Claude on its own claude.ai login while `claude` keeps going through a
 
 ## Model and effort
 
-`--model` and `--effort` on `shoal start`, `contribute`, `review request`,
-`repo setup` and `config setup` override the
-[configured model and effort](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+`--model` and `--effort` on `shoal start`, `contribute` and `review request`
+override the [configured model and effort](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 for one launch.
 
 The tool receives the values through its `model_args` and `effort_args`:

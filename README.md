@@ -93,8 +93,8 @@ Register a repository once, by its local path or a Git clone URL:
 
 ```sh
 shoal repo add /path/to/project --name my-project
-shoal repo setup my-project   # Have an agent write the repository's config
-shoal config setup            # Have an agent write the global config for this machine
+shoal start -m configure -- "Configure my-project"   # Have an agent write its config
+shoal start -m configure -- "Configure this machine"  # And the global config
 ```
 
 A repository's workspaces, and its clone for a URL, live under

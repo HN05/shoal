@@ -299,7 +299,6 @@ impl Command {
                         | RepoCommand::Rename(args::repository::RepoRenameArgs {
                             repository, ..
                         })
-                        | RepoCommand::Setup(args::repository::RepoSetupArgs { repository, .. })
                         | RepoCommand::Rm(args::repository::RepoRmArgs { repository, .. }),
                     ),
                 ..
@@ -319,8 +318,7 @@ impl Command {
             | Command::Repository(RepositoryCommand::Repo {
                 command:
                     Some(
-                        RepoCommand::Setup(_)
-                        | RepoCommand::Add(_)
+                        RepoCommand::Add(_)
                         | RepoCommand::Rename(_)
                         | RepoCommand::Rm(_)
                         | RepoCommand::Move(_)
@@ -334,8 +332,7 @@ impl Command {
             }))
             | Command::Lifecycle(LifecycleCommand::Cleanup { .. })
             | Command::Service(ServiceCommand::Config {
-                command:
-                    ConfigCommand::Install(_) | ConfigCommand::Reset(_) | ConfigCommand::Setup(_),
+                command: ConfigCommand::Install(_) | ConfigCommand::Reset(_),
             }) => Some(PermissionKey::Admin),
             Command::Sessions(SessionsCommand::Restore(args::sessions::RestoreArgs {
                 import,

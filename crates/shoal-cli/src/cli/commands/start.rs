@@ -45,14 +45,12 @@ pub(super) fn ensure_scope_token(ctx: &Context) -> Result<()> {
 }
 
 mod attach;
-mod detached;
 pub(in crate::cli::commands) mod placement;
 mod reports;
 mod settle;
 mod shown;
 
 pub(in crate::cli::commands) use attach::place_settled;
-pub(in crate::cli::commands) use detached::leaves_caller;
 pub(in crate::cli::commands) use placement::{StartOptions, terminal};
 pub(in crate::cli::commands) use reports::report_queued_in;
-pub(in crate::cli::commands) use settle::{launch_args, settle, settle_new, starting};
+pub(in crate::cli::commands) use settle::starting;

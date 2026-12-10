@@ -130,8 +130,8 @@ forwarded arguments, stays in the background. A place that waits for the user's
 input takes the terminal. A focus setting overrides this choice, the mode's over
 the terminal's, and `--focus` overrides both. So each mode decides whether its
 spaces take the terminal. The built-in chat modes, whose agents the user talks
-with, take it. `repo setup` and `config setup` always focus the agent, since the
-user works with it straight away.
+with, take it, as does `configure`, whose agent the user works with straight
+away.
 
 A launch that opens focused is one the user waits for, since they work with its
 agent and give it input. So it starts past `max_heavy_agents`, as `--now` does,

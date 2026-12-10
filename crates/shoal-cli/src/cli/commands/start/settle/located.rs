@@ -33,7 +33,7 @@ fn made_here(ctx: &Context, launch: &mut Launch) -> Result<()> {
     Ok(())
 }
 
-pub(in crate::cli::commands) fn launch_args(args: Vec<OsString>) -> Result<Vec<String>> {
+fn launch_args(args: Vec<OsString>) -> Result<Vec<String>> {
     (args.into_iter())
         .map(|arg| {
             arg.into_string()

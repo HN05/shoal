@@ -4,9 +4,9 @@ This file says what the `repo` commands do: registering, contributing to,
 deleting and moving repositories, and Git profiles.
 
 Other files cover the other `repo` commands: [Issues](issues.md#repository-conventions)
-covers `repo labels`, [Configuration](config.md) covers `repo setup` and
-`repo config`, and [Network](network.md#shared-repositories) covers sharing
-repositories between machines.
+covers `repo labels`, [Configuration](config.md) covers `repo config`, and
+[Network](network.md#shared-repositories) covers sharing repositories between
+machines.
 
 ## Register a repository
 
@@ -113,7 +113,8 @@ built as [`shoal list`](workspaces.md#list) is. Its keys:
 - Ctrl-A: register a path or URL.
 - Ctrl-R: rename the repository.
 - Ctrl-O: show its [local config](config.md#store-repository-config-outside-git).
-- Ctrl-S: run [`repo setup`](config.md#repository-config).
+- Ctrl-S: start a [`configure`](config.md#set-up-config) chat for the
+  repository.
 - Ctrl-D: delete the repository.
 
 Without a terminal, bare `shoal repo` prints the `repo` help.

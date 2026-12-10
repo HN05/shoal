@@ -9,9 +9,8 @@ mod selection;
 mod sharing;
 mod sync;
 
-pub(super) use configuration::local_config_path;
 pub(super) use registration::{offer_registration, offer_unregistered};
-pub(super) use selection::{REPOSITORY, absolute, chosen};
+pub(super) use selection::{REPOSITORY, absolute};
 
 use anyhow::Result;
 
@@ -35,16 +34,6 @@ pub(super) async fn run(ctx: Context, command: RepoCommand) -> Result<i32> {
         RepoCommand::Share(args) => sharing::share(&ctx.typed(&args), args.repository, true).await,
         RepoCommand::Unshare(args) => {
             sharing::share(&ctx.typed(&args), args.repository, false).await
-        }
-        RepoCommand::Setup(args) => {
-            let ctx = ctx.typed(&args);
-            let options = super::repo_setup::Options {
-                here: args.here,
-                agent: args.agent,
-                model: args.model.into(),
-                args: args.args,
-            };
-            super::repo_setup::start(&ctx, args.repository, options).await
         }
         RepoCommand::Rm(args) => {
             let ctx = ctx.typed(&args);

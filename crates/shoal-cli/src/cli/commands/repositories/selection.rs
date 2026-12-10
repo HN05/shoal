@@ -7,7 +7,7 @@ use crate::{
     repository,
 };
 
-pub(in crate::cli::commands) async fn chosen(
+pub(super) async fn chosen(
     ctx: &Context,
     repository: Option<String>,
 ) -> Result<repository::Selector> {

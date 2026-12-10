@@ -818,7 +818,7 @@ Each key governs these actions:
   registering, renaming and removing repositories, their local config and
   kept branches; `shoal cleanup`, `shoal setup --skip` and
   `shoal contribute`; adopting worktrees; restoring, copying and moving
-  workspaces; and `shoal config setup` and `shoal repo setup`.
+  workspaces.
 
 An agent sets a permission in config only to a value its space holds. It
 changes a trigger only where its `triggers` is `"direct"`. Replacing the

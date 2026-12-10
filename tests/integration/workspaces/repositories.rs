@@ -1,7 +1,5 @@
-use super::chats::{chat_args, install_recording_agent, journal};
 #[cfg(target_os = "macos")]
 use super::simulators::SIM_CONFIG;
-use super::zmx::wait_zmx_sessions_ended;
 use super::*;
 
 #[test]
@@ -1172,146 +1170,6 @@ fn repository_removal_preserves_resources_on_failure_and_retries_after_restart()
 }
 
 #[test]
-fn repository_setup_starts_a_setup_agent_on_the_setup_branch() {
-    let fixture = Fixture::new();
-    install_recording_agent(&fixture, "claude");
-    let repo = fixture.repo.to_str().unwrap();
-    let setup = || {
-        fixture
-            .command()
-            .args(["repo", "setup", repo, "--agent", "claude", "--here"])
-            .output()
-            .unwrap()
-    };
-    let output = setup();
-    assert!(output.status.success(), "{}", printed(&output));
-
-    let workspace = &fixture.ok(&["status", &fixture.id("shoal-setup")])["workspace"];
-    assert_eq!(workspace["branch"], "shoal-setup", "{workspace}");
-    assert_eq!(workspace["mode"], "setup", "{workspace}");
-    let local_config = PathBuf::from(
-        fixture.ok(&["repo", "config", repo])["path"]
-            .as_str()
-            .unwrap(),
-    );
-    let directory = fs::canonicalize(local_config.parent().unwrap()).unwrap();
-    let args = chat_args(&fixture);
-    let repository_dir = directory.parent().unwrap();
-    assert!(
-        args.contains(&format!("--add-dir={}", repository_dir.display())),
-        "{args:?}"
-    );
-    let prompt = args.last().unwrap();
-    let config = directory.join("config.toml");
-    assert!(prompt.contains(config.to_str().unwrap()), "{prompt}");
-
-    let output = setup();
-    assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-}
-
-#[test]
-fn repository_setup_without_a_terminal_launches_its_agent_through_the_daemon() {
-    let fixture = Fixture::new();
-    install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
-    // The agent writes its arguments whole, so their file holds them all
-    // once it exists.
-    install_test_script(
-        fixture.root.path().join("bin/claude"),
-        "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$HOME/chat-args.tmp\"\nmv \"$HOME/chat-args.tmp\" \"$HOME/chat-args\"\n",
-    );
-    let repo = fixture.repo.to_str().unwrap();
-    let local_config = fixture.ok(&["repo", "config", repo])["path"].clone();
-    let file_name = Path::new(local_config.as_str().unwrap())
-        .file_name()
-        .unwrap();
-    let args = fixture.root.path().join("chat-args");
-    let setup = || {
-        let output = fixture
-            .command()
-            .args(["repo", "setup", repo, "--agent", "claude"])
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{}", printed(&output));
-        wait_until("the setup agent start", || args.exists());
-        let prompt = chat_args(&fixture).pop().unwrap();
-        assert!(prompt.contains(file_name.to_str().unwrap()), "{prompt}");
-        fs::remove_file(&args).unwrap();
-    };
-    setup();
-    let workspace = &fixture.ok(&["status", &fixture.id("shoal-setup")])["workspace"];
-    assert_eq!(workspace["mode"], "setup", "{workspace}");
-    wait_until("the setup agent exit", || {
-        (journal(&fixture).iter()).any(|event| event["kind"] == "agent_exited")
-    });
-    setup();
-    assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-    let started = (journal(&fixture).into_iter())
-        .find(|event| event["kind"] == "agent_started")
-        .unwrap();
-    assert_eq!(started["agent"]["source"]["kind"], "manual", "{started}");
-    wait_zmx_sessions_ended(fixture.root.path());
-}
-
-#[test]
-fn repository_setup_starts_its_agent_past_max_heavy_agents() {
-    let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
-    ));
-    install_recording_agent(&fixture, "claude");
-    let repo = fixture.repo.to_str().unwrap();
-    let mut first = fixture
-        .command()
-        .args([
-            "start", "--wait", repo, "--branch", "first", "--here", "--agent", "waiter",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    wait_until("the first agent start", || {
-        fixture
-            .ok(&["list"])
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
-            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
-    });
-
-    let output = fixture
-        .command()
-        .args(["repo", "setup", repo, "--agent", "claude", "--here"])
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", printed(&output));
-    assert!(!chat_args(&fixture).is_empty());
-    assert_eq!(
-        support::queued_entries(fixture.ok(&["queue"])),
-        serde_json::json!([])
-    );
-
-    fixture.ok(&["stop", &fixture.id("first")]);
-    first.wait().unwrap();
-}
-
-#[test]
-fn repository_setup_refuses_named_arguments_before_any_picker() {
-    let fixture = Fixture::new();
-    let repo = fixture.repo.to_str().unwrap();
-    for args in [
-        &["repo", "setup", "missing-repository"][..],
-        &["repo", "setup", repo, "--agent", "missing-agent"],
-    ] {
-        let (output, rows) = fixture.pick(args, "1", "");
-        assert!(!output.status.success(), "{args:?}: {}", printed(&output));
-        assert!(rows.is_empty(), "{args:?} opened the picker: {rows}");
-    }
-}
-
-#[test]
 fn a_repository_that_keeps_its_refs_in_a_reftable_takes_workspaces() {
     let fixture = Fixture::new();
     let repo = shoal_core::test_support::reftable_repository(fixture.root.path(), "reftable");
@@ -1327,16 +1185,4 @@ fn a_repository_that_keeps_its_refs_in_a_reftable_takes_workspaces() {
     fixture.ok(&["rm", "--wait", &fixture.id("topic"), "--yes"]);
     assert!(!path.exists());
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/topic"]), head);
-}
-
-#[test]
-fn repository_setup_without_an_agent_or_terminal_is_refused() {
-    let fixture = Fixture::new();
-    let output = fixture.run(&["repo", "setup", fixture.repo.to_str().unwrap()]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("agent.default"),
-        "{}",
-        printed(&output)
-    );
 }

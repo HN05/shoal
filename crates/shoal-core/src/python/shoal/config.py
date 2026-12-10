@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
-from .types import ConfigCheck, ConfigEdit, ConfigInstalled, Entry, Reference, Reloaded, Started
+from .types import ConfigCheck, ConfigEdit, ConfigInstalled, Entry, Reference, Reloaded
 
 
 def check(
@@ -46,30 +46,6 @@ def set(
         "config set",
         [_runtime.value("--repo", repo), _runtime.switch("--shared", shared)],
         [*assignments],
-        stdin=stdin,
-    )
-
-
-def setup(
-    *,
-    here: bool = False,
-    agent: Optional[Text] = None,
-    model: Optional[Text] = None,
-    effort: Optional[Text] = None,
-    args: Optional[List[Text]] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Started:
-    return _runtime.call(
-        "config setup",
-        [
-            _runtime.switch("--here", here),
-            _runtime.value("--agent", agent),
-            _runtime.value("--model", model),
-            _runtime.value("--effort", effort),
-        ],
-        [],
-        trailing=args,
-        separated=False,
         stdin=stdin,
     )
 

@@ -11,7 +11,7 @@ fn register_entry_accepts_only_registration() {
     for action in [
         RepoMenuAction::Rename,
         RepoMenuAction::Config,
-        RepoMenuAction::Setup,
+        RepoMenuAction::Configure,
         RepoMenuAction::Delete,
     ] {
         assert!(resolve_action(action, REGISTER_ENTRY).is_err());

@@ -1,11 +1,8 @@
-use std::{ffi::OsString, path::PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 
-use crate::{
-    agent::Agent,
-    cli::args::{AgentParser, ConfirmationArgs, ModelArgs},
-};
+use crate::cli::args::ConfirmationArgs;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -130,9 +127,6 @@ pub enum RepoCommand {
     Share(RepoShareArgs),
     /// Stop sharing a repository; the other machines keep their registrations.
     Unshare(RepoUnshareArgs),
-    /// Have an agent write the repository's Shoal config in a workspace on
-    /// shoal-setup, then commit it or save it locally, as you choose.
-    Setup(RepoSetupArgs),
     /// Delete a repository checkout and all its Shoal workspaces and resources, on this or other
     /// joined machines.
     ///
@@ -188,23 +182,6 @@ pub struct RepoShareArgs {
 pub struct RepoUnshareArgs {
     /// Registered repository; defaults to the current checkout or workspace, else a picker.
     pub repository: Option<String>,
-}
-
-#[derive(Debug, Args)]
-pub struct RepoSetupArgs {
-    /// Registered repository; defaults to the current checkout or workspace, else a picker.
-    pub repository: Option<String>,
-    /// Run in this terminal instead of a new tab or detached session.
-    #[arg(short = 'H', long)]
-    pub here: bool,
-    /// Agent to start; defaults to agent.default, otherwise a picker.
-    #[arg(short = 'a', long, value_parser = AgentParser)]
-    pub agent: Option<Agent>,
-    #[command(flatten)]
-    pub model: ModelArgs,
-    /// Arguments forwarded to the agent.
-    #[arg(last = true)]
-    pub args: Vec<OsString>,
 }
 
 #[derive(Debug, Args)]

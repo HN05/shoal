@@ -31,7 +31,7 @@ pub(super) async fn show(
 
 /// The repository's local config file, whose directory the daemon reserves
 /// when the repository has none yet.
-pub(in crate::cli::commands) async fn local_config_path(
+async fn local_config_path(
     ctx: &Context,
     repository: crate::repository::Selector,
 ) -> Result<PathBuf> {

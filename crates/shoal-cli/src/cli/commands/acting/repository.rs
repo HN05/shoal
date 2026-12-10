@@ -16,7 +16,6 @@ pub(super) fn acting(command: &RepositoryCommand) -> Option<Acting> {
                     | RepoCommand::Rename(_)
                     | RepoCommand::Share(_)
                     | RepoCommand::Unshare(_)
-                    | RepoCommand::Setup(_)
                     | RepoCommand::Rm(_)
                     | RepoCommand::Move(_)
                     | RepoCommand::Ls(_),

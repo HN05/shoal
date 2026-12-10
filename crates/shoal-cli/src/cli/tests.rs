@@ -228,20 +228,6 @@ fn only_a_move_outside_the_hub_is_the_admin_permission_s() {
 }
 
 #[test]
-fn setting_up_config_is_the_admin_permission_s() {
-    let setup = Cli::try_parse_from(["shoal", "repo", "setup", "app"]).unwrap();
-    assert_eq!(
-        setup.command.unwrap().permission(),
-        Some(PermissionKey::Admin)
-    );
-    let global = Cli::try_parse_from(["shoal", "config", "setup"]).unwrap();
-    assert_eq!(
-        global.command.unwrap().permission(),
-        Some(PermissionKey::Admin)
-    );
-}
-
-#[test]
 fn skipping_setup_is_the_admin_permission_s() {
     let skip = Cli::try_parse_from(["shoal", "setup", "--skip"]).unwrap();
     assert_eq!(

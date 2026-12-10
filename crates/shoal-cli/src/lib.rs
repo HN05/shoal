@@ -5,8 +5,6 @@ extern crate shoal_core;
 
 mod cli;
 
-#[cfg(test)]
-use shoal_core::test_support;
 use shoal_core::{
     agents, ai, build, config, config_file, daemon_handoff, daemon_owner, env, execution,
     fetched_copies, fsutil, installed, item_text, launches, named_commands, paths, process,

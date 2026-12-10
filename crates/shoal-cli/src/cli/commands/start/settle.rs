@@ -3,7 +3,7 @@
 //! then the start runs or attaches to the agent of the space it records.
 use crate::cli::commands::{resume::Resumes, settling, start::Starts};
 use crate::cli::context::CommandContext;
-use anyhow::{Result, bail};
+use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::launches::{
     Launch,
@@ -21,7 +21,7 @@ mod arguments;
 mod located;
 mod machine;
 
-pub(in crate::cli::commands) use located::{launch_args, starting};
+pub(in crate::cli::commands) use located::starting;
 
 pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     ctx: &CommandContext<C>,
@@ -35,7 +35,7 @@ pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
 
 /// The user may resume the stopped agent of the workspace the start goes
 /// into instead.
-pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
+pub(super) async fn settle<C: Resumes + Starts>(
     ctx: &CommandContext<C>,
     mut launch: Launch,
     options: &StartOptions,
@@ -47,32 +47,6 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
             settling::Outcome::Settled(settled) => settled,
             settling::Outcome::Resume(workspace) => {
                 return resume_agent(ctx, workspace, &launch, options).await;
-            }
-        };
-        match send(ctx, &launch, *settled, options).await? {
-            Sent::Done(code) => return Ok(code),
-            Sent::DroppedOut(machine) => {
-                skipped.push(machine);
-                settling::forget_settled_answers(&mut launch, &given);
-            }
-        }
-    }
-}
-
-/// [`settle`] a launch that creates its space, which has no stopped agent
-/// to resume.
-pub(in crate::cli::commands) async fn settle_new<C: Starts>(
-    ctx: &CommandContext<C>,
-    mut launch: Launch,
-    options: &StartOptions,
-) -> Result<i32> {
-    let given = launch.clone();
-    let mut skipped = Vec::new();
-    loop {
-        let settled = match settled(ctx, &mut launch, options, &skipped).await? {
-            settling::Outcome::Settled(settled) => settled,
-            settling::Outcome::Resume(_) => {
-                bail!("a start that creates its space resumes no agent")
             }
         };
         match send(ctx, &launch, *settled, options).await? {

@@ -1,13 +1,9 @@
 use crate::cli::args::space_arg::SpaceArg;
-use std::{ffi::OsString, path::PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 
-use crate::{
-    agent::Agent,
-    cli::args::{AgentParser, ModelArgs},
-    protocol::ExitWhen,
-};
+use crate::protocol::ExitWhen;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -65,9 +61,6 @@ pub enum ConfigCommand {
     Reset(ConfigResetArgs),
     /// Have the daemon reread the global config without stopping running agents.
     Reload(ConfigReloadArgs),
-    /// Have an agent write the global config in a chat without a repository,
-    /// installing the default config first when there is none.
-    Setup(Box<ConfigSetupArgs>),
 }
 
 #[derive(Debug, Args)]
@@ -132,21 +125,6 @@ pub struct ConfigResetArgs {}
 
 #[derive(Debug, Args)]
 pub struct ConfigReloadArgs {}
-
-#[derive(Debug, Args)]
-pub struct ConfigSetupArgs {
-    /// Run in this terminal instead of a new tab or detached session.
-    #[arg(short = 'H', long)]
-    pub here: bool,
-    /// Agent to start; defaults to agent.default, otherwise a picker.
-    #[arg(short = 'a', long, value_parser = AgentParser)]
-    pub agent: Option<Agent>,
-    #[command(flatten)]
-    pub model: ModelArgs,
-    /// Arguments forwarded to the agent.
-    #[arg(last = true)]
-    pub args: Vec<OsString>,
-}
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
