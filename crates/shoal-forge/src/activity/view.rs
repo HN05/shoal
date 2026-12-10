@@ -1,4 +1,3 @@
-//! An issue's or PR's content, status and discussion.
 use anyhow::Result;
 
 use crate::{
@@ -17,11 +16,8 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
 };
 
-/// Reading items as views.
 #[shoal_forge_derive::extension(pub ViewRequests, pub(crate) ViewSteps)]
 impl ForgeRepo {
-    /// The item at `url` with its discussion when `comments` is set; PRs also
-    /// carry the state `shoal status` reports.
     pub async fn view(
         &self,
         account: &Account,

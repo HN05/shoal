@@ -1,9 +1,5 @@
-//! Test fixtures: a forge on a loopback port, and accounts that sign in to it.
-
 pub use shoal_http::test_support::{Received, Reply, Server};
 
-/// A check that holds each caller until `parts` callers are waiting, and
-/// says whether they all arrived before a generous hang guard ran out.
 pub fn together(parts: usize) -> impl Fn() -> bool + Send + Sync {
     let arrivals = std::sync::Arc::new((std::sync::Mutex::new(0), std::sync::Condvar::new()));
     move || {
@@ -17,7 +13,6 @@ pub fn together(parts: usize) -> impl Fn() -> bool + Send + Sync {
     }
 }
 
-/// The repository `path` of a `kind` forge that `server` stands in for.
 pub fn repo_on(
     server: &Server,
     kind: shoal_forge_types::backends::ForgeKind,
@@ -28,7 +23,6 @@ pub fn repo_on(
     repo
 }
 
-/// A token that is always the one it holds.
 pub struct Fixed(pub &'static str);
 
 impl shoal_forge_types::transport::account::Token for Fixed {
@@ -37,12 +31,10 @@ impl shoal_forge_types::transport::account::Token for Fixed {
     }
 }
 
-/// A client that sends directly, without proxies.
 pub fn client() -> shoal_http::Client {
     shoal_http::Client::new(&shoal_http::Proxies::default()).unwrap()
 }
 
-/// An agent account whose token for `server`'s host is `token`.
 pub fn agent_on(server: &Server, token: &'static str) -> crate::transport::account::Account {
     let mut logins = shoal_forge_types::transport::account::Logins::default();
     logins.insert(

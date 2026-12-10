@@ -4,8 +4,6 @@ use super::*;
 use crate::test_support::{Received, Server, agent_on, repo_on};
 use shoal_forge_types::{backends::ForgeKind, numbers::PullNumber};
 
-/// A forge that answers each request whose line contains a key of
-/// `replies` with its JSON, and anything else with 404.
 fn forge(replies: Vec<(&'static str, Value)>) -> Server {
     Server::start(move |request: &Received| {
         let reply = replies.iter().find(|(key, _)| request.line.contains(key));
@@ -126,7 +124,6 @@ async fn each_forge_lists_open_prs_by_the_branches_they_join() {
         ),
     ];
     for (kind, path, body) in listed {
-        // A repository that is no fork has no PRs into another.
         let read = ("/team", json!({"id": 1}));
         let server = forge(vec![(path, body), read]);
         let repo = repo_on(&server, kind, "team/project");
@@ -138,7 +135,6 @@ async fn each_forge_lists_open_prs_by_the_branches_they_join() {
                 .collect()
         };
         assert_eq!(pulls[0].number, PullNumber::new(3), "{kind:?}");
-        // A fork's branch of the same name is not this repository's.
         assert_eq!(
             (joined("topic"), joined("main"), joined("release")),
             (vec![3], vec![3], vec![4]),
@@ -242,7 +238,6 @@ async fn a_forks_open_prs_include_those_from_its_branches_into_its_parent() {
             .map(|pull| (pull.number.get(), pull.base.clone()))
             .collect();
         assert_eq!(joined, [(12, None)], "{kind:?}");
-        // Its base is the parent's branch, not this repository's.
         assert!(
             !pulls.iter().any(|pull| pull.joins(&"main".into())),
             "{kind:?}"

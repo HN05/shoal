@@ -1,5 +1,3 @@
-//! Files the forge serves on its web host to signed-in users. Only URLs on
-//! the repository's own forge are fetched, so its login goes nowhere else.
 use anyhow::{Context, Result, ensure};
 
 use crate::{
@@ -13,10 +11,8 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, capability::Capability, download::Download};
 
-/// Downloading files from the repository's forge.
 #[shoal_forge_derive::extension(pub DownloadRequests)]
 impl ForgeRepo {
-    /// The file at `url` on this repository's forge, read as `account`.
     pub async fn download(&self, account: &Account, url: &str) -> Result<Download> {
         self.require(Capability::Downloads)?;
         self.check_download(url)?;
@@ -27,8 +23,7 @@ impl ForgeRepo {
             .with_context(|| format!("download {url}"))
     }
 
-    /// Refuse a URL that is not on this repository's forge, whose login
-    /// must not reach another host.
+    /// The repository's login must not reach another host.
     pub fn check_download(&self, url: &str) -> Result<()> {
         let (scheme, authority) = split_url(url)?;
         ensure!(
@@ -41,13 +36,10 @@ impl ForgeRepo {
     }
 }
 
-/// Refuse what is not an HTTP or HTTPS URL with a host, before any
-/// repository is known.
 pub fn check_url(url: &str) -> Result<()> {
     split_url(url).map(drop)
 }
 
-/// The scheme and authority of the HTTP or HTTPS URL `url`.
 fn split_url(url: &str) -> Result<(&str, &str)> {
     let (scheme, rest) = url
         .split_once("://")
@@ -62,8 +54,6 @@ fn split_url(url: &str) -> Result<(&str, &str)> {
 }
 
 impl Fetched {
-    /// The file a successful response carries, or the error a failed one
-    /// reports.
     fn into_download(self) -> Result<Download> {
         if !(200..300).contains(&self.status) {
             http_body(self.status, &String::from_utf8_lossy(&self.body))?;
@@ -73,8 +63,8 @@ impl Fetched {
             .and_then(|value| value.split(';').next())
             .map(|value| value.trim().to_ascii_lowercase())
             .filter(|value| !value.is_empty());
-        // A forge answers a request its login cannot read with a page, such
-        // as its sign-in page, which is never the file itself.
+        // A forge answers a request its login cannot read with a page, such as
+        // its sign-in page, which is never the file itself.
         ensure!(
             content_type.as_deref() != Some("text/html"),
             "the forge answered with a web page instead of the file; check that the login can read the repository"

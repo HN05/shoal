@@ -82,7 +82,6 @@ fn paths_stay_under_the_api_root() {
     ] {
         assert!(get(path).check().is_err(), "{path:?}");
     }
-    // A query or fragment may hold dots.
     assert_eq!(
         repo.raw_endpoint(&get("repos/team/repo/contents?ref=.."))
             .unwrap(),

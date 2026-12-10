@@ -47,7 +47,6 @@ fn refusals_offer_the_labels_that_satisfy_each_missing_entry() {
         refused.ends_with(":\n  area/cli: Command line\n  type/bug"),
         "{refused}"
     );
-    // Without matching labels the refusal lists none.
     assert_eq!(refusal(ItemKind::Issue, &["area/"], &[]).lines().count(), 1);
 }
 
@@ -63,7 +62,6 @@ fn descriptions_are_checked_against_the_forge_templates() {
     let root = tempfile::tempdir().unwrap();
     let forgejo = ForgeRepo::parse("https://forge.example/team/repo").unwrap();
     let pr = item(ItemKind::Pr);
-    // No template asks for nothing.
     assert_eq!(template_warning(&forgejo, root.path(), &pr, ""), None);
 
     std::fs::create_dir(root.path().join(".forgejo")).unwrap();
@@ -100,7 +98,6 @@ fn descriptions_are_checked_against_the_forge_templates() {
         None
     );
 
-    // A freeform choice among headed ones asks for nothing.
     std::fs::write(issues.join("blank.md"), "Describe it.\n").unwrap();
     assert_eq!(
         template_warning(&forgejo, root.path(), &issue, "Broken"),

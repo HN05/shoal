@@ -56,7 +56,6 @@ fn a_finished_run_that_did_not_succeed_clears_nothing() {
 fn a_run_clears_once_a_later_run_on_the_default_branch_passes() {
     let failed = run(10, JobState::Failed);
     assert_eq!(later_run_clearance(&failed, "main", None), Clearance::Open);
-    // An earlier pass says nothing of what broke the run.
     let earlier = run(9, JobState::Finished);
     assert_eq!(
         later_run_clearance(&failed, "main", Some(&earlier)),
@@ -87,7 +86,6 @@ async fn blocking_runs_of_one_workflow_share_one_read_of_the_default_branch() ->
         let body = if request.line.contains("workflow_id=ci.yml") {
             json!({"workflow_runs": [forgejo_run(912, 12, "main", "success")]})
         } else if request.line.contains("actions/runs") {
-            // Both blocking runs failed on a topic branch before the fix.
             let number: u64 = if request.line.contains("11") { 11 } else { 10 };
             json!({"workflow_runs": [forgejo_run(900 + number, number, "topic", "failure")]})
         } else {

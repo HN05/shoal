@@ -1,5 +1,3 @@
-//! Whether an issue, PR or CI run that blocks work has cleared.
-//! `docs/design/progress.md` says when each clears.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -17,29 +15,20 @@ use shoal_forge_types::{
     items::{item::ItemState, link::ItemKind, reference::ItemRef},
 };
 
-/// What a blocker's lookup found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Clearance {
-    /// It cleared, as this says, such as `run <url> passed on main at <commit>`.
     Cleared(String),
     Open,
 }
 
-/// A repository's URL and a workflow, which a forge that runs one pipeline
-/// per branch leaves out.
 type Workflow = (String, Option<String>);
 
-/// The default branch and the newest finished run on it, or why reading
-/// them failed.
 type Newest = Result<(String, Option<Run>), String>;
 
-/// The default branch of a repository and the newest finished run of a
-/// workflow on it, read once for every blocking run of that workflow.
 #[derive(Debug, Default)]
 pub struct NewestRuns(HashMap<Workflow, Newest>);
 
-/// Whether `item`, on the forge `hosts` says its host serves, has cleared;
-/// `newest` keeps the runs read for CI runs.
+/// `docs/design/progress.md` says when each blocker clears.
 pub async fn clearance(
     item: &ItemRef,
     hosts: &impl HostTypes,
@@ -56,7 +45,6 @@ pub async fn clearance(
     }
 }
 
-/// An issue clears once it closes, a PR once it merges or closes.
 fn item_clearance(kind: ItemKind, state: ItemState) -> Clearance {
     match (kind, state) {
         (_, ItemState::Open) => Clearance::Open,
@@ -65,12 +53,8 @@ fn item_clearance(kind: ItemKind, state: ItemState) -> Clearance {
     }
 }
 
-/// Reading whether a commit's runs cleared it.
 #[shoal_forge_derive::extension(pub(crate) ClearanceRequests)]
 impl ForgeRepo {
-    /// Whether the run at `url` passed, as after a rerun, or a run of its
-    /// workflow on the default branch that started after it did, whatever
-    /// branch it ran on.
     async fn run_clearance(
         &self,
         account: &Account,
@@ -96,7 +80,6 @@ impl ForgeRepo {
         }
     }
 
-    /// The default branch and the newest finished run of `workflow` on it.
     async fn newest_on_default_branch(
         &self,
         account: &Account,
@@ -108,8 +91,6 @@ impl ForgeRepo {
     }
 }
 
-/// `run` clears once `later`, the newest finished run of its workflow on
-/// `branch`, the default branch, passed and started after it.
 fn later_run_clearance(run: &Run, branch: &str, later: Option<&Run>) -> Clearance {
     match later {
         Some(later) if later.passed() && later.started_after(run) => {

@@ -60,11 +60,9 @@ fn a_prs_head_is_in_a_fork_unless_this_repository_has_it() {
         ("topic", "main", false)
     );
     assert_eq!(own.head_commit, Some("a".repeat(40).into()));
-    // A deleted fork leaves no head repository.
     for fork in [Some("someone/repo"), None] {
         assert!(details(fork).fork);
     }
-    // A read that needs only the base works without a head commit.
     let without_head = Current {
         head_sha: None,
         ..pull(Some("team/repo"))
@@ -118,7 +116,6 @@ fn only_gitlab_paths_nest_groups() {
     }
 }
 
-/// Every host serves Forgejo.
 struct Forgejo;
 
 impl HostTypes for Forgejo {
@@ -152,8 +149,6 @@ async fn a_named_repository_is_a_url_or_a_path_on_the_same_host() {
             "{input}"
         );
     }
-    // Before any host answers, only what names no repository on any forge
-    // is refused; nested groups wait for the forge.
     ForgeRepo::check_named("group/team/tool").unwrap();
     for input in [
         "tool",
