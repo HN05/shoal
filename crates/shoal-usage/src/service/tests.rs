@@ -79,7 +79,7 @@ fn told_as(
 async fn a_turn_end_records_each_response_of_the_agents_session() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     let transcript = fixture.transcript("c1");
     append(&transcript, &(prompt() + &block("m1", 1) + &block("m1", 2)));
     let mut readings = Readings::default();
@@ -122,7 +122,7 @@ async fn a_turn_end_records_each_response_of_the_agents_session() {
 async fn a_later_turn_records_only_the_responses_it_added() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     let transcript = fixture.transcript("c1");
     let mut readings = Readings::default();
     append(&transcript, &(prompt() + &block("m1", 1)));
@@ -155,7 +155,7 @@ async fn a_later_turn_records_only_the_responses_it_added() {
 async fn a_restarted_daemon_reads_what_was_left_unread_and_counts_nothing_again() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     let transcript = fixture.transcript("c1");
     append(&transcript, &(prompt() + &block("m1", 1)));
     fixture.meter.turn_ended(
@@ -187,7 +187,7 @@ async fn a_restarted_daemon_reads_what_was_left_unread_and_counts_nothing_again(
 async fn a_start_leaves_a_session_read_to_its_end() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
     fixture.meter.turn_ended(
         space.clone(),
@@ -217,8 +217,8 @@ async fn a_forks_copies_of_another_spaces_responses_count_once() {
     let fixture = Fixture::new().await;
     let parent = fixture.space("parent", "worker").await;
     let child = fixture.space("child", "worker").await;
-    fixture.session(&parent, "e1", "c1", true);
-    fixture.session(&child, "e2", "c2", true);
+    fixture.runs(&parent, "e1", "c1").await;
+    fixture.runs(&child, "e2", "c2").await;
     let copied = prompt() + &block("m1", 1);
     append(&fixture.transcript("c1"), &copied);
     append(
@@ -249,20 +249,21 @@ async fn a_forks_copies_of_another_spaces_responses_count_once() {
     );
 }
 
+/// Read what `meter` was asked to, over `readings`.
+async fn read(fixture: &Fixture, meter: &Meter, readings: &mut Readings) {
+    meter.read_asked(&fixture.daemon, readings).await;
+}
+
 #[tokio::test]
 async fn an_exit_records_the_response_its_turn_left_open() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", false);
+    fixture.runs(&space, "e1", "c1").await;
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
-    fixture
-        .meter
-        .exited(space.clone(), ExecutionId::from("e1"), None);
+    fixture.end(&space, "e1", "c1", false).await;
+    fixture.meter.exited(space.clone());
     let mut readings = Readings::default();
-    fixture
-        .meter
-        .read_asked(&fixture.daemon, &mut readings)
-        .await;
+    read(&fixture, &fixture.meter, &mut readings).await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
     assert!(readings.sessions.is_empty(), "a finished reading is kept");
 }
@@ -271,66 +272,79 @@ async fn an_exit_records_the_response_its_turn_left_open() {
 async fn an_exit_records_what_a_session_its_space_forgot_gained() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     let transcript = fixture.transcript("c1");
     append(&transcript, &(prompt() + &block("m1", 1)));
     let mut readings = Readings::default();
-    (fixture.meter).turn_ended(
-        space.clone(),
-        Some(ExecutionId::from("e1")),
-        UnixTime::now(),
-    );
-    fixture
-        .meter
-        .read_asked(&fixture.daemon, &mut readings)
-        .await;
+    let execution = Some(ExecutionId::from("e1"));
+    (fixture.meter).turn_ended(space.clone(), execution, UnixTime::now());
+    read(&fixture, &fixture.meter, &mut readings).await;
     append(&transcript, &(prompt() + &block("m2", 1)));
-    fixture.forget(&space, "c1");
-    fixture
-        .meter
-        .exited(space.clone(), ExecutionId::from("e1"), None);
-    fixture
-        .meter
-        .read_asked(&fixture.daemon, &mut readings)
-        .await;
+    fixture.end(&space, "e1", "c1", true).await;
+    fixture.meter.exited(space.clone());
+    read(&fixture, &fixture.meter, &mut readings).await;
     assert_eq!(
         told(&fixture).await,
         [told_as("s1", "m1", 1, 11), told_as("s1", "m2", 2, 11)]
     );
-    assert!(readings.sessions.is_empty(), "a finished reading is kept");
 }
 
 #[tokio::test]
 async fn an_exit_before_any_reading_records_the_session_its_space_forgot() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
-    let ran = Some(("claude".into(), AgentSessionId::from("c1")));
-    (fixture.meter).exited(space.clone(), ExecutionId::from("e1"), ran);
-    let mut readings = Readings::default();
-    fixture
-        .meter
-        .read_asked(&fixture.daemon, &mut readings)
-        .await;
+    fixture.end(&space, "e1", "c1", true).await;
+    fixture.meter.exited(space.clone());
+    read(&fixture, &fixture.meter, &mut Readings::default()).await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
+
+#[tokio::test]
+async fn a_start_finishes_the_session_of_an_end_no_reading_took() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    fixture.end(&space, "e1", "c1", true).await;
+    let restarted = fixture.restarted();
+    restarted.ask(space.clone(), Cause::Started);
+    read(&fixture, &restarted, &mut Readings::default()).await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
+
+#[tokio::test]
+async fn a_start_leaves_open_the_response_of_an_agent_that_may_run() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let transcript = fixture.transcript("c1");
+    append(&transcript, &(prompt() + &block("m1", 1)));
+    let restarted = fixture.restarted();
+    let mut readings = Readings::default();
+    restarted.ask(space.clone(), Cause::Started);
+    read(&fixture, &restarted, &mut readings).await;
+    assert_eq!(told(&fixture).await, []);
+    append(&transcript, &block("m1", 2));
+    let execution = Some(ExecutionId::from("e1"));
+    restarted.turn_ended(space.clone(), execution, UnixTime::now());
+    read(&fixture, &restarted, &mut readings).await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 21)]);
 }
 
 #[tokio::test]
 async fn a_restart_reads_a_response_a_reading_left_open() {
     let fixture = Fixture::new().await;
     let space = fixture.space("s1", "worker").await;
-    fixture.session(&space, "e1", "c1", true);
+    fixture.runs(&space, "e1", "c1").await;
     append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
     let restarted = fixture.restarted();
     restarted.ask(space.clone(), Cause::Started);
-    restarted
-        .read_asked(&fixture.daemon, &mut Readings::default())
-        .await;
-    fixture.session(&space, "e1", "c1", false);
+    read(&fixture, &restarted, &mut Readings::default()).await;
+    fixture.end(&space, "e1", "c1", false).await;
     let again = fixture.restarted();
     again.ask(space.clone(), Cause::Started);
-    again
-        .read_asked(&fixture.daemon, &mut Readings::default())
-        .await;
+    read(&fixture, &again, &mut Readings::default()).await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
 }

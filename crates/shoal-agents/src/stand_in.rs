@@ -472,6 +472,7 @@ pub(crate) struct SuppliedRecords {
     approvals: Box<dyn ApprovalRecords>,
     threads: Box<dyn ThreadRecords>,
     pool: Box<dyn PoolRecords>,
+    usage: Box<dyn UsageRecords>,
 }
 
 impl SuppliedRecords {
@@ -490,6 +491,7 @@ impl SuppliedRecords {
             approvals: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
             pool: Box::new(recorded.clone()),
+            usage: Box::new(recorded.clone()),
         }
     }
 }
@@ -537,5 +539,9 @@ impl Records for SuppliedRecords {
 
     fn pool(&self) -> &dyn PoolRecords {
         &*self.pool
+    }
+
+    fn usage(&self) -> &dyn UsageRecords {
+        &*self.usage
     }
 }

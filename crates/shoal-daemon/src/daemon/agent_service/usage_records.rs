@@ -1,0 +1,20 @@
+//! The usage records the agents write in their transactions.
+use shoal_agents::daemon::UsageRecords;
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
+};
+use shoal_protocol::agent::Agent;
+use shoal_store::Write;
+
+use super::records::AgentRecords;
+
+impl UsageRecords for AgentRecords {
+    fn agent_ended(
+        &self,
+        tx: &Write<'_>,
+        ended: (&SpaceId, &AgentSessionId),
+        ran: (&Agent, &ExecutionId),
+    ) {
+        shoal_usage::record_end(tx, ended, ran);
+    }
+}

@@ -424,15 +424,9 @@ pub trait Usage: Send + Sync {
         ended: shoal_protocol::time::UnixTime,
     );
 
-    /// Record the rest of the usage of the sessions the agent `execution`
-    /// ran in the space `space`, once it ended: `ran`, the agent and the
-    /// session it ran, among them.
-    fn record_exit(
-        &self,
-        space: &SpaceId,
-        execution: &ExecutionId,
-        ran: Option<(&crate::agent::Agent, &AgentSessionId)>,
-    );
+    /// Record the rest of the usage of the sessions of the space `space`
+    /// whose agents ended, as [`UsageRecords::agent_ended`] recorded them.
+    fn record_exit(&self, space: &SpaceId);
 }
 
 /// The registered repositories, whose paths agents trust.
@@ -911,6 +905,21 @@ pub trait Records: Send + Sync {
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn threads(&self) -> &dyn ThreadRecords;
     fn pool(&self) -> &dyn PoolRecords;
+    fn usage(&self) -> &dyn UsageRecords;
+}
+
+/// The usage records of agents' sessions.
+#[interface]
+pub trait UsageRecords: Send + Sync {
+    /// Record, in `tx`, that an agent ended: `ran`, the agent and its
+    /// execution, which ran `ended`, a space and its session. Usage then
+    /// reads the rest of the session, also after a crash.
+    fn agent_ended(
+        &self,
+        tx: &Write<'_>,
+        ended: (&SpaceId, &AgentSessionId),
+        ran: (&crate::agent::Agent, &ExecutionId),
+    );
 }
 
 /// The claims of pooled starts this machine records.

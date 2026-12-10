@@ -1,5 +1,7 @@
 [
   {
+    "agent": "claude",
+    "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
     "files": {
       "-work-app/0b7f2c4e.jsonl": {
         "to": 48211,
@@ -13,6 +15,23 @@
       }
     },
     "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
-    "space": "space-0"
+    "space": "space-0",
+    "stage": "reading"
+  },
+  {
+    "agent": "codex",
+    "execution": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "files": {},
+    "session": "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+    "space": "space-0",
+    "stage": "ended"
+  },
+  {
+    "agent": "claude",
+    "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
+    "files": {},
+    "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+    "space": "space-1",
+    "stage": "finished"
   }
 ]

@@ -2,10 +2,7 @@
 //! and what the agents ask of usage.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_ids::{
-    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, repository_ids::RepositoryId,
-    space_ids::SpaceId,
-};
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     agent::Agent,
     hub::Machine,
@@ -88,13 +85,7 @@ impl shoal_agents::daemon::Usage for Manager {
         (self.usage).turn_ended(space.clone(), execution.cloned(), ended);
     }
 
-    fn record_exit(
-        &self,
-        space: &SpaceId,
-        execution: &ExecutionId,
-        ran: Option<(&Agent, &AgentSessionId)>,
-    ) {
-        let ran = ran.map(|(agent, session)| (agent.clone(), session.clone()));
-        (self.usage).exited(space.clone(), execution.clone(), ran);
+    fn record_exit(&self, space: &SpaceId) {
+        self.usage.exited(space.clone());
     }
 }

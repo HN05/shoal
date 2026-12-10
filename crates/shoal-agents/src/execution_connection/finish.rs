@@ -6,7 +6,7 @@ use anyhow::Result;
 use shoal_core::env::Environment;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::events::{self, AgentEvent, EventKind};
-use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::executions::TrackedAgent;
 use shoal_store::Write;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -212,8 +212,6 @@ struct Ended {
     exiting: Exiting,
     decision: ExitDecision,
     space_done: bool,
-    /// The session its agent ran, read before the end forgets it.
-    session: Option<AgentSessionId>,
 }
 
 /// Decide the end of `exiting` from what `tx` holds, with the stop the
@@ -249,10 +247,9 @@ fn record(
         crate::queue::restores::end_restore(tx, id)?;
     }
     let (completed, follow_ups) = completion::record_completion(tx, records, end)?;
-    let session = match &exiting.agent {
-        Some(_) => crate::saved_agents::sessions::continued(&tx.state(), id).session,
-        None => None,
-    };
+    if let Some(agent) = &exiting.agent {
+        record_usage_end(tx, records, (space, id), agent)?;
+    }
     let applied = match &exiting.agent {
         Some(agent) => apply(tx, &exiting, agent, &decision, turn)?,
         None => FollowUps::default(),
@@ -261,9 +258,22 @@ fn record(
         exiting,
         decision,
         space_done: held.space_done,
-        session,
     };
     Ok((ended, (completed, follow_ups.and(applied))))
+}
+
+/// Record for usage that `agent`, which ran as the execution `id` in the
+/// space `space`, ended, with the session it ran, before the end forgets it.
+fn record_usage_end(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    (space, id): (&SpaceId, &ExecutionId),
+    agent: &TrackedAgent,
+) -> Result<()> {
+    if let Some(session) = crate::saved_agents::sessions::continued(&tx.state(), id).session {
+        (records.usage()).agent_ended(tx, (space, &session), (&agent.name, id));
+    }
+    Ok(())
 }
 
 /// Record what `decision` decides of `agent`'s end, after its execution's
@@ -339,8 +349,7 @@ impl Ended {
         let (exiting, decision) = (&self.exiting, &self.decision);
         let (space, id) = (&exiting.space, &exiting.id);
         if let Some(agent) = &exiting.agent {
-            let ran = self.session.as_ref().map(|session| (&agent.name, session));
-            daemon.usage().record_exit(&space.id, id, ran);
+            daemon.usage().record_exit(&space.id);
             self.alert(agents, daemon, agent).await;
         }
         let acknowledged = match decision.acknowledge {

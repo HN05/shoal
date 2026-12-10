@@ -240,3 +240,26 @@ fn a_response_takes_the_time_of_its_last_report() {
     let at = (reading.finish(&mut counted).first()).and_then(|response| response.at);
     assert_eq!(at, Some(UnixTime::from_seconds(1_795_694_405)));
 }
+
+#[test]
+fn a_turns_end_leaves_a_subagents_response_open() {
+    let mut counted = Counted::default();
+    let mut reading = Reading::new(PathBuf::from(MAIN));
+    let events = [
+        prompt(),
+        call("c1"),
+        subagent("c1"),
+        usage(MAIN, Some("m1"), 1),
+        usage(SUBAGENT, Some("a1"), 2),
+    ];
+    assert_eq!(reading.read(&events, &mut counted), []);
+    let ended = UnixTime::from_seconds(4_000_000_000);
+    let settled = reading.settle_until(ended, &mut counted);
+    assert_eq!(lines(&settled), ["Main turn Some(1): Some(\"m1\") out 1"]);
+    let later = reading.read(&[usage(SUBAGENT, Some("a1"), 5)], &mut counted);
+    assert_eq!(later, []);
+    assert_eq!(
+        lines(&reading.finish(&mut counted)),
+        ["Subagent { id: Some(\"a1\") } turn Some(1): Some(\"a1\") out 5"]
+    );
+}

@@ -91,9 +91,47 @@ impl Fixture {
         space.id
     }
 
+    /// Record that the agent `execution` of the space `space` runs the
+    /// Claude Code session `session`, as the space's current one.
+    pub async fn runs(&self, space: &SpaceId, execution: &str, session: &str) {
+        let (id, recorded) = (execution.to_owned(), space.clone());
+        (self.store)
+            .write(move |tx| {
+                let state = shoal_protocol::state::ExecutionState::Running;
+                shoal_store::test_support::seeds::bare_execution(tx, &id, &recorded, state)
+            })
+            .await
+            .unwrap();
+        self.report(space, execution, session, true);
+    }
+
+    /// Record that the agent `execution`, which ran the session `session`
+    /// of the space `space`, ended, as the agents' end records it: the
+    /// space keeps the session as its last, or `forgets` it, as a done
+    /// space does.
+    pub async fn end(&self, space: &SpaceId, execution: &str, session: &str, forgets: bool) {
+        let (id, ended) = (
+            ExecutionId::from(execution),
+            (space.clone(), session.to_owned()),
+        );
+        (self.store)
+            .write(move |tx| {
+                shoal_store::test_support::seeds::ended_execution(tx, &id)?;
+                let session = AgentSessionId::from(ended.1.as_str());
+                crate::record_end(tx, (&ended.0, &session), (&Agent::from("claude"), &id));
+                Ok(())
+            })
+            .await
+            .unwrap();
+        self.forget(space, session);
+        if !forgets {
+            self.report(space, execution, session, false);
+        }
+    }
+
     /// Report that the agent `execution` of the space `space` runs the
-    /// Claude Code session `session`, or ran it.
-    pub fn session(&self, space: &SpaceId, execution: &str, session: &str, current: bool) {
+    /// session `session`, or ran it.
+    fn report(&self, space: &SpaceId, execution: &str, session: &str, current: bool) {
         let mut spaces = lock(&self.daemon.spaces);
         let (_, sessions) = spaces.get_mut(space).expect("a recorded space");
         sessions.retain(|reported| reported.session.as_str() != session);
@@ -106,9 +144,8 @@ impl Fixture {
         });
     }
 
-    /// Forget that an agent of the space `space` ran the session
-    /// `session`, as a done space's agent does as it ends.
-    pub fn forget(&self, space: &SpaceId, session: &str) {
+    /// Forget that an agent of the space `space` ran the session `session`.
+    fn forget(&self, space: &SpaceId, session: &str) {
         let mut spaces = lock(&self.daemon.spaces);
         let (_, sessions) = spaces.get_mut(space).expect("a recorded space");
         sessions.retain(|reported| reported.session.as_str() != session);

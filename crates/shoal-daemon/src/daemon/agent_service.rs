@@ -55,6 +55,7 @@ mod spaces;
 mod terminals;
 mod thread_records;
 mod turns;
+mod usage_records;
 mod viewers;
 
 pub(crate) use records::AgentRecords;

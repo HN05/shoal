@@ -114,15 +114,18 @@ impl Reading {
         )
     }
 
-    /// The responses still open that `counted` did not count, of the turn
-    /// that ended at `ended`: those reported in an earlier second, or at no
-    /// stated time. One reported in the second the turn ended, or later,
+    /// The responses of the main agent still open that `counted` did not
+    /// count, of the turn that ended at `ended`: those reported in an
+    /// earlier second, or at no stated time. A subagent may run on past
+    /// its caller's turn, so its response waits for the report that
+    /// follows it or the agent's end. One reported in the second the turn ended, or later,
     /// may belong to a turn that goes on, so it waits for the report that
     /// follows it or the next turn's end.
     pub fn settle_until(&mut self, ended: UnixTime, counted: &mut Counted) -> Vec<Response> {
         let mut settled: Vec<(PathBuf, Response)> = Vec::new();
+        let main = self.main.clone();
         self.open.retain(|file, response| {
-            let done = response.at.is_none_or(|at| at < ended);
+            let done = *file == main && response.at.is_none_or(|at| at < ended);
             if done {
                 settled.push((file.clone(), response.clone()));
             }

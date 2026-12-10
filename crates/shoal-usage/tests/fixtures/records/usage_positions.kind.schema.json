@@ -1,6 +1,12 @@
 {
   "$defs": {
+    "Agent": {
+      "type": "string"
+    },
     "AgentSessionId": {
+      "type": "string"
+    },
+    "ExecutionId": {
       "type": "string"
     },
     "Recorded": {
@@ -29,10 +35,32 @@
     },
     "SpaceId": {
       "type": "string"
+    },
+    "Stage": {
+      "oneOf": [
+        {
+          "const": "reading",
+          "type": "string"
+        },
+        {
+          "const": "ended",
+          "type": "string"
+        },
+        {
+          "const": "finished",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionId"
+    },
     "files": {
       "additionalProperties": {
         "$ref": "#/$defs/Recorded"
@@ -44,11 +72,17 @@
     },
     "space": {
       "$ref": "#/$defs/SpaceId"
+    },
+    "stage": {
+      "$ref": "#/$defs/Stage"
     }
   },
   "required": [
     "space",
     "session",
+    "agent",
+    "execution",
+    "stage",
     "files"
   ],
   "title": "Position",

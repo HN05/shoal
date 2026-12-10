@@ -346,6 +346,7 @@ impl Agents {
             .await?;
         if let Some(Some(space)) = &forgotten {
             daemon.links().settle_agent(space);
+            daemon.usage().record_exit(space);
         }
         if forgotten.is_some() {
             log!(
@@ -417,14 +418,22 @@ fn forget_unknown_execution(
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Option<shoal_ids::space_ids::SpaceId>>> {
-    let space = crate::executions::agent_execution_space(&tx.state(), id)?;
+    let execution = shoal_store::find_execution(&tx.state(), id)?;
+    let session = crate::saved_agents::sessions::continued(&tx.state(), id).session;
     if !crate::executions::lifecycle::forget(tx, id, Some(ExecutionState::Unknown))? {
         return Ok(None);
     }
-    if let Some(space) = &space {
-        records.links().agent_ended(tx, space)?;
+    let Some((space, agent)) = execution.and_then(|execution| {
+        let agent = execution.agent?;
+        Some((execution.space_id, agent))
+    }) else {
+        return Ok(Some(None));
+    };
+    records.links().agent_ended(tx, &space)?;
+    if let Some(session) = &session {
+        (records.usage()).agent_ended(tx, (&space, session), (&agent, id));
     }
-    Ok(Some(space))
+    Ok(Some(Some(space)))
 }
 
 #[cfg(test)]

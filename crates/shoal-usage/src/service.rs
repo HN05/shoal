@@ -9,7 +9,12 @@ use shoal_daemon_base::log;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
-use shoal_protocol::{agent::Agent, env::Environment, model::Space, transcripts::SpaceSessions};
+use shoal_protocol::{
+    agent::Agent,
+    env::Environment,
+    model::Space,
+    transcripts::{ReportedSession, SpaceSessions},
+};
 use shoal_store::Store;
 use shoal_time::UnixTime;
 use tokio::sync::Notify;
@@ -20,8 +25,8 @@ use crate::{
     files::{Advanced, SessionFiles},
     history,
     located::{self, Copied, Located},
-    plan::{self, Cause, Ran},
-    positions::{self, Position},
+    plan::{self, Cause, Standing},
+    positions::{self, Position, Stage},
     reading::{Counted, Response},
     source::Source,
 };
@@ -75,17 +80,11 @@ impl Meter {
         self.ask(space, Cause::TurnEnded { execution, ended });
     }
 
-    /// Record the rest of the usage of the sessions the agent `execution`
-    /// ran in the space `space`, once it ended, `session` among them where
-    /// its end read the session it ran.
-    pub fn exited(
-        &self,
-        space: SpaceId,
-        execution: ExecutionId,
-        session: Option<(Agent, AgentSessionId)>,
-    ) {
-        let ran = session.map(|(agent, session)| Ran { agent, session });
-        self.ask(space, Cause::Exited { execution, ran });
+    /// Record the rest of the usage of the sessions of the space `space`
+    /// whose agents ended, as their ends recorded with
+    /// [`crate::record_end`].
+    pub fn exited(&self, space: SpaceId) {
+        self.ask(space, Cause::Exited);
     }
 
     fn ask(&self, space: SpaceId, cause: Cause) {
@@ -132,13 +131,15 @@ impl Meter {
                 .retain(|(space, _), _| *space != asked.space);
             return Ok(());
         };
-        let sessions = self.sessions(daemon, &space, &asked.cause).await?;
+        let (sessions, standings) = self.sessions(daemon, &space, &asked.cause).await?;
         let copied = copied(daemon, &space).await?;
         for located in self.locate(&space.id, sessions).await? {
-            (self.read_session(readings, &space.id, located, &asked.cause, &copied)).await?;
+            let standing =
+                (standings.get(&located.reported.session).copied()).unwrap_or(Standing::Running);
+            let read = (located, standing);
+            (self.read_session(readings, &space.id, read, &asked.cause, &copied)).await?;
         }
-        self.finish_unreported(readings, &space.id, &asked.cause)
-            .await
+        Ok(())
     }
 
     /// Count the responses each space this machine has recorded, once for
@@ -158,27 +159,79 @@ impl Meter {
         Ok(())
     }
 
-    /// The sessions of `space` that a reading `cause` asks for may take:
-    /// those the space reports, and the one an ended agent ran that the
-    /// space forgot.
+    /// The sessions of `space` that a reading `cause` asks for may take,
+    /// with where each one's agent stands: those the space reports, and
+    /// those whose reading did not finish, which the space may have
+    /// forgotten.
     async fn sessions(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         cause: &Cause,
-    ) -> Result<SpaceSessions> {
+    ) -> Result<(SpaceSessions, HashMap<AgentSessionId, Standing>)> {
         let mut sessions = daemon.spaces().space_sessions(&space.id).await?;
-        if let Some(exited) = plan::unlisted_exit(cause, &sessions.sessions) {
-            if !sessions.integrations.contains_key(&exited.agent) {
-                let integration = daemon.settings().integration(space, &exited.agent).await?;
-                sessions
-                    .integrations
-                    .insert(exited.agent.clone(), integration);
+        let unfinished = positions::unfinished(&self.store.state(), &space.id);
+        sessions.sessions = plan::sessions(sessions.sessions, &unfinished);
+        self.resolve_integrations(daemon, space, &mut sessions)
+            .await?;
+        let standings = self.standings(&space.id, &sessions.sessions).await?;
+        (sessions.sessions).retain(|session| {
+            let standing = (standings.get(&session.session).copied()).unwrap_or(Standing::Running);
+            plan::step(cause, session, standing, true).is_some()
+        });
+        Ok((sessions, standings))
+    }
+
+    /// Give `sessions` the integration of each agent that ran one, which
+    /// the space no longer reports for an agent it forgot.
+    async fn resolve_integrations(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        sessions: &mut SpaceSessions,
+    ) -> Result<()> {
+        for reported in &sessions.sessions {
+            if !sessions.integrations.contains_key(&reported.agent) {
+                let integration = daemon
+                    .settings()
+                    .integration(space, &reported.agent)
+                    .await?;
+                (sessions.integrations).insert(reported.agent.clone(), integration);
             }
-            sessions.sessions.push(exited);
         }
-        (sessions.sessions).retain(|session| plan::concerns(cause, session));
-        Ok(sessions)
+        Ok(())
+    }
+
+    /// Where the agent of each of `sessions`, of the space `space`, stands.
+    async fn standings(
+        &self,
+        space: &SpaceId,
+        sessions: &[ReportedSession],
+    ) -> Result<HashMap<AgentSessionId, Standing>> {
+        let executions: Vec<ExecutionId> = (sessions.iter())
+            .filter_map(|session| session.execution.clone())
+            .collect();
+        let recorded: HashSet<ExecutionId> = (self.store)
+            .read(move |db| {
+                let mut recorded = HashSet::new();
+                for execution in executions {
+                    if shoal_store::find_execution(db.state(), &execution)?.is_some() {
+                        recorded.insert(execution);
+                    }
+                }
+                Ok(recorded)
+            })
+            .await?;
+        let state = self.store.state();
+        let standing = |session: &ReportedSession| {
+            let position = positions::of(&state, space, &session.session);
+            let execution = session.execution.as_ref();
+            let runs = execution.is_some_and(|execution| recorded.contains(execution));
+            plan::standing(session, position.as_ref(), runs)
+        };
+        Ok((sessions.iter())
+            .map(|session| (session.session.clone(), standing(session)))
+            .collect())
     }
 
     /// The sessions of `sessions`, of the space `space`, whose files this
@@ -205,15 +258,16 @@ impl Meter {
         &self,
         readings: &mut Readings,
         space: &SpaceId,
-        located: Located,
+        (located, standing): (Located, Standing),
         cause: &Cause,
         copied: &Copied,
     ) -> Result<()> {
         let key = (space.clone(), located.reported.session.clone());
         let unread = plan::unread(&located.sizes, &located.recorded);
-        let Some(step) = plan::step(cause, &located.reported, unread) else {
+        let Some(step) = plan::step(cause, &located.reported, standing, unread) else {
             return Ok(());
         };
+        let agent = located.reported.agent.clone();
         let source = located.source(copied);
         let reading = match readings.sessions.remove(&key) {
             Some(mut reading) => {
@@ -223,52 +277,30 @@ impl Meter {
             None => located.into_reading(source),
         };
         let advance = move |counted: &mut Counted| reading.advance(step, counted);
-        self.take_step(readings, key, advance).await
-    }
-
-    /// Record the responses that a reading `cause` asks for completes of
-    /// the sessions of the space `space` that it keeps in memory but the
-    /// space no longer reports.
-    async fn finish_unreported(
-        &self,
-        readings: &mut Readings,
-        space: &SpaceId,
-        cause: &Cause,
-    ) -> Result<()> {
-        let unreported: Vec<_> = (readings.sessions.iter())
-            .filter(|((of, _), _)| of == space)
-            .filter_map(|(key, reading)| {
-                let step = plan::unreported_step(cause, &reading.source.execution)?;
-                Some((key.clone(), step))
-            })
-            .collect();
-        for (key, step) in unreported {
-            let Some(mut reading) = readings.sessions.remove(&key) else {
-                continue;
-            };
-            let advance = move |counted: &mut Counted| {
-                reading.relist()?;
-                reading.advance(step, counted)
-            };
-            self.take_step(readings, key, advance).await?;
-        }
-        Ok(())
+        self.take_step(readings, (key, agent), advance).await
     }
 
     /// Record the responses that `advance`, a step of the reading of the
-    /// session `key` names, completes, with where it ended, and keep the
-    /// reading unless it finished.
+    /// session `key` names, which `agent` runs, completes, with where it
+    /// ended, and keep the reading unless it finished.
     async fn take_step(
         &self,
         readings: &mut Readings,
-        key: (SpaceId, AgentSessionId),
+        (key, agent): ((SpaceId, AgentSessionId), Agent),
         advance: impl FnOnce(&mut Counted) -> Result<Advanced> + Send + 'static,
     ) -> Result<()> {
         let read = async {
             let advanced = on_pool(&mut readings.counted, advance).await?;
+            let stage = match advanced.reading {
+                Some(_) => Stage::Reading,
+                None => Stage::Finished,
+            };
             let position = Position {
                 space: key.0.clone(),
                 session: key.1.clone(),
+                agent,
+                execution: advanced.source.execution.clone(),
+                stage,
                 files: advanced.ends,
             };
             (self.record(&advanced.source, advanced.responses, position)).await?;

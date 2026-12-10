@@ -26,7 +26,7 @@ pub(crate) struct SessionFiles {
     store: &'static dyn transcripts::Store,
     /// What each record of the session holds beside its response, as its
     /// last reading took it.
-    pub source: Source,
+    source: Source,
     /// The session's files as they were last listed.
     found: Found,
     parser: Session,
@@ -34,6 +34,9 @@ pub(crate) struct SessionFiles {
     /// The rollout of each subagent whose session is a file of its own
     /// that no event names, as Codex keeps one, by the subagent's ID.
     subagents: BTreeMap<String, PathBuf>,
+    /// The starts of subagents whose own rollout it did not find yet,
+    /// which each reading looks for again.
+    unplaced: Vec<Event>,
     /// Where the bytes it read of each file end.
     read_to: HashMap<PathBuf, u64>,
     /// What an earlier reading recorded of each file, whose usages without
@@ -69,6 +72,7 @@ impl SessionFiles {
             parser: store.parser(),
             reading: Reading::new(main),
             subagents: BTreeMap::new(),
+            unplaced: Vec::new(),
             read_to: HashMap::new(),
             recorded,
         }
@@ -79,16 +83,6 @@ impl SessionFiles {
     pub fn renew(&mut self, found: Found, source: Source) {
         self.found = found;
         self.source = source;
-    }
-
-    /// Lists the session's files again where its tool keeps them.
-    pub fn relist(&mut self) -> Result<()> {
-        let session = self.source.session.as_str();
-        let files = self.store.session_files(&self.found.directory, session)?;
-        if !files.files.is_empty() {
-            self.found.files = files;
-        }
-        Ok(())
     }
 
     /// Reads what the tool appended to the session's files, then takes
@@ -126,7 +120,7 @@ impl SessionFiles {
     /// The responses that what the tool appended to the session's files
     /// completes, its subagents' own rollouts included, as it finds them.
     fn read(&mut self, counted: &mut Counted) -> Result<Vec<Response>> {
-        let mut responses = Vec::new();
+        let mut responses = self.place_waiting(counted)?;
         let mut read = BTreeSet::new();
         loop {
             let pending: Vec<(PathBuf, PathBuf)> = (self.paths())
@@ -218,15 +212,32 @@ impl SessionFiles {
 
     /// `event`, naming the rollout of the subagent it starts where its
     /// tool keeps the subagent's session as a file of its own that the
-    /// event does not name.
+    /// event does not name. A start whose rollout it does not find yet
+    /// waits for the next reading.
     fn placed(&mut self, mut event: Event) -> Result<Event> {
         if let EventKind::Subagent { id, file, .. } = &mut event.kind
             && file.is_none()
             && !id.is_empty()
         {
             *file = self.subagent_rollout(id)?;
+            if file.is_none() {
+                self.unplaced.push(event.clone());
+            }
         }
         Ok(event)
+    }
+
+    /// The responses that the starts of subagents whose rollout it now
+    /// finds complete, once it names their rollouts.
+    fn place_waiting(&mut self, counted: &mut Counted) -> Result<Vec<Response>> {
+        let mut placed = Vec::new();
+        for event in std::mem::take(&mut self.unplaced) {
+            let event = self.placed(event)?;
+            if matches!(&event.kind, EventKind::Subagent { file: Some(_), .. }) {
+                placed.push(event);
+            }
+        }
+        Ok(self.reading.read(&placed, counted))
     }
 
     /// The file of the subagent `id`'s own session, once its tool wrote it.

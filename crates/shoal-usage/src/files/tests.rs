@@ -335,3 +335,31 @@ fn a_codex_subagents_own_rollout_is_read_with_its_session() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_codex_subagents_rollout_written_after_its_start_is_read_later() -> Result<()> {
+    let directory = Directory::new();
+    let started = json!({"type": "event_msg", "payload": {
+        "type": "sub_agent_activity",
+        "event_id": "e",
+        "agent_thread_id": "late",
+        "kind": "started",
+    }});
+    let main = rollout(&directory, "parent", &[started]);
+    let found = directory.found(&[&main]);
+    let listed = (store(IntegrationKind::Codex), found, PathBuf::from(&main));
+    let mut counted = Counted::default();
+    let reading = SessionFiles::new(listed, source(), BTreeMap::new());
+    let advanced = reading.advance(Step::Read, &mut counted)?;
+    rollout(&directory, "late", &[codex_usage("r1")]);
+    let reading = advanced.reading.expect("a read keeps the reading");
+    let advanced = reading.advance(Step::Finish, &mut counted)?;
+    let responses: Vec<_> = (advanced.responses.iter())
+        .map(|response| (response.usage.response.clone(), response.agent.clone()))
+        .collect();
+    let late = Agent::Subagent {
+        id: Some("late".to_owned()),
+    };
+    assert_eq!(responses, [(Some("r1".to_owned()), late)]);
+    Ok(())
+}

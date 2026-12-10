@@ -1,6 +1,9 @@
-use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
+use shoal_protocol::agent::Agent;
 
 use super::*;
+
+const ENDED: UnixTime = UnixTime::from_seconds(100);
 
 fn session(execution: &str, current: bool) -> ReportedSession {
     ReportedSession {
@@ -12,8 +15,6 @@ fn session(execution: &str, current: bool) -> ReportedSession {
     }
 }
 
-const ENDED: UnixTime = UnixTime::from_seconds(100);
-
 fn turn_ended(execution: Option<&str>) -> Cause {
     Cause::TurnEnded {
         execution: execution.map(ExecutionId::from),
@@ -21,75 +22,101 @@ fn turn_ended(execution: Option<&str>) -> Cause {
     }
 }
 
+fn position(execution: &str, stage: Stage) -> Position {
+    Position {
+        space: SpaceId::from("space"),
+        session: AgentSessionId::from("s1"),
+        agent: Agent::from("claude"),
+        execution: ExecutionId::from(execution),
+        stage,
+        files: BTreeMap::new(),
+    }
+}
+
 #[test]
-fn a_turn_settles_the_sessions_its_agent_runs() {
+fn an_agent_runs_while_its_execution_is_recorded_and_no_end_is() {
+    let ran = session("e1", false);
+    let reading = position("e1", Stage::Reading);
+    assert_eq!(standing(&ran, Some(&reading), true), Standing::Running);
+    assert_eq!(standing(&ran, None, true), Standing::Running);
+    assert_eq!(standing(&ran, Some(&reading), false), Standing::Ended);
+    let ended = position("e1", Stage::Ended);
+    assert_eq!(standing(&ran, Some(&ended), true), Standing::Ended);
+    let finished = position("e1", Stage::Finished);
+    assert_eq!(standing(&ran, Some(&finished), false), Standing::Finished);
+}
+
+#[test]
+fn a_session_a_later_execution_resumed_runs_again() {
+    let finished = position("e1", Stage::Finished);
+    assert_eq!(
+        standing(&session("e2", true), Some(&finished), true),
+        Standing::Running
+    );
+}
+
+#[test]
+fn a_turn_settles_the_session_its_agent_runs() {
     let ran = session("e1", true);
+    let settle = Some(Step::Settle { ended: ENDED });
     assert_eq!(
-        step(&turn_ended(Some("e1")), &ran, false),
-        Some(Step::Settle { ended: ENDED })
+        step(&turn_ended(Some("e1")), &ran, Standing::Running, false),
+        settle
     );
-    assert_eq!(step(&turn_ended(Some("e2")), &ran, true), None);
-}
-
-#[test]
-fn a_turn_without_an_execution_settles_the_current_session() {
     assert_eq!(
-        step(&turn_ended(None), &session("e1", true), false),
-        Some(Step::Settle { ended: ENDED })
+        step(&turn_ended(None), &ran, Standing::Running, false),
+        settle
     );
-    assert_eq!(step(&turn_ended(None), &session("e1", false), true), None);
-}
-
-#[test]
-fn an_exit_finishes_the_sessions_its_agent_ran() {
-    let exited = Cause::Exited {
-        execution: ExecutionId::from("e1"),
-        ran: None,
-    };
     assert_eq!(
-        step(&exited, &session("e1", false), false),
-        Some(Step::Finish)
+        step(&turn_ended(Some("e2")), &ran, Standing::Running, false),
+        None
     );
-    assert_eq!(step(&exited, &session("e2", true), true), None);
-}
-
-#[test]
-fn a_start_reads_only_sessions_with_unread_bytes() {
-    assert_eq!(step(&Cause::Started, &session("e1", true), false), None);
     assert_eq!(
-        step(&Cause::Started, &session("e1", true), true),
+        step(&turn_ended(Some("e2")), &ran, Standing::Running, true),
         Some(Step::Read)
     );
-    assert_eq!(
-        step(&Cause::Started, &session("e1", false), true),
-        Some(Step::Finish)
+}
+
+#[test]
+fn a_running_agents_session_is_only_read_while_it_holds_unread_bytes() {
+    let ran = session("e1", true);
+    for cause in [Cause::Started, Cause::Exited] {
+        assert_eq!(step(&cause, &ran, Standing::Running, false), None);
+        assert_eq!(
+            step(&cause, &ran, Standing::Running, true),
+            Some(Step::Read)
+        );
+    }
+}
+
+#[test]
+fn an_ended_agents_session_is_finished_once() {
+    let ran = session("e1", false);
+    for cause in [Cause::Started, Cause::Exited, turn_ended(Some("e1"))] {
+        assert_eq!(
+            step(&cause, &ran, Standing::Ended, false),
+            Some(Step::Finish)
+        );
+        assert_eq!(step(&cause, &ran, Standing::Finished, false), None);
+    }
+}
+
+#[test]
+fn a_reading_takes_the_unfinished_sessions_the_space_forgot() {
+    let forgotten = Position {
+        session: AgentSessionId::from("s2"),
+        ..position("e0", Stage::Ended)
+    };
+    let listed = session("e1", true);
+    let taken = sessions(
+        vec![listed.clone()],
+        &[position("e1", Stage::Reading), forgotten],
     );
-}
-
-#[test]
-fn an_exit_finishes_the_unreported_sessions_its_agent_ran() {
-    let exited = Cause::Exited {
-        execution: ExecutionId::from("e1"),
-        ran: None,
+    let expected = ReportedSession {
+        session: AgentSessionId::from("s2"),
+        ..session("e0", false)
     };
-    let ran = ExecutionId::from("e1");
-    assert_eq!(unreported_step(&exited, &ran), Some(Step::Finish));
-    assert_eq!(unreported_step(&exited, &ExecutionId::from("e2")), None);
-    assert_eq!(unreported_step(&turn_ended(Some("e1")), &ran), None);
-}
-
-#[test]
-fn an_exit_reads_the_session_it_ran_that_the_space_forgot() {
-    let exited = Cause::Exited {
-        execution: ExecutionId::from("e1"),
-        ran: Some(Ran {
-            agent: "claude".into(),
-            session: AgentSessionId::from("s1"),
-        }),
-    };
-    assert_eq!(unlisted_exit(&exited, &[]), Some(session("e1", false)));
-    assert_eq!(unlisted_exit(&exited, &[session("e1", false)]), None);
-    assert_eq!(unlisted_exit(&turn_ended(Some("e1")), &[]), None);
+    assert_eq!(taken, [listed, expected]);
 }
 
 fn files(files: &[(&str, u64)]) -> BTreeMap<PathBuf, u64> {

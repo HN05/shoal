@@ -58,33 +58,45 @@ follows them. It reads a space's sessions when its agent's turn ends, when
 its agent ends, and as it starts. Each reading takes the bytes the tool
 appended since the last one, one space after another, on the blocking pool.
 
-- **A turn's end** completes the open responses its agent's session
-  reported in a second before the turn ended. A reading may run after the
-  next turn started, whose responses stay open. So does one reported in the
-  second the turn ended, until its file reports another response or the
-  next turn ends.
-- **An agent's end** completes the rest of its sessions, those of subagents
-  whose start it never told included. It completes too the session the end
-  read before a done space's agent forgot it, which the space no longer
-  reports.
+- **A turn's end** completes the open responses of its session's main agent
+  that it reported in a second before the turn ended. A reading may run
+  after the next turn started, whose responses stay open. So does one
+  reported in the second the turn ended, until its file reports another
+  response or the next turn ends. A subagent may run on past its caller's
+  turn, so its open response waits for its next report or the agent's end.
+- **An agent's end** completes the rest of its session, those of subagents
+  whose start it never told included.
 - **A start** reads each session whose files hold bytes no reading read, or
-  a response a reading left unfinished, as after a crash. It completes only the sessions of agents that no longer
-  run.
+  a response a reading left unfinished, as after a crash. It completes the
+  sessions of agents that ended.
+
+An agent has ended once its end was recorded or its execution is gone. One
+whose execution waits for its wrapper to reattach may still run, so a start
+leaves its responses open. The end of an agent records, in its own
+transaction, that its session has to be finished. The record keeps the
+session after a done space forgets it, and through a crash before the
+reading. A reading takes every session of the space that the space reports
+or that no reading finished.
 
 A Codex subagent keeps a rollout of its own, which its start names by the
 subagent's thread. The reading finds it there and reads it as a file of the
-session that started it.
+session that started it. A start whose rollout is not written yet waits for
+the next reading.
 
 A reading records its responses and where it ended in one write. A record of
-each session, which goes with its space, keeps for each file where the
-whole records it read end, whether a response there is unfinished, and
-where each report without an ID that waits for its subagent's turn starts. What a reading keeps between turns, such as the turn
-of each subagent's call, stays in memory. A daemon that lost it reads a
-session again from its start. The responses that the usage of this
-machine's spaces names then count no more, and a report without an ID
-counts again only past where the last reading ended. A reading that fails
-to record forgets what it kept in memory, since it may have counted
-responses it did not record.
+each session, which goes with its space, keeps its agent and execution,
+whether its agent ended and a reading finished it, and for each file:
+
+- where the whole records it read end;
+- whether a response there is unfinished;
+- where each report without an ID that waits for its subagent's turn starts.
+
+What a reading keeps between turns, such as the turn of each subagent's
+call, stays in memory. A daemon that lost it reads a session again from its
+start. The responses that the usage of this machine's spaces names then
+count no more, and a report without an ID counts again only where the last
+reading did not record it. A reading that fails to record forgets what it
+kept in memory, since it may have counted responses it did not record.
 
 A response counts once among the spaces this machine has, so a fork in
 another space, as `shoal start --fork` makes, counts the copies of its
