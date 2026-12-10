@@ -137,6 +137,9 @@ pub trait Machines: Send + Sync {
 
     /// Every machine of the hub; none on a machine in no hub.
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>>;
+
+    /// This machine's ID at the hub; none on a machine in no hub.
+    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>>;
 }
 
 #[interface]

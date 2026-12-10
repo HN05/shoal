@@ -324,6 +324,11 @@ impl Machines for StandIn {
         ready(found.cloned())
     }
 
+    /// The caller's machine is m1.
+    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
+        ready(Some(MemberId::from("m-one".to_owned())))
+    }
+
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
         ready(self.machines.clone())
     }

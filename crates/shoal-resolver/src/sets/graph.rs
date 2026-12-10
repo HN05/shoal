@@ -21,6 +21,8 @@ pub(crate) struct Candidate {
 }
 
 pub(crate) struct Graph {
+    /// This machine's ID at the hub; none on a machine in no hub.
+    pub here: Option<MemberId>,
     pub spaces: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,

@@ -76,6 +76,7 @@ pub async fn resolve_set(
 
 async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
     Ok(Graph {
+        here: daemon.machines().here().await?,
         spaces: daemon.spaces().readable(caller).await?,
         machines: daemon.machines().machines().await?,
         repositories: daemon.repositories().registered().await?,

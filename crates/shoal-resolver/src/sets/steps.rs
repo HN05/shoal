@@ -128,14 +128,40 @@ async fn from_machine(
         Relation::MachineRepositories => Ok((at.graph.registered_on(id).into_iter())
             .map(|registered| graph::repository_candidate(&registered.repository))
             .collect()),
-        Relation::MachineAlerts => {
-            let alerts = at.daemon.alerts().held(at.caller).await?;
-            let from_machine =
-                |alert: &&Alert| (alert.machine.as_ref()).is_some_and(|machine| &machine.id == id);
-            Ok(alerts.iter().filter(from_machine).map(alert).collect())
-        }
+        Relation::MachineAlerts => machine_alerts(at, id).await,
         via => via_spaces(at, via, &on).await,
     }
+}
+
+/// The alerts of the machine `id` the caller holds: those it recorded,
+/// which name no machine on this one, and those that came from it.
+async fn machine_alerts(at: &Stepping<'_>, id: &MemberId) -> Result<Vec<Candidate>> {
+    let alerts = at.daemon.alerts().held(at.caller).await?;
+    let here = at.graph.here.as_ref();
+    let from_machine = |alert: &&Alert| match &alert.machine {
+        Some(machine) => &machine.id == id,
+        None => here == Some(id),
+    };
+    Ok(alerts.iter().filter(from_machine).map(alert).collect())
+}
+
+/// The alerts the space `id` sent or received that the caller holds.
+async fn space_alerts(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
+    let alerts = at.daemon.alerts().held(at.caller).await?;
+    let about = |alert: &&Alert| {
+        alert.space_id.as_ref() == Some(id)
+            || alert.recipient.as_ref().is_some_and(|to| &to.id == id)
+    };
+    Ok(alerts.iter().filter(about).map(alert).collect())
+}
+
+/// The threads each of `spaces` numbers.
+async fn threads_of(at: &Stepping<'_>, spaces: &[&SpaceFacts]) -> Result<Vec<Candidate>> {
+    let mut found = Vec::new();
+    for space in spaces {
+        found.extend(threads(at, &space.id).await?);
+    }
+    Ok(found)
 }
 
 /// The spaces of the alert numbered `number`: its sender and recipient.
@@ -169,14 +195,7 @@ async fn from_space(at: &Stepping<'_>, relation: Relation, id: &SpaceId) -> Resu
             .collect(),
         Relation::SpaceThreads => threads(at, id).await?,
         Relation::SpaceApprovals => approvals(at, space).await?,
-        Relation::SpaceAlerts => {
-            let alerts = at.daemon.alerts().held(at.caller).await?;
-            let about = |alert: &&Alert| {
-                alert.space_id.as_ref() == Some(id)
-                    || alert.recipient.as_ref().is_some_and(|to| &to.id == id)
-            };
-            alerts.iter().filter(about).map(alert).collect()
-        }
+        Relation::SpaceAlerts => space_alerts(at, id).await?,
         via => via_spaces(at, via, &[space]).await?,
     })
 }
@@ -192,13 +211,7 @@ async fn via_spaces(
         Kind::Pr => LinkKind::Pr,
         Kind::Issue => LinkKind::Issue,
         Kind::Ci => LinkKind::Ci,
-        Kind::Thread => {
-            let mut found = Vec::new();
-            for space in spaces {
-                found.extend(threads(at, &space.id).await?);
-            }
-            return Ok(found);
-        }
+        Kind::Thread => return threads_of(at, spaces).await,
         Kind::Machine => return Ok(at.graph.machines_of(spaces)),
         _ => bail!("{relation:?} passes through no spaces"),
     };

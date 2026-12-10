@@ -11,7 +11,7 @@ use shoal_forge_types::items::link::ItemKind as ForgeKind;
 use shoal_forge_types::items::list::{Search, StateFilter};
 use shoal_forge_types::items::reference::ItemInput;
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
-use shoal_ids::member_ids::MemberNumber;
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::Alert;
@@ -180,6 +180,13 @@ impl Machines for Manager {
                 .named_machine(self, &number.get().to_string())
                 .await;
             Ok(unless_absent(named)?.map(|named| found_machine(named.machine)))
+        })
+    }
+
+    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
+        Box::pin(async move {
+            let view = self.hub.repositories_view(self).await.ok().flatten();
+            Ok(view.map(|view| view.machine))
         })
     }
 
