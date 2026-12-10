@@ -74,14 +74,16 @@ impl Reviews {
             return Ok(());
         }
         let (reviewer, by, at) = (id.clone(), caller.space_id.clone(), UnixTime::now());
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
-                let review = store::reviewing(tx, &reviewer)?;
+                let pending = store::reviewing(tx, &reviewer)?;
+                let finished = store::finished_by(&tx.read(), &*records, &reviewer)?;
                 let influence = StoredInfluence {
                     kind,
                     by,
                     at,
-                    review,
+                    reviews: touched(pending, &finished),
                 };
                 record(tx, &reviewer, influence);
                 Ok(())
@@ -116,15 +118,25 @@ pub(crate) struct StoredInfluences {
     influences: Vec<StoredInfluence>,
 }
 
-/// One influence: how, by which space, when, and the review the reviewer
-/// was writing then.
+/// One influence: how, by which space, when, and the reviews it touched,
+/// as [`touched`] picks them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredInfluence {
     pub kind: InfluenceKind,
     pub by: SpaceId,
     pub at: UnixTime,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub review: Option<ReviewId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reviews: Vec<ReviewId>,
+}
+
+/// The reviews an influence on a reviewer touches: the one it writes,
+/// `pending`, and each of its `finished` reviews with findings still open,
+/// whose settling the reviewer may yet agree to.
+pub(crate) fn touched(pending: Option<ReviewId>, finished: &[Review]) -> Vec<ReviewId> {
+    let open = (finished.iter())
+        .filter(|review| review.unresolved().next().is_some())
+        .map(|review| review.id);
+    pending.into_iter().chain(open).collect()
 }
 
 /// Record `influence` on the reviewer in the space `reviewer`.
@@ -153,12 +165,12 @@ pub(crate) fn influenced(state: &State, reviewer: &SpaceId) -> bool {
         .is_some()
 }
 
-/// Of `influences`, those made while the reviewer wrote review `review`.
+/// Of `influences`, those that touched review `review`.
 pub(crate) fn during(
     influences: Vec<StoredInfluence>,
     review: ReviewId,
 ) -> impl Iterator<Item = StoredInfluence> {
-    (influences.into_iter()).filter(move |influence| influence.review == Some(review))
+    (influences.into_iter()).filter(move |influence| influence.reviews.contains(&review))
 }
 
 #[cfg(test)]

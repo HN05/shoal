@@ -153,6 +153,25 @@ pub(crate) fn is_reviewer(db: &Connection, id: &SpaceId) -> Result<bool> {
         .is_some())
 }
 
+/// The finished reviews the reviewer in the space `reviewer` wrote, with
+/// their threads.
+pub(crate) fn finished_by(
+    db: &Read<'_>,
+    records: &dyn Records,
+    reviewer: &SpaceId,
+) -> Result<Vec<Review>> {
+    let ids: Vec<ReviewId> = db
+        .prepare("SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3")?
+        .query_map(
+            params![OpenerKind::Reviewer, reviewer, ReviewState::Finished],
+            |row| row.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    (ids.into_iter())
+        .filter_map(|id| load(db, records, id).transpose())
+        .collect()
+}
+
 /// The pending review the reviewer in the space `reviewer` writes.
 pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>> {
     Ok(db
@@ -520,9 +539,8 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
     })
 }
 
-/// `review` with the threads it opened and those it reopened.
 /// `review` with the threads it opened and those it reopened, and the
-/// influences on its reviewer while it was pending.
+/// influences that touched it.
 fn with_threads(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
     let reopened = reopens::threads(db, review.id)?;

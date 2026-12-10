@@ -23,12 +23,12 @@
         "kind": {
           "$ref": "#/$defs/InfluenceKind"
         },
-        "review": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
+        "reviews": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
         }
       },
       "required": [

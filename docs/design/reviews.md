@@ -207,10 +207,14 @@ findings, their outcomes and requests that only stop, start or wake it are
 none. Neither is anything the user does, since the attestation guards the
 user's own judgment.
 
-Shoal records each influence on the reviewer, with the review it was writing,
-before the request acts. A crash then never leaves an influence unrecorded. A
-message to every agent names no space, so Shoal records it on each reviewer it
-reached.
+Shoal records each influence on the reviewer before the request acts, so a
+crash never leaves an influence unrecorded. A message to every agent names no
+space, so Shoal records it on each reviewer it reached.
+
+An influence touches the review the reviewer writes, and each of its finished
+reviews with findings still open. A reviewer agrees to settle a blocker after
+its review is submitted, so an argument then must leave that review
+unattested too.
 
 ### The user vouches for an influenced review
 

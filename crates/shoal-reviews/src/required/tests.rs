@@ -1,11 +1,15 @@
 use std::fs;
 
 use super::*;
+use crate::daemon::{FindingThread, ThreadRecords as _};
+use crate::reviews::Severity;
 use crate::reviews::{InfluenceKind, ReviewId, ReviewTarget};
 use crate::stand_in::Fixture;
 use crate::store::{Commits, Submitted};
 use crate::test_support::{commit, git, git_with_identity};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::threads::Outcome;
 use shoal_protocol::time::UnixTime;
 use shoal_store::test_support::seeds;
 
@@ -157,6 +161,53 @@ async fn the_users_vouch_covers_the_influences_before_it() {
     let withdrawn = fixture.reviews.vouch(&*fixture.daemon, review, true);
     assert!(withdrawn.await.unwrap().steered());
     assert!(fixture.refusal(&head).await.is_some());
+}
+
+impl Fixture {
+    /// Open a blocker finding of review `id` from the reviewer; its number.
+    async fn blocker(&self, id: ReviewId) -> ItemNumber {
+        let (records, workspace) = (self.records.clone(), self.workspace.id.clone());
+        let thread = (self.reviews.store)
+            .write(move |tx| {
+                let finding = FindingThread {
+                    review: id,
+                    reviewer: &REVIEWER.into(),
+                    workspace: &workspace,
+                    severity: Severity::Blocker,
+                    title: "Unbounded retries",
+                    body: "Cap them.",
+                    code: &[],
+                };
+                records.open_finding(tx, &finding)
+            })
+            .await
+            .unwrap();
+        let threads = self.records.threads.lock().unwrap();
+        (threads.iter().find(|open| open.id == thread))
+            .unwrap()
+            .number
+    }
+}
+
+#[tokio::test]
+async fn an_agent_that_argues_with_a_submitted_reviews_reviewer_leaves_it_unattested() {
+    let fixture = fixture().await;
+    let head = fixture.commit_file("login");
+    let review = fixture.requested(&head).await;
+    let finding = fixture.blocker(review).await;
+    fixture.submit_review(review).await;
+    let (agent, reviewer) = (
+        Caller::of_space(fixture.workspace.id.clone()),
+        REVIEWER.into(),
+    );
+    let argued = (fixture.reviews).record_influence_on(&agent, &reviewer, InfluenceKind::Message);
+    argued.await.unwrap();
+    fixture.records.resolve(finding, Some(Outcome::Fixed));
+    let refusal = fixture
+        .refusal(&head)
+        .await
+        .expect("an argued review attests nothing");
+    assert!(refusal.contains("message by"), "{refusal}");
 }
 
 #[tokio::test]

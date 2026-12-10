@@ -5,13 +5,18 @@
         "at": 1,
         "by": "work",
         "kind": "message",
-        "review": 3
+        "reviews": [
+          3
+        ]
       },
       {
         "at": 2,
         "by": "work",
         "kind": "task",
-        "review": 3
+        "reviews": [
+          3,
+          2
+        ]
       },
       {
         "at": 3,

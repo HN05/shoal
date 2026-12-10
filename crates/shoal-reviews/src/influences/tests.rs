@@ -1,4 +1,6 @@
-use super::StoredInfluences;
+use super::*;
+use crate::reviews::{ReviewState, Severity};
+use crate::stand_in::finding;
 
 /// Influences' records, which take every part of their shape.
 pub(super) fn influences() -> Vec<StoredInfluences> {
@@ -6,12 +8,46 @@ pub(super) fn influences() -> Vec<StoredInfluences> {
         {
             "reviewer": "reviewer",
             "influences": [
-                {"kind": "message", "by": "work", "at": 1, "review": 3},
-                {"kind": "task", "by": "work", "at": 2, "review": 3},
+                {"kind": "message", "by": "work", "at": 1, "reviews": [3]},
+                {"kind": "task", "by": "work", "at": 2, "reviews": [3, 2]},
                 {"kind": "conversion", "by": "parent", "at": 3},
                 {"kind": "permissions", "by": "work", "at": 4},
             ],
         },
     ]);
     serde_json::from_value(influences).unwrap()
+}
+
+/// A finished review `id` with one finding, open unless `resolved`.
+fn finished(id: i64, resolved: bool) -> Review {
+    let mut thread = finding(1, "src/a.rs", Severity::Blocker, "It panics.");
+    if resolved {
+        thread.resolution = Some(shoal_protocol::threads::Resolution {
+            outcome: shoal_protocol::threads::Outcome::Fixed,
+            by: shoal_protocol::threads::Sender::Space,
+            by_space: Some("work".into()),
+            resolved_at: UnixTime::from_seconds(2),
+        });
+    }
+    let review: Review = serde_json::from_value(serde_json::json!({
+        "id": id, "workspace_id": "work", "workspace": "fix-login",
+        "target": {"kind": "workspace"},
+        "author": {"by": "reviewer", "space": {"id": "reviewer"}, "agent": "claude"},
+        "state": ReviewState::Finished.as_str(), "created_at": 0,
+    }))
+    .unwrap();
+    Review {
+        threads: vec![thread],
+        ..review
+    }
+}
+
+#[test]
+fn an_influence_touches_the_pending_review_and_those_with_open_findings() {
+    let finished = [finished(1, true), finished(2, false)];
+    assert_eq!(
+        touched(Some(ReviewId(3)), &finished),
+        [ReviewId(3), ReviewId(2)]
+    );
+    assert_eq!(touched(None, &finished[..1]), []);
 }
