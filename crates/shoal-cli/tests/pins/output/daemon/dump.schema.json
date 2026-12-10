@@ -72,7 +72,8 @@
       "enum": [
         "state",
         "journal",
-        "edit"
+        "edit",
+        "usage"
       ],
       "type": "string"
     },

@@ -206,9 +206,10 @@ shoal daemon dump --space 3 --class journal
 shoal daemon dump --records              # Every record the store holds now
 ```
 
-`--class` takes `state`, `journal` or `edit`. `--space` takes a space's number
-or ID, and a removed space's ID while its journal keeps it. Only the user
-reads the log: it holds every space's records, whatever a scope reaches.
+`--class` takes `state`, `journal`, `edit` or `usage`. `--space` takes a
+space's number or ID, and a removed space's ID while its journal keeps it.
+Only the user reads the log: it holds every space's records, whatever a
+scope reaches.
 
 `--records` prints the [records the store holds](../design/daemon.md#live-state)
 instead. Its first line holds the `sequence` number of the last state entry

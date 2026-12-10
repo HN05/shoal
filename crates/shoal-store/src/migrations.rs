@@ -23,7 +23,7 @@ pub static CORE: Schema = Schema {
     version: SCHEMA_VERSION,
     floor: 435,
     migrations: MIGRATIONS,
-    rebuilds: &[445, 446, 449, 460],
+    rebuilds: &[445, 446, 449, 460, 464],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
         crate::kind_ids::LastIdKind::INFO,
@@ -36,7 +36,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 463;
+pub const SCHEMA_VERSION: i64 = 464;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -157,6 +157,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0463_completion_trigger.sql"),
         None,
     ),
+    (464, include_str!("migrations/0464_usage_class.sql"), None),
 ];
 
 /// The columns of core's tables that name a repository's record.

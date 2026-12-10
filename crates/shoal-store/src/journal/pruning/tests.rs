@@ -81,6 +81,31 @@ fn forgetting_a_gone_space_removes_its_events_a_batch_at_a_time() -> Result<()> 
 }
 
 #[test]
+fn forgetting_a_gone_space_keeps_its_usage() -> Result<()> {
+    let mut db = migrated()?;
+    let db = &write(&mut db)?;
+    journal::clear(db)?;
+    journal_at(db, "gone", NOW)?;
+    let usage = log::NewEntry {
+        at: at(NOW),
+        space: Some(&"gone".into()),
+        thread: None,
+        change: log::Change::Usage(&"a response"),
+    };
+    let kept = log::append(db, &usage)?;
+
+    while forget_space(db, &"gone".into())? {}
+
+    let all = log::Query::after(Sequence::START, 10);
+    let left: Vec<_> = (log::entries(db, &all)?.into_iter())
+        .filter(|entry| entry.header.class != EntryClass::State)
+        .map(|entry| (entry.header.sequence, entry.header.class))
+        .collect();
+    assert_eq!(left, [(kept, EntryClass::Usage)]);
+    Ok(())
+}
+
+#[test]
 fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
     let mut db = migrated()?;
     let db = &write(&mut db)?;

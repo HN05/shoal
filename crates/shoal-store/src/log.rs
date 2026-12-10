@@ -54,6 +54,8 @@ pub enum Change<'a, T> {
         value: &'a T,
     },
     Edit(&'a T),
+    /// A model response's usage.
+    Usage(&'a T),
 }
 
 impl<T> Change<'_, T> {
@@ -62,6 +64,7 @@ impl<T> Change<'_, T> {
             Self::Put { .. } | Self::Remove { .. } => EntryClass::State,
             Self::Journal { .. } => EntryClass::Journal,
             Self::Edit(_) => EntryClass::Edit,
+            Self::Usage(_) => EntryClass::Usage,
         }
     }
 
@@ -70,15 +73,16 @@ impl<T> Change<'_, T> {
         match self {
             Self::Put { kind, key, .. } | Self::Remove { kind, key } => (Some(kind), Some(key)),
             Self::Journal { kind, .. } => (Some(kind), None),
-            Self::Edit(_) => (None, None),
+            Self::Edit(_) | Self::Usage(_) => (None, None),
         }
     }
 
     fn value(&self) -> Option<&T> {
         match self {
-            Self::Put { value, .. } | Self::Journal { value, .. } | Self::Edit(value) => {
-                Some(value)
-            }
+            Self::Put { value, .. }
+            | Self::Journal { value, .. }
+            | Self::Edit(value)
+            | Self::Usage(value) => Some(value),
             Self::Remove { .. } => None,
         }
     }

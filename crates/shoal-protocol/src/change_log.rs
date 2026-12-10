@@ -13,6 +13,7 @@ states!(
         State => "state",
         Journal => "journal",
         Edit => "edit",
+        Usage => "usage",
     }
 );
 

@@ -52,6 +52,34 @@
     "thread": 12
   },
   {
+    "at": 1795900004,
+    "body": {
+      "agent": "main",
+      "execution": "6d9b3c1e-8f2a-4b7e-9c1d-2a3b4c5d6e7f",
+      "mode": "worker",
+      "model": "claude-opus-5-5",
+      "response": "msg_011CgidnWSWEhnLYBNNMimg5",
+      "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+      "tokens": {
+        "cache_read": 41164,
+        "cache_write_1h": 3300,
+        "cache_write_5m": 967,
+        "output": 292,
+        "reasoning": 74,
+        "uncached": 2
+      },
+      "tool": {
+        "name": "claude"
+      },
+      "turn": 3
+    },
+    "class": "usage",
+    "compressed": true,
+    "dictionary": 5,
+    "sequence": 81238,
+    "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10"
+  },
+  {
     "sequence": 81240
   },
   {
