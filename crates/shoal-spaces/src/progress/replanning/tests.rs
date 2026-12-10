@@ -107,6 +107,31 @@ fn a_rename_in_a_plan_longer_than_shoal_keeps_compares_the_steps_it_keeps() {
 }
 
 #[test]
+fn a_notice_of_many_dropped_blockers_lists_the_first_and_counts_the_rest() {
+    let long = |n: usize| format!("{n:0>500}");
+    let names: Vec<String> = (1..=MAX_STEPS).map(long).collect();
+    let mut plan = Plan::default().changed(ProgressChange::Steps(steps(&self::names(&names))));
+    for number in 1..=MAX_STEPS {
+        let blocker = RecordedBlocker {
+            reason: "r".repeat(500),
+            ..issue(u64::try_from(number).unwrap())
+        };
+        plan = plan
+            .with_blocker(blocker, Some(step_number(number)))
+            .unwrap()
+            .0;
+    }
+    let (_, followed) = replanned(plan, &[]);
+    assert_eq!(followed.dropped.len(), MAX_STEPS);
+    let (delivery, text) = told(&followed).unwrap();
+    assert_eq!(delivery, "wake");
+    let listed = text.matches("--add-blocker").count();
+    assert_eq!(listed, MAX_LISTED, "{text}");
+    let more = format!("{} more", MAX_STEPS - MAX_LISTED);
+    assert!(text.contains(&more), "{text}");
+}
+
+#[test]
 fn only_a_name_that_changed_in_place_reads_as_a_rename() {
     let renamed = |before: &[&str], after: &[&str]| renames(&steps(before), &steps(after));
     let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());

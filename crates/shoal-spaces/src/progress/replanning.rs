@@ -96,44 +96,67 @@ impl Followed {
     }
 }
 
+/// The most blockers a notice lists of each change. A step name and a
+/// reason take up to 512 bytes each, so a plan of many dropped steps would
+/// otherwise outgrow what an agent receives at once, and lose its wake.
+pub(super) const MAX_LISTED: usize = 5;
+
 fn dropped_text(dropped: &[BlockerEvent]) -> String {
-    let mut text = String::from(
-        "Your plan dropped steps that had blockers, and the blockers went with them. Add \
-         each that still holds back work to the step it holds back:",
-    );
-    for event in dropped {
+    let lines = dropped.iter().map(|event| {
         let step = event.step.as_deref().unwrap_or_default();
         let blocker = &event.blocker;
-        text += &format!(
-            "\n- {}, {}, on \"{step}\": `shoal progress --add-blocker {} --step <number> \
+        format!(
+            "- {}, {}, on \"{step}\": `shoal progress --add-blocker {} --step <number> \
              --reason <reason>`",
             blocker.cause(),
             blocker.reason,
             blocker.target
-        );
-    }
-    text
+        )
+    });
+    listed(
+        "Your plan dropped steps that had blockers, and the blockers went with them. Add \
+         each that still holds back work to the step it holds back:",
+        lines,
+        "`shoal log` lists each blocker removed",
+    )
 }
 
 fn moved_text(moved: &[Moved]) -> String {
-    let mut text = String::from(
+    let lines = moved.iter().map(
+        |Moved {
+             blocker,
+             from,
+             to,
+             name,
+         }| {
+            format!(
+                "- {}, {}, from \"{from}\" to step {to}, \"{name}\": `shoal progress \
+                 --remove-blocker {} --step {to}`",
+                blocker.cause(),
+                blocker.reason,
+                blocker.target
+            )
+        },
+    );
+    listed(
         "Your plan renamed steps that had blockers, and the blockers moved with them. Take \
          off each whose step is new work instead:",
-    );
-    for Moved {
-        blocker,
-        from,
-        to,
-        name,
-    } in moved
-    {
-        text += &format!(
-            "\n- {}, {}, from \"{from}\" to step {to}, \"{name}\": `shoal progress \
-             --remove-blocker {} --step {to}`",
-            blocker.cause(),
-            blocker.reason,
-            blocker.target
-        );
+        lines,
+        "`shoal progress` shows each step's blockers",
+    )
+}
+
+/// `heading`, then the first [`MAX_LISTED`] of `lines`, and how many more
+/// there are, which `rest` says where to read.
+fn listed(heading: &str, lines: impl ExactSizeIterator<Item = String>, rest: &str) -> String {
+    let more = lines.len().saturating_sub(MAX_LISTED);
+    let mut text = String::from(heading);
+    for line in lines.take(MAX_LISTED) {
+        text += "\n";
+        text += &line;
+    }
+    if more > 0 {
+        text += &format!("\n- {more} more; {rest}.");
     }
     text
 }
