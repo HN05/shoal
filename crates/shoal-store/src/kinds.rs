@@ -441,7 +441,7 @@ pub fn put_moved(
     space: Option<&SpaceId>,
     record: &impl Serialize,
 ) -> Result<()> {
-    crate::log::dictionaries::insert_shipped(db)?;
+    crate::log::dictionaries::insert_shipped_of(db, crate::log::dictionaries::BEFORE_USAGE)?;
     let body = rmp_serde::to_vec_named(record).with_context(|| format!("encode {kind} {key}"))?;
     let now = shoal_protocol::time::UnixTime::now();
     let change = crate::log::Packed::Put(body);

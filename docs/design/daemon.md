@@ -709,9 +709,9 @@ Each thread keeps its own zstd contexts, and the process prepares each
 dictionary once, since an ID never names other content.
 
 `scripts/train_log_dictionaries.py` trains a dictionary from samples of
-today's shapes: the record pins, the journal's pins and the hunks of this
-repository's history. The samples are public, so no user's data ships in the
-binary.
+today's shapes: the record pins, the journal's pins, the hunks of this
+repository's history and the usage pin's samples with their counts varied.
+The samples are public, so no user's data ships in the binary.
 
 `shoal daemon dump` prints the log's entries for the user, as
 [the change log](../reference/daemon.md#the-change-log) describes. It is a

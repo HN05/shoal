@@ -157,8 +157,18 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0463_completion_trigger.sql"),
         None,
     ),
-    (464, include_str!("migrations/0464_usage_class.sql"), None),
+    (
+        464,
+        include_str!("migrations/0464_usage_class.sql"),
+        Some(Step::After(insert_usage_dictionary)),
+    ),
 ];
+
+/// Store the shipped dictionaries of usage, which the log keeps from
+/// migration 464.
+fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
+    crate::log::dictionaries::insert_shipped_of(db, &[crate::log::EntryClass::Usage])
+}
 
 /// The columns of core's tables that name a repository's record.
 const TABLE_REFERENCES: &[TableReference] = &[

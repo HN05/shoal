@@ -16,7 +16,7 @@ use crate::Store;
 
 /// The classes whose entries are packed. A state entry is not: it goes
 /// once a snapshot holds it.
-const PACKED: [EntryClass; 2] = [EntryClass::Journal, EntryClass::Edit];
+const PACKED: [EntryClass; 3] = [EntryClass::Journal, EntryClass::Edit, EntryClass::Usage];
 
 const DAY: i64 = 24 * 60 * 60;
 

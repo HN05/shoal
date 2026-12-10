@@ -270,6 +270,33 @@ fn packing_moves_each_whole_day_of_history_into_a_block_per_space_and_class() ->
 }
 
 #[test]
+fn usage_packs_into_blocks_apart_from_the_journal() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let worker = SpaceId::from("worker");
+    let event = body(20);
+    let old = 28 * DAY + 60;
+    let renamed = Change::Journal {
+        kind: "renamed",
+        value: &event,
+    };
+    add(&mut db, old, Some(&worker), renamed)?;
+    add(&mut db, old + 1, Some(&worker), Change::Usage(&event))?;
+    add(&mut db, old + 2, Some(&worker), Change::Usage(&event))?;
+
+    pack_at(&mut db, NOW)?;
+
+    let worker = Some("worker".to_owned());
+    assert_eq!(
+        blocks(&db)?,
+        [
+            (worker.clone(), "journal".to_owned(), 1, 1),
+            (worker, "usage".to_owned(), 2, 3),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn packing_again_leaves_the_blocks_as_they_are() -> Result<()> {
     let mut db = test_support::migrated()?;
     let worker = SpaceId::from("worker");

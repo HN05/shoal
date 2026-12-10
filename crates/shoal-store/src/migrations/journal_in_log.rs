@@ -13,7 +13,7 @@ use shoal_protocol::time::UnixTime;
 use crate::log::{self, Change, NewEntry, Sequence};
 
 pub(super) fn move_events(db: &Connection) -> Result<()> {
-    log::dictionaries::insert_shipped(db)?;
+    log::dictionaries::insert_shipped_of(db, log::dictionaries::BEFORE_USAGE)?;
     let offset = log::last_sequence(db)?.get();
     let mut reading =
         db.prepare("SELECT id,created_at,space_id,kind,record FROM space_events ORDER BY id")?;

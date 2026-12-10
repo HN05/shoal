@@ -44,6 +44,11 @@ const SHIPPED: &[Shipped] = &[
         class: EntryClass::Edit,
         content: include_bytes!("dictionaries/edit-4.zdict"),
     },
+    Shipped {
+        id: 5,
+        class: EntryClass::Usage,
+        content: include_bytes!("dictionaries/usage-5.zdict"),
+    },
 ];
 
 /// zstd's level for new bodies: its default, which compresses fast enough
@@ -87,7 +92,25 @@ pub(super) fn current(class: EntryClass) -> Option<&'static Current> {
 /// kept one under a shipped ID must hold the same content, since entries
 /// name it by that ID.
 pub(crate) fn insert_shipped(tx: &Connection) -> Result<()> {
-    for shipped in SHIPPED {
+    insert(tx, SHIPPED.iter())
+}
+
+/// The classes the log kept before core migration 464 let it keep usage:
+/// those whose dictionaries the migrations before it insert.
+pub(crate) const BEFORE_USAGE: &[EntryClass] =
+    &[EntryClass::State, EntryClass::Journal, EntryClass::Edit];
+
+/// [`insert_shipped`] for `classes` alone, for a core migration that runs
+/// before a later one lets the table keep the other classes.
+pub(crate) fn insert_shipped_of(tx: &Connection, classes: &[EntryClass]) -> Result<()> {
+    insert(
+        tx,
+        (SHIPPED.iter()).filter(|shipped| classes.contains(&shipped.class)),
+    )
+}
+
+fn insert<'a>(tx: &Connection, shipped: impl Iterator<Item = &'a Shipped>) -> Result<()> {
+    for shipped in shipped {
         let kept: Option<Vec<u8>> = (tx.query_row(
             "SELECT content FROM dictionaries WHERE id=?1",
             [shipped.id],

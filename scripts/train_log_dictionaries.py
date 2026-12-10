@@ -5,12 +5,14 @@ Each argument names a class and the new dictionary's ID, as `journal=4`.
 IDs are never reused, since a store keeps every dictionary an entry names.
 The samples of today's shapes are public to this repository: the record
 pins' golden samples for state entries, the journal's for journal entries,
-and the hunks of this repository's own history, a commit's as one entry,
-for edits. Each is encoded
+the hunks of this repository's own history, a commit's as one entry, for
+edits, and the usage pin's samples with their counts varied for usage. Each
+is encoded
 as MessagePack with named fields, as the store encodes a body. The script
 runs `zstd --train` and writes `<class>-<id>.zdict` beside the store's log
 code, which then ships it."""
 import json
+import random
 import re
 import struct
 import subprocess
@@ -23,11 +25,14 @@ OUTPUT = ROOT / "crates/shoal-store/src/log/dictionaries"
 RECORDS = "crates/*/tests/fixtures/records/*.samples.json"
 JOURNAL = "log.journal"
 EDITS = "log.edit"
+USAGE = "log.usage"
 # A dictionary holds a tenth of what its samples hold, as zstd advises, up
 # to this many bytes.
 LARGEST = 16384
 # How many commits of history give edits.
 COMMITS = 400
+# How many usage records each of the usage pin's samples gives.
+USAGE_VARIANTS = 250
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -94,7 +99,7 @@ def pinned(pattern):
     *pattern*, or of every other column when *pattern* is `None`."""
     found = []
     for path in sorted(ROOT.glob(RECORDS)):
-        pins = (JOURNAL, EDITS)
+        pins = (JOURNAL, EDITS, USAGE)
         if pattern is None and any(pin in path.name for pin in pins):
             continue
         if pattern is not None and pattern not in path.name:
@@ -135,7 +140,39 @@ def edits():
     return [entry for entry in found if entry["files"]]
 
 
-SAMPLES = {"state": lambda: pinned(None), "journal": lambda: pinned(JOURNAL), "edit": edits}
+def usages():
+    """Usage records in the shapes of the usage pin's samples, each with
+    its turn, response ID and token counts varied as a session's
+    responses vary them."""
+    generator = random.Random(0)
+    found = []
+    for sample in pinned(USAGE):
+        for _ in range(USAGE_VARIANTS):
+            record = json.loads(json.dumps(sample))
+            if "turn" in record:
+                record["turn"] = generator.randrange(1, 200)
+            if "response" in record:
+                record["response"] = "msg_01" + "".join(
+                    generator.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz123456789")
+                    for _ in range(22))
+            record["tokens"] = {
+                "uncached": generator.randrange(0, 5000),
+                "cache_read": generator.randrange(0, 200_000),
+                "cache_write_5m": generator.randrange(0, 20_000),
+                "cache_write_1h": generator.randrange(0, 20_000),
+                "output": generator.randrange(0, 8000),
+                "reasoning": generator.randrange(0, 2000),
+            }
+            found.append(record)
+    return found
+
+
+SAMPLES = {
+    "state": lambda: pinned(None),
+    "journal": lambda: pinned(JOURNAL),
+    "edit": edits,
+    "usage": usages,
+}
 
 
 def train(name, identifier):

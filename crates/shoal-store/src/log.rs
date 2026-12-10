@@ -144,9 +144,10 @@ pub mod migrating {
     use super::{NewEntry, Sequence};
 
     /// Store the shipped dictionaries, which the store inserts only once
-    /// it has migrated, before the first [`append`].
+    /// it has migrated, before the first [`append`]. Those of usage wait
+    /// for the core migration that lets the log keep it.
     pub fn prepare(db: &Connection) -> Result<()> {
-        super::dictionaries::insert_shipped(db)
+        super::dictionaries::insert_shipped_of(db, super::dictionaries::BEFORE_USAGE)
     }
 
     /// Append `entry` under the next sequence number.
