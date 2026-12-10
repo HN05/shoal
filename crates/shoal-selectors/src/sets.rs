@@ -68,7 +68,6 @@ impl Query {
         let kind = set_kind(text, last)?;
         let from = match from {
             None => None,
-            Some(from) if from.contains('/') => return Err(Refusal::Chain(text.to_owned())),
             Some(from) => Some(step_from(text, from, kind)?),
         };
         let filters = (filters.map(|filters| Filters::parse(text, kind, filters))).transpose()?;
@@ -115,9 +114,14 @@ fn set_kind(text: &str, letters: &str) -> Result<Kind, Refusal> {
     }
 }
 
-/// The entity `from` names, from which a step leads to a set of `kind`.
+/// The entity `from` names, from which a step leads to a set of `kind`. A
+/// set before the step makes a chain.
 fn step_from(text: &str, from: &str, kind: Kind) -> Result<Selector, Refusal> {
-    let selector = Selector::parse(from)?;
+    let selector = match Selector::parse(from) {
+        Ok(selector) => selector,
+        Err(_) if from.contains('/') => return Err(Refusal::Chain(text.to_owned())),
+        Err(refusal) => return Err(refusal),
+    };
     match Relation::between(selector.kind(), kind) {
         Some(_) => Ok(selector),
         None => Err(Refusal::Step {

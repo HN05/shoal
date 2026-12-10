@@ -102,6 +102,15 @@ fn a_chain_of_steps_is_refused() {
 }
 
 #[test]
+fn an_owned_item_steps_on_after_its_owner() {
+    let Ok(Query::Set(set)) = "r12/pr42/s".parse() else {
+        panic!("r12/pr42/s is a set");
+    };
+    assert_eq!(set.relation(), Some(Relation::PrSpaces));
+    assert_eq!(set.to_string(), "r12/pr42/s");
+}
+
+#[test]
 fn a_filter_after_one_entity_is_refused() {
     let refusal = "r12/pr42:open".parse::<Query>().unwrap_err();
     assert_eq!(refusal, Refusal::FilteredOne("r12/pr42:open".into()));

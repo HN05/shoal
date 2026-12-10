@@ -27,3 +27,12 @@ fn a_reader_without_context_reads_the_whole_selector() {
     let selector: Selector = "r12/pr42".parse().unwrap();
     assert_eq!(Reader::default().read(selector), selector);
 }
+
+#[test]
+fn a_whole_selector_takes_the_owner_the_context_gives() {
+    let whole = |text: &str| reader().whole(text.parse().unwrap()).to_string();
+    assert_eq!(whole("pr42"), "r12/pr42");
+    assert_eq!(whole("t2"), "s3/t2");
+    assert_eq!(whole("r13/pr42"), "r13/pr42");
+    assert_eq!(whole("s7"), "s7");
+}

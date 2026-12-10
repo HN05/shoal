@@ -31,6 +31,22 @@ impl Reader {
             false => selector,
         }
     }
+
+    /// The whole selector of `selector`, which this reader reads: with the
+    /// owner its context gives where it names none.
+    pub fn whole(&self, selector: Selector) -> Selector {
+        match selector {
+            Selector::Issue(item) | Selector::Pr(item) | Selector::Ci(item)
+                if item.repository.is_none() =>
+            {
+                selector.with_owner(self.repository.map(|number| number.get().into()))
+            }
+            Selector::Thread(item) | Selector::Approval(item) if item.space.is_none() => {
+                selector.with_owner(self.space.map(|number| number.get().into()))
+            }
+            whole => whole,
+        }
+    }
 }
 
 #[cfg(test)]
