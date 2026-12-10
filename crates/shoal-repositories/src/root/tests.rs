@@ -27,6 +27,19 @@ pub(crate) fn nothing() -> Recorded<'static> {
 }
 
 #[tokio::test]
+async fn a_chat_without_a_repository_prepares_root_dir_as_registration_does() {
+    let fixture = crate::stand_in::Fixture::new().await;
+    let root = fixture.repositories.prepare_chat_root().await.unwrap();
+    assert!(root.is_dir(), "{}", root.display());
+    // A repository registered afterwards keeps its directory there.
+    let checkout = shoal_core::test_support::repository(fixture.root.path(), "repo");
+    let registered = fixture.register(checkout.display()).await;
+    let root = std::fs::canonicalize(root).unwrap();
+    let directory = &registered.workspaces_dir;
+    assert!(directory.starts_with(&root), "{}", directory.display());
+}
+
+#[tokio::test]
 async fn an_excluded_root_refuses_a_sibling_that_resolves_into_state() {
     let (_temp, parent, root) = excluded_root();
     let state = parent.join("state");

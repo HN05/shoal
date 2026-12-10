@@ -1,20 +1,21 @@
 //! Trees below a chat without a repository, which takes children in every
 //! repository and whose scope reaches every space.
-use crate::daemon::scope::Access;
-use crate::execution::recovery::LastSessionExt;
-use crate::removal::{InspectionPolicy, UnsavedWork};
+use crate::daemon::approvals::ApprovalRequestExt;
+use crate::daemon::scope::{Access, Caller};
 use crate::{
     daemon::{
-        chats::NewSpaceRecord,
         Manager,
-        test_support::{ProcessGroup, agent_process, manager, repository},
+        approvals::{ApprovalRequest, Specification, Target},
+        test_support::{caller_in, chat, manager, repository, save_last_session},
     },
-    model::{Space, Repository, Workspace},
+    model::{Repository, Space, Workspace},
     protocol::{AgentMethod, AlertMethod, AlertTarget, ItemContext, ItemMethod, SpaceMethod},
     state::AgentState,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 /// Register a repository for each of `names`.
 async fn repositories(
@@ -36,36 +37,13 @@ async fn repositories(
     repos
 }
 
-/// Start the chat `name` without a repository, below `parent` when given,
-/// running as the returned process.
-async fn outside(
-    manager: &std::sync::Arc<Manager>,
-    name: &str,
-    parent: Option<&SpaceId>,
-) -> (Space, ProcessGroup) {
-    let new = NewSpaceRecord {
-        pooled: None,
-        disposable: false,
-        priority: None,
-        narrowing: Default::default(),
-        name: name.into(),
-        agent: "claude".into(),
-        mode: "orchestrate".into(),
-        origin: None,
-        parent: parent.cloned(),
-    };
-    let chat = manager
-        .spaces
-        .record_space_without_worktree(&**manager, None, new)
-        .await
-        .unwrap();
-    let chat = manager.run_chat_agent(chat, None).await.unwrap();
-    let process = agent_process(manager, &chat.id).await;
-    (chat, process)
+/// Start the master session `name`, a chat without a repository.
+async fn outside(manager: &std::sync::Arc<Manager>, name: &str) -> Space {
+    chat(manager, name, "orchestrate", None, None).await
 }
 
 /// Create the workspace `name` of `repository` below `parent` when given,
-/// with an agent.
+/// with a working agent.
 async fn worked(
     manager: &Manager,
     repository: &Repository,
@@ -98,40 +76,59 @@ async fn worked(
     workspace
 }
 
-#[tokio::test]
-async fn a_chat_without_a_repository_prepares_root_dir_as_registration_does() {
-    let (temp, manager) = manager().await;
-    let root = manager.repositories.prepare_chat_root().await.unwrap();
-    assert!(root.is_dir(), "{}", root.display());
-    // A repository registered afterwards keeps its directory there.
-    let repos = repositories(&temp, &manager, &["repo"]).await;
-    let directory = repos[0].workspaces_dir.clone();
-    let root = std::fs::canonicalize(root).unwrap();
-    assert!(directory.starts_with(&root), "{}", directory.display());
+/// Request the secret `secret` for `workspace` and route it, returning
+/// its decider.
+async fn decider(manager: &Manager, workspace: &Workspace, secret: &str) -> Option<SpaceId> {
+    let requested = manager
+        .coordination
+        .request_approval(ApprovalRequest::new(
+            &workspace.id,
+            Target::Secret(secret.into()),
+            "default",
+            Specification::Secret(shoal_protocol::approvals::SecretSpecification {
+                value: shoal_protocol::config::value::Value::Cmd {
+                    cmd: vec!["token-source".into()],
+                    on: None,
+                },
+                tools: vec![],
+            }),
+            Lifetime::Workspace,
+            Some("Publish the package"),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    (manager.coordination)
+        .notify_approval(manager, &requested)
+        .await;
+    let routed = manager
+        .coordination
+        .approval_request(requested.number)
+        .await
+        .unwrap();
+    routed.unwrap().decider
 }
 
 #[tokio::test]
 async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo", "other"]).await;
-    let (master, _process) = outside(&manager, "master", None).await;
+    let master = outside(&manager, "master").await;
     let below = worked(&manager, &repos[1], "below", Some(&master.id)).await;
     let user = worked(&manager, &repos[0], "user", None).await;
     assert_eq!(
-        super::mixed::decider(&manager, &below, "first").await,
+        decider(&manager, &below, "first").await,
         Some(master.id.clone())
     );
-    assert_eq!(super::mixed::decider(&manager, &user, "second").await, None);
+    assert_eq!(decider(&manager, &user, "second").await, None);
 
     // Its hooks receive what the space below it sends, and acknowledge it.
     manager
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &below.id,
-            ))),
-            crate::protocol::AlertTarget::Up,
+            &caller_in(&SpaceSelector::id(&below.id)),
+            AlertTarget::Up,
             "done".into(),
             Vec::new(),
         )
@@ -143,12 +140,14 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
         .await
         .unwrap();
     let last = delivered.alerts.last().map(|alert| alert.text());
-    let done = format!("{} below: done", below.number);
+    let done = format!("{} below: done", Selector::from(below.number));
     assert_eq!(last, Some(done), "{delivered:?}");
     let deliveries = (delivered.updates.iter())
         .map(|update| update.delivery.clone())
         .collect();
-    let messages = delivered.alerts.iter().map(|message| message.id).collect();
+    let messages = (delivered.alerts.iter())
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
     let master_selector = SpaceSelector::id(&master.id);
     (manager.links)
         .acknowledge_pr_updates(&*manager, &master_selector, deliveries)
@@ -170,7 +169,7 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
 async fn a_broadcast_with_files_reaches_a_chat_without_a_repository() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo"]).await;
-    let (_master, _process) = outside(&manager, "master", None).await;
+    outside(&manager, "master").await;
     let talk = manager
         .start_chat(
             repos[0].id.clone().into(),
@@ -183,30 +182,28 @@ async fn a_broadcast_with_files_reaches_a_chat_without_a_repository() {
     let report = temp.path().join("report.md");
     std::fs::write(&report, "Plan").unwrap();
     let send = |attachments| {
-        manager
-            .coordination
-            .send_all_message(&*manager, None, None, "Note".into(), attachments)
+        manager.coordination.send_all_message(
+            &*manager,
+            Caller::root(),
+            None,
+            "Note".into(),
+            attachments,
+        )
     };
     let reached = send(vec![report.into()]).await.unwrap();
     let names = crate::daemon::test_support::names;
-    assert_eq!(
-        names(&reached.reached.now),
-        ["master", talk.name.as_str()]
-    );
+    assert_eq!(names(&reached.reached.now), ["master", talk.name.as_str()]);
     let reached = send(Vec::new()).await.unwrap();
-    assert_eq!(
-        names(&reached.reached.now),
-        ["master", talk.name.as_str()]
-    );
+    assert_eq!(names(&reached.reached.now), ["master", talk.name.as_str()]);
 }
 
 #[tokio::test]
 async fn a_chat_without_a_repository_copies_a_workspace_of_any_repository() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo", "other"]).await;
-    let (master, _process) = outside(&manager, "master", None).await;
+    let master = outside(&manager, "master").await;
     let user = worked(&manager, &repos[1], "user", None).await;
-    let caller = crate::daemon::scope::Caller {
+    let caller = Caller {
         space_id: master.id.clone(),
         execution: None,
         granted: None,
@@ -229,7 +226,7 @@ async fn a_chat_without_a_repository_copies_a_workspace_of_any_repository() {
 async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_change() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo", "other"]).await;
-    let (master, _process) = outside(&manager, "master", None).await;
+    let master = outside(&manager, "master").await;
     let user = worked(&manager, &repos[1], "user", None).await;
     let chat = manager
         .start_chat(
@@ -276,13 +273,13 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         .unwrap();
     let listed = manager
         .coordination
-        .visible_spaces(&*manager, Some(&caller))
+        .visible_spaces(&*manager, &caller)
         .await
         .unwrap();
     assert_eq!(listed.len(), 3);
     let visible = manager
         .coordination
-        .visible_repositories(&*manager, Some(&caller))
+        .visible_repositories(&*manager, &caller)
         .await
         .unwrap();
     assert_eq!(visible.len(), 2);
@@ -330,17 +327,11 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
     );
 
     // It resumes the agent of any space it reaches.
-    let last: crate::execution::recovery::LastSession = serde_json::from_value(
-        serde_json::json!({"execution": "e1", "agent": "claude", "mode": "worker"}),
-    )
-    .unwrap();
-    (manager.agents.save_last_session(&user.id, last))
-        .await
-        .unwrap();
+    save_last_session(&manager, &user.id).await;
     let mut resume = AgentMethod::ResumeAgent {
         space: SpaceSelector::id(&user.id),
         resume: crate::model::AgentResume {
-            executions: ["e1".into()].into(),
+            executions: [format!("stopped-{}", user.id).into()].into(),
             ..Default::default()
         },
     };

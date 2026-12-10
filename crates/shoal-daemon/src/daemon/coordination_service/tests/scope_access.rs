@@ -221,6 +221,36 @@ async fn a_scope_stops_every_space_it_reaches_but_its_own() {
     );
 }
 
+/// A scope restarts the agent of a space below its own, and neither its own
+/// nor one above it, whatever their kind.
+#[tokio::test]
+async fn a_scope_restarts_only_the_agents_below_its_space() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let root = (manager.create_workspace(&repo.id, "root".into(), None, None, None))
+        .await
+        .unwrap();
+    let planning = chat(&manager, "planning", "chat", Some(&repo), Some(&root.id)).await;
+    let worker = workspace_below(&manager, &repo, "worker", &planning.id, None).await;
+    for (space, allowed) in [(&root.id, true), (&planning.id, false), (&worker.id, false)] {
+        let token = shoal_protocol::scope_tokens::ScopeToken::from(space.as_str());
+        (manager.agents.executions())
+            .issue_scope(token.clone(), caller(space))
+            .await;
+        let mut restart = crate::protocol::AgentMethod::RestartAgent {
+            space: SpaceSelector::id(&planning.id),
+            restart: Default::default(),
+        };
+        let authorized = scope::authorize(&manager, Some(&token), &mut restart).await;
+        assert_eq!(authorized.is_ok(), allowed, "{space}");
+    }
+}
+
 /// `--all` selects a space its caller reads where its scope also reaches
 /// it, through `control_any_space`, and leaves out one it only reads.
 #[tokio::test]

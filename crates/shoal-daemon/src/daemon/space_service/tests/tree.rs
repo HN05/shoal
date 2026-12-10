@@ -20,6 +20,8 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
 use shoal_selectors::Selector;
 
+mod outside;
+
 #[tokio::test]
 async fn workspace_processes_reach_their_subtree_and_split_within_it() {
     let (temp, manager) = manager().await;

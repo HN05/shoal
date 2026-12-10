@@ -833,6 +833,43 @@ async fn removing_a_chat_without_a_repository_removes_its_children_in_every_repo
     }
 }
 
+#[tokio::test]
+async fn removing_a_workspace_removes_a_chat_below_it_and_what_is_below_that() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let root = manager
+        .create_workspace(&repo.id, "root".into(), None, None, None)
+        .await
+        .unwrap();
+    let chat = manager
+        .chat("planning", "chat", Some(&repo), Some(&root.id))
+        .await;
+    let worker = worked(&manager, &repo, "worker", Some(&chat.id)).await;
+    let check = manager
+        .spaces
+        .check_manual_removal(&*manager, &SpaceSelector::id(&root.id), false)
+        .await
+        .unwrap();
+    let below: Vec<_> = check.children.iter().map(|space| &space.id).collect();
+    assert_eq!(below, [&worker.id, &chat.id], "deepest first");
+
+    let removed = manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&root.id),
+            UnsavedWork::default(),
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    assert_eq!(removed.children, ["worker", "planning"]);
+    for id in [&root.id, &chat.id, &worker.id] {
+        let found = manager.spaces.find_space(id).await.unwrap();
+        assert!(found.is_none(), "{id}");
+    }
+}
+
 fn named(name: &str) -> SpaceRef {
     SpaceRef {
         id: SpaceId::generate(),
