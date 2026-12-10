@@ -227,12 +227,14 @@ impl CommandAdmission {
         daemon: &impl Daemon,
         space: SpaceSelector,
         command: CommandKey,
+        forwarded_arguments: bool,
         now: bool,
         admit_as: AdmitAs,
     ) -> Result<Self> {
         let method = QueueMethod::AdmitCommand {
             space,
             command,
+            forwarded_arguments,
             now,
             admit_as,
         };

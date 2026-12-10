@@ -25,6 +25,7 @@ async fn admitted_command_child() {
     // `--now` starts the first run at once, but not the one after a stop.
     let run = CommandRun {
         key: CommandKey::Named("build".into()),
+        forwarded_arguments: false,
         now: true,
     };
     let command = vec!["sh".into(), "-c".into(), COUNTED_RUNS.into()];
@@ -93,6 +94,7 @@ async fn nested_command_child() {
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let run = CommandRun {
         key: CommandKey::Named("nested".into()),
+        forwarded_arguments: false,
         now: false,
     };
     let command = vec!["true".into()];

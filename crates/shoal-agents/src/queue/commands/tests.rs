@@ -81,6 +81,7 @@ async fn request(
     let request = CommandRequest {
         space: SpaceSelector::id(&workspace.id),
         command,
+        forwarded_arguments: false,
         now,
         admit_as,
     };
@@ -116,6 +117,7 @@ fn reported_run(report: &str, peak: u64) -> RunReport {
         peak,
         duration_ms: 60_000,
         whole: true,
+        succeeded: true,
         oom_killed: false,
     }
 }

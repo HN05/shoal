@@ -93,6 +93,7 @@ fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunRep
         peak: memory.peak,
         duration_ms: took.as_millis().try_into().unwrap_or(u64::MAX),
         whole: matches!(outcome, Outcome::Exited(_)),
+        succeeded: matches!(outcome, Outcome::Exited(0)),
         oom_killed: memory.oom_kills > 0,
     }
 }

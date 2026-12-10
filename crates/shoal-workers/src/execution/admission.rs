@@ -56,6 +56,8 @@ fn retries() -> ExponentialBuilder {
 #[derive(Debug, Clone)]
 pub struct CommandRun {
     pub key: CommandKey,
+    /// Arguments follow the configured command `key` names.
+    pub forwarded_arguments: bool,
     /// Run it at once, whatever the limits.
     pub now: bool,
 }
@@ -133,7 +135,7 @@ impl Admission {
         let request = Request {
             paths,
             space,
-            key: &run.key,
+            run,
             now,
             admit_as,
         };
@@ -171,6 +173,7 @@ impl Admission {
             paths: paths.clone(),
             space: space.clone(),
             key: run.key.clone(),
+            forwarded_arguments: run.forwarded_arguments,
             shared: Arc::downgrade(&shared),
         };
         let registered = shared.execution.subscribe();
@@ -459,7 +462,7 @@ async fn received(listener: &mut Option<Signal>) {
 struct Request<'a> {
     paths: &'a CommandPaths,
     space: &'a SpaceSelector,
-    key: &'a CommandKey,
+    run: &'a CommandRun,
     now: bool,
     admit_as: AdmitAs,
 }
@@ -473,14 +476,14 @@ impl Request<'_> {
         let mut delays = Delays::new(retries());
         loop {
             let mut link = self.send().await?;
-            match admitted(&mut link, Some(self.key)).await? {
+            match admitted(&mut link, Some(&self.run.key)).await? {
                 Waited::HungUp { waited } => {
                     if waited {
                         delays.reset();
                     }
                     eprintln!(
                         "shoal: the daemon hung up while {} waited; asking again",
-                        self.key
+                        self.run.key
                     );
                     tokio::time::sleep(delays.take()).await;
                 }
@@ -493,8 +496,10 @@ impl Request<'_> {
     }
 
     async fn send(&self) -> Result<CommandAdmission> {
-        let (space, key) = (self.space.clone(), self.key.clone());
-        CommandAdmission::request(self.paths, space, key, self.now, self.admit_as.clone()).await
+        let (space, key) = (self.space.clone(), self.run.key.clone());
+        let forwarded = self.run.forwarded_arguments;
+        let admit_as = self.admit_as.clone();
+        CommandAdmission::request(self.paths, space, key, forwarded, self.now, admit_as).await
     }
 }
 
@@ -582,6 +587,7 @@ struct Holding {
     paths: CommandPaths,
     space: SpaceSelector,
     key: CommandKey,
+    forwarded_arguments: bool,
     shared: std::sync::Weak<Shared>,
 }
 
@@ -770,6 +776,7 @@ impl Holding {
             &self.paths,
             self.space.clone(),
             self.key.clone(),
+            self.forwarded_arguments,
             false,
             admit_as,
         );

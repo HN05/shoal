@@ -213,9 +213,11 @@ async fn run_defined(
         .send(&ctx.paths)
         .await?;
     let commands = Commands::from([(name.to_owned(), argv)]);
+    let forwarded_arguments = !args.is_empty();
     let command = expand(&ctx.paths, &commands, name, &inspection.workspace, args).await?;
     let run = CommandRun {
         key: CommandKey::Named(name.to_owned()),
+        forwarded_arguments,
         now,
     };
     shoal_workers::execution::run_command(

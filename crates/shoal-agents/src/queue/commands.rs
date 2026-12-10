@@ -43,6 +43,8 @@ const HELD_POLL: Duration = Duration::from_secs(2);
 pub struct CommandRequest {
     pub space: SpaceSelector,
     pub command: CommandKey,
+    /// Arguments follow the configured command.
+    pub forwarded_arguments: bool,
     /// Admit it at once, whatever the limits.
     pub now: bool,
     pub admit_as: AdmitAs,
@@ -330,6 +332,7 @@ impl Agents {
             duration_ms,
             whole,
             oom_killed,
+            ..
         } = ran
         else {
             return false;

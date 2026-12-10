@@ -47,6 +47,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
             peak: 1,
             duration_ms: 1,
             whole: true,
+            succeeded: true,
             oom_killed: false,
         };
         admission.end(ran).await;
@@ -105,6 +106,7 @@ fn waiting_wrapper(
 fn test_run() -> CommandRun {
     CommandRun {
         key: CommandKey::Named("test".into()),
+        forwarded_arguments: false,
         now: false,
     }
 }

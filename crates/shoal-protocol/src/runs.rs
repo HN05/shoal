@@ -169,15 +169,31 @@ pub enum RunReport {
         swapped: u64,
     },
     /// `peak` is in bytes, and `whole` says the run ended on its own rather
-    /// than being stopped or interrupted. `report` names this report, which
-    /// the daemon records once however often the wrapper sends it.
+    /// than being stopped or interrupted, `succeeded` that it exited with
+    /// status 0. `report` names this report, which the daemon records once
+    /// however often the wrapper sends it.
     Ran {
         report: ReportId,
         peak: u64,
         duration_ms: u64,
         whole: bool,
+        #[serde(default)]
+        succeeded: bool,
         oom_killed: bool,
     },
+}
+
+impl RunReport {
+    /// Whether it reports a run's end with exit status 0.
+    pub fn succeeded(&self) -> bool {
+        matches!(
+            self,
+            Self::Ran {
+                succeeded: true,
+                ..
+            }
+        )
+    }
 }
 
 fn is_zero(bytes: &u64) -> bool {

@@ -20,6 +20,7 @@ pub(in crate::cli::commands) async fn exec(
     let argv = command.iter().map(|arg| arg.to_string_lossy().into_owned());
     let run = CommandRun {
         key: CommandKey::Argv(argv.collect()),
+        forwarded_arguments: false,
         now,
     };
     shoal_workers::execution::run_command(ctx.caller(), workspace, command, Some(run)).await
