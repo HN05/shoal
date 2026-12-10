@@ -35,19 +35,13 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         "UPDATE workspaces SET state='ready',record='{}' WHERE id='w'",
         [],
     )?;
-    // The completion's writer journals it, and a trigger its withdrawal.
-    db.execute(
-        "INSERT INTO space_completion(space_id,record) VALUES ('w','{}')",
-        [],
-    )?;
-    db.execute("DELETE FROM space_completion WHERE space_id='w'", [])?;
     db.execute("DELETE FROM spaces WHERE id='w'", [])?;
     let records = journal_records(&db)?;
     let kinds: Vec<_> = records
         .iter()
         .map(|r| r["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, ["created", "setup_failed", "ready", "undone"]);
+    assert_eq!(kinds, ["created", "setup_failed", "ready"]);
     assert_eq!(records[1]["error"], "setup error");
     assert!(records.iter().all(|r| r["space_id"] == "w"
         && r["worktree"].is_object()

@@ -59,7 +59,7 @@ pub fn load_states<P: RepositoryPart>(
     spaces: &mut [Space<P>],
 ) -> Result<()> {
     let ids: Vec<SpaceId> = spaces.iter().map(|space| space.id.clone()).collect();
-    let mut states = snapshot::states(db, records, &ids, snapshot::Decoding::Shown)?;
+    let mut states = snapshot::states(db, records, &ids)?;
     for space in spaces {
         if let Some(state) = states.remove(&space.id) {
             space.space_state = state;

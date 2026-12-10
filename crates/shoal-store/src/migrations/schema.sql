@@ -470,10 +470,6 @@ WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
         json_object('parent_id', NEW.parent_id));
 END;
 
-CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
-    SELECT journal_append('undone', OLD.space_id, json_object());
-END;
-
 CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents
 WHEN NEW.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
     SELECT journal_append('parent_changed', NEW.space_id,

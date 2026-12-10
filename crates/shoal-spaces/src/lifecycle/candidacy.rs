@@ -9,7 +9,7 @@ use crate::{
     model::{CleanupReason, Space},
     process,
     removal::IdleRestore,
-    spaces::snapshot::{self, Decoding},
+    spaces::snapshot,
     time::UnixTime,
 };
 use anyhow::Result;
@@ -39,7 +39,7 @@ impl Spaces {
     async fn recorded_state(&self, id: &SpaceId) -> Result<SpaceState> {
         let (id, records) = (id.to_owned(), self.records.clone());
         (self.store)
-            .read(move |db| snapshot::state(db, &*records, &id, Decoding::Strict))
+            .read(move |db| snapshot::state(db, &*records, &id))
             .await
     }
 

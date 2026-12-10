@@ -195,14 +195,14 @@ fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
 
 /// The completion ends with the kind the space had.
 fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM space_completion WHERE space_id=?1", [id])?;
+    crate::spaces::done::rows::forget(tx, id);
     Ok(())
 }
 
 fn chat_row(db: &Connection, state: &State, id: &SpaceId) -> Result<ChatRow> {
     Ok(ChatRow {
         scope_token: tokens::agent_token(state, id),
-        space_completion: kept_completion(db, id)?,
+        space_completion: kept_completion(state, id),
         columns: chat_columns(db, id)?,
     })
 }
@@ -234,16 +234,14 @@ fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
     .with_context(|| format!("no chat {id}"))
 }
 
-fn kept_completion(db: &Connection, id: &SpaceId) -> Result<Option<KeptCompletion>> {
-    let Some((completion, cause)) = crate::spaces::done::rows::read_with_cause(db, id)? else {
-        return Ok(None);
-    };
+fn kept_completion(state: &State, id: &SpaceId) -> Option<KeptCompletion> {
+    let (completion, cause) = crate::spaces::done::rows::read_with_cause(state, id)?;
     let (record, error) = StoredCompletion::split(&completion);
-    Ok(Some(KeptCompletion {
+    Some(KeptCompletion {
         record,
         error,
         cause,
-    }))
+    })
 }
 
 fn give_back_chat_row(tx: &Write<'_>, id: &SpaceId, row: &ChatRow) -> Result<()> {

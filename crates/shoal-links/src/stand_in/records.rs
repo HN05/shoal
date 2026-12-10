@@ -4,6 +4,8 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::State;
+use std::collections::HashSet;
 
 use crate::daemon::{
     AlertRecords, ApprovalRecords, BaseRecords, ConflictRecords, ReadyMarkRecords, Records,
@@ -17,6 +19,8 @@ pub struct StandInRecords {
     pub bases: Box<dyn BaseRecords>,
     pub tree: Box<dyn TreeRecords>,
     pub alerts: Box<dyn AlertRecords>,
+    /// The spaces whose work is done.
+    pub done: HashSet<SpaceId>,
 }
 
 impl Default for StandInRecords {
@@ -26,6 +30,7 @@ impl Default for StandInRecords {
             bases: Box::new(Absent),
             tree: Box::new(Absent),
             alerts: Box::new(Absent),
+            done: HashSet::new(),
         }
     }
 }
@@ -67,5 +72,9 @@ impl SpaceRecords for StandInRecords {
 
     fn accepts_links(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
         Ok(true)
+    }
+
+    fn space_done(&self, _: &State, id: &SpaceId) -> bool {
+        self.done.contains(id)
     }
 }

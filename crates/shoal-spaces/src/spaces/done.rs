@@ -4,7 +4,6 @@ use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
 use anyhow::{Context, Result, ensure};
-use rusqlite::OptionalExtension;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
@@ -78,8 +77,7 @@ impl Spaces {
     }
 
     pub async fn completion(&self, id: &SpaceId) -> Result<Option<Completion>> {
-        let id = id.to_owned();
-        self.store.read(move |db| recorded(db, &id)).await
+        Ok(recorded(&self.store.state(), id))
     }
 
     /// As `shoal done --integrated` records it, keeping what a completion
@@ -94,7 +92,7 @@ impl Spaces {
         let follow_ups = self
             .store
             .write(move |tx| {
-                let completion = decide::integrated(recorded(tx, &id)?, head);
+                let completion = decide::integrated(recorded(&tx.state(), &id), head);
                 let (_, follow_ups) = record_completion(tx, &*records, &id, &completion)?;
                 Ok(follow_ups)
             })
@@ -230,8 +228,33 @@ impl Spaces {
     }
 }
 
-pub fn recorded(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Completion>> {
-    rows::read(db, id)
+pub fn recorded(state: &shoal_store::State, id: &SpaceId) -> Option<Completion> {
+    rows::read(state, id)
+}
+
+/// Whether `shoal done` recorded the work of the space `id` complete.
+pub fn is_done(state: &shoal_store::State, id: &SpaceId) -> bool {
+    rows::done(state, id)
+}
+
+/// The spaces whose work `shoal done` recorded complete.
+pub fn done_spaces(state: &shoal_store::State) -> std::collections::HashSet<SpaceId> {
+    rows::done_spaces(state)
+}
+
+/// Record the space `id` done at no commit in particular, without cleanup,
+/// as a test needs it before what reads a completion.
+#[cfg(any(test, feature = "test-support"))]
+pub fn record_done(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let completion = Completion {
+        head: "0".repeat(40).parse()?,
+        cleanup: false,
+        integrated: false,
+        results: Vec::new(),
+        summary: None,
+        error: None,
+    };
+    rows::write(tx, id, &completion, EventCause::Manual)
 }
 
 /// Returns whether it differs from the recorded one in any field. Refuses a
@@ -244,7 +267,7 @@ pub fn record_completion(
     completion: &Completion,
 ) -> Result<(bool, FollowUps)> {
     super::pooled::ensure_staying(&tx.read(), records, id)?;
-    let recorded = rows::read(tx, id)?;
+    let recorded = rows::read(&tx.state(), id);
     rows::write(tx, id, completion, EventCause::Manual)?;
     let changed = recorded.as_ref() != Some(completion);
     Ok((changed, completion_changed(id)))
@@ -252,17 +275,7 @@ pub fn record_completion(
 
 /// With what its withdrawal causes.
 pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<(Completion, FollowUps)>> {
-    let taken = tx
-        .query_row(
-            &format!(
-                "DELETE FROM space_completion WHERE space_id=?1 RETURNING {}",
-                rows::COLUMNS
-            ),
-            [id],
-            rows::completion,
-        )
-        .optional()?
-        .flatten();
+    let taken = rows::forget(tx, id);
     Ok(taken.map(|completion| (completion, completion_changed(id))))
 }
 

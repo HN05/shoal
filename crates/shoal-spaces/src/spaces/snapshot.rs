@@ -20,25 +20,9 @@ use crate::state::WorkspaceState;
 mod agents;
 mod claims;
 
-/// How a read takes a completion that does not decode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Decoding {
-    /// It fails the read, as cleanup's must, since such a record is a store
-    /// defect.
-    Strict,
-    /// It reads as none, and the daemon log says why, so lists still show
-    /// the space.
-    Shown,
-}
-
 /// The state of the space `id`, as the store records it.
-pub fn state(
-    db: &Read<'_>,
-    records: &dyn Records,
-    id: &SpaceId,
-    decoding: Decoding,
-) -> Result<SpaceState> {
-    let found = Found::read(db, records, std::slice::from_ref(id), decoding)?;
+pub fn state(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<SpaceState> {
+    let found = Found::read(db, records, std::slice::from_ref(id))?;
     Ok(SpaceState::of(&found.snapshot(id)))
 }
 
@@ -47,9 +31,8 @@ pub fn states(
     db: &Read<'_>,
     records: &dyn Records,
     ids: &[SpaceId],
-    decoding: Decoding,
 ) -> Result<HashMap<SpaceId, SpaceState>> {
-    let found = Found::read(db, records, ids, decoding)?;
+    let found = Found::read(db, records, ids)?;
     Ok((ids.iter())
         .map(|id| (id.clone(), SpaceState::of(&found.snapshot(id))))
         .collect())
@@ -68,19 +51,14 @@ struct Found {
 }
 
 impl Found {
-    fn read(
-        db: &Read<'_>,
-        records: &dyn Records,
-        ids: &[SpaceId],
-        decoding: Decoding,
-    ) -> Result<Self> {
+    fn read(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Self> {
         let among = Among::new(ids);
         let ancestors = shoal_store::tree::ancestors_among(db, &among)?;
         let around = around(ids, &ancestors);
         Ok(Self {
             worktrees: worktree_states(db, &among)?,
             moving: super::export::records::carrying_phases(db.state(), ids)?,
-            completions: completions(db, &around, decoding)?,
+            completions: crate::spaces::done::rows::read_among(db.state(), around.ids()),
             blocked: crate::progress::blocked_among(db.state(), &among),
             agents: agents::Agents::read(db, records, &around)?,
             claims: claims::Claims::read(db, records, &among)?,
@@ -129,26 +107,6 @@ fn around(ids: &[SpaceId], ancestors: &HashMap<SpaceId, Vec<SpaceRef>>) -> Among
     let above = ancestors.values().flatten().map(|ancestor| &ancestor.id);
     let spaces: BTreeSet<&SpaceId> = ids.iter().chain(above).collect();
     Among::new(spaces)
-}
-
-/// The completion of each space `among` covers that has one, taken as
-/// `decoding` says.
-fn completions(
-    db: &Connection,
-    among: &Among,
-    decoding: Decoding,
-) -> Result<HashMap<SpaceId, Completion>> {
-    let mut completions = HashMap::new();
-    for (id, read) in crate::spaces::done::rows::read_among(db, among)? {
-        let completion = match decoding {
-            Decoding::Strict => Some(read?),
-            Decoding::Shown => crate::spaces::done::rows::shown(&id, read.map(Some)),
-        };
-        if let Some(completion) = completion {
-            completions.insert(id, completion);
-        }
-    }
-    Ok(completions)
 }
 
 /// The worktree state of each workspace `among` covers.

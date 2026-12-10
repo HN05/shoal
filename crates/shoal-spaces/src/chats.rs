@@ -434,11 +434,9 @@ fn recorded_rows(
     db.prepare(&format!(
         "SELECT space.id,space.repository_id,space.record AS space_record,
                     space.rowid AS position,
-                    space_completion.record,
                     space.number,space.root_dir,space.narrowing,space.disposable,
                     space.task
              FROM spaces space
-                LEFT JOIN space_completion ON space_completion.space_id=space.id
              WHERE space.id NOT IN (SELECT id FROM workspaces) AND {}=?1",
         shoal_store::spaces::built_in("space.id")
     ))?
@@ -454,8 +452,7 @@ fn recorded_rows(
             None => (root_dir.as_deref())
                 .map(|root| tmp_dirs::Layout::outside_repositories(root, owner).locate(&id)),
         };
-        let completion = crate::spaces::done::rows::completion(row).map_err(Into::into);
-        let completion = crate::spaces::done::rows::shown(&id, completion);
+        let completion = crate::spaces::done::rows::read(db.state(), &id);
         let stored = shoal_store::space_records::stored(row, "space_record")?;
         let chat = Space {
             hidden: stored.hidden,

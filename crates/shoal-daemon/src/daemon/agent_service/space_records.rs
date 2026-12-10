@@ -37,7 +37,7 @@ impl SpaceRecords for AgentRecords {
     }
 
     fn space_done(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-        Ok(spaces::done::recorded(db, id)?.is_some())
+        Ok(spaces::done::is_done(db.state(), id))
     }
 
     fn record_space_mode(
@@ -82,7 +82,7 @@ impl SpaceRecords for AgentRecords {
                 number: request.number,
                 about: request.subject(),
             }),
-            done: spaces::done::recorded(db, id)?.map(|completion| completion.summary),
+            done: spaces::done::recorded(db.state(), id).map(|completion| completion.summary),
             ready: (ready_marks::list(db.state(), id)?.into_iter().next())
                 .map(|mark| mark.url.map(|url| url.url().to_owned())),
             progress: progress::current(db.state(), id).map_or_else(Steps::default, |progress| {

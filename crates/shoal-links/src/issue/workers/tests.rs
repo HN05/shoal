@@ -9,6 +9,7 @@ use shoal_store::Write;
 use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::{Claimant, check_claim, workers};
+use crate::stand_in::StandInRecords;
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 
@@ -33,7 +34,11 @@ fn assign(db: &Write<'_>, id: &SpaceId) {
 }
 
 fn names(db: &Write<'_>, claimant: Claimant<'_>) -> Vec<String> {
-    let found = workers(&db.read(), ISSUE, claimant, &HashSet::new()).unwrap();
+    names_besides(db, &StandInRecords::default(), claimant)
+}
+
+fn names_besides(db: &Write<'_>, records: &StandInRecords, claimant: Claimant<'_>) -> Vec<String> {
+    let found = workers(&db.read(), records, ISSUE, claimant, &HashSet::new()).unwrap();
     found
         .into_iter()
         .map(|worker| worker.id.to_string())
@@ -49,6 +54,7 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
 
     let refused = check_claim(
         &db.read(),
+        &StandInRecords::default(),
         &issue(),
         (Claimant::Space(&claimant), &HashSet::new()),
         Claim::Sole,
@@ -78,6 +84,7 @@ fn a_shared_claim_returns_the_other_workers() {
 
     let shared = check_claim(
         &db.read(),
+        &StandInRecords::default(),
         &issue(),
         (Claimant::Space(&claimant), &HashSet::new()),
         Claim::Shared,
@@ -120,9 +127,12 @@ fn a_done_space_never_counts() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let finished = worker(&db, "finished");
-    seeds::done(&db, &finished).unwrap();
+    let records = StandInRecords {
+        done: HashSet::from([finished]),
+        ..StandInRecords::default()
+    };
 
-    assert!(names(&db, Claimant::Below(None)).is_empty());
+    assert!(names_besides(&db, &records, Claimant::Below(None)).is_empty());
 }
 
 #[test]

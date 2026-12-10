@@ -1,8 +1,17 @@
 use super::*;
 
-/// Completions as their rows keep them, which take every part of their
+/// Completions as their records keep them, which take every part of their
 /// shape.
 pub(super) fn samples() -> Vec<StoredRow> {
+    let samples = (column_samples().into_iter().enumerate()).map(|(index, mut sample)| {
+        sample["space_id"] = serde_json::json!(format!("space-{index}"));
+        sample
+    });
+    serde_json::from_value(serde_json::Value::Array(samples.collect())).unwrap()
+}
+
+/// Completions as core's space_completion rows kept them.
+fn column_samples() -> Vec<serde_json::Value> {
     let mut samples = vec![
         serde_json::json!({"head": "a".repeat(40), "cleanup": true, "integrated": false,
             "results": [{"id": 3, "name": "report.md"}], "summary": "found it",
@@ -14,7 +23,25 @@ pub(super) fn samples() -> Vec<StoredRow> {
         serde_json::json!({"head": "c".repeat(40), "cleanup": false, "integrated": false,
             "cause": cause})
     }));
-    serde_json::from_value(serde_json::Value::Array(samples)).unwrap()
+    samples
+}
+
+shoal_store::stored_record! {
+    /// What core's space_completion table keeps of a completion beside its
+    /// space. No code reads it since the completions moved into records:
+    /// core keeps the table, which the spaces' migration reads, until the
+    /// floor passes that migration.
+    CompletionColumn(ColumnRecord) in space_completion.record;
+    samples = serde_json::from_value(serde_json::Value::Array(column_samples())).unwrap();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct ColumnRecord {
+    #[serde(flatten)]
+    completion: StoredCompletion,
+    cause: EventCause,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 /// The causes the first samples leave out.
@@ -48,11 +75,15 @@ fn completion(error: Option<&str>) -> Completion {
 #[test]
 fn a_completion_round_trips_through_its_record() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
+    shoal_store::test_support::seeds::bare_space(&db, &id)?;
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let failed = completion(Some("cleanup failed"));
     write(db, &id, &failed, EventCause::Idle)?;
-    assert_eq!(read_with_cause(db, &id)?, Some((failed, EventCause::Idle)));
+    assert_eq!(
+        read_with_cause(&db.state(), &id),
+        Some((failed, EventCause::Idle))
+    );
     Ok(())
 }
 

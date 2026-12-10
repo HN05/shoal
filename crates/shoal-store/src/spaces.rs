@@ -1,5 +1,5 @@
-//! The reads of a space's own row, its workspace's and its completion that
-//! the subsystems share.
+//! The reads of a space's own row and its workspace's that the subsystems
+//! share.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
@@ -9,10 +9,9 @@ use shoal_ids::{
 };
 use shoal_protocol::{model::Workspace, space_names::SpaceSelector, state::WorkspaceState};
 
-use crate::{WORKSPACE_COLUMNS, Write, exists};
+use crate::{WORKSPACE_COLUMNS, exists};
 
-/// What a space records of its worktree, workspace lifecycle and
-/// completion.
+/// What a space records of its worktree and workspace lifecycle.
 #[derive(Clone, Debug)]
 pub struct SpaceFacts {
     pub id: SpaceId,
@@ -24,7 +23,6 @@ pub struct SpaceFacts {
     /// A workspace's lifecycle state; none for a chat.
     pub state: Option<WorkspaceState>,
     pub setup_finished: bool,
-    pub done: bool,
 }
 
 impl SpaceFacts {
@@ -38,8 +36,7 @@ impl SpaceFacts {
 /// What [`space_facts`] reads of a space, before its condition.
 const SPACE_FACTS: &str = "SELECT s.id,s.number,w.id IS NOT NULL,s.repository_id,
     s.record AS space_record,w.state,
-    COALESCE(w.setup_finished,0),
-    EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
+    COALESCE(w.setup_finished,0)
     FROM spaces s LEFT JOIN workspaces w USING(id)";
 
 fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
@@ -51,7 +48,6 @@ fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
         name: crate::space_records::name(row, "space_record")?.to_string(),
         state: row.get(5)?,
         setup_finished: row.get(6)?,
-        done: row.get(7)?,
     })
 }
 
@@ -150,22 +146,6 @@ pub fn is_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
         "SELECT 1 FROM spaces WHERE id=?1 AND id NOT IN (SELECT id FROM workspaces)",
         [id],
     )
-}
-
-/// Where a space's work stands, as `shoal done` records it.
-#[must_use]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Work {
-    Unfinished,
-    Done,
-}
-
-/// Where the work of the space `id` stands, read in the write that acts
-/// only on unfinished work, since `shoal done` may commit after an earlier
-/// read.
-pub fn work(tx: &Write<'_>, id: &SpaceId) -> Result<Work> {
-    let done = exists(tx, "SELECT 1 FROM space_completion WHERE space_id=?1", [id])?;
-    Ok(if done { Work::Done } else { Work::Unfinished })
 }
 
 #[cfg(test)]

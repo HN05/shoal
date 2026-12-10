@@ -104,7 +104,7 @@ async fn a_done_space_works_the_issue_no_more() {
     let fixture = worked(&["first", "second"]).await;
     let first = fixture.workspaces[0].id.clone();
     (fixture.manager.store)
-        .write(move |db| shoal_store::test_support::seeds::done(db, &first))
+        .write(move |db| shoal_spaces::spaces::done::record_done(db, &first))
         .await
         .unwrap();
 

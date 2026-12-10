@@ -269,7 +269,8 @@ async fn failed_step_does_not_skip_later_steps() {
         .store
         .write(|db| {
             db.execute_batch(
-                "CREATE TEMP TRIGGER full_disk BEFORE UPDATE ON space_completion
+                "CREATE TEMP TRIGGER full_disk BEFORE INSERT ON log
+                     WHEN NEW.kind='space_completion'
                      BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
             )?;
             Ok(())

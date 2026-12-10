@@ -142,31 +142,6 @@ async fn repeating_a_completion_reruns_a_configured_hook() {
     assert_eq!(fs::read_to_string(&runs).unwrap(), "xx");
 }
 
-#[tokio::test]
-async fn undone_keeps_an_unreadable_completion() {
-    let (manager, workspace) = fixture().await;
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"unreadable\"')",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    assert!(
-        manager
-            .spaces
-            .undo_space_done(&*manager, &SpaceSelector::id(&workspace.id))
-            .await
-            .is_err()
-    );
-    assert!(manager.spaces.completion(&workspace.id).await.is_err());
-}
-
 #[test]
 fn a_notice_names_the_first_results_and_counts_the_rest() {
     let results: Vec<_> = ["report.md", "repro.sh", "trace.log", "a.png", "b.png"]

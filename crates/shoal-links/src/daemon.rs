@@ -427,6 +427,9 @@ pub trait SpaceRecords: Send + Sync {
 
     /// Whether the space `id` still exists and takes link changes now.
     fn accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+
+    /// Whether `shoal done` recorded the work of the space `id` complete.
+    fn space_done(&self, state: &State, id: &SpaceId) -> bool;
 }
 
 /// The ready marks spaces hold on the items they link.

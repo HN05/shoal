@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "EventCause": {
+      "enum": [
+        "manual",
+        "idle",
+        "issue",
+        "pr",
+        "completion",
+        "missing_directory",
+        "disk_space",
+        "merged",
+        "removed",
+        "parent",
+        "repository",
+        "parent_completion",
+        "start_failed",
+        "blocker",
+        "absorbed"
+      ],
+      "type": "string"
+    },
+    "HandedBack": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cause": {
+      "$ref": "#/$defs/EventCause"
+    },
+    "cleanup": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "integrated": {
+      "type": "boolean"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/HandedBack"
+      },
+      "type": "array"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "space_id",
+    "head",
+    "cleanup",
+    "integrated",
+    "cause"
+  ],
+  "title": "StoredRow",
+  "type": "object"
+}

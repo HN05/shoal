@@ -14,7 +14,6 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
-use shoal_store::spaces::{self, Work};
 use shoal_store::tree::OwnAgents;
 use shoal_store::{Read, Write};
 
@@ -291,7 +290,7 @@ fn recorded_urls(
     // reports, and a completion recorded since ends its check; a chat works
     // on none.
     let branch = if watches_branch(selection) && branch_report(&items) == poll.report {
-        checked_branch(db, id)?
+        checked_branch(db, records, id)?
     } else {
         None
     };
@@ -330,8 +329,8 @@ fn selected_items(
 
 /// The branch of the workspace `id` while its conflicts are checked: none
 /// for a chat, a workspace at a commit and one whose assignment is done.
-fn checked_branch(db: &Write<'_>, id: &SpaceId) -> Result<Option<String>> {
-    if spaces::work(db, id)? == Work::Done {
+fn checked_branch(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<String>> {
+    if records.spaces().space_done(&db.state(), id) {
         return Ok(None);
     }
     let workspace = shoal_store::spaces::find_workspace(db, id)?;

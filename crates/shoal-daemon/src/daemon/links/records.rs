@@ -65,6 +65,10 @@ impl SpaceRecords for LinkRecords {
     fn accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
         super::accepts_links(db, id)
     }
+
+    fn space_done(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_spaces::spaces::done::is_done(state, id)
+    }
 }
 
 impl ReadyMarkRecords for LinkRecords {

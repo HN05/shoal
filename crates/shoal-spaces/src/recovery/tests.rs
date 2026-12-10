@@ -12,7 +12,7 @@ use std::{sync::Arc, time::Duration};
 use tokio::time::timeout;
 
 #[tokio::test]
-async fn recovery_reads_only_its_executions_without_inspection_details() -> Result<()> {
+async fn recovery_reads_only_its_executions() -> Result<()> {
     for stop in [false, true] {
         let manager = Fixture::new().await;
         let path = repository(manager.root.path(), "repo");
@@ -29,10 +29,6 @@ async fn recovery_reads_only_its_executions_without_inspection_details() -> Resu
         manager
             .store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"invalid\"')",
-                    [&id],
-                )?;
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
                 seeds::bare_execution(db, "other", &other.id, ExecutionState::Running)?;
                 // A wrapper the daemon cannot read.
@@ -43,14 +39,6 @@ async fn recovery_reads_only_its_executions_without_inspection_details() -> Resu
                 Ok(())
             })
             .await?;
-        assert!(
-            manager
-                .spaces
-                .inspect_workspace(&*manager, &SpaceSelector::id(&workspace.id))
-                .await
-                .is_err()
-        );
-
         let report = manager
             .spaces
             .reconcile(

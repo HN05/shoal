@@ -178,12 +178,6 @@ fn cases() -> Vec<Case> {
                 "agent_state": {"state": null}})],
         ),
         case(
-            "space_undone",
-            "INSERT INTO space_completion(space_id,record) VALUES ('work','{}')",
-            "DELETE FROM space_completion WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "undone"})],
-        ),
-        case(
             "space_created",
             "",
             "BEGIN;

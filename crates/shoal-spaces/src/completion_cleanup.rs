@@ -148,7 +148,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let recorded = crate::spaces::done::rows::read_with_cause(db, &id)?;
+                let recorded = crate::spaces::done::rows::read_with_cause(db.state(), &id);
                 Ok(recorded.map_or(EventCause::Completion, |(_, cause)| cause))
             })
             .await
@@ -158,7 +158,10 @@ impl Spaces {
         let id = id.to_owned();
         let error = format!("{error:#}");
         self.store
-            .write(move |db| crate::spaces::done::rows::record_error(db, &id, error))
+            .write(move |db| {
+                crate::spaces::done::rows::record_error(db, &id, error);
+                Ok(())
+            })
             .await
     }
 }

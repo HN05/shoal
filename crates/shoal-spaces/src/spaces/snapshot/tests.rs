@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use super::Decoding;
 use crate::model::{Completion, EventCause, HoldPlacer};
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
@@ -100,14 +99,9 @@ async fn a_read_of_several_spaces_gives_each_the_state_it_has_alone() {
     let (records, read) = (manager.spaces.records.clone(), ids.clone());
     let (together, alone) = (manager.store)
         .read(move |db| {
-            let together = super::states(db, &*records, &read, Decoding::Shown)?;
+            let together = super::states(db, &*records, &read)?;
             let alone = (read.iter())
-                .map(|id| {
-                    Ok((
-                        id.clone(),
-                        super::state(db, &*records, id, Decoding::Shown)?,
-                    ))
-                })
+                .map(|id| Ok((id.clone(), super::state(db, &*records, id)?)))
                 .collect::<anyhow::Result<HashMap<_, _>>>()?;
             Ok((together, alone))
         })
@@ -134,11 +128,11 @@ async fn reading_more_spaces_runs_no_more_statements() {
     let (one, all) = (&children[..1], [&[parent][..], &children].concat());
     let (_, alone) = statements_run(&mut db, |db| {
         let read = read_with(db, crate::migrations::TESTED).unwrap();
-        super::states(&read, &*records, one, Decoding::Shown).unwrap()
+        super::states(&read, &*records, one).unwrap()
     });
     let (_, together) = statements_run(&mut db, |db| {
         let read = read_with(db, crate::migrations::TESTED).unwrap();
-        super::states(&read, &*records, &all, Decoding::Shown).unwrap()
+        super::states(&read, &*records, &all).unwrap()
     });
     assert_eq!(together, alone);
 }

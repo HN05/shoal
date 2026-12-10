@@ -229,8 +229,6 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
         crate::forge::items::link::LinkKind::Issue,
         "https://forge.example/team/repo/issues/1",
     )?;
-    seeds::done(db, &SpaceId::from("c"))?;
-    db.execute("DELETE FROM space_completion WHERE space_id='c'", [])?;
     let entries = shoal_store::test_support::journal::entries(db)?;
     let events: Vec<(&str, EventDetails)> = (entries.iter())
         .filter_map(|entry| {
@@ -239,15 +237,7 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
         })
         .collect();
     let kinds: Vec<_> = events.iter().map(|(_, event)| event.kind()).collect();
-    assert_eq!(
-        kinds,
-        [
-            EventKind::Created,
-            EventKind::Linked,
-            EventKind::Completed,
-            EventKind::Undone
-        ]
-    );
+    assert_eq!(kinds, [EventKind::Created, EventKind::Linked]);
     for (space, event) in &events {
         assert_eq!(*space, "c");
         assert_eq!(event.space_id.as_str(), "c");

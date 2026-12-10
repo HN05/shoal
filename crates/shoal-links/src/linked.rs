@@ -94,14 +94,11 @@ pub fn refresh_titles(tx: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> R
 
 /// The issues that a space not done, a workspace or a chat, links as
 /// assigned.
-pub fn issues_in_work(read: &Read) -> Result<HashSet<ItemRef>> {
-    let mut working = read.prepare_cached(
-        "SELECT 1 FROM spaces s WHERE s.id=?1
-         AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)",
-    )?;
+pub fn issues_in_work(read: &Read, done: &HashSet<SpaceId>) -> Result<HashSet<ItemRef>> {
+    let mut working = read.prepare_cached("SELECT 1 FROM spaces s WHERE s.id=?1")?;
     let mut worked = HashSet::new();
     for (space, url) in details::all(read.state()) {
-        if !worked.contains(url) && working.exists([space])? {
+        if !worked.contains(url) && !done.contains(space) && working.exists([space])? {
             worked.insert(url);
         }
     }

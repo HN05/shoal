@@ -5,18 +5,6 @@ use super::*;
 use crate::test_support::{migrated, seeds, write};
 
 #[test]
-fn a_done_space_is_done_and_its_neighbour_unfinished() -> Result<()> {
-    let mut db = migrated()?;
-    let tx = write(&mut db)?;
-    let done = seeds::ready_workspace(&tx, "repo", "topic", "topic")?;
-    let open = seeds::ready_workspace(&tx, "repo", "other", "other")?;
-    seeds::done(&tx, &done.id)?;
-    assert_eq!(work(&tx, &done.id)?, Work::Done);
-    assert_eq!(work(&tx, &open.id)?, Work::Unfinished);
-    Ok(())
-}
-
-#[test]
 fn a_space_shows_as_its_number_and_a_removed_one_as_its_id() -> Result<()> {
     let mut db = migrated()?;
     let db = crate::test_support::write(&mut db)?;

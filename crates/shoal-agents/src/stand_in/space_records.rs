@@ -36,9 +36,10 @@ impl SpaceRecords for Recorded {
         Ok(())
     }
 
-    /// No space records a completion, as [`super::completions`] says.
-    fn space_done(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    /// A space is done once its record holds a completion.
+    fn space_done(&self, _: &Read<'_>, id: &SpaceId) -> Result<bool> {
+        let spaces = self.spaces.lock().unwrap();
+        Ok((spaces.iter()).any(|space| space.id == *id && space.completion.is_some()))
     }
 
     fn record_space_mode(

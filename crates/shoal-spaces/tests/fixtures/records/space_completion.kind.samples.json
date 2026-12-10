@@ -1,0 +1,115 @@
+[
+  {
+    "cause": "manual",
+    "cleanup": true,
+    "error": "cleanup failed",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "integrated": false,
+    "results": [
+      {
+        "id": 3,
+        "name": "report.md"
+      }
+    ],
+    "space_id": "space-0",
+    "summary": "found it"
+  },
+  {
+    "cause": "pr",
+    "cleanup": false,
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "integrated": true,
+    "space_id": "space-1"
+  },
+  {
+    "cause": "idle",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-2"
+  },
+  {
+    "cause": "issue",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-3"
+  },
+  {
+    "cause": "completion",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-4"
+  },
+  {
+    "cause": "missing_directory",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-5"
+  },
+  {
+    "cause": "disk_space",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-6"
+  },
+  {
+    "cause": "merged",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-7"
+  },
+  {
+    "cause": "removed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-8"
+  },
+  {
+    "cause": "parent",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-9"
+  },
+  {
+    "cause": "repository",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-10"
+  },
+  {
+    "cause": "parent_completion",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-11"
+  },
+  {
+    "cause": "start_failed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-12"
+  },
+  {
+    "cause": "blocker",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-13"
+  },
+  {
+    "cause": "absorbed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false,
+    "space_id": "space-14"
+  }
+]

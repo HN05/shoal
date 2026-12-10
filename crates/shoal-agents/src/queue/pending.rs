@@ -19,17 +19,22 @@ impl Agents {
         if !queue.waiting_oneshots().is_empty() || queue.any_paused() {
             return Ok(true);
         }
-        Ok(self.store.read(stored_work).await? || !daemon.pool().pooled_offers().await?.is_empty())
+        let records = self.records.clone();
+        Ok(self
+            .store
+            .read(move |db| stored_work(db, &*records))
+            .await?
+            || !daemon.pool().pooled_offers().await?.is_empty())
     }
 }
 
 /// Whether the queue holds an entry, in any state, a stopped agent
 /// requested a restore for the queue to record, or a restart's new wrapper
 /// starts from an entry the pass may find gone.
-fn stored_work(db: &Read<'_>) -> Result<bool> {
+fn stored_work(db: &Read<'_>, records: &dyn crate::daemon::Records) -> Result<bool> {
     let renewals = crate::restarts::record::renewals(db.state())?;
     Ok(shoal_store::exists(db, "SELECT 1 FROM agent_queue", [])?
-        || super::stopped::restore_requested(db)?
+        || super::stopped::restore_requested(db, records)?
         || renewals.iter().any(|renewal| renewal.entry.is_some()))
 }
 

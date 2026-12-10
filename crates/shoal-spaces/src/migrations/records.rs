@@ -398,6 +398,20 @@ pub(super) fn move_space_operations(db: &Connection) -> Result<()> {
     move_taken_spaces(db)
 }
 
+/// Append a record for each space's completion. Core keeps the table,
+/// unread, until the floor passes this migration.
+pub(super) fn move_completions(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,record FROM space_completion")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut completion = object(row, 1)?;
+        completion.insert("space_id".into(), Value::from(space.as_str()));
+        put_space(db, "space_completion", space, &completion)?;
+    }
+    Ok(())
+}
+
 /// Each space a move takes.
 fn move_taken_spaces(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,operation_id FROM moving_spaces")?;

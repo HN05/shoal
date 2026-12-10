@@ -211,17 +211,6 @@ impl Fixture {
 
     /// Record that the work of the space `id` is done, as `shoal done` does.
     pub(crate) async fn done(&self, id: &SpaceId) {
-        let recorded = id.clone();
-        (self.agents.store)
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT INTO space_completion(space_id,record) VALUES (?1,'{}')",
-                    [&recorded],
-                )?;
-                Ok(())
-            })
-            .await
-            .unwrap();
         self.update_space(id, |space| {
             space.completion = Some(shoal_protocol::test_support::completion());
         });

@@ -148,10 +148,12 @@ impl Links {
             .await?)
             .line;
         let (owned_url, owned_parent) = (url.clone(), parent.cloned());
+        let records = self.records.clone();
         self.store
             .read(move |read| {
                 let claimant = Claimant::Below(owned_parent.as_ref());
-                workers::check_claim(read, &owned_url, (claimant, &line), claim).map(drop)
+                let checked = (claimant, &line);
+                workers::check_claim(read, &*records, &owned_url, checked, claim).map(drop)
             })
             .await
     }
@@ -258,14 +260,15 @@ impl Links {
 
     /// The space's assigned issues, each with the other spaces that work it.
     pub async fn issue_registrations(&self, id: &SpaceId) -> Result<Vec<Registration>> {
-        let id = id.to_owned();
+        let (id, records) = (id.to_owned(), self.records.clone());
         self.store
             .read(move |read| {
                 let issues = crate::linked::assigned_issues(read.state(), &id)?.into_iter();
                 let beyond = HashSet::new();
                 (issues.map(|issue| {
                     let claimant = Claimant::Space(&id);
-                    let workers = workers::workers(read, issue.url.url(), claimant, &beyond)?;
+                    let url = issue.url.url();
+                    let workers = workers::workers(read, &*records, url, claimant, &beyond)?;
                     Ok(Registration {
                         url: issue.url,
                         error: issue.error,
@@ -299,7 +302,8 @@ impl Links {
         let shared = match new {
             true => {
                 let claim = assignment.sharing.claim();
-                workers::check_claim(&db.read(), issue, (Claimant::Space(id), line), claim)?
+                let checked = (Claimant::Space(id), line);
+                workers::check_claim(&db.read(), &*self.records, issue, checked, claim)?
             }
             false => Vec::new(),
         };

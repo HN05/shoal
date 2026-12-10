@@ -73,10 +73,12 @@ struct StartingEntry {
 
 /// Read the spaces, executions and queue entries that slots are counted from.
 fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<PersistedSlots> {
-    let open = (shoal_store::spaces::all_facts(db)?.into_iter())
-        .filter(|space| !space.done)
-        .map(|space| (space.id, space.repository))
-        .collect();
+    let mut open = HashMap::new();
+    for space in shoal_store::spaces::all_facts(db)? {
+        if !records.spaces().space_done(db, &space.id)? {
+            open.insert(space.id, space.repository);
+        }
+    }
     let jobs = records.jobs().recorded_job_workspaces(db.state());
     let mut unknown: Vec<UnknownExecution> = db
         .prepare("SELECT id,space_id FROM executions WHERE state=?1")?

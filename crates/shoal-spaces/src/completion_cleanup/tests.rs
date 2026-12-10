@@ -662,66 +662,6 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
 }
 
 #[tokio::test]
-async fn an_unreadable_ancestor_completion_leaves_other_completions_to_their_cleanup() {
-    let (manager, parent) = fixture().await;
-    let child = manager
-        .spaces
-        .create_child(
-            &*manager,
-            &SpaceSelector::id(&parent.id),
-            "child".into(),
-            None,
-            Default::default(),
-        )
-        .await
-        .unwrap();
-    let other = manager
-        .create_workspace(parent.repository_id(), "other".into(), None, None, None)
-        .await
-        .unwrap();
-    manager
-        .spaces
-        .mark_space_done(
-            &*manager,
-            &SpaceSelector::id(&other.id),
-            Done::default(),
-            &Attacher::User,
-        )
-        .await
-        .unwrap();
-    let id = parent.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"no record\"')",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    let error = manager.spaces.sweep_completed(&*manager).await.unwrap_err();
-    assert!(error.to_string().contains("child: "), "{error:#}");
-    assert!(!other.path.exists());
-    assert!(child.path.exists() && parent.path.exists());
-    // The unreadable record stays for diagnosis.
-    let id = parent.id.clone();
-    let record: String = manager
-        .store
-        .write(move |db| {
-            Ok(db.query_row(
-                "SELECT record FROM space_completion WHERE space_id=?1",
-                [id],
-                |row| row.get(0),
-            )?)
-        })
-        .await
-        .unwrap();
-    assert_eq!(record, r#""no record""#);
-}
-
-#[tokio::test]
 async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     let (manager, parent) = fixture().await;
     manager

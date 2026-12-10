@@ -249,8 +249,7 @@ fn load_details(
     workspace.tmp_dir = tmp_dir(repositories, workspace);
     stack::load(db, workspace)?;
     copies::load(db, workspace)?;
-    let completion = crate::spaces::done::rows::read(db, &workspace.id);
-    workspace.completion = crate::spaces::done::rows::shown(&workspace.id, completion);
+    workspace.completion = crate::spaces::done::rows::read(db.state(), &workspace.id);
     workspace.preparation_waits = preparation_waits(db.state(), &workspace.id);
     super::spaces::load_recorded(db, records, workspace)?;
     workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;

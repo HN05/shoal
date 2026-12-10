@@ -10,7 +10,7 @@ use shoal_ids::{
 };
 use shoal_protocol::agent_ends::EndCause;
 use shoal_selectors::Selector;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Context as _, Result, ensure};
@@ -22,7 +22,7 @@ use super::store::record::{RestoreEntry, StoredQueued};
 use super::store::restores;
 use super::wake::StillBlocked;
 use crate::Agents;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Records};
 use crate::execution::recovery;
 use crate::model::Asleep;
 use crate::model::QueueEntry;
@@ -206,10 +206,10 @@ struct RequestedRestore {
 
 /// The restores that stopped agents of open spaces requested and whose
 /// execution has ended, which the agent queue's pass queues.
-fn requested_restores(db: &Connection) -> Result<Vec<RequestedRestore>> {
+fn requested_restores(db: &Read<'_>, records: &dyn Records) -> Result<Vec<RequestedRestore>> {
     let recorded = recorded_executions(db)?;
     let mut requested = Vec::new();
-    for space in open_spaces(db)? {
+    for space in open_spaces(db, records)? {
         let requests = crate::saved_agents::rows::restore_requests(db, &space.id)?;
         for (execution, env) in requests {
             if !recorded.contains(&execution) {
@@ -227,8 +227,15 @@ fn requested_restores(db: &Connection) -> Result<Vec<RequestedRestore>> {
 /// The executions of the stopped agents of the space `id` that requested a
 /// restore, which the agent queue's pass queues once each has ended: none
 /// where the space is not open, whose agents wait for `shoal resume`.
-fn requests_queued_in_time(db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
-    if !open_spaces(db)?.iter().any(|space| space.id == *id) {
+fn requests_queued_in_time(
+    db: &Read<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+) -> Result<Vec<ExecutionId>> {
+    if !open_spaces(db, records)?
+        .iter()
+        .any(|space| space.id == *id)
+    {
         return Ok(Vec::new());
     }
     let requests = crate::saved_agents::rows::restore_requests(db, id)?;
@@ -240,22 +247,25 @@ fn requests_queued_in_time(db: &Connection, id: &SpaceId) -> Result<Vec<Executio
 
 /// Whether a stopped agent of an open space requested a restore that the
 /// agent queue's pass would queue now.
-pub(super) fn restore_requested(db: &Connection) -> Result<bool> {
-    Ok(!requested_restores(db)?.is_empty())
+pub(super) fn restore_requested(db: &Read<'_>, records: &dyn Records) -> Result<bool> {
+    Ok(!requested_restores(db, records)?.is_empty())
 }
 
 /// The ready workspaces and the chats whose assignment is not done, where
 /// stopped agents restore on their own.
-fn open_spaces(db: &Connection) -> Result<Vec<Target>> {
-    Ok((shoal_store::spaces::all_facts(db)?.into_iter())
-        .filter(|space| space.open() && !space.done)
-        .map(|space| Target {
-            id: space.id,
-            number: space.number,
-            repository: space.repository,
-            name: space.name,
-        })
-        .collect())
+fn open_spaces(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Target>> {
+    let mut open = Vec::new();
+    for space in shoal_store::spaces::all_facts(db)? {
+        if space.open() && !records.spaces().space_done(db, &space.id)? {
+            open.push(Target {
+                id: space.id,
+                number: space.number,
+                repository: space.repository,
+                name: space.name,
+            });
+        }
+    }
+    Ok(open)
 }
 
 /// The recorded executions, which have not ended.
@@ -631,13 +641,13 @@ impl Agents {
     /// without the user: a restore of each waits in the queue or starts, or
     /// its agent asked for one, which a later pass queues.
     pub async fn restores_underway(&self, id: &SpaceId) -> Result<HashSet<ExecutionId>> {
-        let id = id.to_owned();
+        let (id, records) = (id.to_owned(), self.records.clone());
         (self.store)
             .read(move |db| {
                 let queued = (restores(db)?.into_iter())
                     .filter(|queued| queued.space == id)
                     .map(|queued| queued.execution);
-                let requested = requests_queued_in_time(db, &id)?;
+                let requested = requests_queued_in_time(db, &*records, &id)?;
                 Ok(queued.chain(requested).collect())
             })
             .await
@@ -647,7 +657,10 @@ impl Agents {
     /// has ended. A done space's agent waits until `shoal resume` names its
     /// space.
     pub async fn queue_requested_restores(&self) -> Result<()> {
-        let requested = self.store.read(|db| requested_restores(db)).await?;
+        let records = self.records.clone();
+        let requested = (self.store)
+            .read(move |db| requested_restores(db, &*records))
+            .await?;
         for RequestedRestore {
             space,
             execution,

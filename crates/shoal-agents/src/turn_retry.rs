@@ -5,10 +5,7 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::kinds::Reference;
-use shoal_store::{
-    Key, State, Write,
-    spaces::{self, Work},
-};
+use shoal_store::{Key, State, Write};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -306,6 +303,13 @@ fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
         .collect())
 }
 
+/// Where a space's work stands, as `shoal done` records it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Work {
+    Unfinished,
+    Done,
+}
+
 /// What decides whether a space's retry is due and may be delivered, as
 /// one transaction reads it.
 struct DueSnapshot {
@@ -318,7 +322,12 @@ struct DueSnapshot {
 }
 
 /// The space's retry when it is still due at `now`.
-fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>> {
+fn due(
+    db: &Write<'_>,
+    records: &dyn Records,
+    space_id: &SpaceId,
+    now: UnixTime,
+) -> Result<Option<Due>> {
     let Some(retry) = store::get(db, space_id)? else {
         return Ok(None);
     };
@@ -326,7 +335,10 @@ fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>>
     let snapshot = DueSnapshot {
         state: state.map(|state| (state.state, state.execution)),
         restored: crate::queue::store::restore_of(db, &retry.execution)?.is_some(),
-        work: spaces::work(db, space_id)?,
+        work: match records.spaces().space_done(&db.read(), space_id)? {
+            true => Work::Done,
+            false => Work::Unfinished,
+        },
         retry,
     };
     Ok(due_of(&snapshot, now))
@@ -369,7 +381,7 @@ fn deliver(
     space_id: &SpaceId,
     now: UnixTime,
 ) -> Result<FollowUps> {
-    let Some(due) = due(tx, space_id, now)? else {
+    let Some(due) = due(tx, records, space_id, now)? else {
         return Ok(FollowUps::default());
     };
     if !due.deliverable {

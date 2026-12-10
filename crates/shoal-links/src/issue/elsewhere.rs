@@ -105,8 +105,9 @@ impl Links {
         line: &HashSet<SpaceId>,
     ) -> Result<Vec<Worker>> {
         let (url, owned, line) = (url.clone(), Owned::of(claimant), line.clone());
+        let records = self.records.clone();
         self.store
-            .read(move |read| workers::workers(read, url.url(), owned.claimant(), &line))
+            .read(move |read| workers::workers(read, &*records, url.url(), owned.claimant(), &line))
             .await
     }
 

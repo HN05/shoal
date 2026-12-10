@@ -11,6 +11,7 @@ use shoal_protocol::links::issue::{Claim, Worker};
 use shoal_store::{Read, tree};
 
 use super::details;
+use crate::daemon::Records;
 
 /// Who claims an issue, whose ancestor line holds no other worker.
 #[derive(Debug, Clone, Copy)]
@@ -27,6 +28,7 @@ pub enum Claimant<'a> {
 /// spaces only the hub's directory shows, by number.
 pub fn workers(
     read: &Read,
+    records: &dyn Records,
     url: &str,
     claimant: Claimant<'_>,
     beyond: &HashSet<SpaceId>,
@@ -34,7 +36,7 @@ pub fn workers(
     let mut line = ancestor_line(read, claimant)?;
     line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
-    for worker in assigned_to(read, url)? {
+    for worker in assigned_to(read, records, url)? {
         if !line.contains(&worker.id) {
             let prs = crate::pr::watched_prs(read.state(), &worker.id);
             workers.push(Worker { prs, ..worker });
@@ -48,11 +50,12 @@ pub fn workers(
 /// the workers it shares the issue with.
 pub fn check_claim(
     read: &Read,
+    records: &dyn Records,
     url: &ItemRef,
     (claimant, beyond): (Claimant<'_>, &HashSet<SpaceId>),
     claim: Claim,
 ) -> Result<Vec<Worker>> {
-    let workers = workers(read, url.url(), claimant, beyond)?;
+    let workers = workers(read, records, url.url(), claimant, beyond)?;
     if claim.is_sole() && !workers.is_empty() {
         return Err(refusal(url, &workers).into());
     }
@@ -99,13 +102,15 @@ pub fn space_worker(read: &Read, id: &SpaceId) -> Result<Worker> {
 
 /// The spaces that link `url` as assigned and are not done, without their
 /// PRs, by number.
-fn assigned_to(read: &Read, url: &str) -> Result<Vec<Worker>> {
+fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Worker>> {
     let mut statement = read.prepare_cached(
-        "SELECT s.id,s.number,s.record AS space_record FROM spaces s
-         WHERE s.id=?1 AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)",
+        "SELECT s.id,s.number,s.record AS space_record FROM spaces s WHERE s.id=?1",
     )?;
     let mut workers = Vec::new();
     for linked in details::of_issue(read.state(), url) {
+        if records.spaces().space_done(read.state(), &linked.key) {
+            continue;
+        }
         let worker = statement.query_row([&linked.key], unlinked_worker);
         workers.extend(worker.optional()?);
     }

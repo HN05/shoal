@@ -104,28 +104,6 @@ pub(super) async fn fixture_with_hook(
     (manager, workspace)
 }
 
-async fn corrupt_completion(manager: &Fixture, workspace: &Workspace) {
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"invalid\"')",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    assert!(
-        manager
-            .spaces
-            .inspect_workspace(&**manager, &SpaceSelector::id(&workspace.id))
-            .await
-            .is_err()
-    );
-}
-
 /// Start a process outside any execution that carries `workspace` as its
 /// identity, as hooks and processes started with `shoal internal env` do.
 fn workspace_process(root: &std::path::Path, workspace: &str) -> tokio::process::Child {
@@ -334,7 +312,6 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
             .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
             .await
             .unwrap();
-        corrupt_completion(&manager, &workspace).await;
         if missing {
             fs::remove_dir_all(&workspace.path).unwrap();
         }
@@ -384,7 +361,6 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
 async fn deleted_removal_checks_executions_without_inspection_details() {
     for has_executions in [false, true] {
         let (manager, workspace) = fixture().await;
-        corrupt_completion(&manager, &workspace).await;
         if has_executions {
             let id = workspace.id.clone();
             manager
@@ -1889,18 +1865,4 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
     assert!(!moved.of_child().ends_space());
     assert!(removed.ends_space());
     assert!(removed.of_child().ends_space());
-}
-
-#[tokio::test]
-async fn cleanup_fails_on_a_completion_that_does_not_decode() {
-    let (manager, workspace) = fixture().await;
-    corrupt_completion(&manager, &workspace).await;
-    let space = crate::model::Space::from(workspace.clone());
-    let reason = manager.spaces.cleanup_reason(&*manager, &space).await;
-    assert!(
-        matches!(reason, CleanupReason::InspectionFailed { .. }),
-        "{reason}"
-    );
-    let kept = manager.spaces.keep_reason(&*manager, &workspace.id).await;
-    assert!(kept.is_err(), "{kept:?}");
 }

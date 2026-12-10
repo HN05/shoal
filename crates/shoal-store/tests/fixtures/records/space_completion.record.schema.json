@@ -79,6 +79,6 @@
     "integrated",
     "cause"
   ],
-  "title": "StoredRow",
+  "title": "ColumnRecord",
   "type": "object"
 }
