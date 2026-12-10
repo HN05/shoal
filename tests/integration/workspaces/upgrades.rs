@@ -1,4 +1,3 @@
-//! An upgrade replaces the binary that running agents' wrappers started from.
 use super::*;
 
 #[test]
@@ -19,10 +18,6 @@ fn restart_in_place_continues_a_wrapper_whose_binary_the_upgrade_removed() {
     continues_from_the_installed_binary(|_, installed| support::copy_shoal_binary(installed));
 }
 
-/// Start the agent of a workspace from the binary `install` puts at its
-/// path, given a directory for earlier releases; upgrade that path to the
-/// daemon's release, then check that `restart --in-place` continues the
-/// wrapper's process from it.
 fn continues_from_the_installed_binary(install: impl FnOnce(&Path, &Path)) {
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
@@ -55,27 +50,22 @@ fn continues_from_the_installed_binary(install: impl FnOnce(&Path, &Path)) {
             .unwrap(),
     };
     wait_until("agent to start", || path.join("agent-started").exists());
-    // The upgrade links the release the daemon runs in its place.
     let upgrade = installed.with_file_name("shoal.new");
     std::os::unix::fs::symlink(support::shoal_binary(), &upgrade).unwrap();
     fs::rename(&upgrade, &installed).unwrap();
     fixture.ok(&["restart", &fixture.id("upgraded"), "--in-place"]);
     wait_until("agent to restore", || path.join("restored").exists());
-    // The wrapper's process runs the installed binary, which registered the
-    // execution again and runs the restored agent.
     let wrapper = Command::new("ps")
         .args(["-o", "command=", "-p", &agent.agent.id().to_string()])
         .output()
         .unwrap();
     let wrapper = String::from_utf8_lossy(&wrapper.stdout);
     assert!(wrapper.contains(" internal take-over "), "{wrapper}");
-    // The daemon still stops it as the execution's wrapper.
     fixture.ok(&["stop", &fixture.id("upgraded")]);
     assert!(agent.agent.wait().unwrap().success());
 }
 
-/// The wrapper of the workspace `upgraded`, which the daemon stops when the
-/// test ends, so a test that fails first leaves nothing running.
+/// A test that fails first leaves nothing running.
 struct Stopped<'a> {
     fixture: &'a Fixture,
     agent: Child,
@@ -96,9 +86,6 @@ impl Drop for Stopped<'_> {
     }
 }
 
-/// Replace the managed daemon's executable while a request and an event
-/// stream are active: the request completes once, the daemon restarts under
-/// the same PID, and the stream continues after its cursor.
 #[test]
 fn managed_update_completes_active_requests_and_continues_event_streams() {
     use std::{
@@ -119,7 +106,6 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
         &replacement,
         "#!/bin/sh\nprintf started > \"$SHOAL_TEST_HANDED_OFF\"\nexec \"$SHOAL_TEST_REAL_BINARY\" \"$@\"\n",
     );
-    // The hook holds `shoal add` in the daemon until the test opens the gate.
     let (hook_started, gate) = (root.path().join("hook-started"), root.path().join("gate"));
     let hook = root.path().join("before.sh");
     install_test_script(

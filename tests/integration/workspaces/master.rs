@@ -1,12 +1,7 @@
-//! `shoal start --mode orchestrate`: a chat without a repository, which runs
-//! in `root_dir` and manages the spaces of every repository.
 use super::*;
 
 #[test]
 fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
-    // The agent records where it runs, its temporary directory, its
-    // process and how listing and opening a registered repository's issues
-    // fail without a forge, then talks until a signal ends it.
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
     ));
@@ -33,7 +28,6 @@ fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
         ),
     )
     .unwrap();
-    // A repository named here is refused before anything starts.
     let named = fixture.run(&[
         "start",
         "--mode",
@@ -73,8 +67,6 @@ fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
     let root = fs::canonicalize(home.join("shoal")).unwrap();
     assert_eq!(started.directory, root);
     let id = chats[0]["id"].as_str().unwrap();
-    // It reads and opens the issues of a registered repository in that
-    // repository's checkout, which has no forge here.
     for error in ["list-error", "open-error"] {
         let error = fs::read_to_string(home.join(error)).unwrap();
         assert!(error.contains("origin remote"), "{error}");
@@ -83,21 +75,17 @@ fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
     let chats = fixture.ok(&["list", "--chats"]);
     assert!(!support::runs(&chats[0]), "{chats}");
 
-    // StartedRestores, it runs there again under its name.
     let resumed = run_agent(&fixture, &["resume", &fixture.id("master"), "--focus"]);
     assert_eq!(resumed.chats[0]["id"], id);
     assert_eq!(resumed.directory, root);
 }
 
-/// Where a chat's agent ran and the chats listed while it did.
 struct Ran {
     chats: Value,
     directory: PathBuf,
     tmp_dir: PathBuf,
 }
 
-/// Run the `shoal` command `args`, whose chat's agent records where it runs,
-/// in a terminal until the agent started, then end the agent.
 fn run_agent(fixture: &Fixture, args: &[&str]) -> Ran {
     let home = fixture.root.path();
     let _ = fs::remove_file(home.join("chat-started"));
@@ -131,8 +119,6 @@ fn run_agent(fixture: &Fixture, args: &[&str]) -> Ran {
     })
 }
 
-/// A fixture whose chat agent records where it runs and its arguments and
-/// reports its session, then talks until a signal ends it.
 fn session_reporting_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', '-c', '. \"$HOME/chat-agent.sh\"', 'agent']\n",
@@ -155,7 +141,6 @@ fn session_reporting_fixture() -> Fixture {
     fixture
 }
 
-/// `shoal start` of the master session `master` in this terminal.
 const START_MASTER: [&str; 8] = [
     "start",
     "--mode",
@@ -236,18 +221,13 @@ fn a_master_session_creates_a_copy_for_an_issue_of_the_copied_repository() {
         "Retry twice.",
     ));
     let copied = fixture.add("copied");
-    // The master session has no repository, and runs outside a checkout;
-    // the copied workspace names the one the issue and the child are in.
     let args = format!("--copy {} --issue 12", copied["id"].as_str().unwrap());
     let child = created_child(create_from_master(&fixture, fixture.root.path(), &args));
     assert_eq!(child["name"], "Clarify retries", "{child}");
-    // A copy keeps its own branch, as a start's does.
     assert_eq!(child["branch"], "copied-copy", "{child}");
     assert_eq!(child["parent"]["name"], "master", "{child}");
 }
 
-/// What a master session's `shoal --json create <args>`, run in `directory`,
-/// printed on stdout and stderr.
 fn create_from_master(fixture: &Fixture, directory: &Path, args: &str) -> (String, String) {
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);

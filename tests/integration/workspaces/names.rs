@@ -1,5 +1,3 @@
-//! Workspace names: renaming a workspace, and the names and branches a new
-//! one gets.
 use super::forge::github_issue;
 use super::recovery::{OWNER_MARKER, recovery_report, repaired_workspaces};
 use super::*;
@@ -54,14 +52,12 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    // The workspace keeps its name through branch renames.
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap()["name"],
         "original"
     );
     let explicit = fixture.ok(&["branch", "rename", &fixture.id("original"), "explicit"]);
     assert_eq!(explicit["name"], "original");
-    // JSON errors name the refusal, so programs need not read the message.
     for (args, code) in [
         (
             &[
@@ -73,7 +69,6 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
             ][..],
             "name_taken",
         ),
-        // An ID no space has.
         (
             &["--json", "status", "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09"],
             "not_found",
@@ -107,8 +102,6 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
         "/usr/bin/env",
     ]);
     assert!(output.status.success());
-    // The workspace keeps the directory it was created in, after its
-    // first branch.
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("SHOAL_WORKSPACE=original\n"),
         "{}",
@@ -145,7 +138,6 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
         "--space",
         &fixture.id("original"),
     ]);
-    // A PR registration names no branch, so it stays through the rename.
     fixture.acknowledge("original");
     fixture.ok(&["done", &fixture.id("original")]);
     let before = fixture.ok(&["status", &fixture.id("original")]);
@@ -269,7 +261,6 @@ fn workspace_rename_refuses_taken_branches_and_recovers_git_failure() {
         fixture.rename_branch("original", "new/name")["type"],
         "workspace"
     );
-    // A branch another workspace's directory is named after is fine too.
     assert_eq!(
         fixture.rename_branch("original", "other/name")["type"],
         "workspace"
@@ -383,14 +374,11 @@ fn work_rename_finishes_an_interrupted_rename() {
         .unwrap();
         fixture.restart_after(|| interrupted_rename(&db, id));
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
-        // Another recorded execution keeps the rename unfinished.
         let refused = fixture.run(&["branch", "rename", id, requested]);
         assert!(!refused.status.success());
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         db.execute("DELETE FROM executions WHERE id='leftover'", [])
             .unwrap();
-        // Running the rename again finishes or cancels the interrupted one,
-        // then renames to the branch asked for.
         let renamed = fixture.ok(&["branch", "rename", id, requested]);
         assert_eq!(renamed["branch"], "new/topic");
         assert_eq!(renamed["state"], "ready");
@@ -402,7 +390,6 @@ fn work_rename_finishes_an_interrupted_rename() {
 fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     let mut fixture = Fixture::with_config(Some("[resources.lock]\n"));
     let workspace = fixture.add("original");
-    // A commit of its own keeps the branch from the kept-branch sweep.
     commit_file(
         Path::new(workspace["path"].as_str().unwrap()),
         "original",
@@ -469,8 +456,6 @@ fn concurrent_adds_take_their_own_branches_and_directories() {
             .spawn()
             .unwrap()
     };
-    // Branches whose directories would share a name: each workspace gets a
-    // directory of its own and keeps the name it asked for.
     let starts = ["shared/topic", "shared-topic", "other/shared-topic"].map(start);
     for started in starts {
         assert!(started.wait_with_output().unwrap().status.success());
@@ -499,8 +484,6 @@ fn concurrent_adds_take_their_own_branches_and_directories() {
 #[test]
 fn branch_names_are_preserved_with_portable_directories() {
     let fixture = Fixture::new();
-    // Branches Git accepts but a shell or path would not take literally;
-    // the daemon's branch tests cover the names Git reads as revisions.
     for (branch, directory) in [
         ("release/v1.2", "release-v1-2"),
         ("feature/æøå-日本語", "feature--------"),
@@ -515,7 +498,6 @@ fn branch_names_are_preserved_with_portable_directories() {
         git(&fixture.repo, &["check-ref-format", "--branch", branch]);
         let workspace = fixture.add(branch);
         assert_eq!(workspace["branch"], branch);
-        // The name is the branch as given, the directory a portable form.
         let name = shoal_protocol::space_names::SpaceName::derive(branch, "workspace");
         assert_eq!(workspace["name"], name.as_str(), "{branch}");
         let path = Path::new(workspace["path"].as_str().unwrap());
@@ -569,8 +551,6 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
         assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     }
     git(&fixture.repo, &["branch", "-d", "previous"]);
-    // Branches whose directories would share a name each keep their own
-    // name and take a free directory.
     for (branch, directory) in [
         ("feature/topic", "feature-topic"),
         ("feature-topic", "feature-topic-2"),
@@ -583,14 +563,11 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
     }
 }
 
-/// Record an unfinished rename of the workspace `id` to `new/topic` in the
-/// store in `db`, while no daemon holds it open.
 fn interrupted_rename(db: &rusqlite::Connection, id: &str) {
     let intent = serde_json::json!({"workspace_id": id, "kind": "rename", "branch": "new/topic"});
     shoal_store::test_support::put_kept(db, "workspace_renames", id, Some(id), &intent).unwrap();
 }
 
-/// How many unfinished branch changes the store in `db` keeps.
 fn renames(db: &rusqlite::Connection) -> usize {
     (shoal_store::test_support::kept_keys(db, "workspace_renames").unwrap()).len()
 }

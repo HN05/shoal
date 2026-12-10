@@ -1,9 +1,6 @@
-//! Secrets and the API proxy.
 use super::approvals::pending_approval;
 use super::*;
 
-/// A workspace `proxied` whose Claude goes through a proxy with its key in
-/// `CLIPROXY_TEST_KEY`, and a `claude` that records its arguments.
 fn proxied_claude() -> Fixture {
     let fixture = Fixture::new();
     let home = fixture.root.path();
@@ -40,7 +37,6 @@ fn a_proxied_agent_takes_its_key_from_its_environment_or_does_not_start() {
     let fixture = proxied_claude();
     let home = fixture.root.path();
 
-    // Without its key the agent never starts, and its execution ends.
     let output = fixture
         .command()
         .args([
@@ -59,7 +55,6 @@ fn a_proxied_agent_takes_its_key_from_its_environment_or_does_not_start() {
     let status = fixture.ok(&["status", &fixture.id("proxied")]);
     assert_eq!(status["executions"], serde_json::json!([]), "{status}");
 
-    // With it, Claude Code is pointed at the proxy on a loopback port.
     let output = fixture
         .command()
         .args([
@@ -136,8 +131,6 @@ fn secrets_reach_agents_but_not_ordinary_executions_or_hooks() {
     ]);
     assert!(!output.status.success(), "{}", printed(&output));
 
-    // Setup and its hook started beneath an agent never get the secrets it
-    // inherited: the daemon starts them, and none travel through it.
     let output = fixture
         .command()
         .env("AGENT_TOKEN", "inherited")
@@ -155,8 +148,6 @@ fn secrets_reach_agents_but_not_ordinary_executions_or_hooks() {
         "unset"
     );
 
-    // The worktree file replaces the global config's secret, as it does any
-    // named entry.
     let tracked = fs::read_to_string(worktree.join(".shoal.toml")).unwrap();
     fs::write(
         worktree.join(".shoal.toml"),
@@ -176,8 +167,6 @@ fn secrets_reach_agents_but_not_ordinary_executions_or_hooks() {
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(output.stdout, b"tracked secret|AGENT_TOKEN\n");
 
-    // The local config replaces the worktree file's; a failing command
-    // stops the launch.
     let saved = fixture.root.path().join("saved.toml");
     fs::write(
         &saved,
@@ -251,7 +240,6 @@ fn tool_secrets_reach_only_their_tools() {
                 .starts_with("secret-tools-"))
     );
 
-    // A hook started beneath an agent runs the tool without its launcher.
     let launchers = fixture.root.path().join("launchers");
     install_test_script(launchers.join("show-token"), "#!/bin/sh\necho launcher\n");
     let path = std::env::join_paths(
@@ -273,8 +261,6 @@ fn tool_secrets_reach_only_their_tools() {
         "unset||hook\nunset"
     );
 
-    // An inner launch's launcher hands over to the enclosing launch's, which
-    // runs the tool itself rather than returning to the inner one.
     let bin = fixture.root.path().join("bin");
     install_test_script(
         bin.join("show-tokens"),
@@ -336,7 +322,6 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
         "[agents.claude]\ncommand = ['show-token']\n",
     )
     .unwrap();
-    // The catalog shows what an agent may request, never how it is fetched.
     let catalog = scoped_command(&fixture, "gated", &["catalog", "secret"]);
     assert!(catalog.status.success(), "{}", printed(&catalog));
     assert_eq!(
@@ -379,7 +364,6 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
     let id = id.as_str();
     let (success, _, _) = launch();
     assert!(!success);
-    // The value is fetched only once the daemon confirms the grant.
     assert!(!worktree.join("fetches").exists());
 
     fixture.ok(&["approvals", "--approve", id]);
@@ -398,7 +382,6 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
     let (success, _, _) = launch();
     assert!(!success);
 
-    // A launcher from before approval was required still follows current policy.
     let launchers = fixture.root.path().join("ungated");
     fs::create_dir_all(&launchers).unwrap();
     fs::write(
