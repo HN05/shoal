@@ -15,7 +15,6 @@ use super::{
     cursor::{cursor_record, save_cursor_record},
     followed::{followed_items, follows},
     merge_lookups::{MergeTarget, follow_reported_merge},
-    sharing::Record,
     starts::{CursorRead, PollStart},
 };
 use crate::{
@@ -122,20 +121,20 @@ impl Links {
             start,
             merges: self.merge_target(daemon, id, &reads).await?,
         };
-        let (owned, records) = (id.to_owned(), self.records.clone());
-        let (started, follow_ups) = self
+        let (owned, records, guards) = (id.to_owned(), self.records.clone(), self.cursor_guards());
+        let follow_ups = self
             .store
-            .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
+            .write(move |tx| {
+                let (started, follow_ups) =
+                    start_followed(&*records, tx, &owned, reads, &starting)?;
+                let watched = started.watches.into_iter();
+                let reads: Vec<_> = watched.map(|url| (url, CursorRead::Own(began))).collect();
+                guards.took(&owned, &reads, recorded_at);
+                guards.baselines_took(&owned, &started.baselines, recorded_at);
+                Ok(follow_ups)
+            })
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        let observed = &self.observed;
-        observed.note(id, Record::Cursor, started.watches.iter(), recorded_at);
-        observed.note(id, Record::Baseline, started.baselines.iter(), recorded_at);
-        let reads = started
-            .watches
-            .iter()
-            .map(|url| (url, CursorRead::Own(began)));
-        self.watch_starts().took(id, reads);
         Ok(())
     }
 }

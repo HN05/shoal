@@ -6,6 +6,7 @@ pub mod branch_report;
 pub mod changes;
 pub mod conflict_cancels;
 pub mod cursor;
+mod cursor_guards;
 pub mod delivery;
 pub mod elsewhere;
 pub mod followed;

@@ -27,7 +27,6 @@ fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
         taken: HashMap::new(),
         delivery,
         merges: None,
-        stale: Vec::new(),
     };
     let observations = vec![(ISSUE.to_owned(), Snapshot::default())];
     let records = StandInRecords::default();
@@ -74,8 +73,8 @@ fn a_cursor_takes_an_observation_only_when_no_update_is_pending() {
 }
 
 #[test]
-fn a_poll_s_reads_leave_out_its_stale_items_and_name_taken_ones_by_when_they_began() {
-    let (own, taken, stale) = ("own".to_owned(), "taken".to_owned(), "stale".to_owned());
+fn a_poll_names_its_own_reads_by_its_start_and_taken_ones_by_when_they_began() {
+    let (own, taken) = ("own".to_owned(), "taken".to_owned());
     let start = PollStart {
         at: UnixTime::from_seconds(20),
         read: 7,
@@ -88,18 +87,12 @@ fn a_poll_s_reads_leave_out_its_stale_items_and_name_taken_ones_by_when_they_beg
         taken: HashMap::from([(taken.clone(), began)]),
         delivery: Delivery::Caller,
         merges: None,
-        stale: vec![stale.clone()],
     };
-    let observations: Vec<_> = [&own, &taken, &stale]
-        .into_iter()
-        .map(|url| (url.clone(), Snapshot::default()))
-        .collect();
-    let reads: Vec<_> = poll.reads(&observations).collect();
     assert_eq!(
-        reads,
+        poll.reads(&[own.clone(), taken.clone()]),
         [
-            (&own, CursorRead::Own(start)),
-            (&taken, CursorRead::Taken(began))
+            (own, CursorRead::Own(start)),
+            (taken, CursorRead::Taken(began))
         ]
     );
 }

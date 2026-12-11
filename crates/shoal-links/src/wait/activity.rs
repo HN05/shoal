@@ -24,7 +24,6 @@ use super::{
     followed::{followed_items, follows},
     merge_lookups::{MergeTarget, follow_reported_merge},
     selection::NO_LINKED_ITEMS,
-    sharing::Record,
     starts::{CursorRead, PollStart},
 };
 use crate::{
@@ -86,13 +85,6 @@ impl Links {
         let recorded_at = UnixTime::now();
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
-        let urls = observations.iter().map(|(url, _)| url);
-        let mut stale = (self.watch_starts()).stale(id, urls, polled.start, &polled.taken);
-        // Checked again under the space's claim, which every recording on
-        // its cursor holds, so a watch's recording meanwhile counts.
-        let taken = polled.taken.keys();
-        let began = |url: &String| polled.taken[url];
-        stale.extend((self.observed).recorded_since(id, Record::Cursor, taken, began));
         let poll = Poll {
             selection: polled.selection.clone(),
             report: polled.report,
@@ -100,21 +92,19 @@ impl Links {
             taken: polled.taken,
             delivery: polled.delivery,
             merges,
-            stale,
         };
-        // Noted before the write: a wait that times out drops this future,
-        // but the write it started still commits.
-        (self.watch_starts()).took(id, poll.reads(&observations));
-        let (owned, records) = (id.to_owned(), self.records.clone());
+        let (owned, records, guards) = (id.to_owned(), self.records.clone(), self.cursor_guards());
         let agents = daemon.agents().own_agents().await?;
         let (recorded, follow_ups) = self
             .store
             .write(move |tx| {
-                record_observations(&*records, tx, &owned, observations, &poll, &agents)
+                let observations = guards.fresh(&owned, observations, poll.start, &poll.taken);
+                let (recorded, follow_ups) =
+                    record_observations(&*records, tx, &owned, observations, &poll, &agents)?;
+                guards.took(&owned, &poll.reads(&recorded.applied), recorded_at);
+                Ok((recorded, follow_ups))
             })
             .await?;
-        let applied = recorded.applied.iter();
-        (self.observed).note(id, Record::Cursor, applied, recorded_at);
         self.follow_up(daemon, follow_ups).await;
         Ok(recorded.updates)
     }
@@ -215,22 +205,14 @@ struct Poll {
     delivery: Delivery,
     /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
-    /// The observed items whose cursor took a read that began after the
-    /// poll's, which it may show them before.
-    stale: Vec<String>,
 }
 
 impl Poll {
-    /// The reads of `observations` that the cursor may take: all but the
-    /// stale ones, each by where it came from.
-    fn reads<'a>(
-        &'a self,
-        observations: &'a [(String, Snapshot)],
-    ) -> impl Iterator<Item = (&'a String, CursorRead)> {
-        (observations.iter())
-            .map(|(url, _)| url)
-            .filter(|url| !self.stale.contains(url))
-            .map(|url| (url, self.read_of(url)))
+    /// The reads the observations of the items at `urls` came from.
+    fn reads(&self, urls: &[String]) -> Vec<(String, CursorRead)> {
+        (urls.iter())
+            .map(|url| (url.clone(), self.read_of(url)))
+            .collect()
     }
 
     /// The read the poll's observation of the item at `url` came from.
@@ -260,7 +242,7 @@ fn record_observations(
     let mut applied = Vec::new();
     for (url, snapshot) in observations {
         let unfollowed = (followed.as_ref()).is_some_and(|followed| !followed.contains(&url));
-        if unfollowed || poll.stale.contains(&url) {
+        if unfollowed {
             continue;
         }
         let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.start.at);

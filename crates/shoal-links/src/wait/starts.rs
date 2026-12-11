@@ -161,8 +161,8 @@ impl Links {
         }
     }
 
-    /// The daemon's reads of items for watches, and the read each watch
-    /// last started from.
+    /// The daemon's reads of items for watches, and the latest reads each
+    /// watch's cursor took.
     pub fn watch_starts(&self) -> &WatchStarts {
         &self.watch_starts
     }
