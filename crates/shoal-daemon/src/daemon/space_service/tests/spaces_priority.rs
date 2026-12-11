@@ -1,10 +1,9 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use crate::daemon::spaces::priority::*;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 
-use crate::daemon::test_support::{chat, manager, repository, workspace_below};
+use crate::daemon::test_support::{manager, repository};
 
 /// What preparing a started workspace does in the tests: nothing more.
 fn bare() -> crate::daemon::starts::Preparing<crate::protocol::operations::LaunchRequest> {
@@ -20,68 +19,6 @@ fn bare() -> crate::daemon::starts::Preparing<crate::protocol::operations::Launc
         env: None,
     }
 }
-#[tokio::test]
-async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let top = chat(&manager, "top", "chat", Some(&repo), None).await;
-    let child = workspace_below(&manager, &repo, "child", &top.id, None).await;
-    let master = chat(&manager, "master", "orchestrate", None, None).await;
-    let caller = |space_id: &SpaceId| Caller {
-        space_id: space_id.clone(),
-        execution: None,
-        granted: None,
-        access: Access::Full,
-        vouched: None,
-        device: None,
-    };
-    let selector = SpaceSelector::id(&child.id);
-    let urgent = |caller: Caller| {
-        let (manager, selector) = (manager.clone(), selector.clone());
-        async move {
-            (manager
-                .spaces
-                .set_priority(&*manager, &caller, &selector, Priority::URGENT))
-            .await
-        }
-    };
-
-    // The parent's own priority is the default, below urgent.
-    assert!(urgent(caller(&top.id)).await.is_err());
-    (manager
-        .spaces
-        .set_priority(&*manager, &caller(&top.id), &selector, Priority::LOW))
-    .await
-    .unwrap();
-    // The user and a master session give any value.
-    assert_eq!(
-        urgent(Caller::root().clone()).await.unwrap().priority,
-        Priority::URGENT
-    );
-    (manager.spaces.set_priority(
-        &*manager,
-        Caller::root(),
-        &SpaceSelector::id(&top.id),
-        Priority::LOW,
-    ))
-    .await
-    .unwrap();
-    let highest = Priority::try_from(100).unwrap();
-    (manager
-        .spaces
-        .set_priority(&*manager, &caller(&master.id), &selector, highest))
-    .await
-    .unwrap();
-    let id = child.id.clone();
-    let stored = current(&manager.store.state(), &id);
-    assert_eq!(stored, highest);
-}
-
 #[tokio::test]
 async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
     use crate::daemon::starts::{Child, Opening};
@@ -167,38 +104,6 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
         .await;
     let refused = refused.err().unwrap().to_string();
     assert!(refused.contains("priority"), "{refused}");
-}
-
-#[tokio::test]
-async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let top = chat(&manager, "top", "chat", Some(&repo), None).await;
-    let caller = Caller {
-        space_id: top.id.clone(),
-        execution: None,
-        granted: None,
-        access: Access::Full,
-        vouched: None,
-        device: None,
-    };
-    let given = |caller| manager.spaces.given_priority(&*manager, caller, None);
-    assert_eq!(given(&caller).await.unwrap(), None);
-    (manager.spaces.set_priority(
-        &*manager,
-        Caller::root(),
-        &SpaceSelector::id(&top.id),
-        Priority::LOW,
-    ))
-    .await
-    .unwrap();
-    assert_eq!(given(&caller).await.unwrap(), Some(Priority::LOW));
-    assert_eq!(given(Caller::root()).await.unwrap(), None);
 }
 
 #[tokio::test]

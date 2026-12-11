@@ -67,3 +67,92 @@ pub(super) fn priorities() -> Vec<StoredPriority> {
     ]);
     serde_json::from_value(priorities).unwrap()
 }
+
+/// The caller acting in the space `id` for its agent.
+fn agent_of(id: &shoal_ids::space_ids::SpaceId) -> crate::scope::Caller {
+    crate::scope::Caller {
+        space_id: id.clone(),
+        execution: None,
+        granted: None,
+        access: shoal_daemon_base::callers::Access::Full,
+        vouched: None,
+        device: None,
+    }
+}
+
+/// A registered repository with the chat `top`.
+async fn top_chat(manager: &Fixture) -> (crate::model::Repository, crate::model::Space) {
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let top = manager.chat("top", "chat", Some(&repo), None).await;
+    (repo, top)
+}
+
+#[tokio::test]
+async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
+    use crate::scope::Caller;
+    use shoal_protocol::space_names::SpaceSelector;
+    let manager = Fixture::new().await;
+    let (repo, top) = top_chat(&manager).await;
+    let child = manager.spaces.create_workspace_below(
+        &*manager,
+        repo.id.clone().into(),
+        "child".into(),
+        None,
+        Default::default(),
+        Some(top.id.clone()),
+    );
+    let child = child.await.unwrap();
+    let master = manager.chat("master", "orchestrate", None, None).await;
+    let selector = SpaceSelector::id(&child.id);
+    let set = async |caller: &Caller, selector: &SpaceSelector, priority| {
+        manager
+            .spaces
+            .set_priority(&*manager, caller, selector, priority)
+            .await
+    };
+
+    // The parent's own priority is the default, below urgent.
+    assert!(
+        set(&agent_of(&top.id), &selector, Priority::URGENT)
+            .await
+            .is_err()
+    );
+    set(&agent_of(&top.id), &selector, Priority::LOW)
+        .await
+        .unwrap();
+    // The user and a master session give any value.
+    let urgent = set(Caller::root(), &selector, Priority::URGENT)
+        .await
+        .unwrap();
+    assert_eq!(urgent.priority, Priority::URGENT);
+    set(Caller::root(), &SpaceSelector::id(&top.id), Priority::LOW)
+        .await
+        .unwrap();
+    let highest = Priority::try_from(100).unwrap();
+    set(&agent_of(&master.id), &selector, highest)
+        .await
+        .unwrap();
+    assert_eq!(current(&manager.store.state(), &child.id), highest);
+}
+
+#[tokio::test]
+async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
+    use shoal_protocol::space_names::SpaceSelector;
+    let manager = Fixture::new().await;
+    let (_, top) = top_chat(&manager).await;
+    let caller = agent_of(&top.id);
+    let given = |caller| manager.spaces.given_priority(&*manager, caller, None);
+    assert_eq!(given(&caller).await.unwrap(), None);
+    let top_selector = SpaceSelector::id(&top.id);
+    let lowered = manager.spaces.set_priority(
+        &*manager,
+        crate::scope::Caller::root(),
+        &top_selector,
+        Priority::LOW,
+    );
+    lowered.await.unwrap();
+    assert_eq!(given(&caller).await.unwrap(), Some(Priority::LOW));
+    assert_eq!(given(crate::scope::Caller::root()).await.unwrap(), None);
+}
