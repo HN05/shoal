@@ -26,6 +26,8 @@ use crate::config::RunLimit;
 use crate::config::overload::Overload;
 use crate::daemon::Daemon;
 use crate::model::{HeldBy, HoldCause};
+use crate::outside_memory;
+use crate::time::UnixTime;
 use rooms::{Rooms, light_hold};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
@@ -1299,8 +1301,11 @@ impl Agents {
             .map(|activity| cap.activity(activity))
             .collect();
         let margins = capacity::Agents::count(activities.iter().copied()).margins;
-        let covered = self.covered_reserve(daemon, margins);
-        let sample = capacity::sample(&paths, overload, (&memory, covered), &self.free_space);
+        let reserve = capacity::Reserve {
+            covered: self.covered_reserve(daemon, margins),
+            outside: outside_memory::margin(&self.store.state(), UnixTime::now()),
+        };
+        let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.free_space);
         Ok((Measured { sample, memory }, cap, activities))
     }
 

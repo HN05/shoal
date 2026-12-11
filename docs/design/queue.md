@@ -153,6 +153,34 @@ below the threshold fills with what the work is predicted to use. Under
 so the reserve stays in RAM. So it does beside zram, which holds its pages in
 RAM, and without swap.
 
+### Memory outside Shoal
+
+Memory outside Shoal's work, such as the desktop, a browser or other tools,
+grows and shrinks on its own. Counted at its current reading, it lets a build
+start that fits only while it stays flat, and protection stops the build once
+it grows. Admission therefore predicts it: what it reads now, plus a margin for
+its growth.
+
+The overload monitor reads it each sample, as the machine's memory in use less
+the work's, which it reads only under a memory limit. Every five minutes a
+reading starts an origin. Once a build's typical length, fifteen minutes, has
+passed, the origin records how far the readings since grew past it. A gap in
+the readings drops the origins it spans, since their growth is unknown. The
+store keeps a day of origins, so the hours the user works count, and a restart
+loses none.
+
+The margin is the growth that nine origins in ten stayed within, the target
+overrun rate of [calibrated estimates](#expected-memory). A machine the user
+works at learns a wide margin, and one that only runs Shoal a narrow one.
+Before ten origins, or without a reading of the work, the margin is nothing
+and outside memory counts at what it reads.
+
+Admission keeps the margin free in the machine's RAM below the warning
+threshold, at every point of [the timeline](#bookings): the room for new work,
+the target set's budget and each booking count without it. Swap never holds
+it, since outside memory grows into RAM and protection reads RAM. The work's
+own limit leaves it out, since outside memory never counts toward it.
+
 ## The target set
 
 The rank decides what holds the machine's memory, not only what starts next.
@@ -275,7 +303,8 @@ work slice's reading shows what a build holds in RAM. A process tree's sum
 counts a shared page once per process, and on macOS pages out of RAM too, so
 the end of a build read that way, or of a job outside the work slice, counts
 only what it has yet to use, and its booking errs late. An agent holds its memory
-without end, and memory outside Shoal holds what it reads now.
+without end, and memory outside Shoal holds what it reads now plus [its
+margin](#memory-outside-shoal).
 
 The highest-ranked build that waits for memory, the head, books the earliest
 predicted end that frees what it needs. Where none does, it books the last

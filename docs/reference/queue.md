@@ -281,7 +281,10 @@ Before an agent starts in an existing workspace, its branch may move, as
 
 Each pass gives the machine's memory to the highest-ranked work that fits, running and waiting alike. It counts the memory
 free below the warning threshold, plus what idle agents and `shoal run`
-commands hold, since those give it back. It takes running work and waiting
+commands hold, since those give it back. It keeps free a margin for memory
+outside Shoal, such as your browser, to grow by: about as much as it grew
+over fifteen minutes on nine occasions in ten over the last day. Shoal learns
+it where `memory_limit` sets a limit, as it does on Linux by default. It takes running work and waiting
 entries in [rank order](#queue-order), running work first within one priority
 and tier:
 

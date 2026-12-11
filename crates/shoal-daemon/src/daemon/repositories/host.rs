@@ -26,7 +26,13 @@ impl Host for Manager {
         let overload = &self.config().machine.overload;
         let memory = capacity::read_memory(overload, self, self.agents.agent_queue().paused_swap());
         // Only the state is read, which no reserve changes.
-        let sample = capacity::sample(paths, overload, (&memory, 0), self.agents.free_space());
+        let reserve = capacity::Reserve::default();
+        let sample = capacity::sample(
+            paths,
+            overload,
+            (&memory, reserve),
+            self.agents.free_space(),
+        );
         let disk_floor = if overload.warning.enabled {
             overload.warning.disk_free_bytes()
         } else {

@@ -451,20 +451,30 @@ impl MemoryRead {
     }
 }
 
+/// What admission keeps free in RAM beyond what the running work is
+/// expected to use, against what the machine reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reserve {
+    /// The bytes of the running work's margins that free swap on disk
+    /// holds, which the machine's RAM then leaves for new work.
+    pub covered: u64,
+    /// The margin by which memory outside Shoal's work may grow past what
+    /// it reads.
+    pub outside: u64,
+}
+
 /// Sample the memory `memory` read and the free space of the filesystems
-/// that hold `paths`. Free swap on disk holds `covered` bytes of the
-/// reserve for mispredictions, which the machine's RAM then leaves for new
-/// work.
+/// that hold `paths`. New work leaves `reserve` free.
 pub fn sample(
     paths: &[&Path],
     settings: &Overload,
-    (memory, covered): (&MemoryRead, u64),
+    (memory, reserve): (&MemoryRead, Reserve),
     free_space: &FreeSpace,
 ) -> HostSample {
     let (memory, memory_room) = match memory {
         MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
         MemoryRead::Failed => (MemoryState::Unavailable(MissingReading::Memory), None),
-        MemoryRead::Read(reading) => reading_memory(reading, settings, covered),
+        MemoryRead::Read(reading) => reading_memory(reading, settings, reserve),
     };
     HostSample {
         memory,
@@ -497,12 +507,11 @@ pub fn ample_memory() -> load::MemoryReading {
     }
 }
 
-/// The memory state and room of `reading`, where swap on disk holds
-/// `covered` bytes of the reserve.
+/// The memory state and room of `reading`, which leaves `reserve` free.
 fn reading_memory(
     reading: &load::MemoryReading,
     settings: &Overload,
-    covered: u64,
+    reserve: Reserve,
 ) -> (MemoryState, Option<u64>) {
     // Work that could not be read admits nothing, as a failed probe.
     if reading.work == Some(load::WorkMemory::Unread) {
@@ -510,7 +519,7 @@ fn reading_memory(
     }
     (
         memory_state(reading.pressure),
-        Some(reading_room(reading, settings, covered)),
+        Some(reading_room(reading, settings, reserve)),
     )
 }
 
@@ -531,11 +540,13 @@ fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
 
 /// The bytes new work may use under `reading`: the least that the
 /// machine's memory, and the work's under its limit, leave below the
-/// warning threshold. Swap on disk that holds `covered` bytes of the
-/// reserve leaves them in the machine's RAM, but not under the work's
-/// limit, which its swap counts toward.
-fn reading_room(reading: &load::MemoryReading, settings: &Overload, covered: u64) -> u64 {
-    let machine = memory_room(reading.memory, settings).saturating_add(covered);
+/// warning threshold, with `reserve` free. Swap on disk that holds its
+/// covered bytes leaves them in the machine's RAM, but not under the
+/// work's limit, which its swap counts toward. Memory outside the work
+/// grows into the machine's RAM alone.
+fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
+    let machine = (memory_room(reading.memory, settings).saturating_add(reserve.covered))
+        .saturating_sub(reserve.outside);
     let work = match reading.work {
         Some(load::WorkMemory::Read { memory, .. }) => Some(memory_room(memory, settings)),
         Some(load::WorkMemory::Unread) | None => None,
