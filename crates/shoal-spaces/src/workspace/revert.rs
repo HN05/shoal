@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use shoal_core::config::git_profiles::Git as Profiles;
 use shoal_protocol::space_names::SpaceSelector;
 
-use git::revert::{Merge, Merged, Publishing, Reverted};
+use git::revert::{Merge, Merged, Publishing, Reverted, Reverting};
 
 impl Spaces {
     /// Commit the revert of `merged`'s merge with `message`. The lifecycle
@@ -54,7 +54,13 @@ impl Spaces {
         };
         let merge = Merge::of(&workspace.path, &facts).await?;
         let publishing = self.publishing(daemon, workspace).await?;
-        outcome(git::revert::revert(&workspace.path, &merge, message, &publishing).await?)
+        let (start, _) = git::head_and_branch(&workspace.path).await?;
+        let reverting = Reverting {
+            merge: &merge,
+            message,
+            start: &start,
+        };
+        outcome(git::revert::revert(&workspace.path, &reverting, &publishing).await?)
     }
 
     /// The workspace's configured `[env]` and the settings of its

@@ -79,22 +79,40 @@ pub struct Publishing {
     pub profile: Vec<(String, String)>,
 }
 
-/// Revert `merge` in the worktree at `repo` and commit the result with
-/// `message`, abandoning a revert that conflicts. Each Git command runs as
-/// `publishing` says. Changes to tracked files, such as a setup's, would join
-/// the revert, so they refuse it, as does a revert that changes nothing.
+/// The revert of a merge in a worktree: what it undoes, the message it
+/// commits with, and the commit the worktree was at before it began.
+pub struct Reverting<'a> {
+    pub merge: &'a Merge,
+    pub message: &'a str,
+    pub start: &'a CommitId,
+}
+
+/// Revert `reverting.merge` in the worktree at `repo` and commit the result,
+/// abandoning a revert that conflicts. Each Git command runs as
+/// `publishing` says. A revert that an earlier run cut off starts over, and
+/// one that an earlier run committed is not made again, so a crash at any
+/// point leaves a revert to repeat. Changes to tracked files, such as a
+/// setup's, would join the revert, so they refuse it, as does a revert that
+/// changes nothing and a worktree that moved off its start commit.
 pub async fn revert(
     repo: &Path,
-    merge: &Merge,
-    message: &str,
+    reverting: &Reverting<'_>,
     publishing: &Publishing,
 ) -> Result<Reverted> {
     let run = |command| run_in(repo, publishing, command);
+    if committed_before(repo, reverting).await? {
+        return Ok(Reverted::Committed);
+    }
+    if in_progress(repo).await? {
+        run(abort_command())
+            .await?
+            .ensure_succeeded("git revert --abort")?;
+    }
     ensure!(
         !has_tracked_changes(repo).await?,
         "the worktree has changes to tracked files, which the revert would include"
     );
-    let reverted = run(merge.revert_command()).await?;
+    let reverted = run(reverting.merge.revert_command()).await?;
     if !reverted.succeeded {
         let conflicts = conflicted_paths(repo).await?;
         ensure!(
@@ -111,10 +129,35 @@ pub async fn revert(
         has_staged_changes(repo).await?,
         "the base branch no longer has the merge's changes, so there is nothing to revert"
     );
-    run(commit_command(message))
+    run(commit_command(reverting.message))
         .await?
         .ensure_succeeded("git commit")?;
     Ok(Reverted::Committed)
+}
+
+/// Whether HEAD is the revert an earlier run committed on the start
+/// commit, refusing a worktree whose HEAD is neither that nor the start.
+async fn committed_before(repo: &Path, reverting: &Reverting<'_>) -> Result<bool> {
+    let head = CommitId::from(crate::run(repo, &["rev-parse", "HEAD"]).await?.trim());
+    if head == *reverting.start {
+        return Ok(false);
+    }
+    let parents = parents(repo, &head).await?;
+    let message = crate::run(repo, &["log", "-1", "--format=%B", head.as_str()]).await?;
+    ensure!(
+        parents == [reverting.start.clone()] && message.trim() == reverting.message.trim(),
+        "the worktree moved from {} to {head}, so Shoal cannot tell whether the revert was made",
+        reverting.start
+    );
+    Ok(true)
+}
+
+/// Whether a revert that has yet to be committed is under way, as one an
+/// earlier run cut off leaves.
+async fn in_progress(repo: &Path) -> Result<bool> {
+    let mut verify = crate::command(repo);
+    verify.args(["rev-parse", "-q", "--verify", "REVERT_HEAD"]);
+    Ok(crate::output_unless(verify, 1).await?.is_some())
 }
 
 struct Ran {

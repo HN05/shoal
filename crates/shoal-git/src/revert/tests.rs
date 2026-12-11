@@ -34,6 +34,9 @@ async fn revert_cases() {
     missing_pr_commits_are_fetched_from_the_head_ref().await;
     conflicting_reverts_report_their_paths_and_abort_cleanly().await;
     changes_to_tracked_files_refuse_the_revert().await;
+    a_revert_cut_off_before_its_commit_starts_over().await;
+    a_committed_revert_is_not_made_again().await;
+    a_worktree_off_its_start_commit_refuses_the_revert().await;
     the_commit_takes_the_profile_and_skips_hooks().await;
     the_commit_takes_the_configured_environment().await;
     a_failed_commit_says_what_git_printed().await;
@@ -81,8 +84,46 @@ fn merged<'a>(merge_commit: &'a CommitId, commits: &'a [CommitId]) -> Merged<'a>
     }
 }
 
+/// Revert `merge` on the worktree's current HEAD.
 async fn reverted(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
-    revert(repo, merge, message, &Publishing::default()).await
+    reverted_from(repo, merge, message, &head(repo)).await
+}
+
+/// Revert `merge` from HEAD with `publishing`.
+async fn published(repo: &Path, merge: &Merge, publishing: &Publishing) -> Result<Reverted> {
+    let start = head(repo);
+    let reverting = Reverting {
+        merge,
+        message: "Revert",
+        start: &start,
+    };
+    revert(repo, &reverting, publishing).await
+}
+
+async fn reverted_from(
+    repo: &Path,
+    merge: &Merge,
+    message: &str,
+    start: &CommitId,
+) -> Result<Reverted> {
+    let reverting = Reverting {
+        merge,
+        message,
+        start,
+    };
+    revert(repo, &reverting, &Publishing::default()).await
+}
+
+/// A worktree whose main branch merged the topic with a merge commit, and
+/// the merge.
+async fn merged_topic() -> (tempfile::TempDir, std::path::PathBuf, Merge) {
+    let (root, repo) = with_topic();
+    let commits = topic_commits(&repo);
+    git(&repo, &["merge", "--no-ff", "-m", "Merge topic", "topic"]);
+    let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
+        .await
+        .unwrap();
+    (root, repo, merge)
 }
 
 async fn merge_commits_revert_against_their_first_parent() {
@@ -258,6 +299,44 @@ async fn changes_to_tracked_files_refuse_the_revert() {
     assert_eq!(git(&repo, &["log", "-1", "--format=%s"]), "Merge topic\n");
 }
 
+async fn a_revert_cut_off_before_its_commit_starts_over() {
+    let (_root, repo, merge) = merged_topic().await;
+    let start = head(&repo);
+    git(&repo, &["revert", "--no-commit", "-m", "1", start.as_str()]);
+    let outcome = reverted_from(&repo, &merge, "Revert", &start)
+        .await
+        .unwrap();
+    assert_eq!(outcome, Reverted::Committed);
+    assert_eq!(rev(&repo, "HEAD^"), start);
+    assert!(!repo.join("a").exists());
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+async fn a_committed_revert_is_not_made_again() {
+    let (_root, repo, merge) = merged_topic().await;
+    let start = head(&repo);
+    reverted_from(&repo, &merge, "Revert", &start)
+        .await
+        .unwrap();
+    let committed = head(&repo);
+    let again = reverted_from(&repo, &merge, "Revert", &start)
+        .await
+        .unwrap();
+    assert_eq!(again, Reverted::Committed);
+    assert_eq!(head(&repo), committed);
+}
+
+async fn a_worktree_off_its_start_commit_refuses_the_revert() {
+    let (_root, repo, merge) = merged_topic().await;
+    let start = head(&repo);
+    add(&repo, "other", "Add other");
+    let error = reverted_from(&repo, &merge, "Revert", &start)
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("moved from"), "{error:#}");
+    assert!(repo.join("a").exists());
+}
+
 async fn the_commit_takes_the_profile_and_skips_hooks() {
     let (_root, repo) = with_topic();
     let commits = topic_commits(&repo);
@@ -280,7 +359,7 @@ async fn the_commit_takes_the_profile_and_skips_hooks() {
         ],
         ..Publishing::default()
     };
-    let outcome = revert(&repo, &merge, "Revert", &publishing).await.unwrap();
+    let outcome = published(&repo, &merge, &publishing).await.unwrap();
     assert_eq!(outcome, Reverted::Committed);
     assert_eq!(
         git(&repo, &["log", "-1", "--format=%an <%ae>"]),
@@ -307,7 +386,7 @@ async fn the_commit_takes_the_configured_environment() {
             .collect(),
         ..Publishing::default()
     };
-    let outcome = revert(&repo, &merge, "Revert", &publishing).await.unwrap();
+    let outcome = published(&repo, &merge, &publishing).await.unwrap();
     assert_eq!(outcome, Reverted::Committed);
     assert_eq!(
         git(&repo, &["log", "-1", "--format=%an <%ae> %cn <%ce>"]),
@@ -329,9 +408,7 @@ async fn a_failed_commit_says_what_git_printed() {
         ],
         ..Publishing::default()
     };
-    let error = revert(&repo, &merge, "Revert", &publishing)
-        .await
-        .unwrap_err();
+    let error = published(&repo, &merge, &publishing).await.unwrap_err();
     assert!(
         error.to_string().contains("git commit failed: ")
             && error.to_string().contains("/nonexistent/gpg"),
