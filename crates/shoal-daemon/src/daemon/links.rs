@@ -15,7 +15,6 @@ mod pushes;
 mod raw;
 pub(crate) mod records;
 mod repositories;
-mod revert;
 mod routing;
 mod runs;
 pub(crate) mod space;

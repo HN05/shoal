@@ -107,3 +107,6 @@ impl Links {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;
