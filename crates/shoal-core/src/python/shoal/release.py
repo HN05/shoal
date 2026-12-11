@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import Released, Releases
@@ -12,6 +12,7 @@ def __call__(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release",
@@ -20,6 +21,7 @@ def __call__(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
+        stdin=stdin,
     )
 
 
@@ -28,6 +30,7 @@ def containers(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release containers",
@@ -36,6 +39,7 @@ def containers(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
+        stdin=stdin,
     )
 
 
@@ -45,6 +49,7 @@ def hold(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     name: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Released:
     return _runtime.call(
         "release hold",
@@ -54,6 +59,7 @@ def hold(
             _runtime.value("--issue", issue),
             _runtime.value("--name", name),
         ],
+        stdin=stdin,
     )
 
 
@@ -63,6 +69,7 @@ def port(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release port",
@@ -72,6 +79,7 @@ def port(
             _runtime.value("--issue", issue),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -82,6 +90,7 @@ def repo(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     name: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release repo",
@@ -92,6 +101,7 @@ def repo(
             _runtime.value("--name", name),
         ],
         [pool],
+        stdin=stdin,
     )
 
 
@@ -102,6 +112,7 @@ def resource(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     name: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release resource",
@@ -112,6 +123,7 @@ def resource(
             _runtime.value("--name", name),
         ],
         [pool],
+        stdin=stdin,
     )
 
 
@@ -121,6 +133,7 @@ def secret(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release secret",
@@ -130,6 +143,7 @@ def secret(
             _runtime.value("--issue", issue),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -139,6 +153,7 @@ def sim(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     name: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Releases:
     return _runtime.call(
         "release sim",
@@ -148,6 +163,7 @@ def sim(
             _runtime.value("--issue", issue),
             _runtime.value("--name", name),
         ],
+        stdin=stdin,
     )
 
 

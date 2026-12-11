@@ -150,7 +150,8 @@ class Passed:
 
 def call(path: str, options: List[List[str]], positionals: Any = (),
          trailing: Optional[Any] = None, separated: bool = True,
-         missing: bool = False, passthrough: bool = False) -> Any:
+         missing: bool = False, stdin: Optional[Union[str, bytes]] = None,
+         passthrough: bool = False) -> Any:
     """Run `shoal <path> --json` with `options`, the encoded flags, then
     `positionals` and the `trailing` values after `--`, and read what it
     prints as the command's output.
@@ -158,7 +159,8 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
     `separated` puts the positionals after `--`, which a command without
     trailing values and without missing positionals reads the same way. With
     `missing`, the command fills its positionals from the last, so a missing
-    one may come before a given one. With `passthrough`, the command prints
+    one may come before a given one. `stdin` is what the command reads from
+    standard input, which is empty without it. With `passthrough`, the command prints
     what it runs or fetches, which returns as it is."""
     argv = [EXECUTABLE, *path.split(" "), "--json"]
     for encoded in options:
@@ -170,12 +172,18 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
         argv += _unseparated(words)
     rest = [text(each) for each in _each(trailing)]
     argv += ["--", *rest] if rest else []
-    ran = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE)
+    ran = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         **_input(stdin))
     if passthrough:
         return _passed(ran.returncode, ran.stdout, ran.stderr)
     return result(path, ran.returncode, ran.stdout.decode("utf-8", "replace"),
                   ran.stderr.decode("utf-8", "replace"))
+
+
+def _input(stdin: Optional[Union[str, bytes]]) -> Dict[str, Any]:
+    if stdin is None:
+        return {"stdin": subprocess.DEVNULL}
+    return {"input": stdin.encode("utf-8") if isinstance(stdin, str) else stdin}
 
 
 def given(value: Any) -> bool:

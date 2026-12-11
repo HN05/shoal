@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import CiActOutcome, Run, RunsApproved, StartedRun
@@ -13,6 +13,7 @@ def approve(
     pr: Optional[Text] = None,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> RunsApproved:
     return _runtime.call(
         "ci approve",
@@ -22,6 +23,7 @@ def approve(
             _runtime.value("--repo", repo),
         ],
         [run],
+        stdin=stdin,
     )
 
 
@@ -32,6 +34,7 @@ def cancel(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     check: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> CiActOutcome:
     return _runtime.call(
         "ci cancel",
@@ -42,6 +45,7 @@ def cancel(
             _runtime.value("--check", check),
         ],
         [run],
+        stdin=stdin,
     )
 
 
@@ -53,6 +57,7 @@ def ls(
     repo: Optional[Text] = None,
     workflow: Optional[Text] = None,
     limit: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Run]:
     return _runtime.call(
         "ci ls",
@@ -64,6 +69,7 @@ def ls(
             _runtime.value("--workflow", workflow),
             _runtime.value("--limit", limit),
         ],
+        stdin=stdin,
     )
 
 
@@ -75,6 +81,7 @@ def rerun(
     repo: Optional[Text] = None,
     check: Optional[List[Text]] = None,
     failed: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> CiActOutcome:
     return _runtime.call(
         "ci rerun",
@@ -86,6 +93,7 @@ def rerun(
             _runtime.switch("--failed", failed),
         ],
         [run],
+        stdin=stdin,
     )
 
 
@@ -98,6 +106,7 @@ def run(
     branch: Optional[Text] = None,
     repo: Optional[Text] = None,
     input: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> StartedRun:
     return _runtime.call(
         "ci run",
@@ -110,4 +119,5 @@ def run(
             _runtime.value("--input", input),
         ],
         [workflow],
+        stdin=stdin,
     )

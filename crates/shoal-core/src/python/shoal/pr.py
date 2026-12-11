@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional, Tuple
+from typing import List, Literal, Optional, Tuple, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import Item2, ItemOpened, Reverted, Reviewer
@@ -12,11 +12,13 @@ def close(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr close",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
+        stdin=stdin,
     )
 
 
@@ -29,6 +31,7 @@ def comment(
     body_file: Optional[PathArg] = None,
     attach: Optional[List[Text]] = None,
     edit: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr comment",
@@ -41,6 +44,7 @@ def comment(
             _runtime.value("--edit", edit),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -64,6 +68,7 @@ def edit(
     remove_reviewer: Optional[List[Text]] = None,
     draft: bool = False,
     no_draft: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr edit",
@@ -87,6 +92,7 @@ def edit(
             _runtime.switch("--no-draft", no_draft),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -98,6 +104,7 @@ def ls(
     label: Optional[List[Text]] = None,
     author: Optional[Text] = None,
     limit: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Item2]:
     return _runtime.call(
         "pr ls",
@@ -110,6 +117,7 @@ def ls(
             _runtime.value("--limit", limit),
         ],
         [*query],
+        stdin=stdin,
     )
 
 
@@ -127,6 +135,7 @@ def open(
     reviewer: Optional[List[Text]] = None,
     assignee: Optional[List[Text]] = None,
     milestone: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ItemOpened:
     return _runtime.call(
         "pr open",
@@ -144,6 +153,7 @@ def open(
             _runtime.value("--assignee", assignee),
             _runtime.value("--milestone", milestone),
         ],
+        stdin=stdin,
     )
 
 
@@ -155,6 +165,7 @@ def react(
     remove: bool = False,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr react",
@@ -165,6 +176,7 @@ def react(
             _runtime.value("--repo", repo),
         ],
         [reaction, item],
+        stdin=stdin,
     )
 
 
@@ -173,11 +185,13 @@ def reopen(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr reopen",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
+        stdin=stdin,
     )
 
 
@@ -189,6 +203,7 @@ def reply(
     repo: Optional[Text] = None,
     body: Optional[Text] = None,
     body_file: Optional[PathArg] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr reply",
@@ -199,6 +214,7 @@ def reply(
             _runtime.value("--body-file", body_file),
         ],
         [comment, item],
+        stdin=stdin,
     )
 
 
@@ -211,6 +227,7 @@ def resolve(
     body: Optional[Text] = None,
     body_file: Optional[PathArg] = None,
     yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr resolve",
@@ -222,6 +239,7 @@ def resolve(
             _runtime.switch("--yes", yes),
         ],
         [comment, item],
+        stdin=stdin,
     )
 
 
@@ -237,6 +255,7 @@ def revert(
     no_draft: bool = False,
     label: Optional[List[Text]] = None,
     reviewer: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Reverted:
     return _runtime.call(
         "pr revert",
@@ -252,6 +271,7 @@ def revert(
             _runtime.value("--reviewer", reviewer),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -268,6 +288,7 @@ def review(
     line: Optional[List[Tuple[Text, Text]]] = None,
     old_line: Optional[List[Tuple[Text, Text]]] = None,
     comments_file: Optional[PathArg] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr review",
@@ -284,6 +305,7 @@ def review(
             _runtime.value("--comments-file", comments_file),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -292,11 +314,13 @@ def reviewers(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Reviewer]:
     return _runtime.call(
         "pr reviewers",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
+        stdin=stdin,
     )
 
 
@@ -306,11 +330,13 @@ def unresolve(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr unresolve",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [comment, item],
+        stdin=stdin,
     )
 
 
@@ -320,6 +346,7 @@ def update(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     method: Optional[Literal["merge", "rebase"]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "pr update",
@@ -329,4 +356,5 @@ def update(
             _runtime.value("--method", method),
         ],
         [item],
+        stdin=stdin,
     )

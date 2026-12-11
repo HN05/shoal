@@ -22,6 +22,8 @@ if sys.argv[1:] == ["--version"]:
     sys.exit(0)
 with open(os.environ["STUB_ARGV"], "w") as argv:
     json.dump(sys.argv[1:], argv)
+with open(os.environ["STUB_ARGV"] + ".stdin", "w") as stdin:
+    stdin.write(sys.stdin.read())
 sys.stdout.write(os.environ.get("STUB_STDOUT", ""))
 sys.stderr.write(os.environ.get("STUB_STDERR", ""))
 sys.exit(int(os.environ.get("STUB_STATUS", "0")))
@@ -80,6 +82,9 @@ class Calls(unittest.TestCase):
     def argv(self):
         return json.loads(self.argv_file.read_text())
 
+    def read_stdin(self):
+        return Path(f"{self.argv_file}.stdin").read_text()
+
     def test_a_command_runs_with_json_and_its_flags(self):
         self.prints(json.dumps([]))
         self.assertEqual(shoal.ci.ls(pr=12, branch="main"), [])
@@ -126,6 +131,11 @@ class Calls(unittest.TestCase):
         self.prints(json.dumps(sample("output/run")))
         self.assertIsInstance(shoal.run(), list)
         self.assertIsInstance(shoal.run(args=[]), list)
+
+    def test_a_command_reads_the_stdin_it_is_given(self):
+        self.prints(json.dumps(sample("output/progress")))
+        shoal.progress(steps=True, stdin="- [ ] build\n")
+        self.assertEqual(self.read_stdin(), "- [ ] build\n")
 
     def test_a_positional_after_a_missing_one_is_refused(self):
         with self.assertRaises(TypeError):

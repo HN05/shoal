@@ -15,6 +15,7 @@ def dump(
     issue: Optional[Text] = None,
     class_: Optional[Literal["state", "journal", "edit", "usage"]] = None,
     records: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Dumped]:
     return _runtime.call(
         "daemon dump",
@@ -26,20 +27,33 @@ def dump(
             _runtime.value("--class", class_),
             _runtime.switch("--records", records),
         ],
+        stdin=stdin,
     )
 
 
-def install(*, dry_run: bool = False, executable: Optional[PathArg] = None) -> DaemonInstall:
+def install(
+    *,
+    dry_run: bool = False,
+    executable: Optional[PathArg] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> DaemonInstall:
     return _runtime.call(
         "daemon install",
         [_runtime.switch("--dry-run", dry_run), _runtime.value("--executable", executable)],
+        stdin=stdin,
     )
 
 
-def restart(*, no_wait: bool = False, force: bool = False) -> DaemonExit:
+def restart(
+    *,
+    no_wait: bool = False,
+    force: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> DaemonExit:
     return _runtime.call(
         "daemon restart",
         [_runtime.switch("--no-wait", no_wait), _runtime.switch("--force", force)],
+        stdin=stdin,
     )
 
 
@@ -47,19 +61,27 @@ def slow(
     *,
     since: Optional[Text] = None,
     machine: Optional[Union[bool, Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[SlowUnit]:
     return _runtime.call(
         "daemon slow",
         [_runtime.value("--since", since), _runtime.optional_value("--machine", machine)],
+        stdin=stdin,
     )
 
 
-def start() -> DaemonStart:
-    return _runtime.call("daemon start", [])
+def start(*, stdin: Optional[Union[str, bytes]] = None) -> DaemonStart:
+    return _runtime.call("daemon start", [], stdin=stdin)
 
 
-def stop(*, no_wait: bool = False, force: bool = False) -> DaemonExit:
+def stop(
+    *,
+    no_wait: bool = False,
+    force: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> DaemonExit:
     return _runtime.call(
         "daemon stop",
         [_runtime.switch("--no-wait", no_wait), _runtime.switch("--force", force)],
+        stdin=stdin,
     )

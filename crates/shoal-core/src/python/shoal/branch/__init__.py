@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from .._runtime import Text
 from .. import _runtime
 from ..types import DeletedBranch, ListedBranch, Space
@@ -15,6 +15,7 @@ def create(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     head: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
     return _runtime.call(
         "branch create",
@@ -26,6 +27,7 @@ def create(
         [workspace, branch],
         separated=False,
         missing=True,
+        stdin=stdin,
     )
 
 
@@ -36,6 +38,7 @@ def delete(
     issue: Optional[Text] = None,
     repo: Optional[Text] = None,
     force: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[DeletedBranch]:
     return _runtime.call(
         "branch delete",
@@ -47,6 +50,7 @@ def delete(
             _runtime.switch("--force", force),
         ],
         [*branches],
+        stdin=stdin,
     )
 
 
@@ -58,6 +62,7 @@ def ls(
     repo: Optional[Text] = None,
     merged: bool = False,
     unmerged: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[ListedBranch]:
     return _runtime.call(
         "branch ls",
@@ -69,6 +74,7 @@ def ls(
             _runtime.switch("--merged", merged),
             _runtime.switch("--unmerged", unmerged),
         ],
+        stdin=stdin,
     )
 
 
@@ -78,6 +84,7 @@ def rename(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
     return _runtime.call(
         "branch rename",
@@ -85,4 +92,5 @@ def rename(
         [workspace, branch],
         separated=False,
         missing=True,
+        stdin=stdin,
     )

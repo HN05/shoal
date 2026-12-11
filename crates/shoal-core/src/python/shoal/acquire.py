@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import (
@@ -20,6 +20,7 @@ def containers(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     reason: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ContainersAcquired:
     return _runtime.call(
         "acquire containers",
@@ -29,6 +30,7 @@ def containers(
             _runtime.value("--issue", issue),
             _runtime.value("--reason", reason),
         ],
+        stdin=stdin,
     )
 
 
@@ -39,6 +41,7 @@ def hold(
     issue: Optional[Text] = None,
     name: Text,
     reason: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> HoldAcquired:
     return _runtime.call(
         "acquire hold",
@@ -49,6 +52,7 @@ def hold(
             _runtime.value("--name", name),
             _runtime.value("--reason", reason),
         ],
+        stdin=stdin,
     )
 
 
@@ -62,6 +66,7 @@ def port(
     env: Optional[Text] = None,
     reason: Optional[Text] = None,
     on_conflict: Optional[Literal["auto", "suggest"]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> PortAcquired:
     return _runtime.call(
         "acquire port",
@@ -75,6 +80,7 @@ def port(
             _runtime.value("--on-conflict", on_conflict),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -87,6 +93,7 @@ def repo(
     name: Optional[Text] = None,
     reason: Optional[Text] = None,
     queue: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ResourceAcquired:
     return _runtime.call(
         "acquire repo",
@@ -99,6 +106,7 @@ def repo(
             _runtime.switch("--queue", queue),
         ],
         [resource],
+        stdin=stdin,
     )
 
 
@@ -113,6 +121,7 @@ def resource(
     name: Optional[Text] = None,
     reason: Optional[Text] = None,
     queue: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ResourceAcquired:
     return _runtime.call(
         "acquire resource",
@@ -127,6 +136,7 @@ def resource(
             _runtime.switch("--queue", queue),
         ],
         [pool],
+        stdin=stdin,
     )
 
 
@@ -138,6 +148,7 @@ def secret(
     issue: Optional[Text] = None,
     reason: Optional[Text] = None,
     queue: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> SecretAcquired:
     return _runtime.call(
         "acquire secret",
@@ -149,6 +160,7 @@ def secret(
             _runtime.switch("--queue", queue),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -164,6 +176,7 @@ def sim(
     device: Optional[Text] = None,
     runtime: Optional[Text] = None,
     clean: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> SimulatorAcquired:
     return _runtime.call(
         "acquire sim",
@@ -179,4 +192,5 @@ def sim(
             _runtime.value("--runtime", runtime),
             _runtime.switch("--clean", clean),
         ],
+        stdin=stdin,
     )

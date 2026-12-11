@@ -286,7 +286,9 @@ such as `shoal release`, is a module that is called as a function as well.
 Positional arguments stay positional, and each flag becomes a keyword-only
 parameter of its name. An optional positional argument before a required one
 becomes keyword-only too, as in `shoal.branch.rename("next", workspace=3)`.
-Hidden flags and `--follow` are left out, since a function returns once.
+Hidden flags and `--follow` are left out, since a function returns once. Each
+function also takes `stdin`, the text or bytes a command that reads standard
+input gets, such as `progress --steps`; without it, standard input is empty.
 
 A call runs `shoal <path> --json` with its arguments as an argument array and
 reads what it prints. The package never speaks the daemon's protocol, so

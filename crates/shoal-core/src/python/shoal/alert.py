@@ -1,14 +1,14 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import Alert, AlertListing, Cleared
 
 
-def clear() -> Cleared:
-    return _runtime.call("alert clear", [])
+def clear(*, stdin: Optional[Union[str, bytes]] = None) -> Cleared:
+    return _runtime.call("alert clear", [], stdin=stdin)
 
 
 def list(
@@ -21,6 +21,7 @@ def list(
     keep_unread: bool = False,
     print: bool = False,
     limit: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> AlertListing:
     return _runtime.call(
         "alert list",
@@ -34,6 +35,7 @@ def list(
             _runtime.switch("--print", print),
             _runtime.value("--limit", limit),
         ],
+        stdin=stdin,
     )
 
 
@@ -43,6 +45,7 @@ def withdraw(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Alert:
     return _runtime.call(
         "alert withdraw",
@@ -52,4 +55,5 @@ def withdraw(
             _runtime.value("--issue", issue),
         ],
         [id],
+        stdin=stdin,
     )

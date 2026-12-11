@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import AgentSwitch, Converted
@@ -18,6 +18,7 @@ def agent(
     effort: Optional[Text] = None,
     permission: Optional[List[Text]] = None,
     note: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> AgentSwitch:
     return _runtime.call(
         "convert agent",
@@ -33,6 +34,7 @@ def agent(
         [tool],
         trailing=note,
         separated=False,
+        stdin=stdin,
     )
 
 
@@ -47,6 +49,7 @@ def chat(
     effort: Optional[Text] = None,
     permission: Optional[List[Text]] = None,
     note: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Converted:
     return _runtime.call(
         "convert chat",
@@ -63,6 +66,7 @@ def chat(
         [],
         trailing=note,
         separated=False,
+        stdin=stdin,
     )
 
 
@@ -80,6 +84,7 @@ def workspace(
     effort: Optional[Text] = None,
     permission: Optional[List[Text]] = None,
     note: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Converted:
     return _runtime.call(
         "convert workspace",
@@ -98,4 +103,5 @@ def workspace(
         [branch],
         trailing=note,
         separated=False,
+        stdin=stdin,
     )

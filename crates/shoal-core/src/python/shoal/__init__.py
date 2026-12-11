@@ -69,6 +69,7 @@ def absorb(
     message: Optional[Text] = None,
     discard_uncommitted: bool = False,
     force: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Absorbed:
     return _runtime.call(
         "absorb",
@@ -82,14 +83,22 @@ def absorb(
             _runtime.switch("--force", force),
         ],
         [space],
+        stdin=stdin,
     )
 
 
-def adopt(path: PathArg, *, repo: Optional[Text] = None, copy: bool = False) -> Space:
+def adopt(
+    path: PathArg,
+    *,
+    repo: Optional[Text] = None,
+    copy: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Space:
     return _runtime.call(
         "adopt",
         [_runtime.value("--repo", repo), _runtime.switch("--copy", copy)],
         [path],
+        stdin=stdin,
     )
 
 
@@ -99,6 +108,7 @@ def attach(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     session: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> QueueEntry:
     return _runtime.call(
         "attach",
@@ -108,6 +118,7 @@ def attach(
             _runtime.value("--session", session),
         ],
         [workspace],
+        stdin=stdin,
     )
 
 
@@ -117,6 +128,7 @@ def caffeinate(
     machine: Optional[Union[bool, Text]] = None,
     for_: Optional[Text] = None,
     until: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Caffeine:
     return _runtime.call(
         "caffeinate",
@@ -126,6 +138,7 @@ def caffeinate(
             _runtime.value("--until", until),
         ],
         [level],
+        stdin=stdin,
     )
 
 
@@ -135,6 +148,7 @@ def catalog(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Catalogs:
     return _runtime.call(
         "catalog",
@@ -144,6 +158,7 @@ def catalog(
             _runtime.value("--issue", issue),
         ],
         [kind],
+        stdin=stdin,
     )
 
 
@@ -152,11 +167,13 @@ def cd(
     *,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Directory:
     return _runtime.call(
         "cd",
         [_runtime.value("--pr", pr), _runtime.value("--issue", issue)],
         [workspace],
+        stdin=stdin,
     )
 
 
@@ -166,6 +183,7 @@ def checkpoint(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     name: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Checkpoint:
     return _runtime.call(
         "checkpoint",
@@ -175,6 +193,7 @@ def checkpoint(
             _runtime.value("--name", name),
         ],
         [workspace],
+        stdin=stdin,
     )
 
 
@@ -184,6 +203,7 @@ def conflicts(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ConflictCheck:
     return _runtime.call(
         "conflicts",
@@ -193,6 +213,7 @@ def conflicts(
             _runtime.value("--issue", issue),
         ],
         [target],
+        stdin=stdin,
     )
 
 
@@ -208,6 +229,7 @@ def contribute(
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
     args: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Start:
     return _runtime.call(
         "contribute",
@@ -224,6 +246,7 @@ def contribute(
         [target],
         trailing=args,
         separated=False,
+        stdin=stdin,
     )
 
 
@@ -245,6 +268,7 @@ def create(
     skip_setup: bool = False,
     disposable: bool = False,
     yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Created:
     return _runtime.call(
         "create",
@@ -266,6 +290,7 @@ def create(
             _runtime.switch("--yes", yes),
         ],
         [repository],
+        stdin=stdin,
     )
 
 
@@ -275,6 +300,7 @@ def diff(
     issue: Optional[Text] = None,
     thread: Optional[Text] = None,
     since: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[EditDiff]:
     return _runtime.call(
         "diff",
@@ -284,6 +310,7 @@ def diff(
             _runtime.value("--since", since),
         ],
         [target],
+        stdin=stdin,
     )
 
 
@@ -298,6 +325,7 @@ def done(
     keep_demos: bool = False,
     attach: Optional[List[Text]] = None,
     summary: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Done2:
     return _runtime.call(
         "done",
@@ -312,13 +340,20 @@ def done(
             _runtime.value("--summary", summary),
         ],
         [space],
+        stdin=stdin,
     )
 
 
-def inbox(*, repo: Optional[Text] = None, print: bool = False) -> List[Item]:
+def inbox(
+    *,
+    repo: Optional[Text] = None,
+    print: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> List[Item]:
     return _runtime.call(
         "inbox",
         [_runtime.value("--repo", repo), _runtime.switch("--print", print)],
+        stdin=stdin,
     )
 
 
@@ -329,6 +364,7 @@ def leases(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     all: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> LeaseListing:
     return _runtime.call(
         "leases",
@@ -339,14 +375,21 @@ def leases(
             _runtime.switch("--all", all),
         ],
         [kind],
+        stdin=stdin,
     )
 
 
-def link(*args: Text, space: Optional[Text] = None, yes: bool = False) -> Linked:
+def link(
+    *args: Text,
+    space: Optional[Text] = None,
+    yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Linked:
     return _runtime.call(
         "link",
         [_runtime.value("--space", space), _runtime.switch("--yes", yes)],
         [*args],
+        stdin=stdin,
     )
 
 
@@ -358,6 +401,7 @@ def list(
     print: bool = False,
     hidden: bool = False,
     machine: Optional[Union[bool, Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[ListedSpace]:
     return _runtime.call(
         "list",
@@ -369,6 +413,7 @@ def list(
             _runtime.switch("--hidden", hidden),
             _runtime.optional_value("--machine", machine),
         ],
+        stdin=stdin,
     )
 
 
@@ -379,6 +424,7 @@ def log(
     issue: Optional[Text] = None,
     all: bool = False,
     limit: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[LogEntry]:
     return _runtime.call(
         "log",
@@ -389,6 +435,7 @@ def log(
             _runtime.value("--limit", limit),
         ],
         [space],
+        stdin=stdin,
     )
 
 
@@ -405,6 +452,7 @@ def merge(
     push: bool = False,
     no_push: bool = False,
     yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Merged:
     return _runtime.call(
         "merge",
@@ -421,6 +469,7 @@ def merge(
             _runtime.switch("--yes", yes),
         ],
         [pr],
+        stdin=stdin,
     )
 
 
@@ -440,6 +489,7 @@ def move(
     no_resume: bool = False,
     shoal: Optional[Text] = None,
     yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Move:
     return _runtime.call(
         "move",
@@ -460,11 +510,16 @@ def move(
             _runtime.switch("--yes", yes),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
-def pause(*, machine: Optional[Union[bool, Text]] = None) -> Paused:
-    return _runtime.call("pause", [_runtime.optional_value("--machine", machine)])
+def pause(
+    *,
+    machine: Optional[Union[bool, Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Paused:
+    return _runtime.call("pause", [_runtime.optional_value("--machine", machine)], stdin=stdin)
 
 
 def priority(
@@ -474,6 +529,7 @@ def priority(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     recursive: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Priority2:
     return _runtime.call(
         "priority",
@@ -483,6 +539,7 @@ def priority(
             _runtime.switch("--recursive", recursive),
         ],
         [priority, space],
+        stdin=stdin,
     )
 
 
@@ -495,6 +552,7 @@ def progress(
     remove_blocker: Optional[Text] = None,
     step: Optional[Text] = None,
     space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Optional[Progress]:
     return _runtime.call(
         "progress",
@@ -507,11 +565,16 @@ def progress(
             _runtime.value("--space", space),
         ],
         [status],
+        stdin=stdin,
     )
 
 
-def read(*reads: Text, space: Optional[Text] = None) -> Reads:
-    return _runtime.call("read", [_runtime.value("--space", space)], [*reads])
+def read(
+    *reads: Text,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Reads:
+    return _runtime.call("read", [_runtime.value("--space", space)], [*reads], stdin=stdin)
 
 
 def ready(
@@ -521,6 +584,7 @@ def ready(
     undo: bool = False,
     draft: bool = False,
     no_draft: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[ReviewMark]:
     return _runtime.call(
         "ready",
@@ -531,6 +595,7 @@ def ready(
             _runtime.switch("--no-draft", no_draft),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -539,11 +604,13 @@ def refresh(
     *,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Refreshed:
     return _runtime.call(
         "refresh",
         [_runtime.value("--pr", pr), _runtime.value("--issue", issue)],
         [workspace],
+        stdin=stdin,
     )
 
 
@@ -554,6 +621,7 @@ def rename(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     request: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Renamed2:
     return _runtime.call(
         "rename",
@@ -565,11 +633,17 @@ def rename(
         [space, name],
         separated=False,
         missing=True,
+        stdin=stdin,
     )
 
 
-def reparent(space: Text, parent: Text) -> Reparented:
-    return _runtime.call("reparent", [], [space, parent])
+def reparent(
+    space: Text,
+    parent: Text,
+    *,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Reparented:
+    return _runtime.call("reparent", [], [space, parent], stdin=stdin)
 
 
 def restart(
@@ -584,6 +658,7 @@ def restart(
     in_place: bool = False,
     permission: Optional[List[Text]] = None,
     cancel: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Restart:
     return _runtime.call(
         "restart",
@@ -600,6 +675,7 @@ def restart(
             _runtime.switch("--cancel", cancel),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
@@ -620,6 +696,7 @@ def restore(
     now: bool = False,
     focus: bool = False,
     permission: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Restored:
     return _runtime.call(
         "restore",
@@ -641,6 +718,7 @@ def restore(
             _runtime.value("--permission", permission),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
@@ -654,6 +732,7 @@ def resume(
     now: bool = False,
     focus: bool = False,
     permission: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Resumed:
     return _runtime.call(
         "resume",
@@ -668,6 +747,7 @@ def resume(
             _runtime.value("--permission", permission),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
@@ -677,6 +757,7 @@ def rm(
     issue: Optional[Text] = None,
     yes: bool = False,
     wait: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Removal:
     return _runtime.call(
         "rm",
@@ -687,6 +768,7 @@ def rm(
             _runtime.switch("--wait", wait),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
@@ -698,6 +780,7 @@ def run(
     issue: Optional[Text] = None,
     now: bool = False,
     args: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Union[List[CommandDefinition], Passed]:
     return _runtime.call(
         "run",
@@ -710,6 +793,7 @@ def run(
         [name],
         trailing=args,
         separated=False,
+        stdin=stdin,
         passthrough=_runtime.given(name) or _runtime.given(args),
     )
 
@@ -733,6 +817,7 @@ def send(
     code: Optional[List[Text]] = None,
     edits: Optional[List[Text]] = None,
     wait: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Delivered:
     return _runtime.call(
         "send",
@@ -756,6 +841,7 @@ def send(
             _runtime.switch("--wait", wait),
         ],
         [*args],
+        stdin=stdin,
     )
 
 
@@ -765,6 +851,7 @@ def setup(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     skip: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
     return _runtime.call(
         "setup",
@@ -774,6 +861,7 @@ def setup(
             _runtime.switch("--skip", skip),
         ],
         [workspace],
+        stdin=stdin,
     )
 
 
@@ -787,6 +875,7 @@ def sleep(
     for_: Optional[Text] = None,
     until: Optional[Text] = None,
     message: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Slept:
     return _runtime.call(
         "sleep",
@@ -801,6 +890,7 @@ def sleep(
         [space],
         trailing=message,
         separated=False,
+        stdin=stdin,
     )
 
 
@@ -839,6 +929,7 @@ def start(
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
     args: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Start:
     return _runtime.call(
         "start",
@@ -878,11 +969,17 @@ def start(
         [repository],
         trailing=args,
         separated=False,
+        stdin=stdin,
     )
 
 
-def status(space: Optional[Text] = None, item: Optional[Text] = None) -> Statuses:
-    return _runtime.call("status", [], [space, item])
+def status(
+    space: Optional[Text] = None,
+    item: Optional[Text] = None,
+    *,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Statuses:
+    return _runtime.call("status", [], [space, item], stdin=stdin)
 
 
 def stop(
@@ -896,6 +993,7 @@ def stop(
     interrupt: bool = False,
     processes: bool = False,
     leftovers: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Stop2:
     return _runtime.call(
         "stop",
@@ -911,11 +1009,16 @@ def stop(
             _runtime.switch("--leftovers", leftovers),
         ],
         [*space],
+        stdin=stdin,
     )
 
 
-def unlink(*args: Text, space: Optional[Text] = None) -> Linked:
-    return _runtime.call("unlink", [_runtime.value("--space", space)], [*args])
+def unlink(
+    *args: Text,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Linked:
+    return _runtime.call("unlink", [_runtime.value("--space", space)], [*args], stdin=stdin)
 
 
 def unmerge(
@@ -923,6 +1026,7 @@ def unmerge(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Unmerged:
     return _runtime.call(
         "unmerge",
@@ -931,19 +1035,32 @@ def unmerge(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
+        stdin=stdin,
     )
 
 
-def unpause(*, machine: Optional[Union[bool, Text]] = None) -> Unpaused:
-    return _runtime.call("unpause", [_runtime.optional_value("--machine", machine)])
+def unpause(
+    *,
+    machine: Optional[Union[bool, Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Unpaused:
+    return _runtime.call(
+        "unpause",
+        [_runtime.optional_value("--machine", machine)],
+        stdin=stdin,
+    )
 
 
-def unread(*reads: Text, space: Optional[Text] = None) -> Reads:
-    return _runtime.call("unread", [_runtime.value("--space", space)], [*reads])
+def unread(
+    *reads: Text,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Reads:
+    return _runtime.call("unread", [_runtime.value("--space", space)], [*reads], stdin=stdin)
 
 
-def update(*, version: Optional[Text] = None) -> Update:
-    return _runtime.call("update", [_runtime.value("--version", version)])
+def update(*, version: Optional[Text] = None, stdin: Optional[Union[str, bytes]] = None) -> Update:
+    return _runtime.call("update", [_runtime.value("--version", version)], stdin=stdin)
 
 
 def view(
@@ -955,6 +1072,7 @@ def view(
     check: Optional[Text] = None,
     job: Optional[Text] = None,
     web: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Viewed:
     return _runtime.call(
         "view",
@@ -967,6 +1085,7 @@ def view(
             _runtime.switch("--web", web),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -976,6 +1095,7 @@ def watch(
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
     timeout: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Watched:
     return _runtime.call(
         "watch",
@@ -985,4 +1105,5 @@ def watch(
             _runtime.value("--timeout", timeout),
         ],
         [item],
+        stdin=stdin,
     )

@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import ApprovalRequest, Approvals
@@ -23,6 +23,7 @@ def __call__(
     reason: Optional[Text] = None,
     duplicate_of: Optional[Text] = None,
     duplicate_of_approval: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Approvals:
     return _runtime.call(
         "approvals",
@@ -42,11 +43,12 @@ def __call__(
             _runtime.value("--duplicate-of-approval", duplicate_of_approval),
         ],
         [number],
+        stdin=stdin,
     )
 
 
-def withdraw(number: Text) -> ApprovalRequest:
-    return _runtime.call("approvals withdraw", [], [number])
+def withdraw(number: Text, *, stdin: Optional[Union[str, bytes]] = None) -> ApprovalRequest:
+    return _runtime.call("approvals withdraw", [], [number], stdin=stdin)
 
 
 _runtime.callable_module(__name__)

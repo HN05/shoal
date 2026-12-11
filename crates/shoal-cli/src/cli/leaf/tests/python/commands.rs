@@ -49,6 +49,10 @@ enum ParamKind {
 /// and what makes a command stream.
 const LEFT_OUT: [&str; 2] = ["json", "follow"];
 
+/// The parameter every function takes for what the command reads from
+/// standard input.
+const STDIN: &str = "stdin";
+
 impl Function {
     /// The function of `command`, at `path`, which returns `output`, or
     /// what it passes through where `passthrough` says. It leaves out the
@@ -83,6 +87,7 @@ impl Function {
                 .with_context(|| format!("the argument {}", arg.get_id()))?;
         }
         function.pass_through(passthrough)?;
+        function.take_stdin()?;
         if function.missing {
             function.leading_optionals_as_keywords();
         }
@@ -110,6 +115,18 @@ impl Function {
             true => self.positional(arg, name, value),
             false => self.flag(arg, name, value),
         }
+    }
+
+    /// Take what the command reads from standard input, such as
+    /// `progress --steps`, as text or bytes.
+    fn take_stdin(&mut self) -> Result<()> {
+        let name = STDIN.to_owned();
+        ensure!(
+            self.params.iter().all(|param| param.name != name),
+            "an argument named {name}"
+        );
+        self.keyword(name, Py::union(vec![Py::Str, Py::Bytes]), false);
+        Ok(())
     }
 
     /// Return what the command passes through, besides its output, under
@@ -281,6 +298,7 @@ impl Function {
         if self.missing {
             arguments.push("missing=True".into());
         }
+        arguments.push(format!("stdin={STDIN}"));
         if let Some(condition) = &self.passthrough {
             arguments.push(format!("passthrough={condition}"));
         }

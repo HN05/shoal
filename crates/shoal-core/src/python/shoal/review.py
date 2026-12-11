@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import Review
@@ -13,6 +13,7 @@ def cancel(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Review:
     return _runtime.call(
         "review cancel",
@@ -22,6 +23,7 @@ def cancel(
             _runtime.value("--issue", issue),
         ],
         [id],
+        stdin=stdin,
     )
 
 
@@ -31,6 +33,7 @@ def ls(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Review]:
     return _runtime.call(
         "review ls",
@@ -40,6 +43,7 @@ def ls(
             _runtime.value("--repo", repo),
         ],
         [space],
+        stdin=stdin,
     )
 
 
@@ -51,6 +55,7 @@ def request(
     agent: Optional[Text] = None,
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Review:
     return _runtime.call(
         "review request",
@@ -62,6 +67,7 @@ def request(
             _runtime.value("--effort", effort),
         ],
         [target],
+        stdin=stdin,
     )
 
 
@@ -73,6 +79,7 @@ def submit(
     approve: bool = False,
     body: Optional[Text] = None,
     body_file: Optional[PathArg] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Review:
     return _runtime.call(
         "review submit",
@@ -84,8 +91,9 @@ def submit(
             _runtime.value("--body", body),
             _runtime.value("--body-file", body_file),
         ],
+        stdin=stdin,
     )
 
 
-def vouch(id: Text, *, undo: bool = False) -> Review:
-    return _runtime.call("review vouch", [_runtime.switch("--undo", undo)], [id])
+def vouch(id: Text, *, undo: bool = False, stdin: Optional[Union[str, bytes]] = None) -> Review:
+    return _runtime.call("review vouch", [_runtime.switch("--undo", undo)], [id], stdin=stdin)

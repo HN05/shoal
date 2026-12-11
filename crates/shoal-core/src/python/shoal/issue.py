@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import IssueEdited, Item2, ItemOpened
@@ -12,11 +12,13 @@ def close(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "issue close",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
+        stdin=stdin,
     )
 
 
@@ -29,6 +31,7 @@ def comment(
     body_file: Optional[PathArg] = None,
     attach: Optional[List[Text]] = None,
     edit: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "issue comment",
@@ -41,6 +44,7 @@ def comment(
             _runtime.value("--edit", edit),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -61,6 +65,7 @@ def edit(
     clear_milestone: bool = False,
     add_blocker: Optional[List[Text]] = None,
     remove_blocker: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> IssueEdited:
     return _runtime.call(
         "issue edit",
@@ -81,6 +86,7 @@ def edit(
             _runtime.value("--remove-blocker", remove_blocker),
         ],
         [item],
+        stdin=stdin,
     )
 
 
@@ -92,6 +98,7 @@ def ls(
     label: Optional[List[Text]] = None,
     author: Optional[Text] = None,
     limit: Optional[int] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Item2]:
     return _runtime.call(
         "issue ls",
@@ -104,6 +111,7 @@ def ls(
             _runtime.value("--limit", limit),
         ],
         [*query],
+        stdin=stdin,
     )
 
 
@@ -120,6 +128,7 @@ def open(
     milestone: Optional[Text] = None,
     link: bool = False,
     blocker: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ItemOpened:
     return _runtime.call(
         "issue open",
@@ -136,6 +145,7 @@ def open(
             _runtime.switch("--link", link),
             _runtime.value("--blocker", blocker),
         ],
+        stdin=stdin,
     )
 
 
@@ -147,6 +157,7 @@ def react(
     remove: bool = False,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "issue react",
@@ -157,6 +168,7 @@ def react(
             _runtime.value("--repo", repo),
         ],
         [reaction, item],
+        stdin=stdin,
     )
 
 
@@ -165,9 +177,11 @@ def reopen(
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Item2:
     return _runtime.call(
         "issue reopen",
         [_runtime.value("--space", space), _runtime.value("--repo", repo)],
         [item],
+        stdin=stdin,
     )

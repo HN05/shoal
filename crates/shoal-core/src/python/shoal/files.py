@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import AttachedFile
@@ -14,6 +14,7 @@ def __call__(
     issue: Optional[Text] = None,
     path: bool = False,
     print: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[AttachedFile]:
     return _runtime.call(
         "files",
@@ -24,6 +25,7 @@ def __call__(
             _runtime.switch("--print", print),
         ],
         [space],
+        stdin=stdin,
     )
 
 
@@ -34,6 +36,7 @@ def add(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[AttachedFile]:
     return _runtime.call(
         "files add",
@@ -45,6 +48,7 @@ def add(
             _runtime.value("--issue", issue),
         ],
         [*files],
+        stdin=stdin,
     )
 
 
@@ -54,6 +58,7 @@ def cp(
     id: Optional[List[int]] = None,
     dir: Optional[PathArg] = None,
     force: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[str]:
     return _runtime.call(
         "files cp",
@@ -63,6 +68,7 @@ def cp(
             _runtime.switch("--force", force),
         ],
         [space, *files],
+        stdin=stdin,
     )
 
 
@@ -73,6 +79,7 @@ def rm(
     issue: Optional[Text] = None,
     all: bool = False,
     yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[AttachedFile]:
     return _runtime.call(
         "files rm",
@@ -84,6 +91,7 @@ def rm(
             _runtime.switch("--yes", yes),
         ],
         [*files],
+        stdin=stdin,
     )
 
 

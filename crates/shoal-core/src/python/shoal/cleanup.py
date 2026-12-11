@@ -1,13 +1,19 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import Report
 
 
-def __call__(*, dry_run: bool = False, repo: Optional[Text] = None, yes: bool = False) -> Report:
+def __call__(
+    *,
+    dry_run: bool = False,
+    repo: Optional[Text] = None,
+    yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Report:
     return _runtime.call(
         "cleanup",
         [
@@ -15,6 +21,7 @@ def __call__(*, dry_run: bool = False, repo: Optional[Text] = None, yes: bool = 
             _runtime.value("--repo", repo),
             _runtime.switch("--yes", yes),
         ],
+        stdin=stdin,
     )
 
 
@@ -24,6 +31,7 @@ def branches(
     repo: Optional[Text] = None,
     yes: bool = False,
     all: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Report:
     return _runtime.call(
         "cleanup branches",
@@ -34,10 +42,17 @@ def branches(
             _runtime.switch("--all", all),
         ],
         [*names],
+        stdin=stdin,
     )
 
 
-def caches(*, dry_run: bool = False, repo: Optional[Text] = None, yes: bool = False) -> Report:
+def caches(
+    *,
+    dry_run: bool = False,
+    repo: Optional[Text] = None,
+    yes: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Report:
     return _runtime.call(
         "cleanup caches",
         [
@@ -45,6 +60,7 @@ def caches(*, dry_run: bool = False, repo: Optional[Text] = None, yes: bool = Fa
             _runtime.value("--repo", repo),
             _runtime.switch("--yes", yes),
         ],
+        stdin=stdin,
     )
 
 
@@ -55,6 +71,7 @@ def spaces(
     yes: bool = False,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Report:
     return _runtime.call(
         "cleanup spaces",
@@ -66,6 +83,7 @@ def spaces(
             _runtime.value("--issue", issue),
         ],
         [*spaces],
+        stdin=stdin,
     )
 
 

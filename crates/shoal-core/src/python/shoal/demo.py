@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 from ._runtime import Text
 from . import _runtime
 from .types import DemoStart, Forwarding, Listing, Screen, Sent, Stopping
@@ -13,6 +13,7 @@ def __call__(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Forwarding:
     return _runtime.call(
         "demo",
@@ -22,6 +23,7 @@ def __call__(
             _runtime.value("--issue", issue),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -30,6 +32,7 @@ def ls(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Listing:
     return _runtime.call(
         "demo ls",
@@ -38,6 +41,7 @@ def ls(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
         ],
+        stdin=stdin,
     )
 
 
@@ -48,6 +52,7 @@ def screen(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Screen:
     return _runtime.call(
         "demo screen",
@@ -58,6 +63,7 @@ def screen(
             _runtime.value("--issue", issue),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -68,6 +74,7 @@ def send(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Sent:
     return _runtime.call(
         "demo send",
@@ -77,6 +84,7 @@ def send(
             _runtime.value("--issue", issue),
         ],
         [name, keys],
+        stdin=stdin,
     )
 
 
@@ -92,6 +100,7 @@ def start(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     command: Optional[List[Text]] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> DemoStart:
     return _runtime.call(
         "demo start",
@@ -108,6 +117,7 @@ def start(
         [name],
         trailing=command,
         separated=False,
+        stdin=stdin,
     )
 
 
@@ -117,6 +127,7 @@ def stop(
     workspace: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Stopping:
     return _runtime.call(
         "demo stop",
@@ -126,6 +137,7 @@ def stop(
             _runtime.value("--issue", issue),
         ],
         [name],
+        stdin=stdin,
     )
 
 

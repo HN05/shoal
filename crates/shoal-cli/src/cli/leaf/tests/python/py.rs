@@ -14,6 +14,7 @@ pub(super) enum Py {
     Int,
     Float,
     Bool,
+    Bytes,
     None,
     Literal(Vec<Value>),
     List(Box<Py>),
@@ -67,6 +68,7 @@ impl Py {
             Self::Int => "int".into(),
             Self::Float => "float".into(),
             Self::Bool => "bool".into(),
+            Self::Bytes => "bytes".into(),
             Self::None => "None".into(),
             Self::Literal(values) => format!("Literal[{}]", joined(values.iter().map(literal))),
             Self::List(item) => format!("List[{}]", item.render()),
@@ -88,7 +90,7 @@ impl Py {
                 names.runtime.insert(*name);
             }
             Self::Any => names.typing("Any"),
-            Self::Str | Self::Int | Self::Float | Self::Bool | Self::None => {}
+            Self::Str | Self::Int | Self::Float | Self::Bool | Self::Bytes | Self::None => {}
             Self::Literal(_) => names.typing("Literal"),
             Self::List(item) => {
                 names.typing("List");

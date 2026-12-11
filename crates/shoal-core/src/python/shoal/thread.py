@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import Edit2, Thread, ThreadListing
@@ -13,6 +13,7 @@ def add(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Edit2]:
     return _runtime.call(
         "thread add",
@@ -22,6 +23,7 @@ def add(
             _runtime.value("--issue", issue),
         ],
         [thread, *edits],
+        stdin=stdin,
     )
 
 
@@ -33,6 +35,7 @@ def forward(
     issue: Optional[Text] = None,
     note: Optional[Text] = None,
     unlink: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Thread:
     return _runtime.call(
         "thread forward",
@@ -44,6 +47,7 @@ def forward(
             _runtime.switch("--unlink", unlink),
         ],
         [thread],
+        stdin=stdin,
     )
 
 
@@ -54,6 +58,7 @@ def list(
     issue: Optional[Text] = None,
     state: Optional[Literal["open", "resolved", "all"]] = None,
     print: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> ThreadListing:
     return _runtime.call(
         "thread list",
@@ -64,6 +69,7 @@ def list(
             _runtime.value("--state", state),
             _runtime.switch("--print", print),
         ],
+        stdin=stdin,
     )
 
 
@@ -78,6 +84,7 @@ def open(
     severity: Optional[Literal["blocker", "should-fix", "nit"]] = None,
     body: Optional[Text] = None,
     body_file: Optional[PathArg] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Thread:
     return _runtime.call(
         "thread open",
@@ -92,6 +99,7 @@ def open(
             _runtime.value("--body-file", body_file),
         ],
         [name],
+        stdin=stdin,
     )
 
 
@@ -101,6 +109,7 @@ def remove(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> List[Edit2]:
     return _runtime.call(
         "thread remove",
@@ -110,6 +119,7 @@ def remove(
             _runtime.value("--issue", issue),
         ],
         [thread, *edits],
+        stdin=stdin,
     )
 
 
@@ -121,6 +131,7 @@ def resolve(
     reason: Optional[Text] = None,
     issue: Optional[Text] = None,
     undo: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Thread:
     return _runtime.call(
         "thread resolve",
@@ -131,6 +142,7 @@ def resolve(
             _runtime.switch("--undo", undo),
         ],
         [thread, outcome],
+        stdin=stdin,
     )
 
 
@@ -141,6 +153,7 @@ def switch(
     space: Optional[Text] = None,
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Optional[Thread]:
     return _runtime.call(
         "thread switch",
@@ -151,4 +164,5 @@ def switch(
             _runtime.value("--issue", issue),
         ],
         [thread],
+        stdin=stdin,
     )

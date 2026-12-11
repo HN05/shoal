@@ -13,6 +13,7 @@ def api(
     method: Optional[Literal["GET", "POST", "PATCH", "PUT", "DELETE"]] = None,
     input: Optional[PathArg] = None,
     repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
 ) -> Any:
     return _runtime.call(
         "forge api",
@@ -22,21 +23,37 @@ def api(
             _runtime.value("--repo", repo),
         ],
         [path],
+        stdin=stdin,
     )
 
 
-def capabilities(*, repo: Optional[Text] = None) -> Capabilities:
-    return _runtime.call("forge capabilities", [_runtime.value("--repo", repo)])
+def capabilities(
+    *,
+    repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Capabilities:
+    return _runtime.call("forge capabilities", [_runtime.value("--repo", repo)], stdin=stdin)
 
 
-def download(url: Text, *, output: PathArg, repo: Optional[Text] = None) -> Union[Written, Passed]:
+def download(
+    url: Text,
+    *,
+    output: PathArg,
+    repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Union[Written, Passed]:
     return _runtime.call(
         "forge download",
         [_runtime.value("--output", output), _runtime.value("--repo", repo)],
         [url],
+        stdin=stdin,
         passthrough=_runtime.given(output) and str(output) == "-",
     )
 
 
-def reactions(*, repo: Optional[Text] = None) -> AllowedReactions:
-    return _runtime.call("forge reactions", [_runtime.value("--repo", repo)])
+def reactions(
+    *,
+    repo: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> AllowedReactions:
+    return _runtime.call("forge reactions", [_runtime.value("--repo", repo)], stdin=stdin)
