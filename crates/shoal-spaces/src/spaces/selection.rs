@@ -151,10 +151,7 @@ impl Spaces {
     }
 
     pub async fn space_exists(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| shoal_store::spaces::exists(db, &id))
-            .await
+        Ok(shoal_store::spaces::exists(&self.store.state(), id))
     }
 
     /// Refuses a space without a worktree.

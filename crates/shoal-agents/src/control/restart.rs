@@ -274,7 +274,7 @@ impl Agents {
         let space = (self.executions)
             .with_agent(id, |agent| agent.workspace_id.clone())
             .await?;
-        Some((protection, self.shown_space(&space).await))
+        Some((protection, self.shown_space(&space)))
     }
 
     /// The restart under way of the agent that runs as `id`, or ran as it

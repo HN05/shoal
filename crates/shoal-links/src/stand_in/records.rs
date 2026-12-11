@@ -75,8 +75,8 @@ impl SpaceRecords for StandInRecords {
     }
 
     fn accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-        let workspace = shoal_store::spaces::find_workspace(db, id)?;
-        Ok(workspace.is_none_or(|workspace| workspace.state.accepts_links()))
+        let state = shoal_store::spaces::workspace_state(db.state(), id);
+        Ok(state.is_none_or(|state| state.accepts_links()))
     }
 
     fn space_done(&self, _: &State, id: &SpaceId) -> bool {

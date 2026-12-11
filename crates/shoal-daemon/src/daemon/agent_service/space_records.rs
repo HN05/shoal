@@ -23,7 +23,7 @@ impl SpaceRecords for AgentRecords {
     }
 
     fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
-        let present = (shoal_store::spaces::facts(db, id)?)
+        let present = (shoal_store::spaces::facts(db.state(), id))
             .map(|space| space.state != Some(WorkspaceState::Removing));
         ensure!(present.is_some(), "no space {id}");
         ensure!(present == Some(true), "the workspace is being removed");
@@ -91,7 +91,7 @@ impl SpaceRecords for AgentRecords {
 }
 
 fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
-    let name = shoal_store::space_records::name_of(db, id)?;
+    let name = shoal_store::space_records::name_of(db.state(), id);
     Ok(name.map(|name| name.to_string()))
 }
 

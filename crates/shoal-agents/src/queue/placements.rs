@@ -31,7 +31,7 @@ impl Agents {
 }
 
 fn pooled_start(db: &Read<'_>, space: &SpaceId) -> Result<Option<PooledStart>> {
-    if shoal_store::spaces::facts(db, space)?.is_none() {
+    if shoal_store::spaces::facts(db.state(), space).is_none() {
         return Ok(None);
     }
     let queued = shoal_store::exists(

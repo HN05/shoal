@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_store::among::Among;
 use shoal_store::kinds::{Index, OnRemove, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::workspace_records::{StoredHead, WorkspaceKind};
+use shoal_store::{Key, State, Write};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
@@ -119,24 +119,24 @@ fn access(state: &State, space: &SpaceId, worktree: &WorktreeId) -> Option<Acces
 }
 
 /// The worktrees `space` has access to, by number, each with where it is.
-pub fn of(db: &Read<'_>, space: &SpaceId) -> Result<Vec<WorktreeAccess>> {
+pub fn of(state: &State, space: &SpaceId) -> Vec<WorktreeAccess> {
     let index = Key::new(space.as_str());
-    let records: Vec<StoredAccess> = (db.state().find::<AccessKind>(&BY_SPACE, &index))
+    let records: Vec<StoredAccess> = (state.find::<AccessKind>(&BY_SPACE, &index))
         .cloned()
         .collect();
     let ids: Vec<WorktreeId> = records
         .iter()
         .map(|record| record.worktree_id.clone())
         .collect();
-    let worktrees = worktrees(db, &Among::new(&ids))?;
+    let worktrees = worktrees(state, &ids);
     let writing: Vec<(WorktreeId, Vec<SpaceId>)> = (ids.into_iter())
         .map(|id| {
-            let writers = space_ids(db.state(), &id, Access::Write);
+            let writers = space_ids(state, &id, Access::Write);
             (id, writers)
         })
         .collect();
     let all_writers = writing.iter().flat_map(|(_, writers)| writers);
-    let writers = self::writers(db, &Among::new(all_writers))?;
+    let writers = self::writers(state, all_writers);
     let writers_of = |worktree: &WorktreeId| -> Vec<Writer> {
         let ids = (writing.iter())
             .find(|(id, _)| id == worktree)
@@ -160,7 +160,7 @@ pub fn of(db: &Read<'_>, space: &SpaceId) -> Result<Vec<WorktreeAccess>> {
         })
         .collect();
     accesses.sort_by_key(|access| access.worktree.number);
-    Ok(accesses)
+    accesses
 }
 
 /// The worktrees `space` has `access` to.
@@ -194,9 +194,10 @@ pub fn accessors(state: &State, worktree: &WorktreeId) -> Vec<SpaceAccess> {
 }
 
 /// The spaces with read access to `worktree`, by name.
-pub fn readers(db: &Read<'_>, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {
-    let ids = space_ids(db.state(), worktree, Access::Read);
-    Ok(crate::tree::by_name(space_refs(db, &Among::new(&ids))?))
+pub fn readers(state: &State, worktree: &WorktreeId) -> Vec<SpaceRef> {
+    let ids = space_ids(state, worktree, Access::Read);
+    let refs = shoal_store::tree::space_refs(state, &ids);
+    crate::tree::by_name(refs.into_values().collect())
 }
 
 /// The worktrees `owner` holds go from this machine with it, by its
@@ -218,7 +219,7 @@ pub fn end_reads_of_held(tx: &Write<'_>, owner: &SpaceId) -> Result<FollowUps> {
 /// `worktree` goes from this machine with `owner`, which ends every read
 /// access to it. Returns what tells each space that had one.
 fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<FollowUps> {
-    let shown = crate::store::spaces::shown(&tx.read(), owner)?;
+    let shown = crate::store::spaces::shown(&tx.state(), owner);
     let readers = space_ids(&tx.state(), worktree, Access::Read);
     for reader in &readers {
         end(tx, reader, worktree);
@@ -237,50 +238,39 @@ fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<F
     )
 }
 
-/// The worktrees `among` names that exist here.
-fn worktrees(db: &Read<'_>, among: &Among<WorktreeId>) -> Result<Vec<WorktreeRef>> {
-    let sql = format!(
-        "SELECT id,worktree_number,path,branch FROM workspaces WHERE {}",
-        Among::condition("id")
-    );
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([among], |row| {
-        Ok(WorktreeRef {
-            id: row.get("id")?,
-            number: row.get("worktree_number")?,
-            path: row.get::<_, String>("path")?.into(),
-            branch: row.get("branch")?,
+/// The worktrees of `ids` that exist here.
+fn worktrees(state: &State, ids: &[WorktreeId]) -> Vec<WorktreeRef> {
+    (ids.iter())
+        .filter_map(|id| {
+            let workspace = state.get::<WorkspaceKind>(&Key::new(id.as_str()))?;
+            Some(WorktreeRef {
+                id: id.clone(),
+                number: workspace.worktree_number,
+                path: workspace.path.clone(),
+                branch: match &workspace.head {
+                    StoredHead::Branch(branch) => Some(branch.clone()),
+                    StoredHead::Commit { .. } => None,
+                },
+            })
         })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
-/// The spaces `among` names, by number, as writers of a worktree.
-fn writers(db: &Read<'_>, among: &Among) -> Result<Vec<Writer>> {
-    let sql = format!(
-        "SELECT id,number,record FROM spaces WHERE {} ORDER BY number",
-        Among::condition("id")
-    );
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([among], |row| {
-        Ok(Writer {
-            id: row.get("id")?,
-            number: row.get("number")?,
-            name: shoal_store::space_records::name(row, "record")?,
+/// The spaces of `ids`, by number, as writers of a worktree.
+fn writers<'a>(state: &State, ids: impl Iterator<Item = &'a SpaceId>) -> Vec<Writer> {
+    let mut writers: Vec<Writer> = ids
+        .filter_map(|id| {
+            let space = shoal_store::spaces::space(state, id)?;
+            Some(Writer {
+                id: id.clone(),
+                number: space.number.unwrap_or_default(),
+                name: space.record.name.clone(),
+            })
         })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-fn space_refs(db: &Read<'_>, among: &Among) -> Result<Vec<SpaceRef>> {
-    let sql = format!(
-        "SELECT {} FROM spaces LEFT JOIN workspaces USING(id) WHERE {}",
-        shoal_store::tree::SPACE_REF_COLUMNS,
-        Among::condition("spaces.id")
-    );
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([among], shoal_store::tree::space_ref)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect();
+    writers.sort_by_key(|writer| writer.number);
+    writers.dedup_by(|a, b| a.id == b.id);
+    writers
 }
 
 #[cfg(test)]

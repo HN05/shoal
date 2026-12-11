@@ -310,7 +310,7 @@ fn record_baseline(
     merges: Option<&MergeTarget>,
     agents: &OwnAgents,
 ) -> Result<FollowUps> {
-    shoal_store::require_ready_space(&tx.read(), id)?;
+    shoal_store::require_ready_space(&tx.state(), id)?;
     let state = tx.state();
     let linked = followed_items(&state, id, None)?;
     let opened = opened_open_prs(&state, id)?;
@@ -332,8 +332,8 @@ fn record_baseline(
 
 /// What the space `id` records of itself that its follow-ups depend on.
 fn polled_space(db: &Read<'_>, id: &SpaceId, agents: &OwnAgents) -> Result<PolledSpace> {
-    let facts = spaces::facts(db, id)?.with_context(|| format!("no space {id}"))?;
-    let workspace = spaces::find_workspace(db, id)?;
+    let facts = spaces::facts(db.state(), id).with_context(|| format!("no space {id}"))?;
+    let workspace = spaces::find_workspace(db.state(), id)?;
     Ok(PolledSpace {
         id: id.clone(),
         name: SpaceName::from(facts.name),

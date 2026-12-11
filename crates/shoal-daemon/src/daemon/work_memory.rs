@@ -87,7 +87,7 @@ impl UnreadContainers {
 /// What `missed` says, naming each workspace by its number while it has one.
 async fn missed_text(manager: &Manager, missed: Vec<MissedReading>) -> String {
     let read = (manager.store).read(move |db| {
-        let numbers: HashMap<SpaceId, SpaceNumber> = (shoal_store::spaces::all_facts(db)?)
+        let numbers: HashMap<SpaceId, SpaceNumber> = (shoal_store::spaces::all_facts(db.state()))
             .into_iter()
             .map(|space| (space.id, space.number))
             .collect();

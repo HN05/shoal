@@ -204,7 +204,7 @@ pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNu
     tx.execute("UPDATE spaces SET task=NULL WHERE id=?1", [id])?;
     crate::spaces::records::put_records(tx, id)?;
     crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
-    let named = shoal_store::spaces::named(&tx.read(), id)?;
+    let named = shoal_store::spaces::named(&tx.state(), id);
     (named.and_then(|named| named.number))
         .ok_or_else(|| anyhow::anyhow!("space {id} has no number"))
 }

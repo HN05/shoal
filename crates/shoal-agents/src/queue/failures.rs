@@ -106,7 +106,7 @@ fn end_launch(
 /// the space it starts its agent in, replacing the one it had, returning
 /// whether that space is recorded.
 fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) -> Result<bool> {
-    if shoal_store::spaces::facts(&tx.read(), space)?.is_none() {
+    if shoal_store::spaces::facts(&tx.state(), space).is_none() {
         return Ok(false);
     }
     let Some(StoredQueued::Launch(launch)) = record::get(tx, id)? else {
@@ -145,7 +145,7 @@ pub fn keep_carried(
     kept: &KeptLaunch,
     env: std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
-    let facts = shoal_store::spaces::facts(&tx.read(), space)?
+    let facts = shoal_store::spaces::facts(&tx.state(), space)
         .with_context(|| format!("space {space} was removed"))?;
     replace(tx, space);
     let ended = match &kept.failed {
@@ -379,7 +379,7 @@ fn failed_entry(failed: &stored::StoredFailedLaunch) -> Result<QueueEntry> {
 /// Every failed launch of a recorded space as a failed entry with its
 /// error, the oldest failure first.
 pub fn entries(db: &Read<'_>) -> Result<Vec<QueueEntry>> {
-    let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db)?.into_iter())
+    let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db.state()).into_iter())
         .map(|space| space.id)
         .collect();
     let mut failed: Vec<_> = (stored::all(db.state()))
@@ -410,7 +410,7 @@ fn requeue(
     let state = tx.state();
     let failed = stored::get(&state, id).context("the launch no longer waits to be restored")?;
     let space = failed.space_id.clone();
-    (shoal_store::spaces::facts(&tx.read(), &space)?)
+    (shoal_store::spaces::facts(&tx.state(), &space))
         .context("the launch no longer waits to be restored")?;
     let launch = Launch {
         id: QueueEntryId::generate(),

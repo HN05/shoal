@@ -99,7 +99,7 @@ pub fn issues_in_work(read: &Read, done: &HashSet<SpaceId>) -> Result<HashSet<It
     for (space, url) in details::all(read.state()) {
         if !worked.contains(url)
             && !done.contains(space)
-            && shoal_store::spaces::exists(read, space)?
+            && shoal_store::spaces::exists(read.state(), space)
         {
             worked.insert(url);
         }

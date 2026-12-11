@@ -142,7 +142,7 @@ pub fn chat_launches<T>(
     while let Some(row) = rows.next()? {
         let space: Option<SpaceId> = row.get("space_id")?;
         if let Some(space) = space
-            && shoal_store::spaces::is_chat(db, &space)?
+            && shoal_store::spaces::is_chat(db.state(), &space)
         {
             launches.push(read(row)?);
         }

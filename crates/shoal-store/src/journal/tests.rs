@@ -7,10 +7,9 @@ mod triggers;
 /// A repository with the workspaces `base` and `work`, which builds on
 /// `base`, and the chat `chat`.
 fn spaces() -> Result<Connection> {
-    let db = migrated()?;
+    let mut db = migrated()?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('base','repo','{\"name\":\"api\",\"created_at\":0}');
@@ -20,6 +19,12 @@ fn spaces() -> Result<Connection> {
          INSERT INTO spaces(id,repository_id,record) VALUES ('chat',NULL,'{\"name\":\"planner\",\"created_at\":0}');
          COMMIT;",
     )?;
+    crate::test_support::seeded(&mut db, |tx| {
+        let repository =
+            shoal_protocol::test_support::repository("repo", std::path::Path::new("/repo"));
+        crate::test_support::seeds::repository(tx, &repository)?;
+        crate::test_support::seeds::rows_recorded(tx)
+    })?;
     crate::test_support::journal::clear(&db)?;
     Ok(db)
 }
@@ -125,7 +130,8 @@ fn a_chat_leaves_out_what_only_a_workspace_records() -> Result<()> {
 #[test]
 fn a_workspace_s_base_is_named_while_it_builds_on_one() -> Result<()> {
     let db = spaces()?;
-    let base = base_of(&db, &"work".into())?;
+    let read = crate::test_support::read_with(&db, &[])?;
+    let base = base_of(read.state(), &"work".into());
     assert_eq!(
         base,
         Some(WorkspaceRef {
@@ -134,6 +140,6 @@ fn a_workspace_s_base_is_named_while_it_builds_on_one() -> Result<()> {
             branch: Some("api".parse()?),
         })
     );
-    assert_eq!(base_of(&db, &"base".into())?, None);
+    assert_eq!(base_of(read.state(), &"base".into()), None);
     Ok(())
 }

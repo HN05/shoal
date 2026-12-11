@@ -132,7 +132,7 @@ fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
     let cause = EventCause::Merged;
     assert!(!replace_base(&tx, &stacked, &next, None, cause).unwrap());
     assert!(replace_base(&tx, &stacked, &base, Some(&next), cause).unwrap());
-    let based = crate::store::journal::base_of(&tx, &stacked).unwrap();
+    let based = crate::store::journal::base_of(&tx.state(), &stacked);
     let changed = crate::events::newest_of(&tx, &stacked, &[EventKind::BaseChanged]).unwrap();
     assert_eq!(
         (

@@ -119,7 +119,7 @@ fn selected(
         Err(_) => None,
     };
     if let Some(id) = selected
-        && space_of(db, &id, repository)?
+        && space_of(db.state(), &id, repository)
     {
         return Ok((BlockerKind::Space, id.into()));
     }
@@ -142,9 +142,9 @@ fn selected(
 }
 
 /// Whether the space `id` belongs to `repository`, or exists for none.
-fn space_of(db: &Read<'_>, id: &SpaceId, repository: Option<&RepositoryId>) -> Result<bool> {
-    Ok(shoal_store::spaces::facts(db, id)?
-        .is_some_and(|space| repository.is_none_or(|own| space.repository.as_ref() == Some(own))))
+fn space_of(state: &State, id: &SpaceId, repository: Option<&RepositoryId>) -> bool {
+    shoal_store::spaces::facts(state, id)
+        .is_some_and(|space| repository.is_none_or(|own| space.repository.as_ref() == Some(own)))
 }
 
 /// Hold back `entry` until a preparation of `workspace`, the one it opens,
@@ -268,7 +268,7 @@ impl Agents {
                 let query = id.clone();
                 match self
                     .store
-                    .read(move |db| shoal_store::spaces::find_workspace(db, &query))
+                    .read(move |db| shoal_store::spaces::find_workspace(db.state(), &query))
                     .await?
                 {
                     Some(workspace) => self.workspace_progress(daemon, workspace).await,
@@ -281,7 +281,7 @@ impl Agents {
                 let workspace = SpaceId::from(target);
                 let exists = self
                     .store
-                    .read(move |db| shoal_store::spaces::find_workspace(db, &workspace))
+                    .read(move |db| shoal_store::spaces::find_workspace(db.state(), &workspace))
                     .await?
                     .is_some();
                 Ok(match exists {

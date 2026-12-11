@@ -1,9 +1,10 @@
 //! What each trigger passes of the row it saw, keyed by that row's own
 //! column names, and the event Rust builds from it.
+use crate::workspace_records::StoredCheckout;
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use shoal_ids::space_ids::SpaceId;
@@ -84,18 +85,17 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
 
 /// The creation of the space `id`, which names its base and parent as
 /// they are recorded now.
-pub(super) fn created(db: &crate::Read<'_>, id: &SpaceId) -> Result<SpaceEvent> {
-    let base_ref: Option<String> = db
-        .query_row("SELECT base_ref FROM workspaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?
-        .flatten();
-    Ok(SpaceEvent::Created {
-        base_ref,
-        base_workspace: super::base_of(db, id)?,
-        parent: crate::parent_records::named_parent(db, db.state(), id)?,
-    })
+pub(super) fn created(state: &crate::State, id: &SpaceId) -> SpaceEvent {
+    let workspace = crate::spaces::workspace_row(state, id);
+    let base = workspace.and_then(|workspace| match &workspace.checkout {
+        StoredCheckout::Pending { base, .. } => base.as_ref(),
+        StoredCheckout::Created { base, .. } => Some(base),
+    });
+    SpaceEvent::Created {
+        base_ref: base.and_then(|base| base.reference.clone()),
+        base_workspace: super::base_of(state, id),
+        parent: crate::parent_records::named_parent(state, id),
+    }
 }
 
 /// A source with no columns, for a kind that records nothing of its own.

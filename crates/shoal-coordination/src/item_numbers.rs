@@ -13,7 +13,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// The number of the space `id`, a workspace or a chat.
 fn space_number(db: &Read<'_>, id: &SpaceId) -> Result<SpaceNumber> {
-    let named = shoal_store::spaces::named(db, id)?;
+    let named = shoal_store::spaces::named(db.state(), id);
     (named.and_then(|named| named.number))
         .ok_or_else(|| anyhow::anyhow!("space {id} has no number"))
 }
@@ -74,7 +74,7 @@ pub fn unknown(read: &Read<'_>, kind: ItemKind, number: ItemNumber) -> Result<an
         (false, ItemKind::Thread) => format!("unknown thread {}", number.thread()),
         (false, ItemKind::Approval) => format!("unknown approval request {}", number.approval()),
     };
-    let numbered = shoal_store::spaces::holds_number(read, number.space)?;
+    let numbered = shoal_store::spaces::holds_number(read.state(), number.space);
     Ok(match numbered {
         true => Refusal::new(Reason::NotFound, message).into(),
         false => Refusal::absent(&SpaceSelector::Number(number.space), message).into(),

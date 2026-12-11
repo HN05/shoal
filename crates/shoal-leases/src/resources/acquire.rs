@@ -237,7 +237,7 @@ pub(super) fn acquire_lease(
         acquirer,
         ahead,
     } = claimant;
-    store::require_ready(&tx.read(), &workspace_id)?;
+    store::require_ready(&tx.state(), &workspace_id)?;
     let state = tx.state();
     if let Some(existing) = named_lease(&state, &workspace_id, &request.pool, &request.name) {
         return renew_lease(tx, &existing, &scope, request, &acquirer).map(Claim::from);

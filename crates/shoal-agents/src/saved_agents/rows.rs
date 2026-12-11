@@ -335,8 +335,8 @@ fn remove(tx: &Write<'_>, execution: &ExecutionId) -> bool {
     tx.remove(&SavedWriter::new(), &Key::new(execution.as_str()))
 }
 
-fn space_exists(db: &Read<'_>, space: &SpaceId) -> Result<bool> {
-    shoal_store::spaces::exists(db, space)
+fn space_exists(state: &State, space: &SpaceId) -> bool {
+    shoal_store::spaces::exists(state, space)
 }
 
 #[cfg(test)]

@@ -253,10 +253,7 @@ impl Spaces {
         selector: &SpaceSelector,
     ) -> Result<SpaceRepository> {
         let id = self.parent_id(daemon, selector).await?;
-        let held = id.clone();
-        let facts = (self.store)
-            .read(move |db| shoal_store::spaces::facts(db, &held))
-            .await?;
+        let facts = shoal_store::spaces::facts(&self.store.state(), &id);
         match facts {
             Some(facts) => Ok(match facts.repository {
                 Some(repository) => SpaceRepository::Registered(repository),
@@ -293,7 +290,11 @@ fn assign(
 ) -> Result<()> {
     // A removal decided by the space the workspace is below keeps it there.
     ensure!(
-        !crate::store::lifecycle::in_state(tx, workspace, crate::state::WorkspaceState::Removing)?,
+        !crate::store::lifecycle::in_state(
+            &tx.state(),
+            workspace,
+            crate::state::WorkspaceState::Removing
+        ),
         "the workspace is being removed"
     );
     let current = crate::tree::parent_id(&tx.state(), workspace);
@@ -302,7 +303,7 @@ fn assign(
         return Ok(());
     }
     if let Some(current) = &current
-        && shoal_store::spaces::is_workspace(&tx.read(), current)?
+        && shoal_store::spaces::is_workspace(&tx.state(), current)
     {
         return Ok(());
     }
@@ -319,7 +320,7 @@ fn assign(
     {
         Some(parent)
             if parent.elsewhere.is_some()
-                || spaces::space_name(&tx.read(), &parent.id)?.is_some() =>
+                || spaces::space_name(&tx.state(), &parent.id).is_some() =>
         {
             Some(parent)
         }
@@ -328,7 +329,7 @@ fn assign(
     if parent.map(|parent| &parent.id) != current.as_ref() {
         match parent {
             Some(parent) => {
-                let repository = shoal_store::spaces::repository_of(&tx.read(), workspace)?;
+                let repository = shoal_store::spaces::repository_of(&tx.state(), workspace);
                 crate::tree::place_below(tx, repository.as_ref(), workspace, parent)?;
             }
             None => crate::tree::set_parent(tx, workspace, None)?,

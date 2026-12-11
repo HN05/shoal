@@ -351,7 +351,8 @@ fn refuses_to_replace_a_regular_file_at_socket_path() {
 
 #[test]
 fn failed_startup_recovery_never_serves() {
-    for state in ["preparing", "ready"] {
+    use shoal_protocol::state::WorkspaceState;
+    for state in [WorkspaceState::Preparing, WorkspaceState::Ready] {
         let daemon = Daemon::start();
         let stopped = daemon.run(&["daemon", "stop"]);
         assert!(stopped.status.success(), "{}", printed(&stopped));
@@ -362,18 +363,19 @@ fn failed_startup_recovery_never_serves() {
             shoal_store::test_support::open_database(root.path().join("state/state.db")).unwrap();
         let mut repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
         repository.workspaces_dir = "/shoal/repo".into();
+        let path = Path::new("/missing/worker");
+        let workspace =
+            shoal_protocol::test_support::workspace("workspace", "repo", "worker", path);
         shoal_store::test_support::seeded(&mut db, |tx| {
-            shoal_store::test_support::seeds::repository(tx, &repository)
+            shoal_store::test_support::seeds::repository(tx, &repository)?;
+            shoal_store::test_support::seeds::workspace(tx, &workspace)?;
+            shoal_store::test_support::lifecycles::put_workspace(tx, &workspace.id, state)
         })
         .unwrap();
-        db.execute_batch(&format!(
-            "INSERT INTO spaces(id,repository_id,record,number)
-                    VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}',1);
-                INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number)
-                    VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin',1);
-                CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
-                    BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;"
-        ))
+        db.execute_batch(
+            "CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
+                BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;",
+        )
         .unwrap();
         let stderr = tempfile::NamedTempFile::new().unwrap();
         guard.child = command(root.path())
@@ -384,10 +386,10 @@ fn failed_startup_recovery_never_serves() {
             .unwrap();
         let socket = root.path().join("state/daemon.sock");
         let status = wait_for("daemon exit", || guard.child.try_wait().unwrap());
-        assert!(!status.success(), "{state}");
+        assert!(!status.success(), "{state:?}");
         let output = fs::read_to_string(stderr.path()).unwrap();
-        assert!(output.contains("recovery blocked"), "{state}: {output}");
-        assert!(!socket.exists(), "{state}");
+        assert!(output.contains("recovery blocked"), "{state:?}: {output}");
+        assert!(!socket.exists(), "{state:?}");
     }
 }
 

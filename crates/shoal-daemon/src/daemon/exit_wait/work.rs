@@ -62,7 +62,7 @@ fn working_in(work: &Work) -> Option<&SpaceId> {
 
 /// Every workspace with its state, by number.
 fn workspaces(tx: &Read<'_>) -> Result<Vec<(WorkPlace, WorkspaceState)>> {
-    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(tx)?.into_iter())
+    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
         .filter_map(|space| {
             let place = WorkPlace {
                 id: space.id,

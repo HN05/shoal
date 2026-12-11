@@ -66,7 +66,7 @@ impl Spaces {
             .store
             .write(move |tx| {
                 let id = &undone.id;
-                require_ready_space(&tx.read(), id)?;
+                require_ready_space(&tx.state(), id)?;
                 let taken = take_completion(tx, id)?;
                 let reopened = reopen_threads(tx, records.as_ref(), id)?;
                 decide::undone(&undone, taken, reopened)
@@ -191,7 +191,7 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                require_ready_space(&tx.read(), &space.id)?;
+                require_ready_space(&tx.state(), &space.id)?;
                 let recorded = apply_completion(tx, records.as_ref(), &space.id, &completion, now);
                 decide::done(&space, &completion, recorded?, request)
             })

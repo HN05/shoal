@@ -44,7 +44,7 @@ pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
 }
 
 fn rows(db: &Read) -> Result<Vec<Row>> {
-    Ok((shoal_store::spaces::all_facts(db)?.into_iter())
+    Ok((shoal_store::spaces::all_facts(db.state()).into_iter())
         .map(|space| Row {
             priority: priority::set_on(db.state(), &space.id),
             number: Some(space.number),
@@ -78,7 +78,7 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
 /// The spaces without a priority set whose issues have labels, each with
 /// the labels of all its issues.
 pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
-    let rows = (shoal_store::spaces::all_facts(db)?.into_iter())
+    let rows = (shoal_store::spaces::all_facts(db.state()).into_iter())
         .filter_map(|space| Some((space.id, space.repository?)));
     let mut labelled = Vec::new();
     let unset = rows

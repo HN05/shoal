@@ -228,7 +228,7 @@ fn gone_parties(db: &Read<'_>, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
 fn removed(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     Ok(
         shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?
-            && !shoal_store::spaces::exists(db, id)?,
+            && !shoal_store::spaces::exists(db.state(), id),
     )
 }
 

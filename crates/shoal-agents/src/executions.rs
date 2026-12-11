@@ -227,11 +227,11 @@ impl ExecutionKindExt for ExecutionKind {
     ) -> Result<()> {
         // Quarantine may have left a moving workspace failed, which setup
         // would otherwise accept.
-        shoal_store::ensure_no_pending_move(&tx.read(), workspace_id)?;
+        shoal_store::ensure_no_pending_move(&tx.state(), workspace_id)?;
         match self {
             Self::Command | Self::Merge | Self::Unmerge => {
-                reservation::ensure_unreserved(tx, workspace_id)?;
-                shoal_store::require_ready(&tx.read(), workspace_id)?
+                reservation::ensure_unreserved(&tx.state(), workspace_id)?;
+                shoal_store::require_ready(&tx.state(), workspace_id)?
             }
             Self::Setup => {
                 let blocking = other_executions(&tx.state(), Some(workspace_id), parent_execution);

@@ -67,10 +67,10 @@ fn transition(
     to: WorkspaceState,
     change: impl FnOnce(&mut StoredWorkspace),
 ) -> Result<Transition<WorkspaceState>> {
-    let Some(Lifecycle { state, .. }) = lifecycle(tx, id)? else {
+    let Some(Lifecycle { state, .. }) = lifecycle(&tx.state(), id) else {
         return Ok(Transition::Gone);
     };
-    let stored = shoal_store::workspace_records::stored(tx, id)?.unwrap_or_default();
+    let stored = shoal_store::workspace_records::stored(&tx.state(), id).unwrap_or_default();
     let record = Json::<WorkspaceRecord>::new(moved(stored, state, to, change));
     let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])?;
     crate::spaces::records::put_records(tx, id)?;
@@ -114,7 +114,7 @@ pub fn hold(
 ) -> Result<Hold> {
     let Some(Lifecycle {
         state: previous, ..
-    }) = lifecycle(tx, id)?
+    }) = lifecycle(&tx.state(), id)
     else {
         return Ok(Hold::Gone);
     };
@@ -123,7 +123,7 @@ pub fn hold(
         Transition::Stale(current) => return Ok(Hold::Stale(current)),
         Transition::Gone => return Ok(Hold::Gone),
     }
-    let Some(Lifecycle { generation, .. }) = lifecycle(tx, id)? else {
+    let Some(Lifecycle { generation, .. }) = lifecycle(&tx.state(), id) else {
         bail!("{id} went as it was held");
     };
     let reservation = Reservation::new(tx, id.clone(), held, previous, generation, abandon);

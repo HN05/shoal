@@ -72,7 +72,7 @@ pub(super) fn save(db: &Write<'_>, check: &ConflictCheck) -> Result<()> {
         head: check.head.clone(),
         files: check.changed_on_both_sides.clone(),
     };
-    if shoal_store::spaces::is_workspace(&db.read(), &check.workspace_id)? {
+    if shoal_store::spaces::is_workspace(&db.state(), &check.workspace_id) {
         db.put(&CheckWriter::new(), stored);
     }
     Ok(())

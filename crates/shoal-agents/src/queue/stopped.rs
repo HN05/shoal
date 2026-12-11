@@ -124,8 +124,8 @@ impl Restore {
 /// ready workspace or a chat. Its execution must have ended, since a recorded
 /// one runs or is unresolved, unless its wrapper waits to restore it.
 fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
-    if !shoal_store::spaces::is_chat(&tx.read(), &restore.target.id)? {
-        shoal_store::require_ready(&tx.read(), &restore.target.id)
+    if !shoal_store::spaces::is_chat(&tx.state(), &restore.target.id) {
+        shoal_store::require_ready(&tx.state(), &restore.target.id)
             .context("restore agents in a ready workspace")?;
     }
     if restore.state == QueueState::Queued && keep_wrapper_restore(tx, restore)? {
@@ -273,7 +273,7 @@ pub(super) fn restore_requested(db: &Read<'_>, records: &dyn Records) -> Result<
 /// stopped agents restore on their own.
 fn open_spaces(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Target>> {
     let mut open = Vec::new();
-    for space in shoal_store::spaces::all_facts(db)? {
+    for space in shoal_store::spaces::all_facts(db.state()) {
         if space.open() && !records.spaces().space_done(db, &space.id)? {
             open.push(Target {
                 id: space.id,
@@ -795,7 +795,7 @@ impl Agents {
     /// Tell the space of `restore`, which recovery no longer restores, that
     /// its agent stays stopped and what restores it.
     async fn tell_restore_left(&self, daemon: &dyn Daemon, restore: &AutomaticRestore) {
-        let space = self.shown_space(&restore.space).await;
+        let space = self.shown_space(&restore.space);
         let message = format!(
             "Automatic recovery is disabled, so {} stays stopped; `shoal resume {space}` restores it",
             restore.agent
@@ -880,7 +880,7 @@ impl Agents {
             .read(move |db| {
                 let mut pending = restoring_workspaces(db)?;
                 pending.extend(crate::restarts::record::renewing_spaces(db.state())?);
-                for space in shoal_store::spaces::all_facts(db)? {
+                for space in shoal_store::spaces::all_facts(db.state()) {
                     if !crate::saved_agents::rows::restore_requests(db.state(), &space.id)
                         .is_empty()
                     {

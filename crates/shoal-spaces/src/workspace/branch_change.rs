@@ -108,7 +108,7 @@ impl Spaces {
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
             .write(move |tx| {
-                store::require_ready(&tx.read(), &workspace.id)?;
+                store::require_ready(&tx.state(), &workspace.id)?;
                 ensure!(
                     (records.executions().other_executions(
                         &tx.state(),
@@ -179,7 +179,7 @@ impl Spaces {
                     .is_empty(),
                     "workspace has other active or unknown executions; stop them before changing its branch"
                 );
-                let state = shoal_store::spaces::workspace_state(&tx.read(), &id)?
+                let state = shoal_store::spaces::workspace_state(&tx.state(), &id)
                     .ok_or_else(|| anyhow::anyhow!("no workspace {id}"))?;
                 target_checks::settled(&workspace, state).require()?;
                 let settled = [WorkspaceState::Ready, WorkspaceState::Failed];

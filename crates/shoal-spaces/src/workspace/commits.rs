@@ -234,11 +234,7 @@ impl Spaces {
         let path = self
             .new_workspace_path(daemon, &repo, directory, None)
             .await?;
-        let id = space.clone();
-        let name = (self
-            .store
-            .read(move |db| crate::spaces::space_name(db, &id))
-            .await?)
+        let name = crate::spaces::space_name(&self.store.state(), space)
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
         let pending = PendingWorktree::commit(commit.to_owned());

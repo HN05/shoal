@@ -6,7 +6,6 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::among::Among;
 
 use super::{ApprovalRequest, DecisionStatus, routing::PassedFrom};
 
@@ -37,10 +36,8 @@ impl Coordination {
     /// The spaces above each of `spaces` now: those here, then those the
     /// hub lists on other machines.
     async fn above_now(&self, daemon: &dyn Daemon, spaces: BTreeSet<SpaceId>) -> Result<Above> {
-        let among = Among::new(&spaces);
-        let mut here = (self.store)
-            .read(move |db| shoal_store::tree::ancestors_among(db, &among))
-            .await?;
+        let among: Vec<SpaceId> = spaces.iter().cloned().collect();
+        let mut here = shoal_store::tree::ancestors_among(&self.store.state(), &among);
         let elsewhere =
             join_all((spaces.iter()).map(|space| daemon.hub().ancestors_elsewhere(space)));
         let above = (spaces.iter())

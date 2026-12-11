@@ -18,8 +18,8 @@ pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if id.is_built_in() || holds_creation(db, id)? {
         return Ok(());
     }
-    record_caused(db, id, super::sources::created(&db.read(), id)?, None, None)?;
-    if starts_ready(db, id)? {
+    record_caused(db, id, super::sources::created(&db.state(), id), None, None)?;
+    if starts_ready(&db.state(), id) {
         record_caused(db, id, SpaceEvent::Ready, None, None)?;
     }
     tell_parent(db, id, |child| SpaceEvent::ChildCreated { child })
@@ -38,7 +38,7 @@ pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Resul
     if parent_id(&state, id).as_ref() == before {
         return Ok(());
     }
-    let parent = named_parent(db, &state, id)?;
+    let parent = named_parent(&state, id);
     record_caused(db, id, SpaceEvent::ParentChanged { parent }, None, None)
 }
 
@@ -55,7 +55,7 @@ fn tell_parent(
     let Some(parent) = parent else {
         return Ok(());
     };
-    let Some(child) = crate::tree::space_ref_of(db, id)? else {
+    let Some(child) = crate::tree::space_ref_of(&db.state(), id) else {
         return Ok(());
     };
     record_caused(db, &parent, of(child), None, None)
@@ -78,12 +78,8 @@ fn holds_creation(db: &Connection, id: &SpaceId) -> Result<bool> {
 }
 
 /// Whether the space `id` is a workspace that is ready as it is created.
-fn starts_ready(db: &Connection, id: &SpaceId) -> Result<bool> {
-    crate::exists(
-        db,
-        "SELECT 1 FROM workspaces WHERE id=?1 AND state=?2",
-        rusqlite::params![id, WorkspaceState::Ready],
-    )
+fn starts_ready(state: &crate::State, id: &SpaceId) -> bool {
+    crate::lifecycle::in_state(state, id, WorkspaceState::Ready)
 }
 
 #[cfg(test)]

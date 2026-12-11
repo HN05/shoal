@@ -22,7 +22,7 @@ fn kept(checkpoint: &Checkpoint, now: UnixTime, pinned: &[CheckpointNumber]) -> 
 /// The checkpoints the workspace `id` keeps however old they are: its
 /// starting checkpoint, and the one a pending restore creates it from.
 fn pinned(db: &Read<'_>, id: &SpaceId) -> Result<Vec<CheckpointNumber>> {
-    let stored = shoal_store::workspace_records::stored(db, id)?;
+    let stored = shoal_store::workspace_records::stored(db.state(), id);
     let starting = (stored.and_then(|stored| stored.copy)).map(|copy| copy.starting_checkpoint);
     let restoring = restored_checkpoint(db, id)?;
     Ok(starting.into_iter().chain(restoring).collect())
@@ -103,7 +103,7 @@ fn by_workspace(checkpoints: Vec<Checkpoint>) -> BTreeMap<SpaceId, Vec<Checkpoin
 
 /// Whether a workspace or a removal record owns the checkpoints of `id`.
 pub(super) fn owned(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(shoal_store::spaces::is_workspace(db, id)?
+    Ok(shoal_store::spaces::is_workspace(db.state(), id)
         || shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?)
 }
 

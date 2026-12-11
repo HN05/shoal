@@ -7,7 +7,7 @@ use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context, Result};
@@ -218,7 +218,7 @@ impl Spaces {
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {
         self.store
             .read(|db| {
-                let present = present(db)?;
+                let present = present(db.state());
                 let removed: Vec<RemovedSpace> = db
                     .prepare(&format!(
                         "SELECT {COLUMNS} FROM removed_spaces WHERE expires_at > unixepoch()
@@ -262,7 +262,7 @@ impl Spaces {
 
 /// Leaves out expired records.
 pub fn kept_record_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let present = present(db)?;
+    let present = present(db.state());
     let ids: Vec<SpaceId> = db
         .prepare(
             "SELECT space_id FROM removed_spaces WHERE expires_at > unixepoch()
@@ -274,8 +274,8 @@ pub fn kept_record_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
 }
 
 /// The spaces this machine has, whose removal records no restore offers.
-fn present(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-    Ok(shoal_store::spaces::ids(db)?.into_iter().collect())
+fn present(state: &State) -> HashSet<SpaceId> {
+    shoal_store::spaces::ids(state).into_iter().collect()
 }
 
 /// The conversion makes a chat that keeps the ID, so the record and its
@@ -314,7 +314,7 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
 /// its record again, what it kept of the space: its threads, changes and
 /// handoffs.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if delete(db, id)? && !crate::spaces::records::exists(&db.read(), id)? {
+    if delete(db, id)? && !crate::spaces::records::exists(&db.state(), id) {
         forget_kept(db, id)?;
     }
     Ok(())
@@ -428,7 +428,7 @@ pub fn stored(db: &Connection, id: &SpaceId) -> Result<Option<RemovedSpace>> {
 }
 
 fn find(db: &Read<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
-    if shoal_store::spaces::exists(db, id)? {
+    if shoal_store::spaces::exists(db.state(), id) {
         return Ok(None);
     }
     Ok(db

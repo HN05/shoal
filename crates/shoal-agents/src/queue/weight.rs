@@ -87,7 +87,7 @@ impl Agents {
     ) -> Result<Light> {
         let (mut executions, spaces, queued, saved) = (self.store)
             .read(move |tx| {
-                let spaces: Vec<_> = (shoal_store::spaces::all_facts(tx)?.into_iter())
+                let spaces: Vec<_> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
                     .map(|space| (space.id, space.repository))
                     .collect();
                 Ok((

@@ -74,7 +74,7 @@ struct StartingEntry {
 /// Read the spaces, executions and queue entries that slots are counted from.
 fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<PersistedSlots> {
     let mut open = HashMap::new();
-    for space in shoal_store::spaces::all_facts(db)? {
+    for space in shoal_store::spaces::all_facts(db.state()) {
         if !records.spaces().space_done(db, &space.id)? {
             open.insert(space.id, space.repository);
         }

@@ -128,7 +128,7 @@ pub(super) fn releasable_lease(
     pool: &str,
     name: &str,
 ) -> Result<Option<ResourceLease>> {
-    store::require_ready(db, workspace)?;
+    store::require_ready(db.state(), workspace)?;
     Ok(named_lease(db.state(), workspace, pool, name))
 }
 
@@ -144,7 +144,7 @@ pub(super) fn release_lease(
     name: &str,
     holder: Option<&Acquirer>,
 ) -> Result<bool> {
-    store::require_ready(&tx.read(), &workspace.id)?;
+    store::require_ready(&tx.state(), &workspace.id)?;
     if let Some(holder) = holder {
         let current = named_lease(&tx.state(), &workspace.id, pool, name);
         if current.is_none_or(|lease| lease.acquirer != *holder) {

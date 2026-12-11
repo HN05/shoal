@@ -157,14 +157,14 @@ fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 fn children(db: &Read<'_>) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
     for link in shoal_store::parent_records::links(db.state()) {
-        if !shoal_store::spaces::exists(db, &link.parent_id)? {
+        if !shoal_store::spaces::exists(db.state(), &link.parent_id) {
             continue;
         }
         edges.push(Edge {
             waiting: Node::Space(link.parent_id.clone()),
             on: Node::Space(link.space_id.clone()),
             dependency: Dependency::Parent,
-            carries: match shoal_store::spaces::is_chat(db, &link.parent_id)? {
+            carries: match shoal_store::spaces::is_chat(db.state(), &link.parent_id) {
                 true => Carries::SetPriority,
                 false => Carries::Rank,
             },
@@ -187,7 +187,7 @@ fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
 
 /// Each stacked workspace on the workspace it builds on.
 fn bases(db: &Read<'_>) -> Result<Vec<Edge>> {
-    Ok((shoal_store::spaces::bases(db)?.into_iter())
+    Ok((shoal_store::spaces::bases(db.state()).into_iter())
         .map(|(stacked, base)| Edge {
             waiting: Node::Space(stacked),
             on: Node::Space(base),

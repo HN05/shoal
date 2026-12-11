@@ -70,7 +70,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |tx| {
-                let Some(Lifecycle { state: from, .. }) = lifecycle(tx, &id)? else {
+                let Some(Lifecycle { state: from, .. }) = lifecycle(&tx.state(), &id) else {
                     bail!("{id} went");
                 };
                 let moved = move_to(tx, &id, &[from], state, error.as_deref());
@@ -124,8 +124,7 @@ impl Spaces {
     }
 
     async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {
-        let id = id.to_owned();
-        self.store.read(move |db| lifecycle(db, &id)).await
+        Ok(lifecycle(&self.store.state(), id))
     }
 
     /// Excludes every other lifecycle operation until
@@ -147,7 +146,7 @@ impl Spaces {
             .read(move |db| {
                 require_resources_free(db.state(), &id)?;
                 let from = reservable_from(db, &id, None, RemovalRules::default())?;
-                match lifecycle(db, &id)? {
+                match lifecycle(db.state(), &id) {
                     Some(Lifecycle { state, .. }) if from.contains(&state) => Ok(()),
                     Some(Lifecycle { state, .. }) => Err(held_by_another(state)),
                     None => Err(gone()),
@@ -218,7 +217,7 @@ fn reservable_from(
     if state != Some(WorkspaceState::Reconciling) && !rules.allow_pending_rename {
         super::branch_change::ensure_unchanging(db.state(), id)?;
     }
-    store::ensure_no_pending_move(db, id)?;
+    store::ensure_no_pending_move(db.state(), id)?;
     let mut from = vec![WorkspaceState::Ready, WorkspaceState::Failed];
     // Setup registers its execution as it reserves the workspace, so none
     // recorded means none started.

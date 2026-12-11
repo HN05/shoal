@@ -303,17 +303,18 @@ impl RepositoryRecords for DaemonRecords {
         if store::repository_moving(db.state(), id) {
             return Ok(Some(Unborrowable::Move));
         }
-        Ok(store::spaces::has_worktree_at(db, Path::new(path))?.then_some(Unborrowable::Worktree))
+        Ok(store::spaces::has_worktree_at(db.state(), Path::new(path))
+            .then_some(Unborrowable::Worktree))
     }
 }
 
 impl SpaceRecords for DaemonRecords {
     fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-        super::spaces::space_name(db, id)
+        Ok(super::spaces::space_name(db.state(), id))
     }
 
     fn space_repository(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
-        let named = store::spaces::named(db, id)?;
+        let named = store::spaces::named(db.state(), id);
         Ok(named.and_then(|named| named.repository))
     }
 }

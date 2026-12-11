@@ -3,7 +3,7 @@
 //! what other subsystems record. A read of several spaces reads each record
 //! once for all of them, so a listing makes as many queries as a read of
 //! one space.
-use shoal_store::Read;
+use shoal_store::{Read, State};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
@@ -52,10 +52,10 @@ struct Found {
 impl Found {
     fn read(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Self> {
         let among = Among::new(ids);
-        let ancestors = shoal_store::tree::ancestors_among(db, &among)?;
+        let ancestors = shoal_store::tree::ancestors_among(db.state(), ids);
         let around = around(ids, &ancestors);
         Ok(Self {
-            worktrees: worktree_states(db, &among)?,
+            worktrees: worktree_states(db.state(), ids),
             moving: super::export::records::carrying_phases(db.state(), ids)?,
             completions: crate::spaces::done::rows::read_among(db.state(), around.ids()),
             blocked: crate::progress::blocked_among(db.state(), &among),
@@ -109,15 +109,10 @@ fn around(ids: &[SpaceId], ancestors: &HashMap<SpaceId, Vec<SpaceRef>>) -> Among
 }
 
 /// The worktree state of each workspace `among` covers.
-fn worktree_states(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, WorkspaceState>> {
-    let sql = format!(
-        "SELECT id,state FROM workspaces WHERE {}",
-        Among::condition("id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+fn worktree_states(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, WorkspaceState> {
+    (ids.iter())
+        .filter_map(|id| Some((id.clone(), shoal_store::spaces::workspace_state(state, id)?)))
+        .collect()
 }
 
 #[cfg(test)]

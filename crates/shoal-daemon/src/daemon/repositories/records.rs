@@ -81,7 +81,7 @@ impl SpaceRecords for RepositoryRecords {
         {
             return Ok(true);
         }
-        if !store::spaces::facts_of_repository(db, id)?.is_empty() {
+        if !store::spaces::facts_of_repository(db.state(), id).is_empty() {
             return Ok(true);
         }
         store::exists(
@@ -103,7 +103,7 @@ impl SpaceRecords for RepositoryRecords {
     }
 
     fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        let spaces = store::spaces::facts_of_repository(db, id)?;
+        let spaces = store::spaces::facts_of_repository(db.state(), id);
         Ok(spaces.iter().any(|space| !space.worktree))
     }
 
@@ -112,9 +112,11 @@ impl SpaceRecords for RepositoryRecords {
         db: &Read<'_>,
         id: &RepositoryId,
     ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-        Ok((store::spaces::facts_of_repository(db, id)?.into_iter())
-            .filter_map(|space| Some((space.id, space.state?)))
-            .collect())
+        Ok(
+            (store::spaces::facts_of_repository(db.state(), id).into_iter())
+                .filter_map(|space| Some((space.id, space.state?)))
+                .collect(),
+        )
     }
 
     fn rebase_workspace_paths(

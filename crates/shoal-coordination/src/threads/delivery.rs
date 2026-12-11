@@ -2,7 +2,7 @@
 //! alert about a thread names it as its subject, so withdrawing the thread
 //! takes back those still unread.
 use crate::{Coordination, daemon::Daemon};
-use shoal_store::{Read, Write};
+use shoal_store::{State, Write};
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -117,7 +117,7 @@ pub(super) fn deliver(
             }
             Ok(Some(recorded.id))
         }
-        Party::Space(id) if !here(&tx.read(), id)? => {
+        Party::Space(id) if !here(&tx.state(), id) => {
             let alert = alert(thread, post, texts.kind, texts.user);
             follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
@@ -152,8 +152,8 @@ pub(super) fn deliver(
 }
 
 /// Whether the space `id` is this machine's.
-fn here(tx: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    shoal_store::spaces::exists(tx, id)
+fn here(state: &State, id: &SpaceId) -> bool {
+    shoal_store::spaces::exists(state, id)
 }
 
 /// Take back the unread alerts about `thread` that `party` has; whether

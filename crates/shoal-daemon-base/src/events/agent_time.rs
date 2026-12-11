@@ -76,7 +76,7 @@ fn running_at<'a>(
     since: UnixTime,
     read: impl Iterator<Item = &'a SpaceId>,
 ) -> Result<HashMap<SpaceId, Row>> {
-    let mut spaces: HashSet<SpaceId> = shoal_store::spaces::ids(db)?.into_iter().collect();
+    let mut spaces: HashSet<SpaceId> = shoal_store::spaces::ids(db.state()).into_iter().collect();
     spaces.extend(read.cloned());
     let mut running = HashMap::new();
     for space in spaces {

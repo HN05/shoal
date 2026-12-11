@@ -237,7 +237,7 @@ fn base_space(
 ) -> Result<SpaceId> {
     let unknown = || Refusal::new(Reason::NotFound, format!("no space {shown} to build on"));
     let id = crate::spaces::selected(db, selector)?.ok_or_else(unknown)?;
-    let facts = shoal_store::spaces::facts(db, &id)?.ok_or_else(unknown)?;
+    let facts = shoal_store::spaces::facts(db.state(), &id).ok_or_else(unknown)?;
     if facts.repository.as_ref() != Some(repository) {
         bail!("base space {shown} belongs to another repository");
     }

@@ -6,7 +6,6 @@ use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::State;
-use shoal_store::among::Among;
 use shoal_store::parent_records::{self, links};
 use shoal_store::tree::{
     OwnAgents, TrackedAgents, above, below, has_own_agent, runs_agent, space_ref_of, space_refs,
@@ -50,7 +49,7 @@ pub fn parent_ids(state: &State) -> HashMap<SpaceId, SpaceId> {
 pub fn below_elsewhere(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     let mut elsewhere = Vec::new();
     for link in links(db.state()) {
-        if !crate::spaces::records::exists(db, &link.parent_id)? {
+        if !crate::spaces::records::exists(db.state(), &link.parent_id) {
             elsewhere.push((link.space_id.clone(), link.parent_id.clone()));
         }
     }
@@ -69,7 +68,7 @@ pub fn delegated_elsewhere(
         if own.has(&space) {
             continue;
         }
-        let Some(first) = space_ref_of(db, &space)? else {
+        let Some(first) = space_ref_of(db.state(), &space) else {
             continue;
         };
         let spaces = [first].into_iter().chain(delegated(db, &space, own)?);
@@ -82,7 +81,7 @@ pub fn delegated_elsewhere(
 pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<SpaceId>> {
     let agents = agents.with_reporting(db.state());
     let mut with = HashSet::new();
-    for id in shoal_store::spaces::ids(db)? {
+    for id in shoal_store::spaces::ids(db.state()) {
         if agents.has(db, &id)? {
             with.insert(id);
         }
@@ -92,27 +91,28 @@ pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<Spac
 
 /// By name.
 pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    let ids = shoal_store::tree::children(db, id)?;
-    let refs = space_refs(db, &Among::new(&ids))?;
+    let ids = shoal_store::tree::children(db.state(), id);
+    let refs = space_refs(db.state(), &ids);
     Ok(super::by_name(refs.into_values().collect()))
 }
 
 /// None for a top-level space.
 pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
     match parent_id(db.state(), id) {
-        Some(parent) => space_ref_of(db, &parent),
+        Some(parent) => Ok(space_ref_of(db.state(), &parent)),
         None => Ok(None),
     }
 }
 
 /// Nearest first, those at one depth by name.
 pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
-    let paths = below(db, id, |space| !own.has(space))?;
+    let paths = below(db.state(), id, |space| !own.has(space));
     let depths: HashMap<SpaceId, usize> = (paths.into_iter())
         .filter_map(|mut path| Some((path.pop()?, path.len())))
         .filter(|(_, depth)| *depth > 0)
         .collect();
-    let refs = space_refs(db, &Among::new(depths.keys()))?;
+    let ids: Vec<SpaceId> = depths.keys().cloned().collect();
+    let refs = space_refs(db.state(), &ids);
     let mut delegated: Vec<(usize, SpaceRef)> = (refs.into_values())
         .map(|space| (depths[&space.id], space))
         .collect();
@@ -125,7 +125,7 @@ pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Spa
 /// own, otherwise the nearest ancestor that has one, or the root.
 pub fn receiving_paths(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Vec<SpaceId>>> {
     let receivers = receiving_ancestors(db.state(), id, own);
-    Ok((below(db, id, |space| !own.has(space))?.into_iter())
+    Ok((below(db.state(), id, |space| !own.has(space)).into_iter())
         .map(|path| receivers.iter().cloned().chain(path).collect())
         .collect())
 }

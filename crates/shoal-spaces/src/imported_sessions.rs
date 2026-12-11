@@ -303,7 +303,7 @@ impl Layout {
 }
 
 fn session_owners(db: &Read<'_>) -> Result<HashSet<String>> {
-    let mut owners: HashSet<String> = (shoal_store::spaces::ids(db)?.into_iter())
+    let mut owners: HashSet<String> = (shoal_store::spaces::ids(db.state()).into_iter())
         .map(|id| id.to_string())
         .collect();
     let removed = db

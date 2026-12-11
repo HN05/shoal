@@ -207,7 +207,7 @@ pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
-    let base_workspace = store::journal::base_of(db, id)?;
+    let base_workspace = store::journal::base_of(&db.state(), id);
     let event = SpaceEvent::BaseChanged { base_workspace };
     store::journal::append_caused(db, id, event, Some(cause), None)
 }
@@ -219,7 +219,7 @@ fn base_workspace(db: &Read<'_>, repository_id: &RepositoryId, selector: &str) -
         Err(_) => None,
     };
     if let Some(id) = selected
-        && shoal_store::spaces::is_workspace(db, &id)?
+        && shoal_store::spaces::is_workspace(db.state(), &id)
     {
         ensure_base(db, repository_id, &id, selector)?;
         return Ok(id);

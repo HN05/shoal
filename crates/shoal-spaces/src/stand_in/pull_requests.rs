@@ -42,9 +42,7 @@ impl PullRequests for Recorded {
     ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>> {
         Box::pin(async move {
             let owned = id.to_owned();
-            let subtree = (self.store)
-                .read(move |db| shoal_store::tree::subtree(db, &owned))
-                .await?;
+            let subtree = shoal_store::tree::subtree(&self.store.state(), &owned);
             let ids = subtree.iter().chain(others.iter().copied());
             self.claims.space_items(ids).await
         })

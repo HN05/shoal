@@ -418,10 +418,7 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
     let id = f.workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::forget_space(db, &id))
         .await
         .unwrap();
     manager.spaces.expire_checkpoints(&**manager).await.unwrap();

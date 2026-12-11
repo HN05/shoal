@@ -1,7 +1,6 @@
 //! The record of each space's row: its name, mode and creation time, which
 //! the journal and most subsystems read. `shoal-spaces` writes it.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -150,26 +149,18 @@ pub fn name_if_any(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<Space
 }
 
 /// The record of the space `id`; none for no space.
-pub fn of(db: &crate::Read<'_>, id: &SpaceId) -> Result<Option<StoredSpace>> {
-    Ok(db
-        .query_row("SELECT record FROM spaces WHERE id=?1", [id], |row| {
-            stored(row, "record")
-        })
-        .optional()?)
+pub fn of(state: &crate::State, id: &SpaceId) -> Option<StoredSpace> {
+    Some(crate::spaces::space(state, id)?.record.clone())
 }
 
 /// The name of the space `id`; none for no space.
-pub fn name_of(db: &crate::Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-    Ok(of(db, id)?.map(|stored| stored.name))
+pub fn name_of(state: &crate::State, id: &SpaceId) -> Option<SpaceName> {
+    Some(crate::spaces::space(state, id)?.record.name.clone())
 }
 
 /// The number of the space `id`; none for no space.
-pub fn number_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-    Ok(db
-        .query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+pub fn number_of(state: &crate::State, id: &SpaceId) -> Option<SpaceNumber> {
+    crate::spaces::number(state, id)
 }
 
 #[cfg(test)]

@@ -133,7 +133,7 @@ pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> 
         let Some(proposer) = proposer else {
             continue;
         };
-        if !shoal_store::spaces::exists(&tx.read(), &proposer)? {
+        if !shoal_store::spaces::exists(&tx.state(), &proposer) {
             row::renumber(tx, &key, to)?;
             renumbered = true;
         }
@@ -194,7 +194,7 @@ pub fn current(
 /// The caller holds the allocation transaction (or simulator gate). The exact
 /// specification includes effective policy, so a changed policy cannot reuse a grant.
 pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
-    shoal_store::require_ready_space(&tx.read(), &request.space_id)?;
+    shoal_store::require_ready_space(&tx.state(), &request.space_id)?;
     let read = tx.read();
     if let Some(existing) = current(&read, &request.space_id, &request.target, &request.name)? {
         ensure!(
@@ -214,7 +214,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     ensure!(!request.reason.trim().is_empty(), ReasonRequired);
     crate::validate::reason("approval", Some(&request.reason))?;
     ensure_asks(&tx.read(), &request.space_id)?;
-    let space = shoal_store::space_records::name_of(&tx.read(), &request.space_id)?;
+    let space = shoal_store::space_records::name_of(&tx.state(), &request.space_id);
     request.space = Some(space.context("the space that asks is gone")?);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(&read, &request.space_id)?;
@@ -226,7 +226,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
 /// Refuse a request of the space `id` below the system space: the
 /// machine's own work runs with no permissions and asks no one for any.
 pub(super) fn ensure_asks(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
-    let above = shoal_store::tree::ancestors(db, id)?;
+    let above = shoal_store::tree::ancestors(db.state(), id);
     ensure!(
         !above.iter().any(|space| space.id.is_system()),
         "the machine's own work asks no one for approval: space {id} is below the system space"

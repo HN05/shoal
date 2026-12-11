@@ -15,7 +15,7 @@ pub(crate) fn ensure_not_moving(
     id: &SpaceId,
 ) -> Result<()> {
     if moving.contains(id) {
-        let space = shoal_store::spaces::shown(db, id)?;
+        let space = shoal_store::spaces::shown(db.state(), id);
         let message =
             format!("a move of space {space} is in progress; its agents start where the move ends");
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
@@ -31,7 +31,7 @@ pub(crate) fn ensure_waitable(
     id: &SpaceId,
 ) -> Result<()> {
     if moving.contains(id) {
-        let space = shoal_store::spaces::shown(db, id)?;
+        let space = shoal_store::spaces::shown(db.state(), id);
         let message = format!(
             "a move of space {space} is in progress; wait for it once the move ends, from the machine it moved to"
         );

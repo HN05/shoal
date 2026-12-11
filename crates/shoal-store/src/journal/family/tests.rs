@@ -15,7 +15,6 @@ fn fixture() -> Result<Connection> {
     let mut db = migrated()?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO spaces(id,repository_id,record) VALUES ('chat',NULL,'{\"name\":\"planner\",\"created_at\":0}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
@@ -26,6 +25,10 @@ fn fixture() -> Result<Connection> {
          COMMIT;",
     )?;
     seeded(&mut db, |tx| {
+        let repository =
+            shoal_protocol::test_support::repository("repo", std::path::Path::new("/repo"));
+        crate::test_support::seeds::repository(tx, &repository)?;
+        crate::test_support::seeds::rows_recorded(tx)?;
         link(tx, "work", "chat", None);
         Ok(())
     })?;
@@ -71,6 +74,7 @@ fn a_creation_records_itself_its_readiness_and_its_parent_s_new_child() -> Resul
          INSERT INTO spaces(id,repository_id,record)
              VALUES ('next','repo','{\"name\":\"next\",\"created_at\":0}');",
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
     link(&tx, "next", "work", None);
 
     created(&tx, &SpaceId::from("next"))?;
@@ -97,6 +101,7 @@ fn a_creation_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result
         "INSERT INTO spaces(id,record) VALUES ('next','{\"name\":\"next\",\"created_at\":0}')",
         [],
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
     let listed = ListedParent {
         name: "Plan the release".to_owned().into(),
         worktree: None,
@@ -121,6 +126,7 @@ fn a_top_level_space_tells_no_parent() -> Result<()> {
         "INSERT INTO spaces(id,record) VALUES ('top','{\"name\":\"top\",\"created_at\":0}')",
         [],
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
 
     created(&tx, &SpaceId::from("top"))?;
 
@@ -147,6 +153,7 @@ fn a_space_recorded_again_keeps_its_first_creation() -> Result<()> {
         "INSERT INTO spaces(id,record) VALUES ('job','{\"name\":\"job\",\"created_at\":0}')",
         [],
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
     let id = SpaceId::from("job");
 
     for _ in 0..3 {
@@ -165,6 +172,7 @@ fn a_space_recorded_again_after_its_removal_records_its_creation_again() -> Resu
         "INSERT INTO spaces(id,record) VALUES ('back','{\"name\":\"back\",\"created_at\":0}')",
         [],
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
     let id = SpaceId::from("back");
 
     created(&tx, &id)?;
@@ -287,6 +295,7 @@ fn a_space_below_a_built_in_space_tells_it_nothing() -> Result<()> {
         "INSERT INTO spaces(id,record) VALUES ('job','{\"name\":\"job\",\"created_at\":0}')",
         [],
     )?;
+    crate::test_support::seeds::rows_recorded(&tx)?;
     link(&tx, "job", SpaceId::system().as_str(), None);
 
     created(&tx, &SpaceId::from("job"))?;

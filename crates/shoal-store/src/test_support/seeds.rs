@@ -97,7 +97,7 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
                 base.reference,
                 git_dir.to_str(),
                 workspace.setup_skipped,
-                crate::spaces::free_worktree_number(db)?,
+                crate::spaces::free_worktree_number(&db.state()),
             ],
         )?;
         let number = space(db, workspace, None)?;
@@ -153,7 +153,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
         params![
             id,
             space_record(id.as_str()),
-            crate::spaces::free_number(db)?
+            crate::spaces::free_number(&db.read())?
         ],
     )?;
     put_row_records(db, id)?;
@@ -202,7 +202,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
     space: &Space<P>,
     root_dir: Option<&str>,
 ) -> Result<SpaceNumber> {
-    let number = crate::spaces::free_number(db)?;
+    let number = crate::spaces::free_number(&db.read())?;
     db.execute(
         "INSERT INTO spaces(id,repository_id,record,narrowing,root_dir,disposable,number)
             VALUES (?1,?2,?3,?4,?5,?6,?7)",
@@ -365,7 +365,7 @@ pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result
 
 /// Give the workspace `id` the error `error`, or none.
 pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
-    let mut stored = crate::workspace_records::stored(db, id)?.unwrap_or_default();
+    let mut stored = crate::workspace_records::stored(&db.state(), id).unwrap_or_default();
     stored.error = error.map(str::to_owned);
     db.execute(
         "UPDATE workspaces SET record=?2 WHERE id=?1",
@@ -375,6 +375,41 @@ pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) ->
         ],
     )?;
     put_row_records(db, id)
+}
+
+/// Forget the space `id` and its workspace, as a removal that keeps no
+/// removal record leaves them.
+pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
+    put_row_records(db, id)
+}
+
+/// Record that the workspace `id` builds on the workspace `base`.
+pub fn stack(db: &Write<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
+        params![id, base],
+    )?;
+    put_row_records(db, id)
+}
+
+/// Put the records of every row of `spaces` and `workspaces`, for a test
+/// that writes the rows in SQL, as the journal's triggers need until they
+/// move to the writers.
+pub fn rows_recorded(db: &Write<'_>) -> Result<()> {
+    // Number the worktrees a test left unnumbered, as migration 462 does.
+    db.execute(
+        "UPDATE workspaces SET worktree_number=rowid+1000 WHERE worktree_number IS NULL",
+        [],
+    )?;
+    let ids = db
+        .prepare("SELECT id FROM spaces UNION SELECT id FROM workspaces")?
+        .query_map([], |row| row.get::<_, SpaceId>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for id in ids.iter().filter(|id| !id.is_built_in()) {
+        put_row_records(db, id)?;
+    }
+    Ok(())
 }
 
 /// Put the records of the space `id` and its workspace as their rows hold

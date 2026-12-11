@@ -22,7 +22,7 @@ pub(super) fn record_worktree(
     base: Option<&SpaceId>,
     pending: Option<Json<PendingPlanRecord>>,
 ) -> Result<()> {
-    record.identify_worktree(store::spaces::free_worktree_number(tx)?);
+    record.identify_worktree(store::spaces::free_worktree_number(&tx.state()));
     let (branch, start_commit, made_for) = columns::head_columns(&record.head);
     let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
     // The worktree starts on its branch, which it has observed.

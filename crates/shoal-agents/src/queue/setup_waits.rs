@@ -139,7 +139,7 @@ pub(crate) fn give_launches(
             .optional()?
             .flatten();
         let opens = match waits_in {
-            Some(space) => shoal_store::spaces::is_workspace(&tx.read(), &space)?,
+            Some(space) => shoal_store::spaces::is_workspace(&tx.state(), &space),
             None => false,
         };
         let mut given = Some(given);
@@ -219,7 +219,7 @@ fn return_failed_starts(
 
 /// The starting launches in workspaces whose setup failed.
 fn failed_starts(tx: &Read<'_>) -> Result<Vec<FailedStart>> {
-    let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(tx)?.into_iter())
+    let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
         .map(|space| space.id)
         .collect();

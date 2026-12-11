@@ -5,13 +5,12 @@ use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
-use shoal_store::among::Among;
 use std::collections::HashMap;
 
 use crate::removing::Removing;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use shoal_store::Read;
 use shoal_store::parent_records::{ListedParent, ParentLink, ParentWriter};
 
@@ -33,7 +32,7 @@ impl Spaces {
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         let (ancestor, id) = (ancestor.to_owned(), id.to_owned());
         self.store
-            .read(move |db| Ok(subtree(db, &ancestor)?.contains(&id)))
+            .read(move |db| Ok(subtree(db.state(), &ancestor).contains(&id)))
             .await
     }
 
@@ -41,7 +40,7 @@ impl Spaces {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
-        self.store.read(move |db| subtree(db, &id)).await
+        Ok(subtree(&self.store.state(), &id))
     }
 
     /// The spaces below it, nearest first.
@@ -49,8 +48,8 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let below = subtree(db, &id)?.split_off(1);
-                let mut refs = space_refs(db, &Among::new(&below))?;
+                let below = subtree(db.state(), &id).split_off(1);
+                let mut refs = space_refs(db.state(), &below);
                 Ok((below.iter())
                     .filter_map(|space| refs.remove(space))
                     .collect())
@@ -75,10 +74,7 @@ impl Spaces {
 
     /// Nearest first.
     pub async fn ancestors(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| shoal_store::tree::ancestors(db, &id))
-            .await
+        Ok(shoal_store::tree::ancestors(&self.store.state(), id))
     }
 
     /// By name.
@@ -90,14 +86,10 @@ impl Spaces {
     /// How many spaces lie above each of the spaces `ids` here; none for a
     /// top-level space.
     pub async fn depths(&self, ids: Vec<SpaceId>) -> Result<HashMap<SpaceId, usize>> {
-        self.store
-            .read(move |db| {
-                let ancestors = shoal_store::tree::ancestors_among(db, &Among::new(&ids))?;
-                Ok((ancestors.into_iter())
-                    .map(|(id, above)| (id, above.len()))
-                    .collect())
-            })
-            .await
+        let ancestors = shoal_store::tree::ancestors_among(&self.store.state(), &ids);
+        Ok((ancestors.into_iter())
+            .map(|(id, above)| (id, above.len()))
+            .collect())
     }
 
     /// Counts spaces on other machines too, as a recent reading of the hub's
@@ -251,8 +243,8 @@ impl Parent {
     /// The space `id` as the spaces it leaves here link to it once it ends
     /// here: by what it is now, since this machine keeps no record of it
     /// then.
-    pub fn leaving(db: &Connection, id: &SpaceId) -> Result<Self> {
-        let here = shoal_store::tree::space_ref_of(db, id)?;
+    pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<Self> {
+        let here = shoal_store::tree::space_ref_of(&db.state(), id);
         Ok(Self {
             id: id.clone(),
             elsewhere: here.as_ref().map(ListedParent::of),
@@ -274,7 +266,7 @@ pub fn ensure_parent(
     let name = ready_parent(db, repository_id, parent)?;
     ensure_not_machine_work(db, parent, &name)?;
     ensure!(
-        !subtree(db, space)?.contains(parent),
+        !subtree(db.state(), space).contains(parent),
         "{name} is below or in the space it would take as a child"
     );
     Ok(())
@@ -284,7 +276,7 @@ pub fn ensure_parent(
 /// space: the machine's own work starts no spaces of its own, so none
 /// escapes its restrictions, here or on another machine.
 fn ensure_not_machine_work(db: &Read<'_>, parent: &SpaceId, name: &str) -> Result<()> {
-    let above = shoal_store::tree::ancestors(db, parent)?;
+    let above = shoal_store::tree::ancestors(db.state(), parent);
     ensure!(
         !above.iter().any(|space| space.id.is_system()),
         "{name} is the machine's own work, below the system space, which starts no spaces"
@@ -374,7 +366,7 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> R
     let before = parent_id(&db.state(), space);
     match parent {
         Some(parent) => {
-            let elsewhere = match crate::spaces::records::exists(&db.read(), &parent.id)? {
+            let elsewhere = match crate::spaces::records::exists(&db.state(), &parent.id) {
                 true => None,
                 false => parent.elsewhere.clone(),
             };
@@ -414,7 +406,7 @@ pub fn place_below(
     space: &SpaceId,
     parent: &Parent,
 ) -> Result<()> {
-    let here = shoal_store::spaces::exists(&db.read(), &parent.id)?;
+    let here = shoal_store::spaces::exists(&db.state(), &parent.id);
     if here {
         ensure_parent(&db.read(), repository_id, space, &parent.id)?;
     }

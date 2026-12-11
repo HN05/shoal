@@ -16,6 +16,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
                 VALUES ('w','/work','worker','preparing','abc','/admin');
              INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');",
         )?;
+        seeds::rows_recorded(tx)?;
         crate::journal::created(tx, &SpaceId::from("w"))
     };
     let tx = crate::test_support::write(&mut db)?;
@@ -63,6 +64,7 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
     seeds::repository(&tx, &repository())?;
     let created = |id: &str, parent: Option<&str>, rows: &str| -> Result<()> {
         tx.execute_batch(rows)?;
+        seeds::rows_recorded(&tx)?;
         if let Some(parent) = parent {
             let link = crate::parent_records::ParentLink {
                 space_id: id.into(),
@@ -99,6 +101,7 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
         "UPDATE spaces SET record='{\"name\":\"Fix login\",\"created_at\":0}' WHERE id='child';
          UPDATE workspaces SET branch='fix/login' WHERE id='child';",
     )?;
+    seeds::rows_recorded(&tx)?;
     for id in ["chat", "child"] {
         crate::journal::leaving(&tx, &SpaceId::from(id))?;
         tx.execute("DELETE FROM spaces WHERE id=?1", [id])?;

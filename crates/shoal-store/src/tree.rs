@@ -4,11 +4,12 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 
-use crate::among::Among;
+use crate::workspace_records::StoredHead;
+
 use crate::{Read, State};
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
@@ -109,27 +110,27 @@ pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
 /// first, nearest first and those of one depth by ID. The walk enters a
 /// space only while `enter` holds for it.
 pub fn below(
-    db: &Read<'_>,
+    state: &State,
     id: &SpaceId,
     enter: impl FnMut(&SpaceId) -> bool,
-) -> Result<Vec<Vec<SpaceId>>> {
+) -> Vec<Vec<SpaceId>> {
     let top_level = match id.is_root() {
-        true => top_level(db)?,
+        true => top_level(state),
         false => Vec::new(),
     };
     let children_of = |at: &SpaceId| match at.is_root() {
         true => top_level.clone(),
-        false => linked_below(db.state(), at),
+        false => linked_below(state, at),
     };
-    Ok(paths_below(id, children_of, enter))
+    paths_below(id, children_of, enter)
 }
 
 /// The spaces right below the space `id`: for space 0, the top-level
 /// spaces.
-pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceId>> {
+pub fn children(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     match id.is_root() {
-        true => top_level(db),
-        false => Ok(linked_below(db.state(), id)),
+        true => top_level(state),
+        false => linked_below(state, id),
     }
 }
 
@@ -142,14 +143,10 @@ fn linked_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
 
 /// The spaces below space 0: every other space without a link to a
 /// parent.
-fn top_level(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let ids: Vec<SpaceId> = db
-        .prepare_cached("SELECT id FROM spaces WHERE id<>?1")?
-        .query_map([SpaceId::root()], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok((ids.into_iter())
-        .filter(|id| crate::parent_records::link(db.state(), id).is_none())
-        .collect())
+fn top_level(state: &State) -> Vec<SpaceId> {
+    (crate::spaces::ids(state).into_iter())
+        .filter(|id| !id.is_root() && crate::parent_records::link(state, id).is_none())
+        .collect()
 }
 
 /// [`above`] over the links `parent_of` reads.
@@ -196,10 +193,10 @@ fn paths_below(
 }
 
 /// `id` and every space below it, `id` first.
-pub fn subtree(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceId>> {
-    Ok((below(db, id, |_| true)?.into_iter())
+pub fn subtree(state: &State, id: &SpaceId) -> Vec<SpaceId> {
+    (below(state, id, |_| true).into_iter())
         .filter_map(|mut path| path.pop())
-        .collect())
+        .collect()
 }
 
 /// SQL true when the space in `column` has an agent: one among the
@@ -235,13 +232,8 @@ fn among_agents(column: &str) -> String {
 /// The first space above the space `id` that this machine does not have,
 /// as when its parent runs on another joined machine. Every machine has
 /// space 0, so this is never space 0.
-pub fn first_absent_above(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
-    for space in above(db.state(), id) {
-        if !crate::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&space])? {
-            return Ok(Some(space));
-        }
-    }
-    Ok(None)
+pub fn first_absent_above(state: &State, id: &SpaceId) -> Option<SpaceId> {
+    (above(state, id).into_iter()).find(|space| !crate::spaces::exists(state, space))
 }
 
 /// The spaces above the space `id` that have an agent, nearest first.
@@ -287,7 +279,7 @@ fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: usize) ->
     let agents = agents.with_reporting(db.state());
     let line = std::iter::once(id.clone()).chain(above(db.state(), id));
     for (depth, space) in line.enumerate().skip(from) {
-        let here = crate::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&space])?;
+        let here = crate::spaces::exists(db.state(), &space);
         if agents.has(db, &space)? || (depth > 0 && !here) {
             return Ok(match here {
                 true => Receiver::Here(space),
@@ -299,72 +291,45 @@ fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: usize) ->
 }
 
 /// The space `id` as a record names another space; none once it is gone.
-pub fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {SPACE_REF_COLUMNS} FROM spaces LEFT JOIN workspaces USING(id)
-                    WHERE spaces.id=?1"
-            ),
-            [id],
-            space_ref,
-        )
-        .optional()?)
-}
-
-/// What [`space_ref`] reads, from `spaces` with `workspaces` left joined.
-pub const SPACE_REF_COLUMNS: &str =
-    "spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch";
-
-/// A space's ID, name, whether it has a worktree and its branch, as the
-/// first four columns hold them.
-pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
-    Ok(SpaceRef {
-        id: row.get(0)?,
-        name: crate::space_records::name(row, "space_record")?,
-        worktree: match row.get(2)? {
-            true => Some(RefWorktree {
-                branch: row.get(3)?,
-            }),
-            false => None,
-        },
+pub fn space_ref_of(state: &State, id: &SpaceId) -> Option<SpaceRef> {
+    let space = crate::spaces::space(state, id)?;
+    let workspace = crate::spaces::workspace_row(state, id);
+    Some(SpaceRef {
+        id: space.id.clone(),
+        name: space.record.name.clone(),
+        worktree: workspace.map(|workspace| RefWorktree {
+            branch: match &workspace.head {
+                StoredHead::Branch(branch) => Some(branch.clone()),
+                StoredHead::Commit { .. } => None,
+            },
+        }),
     })
 }
 
 /// The spaces above the space `id`, nearest first.
-pub fn ancestors(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    let mut ancestors = ancestors_among(db, &Among::new([id]))?;
-    Ok(ancestors.remove(id).unwrap_or_default())
+pub fn ancestors(state: &State, id: &SpaceId) -> Vec<SpaceRef> {
+    let mut ancestors = ancestors_among(state, std::slice::from_ref(id));
+    ancestors.remove(id).unwrap_or_default()
 }
 
-/// The spaces above each space `among` covers, nearest first, as
-/// [`ancestors`] lists them; none for a space without any. One query reads
-/// them all.
-pub fn ancestors_among(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Vec<SpaceRef>>> {
-    let lines: Vec<(SpaceId, Vec<SpaceId>)> = (among.ids().iter())
-        .map(|id| (id.clone(), above(db.state(), id)))
-        .collect();
-    let refs = space_refs(db, &Among::new(lines.iter().flat_map(|(_, line)| line)))?;
-    Ok((lines.into_iter())
-        .map(|(id, line)| {
-            let named = line.iter().filter_map(|space| refs.get(space).cloned());
-            (id, named.collect::<Vec<_>>())
+/// The spaces above each of `ids`, nearest first, as [`ancestors`] lists
+/// them; none for a space without any.
+pub fn ancestors_among(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, Vec<SpaceRef>> {
+    (ids.iter())
+        .map(|id| {
+            let line = above(state, id).into_iter();
+            let named = line.filter_map(|space| space_ref_of(state, &space));
+            (id.clone(), named.collect::<Vec<_>>())
         })
         .filter(|(_, named)| !named.is_empty())
-        .collect())
+        .collect()
 }
 
-/// Each space `among` covers that this machine has, as a record names it.
-pub fn space_refs(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, SpaceRef>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {SPACE_REF_COLUMNS} FROM spaces LEFT JOIN workspaces USING(id)
-            WHERE {}",
-        Among::condition("spaces.id")
-    ))?;
-    let refs = statement.query_map([among], space_ref)?;
-    (refs.map(|space| space.map(|space| (space.id.clone(), space))))
-        .collect::<rusqlite::Result<_>>()
-        .map_err(Into::into)
+/// Each of `ids` that this machine has, as a record names it.
+pub fn space_refs(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, SpaceRef> {
+    (ids.iter())
+        .filter_map(|id| Some((id.clone(), space_ref_of(state, id)?)))
+        .collect()
 }
 
 #[cfg(test)]

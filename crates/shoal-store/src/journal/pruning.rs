@@ -1,10 +1,9 @@
 //! Removing the events retention no longer keeps from the log, a batch in
 //! each write. Each removal first raises `journal_pruned` to the highest
 //! sequence number it removes, which followers read as a gap.
-use crate::Write;
 use crate::log::{self, EntryClass, Sequence};
+use crate::{Read, Write};
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
@@ -13,26 +12,25 @@ pub const BATCH: u32 = 200;
 
 /// The spaces whose events the log keeps that are gone, without a removal
 /// record or attached files that have not expired.
-pub fn gone_spaces(db: &Connection) -> Result<Vec<SpaceId>> {
+pub fn gone_spaces(db: &Read<'_>) -> Result<Vec<SpaceId>> {
     let gone = "space IS NOT NULL AND class='journal'
-        AND space NOT IN (SELECT id FROM spaces)
         AND space NOT IN (SELECT space_id FROM removed_spaces)
         AND space NOT IN (SELECT space_id FROM removed_space_files WHERE expires_at > unixepoch())";
     let mut statement = db.prepare(&format!(
         "SELECT space FROM log WHERE {gone} UNION SELECT space FROM log_blocks WHERE {gone}"
     ))?;
-    let spaces = statement.query_map([], |row| row.get(0))?;
-    Ok(spaces.collect::<rusqlite::Result<_>>()?)
+    let spaces = statement.query_map([], |row| row.get::<_, SpaceId>(0))?;
+    let spaces = spaces.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((spaces.into_iter())
+        .filter(|space| !crate::spaces::exists(db.state(), space))
+        .collect())
 }
 
 /// Remove a batch of the events of the gone space `id`, unless it came
 /// back since its removal was read; whether it removed any.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    let back = crate::exists(
-        tx,
-        "SELECT 1 FROM spaces WHERE id=?1 UNION SELECT 1 FROM removed_spaces WHERE space_id=?1",
-        [id],
-    )?;
+    let back = crate::spaces::exists(&tx.state(), id)
+        || crate::exists(tx, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?;
     if back {
         return Ok(false);
     }

@@ -34,7 +34,7 @@ pub(crate) fn update(
     id: &SpaceId,
     change: impl FnOnce(&mut StoredWorkspace),
 ) -> Result<Option<StoredWorkspace>> {
-    let Some(before) = stored(tx, id)? else {
+    let Some(before) = stored(&tx.state(), id) else {
         return Ok(None);
     };
     let mut after = before.clone();

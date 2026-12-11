@@ -239,7 +239,7 @@ pub struct Decision {
 pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     let gone = "the approval request no longer exists";
     let mut request = by_key(&tx.read(), key)?.context(gone)?;
-    shoal_store::require_ready_space(&tx.read(), &request.space_id)?;
+    shoal_store::require_ready_space(&tx.state(), &request.space_id)?;
     let number = request.number;
     let status = if approve {
         DecisionStatus::Approved

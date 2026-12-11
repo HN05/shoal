@@ -195,11 +195,7 @@ impl Fixture {
     pub(crate) async fn remove(&self, id: &SpaceId) {
         let removed = id.clone();
         (self.agents.store)
-            .write(move |tx| {
-                tx.execute("DELETE FROM workspaces WHERE id=?1", [&removed])?;
-                tx.execute("DELETE FROM spaces WHERE id=?1", [&removed])?;
-                Ok(())
-            })
+            .write(move |tx| shoal_store::test_support::seeds::forget_space(tx, &removed))
             .await
             .unwrap();
         self.recorded

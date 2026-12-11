@@ -182,7 +182,7 @@ impl Coordination {
         let id = caller.space_id.clone();
         let recorded = (self.store)
             .read(move |db| {
-                let named = shoal_store::spaces::named(db, &id)?;
+                let named = shoal_store::spaces::named(db.state(), &id);
                 Ok(named.map(|named| named.repository))
             })
             .await?;

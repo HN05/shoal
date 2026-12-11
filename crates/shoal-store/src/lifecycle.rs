@@ -3,13 +3,10 @@
 //! writes the lifecycle.
 use std::sync::Arc;
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
-use crate::records::Json;
-use crate::workspace_records::WorkspaceRecord;
+use crate::State;
 use crate::write::{CommitFlag, Write};
 
 /// How many times a workspace's lifecycle state has changed, which the
@@ -23,29 +20,17 @@ pub struct Lifecycle {
 }
 
 /// Whether the workspace `id` is recorded in `state`.
-pub fn in_state(db: &Connection, id: &SpaceId, state: WorkspaceState) -> Result<bool> {
-    crate::exists(
-        db,
-        "SELECT 1 FROM workspaces WHERE id=?1 AND state=?2",
-        rusqlite::params![id, state],
-    )
+pub fn in_state(db: &State, id: &SpaceId, state: WorkspaceState) -> bool {
+    crate::spaces::workspace_state(db, id) == Some(state)
 }
 
 /// Where the lifecycle of the workspace `id` stands, while it exists.
-pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
-    Ok(db
-        .query_row(
-            "SELECT state, record FROM workspaces WHERE id=?1",
-            [id],
-            |row| {
-                let stored = row.get::<_, Json<WorkspaceRecord>>(1)?.into_inner();
-                Ok(Lifecycle {
-                    state: row.get(0)?,
-                    generation: Generation(stored.lifecycle_generation),
-                })
-            },
-        )
-        .optional()?)
+pub fn lifecycle(state: &State, id: &SpaceId) -> Option<Lifecycle> {
+    let workspace = crate::spaces::workspace_row(state, id)?;
+    Some(Lifecycle {
+        state: workspace.state,
+        generation: Generation(workspace.record.lifecycle_generation),
+    })
 }
 
 /// What a reservation dropped before it ended does with its workspace,

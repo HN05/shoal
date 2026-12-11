@@ -460,10 +460,6 @@ pub trait ReadyMarkRecords: Send + Sync {
 /// The workspaces whose branches build on others'.
 #[interface]
 pub trait BaseRecords: Send + Sync {
-    /// Whether the workspace `id` is `base` or a workspace whose branch the
-    /// branch of `base` builds on.
-    fn builds_on(&self, db: &Read<'_>, base: &SpaceId, id: &SpaceId) -> Result<bool>;
-
     /// Have the workspace `id` build on `new_base`, or the default branch
     /// without one, in place of `base`, journaled for `cause`; false once it
     /// no longer builds on `base`.

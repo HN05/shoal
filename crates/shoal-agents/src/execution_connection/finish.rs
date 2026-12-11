@@ -231,7 +231,8 @@ fn record(
             ..super::records::recorded(&tx.read(), id, space)?
         },
         space_done: records.spaces().space_done(&tx.read(), space)?,
-        takes_restore: exiting.gated && shoal_store::require_ready_space(&tx.read(), space).is_ok(),
+        takes_restore: exiting.gated
+            && shoal_store::require_ready_space(&tx.state(), space).is_ok(),
     };
     // Its last session keeps the turn it ended in, which goes with its
     // record.

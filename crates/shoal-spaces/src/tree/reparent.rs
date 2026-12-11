@@ -7,7 +7,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use super::Parent;
 use crate::follow_ups::FollowUps;
@@ -72,10 +72,7 @@ impl Spaces {
         id: &SpaceId,
         parent: &SpaceId,
     ) -> Result<()> {
-        let held = id.clone();
-        let repository = (self.store)
-            .read(move |db| repository_of(db, &held))
-            .await?;
+        let repository = repository_of(&self.store.state(), id);
         daemon
             .hub()
             .ensure_parent_elsewhere(Some(id), repository.as_ref(), parent)
@@ -93,21 +90,21 @@ fn reparent(
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
     let placement = placement(&tx.read(), id, wanted, held)?;
-    let from = shoal_store::parent_records::named_parent(tx, &tx.state(), id)?;
+    let from = shoal_store::parent_records::named_parent(&tx.state(), id);
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
         match wanted {
             Some(parent) => {
-                super::place_below(tx, repository_of(&tx.read(), id)?.as_ref(), id, parent)?
+                super::place_below(tx, repository_of(&tx.state(), id).as_ref(), id, parent)?
             }
             None => super::set_parent(tx, id, None)?,
         }
     }
     let reparented = Reparented {
-        space: shoal_store::tree::space_ref_of(tx, id)?
+        space: shoal_store::tree::space_ref_of(&tx.state(), id)
             .ok_or_else(|| anyhow::anyhow!("space {id} no longer exists"))?,
         from: from.or_else(|| placement.current.map(named_by_id)),
-        to: shoal_store::parent_records::named_parent(tx, &tx.state(), id)?,
+        to: shoal_store::parent_records::named_parent(&tx.state(), id),
         changed: change == Change::Reparent,
     };
     let follow_ups = report::follow_ups(&reparented, by);
@@ -124,12 +121,12 @@ fn placement(
 ) -> Result<Placement> {
     let wanted_exists = match wanted {
         Some(parent) if parent.elsewhere.is_none() => {
-            shoal_store::tree::space_ref_of(db, &parent.id)?.is_some()
+            shoal_store::tree::space_ref_of(db.state(), &parent.id).is_some()
         }
         _ => true,
     };
     let wanted = wanted.map(|parent| &parent.id);
-    let above = shoal_store::tree::ancestors(db, id)?;
+    let above = shoal_store::tree::ancestors(db.state(), id);
     let machine_work = above.iter().any(|space| space.id.is_system());
     let current = super::parent_id(db.state(), id);
     let involved = [Some(id), current.as_ref(), wanted];
@@ -151,8 +148,8 @@ fn placement(
     })
 }
 
-fn repository_of(db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
-    shoal_store::spaces::repository_of(db, id)
+fn repository_of(state: &State, id: &SpaceId) -> Option<RepositoryId> {
+    shoal_store::spaces::repository_of(state, id)
 }
 
 /// A parent this machine knows nothing more of than its ID.

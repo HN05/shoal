@@ -2,8 +2,6 @@
 //! space 0. Core keeps the links, since the tree's walks read them, and
 //! `shoal-spaces` alone writes them. A space without a link is top-level,
 //! below space 0.
-use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -108,20 +106,17 @@ pub fn children<'s>(state: &'s State, parent: &SpaceId) -> impl Iterator<Item = 
 
 /// The parent `link` names: the space here, else the one another joined
 /// machine runs, as the link keeps it.
-pub fn parent_ref(db: &Connection, link: &ParentLink) -> Result<Option<SpaceRef>> {
-    Ok(match crate::tree::space_ref_of(db, &link.parent_id)? {
+pub fn parent_ref(state: &State, link: &ParentLink) -> Option<SpaceRef> {
+    match crate::tree::space_ref_of(state, &link.parent_id) {
         Some(here) => Some(here),
         None => (link.elsewhere.clone()).map(|listed| listed.space_ref(link.parent_id.clone())),
-    })
+    }
 }
 
 /// The parent of the space `id` as its link names it; none for a
 /// top-level space.
-pub fn named_parent(db: &Connection, state: &State, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    match link(state, id) {
-        Some(link) => parent_ref(db, link),
-        None => Ok(None),
-    }
+pub fn named_parent(state: &State, id: &SpaceId) -> Option<SpaceRef> {
+    parent_ref(state, link(state, id)?)
 }
 
 #[cfg(test)]

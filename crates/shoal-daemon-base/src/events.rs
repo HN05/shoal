@@ -367,7 +367,7 @@ pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, Unix
 /// The removal of the space `id`, which no space has any longer, while the
 /// journal keeps it.
 pub fn removal(db: &Read<'_>, id: &SpaceId) -> Result<Option<EventDetails>> {
-    if shoal_store::spaces::exists(db, id)? {
+    if shoal_store::spaces::exists(db.state(), id) {
         return Ok(None);
     }
     newest_of(db, id, &[EventKind::Removed])

@@ -13,7 +13,7 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_store::records::Json;
 use shoal_store::space_records::{SpaceRecord, SpaceWriter, StoredSpace};
 use shoal_store::workspace_records::WorkspaceWriter;
-use shoal_store::{Key, Read, Write};
+use shoal_store::{Key, State, Write};
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
@@ -63,7 +63,7 @@ fn new_number(
     }
     match numbers.next_space_number(tx, space.id)? {
         Some(number) => Ok(number),
-        None => shoal_store::spaces::free_number(tx),
+        None => shoal_store::spaces::free_number(&tx.read()),
     }
 }
 
@@ -102,7 +102,7 @@ pub fn convert(
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
-    let repository = shoal_store::spaces::repository_of(&tx.read(), id)?;
+    let repository = shoal_store::spaces::repository_of(&tx.state(), id);
     ensure_worktree_has_repository(tx, id, repository.as_ref())?;
     super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
     tx.execute(
@@ -169,8 +169,8 @@ fn ensure_worktree_has_repository(
     id: &SpaceId,
     repository: Option<&RepositoryId>,
 ) -> Result<()> {
-    if repository.is_none() && store::spaces::is_workspace(&tx.read(), id)? {
-        let space = store::spaces::shown(&tx.read(), id)?;
+    if repository.is_none() && store::spaces::is_workspace(&tx.state(), id) {
+        let space = store::spaces::shown(&tx.state(), id);
         anyhow::bail!("space {space} has no repository, so it has no worktree");
     }
     Ok(())
@@ -229,8 +229,8 @@ pub(crate) fn put_records(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Whether the space `id` has its record here.
-pub fn exists(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    shoal_store::spaces::exists(db, id)
+pub fn exists(state: &State, id: &SpaceId) -> bool {
+    shoal_store::spaces::exists(state, id)
 }
 
 #[cfg(test)]

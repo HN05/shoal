@@ -139,7 +139,7 @@ impl Repositories {
                 let states = movable_records(&tx.read(), &*records, &id, Running::Refused)?;
                 // A workspace recorded there since the reservation would be
                 // deleted with the destination if the move failed.
-                store::ensure_path_unrecorded(tx, &destination)
+                store::ensure_path_unrecorded(&tx.state(), &destination)
                     .context("a workspace was placed where the repository directory would move")?;
                 let record = MoveRecord {
                     source,

@@ -9,7 +9,11 @@ use shoal_forge_types::numbers::PullNumber;
 use shoal_protocol::model::{Base, Checkout, Head, MadeFor, StartingCommit, Workspace};
 use shoal_refs::CommitId;
 
+use anyhow::Context;
+
 use crate::records::Json;
+use crate::space_records::SpaceRow;
+use crate::workspace_records::WorkspaceRow;
 
 crate::stored_record! {
     /// What a workspace at a commit was created for, as its row keeps it.
@@ -79,6 +83,33 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     workspace.disposable = row.get("disposable")?;
     workspace.builds_on = row.get("builds_on")?;
     Ok(workspace)
+}
+
+/// The workspace whose space's record is `space` and whose own is
+/// `workspace`.
+pub fn workspace_of(space: &SpaceRow, workspace: &WorkspaceRow) -> anyhow::Result<Workspace> {
+    let repository = (space.repository_id.clone())
+        .with_context(|| format!("workspace {} has no repository", space.id))?;
+    let mut recorded = Workspace::record(
+        space.id.clone(),
+        repository,
+        space.record.name.clone(),
+        workspace.path.clone(),
+        workspace.head.clone().into(),
+        workspace.state,
+    );
+    recorded.number = space.number.unwrap_or_default();
+    recorded.identify_worktree(workspace.worktree_number);
+    recorded.started_at = space.record.created_at;
+    recorded.mode = space.record.mode.clone();
+    recorded.hidden = space.record.hidden;
+    recorded.narrowing = crate::narrowings::assigned(space.narrowing.clone())?;
+    recorded.error = workspace.record.error.clone();
+    recorded.checkout = workspace.checkout.clone().into();
+    recorded.setup_skipped = workspace.setup_skipped;
+    recorded.disposable = space.disposable;
+    recorded.builds_on = workspace.builds_on;
+    Ok(recorded)
 }
 
 /// A workspace's branch, or the commit it started at without one, from its

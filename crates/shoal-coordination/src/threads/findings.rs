@@ -95,7 +95,7 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
 /// The reference to `code` the opening post of a finding's thread makes, in
 /// the worktree of the workspace `workspace` that holds it.
 fn finding_code(db: &Read<'_>, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {
-    let named = (shoal_store::spaces::named(db, workspace)?)
+    let named = (shoal_store::spaces::named(db.state(), workspace))
         .with_context(|| format!("no space {workspace}"))?;
     let (space_name, repository_id) = (named.name, named.repository);
     Ok(NewCode {

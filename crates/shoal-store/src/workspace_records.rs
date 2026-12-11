@@ -1,8 +1,6 @@
 //! The record of each workspace's row: what Shoal keeps of a workspace
 //! beside the columns SQL keys, checks or indexes. `shoal-spaces` writes
 //! it, and the store's shared reads read it too.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
@@ -20,7 +18,6 @@ use shoal_refs::CommitId;
 
 use crate::Key;
 use crate::kinds::{Index, Lifecycle, OnRemove, Reference};
-use crate::records::Json;
 use crate::rows::StoredMadeFor;
 use crate::space_records::SpaceKind;
 
@@ -287,13 +284,8 @@ fn is_zero(generation: &i64) -> bool {
 }
 
 /// The record of the workspace `id`, none for no workspace.
-pub fn stored(db: &Connection, id: &SpaceId) -> Result<Option<StoredWorkspace>> {
-    let record: Option<Json<WorkspaceRecord>> = db
-        .query_row("SELECT record FROM workspaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    Ok(record.map(Json::into_inner))
+pub fn stored(state: &crate::State, id: &SpaceId) -> Option<StoredWorkspace> {
+    Some(crate::spaces::workspace_row(state, id)?.record.clone())
 }
 
 #[cfg(test)]

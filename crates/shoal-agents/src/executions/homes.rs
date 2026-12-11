@@ -206,7 +206,7 @@ impl Home {
                     "a chat runs only its agent; run commands in a workspace"
                 );
                 ensure!(
-                    shoal_store::spaces::is_chat(&tx.read(), &chat.id)?,
+                    shoal_store::spaces::is_chat(&tx.state(), &chat.id),
                     "the chat was removed"
                 );
                 ensure!(

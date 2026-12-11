@@ -81,7 +81,7 @@ fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>
     let mut line: HashSet<SpaceId> = tree::above(read.state(), top).into_iter().collect();
     line.insert(top.clone());
     if below {
-        line.extend(tree::subtree(read, top)?);
+        line.extend(tree::subtree(read.state(), top));
     }
     Ok(line)
 }
@@ -111,13 +111,15 @@ fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Work
 /// its PRs are read.
 /// The space `id` as a worker, without its PRs, while it exists.
 fn unlinked_worker(read: &Read, id: &SpaceId) -> Result<Option<Worker>> {
-    Ok(shoal_store::spaces::named(read, id)?.map(|named| Worker {
-        id: id.clone(),
-        number: named.number,
-        name: named.name,
-        machine: None,
-        prs: Vec::new(),
-    }))
+    Ok(
+        shoal_store::spaces::named(read.state(), id).map(|named| Worker {
+            id: id.clone(),
+            number: named.number,
+            name: named.name,
+            machine: None,
+            prs: Vec::new(),
+        }),
+    )
 }
 
 #[cfg(test)]

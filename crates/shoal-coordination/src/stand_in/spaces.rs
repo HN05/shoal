@@ -54,9 +54,7 @@ impl Spaces for Recorded {
                 return Ok(spaces);
             };
             let root = root.clone();
-            let below = (self.0.store)
-                .read(move |db| shoal_store::tree::subtree(db, &root))
-                .await?;
+            let below = shoal_store::tree::subtree(&self.0.store.state(), &root);
             Ok(spaces
                 .into_iter()
                 .filter(|space| below.contains(&space.id))

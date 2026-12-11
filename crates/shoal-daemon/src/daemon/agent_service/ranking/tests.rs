@@ -10,8 +10,6 @@ use shoal_selectors::Selector;
 use shoal_store::test_support::seeds;
 use std::collections::HashSet;
 
-use rusqlite::params;
-
 use super::*;
 use crate::daemon::{Manager, approvals::Target};
 use crate::{
@@ -117,10 +115,7 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
         .store
         .write(move |db| {
             let [base, stacked, asking, holder] = &ids;
-            db.execute(
-                "UPDATE workspaces SET base_workspace_id=?1 WHERE id=?2",
-                params![base, stacked],
-            )?;
+            seeds::stack(db, stacked, base)?;
             seeds::parent(db, asking, stacked)?;
             let number = shoal_protocol::item_numbers::ItemNumber {
                 space: 9.into(),
@@ -689,7 +684,8 @@ async fn a_workspace_ranks_as_started_once_an_agent_started_there() {
         .store
         .read(move |db| {
             let ranked = spaces::ranked(db)?;
-            let created = shoal_store::space_records::of(db, &ids.0)?.map(|space| space.created_at);
+            let created =
+                shoal_store::space_records::of(db.state(), &ids.0).map(|space| space.created_at);
             Ok((ranked, created))
         })
         .await

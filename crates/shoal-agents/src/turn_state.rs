@@ -4,7 +4,7 @@ use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_store::among::Among;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
@@ -758,7 +758,7 @@ fn save(
     records: &dyn Records,
     report: &Report,
 ) -> Result<(Option<AgentStatus>, FollowUps)> {
-    if !takes_report(&tx.read(), &report.space)? {
+    if !takes_report(&tx.state(), &report.space) {
         return Ok((None, FollowUps::default()));
     }
     let recorded = store::recorded(&tx.state(), &report.space);
@@ -808,9 +808,9 @@ fn stopped(state: &State, report: &Report) -> bool {
 /// Whether the space `id` takes a state report: a workspace, or a chat
 /// whose agent runs. A chat's stop or removal clears its state, so a report
 /// checked against the chat before either would otherwise outlive it.
-fn takes_report(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(shoal_store::spaces::is_workspace(db, id)?
-        || !shoal_store::executions::of_space(db.state(), id).is_empty())
+fn takes_report(state: &State, id: &SpaceId) -> bool {
+    shoal_store::spaces::is_workspace(state, id)
+        || !shoal_store::executions::of_space(state, id).is_empty()
 }
 
 /// Write `report` over the space's last state, `recorded`. A report that

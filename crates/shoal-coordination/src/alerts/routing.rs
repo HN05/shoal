@@ -108,7 +108,7 @@ impl Coordination {
         let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
         (self.store)
             .read(move |db| {
-                if !id.is_root() && tree::space_ref_of(db, &id)?.is_none() {
+                if !id.is_root() && tree::space_ref_of(db.state(), &id).is_none() {
                     return Ok(Receiver::Elsewhere(id));
                 }
                 tree::receiver_from(db, &id, &agents)

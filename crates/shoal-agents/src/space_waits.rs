@@ -68,7 +68,7 @@ fn recorded_waits(
 /// through spaces on other machines, has one of the `below` working agents.
 fn works_below(db: &Read<'_>, id: &SpaceId, below: Below<'_>) -> Result<bool> {
     for root in std::iter::once(id).chain(below.reached) {
-        let subtree = shoal_store::tree::subtree(db, root)?;
+        let subtree = shoal_store::tree::subtree(db.state(), root);
         if (subtree.iter()).any(|space| space != id && below.working.contains(space)) {
             return Ok(true);
         }

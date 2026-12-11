@@ -40,13 +40,13 @@ impl Spaces {
             .write(move |tx| {
                 for (id, worktree) in &read {
                     // A removal or conversion may have reserved it since.
-                    crate::store::require_ready(&tx.read(), id)?;
+                    crate::store::require_ready(&tx.state(), id)?;
                     ensure!(
                         records::grant_read(tx, &reader, worktree),
                         "this space writes the worktree of space {id} already"
                     );
                 }
-                records::of(&tx.read(), &reader)
+                Ok(records::of(&tx.state(), &reader))
             })
             .await
     }
@@ -138,7 +138,7 @@ impl Spaces {
                 for worktree in &ending {
                     records::end(tx, &reader, worktree);
                 }
-                records::of(&tx.read(), &reader)
+                Ok(records::of(&tx.state(), &reader))
             })
             .await
     }
@@ -151,18 +151,13 @@ impl Spaces {
 
     /// The spaces with read access to `worktree`, by name.
     pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {
-        let worktree = worktree.to_owned();
-        self.store
-            .read(move |db| records::readers(db, &worktree))
-            .await
+        Ok(records::readers(&self.store.state(), worktree))
     }
 
     /// The number of `worktree`, which must be on this machine.
     pub async fn worktree_number(&self, worktree: &WorktreeId) -> Result<WorktreeNumber> {
         let worktree = worktree.clone();
-        self.store
-            .read(move |db| crate::store::spaces::worktree_number(db, &worktree))
-            .await?
+        crate::store::spaces::worktree_number(&self.store.state(), &worktree)
             .context("no such worktree here")
     }
 

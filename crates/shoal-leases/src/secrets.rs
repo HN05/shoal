@@ -138,7 +138,7 @@ impl Leases {
         daemon.spaces().touch(&workspace.id).await;
         let records = self.records.clone();
         let released = self.store.write(move |tx| {
-            store::require_ready(&tx.read(), &workspace.id)?;
+            store::require_ready(&tx.state(), &workspace.id)?;
             let target = Target::Secret(name.clone());
             let released =
                 records

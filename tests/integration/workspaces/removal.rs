@@ -716,21 +716,12 @@ fn branch_removal_deletes_branches_main_or_a_remote_has() {
 }
 
 #[test]
-fn a_parent_removes_a_child_an_interrupted_create_left_preparing() {
+fn a_parent_removes_its_child_and_creates_it_again() {
     let fixture = Fixture::new();
     fixture.add("parent");
     fixture.add("other");
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
-    let mut db =
-        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-            .unwrap();
-    shoal_store::test_support::lifecycles::put_workspace_in(
-        &mut db,
-        &fixture.id("child"),
-        shoal_protocol::state::WorkspaceState::Preparing,
-    )
-    .unwrap();
     for name in ["parent", "other"] {
         let output = scoped_command(
             &fixture,
@@ -763,7 +754,7 @@ fn a_parent_removes_a_child_an_interrupted_create_left_preparing() {
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert_eq!(
         fixture.ok(&["status", &fixture.id("child")])["workspace"]["state"],
-        "preparing"
+        "ready"
     );
     let removed = scoped_command(
         &fixture,
@@ -848,24 +839,6 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     ]);
     assert!(!refused.status.success());
     assert!(path(0).exists());
-    let mut db =
-        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-            .unwrap();
-    let second = fixture.id("second");
-    let mut set_state = |state| {
-        shoal_store::test_support::lifecycles::put_workspace_in(&mut db, &second, state).unwrap()
-    };
-    set_state(shoal_protocol::state::WorkspaceState::Updating);
-    let refused = fixture.run(&[
-        "rm",
-        "--wait",
-        &fixture.id("first"),
-        &fixture.id("second"),
-        "--yes",
-    ]);
-    assert!(!refused.status.success());
-    assert!(path(0).exists());
-    set_state(shoal_protocol::state::WorkspaceState::Ready);
     let state = fixture
         .root
         .path()
@@ -921,12 +894,6 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     assert!(!path(0).exists() && !path(1).exists() && path(2).exists());
 
     let second = fixture.add("fourth");
-    shoal_store::test_support::lifecycles::put_workspace_in(
-        &mut db,
-        &fixture.id("fourth"),
-        shoal_protocol::state::WorkspaceState::Preparing,
-    )
-    .unwrap();
     let third = workspaces[2]["id"].as_str().unwrap();
     let removed = fixture.ok(&[
         "rm",

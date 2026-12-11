@@ -41,7 +41,7 @@ pub(super) fn labels(db: &Read) -> Result<Labels> {
 
 /// Every workspace with the labels of its assigned issues and PRs.
 fn workspaces(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
-    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(db)?.into_iter())
+    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(db.state()).into_iter())
         .filter(|space| space.worktree)
         .collect();
     workspaces.sort_by(|a, b| (a.number, &a.id).cmp(&(b.number, &b.id)));

@@ -664,13 +664,13 @@ impl SpaceRecords for HubRecords {
     }
 
     fn first_absent_above(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
-        tree::first_absent_above(db, id)
+        Ok(tree::first_absent_above(db.state(), id))
     }
 
     fn reserved_numbers(&self, db: &Read<'_>) -> Result<Vec<SpaceNumber>> {
-        let held = shoal_store::spaces::numbers_held(db)?;
+        let held = shoal_store::spaces::numbers_held(db.state());
         let mut statement =
-            db.prepare("SELECT DISTINCT number FROM space_numbers ORDER BY number")?;
+            db.prepare("SELECT DISTINCT number FROM space_number_holds ORDER BY number")?;
         let numbers = statement.query_map([], |row| row.get(0))?;
         let numbers = numbers.collect::<rusqlite::Result<Vec<SpaceNumber>>>()?;
         Ok((numbers.into_iter())
@@ -694,7 +694,7 @@ impl SpaceRecords for HubRecords {
         db: &Read<'_>,
         id: &SpaceId,
     ) -> Result<Option<(SpaceName, SpaceNumber)>> {
-        let named = shoal_store::spaces::named(db, id)?;
+        let named = shoal_store::spaces::named(db.state(), id);
         Ok(named.and_then(|named| Some((named.name, named.number?))))
     }
 

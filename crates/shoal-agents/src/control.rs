@@ -563,7 +563,7 @@ impl Agents {
             return;
         };
         log!("restore of {name} in {workspace} waits for its processes to stop: {issue}");
-        let space = self.shown_space(&workspace_id).await;
+        let space = self.shown_space(&workspace_id);
         daemon.alerts().notify_space(
             &workspace,
             &workspace_id,

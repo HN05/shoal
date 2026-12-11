@@ -605,7 +605,7 @@ pub fn queued_agent(
 /// setup can ready.
 fn setup_failed(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
     use crate::state::WorkspaceState;
-    let state = shoal_store::spaces::facts(tx, workspace)?.and_then(|space| space.state);
+    let state = shoal_store::spaces::facts(tx.state(), workspace).and_then(|space| space.state);
     Ok(match state {
         Some(WorkspaceState::Failed) => true,
         Some(WorkspaceState::Preparing) => {
@@ -694,7 +694,7 @@ fn launch_workspace<'a>(
     launch: &'a Launch,
 ) -> Result<Option<&'a SpaceId>> {
     Ok(match &launch.space {
-        Some(space) if shoal_store::spaces::is_workspace(db, space)? => Some(space),
+        Some(space) if shoal_store::spaces::is_workspace(db.state(), space) => Some(space),
         _ => None,
     })
 }
@@ -716,7 +716,7 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     }
     if let Some(space) = &launch.space {
         ensure!(
-            shoal_store::spaces::exists(tx, space)?,
+            shoal_store::spaces::exists(tx.state(), space),
             "space {space} was removed"
         );
     }
@@ -731,7 +731,8 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && !waits_for_setup
     {
-        shoal_store::require_ready(tx, workspace).context("start agents in a ready workspace")?;
+        shoal_store::require_ready(tx.state(), workspace)
+            .context("start agents in a ready workspace")?;
     }
     if let Some(space) = &launch.scope {
         (removals.require_taking_work(tx, space))

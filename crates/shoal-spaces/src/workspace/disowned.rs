@@ -63,7 +63,7 @@ impl Spaces {
         let recorded = self
             .store
             .read(move |db| {
-                let stored = shoal_store::workspace_records::stored(db, &id)?;
+                let stored = shoal_store::workspace_records::stored(db.state(), &id);
                 Ok(stored.and_then(|stored| stored.removal_directory))
             })
             .await?;

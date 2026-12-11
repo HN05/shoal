@@ -167,7 +167,7 @@ async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
     let worktrees = agents
         .store
         .read(move |db| {
-            let worktrees: HashMap<_, _> = (shoal_store::spaces::all_facts(db)?.into_iter())
+            let worktrees: HashMap<_, _> = (shoal_store::spaces::all_facts(db.state()).into_iter())
                 .map(|space| (space.id, space.worktree))
                 .collect();
             Ok(worktrees)

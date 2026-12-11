@@ -83,7 +83,7 @@ impl Coordination {
     /// `id` and every space below it, `id` first.
     async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
-        (self.store).read(move |db| tree::subtree(db, &id)).await
+        Ok(tree::subtree(&self.store.state(), &id))
     }
 
     /// Whether `id` is `ancestor` or a space below it.
@@ -94,7 +94,7 @@ impl Coordination {
     /// The spaces above `id`, nearest first.
     async fn ancestors(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
-        self.store.read(move |db| tree::ancestors(db, &id)).await
+        Ok(tree::ancestors(&self.store.state(), &id))
     }
 }
 

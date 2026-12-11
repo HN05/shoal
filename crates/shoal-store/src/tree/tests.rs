@@ -93,7 +93,9 @@ fn each_space_s_ancestors_come_nearest_first() -> Result<()> {
         seeds::bare_space(tx, &grandchild)?;
         seeds::parent(tx, &grandchild, &child)
     })?;
-    let ancestors = ancestors_among(&read(&db), &Among::new([&grandchild, &child, &parent]))?;
+    let read = read(&db);
+    let among = [grandchild.clone(), child.clone(), parent.clone()];
+    let ancestors = ancestors_among(read.state(), &among);
     let ids = |space: &SpaceId| -> Vec<SpaceId> {
         (ancestors.get(space).into_iter().flatten())
             .map(|ancestor| ancestor.id.clone())
@@ -109,12 +111,13 @@ fn each_space_s_ancestors_come_nearest_first() -> Result<()> {
 fn the_walk_down_from_space_0_takes_every_space_below_it() -> Result<()> {
     let mut db = migrated()?;
     let (parent, child) = child_below_parent(&mut db)?;
-    let below = subtree(&read(&db), &SpaceId::root())?;
+    let read = read(&db);
+    let below = subtree(read.state(), &SpaceId::root());
     assert_eq!(below[0], SpaceId::root());
     for space in [SpaceId::system(), parent.clone(), child.clone()] {
         assert!(below.contains(&space), "{space} in {below:?}");
     }
-    let top_level = children(&read(&db), &SpaceId::root())?;
+    let top_level = children(read.state(), &SpaceId::root());
     assert!(!top_level.contains(&child), "{top_level:?}");
     Ok(())
 }

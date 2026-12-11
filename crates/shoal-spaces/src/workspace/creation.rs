@@ -447,7 +447,7 @@ impl Spaces {
                     record.branch().map(BranchName::as_str),
                     replaced,
                 )?;
-                store::ensure_path_unrecorded(tx, &record.path)?;
+                store::ensure_path_unrecorded(&tx.state(), &record.path)?;
                 if chosen {
                     availability::ensure_directory_free(&tx.read(), &record.path)?;
                 }

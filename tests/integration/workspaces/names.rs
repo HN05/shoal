@@ -294,12 +294,6 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
         let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
-        shoal_store::test_support::lifecycles::put_workspace_in(
-            &mut db,
-            id,
-            shoal_protocol::state::WorkspaceState::Reconciling,
-        )
-        .unwrap();
         if branch != "original" {
             git(path, &["branch", "-m", branch]);
         }
@@ -309,7 +303,12 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             )
             .unwrap();
         }
-        fixture.restart_after(|| interrupted_rename(&db, id));
+        fixture.restart_after(|| {
+            let reconciling = shoal_protocol::state::WorkspaceState::Reconciling;
+            shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, reconciling)
+                .unwrap();
+            interrupted_rename(&db, id);
+        });
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         if branch == "unrelated" {
             recovery_report(&fixture, &[id, "--repair"]);
@@ -354,12 +353,6 @@ fn work_rename_finishes_an_interrupted_rename() {
         let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
-        shoal_store::test_support::lifecycles::put_workspace_in(
-            &mut db,
-            id,
-            shoal_protocol::state::WorkspaceState::Reconciling,
-        )
-        .unwrap();
         if git_branch != "original" {
             git(path, &["branch", "-m", git_branch]);
         }
@@ -369,6 +362,9 @@ fn work_rename_finishes_an_interrupted_rename() {
             let seed = |tx: &shoal_store::Write<'_>| {
                 shoal_store::test_support::seeds::execution(tx, &leftover)
             };
+            let reconciling = shoal_protocol::state::WorkspaceState::Reconciling;
+            shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, reconciling)
+                .unwrap();
             shoal_store::test_support::seeded(&mut db, seed).unwrap();
             interrupted_rename(&db, id);
         });
@@ -402,16 +398,10 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
         &fixture.id("original"),
     ]);
     let id = workspace["id"].as_str().unwrap();
-    let mut db =
-        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-            .unwrap();
+    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+        .unwrap();
     fixture.restart_after(|| interrupted_rename(&db, id));
-    shoal_store::test_support::lifecycles::put_workspace_in(
-        &mut db,
-        id,
-        shoal_protocol::state::WorkspaceState::Failed,
-    )
-    .unwrap();
+    fixture.put_workspace(id, shoal_protocol::state::WorkspaceState::Failed);
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
     drop(db);
     // Cleanup forgets a deleted worktree too, and may start before the

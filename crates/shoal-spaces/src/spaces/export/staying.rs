@@ -97,7 +97,7 @@ fn move_up(
     held: &[Removing; 2],
 ) -> Result<()> {
     for (space, _) in staying(&tx.read(), leaving, above, held)? {
-        let repository = shoal_store::spaces::repository_of(&tx.read(), &space.id)?;
+        let repository = shoal_store::spaces::repository_of(&tx.state(), &space.id);
         let takes = |above: &&SpaceId| {
             crate::tree::ensure_parent(&tx.read(), repository.as_ref(), &space.id, above).is_ok()
         };
@@ -182,7 +182,8 @@ fn staying(
         .chain(staying.iter().map(|(space, _)| &space.id));
     for id in involved {
         ensure!(
-            !reserved(id) && !crate::store::lifecycle::in_state(tx, id, WorkspaceState::Removing)?,
+            !reserved(id)
+                && !crate::store::lifecycle::in_state(tx.state(), id, WorkspaceState::Removing),
             "a removal holds the spaces it would leave here; export it once that ends"
         );
     }

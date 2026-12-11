@@ -92,29 +92,24 @@ pub(crate) fn store_space_event_at(
 }
 
 /// The workspace the workspace `id` builds on, as an event names it.
-pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
-    Ok(db
-        .query_row(
-            "SELECT base.id,spaces.record AS space_record,base.branch FROM workspaces stacked
-                JOIN workspaces base ON base.id=stacked.base_workspace_id
-                JOIN spaces ON spaces.id=base.id
-                WHERE stacked.id=?1",
-            [id],
-            |row| {
-                Ok(WorkspaceRef {
-                    id: row.get(0)?,
-                    name: crate::space_records::name(row, "space_record")?,
-                    branch: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
+pub fn base_of(state: &crate::State, id: &SpaceId) -> Option<WorkspaceRef> {
+    let base = crate::spaces::base_workspace(state, id)?;
+    let named = crate::spaces::space(state, &base)?;
+    let workspace = crate::spaces::workspace_row(state, &base)?;
+    Some(WorkspaceRef {
+        id: base,
+        name: named.record.name.clone(),
+        branch: match &workspace.head {
+            crate::workspace_records::StoredHead::Branch(branch) => Some(branch.clone()),
+            crate::workspace_records::StoredHead::Commit { .. } => None,
+        },
+    })
 }
 
 /// The removal of the space `id`, which names the parent it has as it goes.
 pub fn removal(db: &crate::Read<'_>, id: &SpaceId) -> Result<SpaceEvent> {
     Ok(SpaceEvent::Removed {
-        parent: crate::parent_records::named_parent(db, db.state(), id)?,
+        parent: crate::parent_records::named_parent(db.state(), id),
     })
 }
 

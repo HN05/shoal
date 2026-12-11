@@ -336,7 +336,7 @@ impl Agents {
         }
         // Names select nothing; a restore's workspace is known.
         let workspace = match entry.space() {
-            Some(id) => self.shown_space(id).await.to_string(),
+            Some(id) => self.shown_space(id).to_string(),
             None => entry.id.to_string(),
         };
         anyhow::bail!(
@@ -367,7 +367,7 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
         .optional()?
         .flatten();
     let opens = match waits_in {
-        Some(space) if shoal_store::spaces::is_workspace(&db.read(), &space)? => Some(space),
+        Some(space) if shoal_store::spaces::is_workspace(&db.state(), &space) => Some(space),
         _ => None,
     };
     let deleted = super::store::delete_entries(

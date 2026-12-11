@@ -77,10 +77,6 @@ impl ReadyMarkRecords for LinkRecords {
 }
 
 impl BaseRecords for LinkRecords {
-    fn builds_on(&self, db: &Read<'_>, base: &SpaceId, id: &SpaceId) -> Result<bool> {
-        shoal_store::spaces::builds_on(db, base, id)
-    }
-
     fn change_base(
         &self,
         tx: &Write<'_>,

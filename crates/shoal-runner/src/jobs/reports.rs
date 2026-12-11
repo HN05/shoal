@@ -203,16 +203,14 @@ impl Runner {
                     .chain(admitted.into_iter().map(|entry| (entry, true)));
                 for (entry, admitted) in entries {
                     let space = entry.space.as_ref();
-                    let here = space
-                        .map(|space| local_job(db, space, admitted))
-                        .transpose()?;
-                    local.insert(entry.job.job.handle.clone(), (entry.job, here.flatten()));
+                    let here = space.and_then(|space| local_job(db.state(), space, admitted));
+                    local.insert(entry.job.job.handle.clone(), (entry.job, here));
                 }
                 for claim in super::claimed::claims(db.state()) {
                     if claim.repository_id != id {
                         continue;
                     }
-                    let here = local_job(db, &claim.workspace_id, true)?;
+                    let here = local_job(db.state(), &claim.workspace_id, true);
                     local.insert(claim.job.job.handle.clone(), (claim.job, here));
                 }
                 Ok(local)
@@ -223,17 +221,13 @@ impl Runner {
 
 /// The job this machine has in the space `space`, `admitted` there or
 /// waiting; none once the space is gone.
-fn local_job(
-    db: &rusqlite::Connection,
-    space: &SpaceId,
-    admitted: bool,
-) -> Result<Option<LocalJob>> {
-    let number = shoal_store::space_records::number_of(db, space)?;
-    Ok(number.map(|number| LocalJob {
+fn local_job(state: &shoal_store::State, space: &SpaceId, admitted: bool) -> Option<LocalJob> {
+    let number = shoal_store::space_records::number_of(state, space)?;
+    Some(LocalJob {
         space: space.clone(),
         number,
         admitted,
-    }))
+    })
 }
 
 /// `labels` with their names as `forge` matches them against a job's.

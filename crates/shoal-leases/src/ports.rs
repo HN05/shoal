@@ -199,7 +199,7 @@ impl Leases {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                store::require_ready(&tx.read(), &workspace.id)?;
+                store::require_ready(&tx.state(), &workspace.id)?;
                 let target = Target::Port(name.clone());
                 let released =
                     records
@@ -290,7 +290,7 @@ fn claim_port(
     records: &dyn Records,
     claim: PortClaim,
 ) -> Result<(Acquisition, Option<String>)> {
-    store::require_ready(&tx.read(), &claim.workspace_id)?;
+    store::require_ready(&tx.state(), &claim.workspace_id)?;
     let state = tx.state();
     let existing = records::ports(&state, Some(&claim.workspace_id));
     if let Some(reservation) = existing.iter().find(|p| p.name == claim.name) {

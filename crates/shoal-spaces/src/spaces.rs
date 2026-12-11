@@ -5,13 +5,13 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 use crate::daemon::Records;
 use crate::model::Space;
 
-pub fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-    shoal_store::space_records::name_of(db, id)
+pub fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
+    shoal_store::space_records::name_of(state, id)
 }
 
 pub fn space_ids(db: &Read<'_>) -> Result<std::collections::HashSet<SpaceId>> {
@@ -29,7 +29,7 @@ pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Re
     space.progress = crate::progress::current(db.state(), &space.id);
     space.parent = crate::tree::parent(db, &space.id)?;
     space.children = crate::tree::children(db, &space.id)?;
-    space.accesses = crate::accesses::records::of(db, &space.id)?;
+    space.accesses = crate::accesses::records::of(db.state(), &space.id);
     Ok(())
 }
 

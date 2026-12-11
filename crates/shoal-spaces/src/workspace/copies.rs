@@ -157,7 +157,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let stored = shoal_store::workspace_records::stored(db, &id)?;
+                let stored = shoal_store::workspace_records::stored(db.state(), &id);
                 let Some(source) = stored.and_then(|stored| stored.copy).map(|copy| copy.from)
                 else {
                     return Ok(None);
@@ -418,7 +418,7 @@ impl Spaces {
         let (checkpoint, space) = (self.store)
             .read(move |db| {
                 let checkpoint = super::checkpoints::find(db, &owned, number)?;
-                Ok((checkpoint, shoal_store::spaces::shown(db, &owned)?))
+                Ok((checkpoint, shoal_store::spaces::shown(db.state(), &owned)))
             })
             .await?;
         let Some(checkpoint) = checkpoint else {
@@ -736,7 +736,7 @@ fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Sour
 }
 
 pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
-    let stored = shoal_store::workspace_records::stored(db, &workspace.id)?;
+    let stored = shoal_store::workspace_records::stored(db.state(), &workspace.id);
     let Some(copy) = stored.and_then(|stored| stored.copy) else {
         workspace.copied_from = None;
         return Ok(());

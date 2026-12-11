@@ -15,14 +15,11 @@ fn workspace(db: &mut Connection, state: WorkspaceState, error: Option<&str>) ->
     id
 }
 
-fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>) {
-    let state = db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-        row.get(0)
-    });
-    let stored = shoal_store::workspace_records::stored(db, id)
-        .unwrap()
+fn recorded(tx: &shoal_store::Write<'_>, id: &SpaceId) -> (WorkspaceState, Option<String>) {
+    let workspace = shoal_store::spaces::workspace_row(&tx.state(), id)
+        .cloned()
         .unwrap();
-    (state.unwrap(), stored.error)
+    (workspace.state, workspace.record.error)
 }
 
 #[test]

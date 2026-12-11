@@ -46,7 +46,8 @@ fn repositories(db: &Read<'_>) -> Result<HashMap<Option<SpaceId>, Option<Reposit
         }
         let named = match &space {
             Some(id) => {
-                match shoal_store::spaces::named(db, id)?.and_then(|named| named.repository) {
+                match shoal_store::spaces::named(db.state(), id).and_then(|named| named.repository)
+                {
                     Some(repository) => Some(repository),
                     None => removed
                         .query_row([id], |row| row.get(0))

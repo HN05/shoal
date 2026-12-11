@@ -666,7 +666,7 @@ fn waiting_commands(db: &Read<'_>, oneshots: Vec<WaitingOneShot>) -> Result<Vec<
             (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space, None),
             (MeasuredKind::Command(_), None) => continue,
         };
-        let Some(name) = shoal_store::space_records::name_of(db, &space)? else {
+        let Some(name) = shoal_store::space_records::name_of(db.state(), &space) else {
             continue;
         };
         entries.push(QueueEntry {

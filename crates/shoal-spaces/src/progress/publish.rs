@@ -168,9 +168,7 @@ impl Spaces {
     /// published once every PR shows it.
     pub async fn publish_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         // A space removed since its progress changed has no PRs to show it.
-        let query = id.to_owned();
-        let exists = (self.store).read(move |db| crate::spaces::records::exists(db, &query));
-        if !exists.await? {
+        if !crate::spaces::records::exists(&self.store.state(), id) {
             return Ok(());
         }
         let space = self.space(&SpaceSelector::id(id)).await?;

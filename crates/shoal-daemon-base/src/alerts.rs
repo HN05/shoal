@@ -156,7 +156,7 @@ fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
 
 /// The number and name of the space `id`, while it has a number.
 fn numbered(db: &Read<'_>, id: &SpaceId) -> Result<Option<(SpaceNumber, SpaceName)>> {
-    let named = shoal_store::spaces::named(db, id)?;
+    let named = shoal_store::spaces::named(db.state(), id);
     Ok(named.and_then(|named| Some((named.number?, named.name))))
 }
 

@@ -232,6 +232,15 @@ impl Base {
         });
     }
 
+    /// Put the workspace `id` in `state`, as an operation the daemon was
+    /// making when it stopped leaves it.
+    pub fn put_workspace(&mut self, id: &str, state: shoal_protocol::state::WorkspaceState) {
+        let mut db = self.database();
+        self.restart_after(|| {
+            shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, state).unwrap();
+        });
+    }
+
     pub fn save_last_session(&mut self, id: &str, json: &str) {
         let mut db = self.database();
         self.restart_after(|| {

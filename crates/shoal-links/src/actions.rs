@@ -190,9 +190,7 @@ impl Links {
     /// or stop meanwhile.
     pub async fn claim_change_items(&self, id: &SpaceId, others: &[&SpaceId]) -> Result<Claim> {
         let owned = id.to_owned();
-        let subtree = (self.store)
-            .read(move |db| shoal_store::tree::subtree(db, &owned))
-            .await?;
+        let subtree = shoal_store::tree::subtree(&self.store.state(), &owned);
         let ids = subtree.iter().chain(others.iter().copied());
         self.claims.space_items(ids).await
     }

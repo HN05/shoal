@@ -2,8 +2,7 @@
 use shoal_selectors::Selector;
 use std::path::Path;
 
-use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension};
+use anyhow::{Result, bail, ensure};
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
@@ -12,19 +11,15 @@ use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::state::WorkspaceState;
 
+use crate::State;
 use crate::repositories::{RepositoryState, repository_state};
-use crate::{Read, State};
 
 /// Refuse a new workspace path that contains or lies inside a recorded
 /// workspace's path, whether or not that directory still exists.
-pub fn ensure_path_unrecorded(db: &Connection, path: &Path) -> Result<()> {
-    let recorded = db
-        .prepare("SELECT path FROM workspaces")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for other in recorded.iter().map(Path::new) {
+pub fn ensure_path_unrecorded(state: &State, path: &Path) -> Result<()> {
+    for other in crate::spaces::worktree_paths(state) {
         ensure!(
-            !path.starts_with(other) && !other.starts_with(path),
+            !path.starts_with(&other) && !other.starts_with(path),
             "workspace path overlaps a recorded workspace: {}",
             other.display()
         );
@@ -33,18 +28,12 @@ pub fn ensure_path_unrecorded(db: &Connection, path: &Path) -> Result<()> {
 }
 
 /// Refuse lifecycle changes while the workspace's repository directory moves.
-pub fn ensure_no_pending_move(db: &Read<'_>, workspace_id: &SpaceId) -> Result<()> {
-    let repository: Option<RepositoryId> = db
-        .query_row(
-            "SELECT spaces.repository_id FROM spaces JOIN workspaces ON workspaces.id=spaces.id
-                WHERE spaces.id=?1",
-            [workspace_id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    match repository {
-        Some(repository) => ensure_repository_not_moving(db.state(), &repository),
+pub fn ensure_no_pending_move(state: &State, workspace_id: &SpaceId) -> Result<()> {
+    if !crate::spaces::is_workspace(state, workspace_id) {
+        return Ok(());
+    }
+    match crate::spaces::repository_of(state, workspace_id) {
+        Some(repository) => ensure_repository_not_moving(state, &repository),
         None => Ok(()),
     }
 }
@@ -66,30 +55,29 @@ pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
 /// Refuse a change to the records of the space `id`, such as its links or
 /// threads, while it is a workspace that is not ready; a chat takes one
 /// whenever it is recorded.
-pub fn require_ready_space(db: &Read<'_>, id: &SpaceId) -> Result<()> {
-    if crate::spaces::is_chat(db, id)? {
+pub fn require_ready_space(state: &State, id: &SpaceId) -> Result<()> {
+    if crate::spaces::is_chat(state, id) {
         return Ok(());
     }
-    require_ready(db, id)
+    require_ready(state, id)
 }
 
 /// Fail unless the workspace is ready; resources may only change then.
-pub fn require_ready(db: &Read<'_>, workspace_id: &SpaceId) -> Result<()> {
-    let (number, name, state): (SpaceNumber, SpaceName, WorkspaceState) = db.query_row(
-        "SELECT s.number, s.record AS space_record, w.state FROM workspaces w
-             JOIN spaces s ON s.id=w.id WHERE w.id=?1",
-        [workspace_id],
-        |row| {
-            Ok((
-                row.get(0)?,
-                crate::space_records::name(row, "space_record")?,
-                row.get(2)?,
-            ))
-        },
-    )?;
-    match state {
+pub fn require_ready(state: &State, workspace_id: &SpaceId) -> Result<()> {
+    let (Some(space), Some(workspace)) = (
+        crate::spaces::space(state, workspace_id),
+        crate::spaces::workspace_row(state, workspace_id),
+    ) else {
+        bail!("no workspace {workspace_id}");
+    };
+    match workspace.state {
         WorkspaceState::Ready => Ok(()),
-        state => Err(not_ready(number, workspace_id, &name, state)),
+        state => Err(not_ready(
+            space.number.unwrap_or_default(),
+            workspace_id,
+            &space.record.name,
+            state,
+        )),
     }
 }
 

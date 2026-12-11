@@ -52,7 +52,7 @@ impl Removing {
     /// store's one thread, so that read sees what this lets through.
     pub fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         ensure!(!self.reserved(id), "the space is being removed");
-        crate::store::require_ready_space(db, id)
+        crate::store::require_ready_space(db.state(), id)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<SpaceId>> {

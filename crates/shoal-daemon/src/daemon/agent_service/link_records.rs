@@ -50,7 +50,7 @@ impl LinkRecords for AgentRecords {
     ) -> Result<Vec<Workspace>> {
         let mut workspaces = Vec::new();
         for linked in shoal_links::issue::details::of_issue(read.state(), url) {
-            let found = shoal_store::spaces::find_workspace(read, &linked.key)?;
+            let found = shoal_store::spaces::find_workspace(read.state(), &linked.key)?;
             workspaces.extend(found.filter(|workspace| {
                 repository.is_none_or(|repository| workspace.repository.id == *repository)
             }));

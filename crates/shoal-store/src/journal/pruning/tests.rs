@@ -115,6 +115,7 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
          INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
              VALUES ('restored',NULL,unixepoch()+60,'{}');",
     )?;
+    crate::test_support::seeds::rows_recorded(db)?;
     journal::clear(db)?;
     journal_at(db, "restored", NOW)?;
     journal_at(db, "back", NOW)?;
@@ -140,6 +141,7 @@ fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> R
              VALUES ('restorable',NULL,unixepoch()+60,'{}');
          INSERT INTO removed_space_files(space_id,expires_at) VALUES ('filed',unixepoch()+60);",
     )?;
+    crate::test_support::seeds::rows_recorded(db)?;
     journal::clear(db)?;
     for space in ["here", "restorable", "filed", "packed"] {
         journal_at(db, space, 27 * DAY)?;
@@ -147,7 +149,7 @@ fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> R
     log::pack_all(db, at(NOW))?;
     journal_at(db, "recent", NOW)?;
 
-    let mut gone: Vec<String> = (gone_spaces(db)?.into_iter())
+    let mut gone: Vec<String> = (gone_spaces(&db.read())?.into_iter())
         .map(|id| id.as_str().to_owned())
         .collect();
     gone.sort();

@@ -407,7 +407,7 @@ pub(super) fn earlier_side(state: &State, id: i64, space: Option<&SpaceId>) -> O
 /// Link the thread `id` for the space `space` while this machine has it,
 /// as a participant's post does.
 pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> {
-    if shoal_store::spaces::exists(&tx.read(), space)? {
+    if shoal_store::spaces::exists(&tx.state(), space) {
         stored::set_link(tx, space, id, true);
     }
     Ok(())
@@ -1012,7 +1012,7 @@ pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<
 
 /// The space `id` by its number and name while this machine has it.
 pub fn thread_space(db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
-    Ok(match shoal_store::spaces::named(db, id)? {
+    Ok(match shoal_store::spaces::named(db.state(), id) {
         Some(named) => ThreadSpace {
             id: id.clone(),
             name: Some(named.name),
@@ -1031,7 +1031,7 @@ pub(super) fn label(db: &Read<'_>, id: &SpaceId) -> Result<String> {
 /// The space `id` as text names it, by its number and name while it has
 /// them, while this machine has its record.
 pub(super) fn named(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
-    let named = shoal_store::spaces::named(db, id)?;
+    let named = shoal_store::spaces::named(db.state(), id);
     Ok(named.map(|named| match named.number {
         Some(number) => shoal_protocol::space_names::label(number, &named.name),
         None => named.name.to_string(),

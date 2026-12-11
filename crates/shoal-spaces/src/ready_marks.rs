@@ -188,7 +188,7 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                require_ready_space(&tx.read(), &id)?;
+                require_ready_space(&tx.state(), &id)?;
                 let linked = records.links().assigned_items(&tx.state(), &id, kind)?;
                 let items = marked_items(linked, explicit, kind, &pulls)?;
                 // Linked-item marks replace a mark made while nothing was

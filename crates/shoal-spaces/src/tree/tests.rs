@@ -616,7 +616,7 @@ async fn a_top_level_space_goes_below_space_0_which_no_read_of_its_parent_names(
     let (linked, parent, ancestors) = (manager.store)
         .read(move |db| {
             let linked = crate::tree::parent_id(db.state(), &id);
-            let ancestors = shoal_store::tree::ancestors(db, &id)?;
+            let ancestors = shoal_store::tree::ancestors(db.state(), &id);
             Ok((linked, crate::tree::parent(db, &id)?, ancestors))
         })
         .await

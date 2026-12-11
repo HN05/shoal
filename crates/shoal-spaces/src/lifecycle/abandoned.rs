@@ -137,7 +137,7 @@ pub(crate) fn fail_abandoned(
     held: WorkspaceState,
     generation: Generation,
 ) -> Result<()> {
-    let Some(lifecycle) = lifecycle(tx, id)? else {
+    let Some(lifecycle) = lifecycle(&tx.state(), id) else {
         return Ok(());
     };
     if lifecycle.state != held || lifecycle.generation != generation {

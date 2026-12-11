@@ -471,9 +471,9 @@ fn space_removed(read: &Read<'_>, stored: &StoredRequest) -> Result<bool> {
         return Ok(false);
     }
     Ok(!shoal_store::spaces::holds_number(
-        read,
+        read.state(),
         stored.number.space,
-    )?)
+    ))
 }
 
 /// The request stored under `key`.

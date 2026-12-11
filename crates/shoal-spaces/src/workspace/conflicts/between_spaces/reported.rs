@@ -95,7 +95,7 @@ pub(super) fn covered(state: &State) -> Covered {
 
 /// Does nothing once the workspace is gone.
 pub(super) fn save(db: &Write<'_>, id: &SpaceId, other: &SpaceId, check: &Check) -> Result<()> {
-    if shoal_store::spaces::is_workspace(&db.read(), id)? {
+    if shoal_store::spaces::is_workspace(&db.state(), id) {
         db.put(&PairWriter::new(), StoredCheck::of(id, other, check));
     }
     Ok(())

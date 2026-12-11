@@ -173,11 +173,11 @@ async fn ensure_replayable(
     for recorded in later {
         if holds_commits_of(path, recorded.merge.source.as_str(), source, previous).await? {
             let workspace = recorded.merge.workspace_id.clone();
-            let shown = store.read(move |db| shoal_store::spaces::shown(db, &workspace));
+            let shown = shoal_store::spaces::shown(&store.state(), &workspace);
             bail!(
                 "the later merge of {} contains {branch}'s commits, so replaying it would bring them back; unmerge it first with shoal unmerge -s {}",
                 recorded.merge.branch,
-                shown.await?
+                shown
             );
         }
     }

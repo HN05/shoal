@@ -246,8 +246,8 @@ fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<()> {
 }
 
 /// The name of the space `id`, none for one that is gone.
-fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
-    shoal_store::space_records::name_of(db, id)
+fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
+    shoal_store::space_records::name_of(state, id)
 }
 
 /// Each space without a repository whose files are kept, with its name and
@@ -347,7 +347,7 @@ pub(super) fn idle(db: &Read<'_>, home: &HomeKey) -> Result<Vec<AttachedFile>> {
     let mut chats = HashSet::new();
     for file in &files {
         let space = &file.space.id;
-        if !chats.contains(space) && shoal_store::spaces::is_chat(db, space)? {
+        if !chats.contains(space) && shoal_store::spaces::is_chat(db.state(), space) {
             chats.insert(space.clone());
         }
     }
@@ -372,7 +372,7 @@ pub fn roots(db: &Connection) -> Result<Vec<String>> {
 }
 
 pub(super) fn gone_space(db: &Read<'_>, id: &SpaceId) -> Result<Option<Space>> {
-    if shoal_store::spaces::exists(db, id)? {
+    if shoal_store::spaces::exists(db.state(), id) {
         return Ok(None);
     }
     Ok(db
@@ -389,7 +389,7 @@ pub(super) fn gone_space(db: &Read<'_>, id: &SpaceId) -> Result<Option<Space>> {
 
 /// Those that attached them first come first.
 pub(super) fn kept(db: &Read<'_>) -> Result<Vec<Space>> {
-    let present = present(db)?;
+    let present = present(db.state());
     let spaces: Vec<Space> = db
         .prepare(&format!(
             "SELECT {SPACE_COLUMNS} FROM space_files GROUP BY space_id ORDER BY MIN(id)"
@@ -402,7 +402,7 @@ pub(super) fn kept(db: &Read<'_>) -> Result<Vec<Space>> {
 }
 
 pub fn kept_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let present = present(db)?;
+    let present = present(db.state());
     let ids: Vec<SpaceId> = db
         .prepare("SELECT DISTINCT space_id FROM space_files ORDER BY space_id")?
         .query_map([], |row| row.get(0))?
@@ -414,7 +414,7 @@ pub fn kept_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
 /// files are deleted, so a failed deletion still lists them as the
 /// space's.
 pub(super) fn expired(db: &Read<'_>, home: &HomeKey) -> Result<Vec<SpaceId>> {
-    let present = present(db)?;
+    let present = present(db.state());
     let ids: Vec<SpaceId> = db
         .prepare(&format!(
             "SELECT DISTINCT space_id FROM space_files WHERE {IN_HOME}
@@ -429,8 +429,8 @@ pub(super) fn expired(db: &Read<'_>, home: &HomeKey) -> Result<Vec<SpaceId>> {
 }
 
 /// The spaces this machine has, whose files no removal keeps.
-fn present(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-    Ok(shoal_store::spaces::ids(db)?.into_iter().collect())
+fn present(state: &State) -> HashSet<SpaceId> {
+    shoal_store::spaces::ids(state).into_iter().collect()
 }
 
 pub(super) fn any_in(db: &Connection, directories: &[PathBuf]) -> Result<bool> {
@@ -471,11 +471,11 @@ pub fn keep_removed(
     space_id: &SpaceId,
     expires_at: crate::time::UnixTime,
 ) -> Result<()> {
-    if let Some(name) = space_name(&tx.read(), space_id)? {
+    if let Some(name) = space_name(&tx.state(), space_id) {
         rename(tx, space_id, &name)?;
     }
     reparent(tx, space_id)?;
-    if shoal_store::spaces::exists(&tx.read(), space_id)? {
+    if shoal_store::spaces::exists(&tx.state(), space_id) {
         tx.execute(
             "INSERT OR REPLACE INTO removed_space_files(space_id,expires_at)
                 SELECT ?1,?2 WHERE EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
@@ -498,7 +498,7 @@ pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
 /// Under the space's name and parent now, in the transaction that records
 /// the restore.
 pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if let Some(name) = space_name(&tx.read(), id)? {
+    if let Some(name) = space_name(&tx.state(), id) {
         rename(tx, id, &name)?;
     }
     tx.execute(

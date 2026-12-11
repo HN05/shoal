@@ -424,7 +424,7 @@ fn recorded_rows(
     rows: Rows<'_>,
 ) -> Result<Vec<Space>> {
     let reached = match rows {
-        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db, root)?),
+        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db.state(), root)),
         Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
     };
     let repositories: HashMap<RepositoryId, Repository> = (store::repositories(db.state()))
@@ -532,7 +532,7 @@ fn workdir(
 /// Deletes the record of a chat whose start failed before it ran, and
 /// journals that as a removed space.
 fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
-    let unstarted = store::spaces::is_chat(&tx.read(), id)?
+    let unstarted = store::spaces::is_chat(&tx.state(), id)
         && crate::executions::execution_count(&tx.state(), id, None) == 0;
     if unstarted {
         let cause = crate::model::EventCause::StartFailed;

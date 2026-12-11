@@ -64,7 +64,7 @@ impl Spaces {
         };
         ensure_unused(&path)?;
         self.store
-            .read(move |db| store::ensure_path_unrecorded(db, &path))
+            .read(move |db| store::ensure_path_unrecorded(db.state(), &path))
             .await
     }
 

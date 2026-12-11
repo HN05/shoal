@@ -46,7 +46,7 @@ impl Spaces {
         let (paths, records) = (self.paths.clone(), self.records.clone());
         self.store
             .read(move |tx| {
-                store::require_ready(tx, &workspace_id)?;
+                store::require_ready(tx.state(), &workspace_id)?;
                 let ports = records.leases().workspace_ports(tx.state(), &workspace_id);
                 let mut values = env::render_configured_environment(
                     &configured,

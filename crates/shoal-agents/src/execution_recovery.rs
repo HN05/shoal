@@ -285,7 +285,7 @@ impl Resumes<'_> {
             .map(|_| record.narrowing);
         if narrowing.is_some() && !self.takes_narrowing {
             release_restore(agents, execution_id).await;
-            let space = agents.shown_space(workspace_id).await;
+            let space = agents.shown_space(workspace_id);
             anyhow::bail!(
                 "the agent's wrapper runs an earlier Shoal, which cannot restore it under the permissions it was given since; shoal resume {space} restores it in a new one"
             );

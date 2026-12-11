@@ -17,7 +17,7 @@ impl Recorded {
         let id = id.to_owned();
         let store = self.store();
         store
-            .write(move |db| shoal_store::lifecycle::lifecycle(db, &id))
+            .write(move |db| Ok(shoal_store::lifecycle::lifecycle(&db.state(), &id)))
             .await
     }
 }
@@ -30,7 +30,7 @@ impl Lifecycles for Recorded {
             store
                 .write(move |tx| {
                     use WorkspaceState::{Failed, Preparing};
-                    match shoal_store::lifecycle::lifecycle(tx, &id)? {
+                    match shoal_store::lifecycle::lifecycle(&tx.state(), &id) {
                         Some(Lifecycle { state, .. }) if [Preparing, Failed].contains(&state) => {
                             put_workspace_with(tx, &id, Failed, Some(&error))
                         }
@@ -52,12 +52,12 @@ impl Lifecycles for Recorded {
             store
                 .write(move |tx| {
                     let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
-                    match shoal_store::lifecycle::lifecycle(tx, &id)? {
+                    match shoal_store::lifecycle::lifecycle(&tx.state(), &id) {
                         Some(Lifecycle {
                             state: previous, ..
                         }) if settled.contains(&previous) => {
                             put_workspace(tx, &id, state)?;
-                            let moved = shoal_store::lifecycle::lifecycle(tx, &id)?;
+                            let moved = shoal_store::lifecycle::lifecycle(&tx.state(), &id);
                             let generation = moved.context(NOT_HERE)?.generation;
                             Ok(Reservation::new(
                                 tx,
@@ -86,7 +86,7 @@ impl Lifecycles for Recorded {
             store
                 .write(move |tx| {
                     let id = reservation.id();
-                    match shoal_store::lifecycle::lifecycle(tx, id)? {
+                    match shoal_store::lifecycle::lifecycle(&tx.state(), id) {
                         Some(Lifecycle { state, .. }) if state == reservation.held() => {
                             put_workspace_with(tx, id, reservation.previous(), error.as_deref())?;
                         }

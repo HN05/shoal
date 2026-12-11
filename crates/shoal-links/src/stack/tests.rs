@@ -1,4 +1,3 @@
-use shoal_store::Read;
 use shoal_store::test_support::migrated_with;
 
 use super::*;
@@ -14,10 +13,6 @@ struct Bases {
 }
 
 impl BaseRecords for Bases {
-    fn builds_on(&self, _: &Read<'_>, _: &SpaceId, _: &SpaceId) -> Result<bool> {
-        Ok(false)
-    }
-
     fn change_base(
         &self,
         _: &Write<'_>,
