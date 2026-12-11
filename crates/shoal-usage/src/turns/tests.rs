@@ -1,6 +1,8 @@
 use super::*;
 use crate::record::tests::samples;
 
+mod properties;
+
 fn tokens(uncached: u64, cache_read: u64, cache_write: u64, output: u64) -> Tokens {
     Tokens {
         uncached,
