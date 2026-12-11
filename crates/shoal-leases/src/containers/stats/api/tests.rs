@@ -15,6 +15,7 @@ use tokio::{
 
 use super::*;
 use crate::env::Environment;
+use shoal_daemon_base::containers::JobContainerHosts;
 
 /// An Engine API on a socket in a temporary directory, which answers each
 /// path with its status and body, a ping with `OK`, else 404, after a
@@ -233,7 +234,7 @@ async fn a_failed_listing_of_ci_jobs_containers_fails_the_whole_reading() {
         500,
         r#"{"message": "database is locked"}"#,
     )]);
-    let hosts = std::collections::BTreeSet::from([engine.engine().await.docker_host()]);
+    let hosts = running_on([engine.engine().await.docker_host()]);
     let error = super::super::read_jobs(&hosts, &job_owner()).await;
     let error = format!("{:#}", error.unwrap_err());
     assert!(error.contains("database is locked"), "{error}");
@@ -243,10 +244,23 @@ async fn a_failed_listing_of_ci_jobs_containers_fails_the_whole_reading() {
 async fn a_ci_job_s_runtime_that_does_not_answer_fails_the_whole_reading() {
     let dir = tempfile::tempdir().unwrap();
     let gone = format!("unix://{}", dir.path().join("docker.sock").display());
-    let hosts = std::collections::BTreeSet::from([gone]);
-    let error = super::super::read_jobs(&hosts, &job_owner()).await;
+    let error = super::super::read_jobs(&running_on([gone.clone()]), &job_owner()).await;
     let error = format!("{:#}", error.unwrap_err());
     assert!(error.contains("does not answer"), "{error}");
+    // Only ended jobs name it: nothing reads what it runs.
+    let ended = JobContainerHosts {
+        ended: std::collections::BTreeSet::from([gone]),
+        ..JobContainerHosts::default()
+    };
+    let read = super::super::read_jobs(&ended, &job_owner()).await;
+    assert!(read.unwrap().is_empty());
+}
+
+fn running_on(hosts: [String; 1]) -> JobContainerHosts {
+    JobContainerHosts {
+        running: hosts.into_iter().collect(),
+        ..JobContainerHosts::default()
+    }
 }
 
 fn job_owner() -> shoal_daemon_base::containers::ContainerOwner {

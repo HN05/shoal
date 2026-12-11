@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
+use shoal_daemon_base::containers::JobContainerHosts;
 use shoal_ids::space_ids::SpaceId;
 
 use super::ClaimedJob;
@@ -131,13 +132,14 @@ impl Runner {
         self.store.write(move |tx| records::put(tx, &job)).await
     }
 
-    /// The `DOCKER_HOST` of each API a claimed job started containers on.
-    pub fn container_job_hosts(&self) -> BTreeSet<String> {
+    /// The APIs recorded jobs started containers on, those of running
+    /// jobs apart.
+    pub fn container_job_hosts(&self) -> JobContainerHosts {
         let state = self.store.state();
         let claimed = super::claimed::records::workspaces(&state)
             .cloned()
             .collect();
-        claimed_hosts(records::all(&state), &claimed)
+        container_hosts(records::all(&state), &claimed)
     }
 
     /// Remove what the runtime of `job` lists of its containers, and what a
@@ -162,14 +164,18 @@ impl Runner {
     }
 }
 
-/// The APIs of `recorded` jobs that a space of `claimed` runs. An ended
-/// job's record outlives its claim while its API does not answer, and its
-/// containers, whose space went, count in no usage.
-fn claimed_hosts(recorded: Vec<ContainerJob>, claimed: &HashSet<SpaceId>) -> BTreeSet<String> {
-    (recorded.into_iter())
-        .filter(|job| claimed.contains(&job.space))
+/// The APIs of `recorded` jobs: running those of the jobs a space of
+/// `claimed` runs, ended those that only jobs no claim holds name, whose
+/// removal failed and whose containers may still run.
+fn container_hosts(recorded: Vec<ContainerJob>, claimed: &HashSet<SpaceId>) -> JobContainerHosts {
+    let (running, ended): (Vec<_>, Vec<_>) =
+        (recorded.into_iter()).partition(|job| claimed.contains(&job.space));
+    let running: BTreeSet<String> = running.into_iter().map(|job| job.docker_host).collect();
+    let ended = (ended.into_iter())
         .map(|job| job.docker_host)
-        .collect()
+        .filter(|host| !running.contains(host))
+        .collect();
+    JobContainerHosts { running, ended }
 }
 
 /// The jobs whose containers the sweep removes: those of `recorded` that no

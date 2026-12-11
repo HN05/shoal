@@ -2,8 +2,8 @@
 //! the containers Compose labelled with the project name Shoal gave a
 //! workspace's project, so no Compose file is read, and those Shoal
 //! labelled with a CI job's space.
-use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage};
-use std::{collections::BTreeSet, time::Duration};
+use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage, JobContainerHosts};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
@@ -29,7 +29,7 @@ impl Leases {
         &self,
         limit: Duration,
         owner: &ContainerOwner,
-        job_hosts: &BTreeSet<String>,
+        job_hosts: &JobContainerHosts,
     ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
         let recorded = records::list(&self.store.state(), None);
         let active: Vec<ContainerProject> = (recorded.into_iter())
@@ -63,14 +63,22 @@ impl Leases {
 
 /// What the running containers of each CI job `owner` ran use, by the job's
 /// space, on the APIs at `job_hosts`, where the jobs started them. Fails
-/// when one cannot list them, since its jobs' usage would then be missing.
+/// when a running job's API does not answer, or an API cannot list them,
+/// since their usage would then be missing. An API that only ended jobs
+/// name and that does not answer is left out: nothing reads what it runs.
 async fn read_jobs(
-    job_hosts: &BTreeSet<String>,
+    job_hosts: &JobContainerHosts,
     owner: &ContainerOwner,
 ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
     let mut usage = Vec::new();
-    for docker_host in job_hosts {
-        let engine = Engine::at(docker_host).await?;
+    let running = job_hosts.running.iter().map(|host| (host, true));
+    let ended = job_hosts.ended.iter().map(|host| (host, false));
+    for (docker_host, required) in running.chain(ended) {
+        let engine = match Engine::at(docker_host).await {
+            Ok(engine) => engine,
+            Err(_) if !required => continue,
+            Err(error) => return Err(error),
+        };
         let groups = (jobs::running_job_containers(&engine, owner).await)
             .context("list the containers of CI jobs")?;
         usage.extend(api::grouped_usage(&engine, groups).await);

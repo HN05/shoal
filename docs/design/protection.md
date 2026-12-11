@@ -404,7 +404,9 @@ containers count in its workspace's usage, found by the
 [labels](runner.md#shoal-finds-a-jobs-containers-by-their-labels) Shoal gave
 them on the API the job started them on. A sample in which a running job's
 API does not answer counts as incomplete, as one whose runtime fails does.
-An ended job's API is not read, since its containers count in no space.
+The containers of an ended job whose removal failed still count while their
+API answers, since they may still run. An ended job's API that does not
+answer is left out, since nothing could read what it runs.
 
 The daemon reads the stats through the Docker Engine API, which Docker and
 Podman both serve on a Unix socket. A sample thus starts no process. It finds

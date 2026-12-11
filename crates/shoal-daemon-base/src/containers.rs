@@ -54,6 +54,17 @@ impl ContainerOwner {
     }
 }
 
+/// The APIs that CI jobs' containers run on, by each API's `DOCKER_HOST`,
+/// as the usage sample reads them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobContainerHosts {
+    /// Those of running jobs, which a sample must read to be complete.
+    pub running: std::collections::BTreeSet<String>,
+    /// Those that only ended jobs name, whose containers a failed removal
+    /// left: read where they answer, since containers there may still run.
+    pub ended: std::collections::BTreeSet<String>,
+}
+
 /// What removing a CI job's containers deletes: the containers, then the
 /// named volumes they mount and the networks they joined, which a container
 /// in use keeps.
