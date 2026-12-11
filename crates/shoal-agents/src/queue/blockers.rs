@@ -11,6 +11,7 @@ use anyhow::{Result, bail};
 pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 use shoal_store::agent_queue::{EntryState, StoredQueueEntry};
 
+use super::pooled::PooledOffer;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::FollowUps;
@@ -310,6 +311,9 @@ impl Agents {
             kind,
             target,
         } = blocker.clone();
+        if self.agent_queue.forge_cleared(&(kind, target.clone())) {
+            return Ok(Progress::Complete);
+        }
         match kind {
             BlockerKind::Launch => {
                 let name = launch_name(&self.store.state(), &target);
@@ -438,6 +442,83 @@ impl Agents {
         Ok(forge_blockers(&self.store.state()))
     }
 
+    /// The issues, PRs and CI runs the pooled starts the hub offers this
+    /// machine wait for.
+    pub async fn pooled_forge_blockers(&self, daemon: &dyn Daemon) -> Result<HashSet<Target>> {
+        let offers = daemon.pool().pooled_offers().await?;
+        Ok((offers.iter())
+            .flat_map(|offer| &offer.blockers)
+            .filter_map(forge_target)
+            .collect())
+    }
+
+    /// Keep what `lookups` found cleared of the pooled starts' blockers
+    /// `waited`, which admission reads before this machine bids for them.
+    pub fn keep_pooled_forge_cleared(&self, waited: &HashSet<Target>, lookups: &Lookups) {
+        self.agent_queue.keep_forge_cleared(waited, lookups);
+    }
+
+    /// The readiness of each of `offers` that waits for something, by its
+    /// entry ID, as this machine judges its own launches' blockers.
+    pub(super) async fn pooled_readiness(
+        &self,
+        daemon: &dyn Daemon,
+        offers: &[&PooledOffer],
+    ) -> Result<HashMap<QueueEntryId, Readiness>> {
+        let directory = Directory::new(daemon);
+        let mut readiness = HashMap::new();
+        for offer in offers.iter().filter(|offer| !offer.blockers.is_empty()) {
+            let mut progress = Vec::new();
+            for blocker in &offer.blockers {
+                let recorded = (self.offered_blocker(&directory, offer, blocker)).await?;
+                progress.push(self.progress(daemon, &directory, &recorded).await?);
+            }
+            readiness.insert(offer.entry_id(), readiness_of(progress));
+        }
+        Ok(readiness)
+    }
+
+    /// `blocker` of the pooled start `offer` as a launch here records it,
+    /// with a space by its ID, here or as the directory lists it. A space
+    /// found nowhere keeps its selector, which then names no space left.
+    async fn offered_blocker(
+        &self,
+        directory: &Directory<'_>,
+        offer: &PooledOffer,
+        blocker: &Blocker,
+    ) -> Result<Recorded> {
+        let (kind, target) = match forge_target(blocker) {
+            Some(target) => target,
+            None => (
+                BlockerKind::Space,
+                self.space_target(directory, blocker).await?,
+            ),
+        };
+        Ok(Recorded {
+            repository: offer.repository.clone(),
+            kind,
+            target,
+        })
+    }
+
+    async fn space_target(&self, directory: &Directory<'_>, blocker: &Blocker) -> Result<String> {
+        let Blocker::Space(named) = blocker else {
+            bail!("{blocker:?} names no space");
+        };
+        let Ok(selector) = SpaceSelector::parse(named) else {
+            return Ok(named.clone());
+        };
+        let (records, read) = (self.records.clone(), selector.clone());
+        let here = (self.store)
+            .read(move |db| records.spaces().selected_space(db, &read))
+            .await?;
+        if let Some(id) = here {
+            return Ok(id.to_string());
+        }
+        let listed = directory.listed(&selector).await.ok().flatten();
+        Ok(listed.map_or_else(|| named.clone(), |listed| listed.space.id.to_string()))
+    }
+
     /// Forget the queued launches' blockers that `lookups` says cleared.
     pub async fn forget_cleared_launch_blockers(&self, lookups: &Lookups) -> Result<()> {
         let cleared: Vec<Target> = (lookups.iter())
@@ -451,6 +532,17 @@ impl Agents {
             })
             .await
     }
+}
+
+/// The forge item `blocker` waits for, by its kind and URL; none for a
+/// space.
+fn forge_target(blocker: &Blocker) -> Option<Target> {
+    Some(match blocker {
+        Blocker::Issue(issue) => (BlockerKind::Issue, issue.to_string()),
+        Blocker::Pr(url) => (BlockerKind::Pr, url.to_string()),
+        Blocker::CiRun(url) => (BlockerKind::CiRun, url.to_string()),
+        Blocker::Space(_) => return None,
+    })
 }
 
 /// Each blocker of the waiting launches with its entry, in queue order.

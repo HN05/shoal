@@ -860,10 +860,12 @@ impl Agents {
         Ok(ranked.into_iter().map(wait_rank).collect())
     }
 
-    /// Take the launches that blockers hold back out of the entries of
-    /// `work`.
+    /// Take the launches and pooled starts that blockers hold back out of
+    /// the entries of `work`.
     async fn hold_back_blocked(&self, daemon: &dyn Daemon, work: &mut WaitingWork) -> Result<()> {
-        let readiness = self.blocker_readiness(daemon).await?;
+        let mut readiness = self.blocker_readiness(daemon).await?;
+        let offers: Vec<&PooledOffer> = work.pooled.values().collect();
+        readiness.extend(self.pooled_readiness(daemon, &offers).await?);
         let blocked =
             |id: &QueueEntryId| matches!(readiness.get(id), Some(blockers::Readiness::Waiting(_)));
         let (held, entries): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut work.entries)

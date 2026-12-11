@@ -16,6 +16,7 @@ use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::protocol::PooledLaunch;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
+use super::blockers::AgentWork;
 use crate::{
     git::clone_base,
     log,
@@ -143,7 +144,9 @@ impl Spaces {
 
     /// The task the pool keeps of `plan`, made of `launch`: a new space
     /// named and below its parent as `caller` starts it, working its
-    /// issue, which no other space may work unless its claim shares it.
+    /// issue, which no other space may work unless its claim shares it,
+    /// and waiting for what holds its agent, each named as every machine
+    /// reads it.
     async fn pooled_task(
         &self,
         daemon: &dyn Daemon,
@@ -166,6 +169,14 @@ impl Spaces {
                 .check_new_issue_claim(url, parent.as_ref(), named.claim)
                 .await?;
         }
+        let work = AgentWork {
+            repository: Some(&repository.id),
+            issue: issue.as_ref().map(|(url, _)| url),
+        };
+        launch.blockers = (self.launch_blockers(daemon, &launch, work, caller).await?)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         let title = issue.as_ref().and_then(|(_, title)| title.as_deref());
         let name = pooled_name(named, title)?;
         // The claimer records the space under the name the pool lists, and

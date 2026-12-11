@@ -145,8 +145,9 @@ impl Spaces {
         ModeShapes::try_from(body)
     }
 
-    /// For `caller`, the space it goes below is its own when it names none.
-    /// Waits until the hub lists that space for the other machine to find.
+    /// For `caller`, the space it goes below is its own when it names none,
+    /// and it waits for the queued agents here by their spaces. Waits until
+    /// the hub lists the space it goes below for the other machine to find.
     pub(super) async fn forwarded_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -158,8 +159,27 @@ impl Spaces {
             .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
             .await?;
         self.select_launch_spaces(daemon, launch).await?;
+        self.blockers_on_spaces(launch).await?;
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
         self.parent_listed(daemon, parent).await
+    }
+
+    /// Names each queued launch here that `launch` waits for by the space
+    /// it starts its agent in, which every machine finds in the hub's
+    /// directory, while a queue entry's ID means something only here. One
+    /// that has no space yet keeps its ID, which another machine refuses.
+    async fn blockers_on_spaces(&self, launch: &mut Launch) -> Result<()> {
+        let state = self.store.state();
+        let named = std::mem::take(&mut launch.blockers);
+        launch.blockers = (named.into_iter())
+            .map(
+                |blocker| match self.records.queue().launch_space(&state, &blocker) {
+                    Some(space) => SpaceSelector::id(&space).to_string(),
+                    None => blocker,
+                },
+            )
+            .collect();
+        Ok(())
     }
 
     /// None when the launch names none, or this one.

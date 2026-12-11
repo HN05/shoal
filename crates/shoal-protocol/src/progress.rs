@@ -259,6 +259,25 @@ impl NamedBlocker {
     }
 }
 
+/// The form [`NamedBlocker::parse`] reads back: a space as named, an item
+/// by its URL, and an issue of the blocked work's repository by its
+/// selector.
+impl std::fmt::Display for Blocker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Space(space) => f.write_str(space),
+            Self::Issue(ItemInput::Url(url)) | Self::Pr(url) | Self::CiRun(url) => url.fmt(f),
+            Self::Issue(ItemInput::Number(number)) => {
+                let item = shoal_selectors::RepositoryItem {
+                    repository: None,
+                    number: *number,
+                };
+                shoal_selectors::Selector::Issue(item).fmt(f)
+            }
+        }
+    }
+}
+
 impl std::str::FromStr for Blocker {
     type Err = anyhow::Error;
 

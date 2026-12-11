@@ -1381,6 +1381,10 @@ pub trait QueueRecords: Send + Sync {
 
     /// What each waiting launch waits for that is a space or a queued agent.
     fn space_waits(&self, state: &State) -> Vec<crate::moves::SpaceWait>;
+
+    /// The space the queued launch `entry` starts its agent in, once it has
+    /// one; none for any other entry ID.
+    fn launch_space(&self, state: &State, entry: &str) -> Option<SpaceId>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,

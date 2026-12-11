@@ -1,7 +1,6 @@
 //! The links' records: the spaces a test makes watch an open PR, which
-//! await its activity.
+//! await its activity, and no workspace linking an issue.
 use anyhow::Result;
-use shoal_daemon_base::Absent;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Workspace;
 use shoal_store::{Read, Write, tree::OwnAgents};
@@ -24,10 +23,10 @@ impl LinkRecords for Recorded {
 
     fn issue_workspaces(
         &self,
-        read: &Read,
-        repository: Option<&RepositoryId>,
-        url: &str,
+        _: &Read,
+        _: Option<&RepositoryId>,
+        _: &str,
     ) -> Result<Vec<Workspace>> {
-        Absent.issue_workspaces(read, repository, url)
+        Ok(Vec::new())
     }
 }

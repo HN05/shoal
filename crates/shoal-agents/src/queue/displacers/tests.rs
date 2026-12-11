@@ -93,6 +93,7 @@ fn offer(space: &str, job: Option<shoal_protocol::model::QueuedJob>) -> PooledOf
         queued_at: crate::time::UnixTime::from_seconds(0),
         scarcity: 1,
         job,
+        blockers: Vec::new(),
     }
 }
 

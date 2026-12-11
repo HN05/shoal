@@ -8,6 +8,16 @@ use crate::queue::pooled::{ClaimStep, ClaimedWork, PoolClaim, PooledOffer};
 /// Have the hub offer this machine the pooled start of `space`, in the
 /// fixture's repository, which `scarcity` machines fit.
 async fn offer(fixture: &Fixture, space: &str, priority: Option<Priority>, scarcity: u32) {
+    offer_blocked(fixture, space, (priority, scarcity), Vec::new()).await;
+}
+
+/// [`offer`] a start that waits for `blockers`.
+async fn offer_blocked(
+    fixture: &Fixture,
+    space: &str,
+    (priority, scarcity): (Option<Priority>, u32),
+    blockers: Vec<shoal_protocol::progress::Blocker>,
+) {
     let repository = fixture.repository().await.id;
     fixture
         .recorded
@@ -22,6 +32,7 @@ async fn offer(fixture: &Fixture, space: &str, priority: Option<Priority>, scarc
             queued_at: crate::time::UnixTime::now(),
             scarcity,
             job: None,
+            blockers,
         });
 }
 
@@ -142,6 +153,7 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
             queued_at: crate::time::UnixTime::now(),
             scarcity: 1,
             job: Some(job),
+            blockers: Vec::new(),
         });
     let local = add(&fixture, "local").await;
     assert!(admitted(&local), "the offer stops no admission pass");
@@ -149,4 +161,43 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
         bids(&fixture).is_empty(),
         "this machine bids for no job it cannot run"
     );
+}
+
+#[tokio::test]
+async fn admission_bids_for_a_blocked_pooled_start_once_its_space_elsewhere_is_done() {
+    use crate::queue::blockers::elsewhere::tests::listed;
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let working = listed("desk work", false, false);
+    let blocker = shoal_protocol::progress::Blocker::Space(working.space.id.to_string());
+    let mut done = working.clone();
+    done.space.space_state = listed("", false, true).space.space_state;
+    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![working]);
+    offer_blocked(&fixture, "pooled", (None, 2), vec![blocker]).await;
+    dispatch(&fixture).await;
+    assert!(bids(&fixture).is_empty());
+    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![done]);
+    dispatch(&fixture).await;
+    assert_eq!(bids(&fixture), ["pooled"]);
+}
+
+#[tokio::test]
+async fn a_pooled_start_waits_for_its_issue_until_a_lookup_here_finds_it_closed() {
+    use shoal_daemon_base::blockers::{Lookup, Lookups};
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let url: shoal_forge_types::items::reference::ItemRef =
+        "https://forge.test/team/app/issues/12".parse().unwrap();
+    let blocker = shoal_protocol::progress::Blocker::from(url.clone());
+    offer_blocked(&fixture, "pooled", (None, 2), vec![blocker]).await;
+    dispatch(&fixture).await;
+    assert!(bids(&fixture).is_empty());
+    let daemon = &*fixture.daemon;
+    let waited = fixture.agents.pooled_forge_blockers(daemon).await.unwrap();
+    let target = (crate::state::BlockerKind::Issue, url.to_string());
+    assert_eq!(waited, [target.clone()].into());
+    let lookups = Lookups::from([(target, Lookup::Cleared("closed".into()))]);
+    fixture.agents.keep_pooled_forge_cleared(&waited, &lookups);
+    dispatch(&fixture).await;
+    assert_eq!(bids(&fixture), ["pooled"]);
 }

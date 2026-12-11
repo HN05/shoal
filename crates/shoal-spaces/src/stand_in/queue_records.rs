@@ -34,6 +34,10 @@ impl QueueRecords for Unqueued {
     fn space_waits(&self, _: &State) -> Vec<SpaceWait> {
         Vec::new()
     }
+
+    fn launch_space(&self, _: &State, _: &str) -> Option<SpaceId> {
+        None
+    }
 }
 
 /// Spaces whose newest queue entry launches an agent, as one a user queued.
@@ -58,5 +62,9 @@ impl QueueRecords for Launching {
 
     fn space_waits(&self, _: &State) -> Vec<SpaceWait> {
         Vec::new()
+    }
+
+    fn launch_space(&self, _: &State, _: &str) -> Option<SpaceId> {
+        None
     }
 }

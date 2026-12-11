@@ -17,6 +17,7 @@ use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
 use crate::capacity::MachineCap;
 use crate::model::{EntryWait, HeldBy};
+use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate};
 use shoal_protocol::time::UnixTime;
@@ -66,6 +67,11 @@ pub struct AgentQueue {
     /// Since when the user paused the machine, while admission waits for
     /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
+    /// The issues, PRs and CI runs that pooled starts wait for that this
+    /// machine's forge lookups found cleared. No record keeps a pooled
+    /// start's blockers here to forget, and a start claimed since waits
+    /// for them no longer.
+    forge_cleared: StdMutex<HashSet<Target>>,
 }
 
 #[derive(Default)]
@@ -442,6 +448,22 @@ fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
 }
 
 impl AgentQueue {
+    /// Keep the targets of `waited` that `lookups` found cleared, with
+    /// those found cleared before that pooled starts still wait for.
+    pub(crate) fn keep_forge_cleared(&self, waited: &HashSet<Target>, lookups: &Lookups) {
+        let mut cleared = self.forge_cleared.lock().unwrap();
+        cleared.retain(|target| waited.contains(target));
+        let found = (lookups.iter()).filter(|(target, lookup)| {
+            waited.contains(*target) && matches!(lookup, Lookup::Cleared(_))
+        });
+        cleared.extend(found.map(|(target, _)| target.clone()));
+    }
+
+    /// Whether a forge lookup found `target` cleared for a pooled start.
+    pub(crate) fn forge_cleared(&self, target: &Target) -> bool {
+        self.forge_cleared.lock().unwrap().contains(target)
+    }
+
     pub fn hold(&self, id: &QueueEntryId) {
         *self.holds.lock().unwrap().entry(id.clone()).or_default() += 1;
     }

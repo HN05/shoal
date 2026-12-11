@@ -259,6 +259,10 @@ impl QueueRecords for SpaceRecords {
         shoal_agents::queue::store::queued_launches(state, among)
     }
 
+    fn launch_space(&self, state: &State, entry: &str) -> Option<SpaceId> {
+        blockers::launch_space(state, entry)
+    }
+
     fn space_waits(&self, state: &State) -> Vec<SpaceWait> {
         let mut waits = Vec::new();
         for blocker in blockers::waiting_on(state) {

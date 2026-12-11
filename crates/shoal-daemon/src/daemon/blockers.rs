@@ -15,12 +15,17 @@ use shoal_daemon_base::blockers::Target;
 mod issue_edits;
 
 impl Manager {
-    /// Look up every forge blocker of the queue and of each space's
-    /// progress, forget the queue's that cleared, and clear the spaces'.
+    /// Look up every forge blocker of the queue, of the pooled starts the
+    /// hub offers this machine and of each space's progress, forget the
+    /// queue's that cleared, keep the pooled starts', and clear the
+    /// spaces'.
     pub(crate) async fn poll_blockers(&self) -> Result<()> {
         let mut targets: HashSet<Target> = self.agents.queued_forge_blockers().await?;
+        let pooled = self.agents.pooled_forge_blockers(self).await?;
+        targets.extend(pooled.iter().cloned());
         targets.extend(self.spaces.progress_forge_blockers().await?);
         let lookups = self.forges.look_up_blockers(targets).await;
+        self.agents.keep_pooled_forge_cleared(&pooled, &lookups);
         let forgotten = self.agents.forget_cleared_launch_blockers(&lookups).await;
         let cleared = self.spaces.clear_progress_blockers(self, &lookups).await?;
         for space in &cleared {
