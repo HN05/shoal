@@ -144,8 +144,6 @@ async fn a_local_origin_path_selects_the_checkout_cloned_from_it() {
     assert_eq!(selected.unwrap().id, "cloned");
 }
 
-/// A read that held a runtime thread while it waited would keep the limit from
-/// ending it.
 #[tokio::test(start_paused = true)]
 async fn an_origin_read_that_waits_ends_at_its_limit() {
     use rustix::{

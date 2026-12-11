@@ -1,7 +1,5 @@
-//! Local merges by each method: the commit a merge commit, a squash or a
-//! rebase makes on the target branch's commit, which the target branch then
-//! fast-forwards to. None changes a branch or a checkout, so one that does
-//! not apply cleanly leaves everything as it was.
+//! No method changes a branch or a checkout, so one that does not apply
+//! cleanly leaves everything as it was.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -15,13 +13,10 @@ use crate::{
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
     Commit(CommitId),
-    /// The target branch already has every change of the branch.
     Unchanged,
     Conflicts(String),
 }
 
-/// `source` itself when `previous` fast-forwards to it, else a merge commit
-/// of `previous` and `source`, by whoever merges, with `message`.
 pub(crate) async fn merge(
     repo: &Path,
     previous: &CommitId,
@@ -53,9 +48,6 @@ async fn is_ancestor(repo: &Path, first: &CommitId, second: &CommitId) -> Result
     .await
 }
 
-/// One commit on `previous` whose tree is the merge of `previous` and
-/// `source`, by whoever merges, with `message`, or without one the message
-/// plain Git gives a squash merge.
 pub(crate) async fn squash(
     repo: &Path,
     previous: &CommitId,
@@ -96,8 +88,6 @@ async fn commit_tree(
     Ok(commit.trim().into())
 }
 
-/// The message `git merge --squash` gives the commit: a branch of one
-/// commit keeps its message; one of several lists them all.
 async fn squash_message(repo: &Path, previous: &CommitId, source: &CommitId) -> Result<String> {
     let range = format!("{previous}..{source}");
     let count = git_run(repo, &["rev-list", "--count", &range, "--"]).await?;
@@ -122,8 +112,6 @@ async fn squash_message(repo: &Path, previous: &CommitId, source: &CommitId) -> 
     Ok(format!("Squashed commit of the following:\n\n{log}"))
 }
 
-/// `message` as `git commit` cleans one it does not edit: without
-/// trailing whitespace, repeated blank lines and blank lines around it.
 async fn cleaned_message(repo: &Path, message: &str) -> Result<String> {
     let mut command = crate::isolated_command(repo);
     command.arg("stripspace");
@@ -134,9 +122,6 @@ async fn cleaned_message(repo: &Path, message: &str) -> Result<String> {
         .context("clean the squash merge's message")
 }
 
-/// The commits of `source` that `previous` lacks, copied onto `previous`
-/// as `git rebase` copies them, keeping their authors, in a worktree of
-/// its own; the last copy.
 pub(crate) async fn rebase(repo: &Path, previous: &CommitId, source: &CommitId) -> Result<Applied> {
     let worktree = scratch::MERGE.add(repo, source).await?;
     let rebased = rebase_in(&worktree, previous).await;

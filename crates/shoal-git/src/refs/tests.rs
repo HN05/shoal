@@ -6,8 +6,6 @@ use crate::{
     has_commit, ref_exists, resolve_commit, resolve_named_commit, revision, run, verify_revision,
 };
 
-/// The ways a test repository keeps its refs: in files, which gix reads,
-/// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
 async fn ref_reads(create: Create) {

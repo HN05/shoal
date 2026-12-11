@@ -11,8 +11,6 @@ pub enum DefaultBranchLookup {
     Discover,
 }
 
-/// The remote among the repository's `remotes` whose HEAD names the
-/// default branch: `origin`, or the only remote; `None` without remotes.
 fn default_remote(remotes: &[String]) -> Result<Option<&str>> {
     if remotes.is_empty() {
         return Ok(None);
@@ -29,7 +27,6 @@ fn default_remote(remotes: &[String]) -> Result<Option<&str>> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DefaultBranch {
-    /// `None` without remotes, where the local HEAD names the branch.
     pub remote: Option<String>,
     pub name: BranchName,
 }

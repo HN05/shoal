@@ -49,10 +49,6 @@ async fn check_literal_branch(format: &str, name: &str, existing: bool) {
     );
 }
 
-/// Names around the reserved ones that Git takes literally, each opened new
-/// and existing in both object formats: hex names one digit off an object
-/// ID's length, non-hex names of that length, and reserved names as one
-/// component of several.
 macro_rules! literal_branch_tests {
     ($($case:ident: $name:expr;)*) => {$(
         mod $case {
@@ -262,8 +258,6 @@ async fn a_deleted_worktree_is_unregistered() {
     assert!(!listed.contains("topic"), "{listed}");
 }
 
-/// A clean worktree with a checked-out submodule, which Git removes only by
-/// force, goes without one; a change in it still keeps it.
 #[tokio::test]
 async fn a_clean_worktree_with_a_submodule_is_removed() {
     let root = tempfile::tempdir().unwrap();
@@ -340,8 +334,6 @@ async fn a_clean_worktree_with_a_submodule_is_removed() {
     assert!(!workspace.exists());
 }
 
-/// A directory nobody may write into, which keeps Git from deleting the
-/// file in it; root deletes it whatever the permissions say.
 fn read_only_directory(workspace: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
     let directory = workspace.join("read-only");
@@ -358,8 +350,6 @@ async fn admin_dir(workspace: &Path) -> std::path::PathBuf {
     )
 }
 
-/// Git forgets a worktree once it starts deleting its files, so files it
-/// could not delete go too.
 #[tokio::test]
 async fn files_git_leaves_behind_go_with_the_worktree() {
     let root = tempfile::tempdir().unwrap();

@@ -9,8 +9,6 @@ use tokio::process::Command;
 
 const ATTEMPTS: usize = 3;
 
-/// Run the `git worktree add` that `command` builds, again while a prune
-/// deleted the admin directory it made, up to [`ATTEMPTS`] times; its
 /// stdout. Each run must do the same, so it creates no branch: such a
 /// failure leaves the branch it created.
 pub(crate) async fn run(command: impl Fn() -> Command) -> Result<String> {

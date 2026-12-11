@@ -1,5 +1,3 @@
-//! Checkpoints: commits that keep a worktree's HEAD and unsaved files
-//! reachable under private refs until their records expire.
 use std::path::Path;
 
 use anyhow::{Result, ensure};
@@ -39,8 +37,6 @@ pub struct Snapshot {
     pub commit: CommitId,
 }
 
-/// A commit on top of HEAD with the worktree's files, ignored ones excepted
-/// unless staged, or HEAD itself when `files` is false or nothing is unsaved.
 /// A temporary index keeps the worktree's own index and files untouched. A
 /// branch switch or commit while it is taken fails it, so its HEAD always
 /// matches its files.
@@ -64,8 +60,6 @@ pub async fn snapshot(worktree: &Path, message: &str, files: bool) -> Result<Sna
     })
 }
 
-/// The commit HEAD names and the tree of the files a snapshot taken now
-/// would keep, which change together with what a snapshot holds.
 pub async fn files_state(worktree: &Path) -> Result<(CommitId, String)> {
     let (_, head) = head_state(worktree).await?;
     let tree = TemporaryIndex::copy_of(worktree).await?.tree().await?;
@@ -105,8 +99,6 @@ pub async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {
     Ok(tree == kept.trim())
 }
 
-/// The tree the worktree's index records, written without touching the
-/// index itself.
 pub async fn index_tree(worktree: &Path) -> Result<String> {
     let tree = TemporaryIndex::copy_of(worktree)
         .await?
@@ -129,9 +121,6 @@ pub async fn same_files(repo: &Path, first: &str, second: &str) -> Result<bool> 
     Ok(trees.next() == trees.next())
 }
 
-/// Write the files of `snapshot` into the worktree, leaving the index alone:
-/// changed and untracked files come back as unsaved changes, and files the
-/// snapshot lacks are deleted.
 pub async fn apply(worktree: &Path, snapshot: &str) -> Result<()> {
     let mut command = isolated_command_without_submodules(worktree);
     command.args([
@@ -145,9 +134,7 @@ pub async fn apply(worktree: &Path, snapshot: &str) -> Result<()> {
     Ok(())
 }
 
-/// Move the worktree's branch, or its detached HEAD, to `head` and replace
-/// its unsaved files with those of `snapshot`, deleting tracked changes and
-/// untracked files the snapshot lacks. Untracked files are cleaned under the
+/// Untracked files are cleaned under the
 /// current ignore rules, before the reset can change them, so ignored files
 /// stay; [`ignored_collisions`] finds those the rewind would replace.
 pub async fn rewind(worktree: &Path, head: &str, snapshot: &str) -> Result<()> {
@@ -159,8 +146,6 @@ pub async fn rewind(worktree: &Path, head: &str, snapshot: &str) -> Result<()> {
     Ok(())
 }
 
-/// The paths of `head` and `snapshot` that collide with an ignored file or
-/// directory in the worktree: the same path, or one inside the other.
 /// Rewinding to them would delete or overwrite those files, and no
 /// checkpoint keeps ignored files.
 pub async fn ignored_collisions(
@@ -212,9 +197,6 @@ pub(crate) async fn ignored_among(
         .collect())
 }
 
-/// Whether the paths `first` and `second` are the same, or one lies inside
-/// the other, so a file at one replaces what is at the other; whatever
-/// their case where the worktree `ignores_case`.
 pub(crate) fn collides(first: &str, second: &str, ignores_case: bool) -> bool {
     let (first, second) = match ignores_case {
         true => (first.to_lowercase(), second.to_lowercase()),
@@ -234,8 +216,8 @@ pub async fn save(repo: &Path, reference: &str, commit: &CommitId) -> Result<()>
     Ok(())
 }
 
-/// Delete `reference` only while it names `commit`; `false` when it names
-/// another commit by then. A missing ref counts as deleted.
+/// `false` when `reference` names another commit by then. A missing ref
+/// counts as deleted.
 pub async fn delete_at(repo: &Path, reference: &str, commit: &CommitId) -> Result<bool> {
     let deleted = run_isolated(repo, &["update-ref", "-d", reference, commit.as_str()]).await;
     if deleted.is_ok() || !super::ref_exists(repo, reference).await? {

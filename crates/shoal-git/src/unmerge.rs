@@ -66,9 +66,6 @@ pub async fn merge_has_own_changes(repo: &Path, commit: &str) -> Result<bool> {
     Ok(recorded.trim() != merged)
 }
 
-/// The commit a merge of `source` onto `previous` by `method` left the
-/// default branch at, found in `tip`'s first-parent history. `None` when
-/// that history shows no such merge, as after one that merged nothing.
 pub async fn merge_result(
     repo: &Path,
     tip: &str,
@@ -83,9 +80,6 @@ pub async fn merge_result(
     }
 }
 
-/// The commit a merge of `source` onto `previous` left in `tip`'s
-/// first-parent history: `source` itself after a fast-forward, else the
-/// merge commit of the two.
 async fn merged(
     repo: &Path,
     tip: &str,
@@ -119,9 +113,6 @@ async fn merged(
         .then_some(first))
 }
 
-/// The commit a squash merge of `source` onto `previous` left in `tip`'s
-/// first-parent history: the one commit on `previous` whose tree is the
-/// merge of the two.
 async fn squashed(
     repo: &Path,
     tip: &str,
@@ -179,9 +170,6 @@ async fn rebased(
     Ok(last)
 }
 
-/// The files a rebase of `source` onto `previous` leaves, as a replay of it
-/// in a worktree of its own shows them; `None` when it copies nothing or
-/// does not apply cleanly.
 async fn rebased_tree(
     repo: &Path,
     previous: &CommitId,
@@ -193,9 +181,6 @@ async fn rebased_tree(
     })
 }
 
-/// The commits of `source` a rebase onto `previous` copies, in the order
-/// it copies them: those `previous` lacks, but merges and those whose
-/// change `previous` already has.
 async fn rebased_commits(
     repo: &Path,
     previous: &CommitId,
@@ -224,8 +209,6 @@ async fn first_after(repo: &Path, tip: &str, previous: &CommitId) -> Result<Opti
     Ok(chain.and_then(|mut chain| chain.pop()))
 }
 
-/// Whether the upstream of `default`, as the last fetch saw it, holds
-/// `commit`, so others may have it.
 pub async fn pushed(repo: &Path, default: &BranchName, commit: &str) -> Result<bool> {
     let Some(tracking) = crate::existing_branch::tracking_ref(repo, default).await? else {
         return Ok(false);
@@ -233,9 +216,6 @@ pub async fn pushed(repo: &Path, default: &BranchName, commit: &str) -> Result<b
     crate::is_ancestor(repo, commit, &tracking, crate::isolated_command).await
 }
 
-/// Whether `candidate` holds any commit of the branch merged at `source`
-/// onto `previous`: a common ancestor of `candidate` and `source` that
-/// `previous` lacks belongs to that branch.
 pub async fn holds_commits_of(
     repo: &Path,
     candidate: &str,
@@ -258,9 +238,6 @@ pub async fn holds_commits_of(
     Ok(false)
 }
 
-/// Executed only by the unmerge worker, inside the tracked process group:
-/// move the default branch back to before the merge, or replay the history
-/// after it onto that commit, then recreate the merged branch if it is gone.
 pub async fn finish_unmerge(plan: UnmergePlan) -> Result<Unmerged> {
     let default = &plan.default_branch;
     ensure_unchanged(&plan).await?;
@@ -305,9 +282,8 @@ async fn ensure_unchanged(plan: &UnmergePlan) -> Result<()> {
     Ok(())
 }
 
-/// Whether `checkout` is on `branch` at `commit`, read last before moving
-/// it: a commit made or a branch switched there meanwhile would otherwise
-/// be dropped or rewound.
+/// Read last before moving the checkout: a commit made or a branch switched
+/// there meanwhile would otherwise be dropped or rewound.
 pub(crate) async fn checkout_at(
     checkout: &Path,
     branch: &BranchName,
@@ -348,24 +324,19 @@ pub async fn replay_identity(repo: &Path, commit: &str) -> Result<String> {
     Ok(format!("{metadata}\0{merged}\0{id}"))
 }
 
-/// What a rebase keeps of `commit` in the copy it makes: its author, author
-/// date and message.
 async fn authored_identity(repo: &Path, commit: &str) -> Result<String> {
     let format = "--format=%an%x00%ae%x00%ad%x00%B";
     git_run(repo, &["show", "-s", format, commit, "--"]).await
 }
 
-/// Whether `base..tip` holds a merge commit, which `git revert` takes only
-/// with a mainline.
 pub async fn merges_between(repo: &Path, base: &str, tip: &str) -> Result<bool> {
     let range = format!("{base}..{tip}");
     let count = git_run(repo, &["rev-list", "--count", "--merges", &range, "--"]).await?;
     Ok(count.trim() != "0")
 }
 
-/// Move the default branch from the tip the unmerge planned for to `target`:
-/// in its checkout when it has one, which first refuses ignored files there
-/// that `target`'s files would overwrite, since Git overwrites them unasked.
+/// Refuses ignored files in the checkout that `target`'s files would
+/// overwrite, since Git overwrites them unasked.
 async fn move_default(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
     let default = &plan.default_branch;
     let Some(checkout) = &plan.checkout else {
@@ -410,12 +381,9 @@ async fn move_default(plan: &UnmergePlan, target: &CommitId) -> Result<()> {
     Ok(())
 }
 
-/// Replay the default branch's history after the merge onto the commit
-/// before it, keeping each later merge commit, then move the default branch
-/// to the result, and return how many commits it replayed. The replay runs
-/// in a worktree of its own, so one that conflicts, or that would bring the
-/// merged commits back, leaves the default branch and its checkout as they
-/// were.
+/// The replay runs in a worktree of its own, so one that conflicts, or that
+/// would bring the merged commits back, leaves the default branch and its
+/// checkout as they were.
 async fn replay(plan: &UnmergePlan) -> Result<u64> {
     let repo = &plan.repo.path;
     let worktree = scratch::UNMERGE.add(repo, &plan.tip).await?;
@@ -482,8 +450,6 @@ fn rebase_command(worktree: &Path, onto: &str, upstream: &str) -> tokio::process
     command
 }
 
-/// Recreate the merged branch at its merged commit when cleanup deleted it,
-/// so its commits stay on a branch; whether it did.
 async fn recreate_branch(plan: &UnmergePlan) -> Result<bool> {
     let reference = crate::local_ref(&plan.branch);
     if crate::ref_exists(&plan.repo.path, &reference).await? {

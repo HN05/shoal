@@ -15,11 +15,9 @@ use super::{run_isolated, temporary_index::TemporaryIndex};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Changed {
-    /// Its path, relative to the worktree's root.
     pub path: String,
     pub blob: Option<String>,
     pub kind: EditKind,
-    /// Its size after, or before once deleted, in bytes.
     pub size: u64,
     pub hunks: Vec<Hunk>,
 }
@@ -139,9 +137,6 @@ impl Entry {
     }
 }
 
-/// The regular files that differ between the trees `from` and `to`, by
-/// Git's raw diff without renames, so a rename is a deletion and an
-/// addition; links and submodules are left out.
 async fn entries(worktree: &Path, from: &str, to: &str) -> Result<Vec<Entry>> {
     let raw = run_isolated(
         worktree,
@@ -192,8 +187,6 @@ struct Contents {
 }
 
 impl Contents {
-    /// The blobs `blobs` of the repository of `worktree`, read in two Git
-    /// calls: their sizes, then those no larger than an edit diffs.
     async fn read(worktree: &Path, blobs: &[&str]) -> Result<Self> {
         let sizes = sizes(worktree, blobs).await?;
         let small: Vec<&str> = (blobs.iter().copied())
@@ -228,8 +221,6 @@ impl Contents {
 }
 
 impl Text {
-    /// Its text, empty for an absent file, so its diff adds or removes
-    /// every line.
     fn or_empty(self) -> Self {
         match self {
             Self::Absent => Self::Of(String::new()),

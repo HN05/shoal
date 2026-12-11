@@ -4,19 +4,12 @@ use anyhow::Result;
 
 use super::run;
 
-/// Whether Git in `dir` colours a diff, as `color.diff`, else `color.ui`,
-/// says for output to a terminal when `terminal`, else to a pipe.
 pub async fn colors_diff(dir: &Path, terminal: bool) -> Result<bool> {
     let terminal = if terminal { "true" } else { "false" };
     let answer = run(dir, &["config", "--get-colorbool", "color.diff", terminal]).await?;
     Ok(answer.trim() == "true")
 }
 
-/// The pager Git in `dir` pipes `git diff`'s output into: none where
-/// `pager.diff` turns paging off, the command it names unless `GIT_PAGER`
-/// in `env`, which this process inherited, names one, as Git takes them,
-/// else the one `git var GIT_PAGER` names; none where it pages nothing, as
-/// for `cat`.
 pub async fn diff_pager(dir: &Path, env: &crate::env::Environment) -> Result<Option<String>> {
     let pager = match diff_paging(dir).await? {
         Paging::Off => return Ok(None),
@@ -32,9 +25,6 @@ enum Paging {
     Command(String),
 }
 
-/// What `pager.diff` says in `dir`: a boolean where Git reads one, an
-/// empty value as false and one without a value as true, else the command
-/// to page with.
 async fn diff_paging(dir: &Path) -> Result<Paging> {
     const KEY: &str = "pager.diff";
     let mut setting = super::command(dir);

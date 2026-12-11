@@ -77,8 +77,6 @@ use shoal_forge_types as forge;
 use shoal_protocol::{model, time};
 use shoal_subprocess as subprocess;
 
-/// Git's program, which only this crate starts, but for core's query of
-/// Git's system config file.
 const PROGRAM: &str = "git";
 
 /// A Git command still running after this long is presumed hung, as on a
@@ -94,8 +92,6 @@ async fn output(command: Command) -> Result<String> {
     bounded(command).output().await
 }
 
-/// The stdout of [`bounded`] `command`, or `None` when it exits `absent`,
-/// the status with which a Git query says it has no such value.
 async fn output_unless(command: Command, absent: i32) -> Result<Option<String>> {
     let description = format!("{:?}", command.as_std().get_args().collect::<Vec<_>>());
     let output = bounded(command).capture().await;
@@ -125,7 +121,6 @@ pub fn strip_local(reference: &str) -> Option<&str> {
     reference.strip_prefix(LOCAL_REFS)
 }
 
-/// An empty name gives the remote's ref prefix, including its trailing slash.
 pub fn remote_ref(remote: &str, name: &str) -> String {
     format!("{REMOTE_REFS}{remote}/{name}")
 }
@@ -135,8 +130,7 @@ pub fn strip_remote(reference: &str) -> Option<&str> {
     reference.strip_prefix(REMOTE_REFS)
 }
 
-/// The configured remote and branch a base such as `origin/feature` names,
-/// including a branch never fetched. Revision expressions, `HEAD`, and local
+/// Revision expressions, `HEAD`, and local
 /// branches or tags that Git would resolve first are not remote branches.
 /// The longest remote wins, since remote names may contain slashes.
 pub async fn remote_branch(repo: &Path, base: &str) -> Result<Option<(String, BranchName)>> {
@@ -156,9 +150,6 @@ pub async fn remote_branch_among(
     Ok(name.and_then(|qualified| split_remote_branch(qualified, remotes)))
 }
 
-/// `base` without its `refs/remotes/` or `remotes/` prefix, when it can
-/// name a remote branch: no local branch or tag shadows it and it is no
-/// revision expression.
 async fn remote_branch_name<'a>(repo: &Path, base: &'a str) -> Result<Option<&'a str>> {
     let short = base.strip_prefix("remotes/");
     let qualified = strip_remote(base).or(short);
@@ -192,8 +183,6 @@ pub struct RemoteHead {
     pub(crate) commit: CommitId,
 }
 
-/// The branches `remote` itself advertises now, whatever the local
-/// remote-tracking refs say.
 pub async fn remote_heads(repo: &Path, remote: &str) -> Result<Vec<RemoteHead>> {
     let listing = run_isolated(repo, &["ls-remote", "--heads", "--", remote]).await?;
     Ok(listing
@@ -208,8 +197,6 @@ pub async fn remote_heads(repo: &Path, remote: &str) -> Result<Vec<RemoteHead>> 
         .collect())
 }
 
-/// The tags `remote` itself advertises now, each naming the commit it
-/// points to: an annotated tag's peeled commit, not its tag object.
 pub async fn remote_tags(repo: &Path, remote: &str) -> Result<Vec<RemoteHead>> {
     let listing = run_isolated(repo, &["ls-remote", "--tags", "--", remote]).await?;
     let mut tags: Vec<RemoteHead> = Vec::new();
@@ -257,8 +244,6 @@ pub async fn remote_has_branch(repo: &Path, remote: &str, branch: &BranchName) -
     Ok(!heads.trim().is_empty())
 }
 
-/// The commit `remote`'s push destination has for `branch`: what a push from
-/// this repository updated, even where it differs from the fetch URL.
 pub async fn pushed_commit(
     repo: &Path,
     remote: &str,
@@ -275,8 +260,7 @@ pub async fn pushed_commit(
         .map(|(commit, _)| commit.trim().into()))
 }
 
-/// `git -C <repo>` with the caller's normal configuration and hooks. Queries
-/// skip optional locks, so a status that refreshes the index never holds the
+/// Queries skip optional locks, so a status that refreshes the index never holds the
 /// lock a concurrent Git command in the same worktree needs. Every Git
 /// process Shoal starts for itself carries the option, which tells its
 /// processes from a test fixture's in `scripts/profile_tests.py --git`.
@@ -287,8 +271,6 @@ pub(crate) fn command(repo: &Path) -> Command {
     command
 }
 
-/// Git for daemon-driven ref updates with repository hooks, Git credential
-/// prompts, and SSH askpass disabled.
 pub fn isolated_command(repo: &Path) -> Command {
     let mut command = command(repo);
     command
@@ -332,7 +314,6 @@ pub async fn run_isolated(repo: &Path, args: &[&str]) -> Result<String> {
     output(command).await
 }
 
-/// Runs with the caller's Git configuration, pager and external diff.
 pub fn diff_command(rev: &str) -> Vec<OsString> {
     [PROGRAM, "diff", rev, "--"]
         .into_iter()
@@ -366,9 +347,6 @@ pub(crate) fn clear_bare_flag_command(path: &Path) -> String {
     ])
 }
 
-/// Build the tracked command that runs a push the user approved: the
-/// approved object to the approved ref, replacing only the commit the remote
-/// had when it was requested.
 pub fn approved_push_command(push: &shoal_protocol::approvals::PushSpecification) -> Vec<OsString> {
     let mut command = vec![OsString::from(PROGRAM), "push".into()];
     if let Some(replaces) = &push.replaces {
@@ -387,8 +365,6 @@ pub fn approved_push_command(push: &shoal_protocol::approvals::PushSpecification
     command
 }
 
-/// `leases` pairs each destination ref with the object `--force-with-lease`
-/// expects there.
 pub(crate) fn porcelain_push_args(
     url: &str,
     refspecs: &[String],
@@ -407,10 +383,6 @@ pub(crate) fn porcelain_push_args(
     args
 }
 
-/// Make the ref `destination` of `remote` the upstream of the local
-/// `branch` once a push created it there, as `git push --set-upstream`
-/// does, unless the branch has one or the push went to a URL rather than a
-/// configured remote.
 pub async fn track_pushed_branch(
     repo: &Path,
     branch: &BranchName,
@@ -432,9 +404,6 @@ pub async fn track_pushed_branch(
 
 pub const FORK_REMOTE: &str = "fork";
 
-/// Clone with the caller's normal Git configuration and hooks. With `fork`,
-/// the clone pushes to that URL as the `fork` remote, whose fetch refspec
-/// lets a push record the branch as pushed.
 pub async fn clone(source: &str, destination: &Path, fork: Option<&str>) -> Result<()> {
     subprocess::output(clone_command(source, destination, fork)).await?;
     Ok(())
@@ -457,17 +426,14 @@ fn clone_command(source: &str, destination: &Path, fork: Option<&str>) -> Comman
     command
 }
 
-/// The local branch named by HEAD. Detached HEAD is an error; a symbolic
-/// HEAD outside the local namespace returns `None`.
 pub async fn head_branch(repo: &Path) -> Result<Option<BranchName>> {
     let head = queries::head(repo).await?;
     ensure!(head.reference.is_some(), "HEAD is detached");
     Ok(head.branch())
 }
 
-/// Resolve and peel a revision to a commit, using the caller's Git runner
-/// for a revision Git must interpret. Plain ref/object queries must not use
-/// this: `^{commit}` changes their meaning.
+/// Plain ref and object queries must not use this: `^{commit}` changes
+/// their meaning.
 pub async fn resolve_commit(
     repo: &Path,
     rev: &str,
@@ -494,10 +460,6 @@ async fn resolve_commit_by_git(
     .into())
 }
 
-/// The commit `rev` peels to, as [`resolve_commit`] reads it, with the full
-/// ref name `rev` names, empty for a revision that names no ref, such as a
-/// commit or `main~1`: what [`symbolic_revision`] reads, from the same Git
-/// process.
 pub async fn resolve_named_commit(
     repo: &Path,
     rev: &str,

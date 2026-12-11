@@ -33,8 +33,6 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::fsutil::off_runtime;
 
-/// The file in the main checkout whose gitignore-style patterns select the
-/// ignored entries to copy, a convention other worktree tools share.
 const INCLUDE_FILE: &str = ".worktreeinclude";
 
 /// Directories that hold another version control system's or tool's state
@@ -51,20 +49,12 @@ const ALWAYS_EXCLUDED: &[&str] = &[
     ".worktrees",
 ];
 
-/// An ignored entry of the main checkout, as `git ls-files --directory`
-/// lists it: a whole directory when nothing in it is tracked.
 #[derive(Debug)]
 struct Entry {
     path: PathBuf,
     is_dir: bool,
 }
 
-/// Copy the ignored entries of the main checkout of the repository of the
-/// worktree at `workspace` into it, keeping every file it already has, and
-/// return how many files it copied. A `.worktreeinclude` in the checkout
-/// limits the copy to the entries it matches; `exclude` holds gitignore-style
-/// patterns of entries to leave out. Entries that hold another worktree, or
-/// another tool's state, are never copied.
 pub async fn copy(workspace: &Path, exclude: &[String]) -> Result<u64> {
     let worktrees = registered_worktrees(workspace).await?;
     let checkout = worktrees
@@ -101,8 +91,7 @@ async fn registered_worktrees(workspace: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-/// The ignored entries of `checkout`, whole directories where nothing in
-/// them is tracked. Paths are bytes, which need not be UTF-8.
+/// Paths are bytes, which need not be UTF-8.
 async fn ignored_entries(checkout: &Path) -> Result<Vec<Entry>> {
     let mut command = super::isolated_command(checkout);
     command.args([
@@ -169,8 +158,7 @@ impl Matchers {
         .await
     }
 
-    /// The parts of `entry` to copy: the entry itself when everything in it
-    /// is selected, otherwise the selected parts below it. Git lists an
+    /// Git lists an
     /// ignored directory as one entry, so a pattern for something inside it
     /// takes a walk of the directory, which only patterns call for.
     fn parts(&self, checkout: &Path, entry: Entry) -> Result<Vec<Entry>> {
@@ -197,18 +185,14 @@ impl Matchers {
         Ok(if whole { vec![entry] } else { parts })
     }
 
-    /// `.worktreeinclude`, if any, matches the entry or a directory it is in,
-    /// which lets a directory pattern cover a file Git lists on its own,
-    /// beside tracked files in its directory.
+    /// Matching a directory the entry is in lets a directory pattern cover a
+    /// file Git lists on its own, beside tracked files in its directory.
     fn includes(&self, entry: &Entry) -> bool {
         self.include
             .as_ref()
             .is_none_or(|include| matches(include, entry))
     }
 
-    /// The entry is not to be copied, whatever is in it: an exclude pattern
-    /// matches it or a directory it is in, it is another tool's state, or
-    /// `.worktreeinclude` leaves out a file.
     fn leaves_out(&self, entry: &Entry) -> bool {
         matches(&self.exclude, entry)
             || (entry.is_dir
@@ -254,9 +238,6 @@ fn exclude_matcher(checkout: &Path, patterns: &[String]) -> Result<Gitignore> {
         .context("invalid setup.copy_ignored_exclude patterns")
 }
 
-/// Whether the entry is, holds or lies inside a worktree other than the
-/// checkout, which a copy would nest inside the new one, its `.git` file
-/// included.
 fn holds_worktree(checkout: &Path, entry: &Entry, worktrees: &[PathBuf]) -> bool {
     let path = checkout.join(&entry.path);
     worktrees.iter().any(|worktree| {
@@ -264,9 +245,7 @@ fn holds_worktree(checkout: &Path, entry: &Entry, worktrees: &[PathBuf]) -> bool
     })
 }
 
-/// Copy the entry at `relative` of `checkout` into `workspace`, keeping
-/// what the workspace has there, and return how many files it copied. Its
-/// directory must resolve inside the workspace, so nothing goes through a
+/// The entry's directory must resolve inside the workspace, so nothing goes through a
 /// symbolic link to elsewhere.
 async fn copy_entry(checkout: &Path, workspace: &Path, relative: &Path) -> Result<u64> {
     let destination = workspace.join(relative);

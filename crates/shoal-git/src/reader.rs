@@ -24,9 +24,6 @@ const READABLE_REF_STORAGE: &str = "files";
 
 const READABLE_FORMAT: i64 = 1;
 
-/// `in_process`'s answer for the repository Git finds from `path`, as `git
-/// -C <path>` finds it, read on the blocking pool; `cli`'s, which runs Git,
-/// where gix would not read that repository as Git does.
 pub(crate) async fn read<T: Send + 'static>(
     path: &Path,
     in_process: impl FnOnce(&gix::Repository) -> Result<T> + Send + 'static,
@@ -35,8 +32,6 @@ pub(crate) async fn read<T: Send + 'static>(
     read_unless_deferred(path, |repo| in_process(repo).map(Some), cli).await
 }
 
-/// As [`read`], where `in_process` may also leave the read to `cli` by
-/// answering `None`, for an input whose meaning depends on the repository.
 pub(crate) async fn read_unless_deferred<T: Send + 'static>(
     path: &Path,
     in_process: impl FnOnce(&gix::Repository) -> Result<Option<T>> + Send + 'static,
@@ -50,9 +45,8 @@ pub(crate) async fn read_unless_deferred<T: Send + 'static>(
     }
 }
 
-/// The repository Git finds from `path`, opened as Git would open it: with
-/// the user's and system configuration, refusing a repository another user
-/// owns that `safe.directory` does not allow. `None` where Git might answer
+/// Opened as Git would open it, refusing a repository another user owns
+/// that `safe.directory` does not allow. `None` where Git might answer
 /// differently, or fail where gix succeeds, which leaves the read to Git.
 fn open(path: &Path) -> Option<gix::Repository> {
     if env::git::diverges() {

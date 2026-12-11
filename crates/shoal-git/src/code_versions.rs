@@ -1,7 +1,5 @@
-//! The versions of files that code references keep: blobs written into the
-//! repository and kept reachable under one ref per space, since a ref per
-//! blob would slow every Git command that lists refs, and where a file went
-//! when it was renamed whole.
+//! The versions code references keep stay reachable under one ref per
+//! space, since a ref per blob would slow every Git command that lists refs.
 use std::path::Path;
 
 use anyhow::Result;
@@ -32,8 +30,6 @@ pub async fn kept(repo: &Path, reference: &str) -> Result<Vec<String>> {
     Ok(blobs)
 }
 
-/// Write `contents` into the repository as a blob, as they are, without
-/// Git's filters; its object ID.
 pub async fn write(repo: &Path, contents: impl Into<Vec<u8>>) -> Result<String> {
     let mut command = super::isolated_command(repo);
     command.args(["hash-object", "-w", "--no-filters", "--stdin"]);
@@ -54,9 +50,6 @@ pub async fn hash(worktree: &Path, paths: &[&str]) -> Result<Vec<String>> {
     Ok(blobs.lines().map(str::to_owned).collect())
 }
 
-/// Keep those of `blobs` the repository has reachable under `reference`,
-/// in place of what it kept, deleting the ref once none is left; whether
-/// the ref changed.
 pub async fn keep(repo: &Path, reference: &str, blobs: &[String]) -> Result<bool> {
     let mut wanted = blobs.to_vec();
     wanted.sort();
@@ -112,9 +105,6 @@ async fn point(repo: &Path, reference: &str, blobs: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Where the file `path` went if it was renamed whole since `commit`, by
-/// Git's rename detection between `commit` with `blob` as that file and
-/// the worktree's files now.
 pub async fn renamed(
     worktree: &Path,
     commit: &CommitId,

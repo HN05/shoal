@@ -27,7 +27,6 @@ pub struct Fold<'a> {
 #[derive(Debug, Default)]
 pub struct Folded {
     pub merged: Option<merge_into::Merged>,
-    /// The merged commits, each as `<short hash> <subject>`, oldest first.
     pub commits: Vec<String>,
     pub carried: Vec<String>,
 }
@@ -62,9 +61,6 @@ pub async fn check(fold: Fold<'_>) -> Result<()> {
     plan(&fold).await.map(drop)
 }
 
-/// What folding as `fold` says changes, refused when the merge or the
-/// carried files would not apply cleanly or would touch a file the
-/// receiving worktree has unsaved changes to.
 async fn plan(fold: &Fold<'_>) -> Result<Planned> {
     let worktree = (fold.into.worktree).context("the work folds into a worktree")?;
     let own = unsaved(worktree).await?;
@@ -95,9 +91,6 @@ async fn apply(
     })
 }
 
-/// The commit merging `source` into `into` makes, and the commit `into`'s
-/// branch moves to, refused when it does not apply cleanly or changes a
-/// file `own` has unsaved changes to.
 async fn merge_onto(
     repo: &Path,
     source: &Source<'_>,
@@ -138,11 +131,6 @@ async fn merge_onto(
     Ok((applied, onto))
 }
 
-/// The tree with the unsaved files of the worktree `from` applied to `onto`,
-/// and the paths where it differs from both `onto` and the receiver's `own`
-/// files, which a rename in `onto` may have moved; none when there are none.
-/// Refused when they change a file the receiving worktree has `own` unsaved
-/// changes to or ignores, or do not apply to `onto`.
 async fn carried_tree(
     repo: &Path,
     from: &Path,
@@ -175,9 +163,6 @@ async fn carried_tree(
     Ok(Some((tree, paths)))
 }
 
-/// Refuse carrying files to `paths` of the worktree `receiver` where they
-/// would change a file it has `own` unsaved changes to, or replace a file
-/// it ignores, which no checkpoint keeps.
 async fn ensure_carriable(paths: &[String], receiver: &Path, own: &Unsaved) -> Result<()> {
     let touched = overlap(paths, own);
     if !touched.is_empty() {
@@ -220,9 +205,6 @@ async fn changed_paths(repo: &Path, from: &str, to: &str) -> Result<Vec<String>>
         .collect())
 }
 
-/// The `paths` that are, contain or lie in a path of the unsaved files
-/// `own`, as its worktree compares paths, since writing either would
-/// replace the other.
 fn overlap(paths: &[String], own: &Unsaved) -> Vec<String> {
     let collides = |path: &str| {
         (own.paths.iter()).any(|other| checkpoint::collides(path, other, own.ignores_case))

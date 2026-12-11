@@ -30,8 +30,6 @@ pub(crate) const UNMERGE: Scratch = Scratch {
 };
 
 impl Scratch {
-    /// Create the worktree detached at `commit`, in a directory marked as
-    /// Shoal's, after removing one an earlier run left; its path.
     pub(crate) async fn add(self, repo: &Path, commit: &CommitId) -> Result<PathBuf> {
         self.remove(repo).await?;
         let worktree = self.create_directory(repo).await?.join("replay");
@@ -50,9 +48,7 @@ impl Scratch {
         Ok(directory)
     }
 
-    /// Remove the worktree an earlier run left and Git's record of it, if
-    /// any; a directory Shoal did not mark as its own is refused, not
-    /// deleted.
+    /// A directory Shoal did not mark as its own is refused, not deleted.
     pub(crate) async fn remove(self, repo: &Path) -> Result<()> {
         let directory = self.directory(repo).await?;
         if !off_runtime::exists(&directory).await? {
@@ -82,9 +78,6 @@ impl Scratch {
     }
 }
 
-/// Check out `commit` in a new linked worktree of `repo` at `worktree`, on
-/// no branch. `--force` replaces the registration of a scratch worktree
-/// whose directory is gone, and no other worktree's.
 async fn add_replaced(repo: &Path, worktree: &Path, commit: &CommitId) -> Result<()> {
     crate::worktree_add::run(|| {
         let mut command = crate::isolated_command(repo);

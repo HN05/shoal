@@ -13,8 +13,6 @@ pub struct Merged<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge {
     Commit(CommitId),
-    /// The commits the merge added, newest first: a squashed commit, or the
-    /// PR's commits rebased or fast-forwarded onto the base.
     Commits(Vec<CommitId>),
 }
 
@@ -48,8 +46,6 @@ impl Merge {
         Ok(Self::Commits(vec![merge_commit.clone()]))
     }
 
-    /// The `git revert` command that applies the merge's inverse to the
-    /// worktree without committing it.
     fn revert_command(&self) -> Vec<OsString> {
         let mut args = vec![
             crate::PROGRAM,
@@ -71,29 +67,23 @@ pub enum Reverted {
     Conflicts(Vec<String>),
 }
 
-/// What a revert's Git commands take from the workspace, as a publish's
-/// commands do, such as the identity the commit records.
 #[derive(Debug, Default)]
 pub struct Publishing {
     pub environment: BTreeMap<String, OsString>,
     pub profile: Vec<(String, String)>,
 }
 
-/// The revert of a merge in a worktree: what it undoes, the message it
-/// commits with, and the commit the worktree was at before it began.
 pub struct Reverting<'a> {
     pub merge: &'a Merge,
     pub message: &'a str,
     pub start: &'a CommitId,
 }
 
-/// Revert `reverting.merge` in the worktree at `repo` and commit the result,
-/// abandoning a revert that conflicts. Each Git command runs as
-/// `publishing` says. A revert that an earlier run cut off starts over, and
-/// one that an earlier run committed is not made again, so a crash at any
-/// point leaves a revert to repeat. Changes to tracked files, such as a
-/// setup's, would join the revert, so they refuse it, as does a revert that
-/// changes nothing and a worktree that moved off its start commit.
+/// A revert that an earlier run cut off starts over, and one that an
+/// earlier run committed is not made again, so a crash at any point leaves
+/// a revert to repeat. Changes to tracked files, such as a setup's, would
+/// join the revert, so they refuse it, as does a revert that changes
+/// nothing and a worktree that moved off its start commit.
 pub async fn revert(
     repo: &Path,
     reverting: &Reverting<'_>,
@@ -135,9 +125,6 @@ pub async fn revert(
     Ok(Reverted::Committed)
 }
 
-/// Whether HEAD of the worktree at `repo` is the revert with `message`
-/// that an earlier run committed on `start`, refusing a worktree whose
-/// HEAD is neither that nor `start`.
 pub async fn committed(repo: &Path, message: &str, start: &CommitId) -> Result<bool> {
     let head = CommitId::from(crate::run(repo, &["rev-parse", "HEAD"]).await?.trim());
     if head == *start {
@@ -166,8 +153,6 @@ fn commit_parts(object: &str) -> (Vec<CommitId>, &str) {
     (parents, message)
 }
 
-/// Whether a revert that has yet to be committed is under way, as one an
-/// earlier run cut off leaves.
 async fn in_progress(repo: &Path) -> Result<bool> {
     let mut verify = crate::command(repo);
     verify.args(["rev-parse", "-q", "--verify", "REVERT_HEAD"]);
@@ -180,15 +165,11 @@ struct Ran {
 }
 
 impl Ran {
-    /// Refuse a failed run of `what`, with what Git printed, such as why it
-    /// could not sign or name the commit.
     fn ensure_succeeded(&self, what: &str) -> Result<()> {
         ensure!(self.succeeded, "{what} failed{}", self.printed());
         Ok(())
     }
 
-    /// What Git printed to stderr, bounded, saying so when it printed
-    /// nothing.
     fn printed(&self) -> String {
         match crate::subprocess::diagnostic(&self.stderr).trim() {
             "" => " and printed nothing to stderr".to_owned(),
@@ -197,10 +178,8 @@ impl Ran {
     }
 }
 
-/// How `command`, a Git command that changes the worktree at `repo` as
-/// `publishing` says, ended; a conflict may explain its failure. It runs
-/// without hooks: one that calls Shoal would wait on the reservation the
-/// revert holds.
+/// It runs without hooks: one that calls Shoal would wait on the
+/// reservation the revert holds.
 async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) -> Result<Ran> {
     let mut git = crate::isolated_command(repo);
     crate::env::apply_configured(&mut git, &publishing.environment);
@@ -291,8 +270,6 @@ async fn parents(repo: &Path, commit: &CommitId) -> Result<Vec<CommitId>> {
         .collect())
 }
 
-/// Whether one of `merged_in`, a merge commit's later parents, has the PR
-/// head's tree: the head itself, or the commit a forge squashed it into.
 async fn merges_head(repo: &Path, merged_in: &[CommitId], head: &CommitId) -> Result<bool> {
     let head_tree = tree(repo, head).await?;
     for parent in merged_in {
@@ -303,8 +280,6 @@ async fn merges_head(repo: &Path, merged_in: &[CommitId], head: &CommitId) -> Re
     Ok(false)
 }
 
-/// The base's latest first-parent commits up to the merge commit, newest
-/// first, when they are copies of the PR's several commits.
 async fn rebased(repo: &Path, merged: &Merged<'_>) -> Result<Option<Vec<CommitId>>> {
     if merged.commits.len() < 2 {
         return Ok(None);
@@ -314,9 +289,8 @@ async fn rebased(repo: &Path, merged: &Merged<'_>) -> Result<Option<Vec<CommitId
     Ok(copies.then_some(latest))
 }
 
-/// Whether the single-parent merge commit holds exactly the PR's changes:
-/// its tree is the PR's head merged onto its parent, and it is not one of
-/// several PR commits a rebase copied, whose revert would leave the others.
+/// A commit that is one of several PR commits a rebase copied does not
+/// count, since its revert would leave the others.
 async fn squashed(repo: &Path, merged: &Merged<'_>, parents: &[CommitId]) -> Result<bool> {
     let [parent] = parents else {
         return Ok(false);
@@ -342,8 +316,6 @@ async fn tree(repo: &Path, commit: &CommitId) -> Result<String> {
     Ok(tree.trim().to_owned())
 }
 
-/// Fetch the PR's head from `origin` when it or the PR's commits are
-/// missing, as once its branch is gone.
 async fn ensure_present(repo: &Path, merged: &Merged<'_>) -> Result<()> {
     let needed: Vec<CommitId> = merged
         .commits
@@ -394,8 +366,6 @@ async fn first_parent_commits(
     Ok(log.lines().map(CommitId::from).collect())
 }
 
-/// The stable patch IDs of `commits`' changes, sorted, so copies of the same
-/// changes compare equal whatever their order and commit IDs.
 async fn patch_ids(repo: &Path, commits: &[CommitId]) -> Result<Vec<String>> {
     let mut show = crate::isolated_command(repo);
     show.args([

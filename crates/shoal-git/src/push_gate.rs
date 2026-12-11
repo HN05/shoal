@@ -22,9 +22,7 @@ use tokio::process::Command;
 /// a URL that starts with it.
 const TRANSPORT: &str = "shoal::";
 
-/// The system Git config file that sends an agent's pushes through the
-/// helper: the rewrites, then an include of the file Git reads without
-/// them. Git reads the system file first, and of equally long prefixes
+/// Git reads the system file first, and of equally long prefixes
 /// takes the first configured, so the rewrites win every tie with the
 /// user's own.
 #[derive(Debug)]
@@ -38,10 +36,6 @@ impl SystemConfig {
         Ok((!rewrites.is_empty()).then_some(Self { rewrites }))
     }
 
-    /// Write the file to `path` and have `command`'s Git read it as its
-    /// system config. It includes the file that `command`'s Git reads with
-    /// the environment it has at this point, over `env`, which this process
-    /// inherited, whose selectors [`strip`] restores.
     pub fn apply(&self, command: &mut Command, path: &Path, env: &Environment) -> Result<()> {
         let selectors = Selectors::of_command(command, env);
         let ungated = selectors.file_for(command, env)?;
@@ -64,10 +58,6 @@ struct Selectors {
 }
 
 impl Selectors {
-    /// Those a command sets, which `set` gives, over those it inherits,
-    /// which `inherited` gives. An inherited gate gives way to the values
-    /// it recorded, so that the command's own replace them as they would
-    /// replace those of a Git without the gate.
     fn of(
         set: impl Fn(&str) -> Option<Option<OsString>>,
         inherited: impl Fn(&str) -> Option<OsString>,
@@ -91,9 +81,6 @@ impl Selectors {
         )
     }
 
-    /// The system config file `command`'s Git reads with these: from its
-    /// directory, and of the Git its `PATH`, over `env`, finds there, by
-    /// [`Self::file`].
     fn file_for(&self, command: &Command, env: &Environment) -> Result<Option<PathBuf>> {
         let directory = command_directory(command)?;
         let search_path = super::config_env::variable(command, "PATH", env).unwrap_or_default();
@@ -103,8 +90,6 @@ impl Selectors {
         })
     }
 
-    /// Have `command`'s Git read the system config file `gate` in place of
-    /// the one these choose, and record these for [`strip`].
     fn give_way_to(&self, command: &mut Command, gate: &Path) {
         command
             .env(SYSTEM, gate)
@@ -116,9 +101,6 @@ impl Selectors {
             );
     }
 
-    /// The system config file Git reads with these in `directory`: none
-    /// under a true `GIT_CONFIG_NOSYSTEM` or an empty `GIT_CONFIG_SYSTEM`,
-    /// the one `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
     fn file(
         &self,
         directory: &Path,
@@ -135,8 +117,6 @@ impl Selectors {
     }
 }
 
-/// The directory `command` runs in, which a relative `GIT_CONFIG_SYSTEM`
-/// or `PATH` entry starts from.
 fn command_directory(command: &Command) -> io::Result<PathBuf> {
     match command.as_std().get_current_dir() {
         Some(directory) => std::path::absolute(directory),
@@ -144,8 +124,6 @@ fn command_directory(command: &Command) -> io::Result<PathBuf> {
     }
 }
 
-/// `search_path` with each relative entry taken from `directory`, as a
-/// command that runs there finds its programs.
 fn search_path_in(directory: &Path, search_path: &OsStr) -> OsString {
     let entries = std::env::split_paths(search_path).map(|entry| directory.join(entry));
     std::env::join_paths(entries).unwrap_or_else(|_| search_path.to_owned())
@@ -172,8 +150,7 @@ impl Uses {
     }
 }
 
-/// Rewrites that send pushes to `urls` through the helper. A remote's URL
-/// is rewritten for pushes only, both whole and by its host, so a push to
+/// A remote's URL is rewritten for pushes only, both whole and by its host, so a push to
 /// another repository there, such as a remote added later, reaches the
 /// helper too. An explicit push URL ignores push rewrites, so it is
 /// rewritten for every use, which Git applies to every URL that starts with
@@ -214,8 +191,7 @@ fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<Rewrite>> {
     Ok(fetched.chain(pushed).collect())
 }
 
-/// The prefixes of the configured push rewrites for URLs on one of
-/// `hosts`. Git takes the longest prefix a URL starts with, and the first
+/// Git takes the longest prefix a URL starts with, and the first
 /// configured of equally long ones, which the gate's are. Restated, they
 /// thus send every URL that starts with them to the helper unchanged. The
 /// configured rewrite then applies once, when the helper pushes without the
@@ -248,8 +224,6 @@ fn render(rewrites: &[Rewrite], ungated: Option<&Path>) -> Result<String> {
     Ok(text)
 }
 
-/// `name` as the quoted subsection of a Git config section header, which
-/// holds no newline.
 fn subsection(name: &str) -> Result<String> {
     anyhow::ensure!(
         !name.contains('\n'),
@@ -263,10 +237,6 @@ fn quoted(value: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-/// What the URL of every repository on the host of `url` starts with: its
-/// own scheme and authority, or its `user@host:`, and the host's HTTPS and
-/// SSH forms that forges serve, which may repeat it. A URL that names no
-/// host, such as a path, stands for itself alone.
 fn host_prefixes(url: &str) -> Vec<String> {
     let (own, authority) = match url.split_once("://") {
         Some(("file", _)) => return vec![url.to_owned()],
@@ -297,10 +267,6 @@ fn host_prefixes(url: &str) -> Vec<String> {
     ]
 }
 
-/// Remove the gate from what `command` passes its Git over `env`, which
-/// this process inherited, for a push Shoal already authorized or the
-/// helper runs itself: the system config file gives way to the one it
-/// includes, as Git chose it before the gate, by [`ungating`].
 pub fn strip(command: &mut Command, env: &Environment) {
     let changes = ungating(
         |name| super::config_env::set(command, name),
@@ -314,10 +280,8 @@ pub fn strip(command: &mut Command, env: &Environment) {
     }
 }
 
-/// The refs where a push to `url` goes, as `git ls-remote` prints them.
 /// `ls-remote` applies fetch rewrites only. A push applies a matching push
 /// rewrite instead, and no fetch rewrite after it, so the listing does too.
-/// The settings this process inherited in `env` stay before its own.
 pub async fn list_remote(url: &str, env: &Environment) -> Result<String> {
     let config = output(&["config", "--null", "--list"], env).await?;
     let rewrites = super::RemoteUrls::listed(&config).push_rewrites;
@@ -328,8 +292,6 @@ pub async fn list_remote(url: &str, env: &Environment) -> Result<String> {
     (super::bounded(listing).output().await).context("list the remote's refs")
 }
 
-/// `ls-remote` at `url` past the fetch rewrites: a rule that maps all of
-/// `url` to itself is longer than any other prefix it starts with.
 fn listing_unrewritten(url: &str, env: &Environment) -> Command {
     let mut listing = git(&["ls-remote", "--", url], env);
     let rewrite = format!("url.{url}.insteadOf");
@@ -337,10 +299,8 @@ fn listing_unrewritten(url: &str, env: &Environment) -> Command {
     listing
 }
 
-/// `url` as the push rewrites `rewrites`, `(base, prefix)` in configuration
-/// order, rewrite it: by the longest prefix it starts with, and of equally
-/// long ones by the base Git meets first, since Git gathers each base's
-/// prefixes at the place it first appears. `None` when no prefix matches.
+/// Of equally long prefixes, the base Git meets first wins, since Git
+/// gathers each base's prefixes at the place it first appears.
 fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> {
     let mut bases: Vec<&str> = Vec::new();
     for (base, _) in rewrites {
@@ -367,8 +327,6 @@ pub async fn resolve(rev: &str, env: &Environment) -> Result<CommitId> {
     Ok(object.trim().into())
 }
 
-/// The local branch a push's `source` names: a branch's full ref, or `HEAD`
-/// while a branch is checked out; none for anything else, such as a commit.
 pub async fn source_branch(source: &str, env: &Environment) -> Option<shoal_refs::BranchName> {
     let reference = match source {
         "HEAD" => output(&["symbolic-ref", "--quiet", "HEAD"], env)
@@ -384,11 +342,6 @@ pub async fn push_urls(remote: &str, env: &Environment) -> Result<Vec<String>> {
     Ok(urls.lines().map(str::to_owned).collect())
 }
 
-/// Push `refspecs` to `url` without the hooks Git already ran, and return
-/// what `git push --porcelain` printed. `leases` pairs each destination ref
-/// with the object `--force-with-lease` expects there. Git's progress and
-/// errors reach the user on this process's stderr, and a push has no time
-/// limit, since its time grows with what it sends.
 pub async fn porcelain_push(
     url: &str,
     (refspecs, leases): (&[String], &[(&str, &str)]),
@@ -406,8 +359,6 @@ async fn output(args: &[&str], env: &Environment) -> Result<String> {
     super::bounded(git(args, env)).output().await
 }
 
-/// Git in the repository Git runs the helper for, which the variables of
-/// `env`, which it exports, name, without the rewrites.
 fn git(args: &[impl AsRef<OsStr>], env: &Environment) -> Command {
     let mut command = Command::new(super::PROGRAM);
     crate::env::without_own(command.as_std_mut());

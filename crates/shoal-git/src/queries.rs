@@ -49,13 +49,10 @@ pub async fn symbolic_revision(
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Head {
     pub(crate) reference: Option<String>,
-    /// HEAD's commit; `None` while its branch has none yet.
     pub(crate) commit: Option<CommitId>,
 }
 
 impl Head {
-    /// The local branch HEAD is on; `None` when detached or on a ref
-    /// outside `refs/heads/`.
     pub(crate) fn branch(&self) -> Option<BranchName> {
         let reference = self.reference.as_deref()?;
         super::strip_local(reference).map(BranchName::from)
@@ -70,8 +67,6 @@ pub(crate) async fn head(repo: &Path) -> Result<Head> {
     reader::read(repo, head_in_process, head_from_git).await
 }
 
-/// The [`Head`] gix reads for `repo`, following symbolic refs from HEAD to
-/// the ref that names a commit, or to a missing one, as Git does.
 pub(crate) fn head_in_process(repo: &gix::Repository) -> Result<Head> {
     let followed = refs::followed(repo, "HEAD")?;
     Ok(Head {
@@ -181,9 +176,6 @@ pub(crate) async fn is_bare_with_work_tree(path: &Path) -> Result<bool> {
     reader::read(path, in_process, git).await
 }
 
-/// The canonical Git directory of the checkout Git finds from `repo`: the
-/// common one for a main checkout, its admin directory for a linked
-/// worktree.
 pub async fn git_dir(repo: &Path) -> Result<PathBuf> {
     let in_process = |repo: &gix::Repository| canonical(repo.git_dir());
     let git = async |repo: &Path| {
@@ -207,8 +199,6 @@ pub async fn common_dir(repo: &Path) -> Result<PathBuf> {
 pub struct CheckoutDirs {
     pub root: PathBuf,
     pub common_dir: PathBuf,
-    /// The checkout's own Git directory: the common one for a main
-    /// checkout, its admin directory for a linked worktree.
     pub git_dir: PathBuf,
 }
 
@@ -243,15 +233,11 @@ async fn checkout_dirs_from_git(repo: &Path) -> Result<CheckoutDirs> {
     })
 }
 
-/// The root of `repo`'s working tree, which a bare repository lacks, as Git
-/// refuses `--show-toplevel` there.
 fn workdir(repo: &gix::Repository) -> Result<&Path> {
     repo.workdir()
         .context("this operation must be run in a work tree")
 }
 
-/// `path` as Git prints a repository path: absolute, with symbolic links
-/// resolved.
 fn canonical(path: &Path) -> Result<PathBuf> {
     std::fs::canonicalize(path).with_context(|| format!("cannot resolve {}", path.display()))
 }
@@ -289,10 +275,6 @@ const SHARED_GIT_PATHS: &[&str] = &[
     "worktrees",
 ];
 
-/// The absolute path of `name` in the Git directory of the worktree Git
-/// finds from `repo`, as `git rev-parse --git-path` gives it. Shoal reads a
-/// name of one component that Git keeps per worktree itself; Git places
-/// every other.
 pub(crate) async fn git_path(repo: &Path, name: &str) -> Result<PathBuf> {
     let git = async |repo: &Path| {
         let args = ["rev-parse", "--path-format=absolute", "--git-path", name];
@@ -307,9 +289,6 @@ pub(crate) async fn git_path(repo: &Path, name: &str) -> Result<PathBuf> {
     reader::read(repo, in_process, git).await
 }
 
-/// The value Git gives `key` in the configuration of the repository Git
-/// finds from `repo`, as `git config --get` reads it: the last one set;
-/// `None` when it is unset or empty.
 pub(crate) async fn config_value(repo: &Path, key: &str) -> Result<Option<String>> {
     let owned = key.to_owned();
     let in_process = move |repo: &gix::Repository| {
@@ -328,9 +307,6 @@ pub async fn latest_subject(repo: &Path) -> Result<String> {
     run(repo, &["log", "-1", "--format=%s"]).await
 }
 
-/// The commits `head` has that none of `excluded` has, newest first and at
-/// most `limit` of them, each with its subject and body and the files it
-/// changed, as `git log --stat` shows them.
 pub async fn log_stat(repo: &Path, head: &str, excluded: &[&str], limit: usize) -> Result<String> {
     let limit = format!("--max-count={limit}");
     let excluded: Vec<String> = excluded.iter().map(|commit| format!("^{commit}")).collect();

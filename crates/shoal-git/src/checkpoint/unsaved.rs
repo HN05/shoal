@@ -8,8 +8,7 @@ use crate::fsutil::off_runtime;
 
 use super::run_isolated;
 
-/// The size of the files a snapshot would add to HEAD: tracked changes and
-/// untracked files, excluding ignored ones. `None` when an untracked directory
+/// `None` when an untracked directory
 /// is a nested repository or a submodule changed, since a snapshot records
 /// only the commit of either, not its files.
 pub async fn unsaved_bytes(worktree: &Path) -> Result<Option<u64>> {
@@ -27,9 +26,6 @@ pub async fn unsaved_bytes(worktree: &Path) -> Result<Option<u64>> {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Unsaved {
     changed: Vec<String>,
-    /// Changed paths the status cannot tell whether `git diff HEAD` lists,
-    /// which matters only where their file exists, since a missing file
-    /// adds nothing.
     undecided: Vec<String>,
     untracked: Vec<String>,
 }
@@ -79,8 +75,6 @@ fn parse_status(status: &str) -> Option<Unsaved> {
 }
 
 impl Unsaved {
-    /// Count the changed `path`, which `git diff HEAD` lists where `listed`
-    /// and may list otherwise.
     fn add(&mut self, path: &str, listed: bool) {
         match listed {
             true => self.changed.push(path.to_owned()),
@@ -106,8 +100,6 @@ impl<'a> Changed<'a> {
     }
 }
 
-/// Whether the status code `code` shows that `git diff HEAD` lists its
-/// path; `false` where it cannot tell.
 fn diff_lists(code: &str) -> bool {
     let mut code = code.chars();
     let (Some(index), Some(worktree)) = (code.next(), code.next()) else {

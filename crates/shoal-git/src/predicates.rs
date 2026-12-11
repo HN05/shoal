@@ -11,11 +11,8 @@ use super::{
 };
 use crate::subprocess;
 
-/// The first Git whose `show-ref` takes `--exists`.
 const SHOW_REF_EXISTS: Release = (2, 43);
 
-/// Whether `ancestor` is reachable from `descendant`. Invalid commits and
-/// command failures are errors, not negative ancestry answers.
 pub async fn is_ancestor(
     repo: &Path,
     ancestor: &str,
@@ -45,16 +42,12 @@ pub async fn contains(repo: &Path, descendant: &CommitId, ancestor: &CommitId) -
     .await
 }
 
-/// Whether `one` and `other` share any history, so a merge of them has a
-/// base; an orphan branch, such as a site's, shares none.
 pub(crate) async fn share_history(repo: &Path, one: &str, other: &str) -> Result<bool> {
     let mut command = super::command(repo);
     command.args(["merge-base", one, other]);
     predicate(command, 1, None).await
 }
 
-/// Whether an exact ref exists, without resolving its target object. Callers
-/// pass full ref names, not revision expressions.
 pub async fn ref_exists(repo: &Path, reference: &str) -> Result<bool> {
     let owned = reference.to_owned();
     let in_process = move |repo: &gix::Repository| refs::exists_in_process(repo, &owned);

@@ -1,5 +1,3 @@
-//! Branch naming, upstream lookup and merges into the default branch for a
-//! registered repository, until #5098 splits them.
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -22,7 +20,7 @@ pub async fn upstream(repo: &Repository, local_ref: &str) -> Result<Option<(Stri
     )
 }
 
-/// Suffix conflicting components with `-2`, `-3`, ... A branch at an ancestor
+/// A branch at an ancestor
 /// blocks all its descendants, so that component is suffixed rather than
 /// repeatedly suffixing an unreachable leaf.
 pub fn allocate_branch(name: &str, taken: &[BranchName]) -> BranchName {
@@ -75,9 +73,6 @@ pub async fn clean_branch(path: &Path, branch: &BranchName) -> Result<()> {
     Ok(())
 }
 
-/// The first Git operation a merge must not run over in `checkout`: an
-/// unfinished merge, cherry-pick, revert, rebase or sequencer run, or a held
-/// index lock.
 pub async fn unfinished_operation(checkout: &Path) -> Result<Option<&'static str>> {
     for marker in [
         "MERGE_HEAD",

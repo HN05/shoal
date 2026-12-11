@@ -4,15 +4,11 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use shoal_refs::CommitId;
 
-/// A commit of a series: its ID, its parent, its subject and its patch ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeriesCommit {
     pub commit: CommitId,
     pub parent: CommitId,
     pub subject: String,
-    /// The ID of the changes it makes, whatever its base and commit ID,
-    /// whitespace and binary content included; empty for a commit that
-    /// changes nothing.
     pub patch_id: String,
 }
 
@@ -46,7 +42,6 @@ pub async fn commits(
     Ok(Some(commits))
 }
 
-/// The patch ID of each commit of `base..head` in `repo`, oldest first;
 /// none when the series holds a merge. Two series whose IDs are equal make
 /// the same changes, commit by commit, whatever their bases and commit IDs.
 pub async fn patch_ids(
@@ -58,8 +53,6 @@ pub async fn patch_ids(
     Ok(commits.map(|commits| commits.into_iter().map(|commit| commit.patch_id).collect()))
 }
 
-/// The commit `line` of `git log --format='%H %P %s'` lists, with its patch
-/// ID among `patch_ids`.
 fn listed_commit(line: &str, patch_ids: &HashMap<String, String>) -> Result<SeriesCommit> {
     let mut parts = line.splitn(3, ' ');
     let commit = parts.next().unwrap_or_default();
@@ -74,8 +67,6 @@ fn listed_commit(line: &str, patch_ids: &HashMap<String, String>) -> Result<Seri
     })
 }
 
-/// The patch ID of each commit of `range` in `repo` that changes
-/// something, by its commit ID.
 async fn patch_ids_by_commit(repo: &Path, range: &str) -> Result<HashMap<String, String>> {
     let mut log = crate::isolated_command(repo);
     log.args([

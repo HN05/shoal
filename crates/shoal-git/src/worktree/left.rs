@@ -1,6 +1,5 @@
-//! The files left of a worktree Git disowned, read against a commit of its
-//! repository. Git no longer has the worktree's HEAD, index or ignore rules,
-//! so a file left counts as unsaved where it differs from the commit, and a
+//! Git no longer has a disowned worktree's HEAD, index or ignore rules, so
+//! a file left counts as unsaved where it differs from the commit, and a
 //! file the commit has that is gone counts as the removal's deletion.
 use std::path::{Path, PathBuf};
 
@@ -10,8 +9,7 @@ use tokio::process::Command;
 
 use crate::fsutil::off_runtime;
 
-/// The files left in a directory Git disowned, laid over `head`: a
-/// temporary index holds the commit's files, those missing from the
+/// A temporary index holds the commit's files, those missing from the
 /// directory marked skip-worktree, so Git takes them as unchanged and reads
 /// the commit's ignore rules where their files are gone.
 pub struct LeftFiles {
@@ -64,9 +62,6 @@ impl LeftFiles {
         &self.head
     }
 
-    /// The files that differ from the commit's, as `git status --porcelain`
-    /// lists them, paths quoted as Git quotes them: a changed one with its
-    /// status letter, an untracked one with `??`.
     pub async fn status(&self) -> Result<String> {
         let changed = self
             .run(&["diff-files", "--name-status", SUBMODULES])
@@ -79,8 +74,6 @@ impl LeftFiles {
         Ok(changed.chain(untracked).collect())
     }
 
-    /// The size of the files a snapshot would add to the commit, as
-    /// [`crate::checkpoint::unsaved_bytes`] counts it for a worktree:
     /// `None` when a directory left is a nested repository or a submodule
     /// changed, since a snapshot records only the commit of either.
     pub async fn unsaved_bytes(&self) -> Result<Option<u64>> {
@@ -108,9 +101,6 @@ impl LeftFiles {
         .await
     }
 
-    /// A commit on the commit read against with the files left laid over
-    /// its own, ignored ones excepted, or that commit itself when nothing
-    /// left differs from it.
     pub async fn snapshot(&self, message: &str) -> Result<CommitId> {
         if self.status().await?.is_empty() {
             return Ok(self.head.clone());

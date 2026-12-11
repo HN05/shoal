@@ -8,16 +8,10 @@ use super::reader;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
     pub(crate) name: String,
-    /// The object it names, through a symbolic ref's target.
     pub(crate) object: String,
     pub(crate) symref: Option<String>,
 }
 
-/// The refs `patterns` match, sorted by name: each pattern a full ref name
-/// that matches that ref and the refs below it, by whole components, as
-/// `git for-each-ref` matches it. A ref that names no object, such as a
-/// symbolic ref to a missing one, is left out, as Git leaves it out with a
-/// warning.
 pub(crate) async fn list(repo: &Path, patterns: &[&str]) -> Result<Vec<Listed>> {
     // Without patterns, for-each-ref would list every ref.
     if patterns.is_empty() {
@@ -96,8 +90,6 @@ async fn list_from_git(repo: &Path, patterns: &[&str]) -> Result<Vec<Listed>> {
         .collect()
 }
 
-/// Whether the exact ref `reference`, a full name, exists in `repo`; a
-/// name no ref can have, such as a revision expression, names none.
 pub(crate) fn exists_in_process(repo: &gix::Repository, reference: &str) -> Result<bool> {
     if gix::validate::reference::name(reference.into()).is_err() {
         return Ok(false);
@@ -108,10 +100,6 @@ pub(crate) fn exists_in_process(repo: &gix::Repository, reference: &str) -> Resu
     Ok(found.is_some_and(|found| found.name().as_bstr() == reference))
 }
 
-/// The full name of the ref the symbolic ref `reference` leads to, as `git
-/// symbolic-ref` gives it: the end of its chain of symbolic refs, whether
-/// or not that ref exists; `None` when `reference` is missing or not
-/// symbolic.
 pub(crate) async fn symbolic_target(repo: &Path, reference: &str) -> Result<Option<String>> {
     let owned = reference.to_owned();
     let in_process = move |repo: &gix::Repository| Ok(followed(repo, &owned)?.target);
@@ -130,9 +118,6 @@ const PEELS: [(&str, gix::object::Kind); 2] = [
     ("^{tree}", gix::object::Kind::Tree),
 ];
 
-/// `rev` as gix reads it as Git does: `HEAD`, a full ref name or a full
-/// object ID, which it names, then at most one `^{commit}` or `^{tree}`
-/// that peels it; `None` for any other revision syntax.
 fn simple(rev: &str) -> Option<(&str, Option<gix::object::Kind>)> {
     let peeled = PEELS
         .iter()
@@ -144,7 +129,6 @@ fn simple(rev: &str) -> Option<(&str, Option<gix::object::Kind>)> {
     (name == "HEAD" || is_object_id || is_ref).then_some((name, peel))
 }
 
-/// The most symbolic refs Git follows from one ref.
 const MAX_SYMBOLIC_DEPTH: usize = 5;
 
 pub(crate) struct Followed {
@@ -176,11 +160,6 @@ pub(crate) fn followed(repo: &gix::Repository, name: &str) -> Result<Followed> {
     anyhow::bail!("{name} leads through more than {MAX_SYMBOLIC_DEPTH} symbolic refs")
 }
 
-/// `in_process`'s answer for the revision `rev` in the repository Git finds
-/// from `path`, where gix reads `rev` as Git does: `HEAD`, a full ref name
-/// or an object ID of the repository's full length, peeled at most once to
-/// a commit or tree. `git`'s answer for any other revision, such as one
-/// with syntax Git must interpret or an abbreviated object ID.
 pub(crate) async fn read_revision<T: Send + 'static>(
     path: &Path,
     rev: &str,
@@ -207,11 +186,6 @@ fn reads_alike(repo: &gix::Repository, rev: &str) -> bool {
     })
 }
 
-/// The object `rev`, which [`read_revision`] reads in process, names in `repo`, as
-/// `git rev-parse` gives it: unpeeled unless it asks for a peel, and a full
-/// object ID as it is, whether or not the repository has it. `None` when
-/// it names no ref or no object of the kind it peels to, or HEAD names no
-/// commit yet.
 pub(crate) fn named_object(repo: &gix::Repository, rev: &str) -> Result<Option<gix::ObjectId>> {
     let (name, peel) = simple(rev).with_context(|| format!("{rev} is no ref or object"))?;
     let Some(object) = unpeeled(repo, name)? else {
@@ -255,10 +229,6 @@ pub(crate) fn peeled_commit(repo: &gix::Repository, rev: &str) -> Result<Option<
         .map(|commit| commit.id.to_string().into()))
 }
 
-/// The commit `rev`, which [`read_revision`] reads in process, peels to and the full
-/// name of the ref it names, as `git rev-parse --symbolic-full-name` gives
-/// it: `HEAD` for a detached HEAD, empty for an object ID; `None` when `rev`
-/// peels to no commit.
 pub(crate) fn named_commit(
     repo: &gix::Repository,
     rev: &str,

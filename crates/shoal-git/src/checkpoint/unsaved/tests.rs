@@ -3,8 +3,6 @@ use std::{fs, path::Path};
 use super::*;
 use crate::test_support::{git, repository};
 
-/// The size `git diff HEAD` and `git ls-files --others` list for `repo`'s
-/// unsaved files, which [`unsaved_bytes`] must count.
 fn listed_size(repo: &Path) -> u64 {
     let changed = git(repo, &["diff", "-z", "--name-only", "HEAD", "--"]);
     let untracked = git(repo, &["ls-files", "-z", "--others", "--exclude-standard"]);

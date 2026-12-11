@@ -24,9 +24,7 @@ pub async fn with_temporary_ref<T>(
     Ok(value)
 }
 
-/// Fetch and resolve a commit without reading or writing shared FETCH_HEAD;
-/// Git still updates the tracking refs the remote's configuration selects.
-/// The caller supplies a ref owned by `with_temporary_ref` and its Git runner.
+/// `destination` is a ref that `with_temporary_ref` owns.
 pub async fn fetch_commit(
     repo: &Path,
     remote: &str,
@@ -79,9 +77,6 @@ pub async fn materialize_branch(repo: &Path, remote: &str, branch: &BranchName) 
     Ok(tracking)
 }
 
-/// Fetch `remote`'s branches and tags, so a tag or commit that does not
-/// resolve here may resolve afterwards, deleting the tracking refs of
-/// branches it no longer has, as [`remote`] does; tags are not pruned.
 pub async fn with_tags(repo: &Path, remote: &str) -> Result<()> {
     let args = [FETCH_SAFE_ARGS, &["--prune", "--tags", "--", remote]].concat();
     // `--tags` after `--no-tags` wins.

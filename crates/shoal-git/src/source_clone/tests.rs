@@ -46,7 +46,6 @@ async fn a_clone_records_the_branch_it_was_made_for() {
     );
 }
 
-/// A bare remote made from a new repository, with a clone of it.
 async fn bare_remote_and_clone(root: &Path) -> (PathBuf, PathBuf) {
     let work = repository(root, "work");
     let remote = root.join("remote.git");
@@ -64,7 +63,6 @@ async fn bare_remote_and_clone(root: &Path) -> (PathBuf, PathBuf) {
     (remote, clone)
 }
 
-/// A clone of `remote` at `path` that commits as the test's identity.
 async fn identified_clone(remote: &Path, path: &Path) -> PathBuf {
     super::clone(remote.to_str().unwrap(), None, path)
         .await
@@ -79,7 +77,6 @@ async fn identified_clone(remote: &Path, path: &Path) -> PathBuf {
     path.to_owned()
 }
 
-/// Commit `file` with `contents` in an edit worktree of `clone` and push it.
 async fn edit(clone: &Path, worktree: &Path, file: &str, contents: &str) -> Pushed {
     let commit = head(clone).await.unwrap();
     add_edit_worktree(clone, worktree, &commit).await.unwrap();

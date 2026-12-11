@@ -16,8 +16,6 @@ pub async fn add_workspace(repo: &Path, path: &Path, rev: &str) -> Result<()> {
     worktree_add(repo, path, rev, &[]).await
 }
 
-/// Move the detached worktree at `worktree` to `rev`, which Git refuses
-/// when that would overwrite changes. No hooks run.
 pub async fn move_to(worktree: &Path, rev: &str) -> Result<()> {
     let mut command = super::isolated_command_without_submodules(worktree);
     command.args(["checkout", "--detach", rev, "--"]);
@@ -43,9 +41,6 @@ async fn worktree_add(repo: &Path, path: &Path, rev: &str, options: &[&str]) -> 
     .map(drop)
 }
 
-/// Remove the detached checkout at `path`, whatever it holds, and forget it
-/// in its repository, leaving every other worktree's registration as it
-/// is. A checkout whose repository is gone is deleted.
 pub async fn remove(path: &Path) -> Result<()> {
     if !path.exists() {
         return Ok(());
@@ -65,9 +60,6 @@ pub async fn remove(path: &Path) -> Result<()> {
     std::fs::remove_dir_all(path).with_context(|| format!("remove {}", path.display()))
 }
 
-/// Give or take the write permission on every file and directory under
-/// `path`, without following symbolic links: the owner's when giving it,
-/// everyone's when taking it.
 pub(super) fn set_writable(path: &Path, writable: bool) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let metadata = std::fs::symlink_metadata(path)?;

@@ -14,8 +14,6 @@ pub async fn porcelain(repo: &Path) -> Result<String> {
     run(repo, &["status", "--porcelain", "--untracked-files=normal"]).await
 }
 
-/// HEAD's commit while the checkout has no uncommitted change, staged,
-/// unstaged or untracked; none while it has one.
 pub async fn committed_head(repo: &Path) -> Result<Option<CommitId>> {
     if !porcelain(repo).await?.is_empty() {
         return Ok(None);
@@ -29,10 +27,6 @@ pub fn lists_unmerged(status: &str) -> bool {
     (status.lines()).any(|line| line.get(..2).is_some_and(|code| UNMERGED.contains(&code)))
 }
 
-/// Whether the checkout holds work no remote keeps: changed or untracked
-/// files, a stash, a Git operation under way, or commits on a local branch,
-/// tag or detached HEAD that none of `kept`, the branches and tags the
-/// remotes advertise, has.
 pub async fn unretained_work(repo: &Path, kept: &[super::RemoteHead]) -> Result<bool> {
     let status = porcelain(repo).await?;
     if !status.is_empty()
@@ -106,8 +100,6 @@ pub async fn local_branch(repo: &Path, name: &BranchName) -> Result<Option<Strin
         .then_some(reference))
 }
 
-/// The commit a local branch points at, or `None` when the branch is gone.
-/// A broken ref or failed lookup stays an error.
 pub async fn local_branch_commit(repo: &Path, name: &BranchName) -> Result<Option<CommitId>> {
     let reference = super::local_ref(name);
     if !super::ref_exists(repo, &reference).await? {
@@ -122,8 +114,6 @@ pub(crate) async fn head_tree(repo: &Path) -> Result<String> {
     super::revision(repo, "HEAD^{tree}", run).await
 }
 
-/// Whether a merge, rebase, cherry-pick, revert or bisect is under way, or the
-/// index has conflicts: state a snapshot of the files would not capture.
 pub async fn operation_in_progress(repo: &Path) -> Result<bool> {
     operation_in_progress_with(repo, None).await
 }
@@ -162,9 +152,6 @@ async fn has_unmerged(repo: &Path) -> Result<bool> {
     Ok(!run(repo, &["ls-files", "--unmerged"]).await?.is_empty())
 }
 
-/// The default branch's refs that exist, local first: the local branch, its
-/// upstream, and the default remote's remote-tracking branch, which a clone
-/// keeps even without a local branch.
 pub async fn default_refs(repo: &Path, default: &DefaultBranch) -> Result<Vec<String>> {
     let local = super::local_ref(&default.name);
     let mut candidates = Vec::new();
@@ -214,8 +201,6 @@ async fn existing_refs(repo: &Path, references: &[String]) -> Result<Vec<String>
     Ok(existing)
 }
 
-/// Whether any of `references` retains `rev`, whose tree is `tree`, by
-/// recording that tree or already having its changes.
 pub async fn retains(repo: &Path, references: &[String], rev: &str, tree: &str) -> Result<bool> {
     for reference in references {
         if records_tree(repo, reference, tree).await || merged_into(repo, rev, reference).await? {
@@ -240,8 +225,6 @@ pub async fn unkept_commits(repo: &Path, commit: &str, default: &DefaultBranch) 
     unretained_commits(repo, commit, &retained).await
 }
 
-/// Commits of `commit` that neither a branch in `present` nor the default
-/// branch `default` keeps; none once the default branch has its changes.
 /// `present` holds advertised heads whose commits are here, so no stale or
 /// unmapped remote-tracking ref can vouch for a commit a remote no longer has.
 pub async fn unkept_commits_by(

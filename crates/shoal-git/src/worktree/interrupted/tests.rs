@@ -40,8 +40,6 @@ async fn a_stopped_removal_gets_its_link_and_tracked_files_back() {
     assert!(!restore(&workspace, &admin).await.unwrap());
 }
 
-/// Tracked files missing before the removal began are someone's change,
-/// which stays, as the removal had consent to delete it.
 #[tokio::test]
 async fn deletions_from_before_the_removal_stay() {
     let root = tempfile::tempdir().unwrap();
@@ -66,8 +64,6 @@ async fn deletions_without_a_removal_stay() {
     assert_eq!(git(&workspace, &["status", "--porcelain"]), " D tracked\n");
 }
 
-/// A removal Git refused deleted nothing, so the next decision about the
-/// worktree reads its deletions as anyone's.
 #[tokio::test]
 async fn a_refused_removal_is_forgotten() {
     let root = tempfile::tempdir().unwrap();
@@ -158,8 +154,6 @@ async fn a_stopped_removal_that_cannot_restore_says_so() {
     assert!(began(&admin).await.unwrap());
 }
 
-/// A worktree whose marker cannot be written, as when its index is
-/// corrupt, is still removed by force, without one.
 #[tokio::test]
 async fn an_unmarked_worktree_is_still_removed() {
     let root = tempfile::tempdir().unwrap();

@@ -1,9 +1,6 @@
-//! Local merges of a branch into another: the commit the merge method makes
-//! on the target branch's commit, then the target branch fast-forwarded to
-//! it, in the worktree that has it checked out when one does. Git moves that
-//! worktree's files as a fast-forward moves them, keeping its other changes,
-//! so the worktree need not be clean. A merge that does not apply cleanly
-//! changes nothing.
+//! Git moves the target worktree's files as a fast-forward moves them,
+//! keeping its other changes, so the worktree need not be clean. A merge
+//! that does not apply cleanly changes nothing.
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -77,9 +74,6 @@ pub(crate) async fn merged_commit(
     }
 }
 
-/// Fast-forward `target` to the commit `applied` made, if it made one;
-/// whether it did. One that does not apply cleanly changes nothing and names
-/// what makes it apply.
 pub(crate) async fn advance(
     repo: &Path,
     source: &Source<'_>,
@@ -113,8 +107,6 @@ fn unclean(source: &Source<'_>, into: &BranchName) -> String {
     )
 }
 
-/// Fast-forward the worktree `worktree`, which must have `branch` checked
-/// out, to `commit`, keeping its other changes.
 async fn fast_forward_worktree(
     worktree: &Path,
     branch: &BranchName,

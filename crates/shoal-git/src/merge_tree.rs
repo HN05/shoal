@@ -6,12 +6,10 @@ use anyhow::Result;
 
 use super::version::{self, Release};
 
-/// The first Git whose `merge-tree` takes `--write-tree`.
 const WRITE_TREE: Release = (2, 38);
 
 pub(crate) enum Merge {
     Clean(String),
-    /// The merge conflicts; Git printed this, starting with the tree ID.
     Conflicted(Vec<u8>),
 }
 

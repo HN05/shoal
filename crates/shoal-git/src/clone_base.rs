@@ -13,17 +13,10 @@ const ORIGIN: &str = "origin";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloneBase {
-    /// How that clone names the base: `origin/<branch>`, or a commit's
-    /// full ID.
     pub base: String,
     pub branch: String,
 }
 
-/// The base another clone of `repo` from its `origin` starts from for
-/// `rev`: `origin/<branch>` where `rev` names a branch whose commit the
-/// origin's branch of that name has at its tip, else the full ID of its
-/// commit where a branch of the origin holds that commit; none where only
-/// this repository has it, as for unpushed commits.
 pub async fn for_clone(repo: &Path, rev: &str) -> Result<Option<CloneBase>> {
     let (commit, name) = resolve_named_commit(repo, rev, run_isolated).await?;
     let remote = format!("refs/remotes/{ORIGIN}/");
@@ -48,8 +41,6 @@ pub async fn for_clone(repo: &Path, rev: &str) -> Result<Option<CloneBase>> {
     }))
 }
 
-/// Fetch the origin's `branch` into `repo`, whatever branches its
-/// configured refspec fetches, as for a base [`for_clone`] found there.
 pub async fn fetch_branch(repo: &Path, branch: &str) -> Result<()> {
     let refspec = format!("+refs/heads/{branch}:refs/remotes/{ORIGIN}/{branch}");
     let fetch = [FETCH_SAFE_ARGS, &["--", ORIGIN, refspec.as_str()]].concat();
@@ -95,10 +86,7 @@ pub async fn drop_carried(repo: &Path, commit: &CommitId) -> Result<()> {
         .map(drop)
 }
 
-/// Write to `file` a bundle of `commit` with the history it has that the
-/// origin's `branch`, as `repo` last fetched it, lacks, under a ref of its
-/// own, which [`fetch_carried`] takes from it in another clone; bundles of
-/// the same commit at once each have theirs.
+/// Bundles of the same commit at once each have their own ref.
 pub async fn bundle_carried(
     repo: &Path,
     file: &Path,
@@ -116,10 +104,6 @@ pub async fn bundle_carried(
     bundled.map(drop)
 }
 
-/// Fetch `commit` from the bundle `file` that [`bundle_carried`] wrote into
-/// `repo` under its carried ref, after the origin's `branch`, which holds
-/// the history the bundle leaves out; refused for a bundle of another
-/// commit.
 pub async fn fetch_carried(
     repo: &Path,
     file: &Path,

@@ -1,5 +1,4 @@
-//! The worktrees a repository registers, as `git worktree list --porcelain`
-//! lists them, read in process from the repository's admin directories
+//! The worktrees `git worktree list --porcelain` lists, read in process
 //! where gix reads the repository as Git does.
 use std::path::{Path, PathBuf};
 
@@ -12,7 +11,6 @@ use super::{local_ref, reader, refs};
 pub struct Worktree {
     pub path: PathBuf,
     pub branch: Option<String>,
-    /// Git considers the registration removable because its directory is gone.
     pub prunable: bool,
     pub locked: bool,
 }
@@ -31,9 +29,8 @@ pub async fn worktrees(
     reader::read_unless_deferred(repo, |repo| Ok(in_process(repo)), git).await
 }
 
-/// The worktrees `git worktree list`, run by `run`, lists for the
-/// repository Git finds from `repo`: what a removal or cleanup decision
-/// reads, where a worktree missed could cost the work on its branch.
+/// A removal or cleanup decision reads this, where a worktree missed could
+/// cost the work on its branch.
 pub async fn listed_worktrees(
     repo: &Path,
     run: impl AsyncFn(&Path, &[&str]) -> Result<String>,
@@ -42,8 +39,6 @@ pub async fn listed_worktrees(
     Ok(parse_worktrees(&listing))
 }
 
-/// The first worktree registered on this literal local branch, including
-/// locked or prunable entries. The caller decides whether it is usable.
 pub async fn checkout_of(
     repo: &Path,
     branch: &BranchName,
@@ -93,8 +88,6 @@ fn linked_worktrees(repo: &gix::Repository, common: &Path) -> Option<Vec<(String
     Some(linked)
 }
 
-/// The main checkout's entry: the common directory's path without `/.git`,
-/// on no branch when Git takes the repository as bare.
 fn main_worktree(
     repo: &gix::Repository,
     config: &gix::config::Snapshot<'_>,
@@ -120,9 +113,7 @@ fn main_worktree(
     })
 }
 
-/// The linked worktree whose admin directory is `admin_dir`, with the path
-/// it sorts by; `Some(None)` for one Git leaves out of its list, as it
-/// does where its `gitdir` file is missing or empty.
+/// Git leaves out a worktree whose `gitdir` file is missing or empty.
 fn linked_worktree(repo: &gix::Repository, admin_dir: &Path) -> Option<Option<(String, Worktree)>> {
     let Ok(gitdir) = std::fs::read(admin_dir.join("gitdir")) else {
         return Some(None);
@@ -152,8 +143,6 @@ fn linked_worktree(repo: &gix::Repository, admin_dir: &Path) -> Option<Option<(S
     Some(Some((path, worktree)))
 }
 
-/// `named`, which an admin directory's `gitdir` file holds: as written
-/// when absolute, else resolved from `admin_dir` as far as it exists.
 fn absolute(admin_dir: &Path, named: &str) -> PathBuf {
     if Path::new(named).is_absolute() {
         return PathBuf::from(named);
@@ -172,9 +161,6 @@ fn resolved(path: &Path) -> PathBuf {
     }
 }
 
-/// The branch the per-worktree `head` names, followed as Git follows it:
-/// `Some(None)` when detached or missing, as Git then lists no branch;
-/// `None` where gix fails to read it.
 fn head_branch(repo: &gix::Repository, head: &str) -> Option<Option<String>> {
     Some(refs::followed(repo, head).ok()?.target)
 }

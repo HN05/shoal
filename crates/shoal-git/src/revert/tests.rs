@@ -3,8 +3,6 @@ use crate::test_support::{git, isolated_test, printed, repository};
 use shoal_refs::CommitId;
 use std::fs;
 
-/// The production Git calls use the caller's configuration and hooks, so the
-/// cases run in a process without the user's.
 #[tokio::test]
 async fn reverts_run_without_the_users_git_configuration() {
     let root = tempfile::tempdir_in("/tmp").unwrap();

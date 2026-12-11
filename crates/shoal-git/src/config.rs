@@ -2,8 +2,6 @@ use std::path::Path;
 
 use anyhow::{Result, ensure};
 
-/// Enable worktree-local config only when the shared layout supports it, then
-/// apply settings without affecting other worktrees.
 pub(crate) async fn apply_worktree_settings(
     worktree: &Path,
     settings: &[(String, String)],
@@ -42,9 +40,6 @@ pub(crate) async fn apply_worktree_settings(
     Ok(())
 }
 
-/// Whether Git takes paths in `worktree` to be the same whatever their
-/// case, as on a case-insensitive filesystem, where it sets
-/// `core.ignorecase`.
 pub(crate) async fn ignores_case(worktree: &Path) -> Result<bool> {
     let value = super::run_isolated(
         worktree,

@@ -36,7 +36,6 @@ pub async fn remote_names(repo: &Path) -> Result<Vec<String>> {
 /// rewriting, and the push rewrites its configuration sets.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct RemoteUrls {
-    /// Each `remote.<name>.url`, which pushes use unless a push URL is set.
     pub(crate) fetch: Vec<String>,
     pub(crate) push: Vec<String>,
     pub(crate) push_rewrites: Vec<(String, String)>,
@@ -128,9 +127,6 @@ pub async fn remote_url(repo: &Path, remote: &str) -> Result<String> {
 
 const NO_SUCH_REMOTE: i32 = 2;
 
-/// The URL `git remote get-url` gives for the remote `remote`, with
-/// `url.<base>.insteadOf` applied, or `None` when the repository has no
-/// such remote.
 pub async fn configured_remote_url(repo: &Path, remote: &str) -> Result<Option<String>> {
     let name = remote.to_owned();
     let in_process = move |repo: &gix::Repository| Ok(fetch_url(repo, &name));
@@ -143,11 +139,6 @@ pub async fn configured_remote_url(repo: &Path, remote: &str) -> Result<Option<S
     reader::read(repo, in_process, git).await
 }
 
-/// The fetch URL of the remote `name` in `repo`'s configuration: its first
-/// `url`, or its name where it has none, as Git takes it, rewritten; `None`
-/// unless the repository's own config has a section for the remote that
-/// sets a key, as `git remote get-url` requires, whatever other files
-/// define.
 fn fetch_url(repo: &gix::Repository, name: &str) -> Option<String> {
     let config = repo.config_snapshot();
     let file = config.plumbing();
@@ -221,9 +212,6 @@ fn rewrites(config: &gix::config::File) -> Vec<(String, Vec<String>)> {
     rewrites
 }
 
-/// The URLs a push to the remote `remote` goes to, each of which Git
-/// pushes to: its `remote.<name>.pushurl` values, else its URLs, with Git's
-/// `pushInsteadOf` and `insteadOf` rewrites applied.
 pub async fn remote_push_urls(repo: &Path, remote: &str) -> Result<Vec<String>> {
     let mut command = super::command(repo);
     command.args(["remote", "get-url", "--push", "--all", remote]);
@@ -232,8 +220,6 @@ pub async fn remote_push_urls(repo: &Path, remote: &str) -> Result<Vec<String>> 
     Ok(urls.lines().map(str::to_owned).collect())
 }
 
-/// Where a fetch from `remote` stores its ref `reference`, as the first of
-/// its fetch refspecs that fetches it maps it; `None` where none does.
 pub(crate) async fn fetched_into(
     repo: &Path,
     remote: &str,
@@ -270,14 +256,9 @@ pub(crate) async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>>
 pub(crate) struct Upstream {
     pub(crate) remote: String,
     pub(crate) merge: String,
-    /// The ref that tracks it here, as the remote's fetch refspecs map it,
-    /// or the local branch itself; empty when none does.
     pub(crate) tracking: String,
 }
 
-/// The upstream of the local branch `reference`, a full name, as `git
-/// for-each-ref`'s `upstream` fields show it, each empty where it is not
-/// configured; `None` when the branch does not exist.
 pub(crate) async fn upstream(repo: &Path, reference: &str) -> Result<Option<Upstream>> {
     let owned = reference.to_owned();
     let in_process = move |repo: &gix::Repository| {
@@ -291,8 +272,6 @@ pub(crate) async fn upstream(repo: &Path, reference: &str) -> Result<Option<Upst
     reader::read(repo, in_process, git).await
 }
 
-/// The [`Upstream`] `config` gives the local branch `branch`: all empty, as
-/// Git reports it, where no ref here tracks the branch it names.
 fn upstream_in_process(config: &gix::config::Snapshot<'_>, branch: &str) -> Upstream {
     let file = config.plumbing();
     let remote = file.string(format!("branch.{branch}.remote").as_str());
@@ -310,9 +289,6 @@ fn upstream_in_process(config: &gix::config::Snapshot<'_>, branch: &str) -> Upst
     }
 }
 
-/// The ref that tracks the branch `merge` of the remote `remote` here: the
-/// branch itself for a local upstream (`.`), else where a fetch refspec of
-/// the remote stores it; `None` where neither does.
 fn tracking_ref(file: &gix::config::File, remote: &str, merge: &str) -> Option<String> {
     match remote {
         _ if merge.is_empty() => None,
@@ -328,9 +304,6 @@ fn tracking_ref(file: &gix::config::File, remote: &str, merge: &str) -> Option<S
     }
 }
 
-/// Where the fetch refspec `refspec` stores the remote ref `name`, if it
-/// fetches it: its destination, with a `*` standing for what the source's
-/// `*` matched.
 pub(super) fn mapped(refspec: &str, name: &str) -> Option<String> {
     let (source, destination) = refspec.trim_start_matches('+').split_once(':')?;
     if refspec.starts_with('^') || destination.is_empty() {

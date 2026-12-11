@@ -5,8 +5,6 @@ use shoal_refs::BranchName;
 
 use super::remotes::{UNSET, mapped};
 
-/// The remote a push of `branch` goes to: `branch.<name>.pushRemote`, else
-/// `remote.pushDefault`, else `origin`.
 pub async fn push_remote(repo: &Path, branch: &BranchName) -> Result<String> {
     for key in [
         format!("branch.{branch}.pushRemote"),
@@ -22,14 +20,9 @@ pub async fn push_remote(repo: &Path, branch: &BranchName) -> Result<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
     pub remote: String,
-    /// The branch there: the one the remote's push refspecs map the local
-    /// branch to, else one of the same name.
     pub branch: BranchName,
 }
 
-/// Where a push of `branch` goes, as plain `git push` sends it from `repo`,
-/// whose checked-out branch a `HEAD` source names. A push refspec that maps
-/// the branch outside `refs/heads/` is left out.
 pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget> {
     let remote = push_remote(repo, branch).await?;
     let source = super::local_ref(branch);
@@ -51,10 +44,6 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
     })
 }
 
-/// `refspec`, a push refspec, with a short source or destination read as a
-/// branch, as Git reads a branch's: `topic:review` as
-/// `refs/heads/topic:refs/heads/review`, and `topic`, which pushes it under
-/// its own name, as `refs/heads/topic:refs/heads/topic`.
 fn qualified_push_refspec(refspec: &str) -> String {
     let (force, rest) = match refspec.strip_prefix('+') {
         Some(rest) => ("+", rest),

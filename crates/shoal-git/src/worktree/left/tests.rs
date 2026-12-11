@@ -4,10 +4,6 @@ async fn git(dir: &Path, args: &[&str]) -> String {
     crate::run(dir, args).await.unwrap()
 }
 
-/// A repository whose worktree on `topic`, at `<root>/topic`, Git disowned
-/// after deleting its `.git` link, `.gitignore` and `b.txt`, leaving
-/// `src/a.txt` changed, an ignored `target/` and an untracked `notes.md`.
-/// Returns the repository, the directory and the commit it was on.
 async fn disowned(root: &Path) -> (PathBuf, PathBuf, CommitId) {
     let repo = root.join("repo");
     std::fs::create_dir_all(repo.join("src")).unwrap();
@@ -43,8 +39,6 @@ async fn disowned(root: &Path) -> (PathBuf, PathBuf, CommitId) {
     (repo, dir, head)
 }
 
-/// Files Git deleted count as unchanged, and the commit's ignore rules
-/// apply though their file is gone.
 #[tokio::test]
 async fn the_files_left_differ_from_the_commit_by_what_changed_or_is_new() {
     let root = tempfile::tempdir().unwrap();
@@ -80,8 +74,6 @@ async fn nothing_left_that_differs_snapshots_as_the_commit() {
     assert_eq!(left.snapshot("checkpoint").await.unwrap(), head);
 }
 
-/// Paths are quoted as Git's status quotes them, so a name with a newline
-/// stays one entry.
 #[tokio::test]
 async fn the_status_quotes_paths() {
     let root = tempfile::tempdir().unwrap();
@@ -93,8 +85,6 @@ async fn the_status_quotes_paths() {
     assert_eq!(status, " M src/a.txt\n?? \"two\\nlines\"\n");
 }
 
-/// A snapshot records only a submodule's commit, so its changed files
-/// cannot be kept.
 #[tokio::test]
 async fn a_changed_submodule_cannot_be_kept() {
     let root = tempfile::tempdir().unwrap();

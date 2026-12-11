@@ -1,5 +1,3 @@
-//! A worktree removal that stopped before Git finished: the marker that says
-//! one began, and putting back the `.git` link and tracked files it deleted.
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -9,9 +7,6 @@ use anyhow::{Context, Result};
 
 use crate::fsutil::{self, off_runtime};
 
-/// The error of a removal of the worktree at its path that stopped before
-/// Git finished and could not put back what it deleted, leaving its marker
-/// for the next removal, which a caller tells from other failures by it.
 #[derive(Debug)]
 pub struct Unrestored(pub(crate) PathBuf);
 
@@ -33,8 +28,6 @@ const MARKER: &str = "shoal-removal";
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Marker {
     link: String,
-    /// The tracked files already missing from the worktree, which are not
-    /// the removal's doing.
     deleted_before: BTreeSet<String>,
 }
 
@@ -55,8 +48,6 @@ pub(super) async fn mark(admin_dir: &Path, path: &Path, link: String) -> Result<
     .await
 }
 
-/// Forget that a removal began: it ended having deleted nothing, or what
-/// it deleted is no longer told apart from later changes.
 pub async fn forget(admin_dir: &Path) -> Result<()> {
     let marker = admin_dir.join(MARKER);
     off_runtime::run(move || match std::fs::remove_file(&marker) {
@@ -103,9 +94,6 @@ async fn read_marker(admin_dir: &Path) -> Result<Option<Marker>> {
         .with_context(|| format!("read {}", marker.display()))
 }
 
-/// Refuse to touch the directory at `path` unless the admin directory
-/// `admin_dir` names it as its worktree, as Git records in its `gitdir`
-/// file, relative to it when `worktree.useRelativePaths` is set.
 async fn ensure_registered_at(admin_dir: &Path, path: &Path) -> Result<()> {
     anyhow::ensure!(
         super::registered_at(admin_dir, path).await?,

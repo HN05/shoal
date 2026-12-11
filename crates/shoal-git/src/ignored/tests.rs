@@ -58,8 +58,6 @@ async fn ignored_files_are_counted_and_copied_once() {
     assert_eq!(fixture.copy(&[]).await.unwrap(), 0);
 }
 
-/// Files the workspace has, such as a seed build's, stay, and a directory it
-/// has gets only the files it lacks.
 #[tokio::test]
 async fn files_the_workspace_has_are_kept() {
     let fixture = Fixture::new(".env\ntarget/\n").await;
@@ -94,8 +92,6 @@ async fn worktreeinclude_selects_what_is_copied() {
     assert!(!fixture.copied("cache"));
 }
 
-/// Git lists an ignored file on its own beside a tracked file in its
-/// directory, so a directory pattern reaches it through its parent.
 async fn ignored_file_in_tracked_directory() -> Fixture {
     let fixture = Fixture::new("config/local.yml\n.env\n").await;
     fixture.write("config/app.yml", "tracked");
@@ -174,8 +170,6 @@ async fn the_main_checkout_copies_nothing_into_itself() {
     assert_eq!(copy(&fixture.checkout, &[]).await.unwrap(), 0);
 }
 
-/// Git lists paths as bytes, which Linux file names need not make UTF-8;
-/// macOS refuses such names.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn names_that_are_not_utf8_are_copied() {
@@ -214,9 +208,6 @@ async fn links_modes_and_times_are_kept() {
     );
 }
 
-/// A symbolic link in the workspace to a directory elsewhere is kept as
-/// the workspace's own entry, and nothing is written through it or through
-/// a link on the way to a file.
 #[tokio::test]
 async fn nothing_is_written_outside_the_workspace() {
     let fixture = Fixture::new("target/\nconfig/local.yml\n").await;
@@ -237,8 +228,6 @@ async fn nothing_is_written_outside_the_workspace() {
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
 }
 
-/// Git lists an ignored directory with nothing tracked in it as one entry,
-/// whose insides the patterns still decide.
 async fn collapsed_cache() -> Fixture {
     let fixture = Fixture::new("cache/\n").await;
     fixture.write("cache/public/a", "a");

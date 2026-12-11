@@ -11,9 +11,6 @@ use shoal_protocol::removal::{BranchOutcome, RemovalResult};
 pub mod interrupted;
 pub mod left;
 
-/// Create a linked worktree of `repo` at `path` on `branch`: a new branch at
-/// revision `base` when given, otherwise the existing branch, which Git
-/// refuses when another worktree has it checked out.
 pub async fn add(repo: &Path, path: &Path, branch: &BranchName, base: Option<&str>) -> Result<()> {
     let add_on_branch = || add_on_branch(repo, path, branch);
     let added = match base {
@@ -31,7 +28,6 @@ pub async fn add(repo: &Path, path: &Path, branch: &BranchName, base: Option<&st
         .with_context(|| format!("create a worktree on {branch} at {}", path.display()))
 }
 
-/// A failure leaves the branch it created.
 fn add_on_new_branch(repo: &Path, path: &Path, branch: &BranchName, base: &str) -> Command {
     let mut command = super::isolated_command_without_submodules(repo);
     command
@@ -63,10 +59,6 @@ pub enum BranchRemoval {
     Delete,
 }
 
-/// Remove the linked worktree of `repo` at `path`, which Git still lists
-/// though its directory may be gone, then the branch it was on when `branch`
-/// says so. The branch stays when another worktree has it checked out or Git
-/// cannot delete it, which the outcome reports.
 pub async fn remove(
     repo: &Path,
     path: &Path,
@@ -161,9 +153,6 @@ async fn link_text(path: &Path) -> Result<Option<String>> {
     off_runtime::run(move || Ok(crate::fsutil::read_optional(&link)?)).await
 }
 
-/// Record that a removal begins deleting the worktree at `path`, whose
-/// `.git` link reads `link`, in the admin directory it names, which this
-/// returns; nothing for a worktree without one, whose files are gone.
 async fn mark_removal(path: &Path, link: Option<&str>) -> Result<Option<PathBuf>> {
     let Some((text, admin_dir)) =
         link.and_then(|text| Some((text, interrupted::admin_dir(path, text)?)))
@@ -190,12 +179,9 @@ async fn run_removal(command: tokio::process::Command) -> Result<(), Unfinished>
         .map_err(|error| Unfinished { error, stopped })
 }
 
-/// The error of a `worktree remove` that failed with `error` while Git
-/// still lists the worktree at `path`, whose admin directory is
-/// `admin_dir`. Git refuses before it deletes anything and forgets the
-/// worktree once it has, so only a run that was `stopped` can have deleted
-/// files: the worktree's own come back, as the next removal would put them
-/// back too.
+/// Git refuses before it deletes anything and forgets the worktree once it
+/// has, so only a run that was `stopped` can have deleted files: the
+/// worktree's own come back, as the next removal would put them back too.
 async fn unfinished_removal(
     path: &Path,
     admin_dir: Option<&Path>,
@@ -224,10 +210,8 @@ async fn unfinished_removal(
     }
 }
 
-/// Delete what Git left of the worktree at `path` once it stopped listing
-/// it, first putting back its `.git` link, whose text was `link` before Git
-/// may have deleted it, so that a deletion cut short again leaves the proof
-/// that the directory is the worktree Git disowned.
+/// Puts back the `.git` link first, so that a deletion cut short again
+/// leaves the proof that the directory is the worktree Git disowned.
 async fn finish_deletion(path: &Path, link: Option<String>) -> Result<()> {
     if let Some(text) = link {
         restore_link(path, text).await?;
@@ -259,9 +243,6 @@ pub enum Leftover {
     Unlinked,
 }
 
-/// What is left at `path` of the linked worktree whose admin directory was
-/// `admin_dir`, when Git disowned it: that directory is gone while a
-/// directory stays at `path` with no `.git` naming another.
 pub async fn disowned(path: &Path, admin_dir: &Path) -> Result<Option<Leftover>> {
     if !off_runtime::is_dir(path).await? || off_runtime::try_exists(admin_dir).await? {
         return Ok(None);
@@ -281,10 +262,6 @@ pub async fn disowned(path: &Path, admin_dir: &Path) -> Result<Option<Leftover>>
     })
 }
 
-/// Whether the directory at `path` is what a `worktree add` of `repo` whose
-/// checkout failed left there when it could not delete every file: its
-/// `.git` link names an admin directory among `repo`'s worktrees that Git
-/// deleted.
 pub async fn left_by_failed_add(path: &Path, repo: &Path) -> Result<bool> {
     let Some(named) = vanished_admin_dir(path).await? else {
         return Ok(false);
@@ -312,9 +289,6 @@ async fn vanished_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
-/// The admin directory the `.git` link of the worktree at `path` names;
-/// `None` when it has none. Git writes a relative link when
-/// `worktree.useRelativePaths` is set.
 fn linked_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
     let link = path.join(".git");
     let Some(contents) = crate::fsutil::read_optional(&link)? else {
@@ -325,11 +299,9 @@ fn linked_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
         .map(Some)
 }
 
-/// The admin directory the `.git` link of the linked worktree at `path`
-/// names, when that directory records `path` as its worktree; read before
-/// a removal that can delete the link, so that only this worktree's admin
-/// directory goes with it. Resolved, since a relative link names it
-/// through the worktree's directory, which the removal deletes.
+/// Read before a removal that can delete the link, so that only this
+/// worktree's admin directory goes with it. Resolved, since a relative link
+/// names it through the worktree's directory, which the removal deletes.
 pub(crate) async fn own_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
     let linked = {
         let path = path.to_owned();
@@ -342,11 +314,8 @@ pub(crate) async fn own_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
     Ok(registered_at(&admin_dir, path).await?.then_some(admin_dir))
 }
 
-/// The admin directory, among those of the repository whose shared Git
-/// directory is `common_dir`, that records the directory at `path` as the
-/// worktree an add finished; `None` when none does, as when Git never
-/// created one there. It reads Git's record, not the worktree's `.git`
-/// link, which an add cut short may not have written yet.
+/// It reads Git's record, not the worktree's `.git` link, which an add cut
+/// short may not have written yet.
 pub async fn admin_dir_at(common_dir: &Path, path: &Path) -> Result<Option<PathBuf>> {
     Ok(match registered_admin_dir(common_dir, path).await? {
         Some(admin_dir) if !adding(&admin_dir).await? => Some(admin_dir),
@@ -354,12 +323,9 @@ pub async fn admin_dir_at(common_dir: &Path, path: &Path) -> Result<Option<PathB
     })
 }
 
-/// Delete what a `git worktree add` at `path` that was cut short left, its
-/// admin directory among those of the repository whose shared Git
-/// directory is `common_dir` and the directory, while that holds nothing
-/// but the `.git` link the add wrote; whether there was any. A directory
-/// with files in it is refused: its checkout may have begun, and anyone
-/// may have worked there since.
+/// A directory with files besides the `.git` link the add wrote is
+/// refused: its checkout may have begun, and anyone may have worked there
+/// since.
 pub async fn discard_unfinished_add(common_dir: &Path, path: &Path) -> Result<bool> {
     let Some(admin_dir) = registered_admin_dir(common_dir, path).await? else {
         return Ok(false);
@@ -422,16 +388,12 @@ async fn registered_admin_dir(common_dir: &Path, path: &Path) -> Result<Option<P
     Ok(None)
 }
 
-/// Whether the add that made the admin directory `admin_dir` is still
-/// under way or was cut short: Git keeps it locked until its checkout
-/// finishes, and Shoal never adds a worktree that stays locked.
+/// Git keeps an add's admin directory locked until its checkout finishes,
+/// and Shoal never adds a worktree that stays locked.
 async fn adding(admin_dir: &Path) -> Result<bool> {
     off_runtime::try_exists(&admin_dir.join("locked")).await
 }
 
-/// Whether the admin directory `admin_dir` records the directory at `path`
-/// as its worktree in its `gitdir` file, relative to it when
-/// `worktree.useRelativePaths` is set.
 async fn registered_at(admin_dir: &Path, path: &Path) -> Result<bool> {
     let gitdir = admin_dir.join("gitdir");
     let text = off_runtime::run(move || {
@@ -445,12 +407,9 @@ async fn registered_at(admin_dir: &Path, path: &Path) -> Result<bool> {
     Ok(resolved(&named).await == resolved(&path.join(".git")).await)
 }
 
-/// Delete the directory of the linked worktree at `path`, whatever it
-/// holds, then its admin directory `admin_dir`, which [`own_admin_dir`]
-/// read, while that still records `path`. Unlike `git worktree prune`, this
-/// takes no other worktree's admin directory, such as that of a workspace
-/// whose removal stopped after Git deleted its link, which the next removal
-/// reads to put the link back.
+/// Unlike `git worktree prune`, this takes no other worktree's admin
+/// directory, such as that of a workspace whose removal stopped after Git
+/// deleted its link, which the next removal reads to put the link back.
 pub(crate) async fn delete_with_admin_dir(path: &Path, admin_dir: Option<PathBuf>) -> Result<()> {
     delete_disowned(path).await?;
     let Some(admin_dir) = admin_dir else {
@@ -476,8 +435,6 @@ async fn delete_admin_dir(admin_dir: PathBuf) -> Result<()> {
     .await
 }
 
-/// Delete the directory of the worktree at `path` that Git disowned,
-/// whatever it holds, keeping its `.git` link until nothing else is left.
 pub async fn delete_disowned(path: &Path) -> Result<()> {
     let path = path.to_owned();
     off_runtime::run(move || {
@@ -486,9 +443,8 @@ pub async fn delete_disowned(path: &Path) -> Result<()> {
     .await
 }
 
-/// Delete the directory `path` and what it holds, its `.git` link last; a
-/// deletion that fails, as when something writes into the directory
-/// meanwhile, leaves the link.
+/// A deletion that fails, as when something writes into the directory
+/// meanwhile, leaves the `.git` link.
 fn delete_link_last(path: &Path) -> std::io::Result<()> {
     if !path.try_exists()? {
         return Ok(());
@@ -516,10 +472,10 @@ fn delete_link_last(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Whether the clean worktree at `path` has submodules, which Git refuses
-/// to remove without `--force`: checked out, or deinitialized while their
-/// repositories stay in its own Git directory. The force also skips Git's
-/// own check for changes, so this makes it first and fails on any.
+/// Git refuses to remove a worktree with submodules without `--force`:
+/// checked out, or deinitialized while their repositories stay in its Git
+/// directory. The force also skips Git's own check for changes, so this
+/// makes it first and fails on any.
 async fn needs_structural_force(path: &Path) -> Result<bool> {
     if !off_runtime::exists(path).await? || !has_submodules(path).await? {
         return Ok(false);
@@ -542,8 +498,6 @@ async fn needs_structural_force(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Git's own test: the worktree's Git directory holds `modules`, or a
-/// submodule is checked out.
 async fn has_submodules(path: &Path) -> Result<bool> {
     let modules = super::git_path(path, "modules").await?;
     Ok(off_runtime::exists(&modules).await?

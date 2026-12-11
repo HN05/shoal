@@ -64,9 +64,6 @@ fn remove_writable(checkout: &Path) {
     std::fs::remove_dir_all(checkout).unwrap();
 }
 
-/// What a workspace removal stopped after Git deleted the `.git` link
-/// leaves: the worktree's directory and its admin directory, which the next
-/// removal reads.
 async fn stopped_removal(repo: &Path, path: &Path) -> std::path::PathBuf {
     let commit = git(repo, &["rev-parse", "HEAD"]).await;
     add_workspace(repo, path, commit.trim()).await.unwrap();

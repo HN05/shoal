@@ -60,9 +60,6 @@ pub fn retain(
     command.env("GIT_CONFIG_COUNT", kept.len().to_string());
 }
 
-/// Pass the setting `key` = `value` to `command`'s Git after those it passes
-/// on already, from those it sets and `env`, so it takes precedence over
-/// every Git config file.
 pub fn add(command: &mut tokio::process::Command, (key, value): (&str, &str), env: &Environment) {
     let index = passed_on(command, env).len();
     command
@@ -71,8 +68,6 @@ pub fn add(command: &mut tokio::process::Command, (key, value): (&str, &str), en
         .env("GIT_CONFIG_COUNT", (index + 1).to_string());
 }
 
-/// The Git settings `command` passes on, as `(key, value)`: those it sets,
-/// else those this process inherited in `env`.
 pub fn passed_on(
     command: &tokio::process::Command,
     env: &Environment,
@@ -100,8 +95,6 @@ pub fn variable(
     set(command, name).unwrap_or_else(|| env.var_os(name).map(ToOwned::to_owned))
 }
 
-/// What `command` itself does with the variable `name`: sets it, removes
-/// it as `None`, or, as `None` outside, leaves it as this process has it.
 pub fn set(command: &tokio::process::Command, name: &str) -> Option<Option<OsString>> {
     let mut set = command.as_std().get_envs();
     set.find(|(set, _)| *set == name)

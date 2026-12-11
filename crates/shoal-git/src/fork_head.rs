@@ -7,18 +7,14 @@ use crate::{forge::numbers::PullNumber, model::Workspace};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForkHead {
-    /// The remote that stands for the fork, which fetches only its head.
     pub remote: String,
     pub url: String,
     pub branch: BranchName,
-    /// A commit the fork's head branch had, which its tracking ref takes,
-    /// so nothing is fetched.
     pub commit: CommitId,
 }
 
-/// Configure `head`'s remote and make the local `branch` track its head
-/// branch and push there, so plain `git push` updates it. It writes the
-/// configuration whether or not `branch` exists yet, so a retry repeats it.
+/// It writes the configuration whether or not `branch` exists yet, so a
+/// retry repeats it.
 /// A remote of that name that fetches from elsewhere is refused.
 pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) -> Result<()> {
     let ForkHead {
@@ -56,10 +52,7 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     Ok(())
 }
 
-/// Drop the settings [`track_fork_head`] gave `branch` when a creation of it
-/// is cancelled before Git created it, so a later branch of that name
-/// pushes as any other. The fork's remote stays, since only that branch
-/// pushes through it.
+/// The fork's remote stays, since only that branch pushes through it.
 pub async fn forget_uncreated(repo: &Path, branch: &BranchName) -> Result<()> {
     ensure!(
         !crate::ref_exists(repo, &crate::local_ref(branch)).await?,
@@ -68,9 +61,8 @@ pub async fn forget_uncreated(repo: &Path, branch: &BranchName) -> Result<()> {
     crate::branch::remove_config(repo, branch).await
 }
 
-/// Refuse a remote named `remote` that fetches from or pushes to anywhere
-/// but the fork at `url`, as Git has it configured, before any rewrite: a
-/// branch that pushed through it would update something else.
+/// A remote that fetches from or pushes to anywhere but the fork would
+/// make a branch that pushed through it update something else.
 async fn ensure_remote_is_the_fork(repo: &Path, remote: &str, url: &str) -> Result<()> {
     for key in ["url", "pushurl"] {
         for configured in crate::config_values(repo, &format!("remote.{remote}.{key}")).await? {
@@ -87,9 +79,6 @@ pub fn remote_name(pull: PullNumber) -> String {
     format!("pr-{pull}")
 }
 
-/// The fork PR whose head `workspace`'s branch pushes to: the assigned PR
-/// it builds on, while the branch pushes through the remote that stands
-/// for that PR's fork.
 pub async fn pull_pushed_to(workspace: &Workspace) -> Result<Option<PullNumber>> {
     let (Some(pull), Some(branch)) = (workspace.assigned_base_pull(), workspace.branch()) else {
         return Ok(None);
@@ -98,8 +87,7 @@ pub async fn pull_pushed_to(workspace: &Workspace) -> Result<Option<PullNumber>>
     Ok((target.remote == remote_name(pull)).then_some(pull))
 }
 
-/// The ref that tracks the head of PR `pull`'s fork where `branch` pushes:
-/// where the fork's remote's fetch refspec stores that branch. A branch
+/// A branch
 /// that pushes elsewhere, as an old name does once renamed, or a refspec
 /// into another ref is refused, so recording a head never moves another
 /// ref.
@@ -123,9 +111,7 @@ pub async fn tracking_ref(repo: &Path, branch: &BranchName, pull: PullNumber) ->
     }
 }
 
-/// Record `commit`, which the forge reports as PR `pull`'s head and which
-/// is fetched, as what its fork has where `branch` pushes. A symbolic
-/// tracking ref is replaced, never followed to the ref it names.
+/// A symbolic tracking ref is replaced, never followed to the ref it names.
 pub async fn record_head(
     repo: &Path,
     branch: &BranchName,

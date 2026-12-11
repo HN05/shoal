@@ -7,8 +7,6 @@ use tokio::process::Command;
 
 use super::run;
 
-/// The diff from the directory `old` to `new`, both relative to `root`,
-/// outside any repository; empty when they hold the same files.
 pub async fn between_directories(root: &Path, old: &str, new: &str) -> Result<String> {
     let mut command = Command::new(super::PROGRAM);
     crate::env::hand_down(command.as_std_mut());
@@ -43,8 +41,6 @@ pub async fn merge_base_of(repo: &Path, head: &str, base: &str) -> Result<Commit
     Ok(run(repo, &["merge-base", base, head]).await?.trim().into())
 }
 
-/// Every best merge base of two commits: more than one in a criss-cross
-/// history, which a merge combines.
 pub async fn merge_bases(repo: &Path, one: &str, other: &str) -> Result<Vec<CommitId>> {
     let output = run(repo, &["merge-base", "--all", one, other]).await?;
     Ok(output.lines().map(CommitId::from).collect())
@@ -54,10 +50,6 @@ pub async fn numstat(repo: &Path, rev: &str) -> Result<String> {
     run(repo, &["diff", "--numstat", rev, "--"]).await
 }
 
-/// `git diff` in the worktree at `repo` since `rev`, as a caller on another
-/// machine shows it: under the repository's own Git config, without a
-/// pager, coloured and as wide as `display` says. Its caller pipes and
-/// reads what it writes.
 pub fn shown_elsewhere(repo: &Path, rev: &str, display: DiffDisplay) -> Command {
     let mut command = super::command(repo);
     let color = match display.color {

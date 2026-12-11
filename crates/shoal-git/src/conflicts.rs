@@ -45,7 +45,6 @@ pub async fn changed_on_both_sides(
     Ok(changed)
 }
 
-/// Whether `target` holds each change `head` made to `path` since `base`.
 async fn carried(repo: &Path, base: &str, head: &str, target: &str, path: &str) -> Result<bool> {
     let ours = copies::changes(repo, base, head, path).await?;
     let theirs = copies::changes(repo, base, target, path).await?;

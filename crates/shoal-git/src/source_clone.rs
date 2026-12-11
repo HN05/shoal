@@ -1,6 +1,3 @@
-//! The clone of a content source's repository that the daemon keeps in its
-//! state directory and reads in place: one branch, checked out, that follows
-//! the remote.
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -16,9 +13,7 @@ const BRANCH_KEY: &str = "shoal.sourceBranch";
 
 const UPSTREAM: &str = "@{upstream}";
 
-/// Clone `branch` of `url`, or its default branch, into `destination`, with
-/// the user's Git configuration and credentials but no prompt, since no
-/// terminal answers the daemon.
+/// No prompt, since no terminal answers the daemon.
 pub async fn clone(url: &str, branch: Option<&BranchName>, destination: &Path) -> Result<()> {
     let mut command = Command::new(PROGRAM);
     crate::env::hand_down(command.as_std_mut());
@@ -59,8 +54,6 @@ pub async fn check_out(repo: &Path, commit: &CommitId) -> Result<()> {
     Ok(())
 }
 
-/// The branch of the remote that the clone at `repo` follows, which an
-/// edit pushes to.
 pub async fn followed_branch(repo: &Path) -> Result<BranchName> {
     let upstream = run_isolated(repo, &["rev-parse", "--abbrev-ref", UPSTREAM]).await?;
     let branch = (upstream.trim().strip_prefix("origin/"))
@@ -68,14 +61,10 @@ pub async fn followed_branch(repo: &Path) -> Result<BranchName> {
     Ok(BranchName::from(branch))
 }
 
-/// The commit the clone at `repo` has checked out.
 pub async fn head(repo: &Path) -> Result<CommitId> {
     resolve_commit(repo, "HEAD", run_isolated).await
 }
 
-/// Check out `commit` of the clone at `repo` at `worktree`, a new worktree
-/// on no branch, where an edit is made and pushed while the clone itself
-/// stays as the remote has it.
 pub async fn add_edit_worktree(repo: &Path, worktree: &Path, commit: &CommitId) -> Result<()> {
     super::detached::remove(worktree).await?;
     run_isolated(repo, &["worktree", "prune"]).await?;
@@ -98,9 +87,6 @@ pub async fn add_edit_worktree(repo: &Path, worktree: &Path, commit: &CommitId) 
     .map(drop)
 }
 
-/// Commit everything that changed under `path`, relative to `worktree`,
-/// ignored files included, with `message`, with the user's identity;
-/// whether there was anything to commit.
 pub async fn commit_path(worktree: &Path, path: &str, message: &str) -> Result<bool> {
     // Forced: an ignore rule of the source must not drop a file of the edit.
     run_isolated(worktree, &["add", "--all", "--force", "--", path]).await?;
@@ -112,15 +98,12 @@ pub async fn commit_path(worktree: &Path, path: &str, message: &str) -> Result<b
     Ok(true)
 }
 
-/// How a push of an edit ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Pushed {
     Done(CommitId),
-    /// The remote's branch moved on, so the push would have dropped commits.
     Rejected,
 }
 
-/// Push the commit checked out at `worktree` to `branch` of `origin`.
 pub async fn push(worktree: &Path, branch: &BranchName) -> Result<Pushed> {
     let head = resolve_commit(worktree, "HEAD", run_isolated).await?;
     let refspec = format!("HEAD:{}", super::local_ref(branch));
@@ -146,8 +129,6 @@ pub async fn push(worktree: &Path, branch: &BranchName) -> Result<Pushed> {
     )
 }
 
-/// Whether `git push --porcelain` printed that the remote refused a ref
-/// because it moved on.
 fn rejected(porcelain: &str) -> bool {
     (porcelain.lines()).any(|line| line.starts_with('!') && line.contains("[rejected]"))
 }

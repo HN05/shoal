@@ -20,9 +20,6 @@ pub async fn names_in_use(repo: &Path) -> Result<Vec<BranchName>> {
         .collect())
 }
 
-/// The selectors that open an existing branch, as `git switch` takes them:
-/// every local branch, every remote one as `remote/branch`, and the bare
-/// name of a remote branch that no local branch or other remote has.
 pub async fn selectors(repo: &Path) -> Result<Vec<String>> {
     Ok(switch_selectors(&branch_refs(repo).await?))
 }
@@ -69,11 +66,11 @@ pub async fn create(repo: &Path, name: &BranchName, rev: &str) -> Result<String>
     crate::run_isolated(repo, &args).await
 }
 
-/// Delete a local branch only while it still points at `commit`, so a
-/// branch that moved meanwhile stays; a symbolic ref goes itself, never its
-/// target. Its configuration goes too, as `git branch -D` removes it, so a
-/// branch created later under the name does not inherit its upstream. The
-/// caller checks that no worktree has it checked out.
+/// A symbolic ref goes itself, never its target. Its configuration goes
+/// too, as `git branch -D` removes it, so a branch created later under the
+/// name does not inherit its upstream. `git update-ref` deletes a
+/// checked-out branch too, so the caller checks that no worktree has it
+/// checked out.
 pub async fn delete_at(repo: &Path, name: &BranchName, commit: &CommitId) -> Result<()> {
     crate::run_isolated(
         repo,
@@ -158,9 +155,6 @@ pub async fn commit_summary(repo: &Path, rev: &str) -> Result<(UnixTime, String)
     Ok((UnixTime::from_seconds(time.parse()?), subject.to_owned()))
 }
 
-/// Create the local branch `name` at the detached HEAD of `worktree` and
-/// check it out there, keeping the worktree's changes; an existing branch
-/// is an error.
 pub async fn create_at_head(worktree: &Path, name: &BranchName) -> Result<String> {
     crate::run_isolated(
         worktree,
@@ -182,7 +176,6 @@ pub async fn rename(repo: &Path, from: &BranchName, to: &BranchName) -> Result<S
     Ok(renamed)
 }
 
-/// Fast-forward a checkout without recursive submodule updates.
 pub async fn fast_forward(repo: &Path, rev: &str) -> Result<String> {
     crate::run_without_submodules(
         repo,

@@ -6,9 +6,6 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use shoal_refs::{BranchName, CommitId};
 
-/// Create a linked worktree of `repo` at `path` at `rev`, on `branch`,
-/// which it creates at `rev` first when `new_branch`, or without one, with
-/// no file checked out and an empty index. No hooks run.
 pub async fn add_worktree(
     repo: &Path,
     path: &Path,
@@ -42,9 +39,7 @@ async fn add_unchecked_out(
     .map(drop)
 }
 
-/// Give the worktree at `copy`, which [`add_worktree`] created at `head`,
-/// the index, worktree config and files of the worktree at `source`, which
-/// must still be at `head` once its index is read; its `.git` file stays.
+/// `source` must still be at `head` once its index is read.
 pub async fn fill(source: &Path, copy: &Path, head: &CommitId) -> Result<()> {
     copy_admin_file(source, copy, "config.worktree").await?;
     fill_index_and_files(source, copy, head).await
@@ -60,11 +55,7 @@ async fn fill_index_and_files(source: &Path, copy: &Path, head: &CommitId) -> Re
     crate::fsutil::copy::clone_worktree(source, copy).await
 }
 
-/// Give the existing worktree at `copy` the HEAD `head` of the worktree at
-/// `source`, moving its branch there when it is on one, then its index and
-/// files in place of its own; its `.git` file and worktree config, such as
-/// a Git profile, stay. Its own files are gone, so the caller keeps what it
-/// needs of them first.
+/// Its own files are gone, so the caller keeps what it needs of them first.
 pub async fn refill(source: &Path, copy: &Path, head: &CommitId) -> Result<()> {
     super::run_isolated(copy, &["reset", "--quiet", "--soft", head.as_str(), "--"]).await?;
     crate::fsutil::copy::clear_worktree(copy).await?;
@@ -98,8 +89,6 @@ pub async fn shared_metadata(worktree: &Path) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-/// The directories at or below `dirs` of `root` whose `.git` is a file,
-/// which names Git metadata elsewhere, without following symbolic links.
 fn linked_below(root: &Path, dirs: Vec<String>) -> Result<Vec<String>> {
     let mut linked = Vec::new();
     let mut pending: Vec<_> = dirs.into_iter().map(|dir| root.join(dir)).collect();

@@ -5,9 +5,6 @@ use super::*;
 const PRUNED: &str = "Preparing worktree (checking out 'first-2')\n\
      fatal: could not open '.git/worktrees/first-2/locked' for writing: No such file or directory";
 
-/// A command that records its run in `runs`, then fails with `stderr` on
-/// the runs `failing` names, a shell test of the run's number, and prints
-/// `added` otherwise.
 fn add(runs: &Path, failing: &str, stderr: &str) -> impl Fn() -> Command {
     let script = format!(
         "echo run >> '{runs}'; n=$(wc -l < '{runs}'); \

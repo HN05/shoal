@@ -58,8 +58,6 @@ pub async fn upstream_ref(repo: &Path, name: &BranchName) -> Result<String> {
         .unwrap_or_default())
 }
 
-/// The remote-tracking ref of `default`'s upstream as its remote's fetch
-/// refspec maps it, when a fetch has stored it.
 pub async fn tracking_ref(path: &Path, default: &BranchName) -> Result<Option<String>> {
     let tracking = upstream_ref(path, default).await?;
     let tracking = tracking.trim();

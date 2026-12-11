@@ -16,9 +16,6 @@ use tokio::process::Command;
 
 use crate::{fsutil::off_runtime, subprocess};
 
-/// Delete `branch` of the repository at `url` as `login` while it points to
-/// `head`, or refuse it, deleting nothing, once it does not. The push
-/// leaves out the Git variables of `env`, which this process inherited.
 pub async fn delete_at(
     url: &str,
     branch: &BranchName,
@@ -33,9 +30,8 @@ pub async fn delete_at(
     concluded(pushed, branch, head)
 }
 
-/// The empty repository a deletion pushes from, with the credential cache
-/// that holds its login, in a directory only this user reads, as the cache
-/// requires of its socket's.
+/// Only this user reads its directory, as the credential cache requires of
+/// its socket's.
 struct Scratch {
     directory: tempfile::TempDir,
     inherited: crate::env::Environment,
@@ -124,9 +120,6 @@ impl Scratch {
         stopped.map(drop)
     }
 
-    /// Git in the repository with only the credential cache to sign in
-    /// with, for the URL's host alone, following no redirect elsewhere and
-    /// asking no one for a login.
     fn git(&self) -> Command {
         let socket = self.socket();
         let socket = crate::shell::quote(&[socket.to_string_lossy()]);
@@ -141,12 +134,10 @@ impl Scratch {
         command
     }
 
-    /// Git in `directory` without configuration beyond the repository's: none
-    /// from the system, the user's files or the `GIT_` variables this process
-    /// inherited, as `inherited` holds them, which could send it elsewhere,
-    /// sign it in as someone else or log what it sends, and with the scratch
-    /// directory as its home, which keeps out the user's `.netrc`, whose login
-    /// libcurl would send first.
+    /// Configuration from the system, the user's files or inherited `GIT_`
+    /// variables could send the push elsewhere, sign it in as someone else
+    /// or log what it sends. The scratch home keeps out the user's `.netrc`,
+    /// whose login libcurl would send first.
     fn unconfigured(&self, directory: &Path) -> Command {
         let mut command = crate::isolated_command(directory);
         for name in self.inherited.names() {

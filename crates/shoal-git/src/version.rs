@@ -13,10 +13,6 @@ pub(crate) type Release = (u32, u32);
 /// for an option it lacks.
 const USAGE: i32 = 129;
 
-/// The stdout of `output`, a run of `program` that needs Git `needed`,
-/// checked as [`subprocess::checked_output`] does. A failure says that Git
-/// `needed` or newer is required only when Git refused the arguments or the
-/// installed Git is older; any other failure is Git's own.
 pub(crate) async fn checked_output(
     program: &str,
     output: io::Result<Output>,

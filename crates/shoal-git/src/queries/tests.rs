@@ -1,8 +1,6 @@
 use super::*;
 use crate::test_support::{git, reftable_repository, repository};
 
-/// The ways a test repository keeps its refs: in files, which gix reads,
-/// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
 async fn head_reads(create: Create) {

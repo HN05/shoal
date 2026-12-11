@@ -79,8 +79,6 @@ fn a_repository_in_a_ceiling_directory_reads_as_git_does() {
     });
 }
 
-/// Read the repository from within, where it is a ceiling Git never
-/// enters, and from the ceiling itself, which Git reads.
 #[tokio::test]
 #[ignore = "run by a_repository_in_a_ceiling_directory_reads_as_git_does"]
 async fn a_ceiling_helper() {
@@ -95,9 +93,6 @@ const HELPER_REPOSITORY: &str = "SHOAL_TEST_HELPER_REPOSITORY";
 const HELPER_INSTALLATION: &str = "SHOAL_TEST_INSTALLATION_CONFIG";
 const HELPER_SYSTEM: &str = "SHOAL_TEST_SYSTEM_CONFIG";
 
-/// Run this binary's ignored test `helper` in a process of its own, which
-/// reads `repo` in the environment `environment` gives it, apart from the
-/// other tests' environment; it must pass.
 fn run_helper(
     helper: &str,
     repo: &Path,
@@ -126,8 +121,6 @@ fn a_ref_namespace_leaves_reads_as_git_reads_them() {
     });
 }
 
-/// Read refs Git sees whatever `GIT_NAMESPACE` names, in a process whose
-/// environment sets it.
 #[tokio::test]
 #[ignore = "run by a_ref_namespace_leaves_reads_as_git_reads_them"]
 async fn a_namespaced_read_helper() {
@@ -158,10 +151,6 @@ fn the_config_files_of_the_git_shoal_runs_are_read() {
     });
 }
 
-/// A directory in `root` holding a Git whose config files lie where gix
-/// would not look on its own, as Homebrew Git's do: asked as Git is, it
-/// names the files [`HELPER_INSTALLATION`] and [`HELPER_SYSTEM`] name, and
-/// it runs the Git `path` finds for everything else.
 fn config_reporting_git(root: &Path, path: &std::ffi::OsStr) -> std::path::PathBuf {
     let real = crate::fsutil::executables::find_executable("git".as_ref(), path).unwrap();
     let bin = root.join("bin");
@@ -192,11 +181,6 @@ async fn a_config_files_helper() {
 
 const HELPER_EXPECTED: &str = "SHOAL_TEST_EXPECTED_VALUE";
 
-/// Run [`a_system_config_helper`] with the Git [`config_reporting_git`]
-/// writes first on `PATH`, which names a system file setting
-/// `shoal.system` to `asked`, and a parent's answer for the Git `handed_by`
-/// gives, or the reporting Git where `None`, which names a file setting it to
-/// `handed`; the helper must read `expected`.
 fn read_system_config_handed_down(handed_by: Option<&Path>, expected: &str) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
@@ -296,8 +280,6 @@ fn a_process_that_hands_down_asks_git_for_its_system_config() {
     });
 }
 
-/// Run Git as a fresh daemon or wrapper does, which asks Git for the
-/// system config it hands down before anything else knows it.
 #[tokio::test]
 #[ignore = "run by a_process_that_hands_down_asks_git_for_its_system_config"]
 async fn a_handing_down_helper() {
@@ -420,9 +402,6 @@ async fn a_directory_condition_both_checkouts_match_alike_reads_in_process() {
     assert_eq!(reader(&linked).await, "git");
 }
 
-/// A repository whose config includes `remote.pushDefault = fork` on a
-/// condition on its remote's URL, which `url` in its config, after the
-/// condition, sets: as a section of its own, or through a later include.
 fn remote_conditioned(root: &Path, url: &str) -> std::path::PathBuf {
     let repo = repository(root, "repo");
     let included = root.join("included.gitconfig");
@@ -581,9 +560,6 @@ fn a_remote_only_inherited_config_defines_is_not_the_repositorys() {
     });
 }
 
-/// Find no URL for remotes only the global config and the environment
-/// define, as `git remote get-url` finds none, then one for a remote the
-/// repository's config also names.
 #[tokio::test]
 #[ignore = "run by a_remote_only_inherited_config_defines_is_not_the_repositorys"]
 async fn an_inherited_remote_helper() {
