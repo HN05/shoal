@@ -201,9 +201,10 @@ Leptos draws from the core's screen, which the client reads again after each
 message. A part of the page redraws only when what it shows changed, so a
 field keeps its focus and a timeline its place while the user types.
 
-Text an agent or a user wrote shows as Markdown. An agent's output is not
-trusted: the client shows HTML in it as text, loads no image it names and
-opens only web and mail links.
+What an agent wrote, in its session or in a thread, shows as Markdown.
+What the user wrote shows as they typed it, as in the terminal client. An
+agent's output is not trusted: the client shows HTML in it as text, loads
+no image it names and opens only web and mail links.
 
 The web client reaches no Shoal yet. Until the gateway exists, it answers
 the core's daemon effects from sample records and refuses every write. It
