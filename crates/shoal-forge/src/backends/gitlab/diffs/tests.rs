@@ -2,9 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// What a merge request's diffs list for an edit, an added, an empty, a
-/// deleted, a renamed and edited file, a mode change, and files whose names
-/// Git quotes.
 fn listed() -> Vec<Value> {
     let file =
         |old: &str, new: &str, modes: (&str, &str), flags: (bool, bool, bool), diff: &str| {
@@ -70,7 +67,6 @@ fn listed() -> Vec<Value> {
     ]
 }
 
-/// The files of the merge request's base.
 const BASE: &[(&str, &str)] = &[
     ("edited.txt", "one\ntwo\nthree\n"),
     ("gone.txt", "gone\n"),
@@ -111,8 +107,6 @@ fn a_rebuilt_diff_names_what_happened_to_each_file() -> Result<()> {
     Ok(())
 }
 
-/// A file GitLab says it left out, or an edited file without hunks, would
-/// drop from the diff unnoticed.
 #[test]
 fn a_file_whose_hunks_gitlab_left_out_refuses_the_rebuild() {
     let without_hunks = |field: Option<&str>| {
@@ -129,8 +123,6 @@ fn a_file_whose_hunks_gitlab_left_out_refuses_the_rebuild() {
     }
 }
 
-/// What `git apply --check` says of `diff` in `directory`, run apart from
-/// any repository, config or Git variable of the test's own.
 fn git_apply_check(directory: &std::path::Path, diff: &str) -> Result<std::process::Output> {
     let patch = tempfile::NamedTempFile::new()?.into_temp_path();
     std::fs::write(&patch, diff)?;

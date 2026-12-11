@@ -1,6 +1,3 @@
-//! GitHub's diff of a PR, which it serves for the PR's read in its diff
-//! media type. Unlike its list of changed files, that diff keeps every
-//! file's patch.
 use anyhow::Result;
 
 use super::GitHub;
@@ -13,6 +10,8 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, numbers::PullNumber};
 
+/// Unlike GitHub's list of changed files, the diff in this media type keeps
+/// every file's patch.
 const DIFF_MEDIA: &str = "application/vnd.github.diff";
 
 impl PullDiffs for GitHub {

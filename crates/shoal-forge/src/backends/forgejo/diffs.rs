@@ -1,4 +1,3 @@
-//! Forgejo's diff of a PR, which it serves as a file of the PR.
 use anyhow::Result;
 
 use super::Forgejo;

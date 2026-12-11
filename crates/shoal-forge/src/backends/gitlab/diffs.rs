@@ -1,5 +1,3 @@
-//! GitLab's diff of a merge request: its raw diffs, or on an instance
-//! older than them, Git's format rebuilt from the files its diffs list.
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
@@ -29,6 +27,7 @@ impl PullDiffs for GitLab {
             .await?
         {
             Ok(diff) => Ok(diff),
+            // An instance older than raw diffs answers 404.
             Err(_) => {
                 let files = repo
                     .pages(account, &format!("{merge_request}/diffs"))
@@ -39,8 +38,6 @@ impl PullDiffs for GitLab {
     }
 }
 
-/// The diff in Git's format of the changed `files` a merge request's
-/// diffs list.
 fn rebuilt(files: &[Value]) -> Result<String> {
     files
         .iter()
@@ -48,7 +45,6 @@ fn rebuilt(files: &[Value]) -> Result<String> {
         .collect()
 }
 
-/// A changed file as a merge request's diffs list it.
 struct ChangedFile<'a> {
     old_path: &'a str,
     new_path: &'a str,
@@ -57,9 +53,8 @@ struct ChangedFile<'a> {
     added: bool,
     deleted: bool,
     renamed: bool,
-    /// Its hunks, without the file's header.
+    /// GitLab gives the hunks without the file's header.
     hunks: &'a str,
-    /// GitLab left its hunks out, as too large or collapsed.
     left_out: bool,
 }
 
@@ -84,7 +79,6 @@ impl<'a> ChangedFile<'a> {
         })
     }
 
-    /// Its part of the diff: its header, then its hunks.
     fn diff(&self) -> Result<String> {
         ensure!(
             !self.lacks_hunks(),
@@ -96,16 +90,12 @@ impl<'a> ChangedFile<'a> {
         Ok(diff)
     }
 
-    /// Whether GitLab left out hunks the file has: it says so, or an
-    /// edited file, whose change only hunks can show, has none.
     fn lacks_hunks(&self) -> bool {
         let edited =
             !(self.added || self.deleted || self.renamed) && self.old_mode == self.new_mode;
         self.left_out || (edited && self.hunks.is_empty())
     }
 
-    /// The lines Git writes before a file's hunks: the paths, and what
-    /// happened to the file and its mode.
     fn header(&self) -> String {
         let (old, new) = (quoted(self.old_path), quoted(self.new_path));
         let mut header = format!(
@@ -129,9 +119,8 @@ impl<'a> ChangedFile<'a> {
         header
     }
 
-    /// Its hunks under the lines that name each side's file. A file
-    /// without hunks, such as an empty or a binary one, keeps what GitLab
-    /// says of it.
+    /// A file without hunks, such as an empty or a binary one, keeps what
+    /// GitLab says of it.
     fn body(&self) -> String {
         let mut body = String::new();
         if self.hunks.starts_with("@@") {

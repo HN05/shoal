@@ -1,5 +1,3 @@
-//! Bitbucket's diff of a pull request, which it serves by redirecting to
-//! the diff of the pull request's commits.
 use anyhow::Result;
 
 use super::Bitbucket;
