@@ -25,6 +25,7 @@ use tokio::{
 };
 
 use shoal_protocol::{
+    devices::GatewayPass,
     paths::Paths,
     processes::Identity,
     protocol::{
@@ -41,6 +42,11 @@ pub trait Daemon: Sync {
     /// Carry `token`, which an approval of what the command does granted
     /// it, in the requests from now on, where the daemon keeps grants.
     fn hold_grant(&self, _token: ScopeToken) {}
+    /// What the requests present as the gateway's, none for every caller
+    /// but the gateway.
+    fn gateway(&self) -> Option<GatewayPass> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -228,6 +234,7 @@ async fn scope_reaching(
 fn request_to(daemon: &impl Daemon, method: impl Into<Method>) -> Request {
     Request {
         scope: daemon.scope(),
+        gateway: daemon.gateway(),
         ..Request::new(method)
     }
 }
@@ -458,7 +465,7 @@ fn awaits_update(method: &Method, error: &anyhow::Error) -> bool {
         && !method.controls_daemon()
 }
 
-async fn connect(paths: &Paths) -> Result<UnixStream> {
+pub(crate) async fn connect(paths: &Paths) -> Result<UnixStream> {
     UnixStream::connect(&paths.socket)
         .await
         .map_err(|error| match unresponsive(paths) {
