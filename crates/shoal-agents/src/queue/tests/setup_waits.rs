@@ -196,13 +196,9 @@ async fn a_paused_machine_lets_an_at_once_start_lapse_rather_than_hold_its_slot(
         .pause(Some(shoal_protocol::time::UnixTime::now()));
     release(&fixture, &child).await;
     let id = entry.id.clone();
-    let at_once: bool = (fixture.agents.store)
-        .read(move |db| {
-            let record = crate::queue::store::record::get(db.state(), &id);
-            Ok(record.is_some_and(|record| record.entry().starts_at_once))
-        })
-        .await
-        .unwrap();
+    let state = fixture.agents.store.state();
+    let record = crate::queue::store::record::get(&state, &id);
+    let at_once = record.is_some_and(|record| record.entry().starts_at_once);
     assert!(!at_once, "the pause let its at-once admission lapse");
     assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
 }

@@ -49,7 +49,7 @@ use shoal_store;
 use shoal_store::StoredExecution;
 use shoal_store::among::Among;
 use shoal_store::lifecycle::Generation;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
@@ -1303,19 +1303,19 @@ pub fn agent_executions(state: &State) -> Result<Vec<Execution>> {
 
 /// The executions of the space `id` that run an agent, other than those
 /// whose restore waits in the queue, which run none yet.
-pub fn running_agents(db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
-    let agents = unrestored_agents(db, &Among::new([id]))?.into_iter();
+pub fn running_agents(state: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    let agents = unrestored_agents(state, &Among::new([id]))?.into_iter();
     Ok(agents.map(|execution| execution.id).collect())
 }
 
 /// The states of the executions [`running_agents`] lists, of each space
 /// `among` covers that has any.
 pub fn agent_states(
-    db: &Read<'_>,
+    state: &State,
     among: &Among,
 ) -> Result<HashMap<SpaceId, Vec<crate::state::ExecutionState>>> {
     let mut states: HashMap<SpaceId, Vec<_>> = HashMap::new();
-    for execution in unrestored_agents(db, among)? {
+    for execution in unrestored_agents(state, among)? {
         states
             .entry(execution.space_id)
             .or_default()
@@ -1325,16 +1325,14 @@ pub fn agent_states(
 }
 
 /// The executions [`running_agents`] lists, of the spaces `among` covers.
-fn unrestored_agents(db: &Read<'_>, among: &Among) -> Result<Vec<Execution>> {
-    let restoring: HashSet<&ExecutionId> = (shoal_store::agent_queue::all(db.state()).into_iter())
+fn unrestored_agents(state: &State, among: &Among) -> Result<Vec<Execution>> {
+    let restoring: HashSet<&ExecutionId> = (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
         .filter_map(|entry| entry.execution())
         .collect();
-    Ok(
-        (shoal_store::executions_among(db.state(), among)?.into_iter())
-            .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
-            .collect(),
-    )
+    Ok((shoal_store::executions_among(state, among)?.into_iter())
+        .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
+        .collect())
 }
 
 /// The agent execution `id` runs, when it runs one.

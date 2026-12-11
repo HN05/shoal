@@ -567,10 +567,7 @@ async fn start(
     // Before requests, so a leftover number selects no space. A waiting
     // CI job's entry outlives the daemon, and so does its space.
     let tasks = async {
-        let queued = manager
-            .store
-            .read(|db| Ok(agent_queue::jobs::spaces(db.state())))
-            .await?;
+        let queued = agent_queue::jobs::spaces(&manager.store.state());
         manager.spaces.remove_leftover_tasks(queued).await
     };
     startup

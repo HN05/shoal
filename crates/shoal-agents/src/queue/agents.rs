@@ -54,10 +54,7 @@ impl Agents {
     /// its removal record keeps it, which
     /// [`kept_launches::kept`](super::kept_launches::kept) decides.
     pub async fn unstarted_launch(&self, id: &SpaceId) -> Result<Option<KeptLaunch>> {
-        let id = id.clone();
-        (self.store)
-            .read(move |db| super::kept_launches::read(db, &id))
-            .await
+        super::kept_launches::read(&self.store.state(), id)
     }
 
     /// Queue `launch` in the `space` a start recorded, linking `pr` as it

@@ -55,20 +55,15 @@ impl Runner {
     /// is still to start: under a claim that runs, or, after a restart cut
     /// one short, once its workspace runs an execution the next pass adopts.
     async fn starting_or_running_jobs(&self) -> Result<Vec<ActiveJob>> {
-        let records = self.records.clone();
-        let (admitted, claimed, executions) = self
-            .store
-            .read(move |tx| {
-                let admitted = records.queue().admitted_jobs(tx.state())?;
-                let executions = records.executions().recorded_executions(tx.state());
-                let mut claimed = Vec::new();
-                for job in super::claimed::claims(tx.state()) {
-                    let claiming = super::claiming(tx.state(), &job.id);
-                    claimed.push((job, claiming));
-                }
-                Ok((admitted, claimed, executions))
+        let state = self.store.state();
+        let admitted = self.records.queue().admitted_jobs(&state)?;
+        let executions = self.records.executions().recorded_executions(&state);
+        let claimed: Vec<_> = (super::claimed::claims(&state).into_iter())
+            .map(|job| {
+                let claiming = super::claiming(&state, &job.id);
+                (job, claiming)
             })
-            .await?;
+            .collect();
         let claimed_ids: std::collections::HashSet<_> =
             claimed.iter().map(|(job, _)| job.id.clone()).collect();
         let starting = (admitted.into_iter())

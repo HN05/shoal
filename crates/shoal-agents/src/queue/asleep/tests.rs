@@ -1,6 +1,4 @@
 use shoal_store::agent_queue::EntryState;
-use shoal_store::test_support::queries::statements_run;
-use shoal_store::test_support::read_with;
 use shoal_store::test_support::seeds;
 
 use super::*;
@@ -27,24 +25,18 @@ fn asleep(db: &shoal_store::Write<'_>, id: &SpaceId) {
 }
 
 #[test]
-fn reading_more_asleep_agents_runs_no_more_statements() {
+fn the_asleep_agents_of_the_spaces_among_covers_are_read() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = ["first", "second", "third"].map(SpaceId::from);
     let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     for space in &spaces {
         asleep(&tx, space);
     }
-    tx.commit().unwrap();
-    let (one, alone) = statements_run(&mut db, |db| {
-        let read = read_with(db, crate::migrations::TESTED).unwrap();
-        among(&read, &Among::new(&spaces[..1]), false).unwrap()
-    });
-    let (all, together) = statements_run(&mut db, |db| {
-        let read = read_with(db, crate::migrations::TESTED).unwrap();
-        among(&read, &Among::new(&spaces), false).unwrap()
-    });
-    assert_eq!((one.len(), all.len()), (1, 3));
-    assert_eq!(together, alone);
+    let state = tx.state();
+    let one = among(&state, &Among::new(&spaces[..1]), false);
+    let all = among(&state, &Among::new(&spaces), false);
+    assert_eq!(one.keys().collect::<Vec<_>>(), [&spaces[0]]);
+    assert_eq!(all.len(), 3);
 }
 
 #[test]

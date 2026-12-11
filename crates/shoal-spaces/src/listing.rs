@@ -44,8 +44,11 @@ impl Spaces {
                 let workspaces = workspace::workspaces_within(tx, &*records, root.as_ref())?;
                 let mut recorded = (workspaces.into_iter())
                     .map(|workspace| {
-                        let stored =
-                            crate::spaces::sessions::stored_agents(tx, &*records, &workspace.id)?;
+                        let stored = crate::spaces::sessions::stored_agents(
+                            tx.state(),
+                            &*records,
+                            &workspace.id,
+                        )?;
                         Ok((Space::from(workspace), stored))
                     })
                     .collect::<Result<Vec<_>>>()?;

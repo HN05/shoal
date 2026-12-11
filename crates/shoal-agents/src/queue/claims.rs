@@ -50,16 +50,11 @@ impl Agents {
     /// blocks it any longer.
     async fn starts_released_at_once(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |tx| {
-                let state = tx.state();
-                let waiting = super::store::record::entry(state, &id)
-                    .filter(|entry| entry.state() == QueueState::Queued);
-                Ok(waiting.is_some_and(|entry| {
-                    entry.queued.entry().starts_at_once
-                        && !super::blockers::records::blocked(state, &id)
-                }))
-            })
-            .await
+        let state = self.store.state();
+        let waiting = super::store::record::entry(&state, &id)
+            .filter(|entry| entry.state() == QueueState::Queued);
+        Ok(waiting.is_some_and(|entry| {
+            entry.queued.entry().starts_at_once && !super::blockers::records::blocked(&state, &id)
+        }))
     }
 }

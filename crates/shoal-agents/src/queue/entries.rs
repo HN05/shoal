@@ -324,24 +324,20 @@ impl Agents {
 
     pub async fn queued_plan(&self, id: &QueueEntryId) -> Result<QueuedPlan> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let found =
-                    record::entry(db.state(), &id).context("queue entry no longer exists")?;
-                ensure!(
-                    found.kind() == QueueKind::Launch,
-                    "queue entry is no launch; it has no launch plan"
-                );
-                let start = queued_start(found.queued)?;
-                let entry = entry(found)?;
-                ensure!(
-                    entry.state == QueueState::Starting,
-                    "queue entry {} is still waiting for a heavy slot",
-                    entry.name
-                );
-                Ok(QueuedPlan { entry, start })
-            })
-            .await
+        let state = self.store.state();
+        let found = record::entry(&state, &id).context("queue entry no longer exists")?;
+        ensure!(
+            found.kind() == QueueKind::Launch,
+            "queue entry is no launch; it has no launch plan"
+        );
+        let start = queued_start(found.queued)?;
+        let entry = entry(found)?;
+        ensure!(
+            entry.state == QueueState::Starting,
+            "queue entry {} is still waiting for a heavy slot",
+            entry.name
+        );
+        Ok(QueuedPlan { entry, start })
     }
 
     /// Hold the queue gate for an agent taking over `entry`'s slot. Refuses an
@@ -416,19 +412,14 @@ impl Agents {
     /// Whether the entry `id` still waits or starts.
     pub async fn queue_entry_present(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| Ok(shoal_store::agent_queue::get(db.state(), &id).is_some()))
-            .await
+        Ok(shoal_store::agent_queue::get(&self.store.state(), &id).is_some())
     }
 
     pub async fn queue_entry_starting(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let entry = shoal_store::agent_queue::get(db.state(), &id);
-                Ok(entry.is_some_and(|entry| entry.state == EntryState::Starting))
-            })
-            .await
+        let state = self.store.state();
+        let entry = shoal_store::agent_queue::get(&state, &id);
+        Ok(entry.is_some_and(|entry| entry.state == EntryState::Starting))
     }
 
     /// Record the space `space` names as the one the launch `id` starts its
@@ -481,9 +472,10 @@ impl Agents {
     /// starts.
     pub async fn has_queued_launch(&self, space_id: &SpaceId) -> Result<bool> {
         let space_id = space_id.to_owned();
-        self.store
-            .read(move |db| Ok(super::store::has_queued_launch(db.state(), &space_id)))
-            .await
+        Ok(super::store::has_queued_launch(
+            &self.store.state(),
+            &space_id,
+        ))
     }
 
     /// The workspaces in which an agent launch or restore waits in the queue

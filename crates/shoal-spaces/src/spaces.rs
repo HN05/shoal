@@ -30,17 +30,17 @@ pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Re
 /// its agent's state, sleep, wake, restart and place in the queue, and its
 /// links.
 pub fn load_recorded<P: RepositoryPart>(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     space: &mut Space<P>,
 ) -> Result<()> {
-    let agent = records.turns().agent_record(db, &space.id)?;
+    let agent = records.turns().agent_record(state, &space.id)?;
     space.agent_state = agent.state;
     space.sleep = agent.sleep;
     space.wake_at = agent.wake_at;
     space.asleep = agent.asleep;
     space.restart = agent.restart;
-    space.links = records.links().space_links(db.state(), &space.id)?;
+    space.links = records.links().space_links(state, &space.id)?;
     Ok(())
 }
 

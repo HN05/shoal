@@ -384,7 +384,7 @@ pub fn recorded_within(
 ) -> Result<Vec<(Space, spaces::sessions::StoredAgents)>> {
     (recorded(db, records, owner, Rows::Chats { root })?.into_iter())
         .map(|chat| {
-            let stored = spaces::sessions::stored_agents(db, records, &chat.id)?;
+            let stored = spaces::sessions::stored_agents(db.state(), records, &chat.id)?;
             Ok((chat, stored))
         })
         .collect()
@@ -443,7 +443,7 @@ fn recorded_rows(
         .map(|space| {
             let mut chat = chat(state, space, &repositories, owner, &rows)?;
             spaces::load_shared(db, &mut chat)?;
-            spaces::load_recorded(db, records, &mut chat)?;
+            spaces::load_recorded(state, records, &mut chat)?;
             Ok(chat)
         })
         .collect()

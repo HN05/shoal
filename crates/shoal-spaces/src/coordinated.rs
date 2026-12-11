@@ -80,7 +80,7 @@ fn coordinator_state(
     let Working::Here(coordinator) = working_coordinator(db, id, own, agents)? else {
         return Ok(None);
     };
-    let agent = records.turns().agent_record(db, &coordinator)?;
+    let agent = records.turns().agent_record(db.state(), &coordinator)?;
     Ok(agent.state.map(|status| status.state))
 }
 

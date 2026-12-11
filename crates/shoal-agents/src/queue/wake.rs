@@ -116,16 +116,9 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
     ) -> Result<HashSet<ExecutionId>> {
-        let id = workspace_id.to_owned();
-        let queued = (self.store)
-            .read(move |db| {
-                let mut queued = queued_restores(db.state(), &id);
-                queued.retain(|restore| {
-                    stopped_in(db.state(), &restore.execution) == Stopped::BetweenTurns
-                });
-                Ok(queued)
-            })
-            .await?;
+        let state = self.store.state();
+        let mut queued = queued_restores(&state, workspace_id);
+        queued.retain(|restore| stopped_in(&state, &restore.execution) == Stopped::BetweenTurns);
         let carriers = self.carriers();
         let mut idle: HashSet<ExecutionId> = (queued.into_iter())
             .filter(|restore| {
@@ -149,27 +142,18 @@ impl Agents {
     /// The IDs of the restore entries that wait for an update, whose agent
     /// stopped between turns.
     pub async fn restores_waiting_for_updates(&self) -> Result<HashSet<QueueEntryId>> {
-        (self.store)
-            .read(|db| {
-                let mut waiting = HashSet::new();
-                for row in restore_rows(db.state()) {
-                    if stopped_in(db.state(), &row.execution) == Stopped::BetweenTurns {
-                        waiting.insert(row.id);
-                    }
-                }
-                Ok(waiting)
-            })
-            .await
+        let state = self.store.state();
+        Ok((restore_rows(&state).into_iter())
+            .filter(|row| stopped_in(&state, &row.execution) == Stopped::BetweenTurns)
+            .map(|row| row.id)
+            .collect())
     }
 
     /// What held back the restore of the asleep agent of the space `id` at
     /// the last admission pass, once what wakes it has come.
     pub async fn asleep_hold(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<HeldBy>> {
         let space = id.to_owned();
-        let restore = self
-            .store
-            .read(move |db| Ok(asleep::restore(db.state(), &space)))
-            .await?;
+        let restore = asleep::restore(&self.store.state(), &space);
         let Some((entry, execution)) = restore else {
             return Ok(None);
         };

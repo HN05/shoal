@@ -164,30 +164,30 @@ impl LinkRecords for SpaceRecords {
 impl TurnRecords for SpaceRecords {
     /// With recovery's healthy readings on, an OOM-killed agent also waits
     /// for them.
-    fn agent_record(&self, db: &Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
+    fn agent_record(&self, db: &State, id: &SpaceId) -> Result<AgentRecord> {
         Ok(AgentRecord {
-            state: turn_state::current(db.state(), id),
-            sleep: idle_wakes::sleep::current(db.state(), id),
-            wake_at: wake_timers::due_at(db.state(), id),
-            asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
-            restart: restarts::record::current(db.state(), id)?,
-            restarting: restarts::record::restarting(db.state(), id)?,
-            untracked: turn_state::untracked(db.state(), id),
+            state: turn_state::current(db, id),
+            sleep: idle_wakes::sleep::current(db, id),
+            wake_at: wake_timers::due_at(db, id),
+            asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings()),
+            restart: restarts::record::current(db, id)?,
+            restarting: restarts::record::restarting(db, id)?,
+            untracked: turn_state::untracked(db, id),
         })
     }
 
-    fn agent_turns(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>> {
+    fn agent_turns(&self, db: &State, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>> {
         let mut turns: HashMap<SpaceId, AgentTurn> = HashMap::new();
-        for (id, status) in turn_state::current_among(db.state(), among) {
+        for (id, status) in turn_state::current_among(db, among) {
             turns.entry(id).or_default().turn = Some(status.state);
         }
-        for id in restarts::record::restarting_among(db.state(), among)? {
+        for id in restarts::record::restarting_among(db, among)? {
             turns.entry(id).or_default().restarting = true;
         }
-        for id in turn_state::untracked_among(db.state(), among) {
+        for id in turn_state::untracked_among(db, among) {
             turns.entry(id).or_default().untracked = true;
         }
-        let asleep = crate::daemon::agent_queue::asleep::among(db, among, self.readings())?;
+        let asleep = crate::daemon::agent_queue::asleep::among(db, among, self.readings());
         for (id, asleep) in asleep {
             turns.entry(id).or_default().asleep = Some(asleep);
         }
@@ -217,13 +217,13 @@ impl ExecutionRecords for SpaceRecords {
         executions::other_executions(state, space, own)
     }
 
-    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         executions::running_agents(db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         executions::agent_states(db, among)

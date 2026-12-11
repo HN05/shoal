@@ -303,14 +303,8 @@ impl Agents {
     /// The spaces, workspaces and chats, a launch waits or starts in.
     /// Requires the queue gate, which keeps them there until it is released.
     pub async fn launch_spaces(&self) -> Result<HashSet<SpaceId>> {
-        self.store
-            .read(|db| {
-                Ok(super::store::spaces_of_kinds(
-                    db.state(),
-                    &[QueueKind::Launch],
-                ))
-            })
-            .await
+        let kinds = [QueueKind::Launch];
+        Ok(super::store::spaces_of_kinds(&self.store.state(), &kinds))
     }
 
     /// Stop the wrapper of `execution` waiting for the restore `entry`, as

@@ -15,7 +15,7 @@ use shoal_protocol::executions::{Restorer, Stage};
 use shoal_store::among::Among;
 use shoal_store::claims::ClaimsKind;
 use shoal_store::kinds::{Index, Lifecycle, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use super::stored::{AgentDetails, SavedDetails};
 use crate::execution::recovery::{SavedEntry, SavedStage, SavedValue};
@@ -269,19 +269,18 @@ fn executions_in(state: &State, space: &SpaceId, executions: &[ExecutionId]) -> 
 /// daemon restart released its claim and a change landed before another
 /// resume claimed it again: that change waits for the next resume.
 pub fn restored_by_start(
-    db: &Read<'_>,
+    state: &State,
     space: &SpaceId,
     executions: &[ExecutionId],
     (narrowing, unclaimed): (Option<&PermissionsConfig>, bool),
 ) -> Result<Vec<ExecutionId>> {
-    let queued = crate::queue::store::restoring(db.state());
+    let queued = crate::queue::store::restoring(state);
     let queues = |execution: &ExecutionId| {
         (queued.iter()).any(|(queued_in, restores)| queued_in == space && restores == execution)
     };
     let mut taken = Vec::new();
     for execution in executions {
-        let Some(saved) = read(db.state(), execution).filter(|saved| saved.space_id == *space)
-        else {
+        let Some(saved) = read(state, execution).filter(|saved| saved.space_id == *space) else {
             continue;
         };
         if !(saved.claim.is_some() || queues(execution) || unclaimed) {

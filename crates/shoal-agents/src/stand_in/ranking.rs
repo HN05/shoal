@@ -16,16 +16,13 @@ impl Ranking for Recorded {
         let agents = self.service();
         Box::pin(async move {
             let oneshots = agents.agent_queue.waiting_oneshots();
-            let entries = (agents.store)
-                .read(move |tx| {
-                    crate::queue::ranking::entries::waiting(
-                        tx.state(),
-                        &HashMap::new(),
-                        &|_| Ok(false),
-                        &oneshots,
-                    )
-                })
-                .await?;
+            let state = agents.store.state();
+            let entries = crate::queue::ranking::entries::waiting(
+                &state,
+                &HashMap::new(),
+                &|_| Ok(false),
+                &oneshots,
+            )?;
             let offers = self.pool_offers.lock().unwrap().clone();
             let arrived = entries.len();
             let pooled = (offers.iter().enumerate())

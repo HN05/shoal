@@ -74,13 +74,9 @@ fn waiting_job_spaces(state: &State) -> HashSet<SpaceId> {
 impl Agents {
     /// The CI jobs this machine's pooled claims hold room for.
     pub async fn held_jobs(&self) -> Result<Vec<HeldJob>> {
-        let records = self.records.clone();
-        (self.store)
-            .read(move |db| {
-                let claims = records.pool().pool_claims(db.state());
-                Ok(held_jobs(&claims, &waiting_job_spaces(db.state())))
-            })
-            .await
+        let state = self.store.state();
+        let claims = self.records.pool().pool_claims(&state);
+        Ok(held_jobs(&claims, &waiting_job_spaces(&state)))
     }
 
     /// The CI jobs in use: those this machine's runner starts or runs, and

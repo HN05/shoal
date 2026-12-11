@@ -673,9 +673,7 @@ impl Agents {
     ) -> Result<WaitingWork> {
         let held = self.agent_queue.held();
         let records = self.records.clone();
-        let rows = (self.store)
-            .read(move |db| Ok(queued_rows(db.state(), &*records)))
-            .await?;
+        let rows = queued_rows(&self.store.state(), &*records);
         let (kept, queued): (Vec<_>, Vec<_>) =
             (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);
         let kept_out = kept.into_iter().map(|row| row.id).collect();

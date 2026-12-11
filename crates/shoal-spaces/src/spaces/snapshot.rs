@@ -59,7 +59,7 @@ impl Found {
             moving: super::export::records::carrying_phases(db.state(), ids)?,
             completions: crate::spaces::done::rows::read_among(db.state(), around.ids()),
             blocked: crate::progress::blocked_among(db.state(), &among),
-            agents: agents::Agents::read(db, records, &around)?,
+            agents: agents::Agents::read(db.state(), records, &around)?,
             claims: claims::Claims::read(db, records, &among)?,
             ancestors,
         })

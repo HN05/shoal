@@ -61,9 +61,7 @@ impl Agents {
             log!("admission before the won start in {workspace} failed: {error:#}");
         }
         let workspace = workspace.to_owned();
-        let released = (self.store)
-            .read(move |db| Ok(released_at_once(db.state(), &workspace)))
-            .await?;
+        let released = released_at_once(&self.store.state(), &workspace);
         // A restore that runs the agent itself holds its entry meanwhile.
         let held = self.agent_queue.held();
         for id in released.into_iter().filter(|id| !held.contains(id)) {
@@ -101,13 +99,9 @@ impl Agents {
 
     /// The launch waiting for the setup of `workspace`, if one does.
     pub async fn launch_awaiting_setup(&self, workspace: &SpaceId) -> Result<Option<QueueEntry>> {
-        let workspace = workspace.to_owned();
-        self.store
-            .read(move |db| {
-                let waiting = awaiting_setup(db.state(), &workspace).into_iter().next();
-                waiting.map(entry).transpose()
-            })
-            .await
+        let state = self.store.state();
+        let waiting = awaiting_setup(&state, workspace).into_iter().next();
+        waiting.map(entry).transpose()
     }
 
     /// Give the permissions beside it to each launch `waiting` names and each

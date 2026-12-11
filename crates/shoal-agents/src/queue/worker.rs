@@ -137,9 +137,7 @@ impl Agents {
     /// The restores of the asleep agent of `space` that wait in the queue.
     async fn asleep_restores(&self, space: &Space) -> Result<Vec<QueueEntryId>> {
         let id = space.id.clone();
-        (self.store)
-            .read(move |tx| Ok(super::store::asleep_restores(tx.state(), &id)))
-            .await
+        Ok(super::store::asleep_restores(&self.store.state(), &id))
     }
 
     /// Refuse a launch in `space` that replaces its stopped agent while an
@@ -191,11 +189,7 @@ impl Agents {
         let gate = self.claim_admission().await?;
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
-        if self
-            .store
-            .read(move |tx| Ok(super::store::queues_launch_in(tx.state(), &id)))
-            .await?
-        {
+        if super::store::queues_launch_in(&self.store.state(), &id) {
             let space = space.number;
             bail!(HasAgent(format!(
                 "workspace {space} has an agent waiting in the agent queue, which takes its place; `shoal queue` lists it",

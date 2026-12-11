@@ -45,10 +45,13 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         after_stop: false,
         resume: false,
     };
-    let entries = (fixture.agents.store)
-        .read(move |tx| waiting(tx.state(), &HashMap::new(), &|_| Ok(false), &[review]))
-        .await
-        .unwrap();
+    let entries = waiting(
+        &fixture.agents.store.state(),
+        &HashMap::new(),
+        &|_| Ok(false),
+        &[review],
+    )
+    .unwrap();
     let arrived: Vec<_> = (entries.iter())
         .map(|entry| (entry.id.to_string(), entry.arrival))
         .collect();

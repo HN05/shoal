@@ -186,10 +186,7 @@ impl Spaces {
 
     /// That machine may still read the package and end the space.
     pub async fn held_for_reader(&self) -> Result<HashSet<SpaceId>> {
-        let now = UnixTime::now();
-        self.store
-            .read(move |db| records::held_after(db.state(), now))
-            .await
+        records::held_after(&self.store.state(), UnixTime::now())
     }
 
     /// From now on the move waits for that machine.
@@ -275,7 +272,7 @@ impl Spaces {
                 }
                 // Checked in the write that takes the spaces, after which
                 // the queue refuses a new wait for them.
-                crate::moves::refuse_parted_waits(&tx.read(), &*pool, &moved, &names)?;
+                crate::moves::refuse_parted_waits(&tx.state(), &*pool, &moved, &names)?;
                 records::insert(tx, &recorded)
             })
             .await?;

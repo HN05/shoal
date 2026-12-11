@@ -736,10 +736,7 @@ impl Agents {
     /// were the previous daemon's, so they wait for this one's, as a
     /// reattaching wrapper's restore does.
     pub async fn return_recovery_starts(&self) -> Result<()> {
-        let starts = self
-            .store
-            .read(move |db| Ok(automatic_restores(db.state(), QueueState::Starting)))
-            .await?;
+        let starts = automatic_restores(&self.store.state(), QueueState::Starting);
         let mut ids = Vec::new();
         for restore in starts {
             if self
@@ -755,16 +752,13 @@ impl Agents {
     /// The restores in `state` the daemon starts of agents load or disk
     /// space stopped mid-turn, which Shoal queued on its own.
     async fn load_restores(&self, state: QueueState) -> Result<Vec<AutomaticRestore>> {
-        (self.store)
-            .read(move |db| {
-                let mut restores = automatic_restores(db.state(), state);
-                restores.retain(|restore| {
-                    let stopped = super::wake::stopped_in(db.state(), &restore.execution);
-                    stopped == super::wake::Stopped::ForLoad
-                });
-                Ok(restores)
-            })
-            .await
+        let records = self.store.state();
+        let mut restores = automatic_restores(&records, state);
+        restores.retain(|restore| {
+            let stopped = super::wake::stopped_in(&records, &restore.execution);
+            stopped == super::wake::Stopped::ForLoad
+        });
+        Ok(restores)
     }
 
     /// Tell the space of `restore`, which recovery no longer restores, that
@@ -877,29 +871,16 @@ impl Agents {
     /// `id` again in a new place: one that starts now, or one that continues
     /// the session a conversion kept for its new place.
     pub async fn restores_moved_agent(&self, id: &SpaceId) -> Result<bool> {
-        let space = id.to_owned();
-        (self.store)
-            .read(move |tx| {
-                for (execution, starting) in space_restores(tx.state(), &space) {
-                    if starting || converted(tx.state(), &execution) {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .await
+        let state = self.store.state();
+        let mut restores = space_restores(&state, id).into_iter();
+        Ok((restores).any(|(execution, starting)| starting || converted(&state, &execution)))
     }
 
     /// Whether the entry `id` restores a stopped agent the daemon starts.
     pub async fn restores_stopped_agent(&self, id: &QueueEntryId) -> Result<bool> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let started = matches!(super::store::record::get(db.state(), &id),
-                    Some(StoredQueued::Restore(restore)) if restore.env.is_some());
-                Ok(started)
-            })
-            .await
+        let state = self.store.state();
+        Ok(matches!(super::store::record::get(&state, id),
+            Some(StoredQueued::Restore(restore)) if restore.env.is_some()))
     }
 }
 

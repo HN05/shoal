@@ -261,7 +261,7 @@ fn load_details(
     copies::load(db, workspace)?;
     workspace.completion = crate::spaces::done::rows::read(db.state(), &workspace.id);
     workspace.preparation_waits = preparation_waits(db.state(), &workspace.id);
-    super::spaces::load_recorded(db, records, workspace)?;
+    super::spaces::load_recorded(db.state(), records, workspace)?;
     workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;
     Ok(())
 }

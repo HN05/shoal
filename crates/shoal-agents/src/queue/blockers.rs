@@ -183,10 +183,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self
-            .store
-            .read(|db| Ok(waiting_blockers(db.state())))
-            .await?;
+        let recorded = waiting_blockers(&self.store.state());
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress));
@@ -203,9 +200,7 @@ impl Agents {
         workspace: &SpaceId,
     ) -> Result<Option<Readiness>> {
         let workspace = workspace.to_owned();
-        let recorded = (self.store)
-            .read(move |db| Ok(opening_blockers(db.state(), &workspace)))
-            .await?;
+        let recorded = opening_blockers(&self.store.state(), &workspace);
         let Some(recorded) = recorded else {
             return Ok(None);
         };
@@ -262,9 +257,7 @@ impl Agents {
         } = blocker.clone();
         match kind {
             BlockerKind::Launch => {
-                let name = (self.store)
-                    .read(move |db| Ok(launch_name(db.state(), &target)))
-                    .await?;
+                let name = launch_name(&self.store.state(), &target);
                 Ok(name.map_or(Progress::Complete, Progress::Waiting))
             }
             BlockerKind::Space => {

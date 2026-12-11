@@ -243,19 +243,18 @@ impl Spaces {
     /// The conversion's record once it stands at its restart, with whether
     /// the space's agent waits in the queue or runs.
     async fn restart_due(&self, id: &SpaceId) -> Result<Option<(Pending, bool)>> {
-        let (space, records) = (id.to_owned(), self.records.clone());
-        (self.store)
-            .read(move |db| {
-                let conversion = super::pending::conversion(db.state(), &space)?;
-                let Some(conversion) = conversion.filter(|conversion| conversion.step.restarts())
-                else {
-                    return Ok(None);
-                };
-                let queued = records.queue().queued_agent(db.state(), &space)?.is_some();
-                let runs = !records.executions().running_agents(db, &space)?.is_empty();
-                Ok(Some((conversion.pending, queued || runs)))
-            })
-            .await
+        let state = self.store.state();
+        let conversion = super::pending::conversion(&state, id)?;
+        let Some(conversion) = conversion.filter(|conversion| conversion.step.restarts()) else {
+            return Ok(None);
+        };
+        let queued = self.records.queue().queued_agent(&state, id)?.is_some();
+        let runs = !self
+            .records
+            .executions()
+            .running_agents(&state, id)?
+            .is_empty();
+        Ok(Some((conversion.pending, queued || runs)))
     }
 
     /// Records the step `event` starts under a claim of this daemon run, as

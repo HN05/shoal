@@ -3,7 +3,7 @@
 //! wrapper's restore reads it from the agent's recorded stop.
 use anyhow::Result;
 use shoal_store::among::Among;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 
 use super::store::QueuedRestore;
@@ -18,20 +18,20 @@ use shoal_protocol::agent_ends::EndCause;
 
 /// Why the agent of the space `id` is asleep, while a restore Shoal queued on
 /// its own waits for it, with recovery's healthy `readings` on or off.
-pub fn current(db: &Read<'_>, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
-    Ok(among(db, &Among::new([id]), readings)?.remove(id))
+pub fn current(state: &State, id: &SpaceId, readings: bool) -> Option<Asleep> {
+    among(state, &Among::new([id]), readings).remove(id)
 }
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
-pub fn among(db: &Read<'_>, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
-    let restores = automatic_restores(db.state(), among);
+pub fn among(state: &State, among: &Among, readings: bool) -> HashMap<SpaceId, Asleep> {
+    let restores = automatic_restores(state, among);
     let executions: Vec<ExecutionId> = (restores.iter())
         .map(|queued| queued.execution.clone())
         .collect();
-    let mut stops = crate::control::stops::of_executions(db.state(), &executions);
-    let kills = crate::oom_kills::among(db.state(), among);
+    let mut stops = crate::control::stops::of_executions(state, &executions);
+    let kills = crate::oom_kills::among(state, among);
     let now = crate::time::UnixTime::now();
-    Ok((restores.into_iter())
+    (restores.into_iter())
         .map(|queued| {
             let stop = stops.remove(&queued.execution);
             let kills = kills.get(&queued.space).copied();
@@ -41,7 +41,7 @@ pub fn among(db: &Read<'_>, among: &Among, readings: bool) -> Result<HashMap<Spa
                 described(queued.restore.entry, stop, kills, now, readings),
             )
         })
-        .collect())
+        .collect()
 }
 
 /// Why the agent a restore's `entry` restores is asleep at `now`: from the

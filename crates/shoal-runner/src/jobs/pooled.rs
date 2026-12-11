@@ -127,16 +127,13 @@ impl Runner {
 
     /// Where the job this machine claimed in `space` stands here.
     pub async fn claimed_job(&self, space: &SpaceId) -> Result<ClaimedHere> {
-        let (records, space) = (self.records.clone(), space.clone());
-        let (entry, claimed) = self
-            .store
-            .read(move |db| {
-                let entry = records.queue().job_entry_of_space(db.state(), &space)?;
-                let claims = super::claimed::claims(db.state());
-                let claim = claims.into_iter().find(|claim| claim.workspace_id == space);
-                Ok((entry, claim.map(|claim| claim.launched_at.is_some())))
-            })
-            .await?;
+        let state = self.store.state();
+        let entry = self.records.queue().job_entry_of_space(&state, space)?;
+        let claims = super::claimed::claims(&state);
+        let claim = claims
+            .into_iter()
+            .find(|claim| claim.workspace_id == *space);
+        let claimed = claim.map(|claim| claim.launched_at.is_some());
         Ok(match (entry, claimed) {
             (Some(job), _)
                 if job.state == QueueState::Queued && self.jobs.permits_busy(&job.repository) =>

@@ -17,7 +17,7 @@ fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
 
 /// The launch the removal record of `space` would keep.
 fn kept_by_record(db: &Write<'_>, space: &SpaceId) -> Option<KeptLaunch> {
-    crate::queue::kept_launches::read(&db.read(), space).unwrap()
+    crate::queue::kept_launches::read(&db.state(), space).unwrap()
 }
 
 fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {

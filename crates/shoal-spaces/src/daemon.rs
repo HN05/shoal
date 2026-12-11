@@ -1313,11 +1313,11 @@ pub trait LinkRecords: Send + Sync {
 #[interface]
 pub trait TurnRecords: Send + Sync {
     /// What the agents' records hold of the agent of the space `id`.
-    fn agent_record(&self, db: &Read<'_>, id: &SpaceId) -> Result<AgentRecord>;
+    fn agent_record(&self, db: &State, id: &SpaceId) -> Result<AgentRecord>;
 
     /// What the agents' records hold of the turn of the agent of each space
     /// `among` covers, of those that hold anything.
-    fn agent_turns(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>>;
+    fn agent_turns(&self, db: &State, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>>;
 }
 
 /// The wakes Shoal has set for spaces' agents: their timers and turn retries.
@@ -1341,13 +1341,13 @@ pub trait ExecutionRecords: Send + Sync {
     ) -> Vec<(SpaceId, ExecutionId)>;
 
     /// Leaves out those whose restore waits in the queue.
-    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>>;
+    fn running_agents(&self, db: &State, id: &SpaceId) -> Result<Vec<ExecutionId>>;
 
     /// The states of the executions [`Self::running_agents`] lists, of
     /// each space `among` covers that has any.
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>>;
 

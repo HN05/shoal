@@ -20,10 +20,8 @@ impl Manager {
     /// What the store records of the agent of the space `id`, which
     /// settling the agent account on its issues reads.
     pub(in crate::daemon::links) async fn issue_agent(&self, id: &SpaceId) -> Result<SpaceAgent> {
-        let owned = id.to_owned();
-        let (record, sleeps) = (self.store)
-            .read(move |tx| Ok((agent_record(tx, &owned)?, agent_sleeps(tx.state(), &owned))))
-            .await?;
+        let state = self.store.state();
+        let (record, sleeps) = (agent_record(&state, id)?, agent_sleeps(&state, id));
         Ok(SpaceAgent {
             done: record.done,
             present: record.present || sleeps,
@@ -38,11 +36,11 @@ fn agent_sleeps(state: &State, id: &SpaceId) -> bool {
 }
 
 /// What the store records of the agent of the space `id`.
-fn agent_record(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
-    let recorded = recorded_outside_queue(db.state(), id)?;
+fn agent_record(state: &State, id: &SpaceId) -> Result<AgentRecord> {
+    let recorded = recorded_outside_queue(state, id)?;
     Ok(AgentRecord {
         done: recorded.done,
-        present: recorded.present || agent_queue::store::queues_agent_of(db.state(), id),
+        present: recorded.present || agent_queue::store::queues_agent_of(state, id),
     })
 }
 

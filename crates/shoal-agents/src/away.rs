@@ -11,7 +11,7 @@ use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::state::ExecutionState;
 use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
-use shoal_store::{Read, State, agent_states};
+use shoal_store::{State, agent_states};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
@@ -206,9 +206,7 @@ impl Agents {
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
         let present = daemon.spaces().present_spaces().await?;
-        (self.store)
-            .read(move |db| spaces_with_work(db, &present))
-            .await
+        spaces_with_work(&self.store.state(), &present)
     }
 
     /// Those of `spaces` with a restore, requested, queued or starting, of an
@@ -221,40 +219,36 @@ impl Agents {
         // The queue enters a requested restore before it deletes the
         // request, so the requests go first.
         let spaces: Vec<SpaceId> = spaces.iter().map(|space| space.id.clone()).collect();
-        (self.store)
-            .read(move |db| {
-                let mut restores = Vec::new();
-                for space in &spaces {
-                    let requested = saved_agents::rows::restore_requests(db.state(), space);
-                    let requested = requested.into_iter().map(|(execution, _)| Some(execution));
-                    restores.extend(requested.map(|execution| (space.clone(), execution)));
-                }
-                let queued = restoring(db.state()).into_iter();
-                let queued = queued.map(|(space, execution)| (space, Some(execution)));
-                restores.extend(queued.filter(|(id, _)| spaces.contains(id)));
-                let mut mid_turn = HashSet::new();
-                for (id, execution) in restores {
-                    if restores_mid_turn(db.state(), execution.as_ref()) {
-                        mid_turn.insert(id);
-                    }
-                }
-                Ok(mid_turn)
-            })
-            .await
+        let state = self.store.state();
+        let mut restores = Vec::new();
+        for space in &spaces {
+            let requested = saved_agents::rows::restore_requests(&state, space);
+            let requested = requested.into_iter().map(|(execution, _)| Some(execution));
+            restores.extend(requested.map(|execution| (space.clone(), execution)));
+        }
+        let queued = restoring(&state).into_iter();
+        let queued = queued.map(|(space, execution)| (space, Some(execution)));
+        restores.extend(queued.filter(|(id, _)| spaces.contains(id)));
+        let mut mid_turn = HashSet::new();
+        for (id, execution) in restores {
+            if restores_mid_turn(&state, execution.as_ref()) {
+                mid_turn.insert(id);
+            }
+        }
+        Ok(mid_turn)
     }
 }
 
-/// The spaces with something to do among the `present` ones, in one read
-/// of the store, so work that moves from one stage to the next meanwhile
-/// shows in one of them: an agent that works on a turn or starts, a launch
-/// that waits in the queue as another machine could queue it, and an
+/// The spaces with something to do among the `present` ones, in one snapshot
+/// of the store's state, so work that moves from one stage to the next
+/// meanwhile shows in one of them: an agent that works on a turn or starts, a
+/// launch that waits in the queue as another machine could queue it, and an
 /// agent's restore that a wrapper requested, or that waits in the queue or
 /// starts. A space whose launch no package carries stays here with it. A
 /// hand-over holds the queue first, so nothing starts meanwhile.
-fn spaces_with_work(db: &Read<'_>, present: &[Space]) -> Result<HashSet<SpaceId>> {
-    let state = db.state();
+fn spaces_with_work(state: &State, present: &[Space]) -> Result<HashSet<SpaceId>> {
     let starting = starting_agents(state);
-    let (launching, held) = launches_here(db, &starting)?;
+    let (launching, held) = launches_here(state, &starting)?;
     let mut spaces = working_spaces(state);
     spaces.extend(starting);
     spaces.extend(launches_to_hand_over(present, &launching));
@@ -302,12 +296,12 @@ fn restores_requested(state: &State, spaces: &[Space]) -> Vec<SpaceId> {
 /// waits otherwise, or one the queue admitted whose agent has yet to
 /// register here, unlike those of the `starting` agents.
 fn launches_here(
-    db: &Read<'_>,
+    state: &State,
     starting: &HashSet<SpaceId>,
 ) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
-    let launching: HashSet<SpaceId> = carried_launches(db.state())?.into_keys().collect();
-    let mut held = uncarried_launches(db.state())?;
-    let admitted = starting_launches(db.state()).into_iter();
+    let launching: HashSet<SpaceId> = carried_launches(state)?.into_keys().collect();
+    let mut held = uncarried_launches(state)?;
+    let admitted = starting_launches(state).into_iter();
     held.extend(admitted.filter(|space| !starting.contains(space)));
     Ok((launching, held))
 }

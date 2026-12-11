@@ -64,7 +64,7 @@ impl Spaces {
                     .is_some()
                     || !records
                         .executions()
-                        .running_agents(db, &guarded)?
+                        .running_agents(db.state(), &guarded)?
                         .is_empty()
                     || !records.saved().of_space(db.state(), &guarded).is_empty();
                 anyhow::ensure!(

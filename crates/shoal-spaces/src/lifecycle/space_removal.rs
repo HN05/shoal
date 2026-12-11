@@ -87,10 +87,7 @@ impl Spaces {
     /// Leaves out the `cancelled` agents a removal stopped. An agent whose
     /// restore waits in the queue does not run.
     pub(super) async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        let running = (self.store)
-            .read(move |db| records.executions().running_agents(db, &id))
-            .await?;
+        let running = (self.records.executions()).running_agents(&self.store.state(), id)?;
         Ok(running.iter().any(|execution| {
             !cancelled
                 .iter()
@@ -163,10 +160,7 @@ impl Spaces {
         self.store.read(|db| guard(db)).await?;
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
-        let hooked = id.to_owned();
-        (self.store)
-            .read(move |db| claims::require_resources_free(db.state(), &hooked))
-            .await?;
+        claims::require_resources_free(&self.store.state(), id)?;
         ensure!(
             !removal.refuses_holds() || !self.user_holds(id),
             "the space has holds, which are the user's; ask the user to remove it"

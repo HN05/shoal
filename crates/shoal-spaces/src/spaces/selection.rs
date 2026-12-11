@@ -179,7 +179,7 @@ fn recorded_space(
     let Some(space) = space else {
         return Ok(None);
     };
-    let stored = super::sessions::stored_agents(db, records, &space.id)?;
+    let stored = super::sessions::stored_agents(db.state(), records, &space.id)?;
     Ok(Some((space, stored)))
 }
 

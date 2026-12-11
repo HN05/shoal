@@ -8,7 +8,7 @@ use crate::execution::recovery::{
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
-use shoal_store::Read;
+use shoal_store::State;
 use std::collections::BTreeSet;
 
 use anyhow::Result;
@@ -65,10 +65,7 @@ impl Spaces {
     /// launch starts. None for a space whose saved sessions were discarded
     /// and that waits for no launch.
     pub async fn agent_of(&self, id: &SpaceId) -> Result<Option<Agent>> {
-        let (space, records) = (id.to_owned(), self.records.clone());
-        let stored = (self.store)
-            .read(move |tx| stored_agents(tx, &*records, &space))
-            .await?;
+        let stored = stored_agents(&self.store.state(), &*self.records, id)?;
         Ok(stored.agent())
     }
 
@@ -149,11 +146,11 @@ impl StoredAgents {
     }
 }
 
-pub fn stored_agents(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
+pub fn stored_agents(state: &State, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
-        running: crate::executions::newest_agent(db.state(), id),
-        saved: newest_saved_agent(&records.saved().of_space(db.state(), id)),
-        queued: records.queue().queued_agent(db.state(), id)?,
+        running: crate::executions::newest_agent(state, id),
+        saved: newest_saved_agent(&records.saved().of_space(state, id)),
+        queued: records.queue().queued_agent(state, id)?,
     })
 }
 

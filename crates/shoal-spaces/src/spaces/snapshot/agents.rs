@@ -1,6 +1,6 @@
 //! The agent records of several spaces, read at once from the agents'
 //! records.
-use shoal_store::Read;
+use shoal_store::State;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -22,12 +22,12 @@ pub(super) struct Agents {
 }
 
 impl Agents {
-    pub(super) fn read(db: &Read<'_>, records: &dyn Records, among: &Among) -> Result<Self> {
+    pub(super) fn read(state: &State, records: &dyn Records, among: &Among) -> Result<Self> {
         Ok(Self {
-            turns: records.turns().agent_turns(db, among)?,
-            executions: records.executions().agent_states(db, among)?,
-            queued: records.queue().pending_starts(db.state(), among)?,
-            saved: records.saved().of_spaces(db.state(), among),
+            turns: records.turns().agent_turns(state, among)?,
+            executions: records.executions().agent_states(state, among)?,
+            queued: records.queue().pending_starts(state, among)?,
+            saved: records.saved().of_spaces(state, among),
         })
     }
 

@@ -1,5 +1,5 @@
 //! The records of executions: those of the agents a test runs.
-use shoal_store::{Read, State};
+use shoal_store::State;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -26,7 +26,7 @@ impl ExecutionRecords for Recorded {
         executions
     }
 
-    fn running_agents(&self, _: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, _: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         let executions = self.agents.executions(Some(id));
         Ok(executions
             .into_iter()
@@ -37,7 +37,7 @@ impl ExecutionRecords for Recorded {
     /// Every agent a test runs has reattached.
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         let mut states = HashMap::new();
@@ -78,13 +78,13 @@ impl ExecutionRecords for Commandless {
         ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
-    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)
@@ -117,13 +117,13 @@ impl ExecutionRecords for Unforgettable {
         ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
-    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)
@@ -156,13 +156,13 @@ impl ExecutionRecords for Uninterrupted {
         ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
-    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Read<'_>,
+        db: &State,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)

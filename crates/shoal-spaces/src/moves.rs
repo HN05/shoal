@@ -14,7 +14,7 @@ use crate::protocol::operations::{Ended, OperationSpec, Outcome};
 use crate::refusal::{Reason, Refusal};
 use crate::transfer::{Carrying, DeferredMove, MoveDestination, MoveOrder, MoveRecord, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
-use shoal_store::{Read, State};
+use shoal_store::State;
 
 mod steps;
 mod waits;
@@ -26,12 +26,12 @@ const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 /// Refuses a move of the `moved` spaces that would clear a queued agent's
 /// wait, as [`waits::parted`] decides, naming each space by `names`.
 pub(crate) fn refuse_parted_waits(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     moved: &HashSet<SpaceId>,
     names: &HashMap<SpaceId, String>,
 ) -> Result<()> {
-    let waits = records.queue().space_waits(db.state())?;
+    let waits = records.queue().space_waits(state)?;
     let name = |id: &SpaceId| names.get(id).cloned().unwrap_or_else(|| id.to_string());
     waits::ensure_none_parted(&waits::parted(moved, waits), name)
 }
@@ -285,10 +285,7 @@ impl Spaces {
         let carrying = order.carrying();
         let moved = self.moved_spaces(daemon, &order.spaces, &carrying).await?;
         let names = self.space_names(daemon).await?;
-        let records = self.records.clone();
-        (self.store)
-            .read(move |db| refuse_parted_waits(db, &*records, &moved, &names))
-            .await
+        refuse_parted_waits(&self.store.state(), &*self.records, &moved, &names)
     }
 
     /// The spaces the move that records `record` takes: those the claim of
@@ -300,9 +297,7 @@ impl Spaces {
         record: &MoveRecord,
     ) -> Result<HashSet<SpaceId>> {
         let space = record.space.clone();
-        let ordered = (self.store)
-            .read(move |db| Ok(ordered_with(db.state(), &space)))
-            .await?;
+        let ordered = ordered_with(&self.store.state(), &space);
         let mut moved = self
             .moved_spaces(daemon, &ordered, &record.carrying)
             .await?;
