@@ -72,6 +72,7 @@ fn view(space: SpaceDetail) -> StatusView {
             cleanup_at: None,
             jobs: Vec::new(),
             waiting_jobs: Vec::new(),
+            queued_agent: None,
             turn_retry: None,
             proxy_retry: None,
             machine: None,
@@ -1114,4 +1115,22 @@ fn status_names_each_cleanup_reason() {
             "Removed after 30 idle minutes",
         ]
     );
+}
+
+#[test]
+fn a_queued_agent_shows_its_place_and_what_it_waits_for() {
+    for mut view in [workspace_view(), chat_view()] {
+        view.status.queued_agent = Some(from(json!({
+            "id": "e1", "kind": "launch", "repository_id": "r", "name": "ui",
+            "agent": "claude", "issue_title": null, "state": "queued", "position": 3,
+            "created_at": 0, "space_id": null,
+            "wait": {"state": "held", "held_by": {"reason": "max_heavy_agents"}},
+        })));
+        let text = shown(&view);
+        assert_eq!(
+            field(&text, "Agent queue:"),
+            Some("queued, position 3, held by machine.max_heavy_agents"),
+            "{text}"
+        );
+    }
 }

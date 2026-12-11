@@ -264,6 +264,21 @@ impl Agents {
         Ok(entries)
     }
 
+    /// The waiting launch or restore of the agent of the space `id`, as
+    /// the queue lists it.
+    pub async fn agent_queue_entry(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Option<QueueEntry>> {
+        let entries = self.queue_entries(daemon).await?;
+        Ok((entries.into_iter()).find(|entry| {
+            entry.space() == Some(id)
+                && entry.state == QueueState::Queued
+                && matches!(entry.kind, QueueKind::Launch | QueueKind::Restore)
+        }))
+    }
+
     /// What the waiting `entry`, whose blockers are read, waits for: an
     /// entry no pass saw yet waits for an update where it `waits_for_update`.
     fn listed_wait(&self, entry: &QueueEntry, waits_for_update: bool) -> EntryWait {

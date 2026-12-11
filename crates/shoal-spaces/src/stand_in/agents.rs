@@ -11,7 +11,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::{LastSession, StoppedAgent};
-use shoal_protocol::model::{HeldBy, Space, StoppedSpace};
+use shoal_protocol::model::{HeldBy, QueueEntry, Space, StoppedSpace};
 use shoal_protocol::protocol::QueuedLaunches;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -110,6 +110,13 @@ impl Agents for Unsaved {
 
     fn asleep_hold<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>> {
         Agents::asleep_hold(&Absent, id)
+    }
+
+    fn agent_queue_entry<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<QueueEntry>>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn note_interaction<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, ()> {

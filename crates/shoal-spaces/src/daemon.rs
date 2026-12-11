@@ -497,6 +497,13 @@ pub trait Agents: Send + Sync {
     /// wakes it has come.
     fn asleep_hold<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>>;
 
+    /// The launch or restore of the space's agent while it waits in the
+    /// queue, with what it waits for.
+    fn agent_queue_entry<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<QueueEntry>>>;
+
     fn note_interaction<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, ()>;
 
     /// Records nothing unless `caller` is the user.

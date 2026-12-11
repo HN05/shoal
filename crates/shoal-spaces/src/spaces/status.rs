@@ -47,6 +47,7 @@ impl Spaces {
         let attention = self.attention(daemon, &space).await?;
         let jobs = daemon.runner().linked_job_workspaces(space.id()).await?;
         let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
+        let queued_agent = queued_agent(daemon, space.id()).await;
         let (turn_retry, proxy_retry) = self.agent_retries(daemon, space.id()).await?;
         Ok(SpaceStatus {
             space,
@@ -62,6 +63,7 @@ impl Spaces {
             cleanup_at,
             jobs,
             waiting_jobs,
+            queued_agent,
             turn_retry,
             proxy_retry,
             machine: None,
@@ -158,6 +160,21 @@ impl Spaces {
             .items()
             .linked_states(&remote, records.pr_cleanup.as_ref(), &records.issues))
         .await
+    }
+}
+
+/// The waiting launch or restore of the agent of the space `id`; a status
+/// that cannot read the queue shows none.
+async fn queued_agent(
+    daemon: &dyn Daemon,
+    id: &SpaceId,
+) -> Option<shoal_protocol::model::QueueEntry> {
+    match daemon.agents().agent_queue_entry(id).await {
+        Ok(entry) => entry,
+        Err(error) => {
+            crate::log!("the queued agent of {id} unread: {error:#}");
+            None
+        }
     }
 }
 

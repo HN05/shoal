@@ -55,6 +55,10 @@ pub struct SpaceStatus {
     pub jobs: Vec<Workspace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_jobs: Vec<QueueEntry>,
+    /// The launch or restore of the space's agent while it waits in the
+    /// queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued_agent: Option<QueueEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_retry: Option<crate::executions::TurnRetry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

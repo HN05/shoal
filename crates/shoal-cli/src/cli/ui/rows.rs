@@ -328,6 +328,13 @@ fn title_limit(width: Option<usize>) -> Option<WidthLimit> {
     })
 }
 
+/// The state of the waiting `entry`, with its place, rank and what it
+/// waits for, as `queued, position 2, priority normal, new, held by
+/// machine.max_heavy_agents`.
+pub fn queue_status_label(entry: &QueueEntry) -> String {
+    queue_status_cell(entry, false).0
+}
+
 /// `hold_shown` leaves out a hold of the entry's whole machine that the
 /// listing names above it.
 fn queue_status_cell(entry: &QueueEntry, hold_shown: bool) -> Cell {

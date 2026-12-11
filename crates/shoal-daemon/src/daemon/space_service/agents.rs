@@ -152,6 +152,13 @@ impl shoal_spaces::daemon::Agents for Manager {
         Box::pin(self.agents.asleep_hold(self, id))
     }
 
+    fn agent_queue_entry<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<shoal_protocol::model::QueueEntry>>> {
+        Box::pin(self.agents.agent_queue_entry(self, id))
+    }
+
     fn note_interaction<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, ()> {
         Box::pin(self.agents.note_interaction(self, selector))
     }

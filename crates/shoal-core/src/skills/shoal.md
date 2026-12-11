@@ -177,7 +177,7 @@ The daemon starts queued agents of heavy modes as `max_heavy_agents` allows,
 higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless. It
 groups them by state: next, held with what holds it, waiting for an update,
-or blocked.
+or blocked. `shoal status` shows the state of its space's queued agent.
 `shoal priority <low|normal|urgent|0-100> [space]` and `start --priority` set a
 space's priority, at most your own space's. `priority --recursive` sets the
 spaces below it too.

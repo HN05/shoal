@@ -654,7 +654,9 @@ until `shoal resume` offers it to the machines again.
 A machine that is offline, or does not answer within 5 seconds, is listed as
 unreachable, with why, after the entries. When the hub cannot be asked, the
 listing names that and lists this machine's entries alone.
-`shoal list` shows the entries after the workspaces.
+`shoal list` shows each queued agent in its space's row, or else after the
+spaces, with its state. `shoal status` shows its space's queued agent under
+`Agent queue`, and `--json` gives it as `queued_agent`.
 
 On a terminal, `shoal queue` picks a waiting entry or a pooled start. It then
 starts it, an entry with or without attaching to the agent it starts, or

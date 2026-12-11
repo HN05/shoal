@@ -1040,8 +1040,8 @@ waiting.
 
 A coordinator hears nothing when a child's start is held or released. Holds
 change with every pass, and a coordinator can rarely act on one, so the
-alerts would be noise. `shoal list` shows the state of a space's queued
-agent for whoever asks.
+alerts would be noise. `shoal status` and `shoal list` show the state of a
+space's queued agent for whoever asks.
 
 ## What the queue records
 

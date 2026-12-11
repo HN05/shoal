@@ -234,6 +234,7 @@ fn render_activity(out: &mut Text, view: &StatusView, palette: Palette, now: Uni
         render_processes(out, worktree, palette);
     }
     render_jobs(out, &view.status, palette);
+    render_queued_agent(out, &view.status);
     render_sessions(out, view, palette);
     render_transcripts(out, view, palette);
     render_tokens(out, &view.status);
@@ -362,6 +363,12 @@ fn render_jobs(out: &mut Text, status: &SpaceStatus, palette: Palette) {
             palette.paint(Style::Heading, &entry.name),
             palette.paint(Style::Muted, &held)
         );
+    }
+}
+
+fn render_queued_agent(out: &mut Text, status: &SpaceStatus) {
+    if let Some(entry) = &status.queued_agent {
+        writeln!(out, "Agent queue:   {}", ui::queue_status_label(entry));
     }
 }
 
