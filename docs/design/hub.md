@@ -1683,15 +1683,24 @@ drops its bids, since no hub grants them. It drops its CI job claims too,
 since no hub takes them back: a job queued here stays in the queue as a job
 of its own, and one a crash left unqueued holds no room.
 
-`shoal queue start` on a pooled start grants it to the machine `--machine`
-names, or else to the one `balanced` ranks first, as a won bid, under the
-caller's `skip_queue` permission. The hub then has that machine record its
-grants at once. Where that machine is offline, the hub grants nothing, so the
-command fails and the start stays in the pool. A grant the machine does not
-confirm stands, since the machine may have recorded it: the machine records
-it as it next reads its grants, and the command says so. On a pooled CI job,
-`shoal queue start` has the calling machine bid for the job now, which the
-hub grants at once while no other machine holds it.
+`shoal queue start` on a pooled start or CI job grants it to the machine
+`--machine` names, or else to the one `balanced` ranks first, as a won bid,
+under the caller's `skip_queue` permission. Only a machine that takes the
+task counts: one that fits a start, or whose runner's reported labels cover
+a job's. A named machine that does not take it is refused, with the reason.
+The hub then has that machine record its grants at once, and start a job's
+entry at once too, whatever its limits. Where that machine is offline, the
+hub grants nothing, so the command fails and the task stays in the pool. A
+grant the machine does not confirm stands, since the machine may have
+recorded it: the machine records it as it next reads its grants, and the
+command says so.
+
+A job's command succeeds once the job starts on that machine, whichever of
+admission and the command starts it, so a runner that took its entry over
+meanwhile fails nothing. It answers with the job's space and number, which
+the job keeps while it runs. The caller's own daemon first checks that the
+caller's scope reaches a space the job's run is for, as its machine links
+them, and the hub checks it again through the spaces its tree holds.
 
 #### Recording a grant
 

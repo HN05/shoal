@@ -5,10 +5,9 @@
 //! says.
 use std::collections::BTreeMap;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::{
     member_ids::MemberId,
-    queue_entry_ids::QueueEntryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
@@ -16,11 +15,11 @@ use shoal_protocol::{
         link::{Call, Reply},
         numbering::Revision,
         pool::{
-            BidOutcome, HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask,
-            PooledWork, ReportedJob,
+            HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork,
+            ReportedJob,
         },
     },
-    space_names::SpaceName,
+    space_names::{SpaceName, SpaceSelector},
 };
 use shoal_store::{State, Write};
 
@@ -136,46 +135,19 @@ impl Hub {
         super::delivered(self.through_hub(call).await?)
     }
 
-    /// The task of the CI job of `space`, which waits in the hub's pool.
-    pub async fn pooled_job(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<PooledTask> {
-        let pooled = self.pool_entries(daemon).await?;
-        let entry = (pooled.into_iter())
-            .find(|entry| &entry.task.space == space)
-            .with_context(|| format!("space {space} no longer waits in the hub's pool"))?;
-        anyhow::ensure!(
-            entry.task.job().is_some(),
-            "space {space} waits in the hub's pool for a start, which a machine claims once its queue has room"
-        );
-        Ok(entry.task)
-    }
-
-    /// Win the CI job of `space`, which waits in the hub's pool, for this
-    /// machine now, as `shoal queue start` asks, by a bid the hub grants at
-    /// once, and queue it here, returning its entry. The start overrides
-    /// the limits but not what the runner runs: a job this machine's runner
-    /// does not run is refused.
-    pub async fn claim_pooled_job(
+    /// The task of the CI job that waits in the hub's pool in the space
+    /// `space` selects; none for any other space.
+    pub async fn pooled_job(
         &self,
         daemon: &dyn Daemon,
-        space: &SpaceId,
-    ) -> Result<QueueEntryId> {
-        let _turn = self.pool_turn.lock().await;
-        let pooled = self.pooled_job(daemon, space).await?;
-        let runs = match (pooled.request.origin.as_deref(), pooled.job()) {
-            (Some(origin), Some(job)) => daemon.pooled_jobs().runs_job(origin, job).await?,
-            _ => false,
-        };
-        anyhow::ensure!(
-            runs,
-            "this machine's runner does not run the job of space {space}: it lacks the repository, its runner or the job's labels, or passed the job over"
-        );
-        let capacity = daemon.queue().queue_room().await?;
-        let task = match self.bid(daemon, space, capacity, (false, true)).await? {
-            BidOutcome::Won { task } => *task,
-            BidOutcome::Lost => bail!("another machine won space {space} meanwhile"),
-        };
-        (self.record_granted_job(daemon, &task).await?)
-            .with_context(|| format!("the job of space {space} stands here already"))
+        space: &SpaceSelector,
+    ) -> Result<Option<PooledTask>> {
+        let pooled = self.pool_entries(daemon).await?;
+        let selected =
+            (pooled.into_iter()).find(|entry| space.selects(&entry.task.space, entry.task.number));
+        Ok(selected
+            .map(|entry| entry.task)
+            .filter(|task| task.job().is_some()))
     }
 
     /// As the hub: merge `sender`'s `report` into the pool, keeping the

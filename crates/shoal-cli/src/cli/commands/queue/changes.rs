@@ -17,7 +17,8 @@ use shoal_protocol::{hub::MachineSelector, model::PooledEntry, space_names::Spac
 #[derive(Debug, Clone, Default)]
 pub(super) struct Starting {
     pub attach: bool,
-    /// The machine a pooled start goes to, else the hub's placement picks.
+    /// The machine a pooled start or CI job goes to, else the hub's
+    /// placement picks.
     pub machine: Option<MachineSelector>,
 }
 
@@ -33,17 +34,12 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
     if let Some(pooled) = selection::named_pooled(ctx, entry.as_deref()).await? {
         ensure!(!attach, "--attach applies to an entry of a machine's queue");
-        return match pooled.task {
-            Some(_) => start_pooled_job(ctx, pooled, starting.machine).await,
-            None => {
-                authorize_elsewhere(ctx).await?;
-                grant_pooled(ctx, pooled, starting.machine).await
-            }
-        };
+        authorize_elsewhere(ctx).await?;
+        return grant_pooled(ctx, pooled, starting.machine).await;
     }
     ensure!(
         starting.machine.is_none(),
-        "--machine applies to a start that waits in the hub's pool"
+        "--machine applies to a start or CI job that waits in the hub's pool"
     );
     let offered = |listed: &MachineEntry| !attach || super::attach::offered(listed);
     let selected = selection::selected_among(ctx, entry, "Start> ", offered).await?;
@@ -145,27 +141,6 @@ async fn remove<C: Prints<QueueEntry>>(ctx: &CommandContext<C>, selected: Select
             "Cancelled the seed build; it builds again once readings are healthy".into()
         }
     };
-    ctx.emit(&message, entry)?;
-    Ok(0)
-}
-
-/// Claim the CI job that waits in the hub's pool for `space` for this
-/// machine and start it, which no other `machine` can be asked to.
-async fn start_pooled_job<C: Prints<QueueEntry>>(
-    ctx: &CommandContext<C>,
-    space: PooledEntry,
-    machine: Option<MachineSelector>,
-) -> Result<i32> {
-    ensure!(
-        matches!(machine, None | Some(MachineSelector::This)),
-        "{} is a CI job, which starts only on this machine",
-        space.name
-    );
-    let entry = queue::start_pooled(&ctx.paths, space.id.clone()).await?;
-    let message = format!(
-        "Starting {} from the hub's pool on this machine",
-        entry.name
-    );
     ctx.emit(&message, entry)?;
     Ok(0)
 }

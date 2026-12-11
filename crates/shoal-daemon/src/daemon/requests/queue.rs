@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::Member;
 
 use super::super::{
@@ -159,22 +159,33 @@ pub(super) async fn handle(
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         }
-        QueueMethod::StartPooled { space } => {
-            let entry = manager.hub.claim_pooled_job(&**manager, &space).await?;
-            // The claim woke admission, which may have started the entry
-            // already; the start then reports it as it is.
-            let started = manager
-                .agents
-                .queue_start(&**manager, entry.as_str(), false);
-            Body::QueueEntry(started.await?)
-        }
         QueueMethod::GrantPooled { space, .. } => {
             let message = format!(
-                "space {space} no longer waits in the hub's pool: a machine claimed it; shoal queue start starts its agent there"
+                "space {space} no longer waits in the hub's pool: a machine claimed it; shoal queue start starts it there"
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         }
     }))
+}
+
+/// Refuse `caller` the CI job that waits in the hub's pool in the space
+/// `space` selects unless its scope reaches a space the job's run is for,
+/// as this machine links them. Returns the job's repository here, whose permission
+/// to start work ahead of the queue the start then takes; none for a
+/// pooled start, or a job of a repository this machine lacks.
+async fn pooled_job_reached(
+    manager: &Manager,
+    caller: &Caller,
+    space: &SpaceSelector,
+) -> Result<Option<RepositoryId>> {
+    let Some(task) = manager.hub.pooled_job(manager, space).await? else {
+        return Ok(None);
+    };
+    let (repository, job) = manager.runner.pooled_job_here(manager, &task).await?;
+    (manager.coordination)
+        .ensure_job_reached(manager, caller, &job)
+        .await?;
+    Ok(repository)
 }
 
 /// The other joined machine whose queue holds the entry `method` names.
@@ -221,8 +232,7 @@ impl Checked for QueueMethod {
             | Self::QueueHold { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. }
-            | Self::StartPooled { .. } => None,
+            | Self::QueueRetry { .. } => None,
         }
     }
 }
@@ -246,10 +256,11 @@ impl Scoped for QueueMethod {
                 Some(space)
             }
             QueueMethod::GrantPooled { space, .. } => {
+                let repository = pooled_job_reached(manager, caller, space).await?;
                 let start = format!("start pooled space {space} now");
                 (manager
                     .coordination
-                    .authorize_ahead_of_queue(manager, caller, start, None))
+                    .authorize_ahead_of_queue(manager, caller, start, repository))
                 .await?;
                 Some(space)
             }
@@ -315,25 +326,6 @@ impl Scoped for QueueMethod {
                 (manager
                     .coordination
                     .authorize_ahead_of_queue(manager, caller, start, repository))
-                .await?;
-                None
-            }
-            // A start beyond the limits takes the permission to give one
-            // in the job's repository, and its scope must reach the job as
-            // it would reach the job's entry here, before the claim.
-            QueueMethod::StartPooled { space } => {
-                let task = manager.hub.pooled_job(manager, space).await?;
-                let (repository, job) = manager.runner.pooled_job_here(manager, &task).await?;
-                (manager.coordination)
-                    .ensure_job_reached(manager, caller, &job)
-                    .await?;
-                let start = format!("start the pooled job of space {space} now");
-                (manager.coordination.authorize_ahead_of_queue(
-                    manager,
-                    caller,
-                    start,
-                    Some(repository),
-                ))
                 .await?;
                 None
             }

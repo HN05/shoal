@@ -438,9 +438,10 @@ pub struct QueueStartArgs {
     /// shoal attach does.
     #[arg(long)]
     pub attach: bool,
-    /// For a start that waits in the hub's pool, the machine that starts
-    /// it, by the number or name shoal network ls shows, or its ID; without a
-    /// value, this machine. Left out, the hub's placement picks one.
+    /// For a start or CI job that waits in the hub's pool, the machine that
+    /// starts it, by the number or name shoal network ls shows, or its ID;
+    /// without a value, this machine. Left out, the hub's placement picks
+    /// one.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
 }

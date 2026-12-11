@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_ids::space_ids::SpaceId;
 
 use super::{Forwarding, Lifetime, Target};
 
@@ -119,16 +118,12 @@ pub enum QueueMethod {
     CancelPooled {
         space: SpaceSelector,
     },
-    /// Claim the CI job of `space`, which waits in the hub's pool, for this
-    /// machine, and start it now, regardless of the limits.
-    StartPooled {
-        space: SpaceId,
-    },
-    /// Grant the start of `space`, while it waits in the hub's pool, to the
-    /// machine `machine` names, else to the one the hub's placement policy
-    /// picks, which records it and starts its agent at once, regardless of
-    /// the limits. Refused once a machine claimed it, and where that
-    /// machine cannot be reached.
+    /// Grant the start or CI job of `space`, while it waits in the hub's
+    /// pool, to the machine `machine` names, else to the one the hub's
+    /// placement policy picks among those that take it, which records it
+    /// and starts its agent or job at once, regardless of the limits.
+    /// Refused once a machine claimed it, and where that machine cannot be
+    /// reached or does not take it.
     GrantPooled {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -173,7 +168,6 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. }
             | Self::GrantPooled { .. } => Lifetime::Reply,
             Self::AdmitCommand { .. } => Lifetime::Open,
         }
@@ -196,7 +190,6 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. }
             | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
@@ -217,7 +210,6 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. }
             | Self::GrantPooled { .. }
             | Self::AdmitCommand { .. } => false,
         }
@@ -244,7 +236,6 @@ impl QueueMethod {
             | Self::AdmitCommand { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::StartPooled { .. }
             | Self::GrantPooled { .. } => None,
         }
     }
@@ -281,7 +272,6 @@ impl QueueMethod {
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
-            | Self::StartPooled { .. }
             | Self::AdmitCommand { .. } => Forwarding::Never,
         }
     }
@@ -305,8 +295,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::QueueFail { .. }
-            | Self::QueueRetry { .. }
-            | Self::StartPooled { .. } => None,
+            | Self::QueueRetry { .. } => None,
         }
     }
 }

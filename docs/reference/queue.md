@@ -17,7 +17,7 @@ shoal resume -A                               # Queues the restore of every stop
 shoal queue                                   # Waiting and starting entries; on a terminal, pick one to act on
 shoal queue start <entry>                     # Starts a waiting entry, by its space's number or its ID, now regardless of the limits
 shoal queue start --attach <entry>            # Starts it and attaches this terminal to its agent's session
-shoal queue start <pooled> --machine <name>   # Starts a pooled start now on that machine; without --machine, where the hub places it
+shoal queue start <pooled> --machine <name>   # Starts a pooled start or CI job now on that machine; without --machine, where the hub places it
 shoal queue cancel <entry>                    # Removes a waiting entry, a failed launch or a pooled start; a restore's agent stays stopped
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
 shoal priority urgent [space]                 # Ranks the space's queued work ahead of the rest
@@ -624,8 +624,7 @@ A start or a CI job that waits in the hub's [pool](network.md#the-pool) is in no
 machine's queue until one claims it. The listing shows it after the entries,
 as a row of their table with `pool` as its machine, and a CI job's row says
 so. `queue start` and `queue cancel` take it by its space's number, and their
-pickers offer it after the entries. `queue start` wins a pooled CI job for
-this machine at once. A start `shoal stop` stopped stays out of the listing
+pickers offer it after the entries. A start `shoal stop` stopped stays out of the listing
 until `shoal resume` offers it to the machines again.
 
 A machine that is offline, or does not answer within 5 seconds, is listed as
@@ -712,11 +711,15 @@ machine has not recorded yet, such as a chat's launch before it starts, is
 refused.
 
 Given the number or ID of a space that waits in the hub's pool, `shoal queue
-start` has the hub grant the start now to the machine `--machine` names, or
-else to the one its placement picks, as [The pool](network.md#the-pool) says.
-That machine starts it regardless of its limits. Where it is offline, the
-command fails and the start stays in the pool. `--machine` applies to no
-other entry, and `--attach` to no pooled start.
+start` has the hub grant its start or CI job now to the machine `--machine`
+names, or else to the one its placement picks, as [The pool](network.md#the-pool)
+says. A CI job goes only to a machine whose runner takes it, and a named
+machine whose runner does not is refused. That machine starts the start or
+job regardless of its limits. The command answers with the space and its
+number once that machine recorded it, and a CI job keeps both while it runs.
+Where the machine is offline, the command fails and the start or job stays
+in the pool. `--machine` applies to no other entry, and `--attach` to no
+pooled start.
 
 `shoal queue cancel` removes a waiting entry, of this machine or, through
 the hub, of another. It selects the entry as `queue start` does. Given the

@@ -199,7 +199,6 @@ const REQUESTS: &[&str] = &[
     r#"{"queue_retry":{"entry":"q1","start":"here"}}"#,
     r#"{"set_priority":{"space":"fix","priority":75}}"#,
     r#"{"cancel_pooled":{"space":"fix"}}"#,
-    r#"{"start_pooled":{"space":"fix"}}"#,
     r#"{"grant_pooled":{"space":"fix","machine":{"named":"desk"}}}"#,
     r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
     r#"{"list_demos":{"workspace":null,"purpose":"watch"}}"#,

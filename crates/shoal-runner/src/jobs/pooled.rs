@@ -79,20 +79,22 @@ impl Runner {
 
     /// The job of `task`, which waits in the hub's pool, as this machine
     /// queues it: its repository here, and the job linked to the spaces here
-    /// its run is for.
+    /// its run is for. Without its repository here, the job stays linked as
+    /// the pool links it.
     pub async fn pooled_job_here(
         &self,
         daemon: &dyn Daemon,
         task: &PooledTask,
-    ) -> Result<(RepositoryId, QueuedJob)> {
+    ) -> Result<(Option<RepositoryId>, QueuedJob)> {
         let mut job = task.job().context("the pooled task is a CI job")?.clone();
         let origin = (task.request.origin.as_deref())
             .context("a pooled job names its repository's origin")?;
-        let repository = (repository_of(daemon, origin).await?)
-            .context("this machine registers no repository of the job's origin")?;
+        let Some(repository) = repository_of(daemon, origin).await? else {
+            return Ok((None, job));
+        };
         let present = daemon.spaces().present_spaces().await?;
         self.relink_job(&present, &repository.id, &mut job).await;
-        Ok((repository.id, job))
+        Ok((Some(repository.id), job))
     }
 
     /// Queue the job of `task`, which this machine claimed from the pool,
@@ -104,6 +106,7 @@ impl Runner {
         task: &PooledTask,
     ) -> Result<QueueEntryId> {
         let (id, job) = self.pooled_job_here(daemon, task).await?;
+        let id = id.context("this machine registers no repository of the job's origin")?;
         let records = self.records.clone();
         let (space, number) = (task.space.clone(), task.number);
         let name = task.name.clone();

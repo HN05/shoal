@@ -116,18 +116,9 @@ pub async fn cancel_pooled(daemon: &impl Daemon, space: SpaceSelector) -> Result
     request(daemon, QueueMethod::CancelPooled { space }).await
 }
 
-/// Claim the CI job of `space`, which waits in the hub's pool, for this
-/// machine and start it now, regardless of the limits.
-pub async fn start_pooled(
-    daemon: &impl Daemon,
-    space: shoal_ids::space_ids::SpaceId,
-) -> Result<QueueEntry> {
-    request(daemon, QueueMethod::StartPooled { space }).await
-}
-
-/// Grant the start of `space`, while it waits in the hub's pool, to the
-/// machine `machine` names, else the one the hub's placement policy picks,
-/// which records it and starts its agent at once.
+/// Grant the start or CI job of `space`, while it waits in the hub's pool,
+/// to the machine `machine` names, else the one the hub's placement policy
+/// picks, which records it and starts its agent or job at once.
 pub async fn grant_pooled(
     daemon: &impl Daemon,
     space: SpaceSelector,
