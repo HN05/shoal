@@ -14,6 +14,7 @@ fn sample(memory: MemoryState, free: Option<u64>) -> HostSample {
             path: PathBuf::from("/workspaces"),
             free,
         }),
+        outside_room: None,
     }
 }
 
