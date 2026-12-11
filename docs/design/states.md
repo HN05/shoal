@@ -203,6 +203,15 @@ cancelled review without findings.
 `crates/shoal-links/specs/cursor.qnt` models the order in which a watch's
 cursor takes reads of an item, as [links](links.md#a-cursor-per-item) says.
 
+`crates/shoal-workers/specs/agent_requests.qnt` models the handoff of an
+ACP agent's permission requests and elicitations from the execution wrapper
+to the daemon, as [agents](agents.md#acp-agents) says: asks, the verdicts and
+the approval requests and question threads the daemon opens, their
+decisions, and interrupts of the turn at each step. Its invariants keep no
+approval request or question open once its request is answered, a tool call
+allowed only by its permission or an approval it used, and each approval
+used once.
+
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).
 
