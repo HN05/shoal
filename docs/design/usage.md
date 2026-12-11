@@ -65,8 +65,9 @@ appended since the last one, one space after another, on the blocking pool.
   reported in the second the turn ended, until its file reports another
   response or the next turn ends. A subagent may run on past its caller's
   turn, so its open response waits for its next report or the agent's end.
-- **An agent's end** completes the rest of its session, those of subagents
-  whose start it never told included.
+- **An agent's end**, as its exit or the forgetting of its execution once
+  its processes are proven gone, completes the rest of its session, those
+  of subagents whose start it never told included.
 - **A start** reads each session whose files hold bytes no reading read, or
   a response a reading left unfinished, as after a crash. It completes the
   sessions of agents that ended.

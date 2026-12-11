@@ -105,6 +105,8 @@ pub(crate) struct State {
     pub(crate) updated: Mutex<Vec<SpaceId>>,
     /// The spaces whose agents' turns usage was asked to read.
     pub(crate) turns_read: Mutex<Vec<SpaceId>>,
+    /// The spaces whose ended agents usage was asked to read.
+    pub(crate) exits_read: Mutex<Vec<SpaceId>>,
     /// The service's store, which the workspaces' lifecycles live in.
     store: Mutex<Option<shoal_store::Store>>,
     /// The service, whose global config the settings resolve under and

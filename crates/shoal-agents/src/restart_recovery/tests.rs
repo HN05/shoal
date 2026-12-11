@@ -256,6 +256,11 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         .await;
     assert_eq!(last, Some(kept_session));
     assert!(blocked(&locked.fixture).is_empty());
+    let read = locked.fixture.recorded.exits_read.lock().unwrap().clone();
+    assert!(
+        read.contains(&locked.workspace.id),
+        "usage reads the ended agents: {read:?}"
+    );
 }
 
 /// Record an execution of an earlier boot, run by `wrapper`, whose agent ran

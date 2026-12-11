@@ -1246,8 +1246,13 @@ impl Agents {
         // Before its record and its demo's session go, so a start waiting on
         // the demo it never ran learns so, as on the wrapper's own end.
         daemon.demos().demo_execution_ending(id).await;
+        let agent_space = crate::executions::agent_execution_space(&self.store.state(), id)?;
         let demo = self.delete_execution_record(daemon, id).await?;
         self.close_demo_session(daemon, demo).await;
+        // Its agent ended once its record went, which usage finishes reading.
+        if let Some(space) = agent_space {
+            daemon.usage().record_exit(&space);
+        }
         Ok(())
     }
 }
