@@ -749,3 +749,144 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
             .is_some()
     );
 }
+
+#[tokio::test]
+async fn a_worker_opened_outside_its_done_chat_after_the_sweep_chose_it_stays() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    let worker = manager
+        .spaces
+        .create_workspace_below(
+            &*manager,
+            repo.id.into(),
+            "worker".into(),
+            None,
+            Default::default(),
+            Some(chat.id.clone()),
+        )
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&chat.id),
+            Done {
+                cleanup: true,
+                ..Done::default()
+            },
+            &Attacher::User,
+        )
+        .await
+        .unwrap();
+    let ancestor = manager
+        .spaces
+        .completed_ancestor(&worker.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ancestor.id, chat.id);
+
+    // The user opens it outside the chat before the removal reserves it.
+    manager
+        .spaces
+        .assign_parent(&*manager, &worker.id, None)
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .remove_under_completed(
+            &*manager,
+            &crate::model::Space::from(worker.clone()),
+            &ancestor,
+        )
+        .await
+        .unwrap_err();
+    assert!(manager.spaces.workspace_by_id(&worker.id).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    let root = manager
+        .spaces
+        .create_workspace_below(
+            &*manager,
+            repo.id.into(),
+            "root".into(),
+            None,
+            Default::default(),
+            Some(chat.id.clone()),
+        )
+        .await
+        .unwrap();
+    let split = manager
+        .spaces
+        .create_child(
+            &*manager,
+            &SpaceSelector::id(&root.id),
+            "split".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&chat.id),
+            Done {
+                cleanup: true,
+                ..Done::default()
+            },
+            &Attacher::User,
+        )
+        .await
+        .unwrap();
+    let split = manager.spaces.workspace_by_id(&split.id).await.unwrap();
+    let ancestor = manager
+        .spaces
+        .completed_ancestor(&split.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ancestor.id, chat.id);
+
+    // While a removal under the chat holds its workspaces, the root that
+    // puts the split child below the chat stays there...
+    let held = manager.spaces.completed_owners.reserve(&chat.id).unwrap();
+    manager
+        .spaces
+        .assign_parent(&*manager, &root.id, None)
+        .await
+        .unwrap_err();
+    // ...and the removal takes that hold itself, so another one waits.
+    manager
+        .spaces
+        .remove_under_completed(
+            &*manager,
+            &crate::model::Space::from(split.clone()),
+            &ancestor,
+        )
+        .await
+        .unwrap_err();
+    assert!(manager.spaces.workspace_by_id(&split.id).await.is_ok());
+    drop(held);
+    manager
+        .spaces
+        .assign_parent(&*manager, &root.id, None)
+        .await
+        .unwrap();
+}
