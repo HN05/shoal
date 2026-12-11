@@ -12,7 +12,7 @@ pub(super) fn marks() -> Vec<StoredMark> {
             "attachments": [{"path": "/work/report.md", "title": "Report"}, {"path": "/work/b"}]}},
         {"execution_id": "run-1", "alert": {"to": "up", "recipients": {"kind": "coordinator",
             "space": {"number": 2, "id": "parent", "name": "parent"}}}},
-        {"execution_id": "run-2", "alert": {"to": "up", "recipients": {"kind": "above"}}},
+        {"execution_id": "run-2", "alert": {"to": "up", "recipients": {"kind": "coordinator_on_another_machine"}}},
         {"execution_id": "run-3", "alert": {"to": {"space": {"space": "child"}},
             "recipients": {"kind": "space",
                 "space": {"number": 3, "id": "child", "name": "child"}, "machine": "laptop"}}},

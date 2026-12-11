@@ -17,8 +17,7 @@ pub enum MarkedRecipients {
     Coordinator {
         space: Recipient,
     },
-    /// The coordinator on another machine.
-    Above,
+    CoordinatorOnAnotherMachine,
     Space {
         space: Recipient,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,7 +42,7 @@ impl MarkedRecipients {
                 space,
                 machine: Some(machine),
             } => format!("the agent of {} on {machine}", space.label()),
-            Self::Above => "the coordinating agent on another machine".into(),
+            Self::CoordinatorOnAnotherMachine => "the coordinating agent on another machine".into(),
             Self::All { repository: None } => "every agent your scope reaches".into(),
             Self::All {
                 repository: Some(repository),

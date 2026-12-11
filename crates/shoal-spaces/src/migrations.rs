@@ -34,7 +34,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 33,
+    version: 34,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -182,6 +182,18 @@ const MIGRATIONS: &[Migration] = &[
                 change: FieldChange::Copy("name"),
             },
         ])),
+    ),
+    (
+        34,
+        include_str!("migrations/0034_coordinator_on_another_machine.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "chat_marks",
+            path: &["alert", "recipients", "kind"],
+            change: FieldChange::Value {
+                from: "above",
+                to: "coordinator_on_another_machine",
+            },
+        }])),
     ),
 ];
 

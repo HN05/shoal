@@ -540,7 +540,7 @@
         {
           "properties": {
             "kind": {
-              "const": "above",
+              "const": "coordinator_on_another_machine",
               "type": "string"
             }
           },

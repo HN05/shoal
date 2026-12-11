@@ -150,7 +150,7 @@ impl Spaces {
                 },
                 None => MarkedRecipients::User,
             },
-            Recipients::Above(_) => MarkedRecipients::Above,
+            Recipients::Above(_) => MarkedRecipients::CoordinatorOnAnotherMachine,
             Recipients::Spaces(_) => bail!("an alert sent up reaches one recipient"),
         })
     }

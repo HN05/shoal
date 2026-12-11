@@ -34,7 +34,7 @@
   {
     "alert": {
       "recipients": {
-        "kind": "above"
+        "kind": "coordinator_on_another_machine"
       },
       "to": "up"
     },

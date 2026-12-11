@@ -128,7 +128,7 @@ replaced, as `replaced`. An alert's `to` has a `kind`:
 
 - `user`;
 - `coordinator`;
-- `above`, a coordinator on another joined machine;
+- `coordinator_on_another_machine`;
 - `space`;
 - `all`, with its `repository`.
 

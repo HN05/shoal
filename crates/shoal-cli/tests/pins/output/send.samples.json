@@ -364,7 +364,7 @@
     "replaced": {
       "kind": "alert",
       "to": {
-        "kind": "above"
+        "kind": "coordinator_on_another_machine"
       }
     }
   },

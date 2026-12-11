@@ -4489,11 +4489,6 @@ class MarkedAlert:
 
 
 @dataclass(frozen=True)
-class MarkedRecipientsAbove:
-    kind: Literal["above"]
-
-
-@dataclass(frozen=True)
 class MarkedRecipientsAll:
     kind: Literal["all"]
     repository: Optional[str] = _runtime.field(absent=None)
@@ -4503,6 +4498,11 @@ class MarkedRecipientsAll:
 class MarkedRecipientsCoordinator:
     kind: Literal["coordinator"]
     space: Recipient
+
+
+@dataclass(frozen=True)
+class MarkedRecipientsCoordinatorOnAnotherMachine:
+    kind: Literal["coordinator_on_another_machine"]
 
 
 @dataclass(frozen=True)
@@ -8007,7 +8007,7 @@ MadeFor = Union[MadeForRef, MadeForPr]
 MarkedRecipients = Union[
     MarkedRecipientsUser,
     MarkedRecipientsCoordinator,
-    MarkedRecipientsAbove,
+    MarkedRecipientsCoordinatorOnAnotherMachine,
     MarkedRecipientsSpace,
     MarkedRecipientsAll,
 ]
