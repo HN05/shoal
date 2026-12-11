@@ -168,3 +168,17 @@ async fn bytes_that_came_with_the_request_block_no_answer() {
         .expect("both directions moved");
     passed.unwrap();
 }
+
+#[tokio::test(start_paused = true)]
+async fn closing_gives_up_on_an_app_that_reads_nothing() {
+    let (mut gateway, _app) = sockets_of(64).await;
+    let unread = gateway.send(Message::binary(vec![0u8; 4096]));
+    assert!(
+        tokio::time::timeout(CLOSE_TIMEOUT, unread).await.is_err(),
+        "the app reads nothing, so the message stays unsent"
+    );
+
+    let closed = tokio::time::timeout(HANG_GUARD, close(&mut gateway)).await;
+
+    assert!(closed.is_ok(), "the close gave up on the app");
+}

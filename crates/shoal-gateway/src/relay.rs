@@ -24,6 +24,9 @@ pub(crate) type Socket = WebSocketStream<TokioIo<Upgraded>>;
 /// WebSocket opens.
 const OPENING_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long the gateway waits for an app to read the WebSocket's close.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// The most bytes the gateway reads from the daemon before it passes them
 /// on as one message.
 const MOST_READ: usize = MAX_FRAME;
@@ -60,7 +63,7 @@ impl Gateway {
         if let Err(error) = relayed {
             crate::log(&format!("relay: {error:#}"));
         }
-        let _ = socket.close(None).await;
+        close(&mut socket).await;
     }
 
     /// Pass `opening`'s request to the daemon, then the rest of the
@@ -83,6 +86,15 @@ impl Gateway {
             .await
             .context("renew the connection")
     }
+}
+
+/// Close `socket`, or give up once the app reads nothing for
+/// [`CLOSE_TIMEOUT`]: an app that never reads would hold its connection.
+async fn close<S>(socket: &mut S)
+where
+    S: Sink<Message, Error = tungstenite::Error> + Unpin,
+{
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close()).await;
 }
 
 /// The access token, a text message, then the request, one frame of the
