@@ -246,8 +246,12 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
         "[cleanup.done]\nenabled = false\n",
     )
     .unwrap();
+    let failed = fixture.run(&["done", &fixture.id("hooked")]);
+    let output = printed(&failed).to_string();
+    assert!(!failed.status.success(), "{output}");
+    assert!(output.contains("hooks.post_done"), "{output}");
     assert_eq!(
-        fixture.ok(&["done", &fixture.id("hooked")])["cleanup"],
+        fixture.ok(&["status", &fixture.id("hooked")])["completion"]["cleanup"],
         false
     );
     assert!(

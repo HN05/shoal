@@ -146,8 +146,9 @@ runs the global config's hook in its `root_dir`, with the global config's
 `[env]`. The hook receives the [hook environment](setup.md#hook-environment) and
 `SHOAL_DONE_CHOICE`, `keep` or `cleanup`.
 
-A failed hook records a `hook_failed` alert. It neither undoes the completion
-nor blocks cleanup.
+When the hook cannot start, fails or runs past its limit, `done` fails with
+the reason and Shoal records a `hook_failed` alert. The completion stands, and
+cleanup goes on.
 
 While the hook runs, Shoal refuses lifecycle and permit changes. The hook
 holds its space's completion and PR lock, so it must not run Shoal commands

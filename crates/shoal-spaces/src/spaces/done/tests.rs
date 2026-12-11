@@ -99,7 +99,7 @@ async fn completion_without_a_hook_allows_concurrent_resource_hooks() {
 }
 
 #[tokio::test]
-async fn repeating_a_completion_reruns_a_configured_hook() {
+async fn a_failed_hook_fails_done_and_each_repeat_runs_it_again() {
     let (manager, workspace) = fixture().await;
     let root = &manager.root;
     let runs = root.path().join("runs");
@@ -118,27 +118,16 @@ async fn repeating_a_completion_reruns_a_configured_hook() {
         )
         .await
         .unwrap();
-    manager
-        .spaces
-        .mark_space_done(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            Done::default(),
-            &Attacher::User,
-        )
-        .await
-        .unwrap();
-    // After the hook failed, the same completion runs it again.
-    manager
-        .spaces
-        .mark_space_done(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            Done::default(),
-            &Attacher::User,
-        )
-        .await
-        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    for _ in 0..2 {
+        let done = (manager.spaces)
+            .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+            .await;
+        let error = format!("{:#}", done.unwrap_err());
+        assert!(error.contains("hooks.post_done"), "{error}");
+        let recorded = manager.spaces.completion(&workspace.id).await.unwrap();
+        assert!(recorded.is_some(), "{error}");
+    }
     assert_eq!(fs::read_to_string(&runs).unwrap(), "xx");
 }
 

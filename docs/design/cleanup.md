@@ -95,10 +95,11 @@ hook identity and the keep or cleanup choice. It runs where the space's agent
 works: a workspace's worktree, or the checkout a chat runs in. A
 chat without a repository runs the global config's hook in `root_dir`.
 
-The hook is bounded in time and excludes lifecycle and permit changes. A
-failed hook sends an alert. It neither undoes the completion nor blocks
-cleanup. Each explicit `done` runs the hook again. Shoal neither queues hook
-events nor replays them on restart.
+The hook is bounded in time and excludes lifecycle and permit changes. A hook
+that fails to start, fails or runs out of time fails `done` and sends an
+alert. It neither undoes the completion nor blocks cleanup. Each explicit
+`done` runs the hook again. Shoal neither queues hook events nor replays them
+on restart.
 
 ### Serialization
 

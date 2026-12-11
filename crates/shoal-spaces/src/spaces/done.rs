@@ -167,10 +167,13 @@ impl Spaces {
         let completion = decide::completion(done, head, results, cleanup);
         let follow_ups = (self.persist_completion(space, &completion, request)).await?;
         let followed = self.follow_up(daemon, follow_ups).await;
-        if let Some((command, _resources)) = hook {
-            (self.run_done_hook(daemon, space, &settings, &command, &completion)).await;
-        }
-        followed.with_context(|| format!("{space} is marked done"))?;
+        let hooked = match hook {
+            Some((command, _resources)) => {
+                (self.run_done_hook(daemon, space, &settings, &command, &completion)).await
+            }
+            None => Ok(()),
+        };
+        (followed.and(hooked)).with_context(|| format!("{space} is marked done"))?;
         Ok(completion)
     }
 
@@ -210,7 +213,7 @@ impl Spaces {
         Ok(Some((command, guard)))
     }
 
-    /// A failure only notifies; it never undoes completion.
+    /// A failure also alerts, and never undoes completion.
     async fn run_done_hook(
         &self,
         daemon: &dyn Daemon,
@@ -218,13 +221,15 @@ impl Spaces {
         settings: &Effective,
         command: &Path,
         completion: &Completion,
-    ) {
+    ) -> Result<()> {
         let hook = Hook::PostDone(completion);
-        if let Err(error) = (self.run_space_hook(daemon, hook, space, settings, command)).await {
+        let ran = (self.run_space_hook(daemon, hook, space, settings, command)).await;
+        if let Err(error) = &ran {
             let message = format!("finished; {error:#}");
             let notice = Notice::about(&space.name, &space.id, AlertKind::HookFailed, message);
             self.notify(daemon, notice).await;
         }
+        ran
     }
 }
 
