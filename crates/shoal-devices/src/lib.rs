@@ -34,12 +34,9 @@ const REVOCATIONS_KEPT: usize = 64;
 pub struct Devices {
     store: Store,
     records: Arc<dyn daemon::DeviceRecords>,
-    /// The devices each revocation or expiry removed, which ends their
-    /// connections.
     revoked: broadcast::Sender<Arc<[DeviceId]>>,
 }
 
-/// A connection's view of the revocations from when it opened.
 pub struct Revocations(broadcast::Receiver<Arc<[DeviceId]>>);
 
 impl Revocations {
@@ -71,8 +68,6 @@ impl Devices {
         Revocations(self.revoked.subscribe())
     }
 
-    /// End the connections of `devices`, which this daemon, or the hub
-    /// that keeps the records, removed.
     pub fn hear_revoked(&self, devices: Vec<DeviceId>) {
         if !devices.is_empty() {
             // Nobody listens while no device is connected.
@@ -80,8 +75,6 @@ impl Devices {
         }
     }
 
-    /// Run what a removal of devices left to do after its commit: end
-    /// their connections here and on the other machines.
     fn follow_up(&self, daemon: &dyn daemon::Machines, follow_ups: FollowUps) {
         let FollowUps { removed } = follow_ups;
         if !removed.is_empty() {
@@ -90,13 +83,11 @@ impl Devices {
         }
     }
 
-    /// The client `id`, none until the user approves it.
     pub fn client(&self, id: &ClientId) -> Option<Client> {
         let state = self.store.state();
         records::client(&state, id).map(records::StoredClient::client)
     }
 
-    /// Record the client `id`, which `account` approves at a sign-in.
     pub async fn approve(&self, id: ClientId, account: String) -> Result<Client> {
         self.store
             .write(move |tx| {
@@ -116,8 +107,6 @@ impl Devices {
             .await
     }
 
-    /// Sign in a new device of the client `client`, as `account`, under the
-    /// name its app gives it, and give it its first tokens.
     pub async fn sign_in(
         &self,
         client: ClientId,
@@ -140,8 +129,6 @@ impl Devices {
             .await
     }
 
-    /// The next tokens of the device whose renewal token is `token`. A
-    /// token its renewals replaced revokes the device.
     pub async fn renew(
         &self,
         daemon: &dyn daemon::Machines,
@@ -190,8 +177,6 @@ impl Devices {
         }
     }
 
-    /// The device `access` stands for now, refused once the token expired
-    /// or its device is gone.
     pub fn vouched(&self, access: &AccessToken) -> Result<VouchedDevice> {
         let state = self.store.state();
         let stored = records::access(&state, &TokenHash::of(access.expose()));
@@ -200,7 +185,6 @@ impl Devices {
             .ok_or_else(|| signed_out("the access token expired, or its device is gone"))
     }
 
-    /// Every client, with its devices.
     pub fn list(&self) -> Vec<ClientDevices> {
         let state = self.store.state();
         let devices: Vec<_> = records::devices(&state).collect();
@@ -215,7 +199,6 @@ impl Devices {
             .collect()
     }
 
-    /// Revoke what `target` names, ending its devices' connections.
     pub async fn revoke(
         &self,
         daemon: &dyn daemon::Machines,
@@ -246,9 +229,8 @@ impl Devices {
         Ok(revoked)
     }
 
-    /// Remove the devices that did not renew within their lifetime, and the
-    /// access tokens that expired. Other subsystems forget what they keep
-    /// of any device the records lack, such as one a pairing code joined.
+    /// Other subsystems forget what they keep of any device the records
+    /// lack, such as one a pairing code joined.
     pub async fn expire(&self, daemon: &dyn daemon::Machines) -> Result<()> {
         let records = self.records.clone();
         let follow_ups = self
@@ -271,47 +253,32 @@ impl Devices {
     }
 }
 
-/// What a renewal did.
 enum Renewal {
     Issued(DeviceTokens),
-    /// It revoked the device, whose token was used twice.
     Reused(FollowUps),
-    /// It removed the device, which did not renew in time.
     Expired(FollowUps),
     Refused,
 }
 
-/// What a removal of devices leaves to run after its commit, through
-/// [`Devices::follow_up`].
 #[must_use]
 struct FollowUps {
-    /// The devices removed, whose connections end.
     removed: Vec<DeviceId>,
 }
 
-/// What `target`, as `shoal network revoke` takes it, names among
-/// `clients`: a device by its ID, or a client by its origin or app ID; none
-/// for any other text, which names a machine.
 pub fn named(clients: &[ClientDevices], target: &str) -> Option<Revocation> {
     decide::named(clients, target)
 }
 
-/// A new credential for the gateway the daemon starts, which it presents
-/// with each request.
 pub fn gateway_credential() -> Result<GatewayCredential> {
     Ok(GatewayCredential::from(tokens::random()?))
 }
 
-/// Record what a sign-in or renewal issued, returning its tokens.
 fn record_issued(tx: &Write<'_>, issued: Issued) -> DeviceTokens {
     records::put_device(tx, issued.device);
     records::put_access(tx, issued.access);
     issued.tokens
 }
 
-/// Remove the devices `removed`, with their access tokens, and have
-/// `records` forget what other subsystems keep of every device the records
-/// no longer hold.
 fn remove_devices(
     tx: &Write<'_>,
     records: &dyn daemon::DeviceRecords,
@@ -326,7 +293,6 @@ fn remove_devices(
     Ok(FollowUps { removed })
 }
 
-/// The refusal of a device's token, after which its app signs in again.
 fn signed_out(why: &str) -> anyhow::Error {
     Refusal::new(Reason::SignedOut, format!("{why}; sign in again")).into()
 }

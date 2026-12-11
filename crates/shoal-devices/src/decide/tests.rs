@@ -19,7 +19,6 @@ fn client() -> StoredClient {
     }
 }
 
-/// Fresh material numbered `n`, under the device key `key`.
 fn fresh(n: u32, key: &TagKey) -> Fresh {
     Fresh {
         device: DeviceId::from("phone".to_owned()),
@@ -123,8 +122,6 @@ fn a_renewal_token_shoal_did_not_issue_revokes_nothing() {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Each renewal takes the latest token once: any token a renewal
-    /// replaced, used again, revokes the device.
     #[test]
     fn a_replaced_renewal_token_used_again_revokes_its_device(
         renewals in 1u32..8,

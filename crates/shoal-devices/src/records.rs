@@ -1,5 +1,3 @@
-//! The store's records of clients, devices and access tokens, which the
-//! subsystem reads and changes through this module.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::device_ids::DeviceId;
@@ -15,7 +13,6 @@ use shoal_store::{
 use crate::tokens::{TagKey, TokenHash};
 
 shoal_store::stored_record! {
-    /// A client the user approved.
     pub(crate) ClientKind(StoredClient) kind device_clients {
         fn key(client: &StoredClient) -> Key {
             Key::new(client.id.as_str())
@@ -27,7 +24,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A device, which goes with its client.
     pub(crate) DeviceKind(StoredDevice) kind devices {
         const REFERENCES: &'static [Reference<StoredDevice>] = &[Reference::kind::<ClientKind>(
             "client",
@@ -45,7 +41,6 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// An access token, by its hash, which goes with its device.
     pub(crate) AccessKind(StoredAccess) kind device_access_tokens {
         const REFERENCES: &'static [Reference<StoredAccess>] = &[Reference::kind::<DeviceKind>(
             "device",
@@ -81,8 +76,6 @@ pub(crate) struct StoredDevice {
     pub(crate) renewal: StoredRenewal,
 }
 
-/// What the store keeps of a device's renewal tokens: the generation and
-/// hash of the current one, and the key that tags each.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRenewal {
     pub(crate) generation: u64,
@@ -157,13 +150,10 @@ pub(crate) fn put_access(tx: &Write<'_>, access: StoredAccess) {
     tx.put(&AccessWriter::new(), access);
 }
 
-/// Remove the client `id`, whose devices and their access tokens go with
-/// it.
 pub(crate) fn remove_client(tx: &Write<'_>, id: &ClientId) {
     tx.remove(&ClientWriter::new(), &Key::new(id.as_str()));
 }
 
-/// Remove the device `id`, whose access tokens go with it.
 pub(crate) fn remove_device(tx: &Write<'_>, id: &DeviceId) {
     tx.remove(&DeviceWriter::new(), &Key::new(id.as_str()));
 }

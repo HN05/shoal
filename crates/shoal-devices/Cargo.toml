@@ -16,8 +16,6 @@ workspace = true
 unnamed-dependencies = ["shoal-daemon-base"]
 
 [features]
-# The `Absent` stand-in of each interface, for the tests of the crates that
-# implement them.
 test-support = ["dep:shoal-daemon-base"]
 
 [dependencies]

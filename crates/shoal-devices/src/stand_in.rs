@@ -1,5 +1,3 @@
-//! The service over a temporary store and a stand-in for the records other
-//! subsystems keep of devices, which the tests of devices build.
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex},
@@ -14,16 +12,12 @@ use crate::{
     daemon::{DeviceRecords, Machines},
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 pub(crate) const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
-/// The devices other subsystems last kept records of, as the service told
-/// them.
 #[derive(Default)]
 pub(crate) struct Forgotten(Mutex<Option<HashSet<DeviceId>>>);
 
 impl Forgotten {
-    /// Whether the service last had other subsystems forget `id`.
     pub(crate) fn forgot(&self, id: &DeviceId) -> bool {
         (self.0.lock().unwrap().as_ref()).is_some_and(|kept| !kept.contains(id))
     }
@@ -36,14 +30,12 @@ impl DeviceRecords for Forgotten {
     }
 }
 
-/// A network of no other machine.
 pub(crate) struct Alone;
 
 impl Machines for Alone {
     fn tell_revoked(&self, _devices: Vec<DeviceId>) {}
 }
 
-/// The service over a temporary store.
 pub(crate) struct Fixture {
     _root: tempfile::TempDir,
     pub(crate) devices: Devices,

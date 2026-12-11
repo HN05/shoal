@@ -1,10 +1,8 @@
-//! The text of the tokens Shoal gives devices, and what the store keeps of
-//! them: a token's hash, never the token.
-//!
-//! A renewal token reads `<device>.<generation>.<nonce>.<tag>`. The tag, an
-//! HMAC under a key the device's record keeps, proves that Shoal issued the
-//! token. So an earlier generation that comes back is a reuse, which
-//! revokes the device, and a forged one revokes nothing.
+//! The store keeps a token's hash, never the token. A renewal token reads
+//! `<device>.<generation>.<nonce>.<tag>`. The tag, an HMAC under a key the
+//! device's record keeps, proves that Shoal issued the token. So an earlier
+//! generation that comes back is a reuse, which revokes the device, and a
+//! forged one revokes nothing.
 use std::fmt;
 
 use anyhow::{Result, anyhow};
@@ -17,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::devices::{AccessToken, RenewalToken};
 
-/// The SHA-256 of a token, in hex, which the store keeps instead of it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub(crate) struct TokenHash(String);
@@ -35,7 +32,6 @@ impl TokenHash {
     }
 }
 
-/// The key a device's renewal tokens are tagged with, in hex.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub(crate) struct TagKey(String);
@@ -52,21 +48,15 @@ impl TagKey {
     }
 }
 
-/// The random material a sign-in or a renewal issues tokens from, which
-/// the shell draws so that the decisions stay pure.
 #[derive(Debug, Clone)]
 pub(crate) struct Fresh {
-    /// The ID a new device takes.
     pub(crate) device: DeviceId,
     pub(crate) access: AccessToken,
-    /// What makes the next renewal token unique.
     pub(crate) nonce: String,
-    /// The key a new device's renewal tokens are tagged with.
     pub(crate) key: TagKey,
 }
 
 impl Fresh {
-    /// New material from the system's random source.
     pub(crate) fn draw() -> Result<Self> {
         Ok(Self {
             device: DeviceId::generate(),
@@ -77,7 +67,6 @@ impl Fresh {
     }
 }
 
-/// 32 random bytes, in hex.
 pub(crate) fn random() -> Result<String> {
     let mut bytes = [0u8; 32];
     (SystemRandom::new().fill(&mut bytes))
@@ -85,7 +74,6 @@ pub(crate) fn random() -> Result<String> {
     Ok(hex::encode(bytes))
 }
 
-/// A renewal token's parts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Renewal {
     pub(crate) device: DeviceId,
@@ -95,8 +83,6 @@ pub(crate) struct Renewal {
 }
 
 impl Renewal {
-    /// The renewal token of `device`'s `generation`, made unique by
-    /// `nonce` and tagged with `key`.
     pub(crate) fn issue(device: &DeviceId, generation: u64, nonce: &str, key: &TagKey) -> Self {
         let signed = signed(device, generation, nonce);
         let tag = hmac::sign(&key.key(), signed.as_bytes());
@@ -108,7 +94,6 @@ impl Renewal {
         }
     }
 
-    /// The parts of `token`, none for text no renewal token reads as.
     pub(crate) fn read(token: &RenewalToken) -> Option<Self> {
         let mut parts = token.expose().split('.');
         let (device, generation, nonce, tag) =
@@ -124,7 +109,6 @@ impl Renewal {
         })
     }
 
-    /// Whether `key` tagged it, so Shoal issued it.
     pub(crate) fn tagged_by(&self, key: &TagKey) -> bool {
         let Ok(tag) = hex::decode(&self.tag) else {
             return false;
@@ -144,7 +128,6 @@ impl Renewal {
     }
 }
 
-/// What a renewal token's tag signs.
 fn signed(device: &DeviceId, generation: u64, nonce: &str) -> String {
     format!("{device}.{generation}.{nonce}")
 }
