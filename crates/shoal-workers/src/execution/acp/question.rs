@@ -249,7 +249,7 @@ fn checked(form: &Form, values: &serde_json::Map<String, Value>) -> bool {
 fn left_empty(input: &Input, given: &Value) -> bool {
     match given {
         Value::Null => true,
-        Value::String(text) => text.is_empty() && !matches!(input, Input::Text { .. }),
+        Value::String(text) => text.is_empty(),
         Value::Array(items) => items.is_empty() && matches!(input, Input::Choice { .. }),
         _ => false,
     }

@@ -127,7 +127,6 @@ fn the_answer_to_the_question_gives_the_values_entered() {
     let expected = [
         ("count".to_owned(), Given::Integer(3)),
         ("notify".to_owned(), Given::Boolean(true)),
-        ("why".to_owned(), Given::Text(String::new())),
     ];
     assert_eq!(reply, Some(ElicitationAnswer::Accept(expected.into())));
 }
@@ -248,4 +247,19 @@ fn a_multi_select_of_at_most_one_offers_one_choice() {
     let surface = post.ui.expect("the question offers a surface");
     let text = serde_json::to_string(&surface).unwrap_or_default();
     assert!(text.contains("mutuallyExclusive"), "{text}");
+}
+
+#[test]
+fn an_optional_text_left_empty_is_left_out() {
+    let input = Input::Text {
+        min_length: Some(1),
+        max_length: None,
+        pattern: None,
+        email: false,
+        default: None,
+    };
+    let note = form(vec![field("note", false, input)]);
+    let answers = [answer(4, SUBMIT, json!({"note": ""}))];
+    let reply = answer_to(&note, answers.iter(), false, 4);
+    assert_eq!(reply, Some(ElicitationAnswer::Accept(BTreeMap::new())));
 }
