@@ -2,7 +2,7 @@ use super::*;
 use tokio::process::Command;
 
 #[tokio::test]
-async fn in_directory_leaves_out_excluded_processes() {
+async fn in_directory_besides_leaves_out_excluded_processes() {
     let root = tempfile::tempdir().unwrap();
     let mut child = Command::new("sleep")
         .arg("60")
@@ -14,8 +14,13 @@ async fn in_directory_leaves_out_excluded_processes() {
     let named = format!("(PID {pid})");
     let found = in_directory(root.path()).await.unwrap();
     assert!(found.contains(&format!("sleep {named}")), "{found:?}");
-    let found = in_directory_except(root.path(), &[pid]).await.unwrap();
-    assert!(!found.iter().any(|process| process.ends_with(&named)));
+    let found = in_directory_besides(root.path(), async { Ok(vec![pid]) })
+        .await
+        .unwrap();
+    assert!(
+        !found.iter().any(|process| process.ends_with(&named)),
+        "{found:?}"
+    );
     child.kill().await.unwrap();
 }
 
@@ -24,24 +29,19 @@ async fn one_listing_scans_once_for_every_directory() {
     let first = tempfile::tempdir().unwrap();
     let second = tempfile::tempdir().unwrap();
     let users = DirectoryUsers::default();
-    assert!(
-        users
-            .in_directory_except(first.path(), &[])
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(users.of(first.path()).await.unwrap(), []);
     let mut child = Command::new("sleep")
         .arg("60")
         .current_dir(second.path())
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    let named = format!("(PID {})", child.id().unwrap());
-    let listed = users.in_directory_except(second.path(), &[]).await.unwrap();
+    let pid = child.id().unwrap();
+    let named = format!("(PID {pid})");
+    let listed = users.of(second.path()).await.unwrap();
     assert!(
-        !listed.iter().any(|process| process.ends_with(&named)),
-        "a process started after the listing is not in it"
+        !listed.iter().any(|(listed, _)| *listed == pid),
+        "a process started after the listing is not in it: {listed:?}"
     );
     let rescanned = in_directory(second.path()).await.unwrap();
     assert!(rescanned.iter().any(|process| process.ends_with(&named)));
@@ -131,9 +131,7 @@ async fn own_git_commands_count_once_the_wait_for_them_ends() {
     let mut git = waiting_git(root.path());
     let named = format!("(PID {})", git.id().unwrap());
     let started = tokio::time::Instant::now();
-    let found = in_directory_besides(root.path(), async { Ok(Vec::new()) })
-        .await
-        .unwrap();
+    let found = in_directory(root.path()).await.unwrap();
     assert!(started.elapsed() >= OWN_GIT_END);
     assert!(
         found.iter().any(|process| process.ends_with(&named)),
@@ -152,8 +150,7 @@ async fn own_git_commands_that_end_while_waited_for_do_not_count() {
     let named = format!("(PID {})", git.id().unwrap());
     let started = tokio::time::Instant::now();
     let path = root.path().to_owned();
-    let check =
-        tokio::spawn(async move { in_directory_besides(&path, async { Ok(Vec::new()) }).await });
+    let check = tokio::spawn(async move { in_directory(&path).await });
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(!check.is_finished());
     drop(git.stdin.take());

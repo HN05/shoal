@@ -30,14 +30,9 @@ pub(crate) fn pid(raw: u32) -> Option<rustix::process::Pid> {
 
 const OWN_GIT_END: Duration = Duration::from_secs(60);
 
+/// [`in_directory_besides`], excluding no process.
 pub async fn in_directory(root: &Path) -> Result<Vec<String>> {
-    in_directory_except(root, &[]).await
-}
-
-pub(crate) async fn in_directory_except(root: &Path, excluded: &[u32]) -> Result<Vec<String>> {
-    DirectoryUsers::default()
-        .in_directory_except(root, excluded)
-        .await
+    in_directory_besides(root, std::future::ready(Ok(Vec::new()))).await
 }
 
 /// The processes using the directory other than those `excluded` names,
@@ -85,20 +80,6 @@ pub struct DirectoryUsers {
 }
 
 impl DirectoryUsers {
-    pub(crate) async fn in_directory_except(
-        &self,
-        root: &Path,
-        excluded: &[u32],
-    ) -> Result<Vec<String>> {
-        Ok(self
-            .of(root)
-            .await?
-            .into_iter()
-            .filter(|(pid, _)| !excluded.contains(pid))
-            .map(|(pid, name)| format!("{name} (PID {pid})"))
-            .collect())
-    }
-
     pub async fn activity_except(&self, root: &Path, excluded: &[u32]) -> Result<Vec<String>> {
         let users = self.of(root).await?;
         let own = self.own_git(&users).await?;
