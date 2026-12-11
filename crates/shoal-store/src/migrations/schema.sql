@@ -251,31 +251,6 @@ CREATE TABLE "removed_spaces" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "agent_queue" (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
-    repository_id TEXT,
-    execution_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
-    space_id TEXT,
-    job TEXT CHECK (json_valid(job)),
-    handle TEXT,
-    scope_space_id TEXT,
-    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
-        VIRTUAL,
-    CHECK(CASE kind
-        WHEN 'launch' THEN execution_id IS NULL AND job IS NULL AND handle IS NULL
-        WHEN 'restore' THEN execution_id IS NOT NULL AND space_id IS NOT NULL
-            AND job IS NULL AND handle IS NULL
-        ELSE execution_id IS NULL AND job IS NOT NULL AND handle IS NOT NULL
-    END),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED,
-    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "spaces" (
     id TEXT PRIMARY KEY,
     repository_id TEXT,
@@ -334,6 +309,27 @@ CREATE TABLE "log_forgotten" (
     through INTEGER NOT NULL CHECK(through > 0)
 );
 
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT,
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    space_id TEXT,
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    scope_space_id TEXT,
+    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
+        VIRTUAL,
+    CHECK(CASE kind
+        WHEN 'launch' THEN execution_id IS NULL AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE execution_id IS NULL AND job IS NOT NULL AND handle IS NOT NULL
+    END)
+);
+
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
@@ -390,13 +386,6 @@ CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NUL
 
 CREATE INDEX removed_spaces_expiry ON removed_spaces(expires_at);
 
-CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
-    WHERE kind = 'job';
-
-CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
-
-CREATE INDEX agent_queue_space ON agent_queue(space_id);
-
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE INDEX space_number_holds_number ON space_number_holds(number);
@@ -415,6 +404,13 @@ CREATE INDEX log_by_class ON log(class, sequence);
 
 CREATE INDEX log_by_kind ON log(kind, at);
 
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT number FROM space_number_holds;
@@ -427,9 +423,9 @@ INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('repository_operations', 0);
 
-INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('log', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0,"hidden":true}', NULL);
 

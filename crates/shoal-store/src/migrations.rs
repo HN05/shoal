@@ -13,6 +13,7 @@ use crate::repositories::{RepositoryKind, table_reference};
 use crate::schema::{
     EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step, TableReference,
 };
+use crate::space_records::space_reference;
 use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
@@ -30,7 +31,7 @@ pub static CORE: Schema = Schema {
     version: SCHEMA_VERSION,
     floor: 435,
     migrations: MIGRATIONS,
-    rebuilds: &[445, 446, 449, 460, 464],
+    rebuilds: &[445, 446, 449, 460, 464, 476],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
         crate::kind_ids::LastIdKind::INFO,
@@ -50,7 +51,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 475;
+pub const SCHEMA_VERSION: i64 = 476;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -227,6 +228,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0475_workspace_events.sql"),
         None,
     ),
+    (
+        476,
+        include_str!("migrations/0476_queue_space_references.sql"),
+        None,
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -235,9 +241,12 @@ fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
     crate::log::dictionaries::insert_shipped_of(db, &[crate::log::EntryClass::Usage])
 }
 
-/// The columns of core's tables that name a repository's record.
+/// The columns of core's tables that name a repository's or a space's
+/// record.
 const TABLE_REFERENCES: &[TableReference] = &[
     table_reference("agent_queue", "repository_id", Cascade),
+    space_reference("agent_queue", "space_id", Cascade),
+    space_reference("agent_queue", "launch_scope_id", Cascade),
     table_reference("removed_spaces", "repository_id", Cascade),
     table_reference("space_number_holds", "repository_id", Cascade),
     table_reference("spaces", "repository_id", Cascade),

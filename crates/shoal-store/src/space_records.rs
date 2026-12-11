@@ -18,6 +18,7 @@ use crate::Key;
 use crate::kinds::{Index, OnRemove, Reference};
 use crate::records::Json;
 use crate::repositories::RepositoryKind;
+use crate::schema::TableReference;
 
 crate::stored_record! {
     /// What a space's row keeps beside its keys and where it runs.
@@ -161,6 +162,21 @@ pub fn name_of(state: &crate::State, id: &SpaceId) -> Option<SpaceName> {
 /// The number of the space `id`; none for no space.
 pub fn number_of(state: &crate::State, id: &SpaceId) -> Option<SpaceNumber> {
     crate::spaces::number(state, id)
+}
+
+/// A column of `table` that names a space's record, whose removal does to
+/// the row what `on_remove` says.
+pub const fn space_reference(
+    table: &'static str,
+    column: &'static str,
+    on_remove: crate::kinds::OnRemove,
+) -> TableReference {
+    TableReference {
+        table,
+        column,
+        kind: <SpaceKind as crate::kinds::Kind>::NAME,
+        on_remove,
+    }
 }
 
 #[cfg(test)]
