@@ -74,7 +74,10 @@ class StepsTests(unittest.TestCase):
 
     def test_no_base_runs_every_step(self):
         self.assertEqual(steps(self.workspace, self.macos, None, lambda path: False),
-                         ["check", "link", "test package(=power)"])
+                         ["check", "link", "test package(=power)", "python"])
+
+    def test_a_change_to_the_python_package_runs_its_tests(self):
+        self.assertEqual(self.steps("crates/shoal-core/src/python/shoal/_runtime.py"), ["python"])
 
     def test_a_change_no_macos_package_reaches_runs_nothing(self):
         self.assertEqual(self.steps("crates/text/src/lib.rs", "docs/ci.md"), [])

@@ -6,6 +6,7 @@ per line:
 - `link`: `cargo build`, which links against Apple's frameworks, when they
   change the dependencies, Cargo's configuration or macOS code.
 - `test <filterset>`: the tests of the packages whose macOS code they change.
+- `python`: the tests of the Python package Shoal ships, when they change it.
 
 Without a base, or one Git shares no history with, it prints every step, with
 the tests of every package with macOS code. macOS code is a Rust file that
@@ -26,6 +27,7 @@ MACOS_CODE = re.compile(MACOS)
 DECLARATION = r'#\[cfg\(([^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{}\s*;'
 # Changes that can make the link need another framework or symbol.
 LINK_INPUTS = ("Cargo.lock", ".cargo/")
+PYTHON_PACKAGE = "crates/shoal-core/src/python/"
 SOURCE_DIRECTORIES = ("src", "tests")
 
 
@@ -86,14 +88,16 @@ def steps(workspace, macos, paths, touches):
     *macos* names the packages with macOS code, and *touches* says whether a
     path is macOS code."""
     if paths is None:
-        return ["check", "link", f"test {filterset(macos)}"]
+        return ["check", "link", f"test {filterset(macos)}", "python"]
+    python = ["python"] if any(under(path, PYTHON_PACKAGE) for path in paths) else []
     affected = workspace.affected(paths)
     if affected != ALL and not set(affected) & set(macos):
-        return []
+        return python
     changed = sorted({workspace.owner(path) for path in paths if touches(path)} & set(macos))
     link = changed or any(under(path, prefix) or PurePosixPath(path).name == "Cargo.toml"
                           for path in paths for prefix in LINK_INPUTS)
-    return ["check"] + (["link"] if link else []) + ([f"test {filterset(changed)}"] if changed else [])
+    tests = [f"test {filterset(changed)}"] if changed else []
+    return ["check"] + (["link"] if link else []) + tests + python
 
 
 def reader(base):

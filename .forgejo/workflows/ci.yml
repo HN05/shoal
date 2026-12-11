@@ -255,6 +255,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 -m unittest discover -s actions/attested -p 'test_*.py'
+          python3 -B -m unittest discover -s crates/shoal-core/src/python/tests
 
       - name: Crates depend only on the crates they may
         run: python3 scripts/check_crate_dependencies.py
@@ -445,6 +446,7 @@ jobs:
               check) cargo check --locked --all-targets ;;
               link) cargo build --locked ;;
               test) cargo nextest run --locked --profile ci -E "$filter" ;;
+              python) python3 -B -m unittest discover -s crates/shoal-core/src/python/tests ;;
             esac
           done <<< "$steps"
 
