@@ -308,13 +308,16 @@ fn remove(
 }
 
 /// Refuse `command` on a pooled CI job's space numbered `number`, which is
-/// a task space: only its status and its removal from the queue act on it.
+/// a task space: only its status, its start now and its removal from the
+/// queue act on it.
 fn ensure_takes_a_job(command: &Command, number: shoal_ids::space_ids::SpaceNumber) -> Result<()> {
     match command {
-        Command::Status | Command::CheckRemoval | Command::Remove { .. } => Ok(()),
+        Command::Status
+        | Command::CheckRemoval
+        | Command::Remove { .. }
+        | Command::StartNow { .. } => Ok(()),
         Command::Rename(_)
         | Command::Prioritize(_)
-        | Command::StartNow { .. }
         | Command::CheckStop
         | Command::Stop
         | Command::Resume => Err(shoal_protocol::model::SpaceTask::CiJob.refusal(number)),

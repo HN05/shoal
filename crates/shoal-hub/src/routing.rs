@@ -243,9 +243,9 @@ impl Hub {
                     .await?;
                 Ok(Reply::Delivered)
             }
-            Call::RecordGrants => {
+            Call::RecordGrants { start_job } => {
                 // Boxed: recording runs the start, which may come back here.
-                Box::pin(self.record_grants(daemon)).await?;
+                Box::pin(self.record_grants(daemon, start_job.as_ref())).await?;
                 Ok(Reply::Delivered)
             }
             Call::RerunCutOff { job } => Ok(Reply::CutOffRerun(

@@ -1,8 +1,10 @@
-//! As the hub: `shoal queue start` on a pooled start, which the hub grants
-//! to a machine as a won bid, starting regardless of the limits there.
+//! `shoal queue start` on a pooled start or CI job: the hub grants it to a
+//! machine as a won bid, and that machine starts it regardless of its
+//! limits.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{
         MachineSelector, Member,
@@ -30,11 +32,12 @@ enum Reach {
 }
 
 impl Hub {
-    /// As the hub: grant the pooled start of `entry` to the machine `named`
-    /// names, as the member that sent it reads the selector, else to the
-    /// one its placement ranks first, and have that machine record it now,
-    /// so its agent starts at once. Refused for a CI job, and where that
-    /// machine is offline, which leaves the start in the pool.
+    /// As the hub: grant the pooled start or CI job of `entry` to the
+    /// machine `named` names, as the member that sent it reads the
+    /// selector, else to the one its placement ranks first among those that
+    /// take it, and have that machine record it now, so its agent or job
+    /// starts at once. Refused where that machine is offline, which leaves
+    /// the task in the pool.
     pub(super) async fn start_pooled_now(
         &self,
         daemon: &dyn Daemon,
@@ -42,10 +45,6 @@ impl Hub {
         entry: &PoolEntry,
         named: Option<(&MachineSelector, &Member)>,
     ) -> Result<Body> {
-        // A machine claims a CI job for itself, by `queue start` there.
-        if entry.task.job().is_some() {
-            return Err(shoal_protocol::model::SpaceTask::CiJob.refusal(entry.task.number));
-        }
         if entry.stopped {
             return Err(stopped_refusal(entry.task.number).into());
         }
@@ -60,7 +59,8 @@ impl Hub {
         self.lose_bids(space).await;
         // The grant stands whatever the call's outcome: the machine may
         // have recorded it, and else records it as it next reads its grants.
-        (self.have_record_grants(daemon, reach).await).with_context(|| {
+        let job = task.job().is_some().then_some(space);
+        (self.have_record_grants(daemon, reach, job).await).with_context(|| {
             format!(
                 "machine {} did not confirm the start of space {space} it was granted, which it records as it next reads the hub's pool",
                 member.name
@@ -73,8 +73,9 @@ impl Hub {
         })))
     }
 
-    /// The connected machine among `members` that the start of `entry`
-    /// goes to: the one `named` names, else the one placement picks.
+    /// The connected machine among `members` that the task of `entry` goes
+    /// to: the one `named` names, else the one placement picks among those
+    /// that take it.
     fn starting_member<'a>(
         &self,
         directory: &Directory,
@@ -85,7 +86,8 @@ impl Hub {
         let named =
             (named.map(|(machine, from)| named_machine(directory, machine, from))).transpose()?;
         let machines = placed_machines(members.iter(), entry.task.request.origin.as_deref());
-        let machine = decide::starting_machine(&entry.task.request, &machines, named)
+        let labels = self.runner_labels.current();
+        let machine = decide::starting_machine(&entry.task, &machines, (named, &labels))
             .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         let member = (members.iter()).find(|member| member.id == machine);
         member.ok_or_else(|| anyhow!("the network has no machine {machine}"))
@@ -107,17 +109,40 @@ impl Hub {
         Ok(Reach::Link(calls))
     }
 
-    /// Have the machine `reach` reaches record the starts the hub granted
-    /// it now.
-    async fn have_record_grants(&self, daemon: &dyn Daemon, reach: Reach) -> Result<()> {
+    /// Have the machine `reach` reaches record the tasks the hub granted it
+    /// now, and start the CI job of `job` at once.
+    async fn have_record_grants(
+        &self,
+        daemon: &dyn Daemon,
+        reach: Reach,
+        job: Option<&SpaceId>,
+    ) -> Result<()> {
         let calls = match reach {
-            Reach::Own => return Box::pin(self.record_grants(daemon)).await,
+            Reach::Own => return Box::pin(self.record_grants(daemon, job)).await,
             Reach::Link(calls) => calls,
         };
-        match calls.call(Call::RecordGrants).await? {
+        let call = Call::RecordGrants {
+            start_job: job.cloned(),
+        };
+        match calls.call(call).await? {
             Reply::Delivered => Ok(()),
             reply => Err(anyhow!("the machine answered with an unexpected {reply:?}")),
         }
+    }
+
+    /// Start the CI job of `space`, which the hub granted this machine and
+    /// this machine queued, now, whatever the limits, as
+    /// [`decide::started_now`] judges the outcome.
+    pub(super) async fn start_job_now(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        let jobs = daemon.pooled_jobs();
+        let started = match jobs.waiting_job(space).await? {
+            Some(entry) => daemon.queue().start_now(&entry).await,
+            None => Ok(()),
+        };
+        let waiting = jobs.waiting_job(space).await?.is_some();
+        let here = jobs.claimed_job(space).await?;
+        decide::started_now(started, (waiting, here))
+            .with_context(|| format!("starting the CI job of space {space}"))
     }
 }
 

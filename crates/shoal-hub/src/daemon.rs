@@ -531,6 +531,10 @@ pub trait Queue: Send + Sync {
     /// Wake the queue's admission, since what it may admit changed, such as
     /// the pooled starts the hub offers this machine.
     fn wake_admission(&self);
+
+    /// Start the waiting `entry` now, regardless of the limits, as `shoal
+    /// queue start` does. One admission started already stays as it is.
+    fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Where the pooled start of a space stands on this machine.
@@ -563,6 +567,10 @@ pub trait PooledJobs: Send + Sync {
 
     /// Where the job this machine claimed in `space` stands here.
     fn claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<ClaimedJob>>;
+
+    /// The entry of the job of `space` while it waits in the queue here.
+    fn waiting_job<'a>(&'a self, space: &'a SpaceId)
+    -> BoxFuture<'a, Result<Option<QueueEntryId>>>;
 
     /// Take the job of `space`, which waits in the queue here, out of it
     /// with its space, as this machine gives it back to the pool. Returns

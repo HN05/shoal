@@ -83,10 +83,22 @@ impl Hub {
     }
 
     /// Record the tasks the hub granted this machine now, as `shoal queue
-    /// start` asks through the hub, taking the pool's turn.
-    pub(crate) async fn record_grants(&self, daemon: &dyn Daemon) -> Result<()> {
-        let _turn = self.pool_turn.lock().await;
-        self.record_granted_tasks(daemon).await
+    /// start` asks through the hub, taking the pool's turn, then start the
+    /// CI job of `start_job` at once, whatever the limits.
+    pub(crate) async fn record_grants(
+        &self,
+        daemon: &dyn Daemon,
+        start_job: Option<&SpaceId>,
+    ) -> Result<()> {
+        {
+            let _turn = self.pool_turn.lock().await;
+            self.record_granted_tasks(daemon).await?;
+        }
+        // Past the pool's turn, which admission's gate must not wait for.
+        match start_job {
+            Some(space) => self.start_job_now(daemon, space).await,
+            None => Ok(()),
+        }
     }
 
     /// Record each task the hub granted this machine. One that fails leaves

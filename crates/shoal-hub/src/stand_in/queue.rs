@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::placement::snapshot::{Capacity, Demand};
 
 use crate::daemon::{PooledStart, Queue};
@@ -25,6 +25,10 @@ impl Queue for Idle {
     }
 
     fn wake_admission(&self) {}
+
+    fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { anyhow::bail!("the queue holds no entry {entry}") })
+    }
 }
 
 /// The [`Idle`] queue, counting how often the machine reads its room, once
@@ -49,4 +53,8 @@ impl Queue for Measured {
     }
 
     fn wake_admission(&self) {}
+
+    fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
+        Idle.start_now(entry)
+    }
 }

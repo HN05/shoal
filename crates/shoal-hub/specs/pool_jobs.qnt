@@ -73,6 +73,9 @@ module pool_jobs {
     // without one, and whether the machine then held the job.
     readAt: str -> int,
     heldAtRead: str -> bool,
+    // Whether `shoal queue start` had the hub grant each machine the job,
+    // which it then starts whatever its limits.
+    now: str -> bool,
   }
 
   var st: State
@@ -96,6 +99,7 @@ module pool_jobs {
       recordedAt: -1,
       readAt: MACHINES.mapBy(m => -1),
       heldAtRead: MACHINES.mapBy(m => false),
+      now: MACHINES.mapBy(m => false),
     },
   }
 
@@ -179,6 +183,22 @@ module pool_jobs {
     st.row == Waiting,
     st.step.get(m) == Bidding,
     st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed) },
+  }
+
+  // `shoal queue start` has the hub grant the waiting job to `m`, whose
+  // runner its reports say takes the job, whatever room `m` has
+  // (`start_pooled_now`). Every bid for the job then loses.
+  action startNow(m: str): bool = all {
+    st.hubUp,
+    st.row == Waiting,
+    st.reported.get(m),
+    Set(NoClaim, Bidding).contains(st.step.get(m)),
+    st.entry.get(m) == NoEntry,
+    st' = { ...st,
+      row: Granted(m),
+      step: st.step.set(m, Claimed),
+      now: st.now.set(m, true),
+    },
   }
 
   action hubGoes = all {
@@ -296,6 +316,16 @@ module pool_jobs {
     st' = setEntry(st, m, Admitted, st.space.get(m)),
   }
 
+  // `shoal queue start` starts the job it had the hub grant `m` once `m`
+  // queued it, whatever the limits (`start_job_now`), unless admission
+  // started it first.
+  action startQueuedNow(m: str): bool = all {
+    st.now.get(m),
+    st.forge == Listed,
+    st.entry.get(m) == InQueue,
+    st' = setEntry(st, m, Admitted, st.space.get(m)),
+  }
+
   // The start launches the forge's runner, which settles the claim: the
   // job stays on `m` from then on.
   action launch(m: str): bool = all {
@@ -402,6 +432,7 @@ module pool_jobs {
       reportListed(m),
       reportUnlisted(m),
       grant(m),
+      startNow(m),
       queueHere(m),
       forgetUnlisted(m),
       keepClaim(m),
@@ -410,6 +441,7 @@ module pool_jobs {
       queueWon(m),
       confirm(m),
       admit(m),
+      startQueuedNow(m),
       launch(m),
       runnerTakes(m),
       dropClaimed(m),
@@ -450,8 +482,9 @@ module pool_jobs {
 
   // A machine holds a claimed job only while its admission had room for
   // it: the room its claim holds counts with its other jobs, within its
-  // limit.
-  val claimsHoldRoom = MACHINES.forall(m => jobsIn(st, m) <= MAX_JOBS)
+  // limit, unless `shoal queue start` asked for the job past it.
+  val claimsHoldRoom = MACHINES.forall(m =>
+    jobsIn(st, m) <= MAX_JOBS + (if (st.now.get(m)) 1 else 0))
 
   // Only a machine the hub holds labels of bids for the job.
   val bidsOnlyByReporters = MACHINES.forall(m =>
@@ -669,4 +702,37 @@ module pool_jobs {
       .then(confirm("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and invariants)
+
+  // `shoal queue start` has the hub grant the job to a machine whose room
+  // its own jobs fill, over another machine's bid, and starts it there past
+  // the limits once that machine queued it.
+  run aJobStartedNowStartsPastTheLimitsTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(localStarts("m1"))
+      .then(bid("m2"))
+      .then(startNow("m1"))
+      .then(loseBid("m2"))
+      .then(queueWon("m1"))
+      .then(confirm("m1"))
+      .then(startQueuedNow("m1"))
+      .then(launch("m1"))
+      .then(runnerTakes("m1"))
+      .expect(st.started == Set("m1") and jobsIn(st, "m1") == 2 and invariants)
+
+  // Admission starts a job `shoal queue start` asked for before the
+  // command does, and the runner takes it over; the job started as asked.
+  run aJobAdmissionStartsFirstStartsOnceTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(startNow("m1"))
+      .then(queueWon("m1"))
+      .then(admit("m1"))
+      .then(launch("m1"))
+      .then(runnerTakes("m1"))
+      .expect(st.started == Set("m1") and invariants)
 }

@@ -7,7 +7,7 @@ use shoal_protocol::{
 
 use super::{
     RecordJob, Settle, SettleJob, admits, forgotten_without_hub, offers, record_job, replayed_by,
-    settle, settle_job, starting_machine,
+    settle, settle_job, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -405,17 +405,20 @@ fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
     assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
 }
 
+/// `id` as the directory lists it.
+fn listed(id: &str) -> shoal_protocol::hub::Member {
+    shoal_protocol::hub::Member {
+        name: format!("{id}-name"),
+        ..shoal_protocol::hub::Member::unlisted(id.to_owned().into())
+    }
+}
+
 #[test]
 fn a_start_now_goes_to_the_named_machine_where_it_fits() {
-    let request = pooled_task("pooled", 3, "laptop", (None, 10)).request;
+    let task = pooled_task("pooled", 3, "laptop", (None, 10));
     let machines = [machine("server", true), machine("mac", false)];
-    let named = |id: &str| {
-        let member = shoal_protocol::hub::Member {
-            name: format!("{id}-name"),
-            ..shoal_protocol::hub::Member::unlisted(id.to_owned().into())
-        };
-        starting_machine(&request, &machines, Some(&member))
-    };
+    let labels = Labels::default();
+    let named = |id: &str| starting_machine(&task, &machines, (Some(&listed(id)), &labels));
     assert_eq!(named("server").unwrap().as_str(), "server");
     let lacking = named("mac").unwrap_err();
     assert!(lacking.contains("lacks its repository"), "{lacking}");
@@ -425,13 +428,48 @@ fn a_start_now_goes_to_the_named_machine_where_it_fits() {
 
 #[test]
 fn a_start_now_without_a_machine_goes_where_placement_puts_it() {
-    let request = pooled_task("pooled", 3, "laptop", (None, 10)).request;
+    let task = pooled_task("pooled", 3, "laptop", (None, 10));
     let machines = [machine("mac", false), machine("server", true)];
-    assert_eq!(
-        starting_machine(&request, &machines, None)
-            .unwrap()
-            .as_str(),
-        "server"
-    );
-    assert!(starting_machine(&request, &machines[..1], None).is_err());
+    let labels = Labels::default();
+    let placed = starting_machine(&task, &machines, (None, &labels));
+    assert_eq!(placed.unwrap().as_str(), "server");
+    assert!(starting_machine(&task, &machines[..1], (None, &labels)).is_err());
+}
+
+#[test]
+fn a_job_now_goes_only_to_a_machine_whose_runner_takes_it() {
+    let task = job_entry("job", &["shoal"]).task;
+    let machines = [machine("server", true), machine("desk", true)];
+    let labels = polled(&[("server", &["linux"]), ("desk", &["shoal"])]);
+    let start = |named: Option<&str>| {
+        let named = named.map(listed);
+        starting_machine(&task, &machines, (named.as_ref(), &labels))
+    };
+    assert_eq!(start(None).unwrap().as_str(), "desk");
+    assert_eq!(start(Some("desk")).unwrap().as_str(), "desk");
+    let refused = start(Some("server")).unwrap_err();
+    assert!(refused.contains("runner lacks"), "{refused}");
+    let none = starting_machine(&task, &machines[..1], (None, &labels)).unwrap_err();
+    assert!(none.contains("runner takes the job"), "{none}");
+}
+
+#[test]
+fn a_job_started_now_has_started_whoever_started_it_first() {
+    // The command started it, or admission had started it before.
+    assert!(started_now(Ok(()), (false, ClaimedJob::Waiting)).is_ok());
+    // The runner took the entry over between the command's read and its
+    // start, before or after it launched.
+    for job in [ClaimedJob::Waiting, ClaimedJob::Started] {
+        let refused = || Err(anyhow::anyhow!("no entry"));
+        assert!(started_now(refused(), (false, job)).is_ok(), "{job:?}");
+    }
+}
+
+#[test]
+fn a_job_started_now_fails_while_its_entry_waits_or_where_it_stands_nowhere() {
+    let refused = || Err(anyhow::anyhow!("blocked"));
+    let waits = started_now(refused(), (true, ClaimedJob::Waiting)).unwrap_err();
+    assert_eq!(waits.to_string(), "blocked");
+    let gone = started_now(Ok(()), (false, ClaimedJob::Gone)).unwrap_err();
+    assert!(gone.to_string().contains("did not queue"), "{gone}");
 }

@@ -399,7 +399,7 @@ impl Hub {
             | Call::Availability { .. }
             | Call::Named { .. }
             | Call::Retire { .. }
-            | Call::RecordGrants
+            | Call::RecordGrants { .. }
             | Call::Continue { .. }
             | Call::RerunCutOff { .. }
             | Call::AlertsMarked { .. }

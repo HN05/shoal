@@ -523,6 +523,13 @@ impl shoal_hub::daemon::PooledJobs for Manager {
         })
     }
 
+    fn waiting_job<'a>(
+        &'a self,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<shoal_ids::queue_entry_ids::QueueEntryId>>> {
+        Box::pin(self.runner.waiting_job(space))
+    }
+
     fn drop_claimed_job<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.runner.drop_claimed_job(space))
     }
@@ -561,6 +568,16 @@ impl shoal_hub::daemon::Queue for Manager {
 
     fn wake_admission(&self) {
         self.agents.agent_queue().wake();
+    }
+
+    fn start_now<'a>(
+        &'a self,
+        entry: &'a shoal_ids::queue_entry_ids::QueueEntryId,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let started = self.agents.queue_start(self, entry.as_str(), false);
+            started.await.map(drop)
+        })
     }
 }
 

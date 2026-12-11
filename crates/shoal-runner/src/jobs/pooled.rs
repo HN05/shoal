@@ -148,6 +148,18 @@ impl Runner {
         })
     }
 
+    /// The entry of the job of `space` while it waits in the queue here.
+    pub async fn waiting_job(&self, space: &SpaceId) -> Result<Option<QueueEntryId>> {
+        let (records, space) = (self.records.clone(), space.clone());
+        self.store
+            .read(move |db| {
+                let job = records.queue().job_entry_of_space(db, &space)?;
+                let waiting = job.filter(|job| job.state == QueueState::Queued);
+                Ok(waiting.map(|job| job.entry))
+            })
+            .await
+    }
+
     /// Take the job of `space`, which waits in the queue here, out of it
     /// with its space, as this machine gives it back to the pool. Returns
     /// whether it still waited: one admission took meanwhile stays.

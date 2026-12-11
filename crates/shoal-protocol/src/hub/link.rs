@@ -618,10 +618,12 @@ pub enum Call {
     Grants,
     /// Every pooled task, granted or not. Answered with [`Reply::Pool`].
     PoolEntries,
-    /// The hub's word to a machine that it granted it a pooled start to
-    /// record now, as `shoal queue start` asked. Answered with
-    /// [`Reply::Delivered`] once the machine recorded its grants.
-    RecordGrants,
+    /// The hub's word to a machine that it granted it a pooled start or CI
+    /// job to record now, as `shoal queue start` asked, and the CI job of
+    /// `start_job` to start at once, whatever its limits. Answered with
+    /// [`Reply::Delivered`] once the machine recorded its grants and that
+    /// job started there.
+    RecordGrants { start_job: Option<SpaceId> },
     /// A machine's claim of `space`, which it imports, so that its report
     /// of the space takes the ID over. A claim with a move's `ticket` is
     /// refused once that move's source settled it unclaimed. A `takeover` is
@@ -819,7 +821,7 @@ impl Call {
             | Self::ReportJobs { .. }
             | Self::Offers
             | Self::FollowPool
-            | Self::RecordGrants
+            | Self::RecordGrants { .. }
             | Self::Grants
             | Self::PoolEntries
             | Self::App { .. }

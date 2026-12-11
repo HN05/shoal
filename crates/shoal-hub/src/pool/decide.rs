@@ -15,7 +15,7 @@ use shoal_protocol::hub::{
     pool::{Offer, PoolEntry, PooledTask},
     routing::Vouched,
 };
-use shoal_protocol::placement::snapshot::{Capacity, Machine, Request, Snapshot};
+use shoal_protocol::placement::snapshot::{Capacity, Machine, Snapshot};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
 use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
@@ -144,6 +144,25 @@ pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
     }
 }
 
+/// Whether `shoal queue start` started the CI job the hub granted this
+/// machine, where starting its waiting entry ended as `started`, and the job
+/// then stands here as `job`, its entry `waiting` still or not. A job
+/// admission started first, or whose entry the runner took over meanwhile,
+/// started as asked. A start refused while the entry still waits did not,
+/// nor did a job that stands nowhere here.
+pub(super) fn started_now(
+    started: anyhow::Result<()>,
+    (waiting, job): (bool, ClaimedJob),
+) -> anyhow::Result<()> {
+    match (started, waiting, job) {
+        (Err(error), true, _) => Err(error),
+        (started, _, ClaimedJob::Gone) => Err(started.err().unwrap_or_else(|| {
+            anyhow::anyhow!("this machine did not queue the job it was granted")
+        })),
+        _ => Ok(()),
+    }
+}
+
 /// What the space above the pooled start of space `number` named `name`
 /// hears once a hold, a done mark or a space below kept its space, which a
 /// crash cut off before its launch was queued: nothing starts its agent but
@@ -267,47 +286,56 @@ fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     task.request.fits_registered(machine) && task.job().is_none_or(polled)
 }
 
-/// The machine a pooled start of `request` starts on now: the one the
-/// directory lists as `named`, where it is among the connected `machines`
-/// and fits the task, else the one `balanced` ranks first, else the first
-/// that fits it. Refused, saying why, where none does.
+/// The machine the pooled `task` starts on now: the one the directory
+/// lists as `named`, where it is among the connected `machines` and takes
+/// the task, as [`takes`] says by the runners' `labels`, else the one
+/// `balanced` ranks first among those that take it, else the first of them.
+/// Refused, saying why, where none does.
 pub(super) fn starting_machine(
-    request: &Request,
+    task: &PooledTask,
     machines: &[Machine],
-    named: Option<&Member>,
+    (named, labels): (Option<&Member>, &Labels),
 ) -> Result<MemberId, String> {
-    let fitting = |machine: &&Machine| request.fits_registered(machine);
+    let taking: Vec<Machine> = (machines.iter())
+        .filter(|machine| takes(task, machine, labels))
+        .cloned()
+        .collect();
     if let Some(named) = named {
         let machine = machines.iter().find(|machine| machine.id == named.id);
         let machine = machine.ok_or_else(|| {
             let name = &named.name;
             format!("machine {name} is offline, so it cannot start the space now")
         })?;
-        return match fitting(&machine) {
+        return match taking.iter().any(|taker| taker.id == machine.id) {
             true => Ok(machine.id.clone()),
-            false => Err(format!(
-                "machine {} cannot run the start: it lacks its repository, mode or agent",
-                machine.name
-            )),
+            false => Err(not_taken(task, &machine.name)),
         };
     }
     let snapshot = Snapshot {
-        request: request.clone(),
-        machines: machines.to_vec(),
+        request: task.request.clone(),
+        machines: taking.clone(),
     };
     let placed = Balanced
         .place(&snapshot)
         .chosen()
         .map(|placed| placed.machine.clone());
-    let first = || {
-        machines
-            .iter()
-            .find(fitting)
-            .map(|machine| machine.id.clone())
-    };
-    placed
-        .or_else(first)
-        .ok_or_else(|| "no connected machine can run the start".to_owned())
+    let first = || taking.first().map(|machine| machine.id.clone());
+    placed.or_else(first).ok_or_else(|| match task.job() {
+        None => "no connected machine can run the start".to_owned(),
+        Some(_) => "no connected machine's runner takes the job".to_owned(),
+    })
+}
+
+/// Why the machine named `name` does not take `task`.
+fn not_taken(task: &PooledTask, name: &str) -> String {
+    match task.job() {
+        None => {
+            format!("machine {name} cannot run the start: it lacks its repository, mode or agent")
+        }
+        Some(_) => format!(
+            "machine {name} cannot run the job: its runner lacks the repository or the job's labels"
+        ),
+    }
 }
 
 /// How often a machine looks at the pool again, beside the hub's word that
