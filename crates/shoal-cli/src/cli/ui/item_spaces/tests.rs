@@ -230,3 +230,34 @@ fn a_set_keeps_only_the_spaces_the_command_takes() {
     let message = format!("{:#}", keep_among(&mut none, &[id(60)]).unwrap_err());
     assert!(message.contains("s:done names no space"), "{message}");
 }
+
+#[test]
+fn a_set_is_judged_with_the_targets_beside_it_before_any_confirmation() {
+    let refused = Offer::Refused {
+        reason: "outside your control".into(),
+    };
+    let judged = HashMap::from([(id(52), Offer::Accepted), (id(42), refused.clone())]);
+    let targets = vec![
+        set_of(&[52, 60]),
+        Target::Numbered(SpaceNumber::new(42), id(42)),
+    ];
+    let error = judge(targets, &Offers::new(judged, None), false).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("s42") && message.contains("outside your control"),
+        "{message}"
+    );
+
+    let judged = HashMap::from([(id(52), Offer::Lacking), (id(60), refused)]);
+    let error = judge(vec![set_of(&[52, 60])], &Offers::new(judged, None), false).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("s60: outside your control"), "{message}");
+
+    let judged = HashMap::from([(id(52), Offer::Lacking), (id(60), Offer::Accepted)]);
+    let judged = judge(vec![set_of(&[52, 60])], &Offers::new(judged, None), false).unwrap();
+    let [Target::Set(set)] = judged.as_slice() else {
+        panic!("the set stays a set");
+    };
+    let kept: Vec<&SpaceId> = set.members.iter().map(|member| &member.id).collect();
+    assert_eq!(kept, [&id(60)]);
+}

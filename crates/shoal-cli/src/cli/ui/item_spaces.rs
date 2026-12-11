@@ -157,7 +157,7 @@ pub async fn look_up_each_here(ctx: &Context, spaces: Vec<SpaceArg>) -> Result<V
 /// request once for them all, so a target the command takes none of is
 /// refused before any picker opens.
 async fn judged(ctx: &Context, targets: Vec<Target>) -> Result<Vec<Target>> {
-    if !targets.iter().any(Target::picks) {
+    if !targets.iter().any(Target::chooses) {
         return Ok(targets);
     }
     let (offers, here) = offers_for(ctx).await;
@@ -188,9 +188,31 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                 })?;
                 Ok(Target::Numbered(number, id))
             }
+            Target::Set(set) => Ok(Target::Set(judged_set(set, offers, here)?)),
             target => Ok(target),
         })
         .collect()
+}
+
+/// `set` without the members the command lacks what to act on in, refused
+/// when it refuses any member or takes none.
+fn judged_set(set: SetSpaces, offers: &Offers, here: bool) -> Result<SetSpaces> {
+    let SetSpaces { set, members } = set;
+    let offered = space_sets::offered(members, offers, here);
+    let refused: Vec<String> = (offered.iter())
+        .filter_map(|(member, refusal)| Some(format!("{}: {}", member.line, refusal.as_ref()?)))
+        .collect();
+    ensure!(
+        refused.is_empty(),
+        "{set} names spaces this command refuses:\n  {}",
+        refused.join("\n  ")
+    );
+    ensure!(
+        !offered.is_empty(),
+        "{set} names no space this command takes"
+    );
+    let members = offered.into_iter().map(|(member, _)| member).collect();
+    Ok(SetSpaces { set, members })
 }
 
 async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Given> {
