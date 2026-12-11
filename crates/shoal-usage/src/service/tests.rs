@@ -371,3 +371,20 @@ async fn a_reading_before_a_removal_without_a_reading_loop_returns_at_once() {
     fixture.meter.read_now(space).await;
     assert_eq!(told(&fixture).await, []);
 }
+
+#[tokio::test]
+async fn a_reading_asked_for_first_comes_before_those_asked_for_already() {
+    let fixture = Fixture::new().await;
+    for space in ["s1", "s2"] {
+        fixture.meter.ask(SpaceId::from(space), Cause::Started);
+    }
+    let first = fixture.meter.next_asked().map(|asked| asked.space);
+    fixture
+        .meter
+        .ask_first(SpaceId::from("s3"), oneshot::channel().0);
+    let rest: Vec<_> = std::iter::from_fn(|| fixture.meter.next_asked())
+        .map(|asked| asked.space.to_string())
+        .collect();
+    assert_eq!(first, Some(SpaceId::from("s1")));
+    assert_eq!(rest, ["s3", "s2"]);
+}

@@ -105,6 +105,14 @@ impl Meter {
             return;
         }
         let (done, read) = oneshot::channel();
+        self.ask_first(space, done);
+        // The loop drops the sender as it stops.
+        let _ = read.await;
+    }
+
+    /// Ask for a reading of the space `space` ahead of every other, which
+    /// tells `done` once it ended.
+    fn ask_first(&self, space: SpaceId, done: oneshot::Sender<()>) {
         let asked = Asked {
             space,
             cause: Cause::Exited,
@@ -112,8 +120,6 @@ impl Meter {
         };
         lock(&self.asked).push_front(asked);
         self.arrived.notify_one();
-        // The loop drops the sender as it stops.
-        let _ = read.await;
     }
 
     fn ask(&self, space: SpaceId, cause: Cause) {
@@ -141,10 +147,10 @@ impl Meter {
         }
     }
 
-    /// Take each reading asked for so far, in turn.
+    /// Take each reading asked for so far, in turn, one at a time, so a
+    /// reading asked for ahead of the others runs next.
     async fn read_asked(&self, daemon: &dyn Daemon, readings: &mut Readings) {
-        let asked: Vec<Asked> = lock(&self.asked).drain(..).collect();
-        for asked in asked {
+        while let Some(asked) = self.next_asked() {
             if let Err(error) = self.read_space(daemon, readings, &asked).await {
                 log!("usage of space {} not recorded: {error:#}", asked.space);
             }
@@ -152,6 +158,11 @@ impl Meter {
                 let _ = done.send(());
             }
         }
+    }
+
+    /// The reading asked for that comes next.
+    fn next_asked(&self) -> Option<Asked> {
+        lock(&self.asked).pop_front()
     }
 
     /// Record the usage of the sessions of the space `asked` names that
