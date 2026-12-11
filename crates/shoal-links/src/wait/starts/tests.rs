@@ -134,3 +134,17 @@ fn a_space_that_took_a_read_after_the_list_keeps_it() {
     starts.keep_spaces(&[], listed);
     assert!(stale(&starts, &id, earlier, &[]));
 }
+
+#[test]
+fn a_taken_read_is_stale_for_a_taken_read_that_began_in_its_second_or_later() {
+    let starts = WatchStarts::default();
+    let id = SpaceId::from("space");
+    let poll = PollStart {
+        at: at(20),
+        read: starts.begin(),
+    };
+    took(&starts, &id, CursorRead::Taken(at(10)));
+    assert!(stale(&starts, &id, poll, &[(ISSUE, at(9))]));
+    assert!(stale(&starts, &id, poll, &[(ISSUE, at(10))]));
+    assert!(!stale(&starts, &id, poll, &[(ISSUE, at(11))]));
+}

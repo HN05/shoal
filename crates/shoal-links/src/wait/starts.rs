@@ -67,7 +67,10 @@ impl Latest {
                 self.own.is_some_and(|own| own.read > poll.read)
                     || self.taken.is_some_and(|taken| taken >= poll.at)
             }
-            CursorRead::Taken(began) => self.own.is_some_and(|own| own.at >= began),
+            CursorRead::Taken(began) => {
+                self.own.is_some_and(|own| own.at >= began)
+                    || self.taken.is_some_and(|taken| taken >= began)
+            }
         }
     }
 }
