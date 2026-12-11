@@ -6,9 +6,7 @@ use anyhow::Result;
 use shoal_core::env::Environment;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::events::{self, AgentEvent, EventKind};
-use shoal_ids::{
-    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
-};
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_store::Write;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -252,7 +250,7 @@ fn record(
     let session = crate::saved_agents::sessions::continued(&tx.state(), id).session;
     let (completed, follow_ups) = completion::record_completion(tx, records, end)?;
     if let (Some(agent), Some(session)) = (&exiting.agent, &session) {
-        record_usage_end(tx, records, (space, session), (agent, id))?;
+        crate::usage::record_end(tx, records.usage(), (space, session), (&agent.name, id))?;
     }
     let applied = match &exiting.agent {
         Some(agent) => apply(tx, &exiting, agent, &decision, turn)?,
@@ -264,22 +262,6 @@ fn record(
         space_done: held.space_done,
     };
     Ok((ended, (completed, follow_ups.and(applied))))
-}
-
-/// Record for usage that `agent`, which ran `session` of the space
-/// `space` as the execution `id`, ended. An end that keeps the execution,
-/// as one whose connection was lost leaves it unknown, records nothing: the
-/// agent may still run.
-fn record_usage_end(
-    tx: &Write<'_>,
-    records: &dyn Records,
-    (space, session): (&SpaceId, &AgentSessionId),
-    (agent, id): (&TrackedAgent, &ExecutionId),
-) -> Result<()> {
-    if shoal_store::find_execution(&tx.state(), id)?.is_none() {
-        (records.usage()).agent_ended(tx, (space, session), (&agent.name, id));
-    }
-    Ok(())
 }
 
 /// Record what `decision` decides of `agent`'s end, after its execution's

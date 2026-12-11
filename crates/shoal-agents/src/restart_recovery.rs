@@ -431,7 +431,7 @@ fn forget_unknown_execution(
     };
     records.links().agent_ended(tx, &space)?;
     if let Some(session) = &session {
-        (records.usage()).agent_ended(tx, (&space, session), (&agent, id));
+        crate::usage::record_end(tx, records.usage(), (&space, session), (&agent, id))?;
     }
     Ok(Some(Some(space)))
 }
