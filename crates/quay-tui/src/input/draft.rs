@@ -5,13 +5,13 @@ use super::{
     Outcome,
     typing::{self, Typed},
 };
-use crate::shell::{DraftField, Focus, Shell};
+use crate::shell::{DraftField, Shell};
 
 /// What `key` does in the draft of a new thread.
 pub fn key(shell: &mut Shell, view: &DraftView, key: KeyEvent) -> Outcome {
     if view.starting {
         if matches!(key.code, KeyCode::Esc | KeyCode::Tab) {
-            shell.focus = Focus::Sidebar;
+            shell.enter_sidebar();
         }
         return Outcome::none();
     }
@@ -25,7 +25,7 @@ pub fn key(shell: &mut Shell, view: &DraftView, key: KeyEvent) -> Outcome {
             Outcome::none()
         }
         KeyCode::Esc => {
-            shell.focus = Focus::Sidebar;
+            shell.enter_sidebar();
             Outcome::none()
         }
         _ => {

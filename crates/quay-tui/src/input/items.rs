@@ -5,10 +5,7 @@ use quay_core::{
 };
 
 use super::Outcome;
-use crate::{
-    shell::{Focus, Shell},
-    ui::items::rows,
-};
+use crate::{shell::Shell, ui::items::rows};
 
 /// What `key` does on a repository's open issues and PRs.
 pub fn key(shell: &mut Shell, view: &ItemsView, key: KeyEvent) -> Outcome {
@@ -30,7 +27,7 @@ pub fn key(shell: &mut Shell, view: &ItemsView, key: KeyEvent) -> Outcome {
         KeyCode::Char('o') => return Outcome::Send(opens(on_cursor)),
         KeyCode::Char('n') => return Outcome::one(view.new_thread.msg.clone()),
         KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab | KeyCode::Esc => {
-            shell.focus = Focus::Sidebar;
+            shell.enter_sidebar();
         }
         KeyCode::Char('?') => shell.help = true,
         KeyCode::Char(':') => return Outcome::one(Msg::OpenPalette),

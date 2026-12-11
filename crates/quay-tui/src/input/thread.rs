@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     pane::{self, BottomPane},
-    shell::{Focus, Mode, Shell, Tab, ThreadState},
+    shell::{Mode, Shell, Tab, ThreadState},
 };
 
 /// What `key` does in the thread `view`.
@@ -100,9 +100,9 @@ fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
         KeyCode::Char('G') => state.scroll = 0,
         KeyCode::Char('i' | 'a') | KeyCode::Enter => write(state),
         KeyCode::Esc => state.show(Tab::Session),
-        KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab => shell.focus = Focus::Sidebar,
+        KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab => shell.enter_sidebar(),
         KeyCode::Char('/') => {
-            shell.focus = Focus::Sidebar;
+            shell.enter_sidebar();
             shell.sidebar.filtering = true;
         }
         KeyCode::Char('?') => shell.help = true,

@@ -144,6 +144,12 @@ pub enum DraftField {
 }
 
 impl Shell {
+    /// Give the sidebar the keys, and show it where the user hid it.
+    pub fn enter_sidebar(&mut self) {
+        self.focus = Focus::Sidebar;
+        self.sidebar.shown = true;
+    }
+
     /// Keep what the last frame could not show within what it drew.
     pub fn fit(&mut self, drawn: Drawn) {
         self.thread.at_top = self.thread.scroll >= drawn.timeline_overflow;
@@ -178,7 +184,7 @@ impl Shell {
         };
         self.items = ItemsState::default();
         if thread.is_none() {
-            self.focus = Focus::Sidebar;
+            self.enter_sidebar();
         }
         self.shown = thread;
     }

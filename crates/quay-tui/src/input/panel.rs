@@ -4,7 +4,7 @@ use quay_core::{Msg, views::panel::Panel};
 use super::{HALF_PAGE_LINES, Outcome};
 use crate::{
     panel::{open, rows},
-    shell::{Focus, Shell},
+    shell::Shell,
 };
 
 /// What `key` does while `panel` shows in the thread's place: it moves
@@ -41,7 +41,7 @@ pub fn key(shell: &mut Shell, panel: &Panel, key: KeyEvent) -> Outcome {
             return Outcome::Send(reload.into_iter().collect());
         }
         KeyCode::Esc => return Outcome::one(panel.close.msg.clone()),
-        KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab => shell.focus = Focus::Sidebar,
+        KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab => shell.enter_sidebar(),
         KeyCode::Char('?') => shell.help = true,
         KeyCode::Char(':') => return Outcome::one(Msg::OpenPalette),
         KeyCode::Char('q') => return Outcome::Quit,

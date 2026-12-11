@@ -530,3 +530,14 @@ fn a_view_with_nothing_in_it_leaves_its_keys_to_the_threads() {
     assert!(matches!(outcome, Outcome::Quit), "{outcome:?}");
     assert_eq!(shell.focus, Focus::Sidebar);
 }
+
+#[test]
+fn a_hidden_sidebar_shows_again_when_it_takes_the_keys() {
+    for leave in ["h", "/"] {
+        let (mut shell, mut model) = (in_thread(), shown());
+        press(&mut shell, &mut model, &[control('b')]);
+        assert!(!shell.sidebar.shown);
+        press(&mut shell, &mut model, &typed(leave));
+        assert_eq!((shell.focus, shell.sidebar.shown), (Focus::Sidebar, true));
+    }
+}

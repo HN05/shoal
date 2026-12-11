@@ -140,7 +140,7 @@ fn main_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         Main::Thread(view) => thread::key(shell, view, key),
         Main::Draft(view) => draft::key(shell, view, key),
         Main::Empty => {
-            shell.focus = Focus::Sidebar;
+            shell.enter_sidebar();
             sidebar::key(shell, screen, key)
         }
     }
