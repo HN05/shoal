@@ -3,6 +3,7 @@
 mod draft;
 mod icons;
 mod items;
+mod panel;
 mod shell;
 mod sidebar;
 mod thread;
@@ -38,6 +39,7 @@ fn Page(sample: Sample) -> impl IntoView {
             <sidebar::Sidebar />
             <div class="scrim" on:click=move |_| shell.nav_sheet.set(false)></div>
             <MainPane />
+            <panel::Panel />
         </div>
     }
 }
