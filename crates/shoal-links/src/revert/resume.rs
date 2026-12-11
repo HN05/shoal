@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::log;
 use shoal_ids::space_ids::SpaceId;
 
-use super::decide::Event;
 use super::operation::{self, Revert, Stepped};
 use super::record::RevertState;
 use crate::{Links, daemon::Daemon};
@@ -28,23 +28,28 @@ impl Links {
         }
     }
 
+    /// Resume `revert` under a claim of this run, once its write re-reads
+    /// it and finds it still unclaimed.
     async fn resume_revert(self: &Arc<Self>, daemon: &dyn Daemon, revert: Revert) -> Result<()> {
+        let id = revert.id;
         let created = created_workspace(daemon, &revert).await?;
-        let restarted = (self.store)
-            .write(move |tx| {
-                let event = Event::Restarted {
-                    created: created.as_ref(),
-                };
-                operation::change(tx, &revert, &event).map(|(_, s)| (revert, s))
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [format!("revert:{id}")]);
+        let restarted = (self.claims)
+            .try_take_recorded(wanted, move |tx, claim| {
+                operation::restart(tx, id, created.as_ref(), claim.into())
             })
             .await?;
-        let (revert, stepped) = restarted;
+        let Some((claim, (revert, stepped))) = restarted else {
+            return Ok(());
+        };
         if let Stepped::Ended { .. } = stepped {
+            drop(claim);
             self.followed(daemon, stepped).await;
             return Ok(());
         }
         let caller = Caller::of_space(revert.record.scope.clone());
-        (self.run_revert_worker(revert.id, &revert.record.from, None, &caller))
+        let from = &revert.record.from;
+        (self.start_revert_worker(id, claim, from, (None, &caller)))
             .await
             .map(drop)
     }

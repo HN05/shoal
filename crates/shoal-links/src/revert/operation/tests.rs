@@ -13,8 +13,7 @@ use crate::revert::tests::git_revert;
 fn begun(tx: &Write<'_>) -> OperationId {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(tx, &repository).unwrap();
-    let id = begin(tx, &repository.id, git_revert()).unwrap();
-    claim(tx, id, 1).unwrap();
+    let id = begin_claimed(tx, &repository.id, git_revert(), 1).unwrap();
     assign(tx, id, "worker-1").unwrap();
     id
 }
@@ -122,8 +121,20 @@ fn a_claimed_revert_takes_the_worker_that_reports_first_and_an_unclaimed_one_non
     let id = begin(&tx, &repository.id, git_revert()).unwrap();
     let error = report(&tx, id, "worker-1", RevertEvent::Begun).unwrap_err();
     assert!(error.to_string().contains("no worker"), "{error}");
-    claim(&tx, id, 1).unwrap();
+    let restarted = restart(&tx, id, None, 1).unwrap();
+    assert!(matches!(restarted, Some((_, Stepped::Next(_)))));
     assert!(report(&tx, id, "worker-1", RevertEvent::Begun).is_ok());
     assign(&tx, id, "worker-1").unwrap();
     assert!(assign(&tx, id, "worker-2").is_err());
+}
+
+#[test]
+fn restart_recovery_leaves_a_revert_this_run_claimed() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    assert!(restart(&tx, id, None, 2).unwrap().is_none());
+    let revert = recorded(&tx.state(), id).unwrap().unwrap();
+    assert!(!revert.record.resumed);
+    assert_eq!(revert.record.worker.as_deref(), Some("worker-1"));
 }

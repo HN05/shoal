@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::revert::RevertAction;
 use shoal_refs::BranchName;
 use shoal_store::operation_kinds;
@@ -106,10 +106,38 @@ pub(super) fn begin(
     ))
 }
 
-/// Record that this daemon run carries out the revert `id` under `claim`,
-/// before it starts the revert's worker.
-pub(super) fn claim(tx: &Write<'_>, id: OperationId, claim: i64) -> Result<()> {
-    LinkOperations::claim(tx, id, claim)
+/// Record a new revert of `record` in `repository`, claimed by this daemon
+/// run under `claim` in the same write, so that restart recovery never
+/// finds it unclaimed while it starts.
+pub(super) fn begin_claimed(
+    tx: &Write<'_>,
+    repository: &RepositoryId,
+    record: RevertRecord,
+    claim: i64,
+) -> Result<OperationId> {
+    let id = begin(tx, repository, record)?;
+    LinkOperations::claim(tx, id, claim)?;
+    Ok(id)
+}
+
+/// Restart the revert `id`, which an earlier daemon run left, as `created`
+/// says of its workspace, and claim it under `claim` where it goes on.
+/// Leaves a revert that is gone, or that this run claimed already, as one
+/// that began meanwhile is.
+pub(super) fn restart(
+    tx: &Write<'_>,
+    id: OperationId,
+    created: Option<&SpaceId>,
+    claim: i64,
+) -> Result<Option<(Revert, Stepped)>> {
+    let Some(revert) = recorded(&tx.state(), id)?.filter(|revert| !revert.claimed) else {
+        return Ok(None);
+    };
+    let (_, stepped) = change(tx, &revert, &Event::Restarted { created })?;
+    if let Stepped::Next(_) = stepped {
+        LinkOperations::claim(tx, id, claim)?;
+    }
+    Ok(Some((revert, stepped)))
 }
 
 /// Record that the worker operation `worker` carries out the revert `id`,

@@ -1,8 +1,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::file_copies::keep_copies;
 use shoal_daemon_base::log;
 use shoal_forge::items::{
@@ -61,9 +61,9 @@ impl Links {
         started
     }
 
-    /// Record the revert of `record` in `repository` and start its worker,
-    /// as `caller` in `env`, forgetting the revert when the worker does
-    /// not start.
+    /// Record the revert of `record` in `repository`, claimed, and start
+    /// its worker, as `caller` in `env`, forgetting the revert when the
+    /// worker does not start.
     async fn record_revert(
         self: &Arc<Self>,
         repository: &RepositoryId,
@@ -71,37 +71,33 @@ impl Links {
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
         let (from, repository) = (record.from.clone(), repository.clone());
-        let id = (self.store)
-            .write(move |tx| operation::begin(tx, &repository, record))
+        let subject = format!("revert:{}", uuid::Uuid::new_v4());
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [subject]);
+        let claimed = (self.claims)
+            .try_take_recorded(wanted, move |tx, claim| {
+                operation::begin_claimed(tx, &repository, record, claim.into()).map(Some)
+            })
             .await?;
-        let started = self.run_revert_worker(id, &from, env, caller).await;
+        let (claim, id) = claimed.context("the new revert was not claimed")?;
+        let started = self
+            .start_revert_worker(id, claim, &from, (env, caller))
+            .await;
         if started.is_err() {
             self.forget_revert(id).await;
         }
         started
     }
 
-    /// Start a worker for the revert `id` that acts as `caller` in `env`,
-    /// working from the space `from`, and record it as the revert's, under
-    /// a claim that lasts until the worker ends.
-    pub(super) async fn run_revert_worker(
+    /// Start a worker for the revert `id`, which this run holds `claim`
+    /// for, that acts as `caller` in `env` from the space `from`, and
+    /// record it as the revert's. The claim lasts until the worker ends.
+    pub(super) async fn start_revert_worker(
         self: &Arc<Self>,
         id: OperationId,
+        claim: Claim,
         from: &SpaceId,
-        env: Option<BTreeMap<String, String>>,
-        caller: &Caller,
+        (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
-        // Claim the revert before its worker starts, so that no step the
-        // worker takes runs without a claim this daemon run holds.
-        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [format!("revert:{id}")]);
-        let claimed = (self.claims)
-            .try_take_recorded(wanted, move |tx, claim| {
-                operation::claim(tx, id, claim.into()).map(Some)
-            })
-            .await?;
-        let Some((claim, ())) = claimed else {
-            bail!("another worker carries out the revert {id}");
-        };
         let spec = OperationSpec::Revert { revert: id.into() };
         let worker = (self.operations.spawn(from.clone(), spec, env, caller)).await?;
         let assigned = worker.clone();
