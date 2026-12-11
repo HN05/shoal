@@ -1,0 +1,17 @@
+[
+  {
+    "at": 1797000000,
+    "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+    "tool": {
+      "name": "claude"
+    }
+  },
+  {
+    "at": 1797000060,
+    "session": "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+    "tool": {
+      "name": "codex",
+      "version": "0.98.0"
+    }
+  }
+]

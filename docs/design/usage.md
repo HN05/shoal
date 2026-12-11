@@ -136,6 +136,17 @@ and the space's other sessions are read.
 An agent's session started outside Shoal has no execution and makes no
 record. A record leaves the tool's version and the account empty for now.
 
+## Format drift
+
+A change in a tool's session format never quietly stops the records. A
+reading judges each session once its turn or its agent ends: a session
+whose files gained assistant messages, text, thinking or tool calls, but no
+usage since the last judgement, gained none Shoal can read. The daemon logs
+each such session. It alerts the user of the first one of each tool
+version, and keeps that version's drift in the store, so a restart alerts
+no more. A reading while a turn goes on judges nothing, since a tool may
+write a response's usage after its message.
+
 ## Where records are kept
 
 The records are the `usage` class of the store's

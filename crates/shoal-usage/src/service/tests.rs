@@ -414,3 +414,66 @@ async fn a_reading_before_a_removal_waits_for_a_loop_about_to_run() {
     }
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
 }
+
+/// A reply of the agent whose record names no usage, as after a change of
+/// its tool's session format.
+fn reply_without_usage(id: &str) -> String {
+    let message = json!({
+        "id": id,
+        "model": "claude-opus-5-5",
+        "content": [{"type": "text", "text": "working"}],
+    });
+    line(&json!({"type": "assistant", "message": message}))
+}
+
+/// The messages of the user's alerts.
+fn users_alerts(fixture: &Fixture) -> Vec<String> {
+    let state = fixture.store.state();
+    let alerts = shoal_daemon_base::alerts::of_recipient(&state, None);
+    (alerts.into_iter())
+        .map(|kept| kept.message().to_owned())
+        .collect()
+}
+
+/// End the turn of the agent `execution` of the space `space`, and read it.
+async fn end_turn(fixture: &Fixture, readings: &mut Readings, space: &SpaceId, execution: &str) {
+    (fixture.meter).turn_ended(
+        space.clone(),
+        Some(ExecutionId::from(execution)),
+        UnixTime::now(),
+    );
+    fixture.meter.read_asked(&fixture.daemon, readings).await;
+}
+
+#[tokio::test]
+async fn sessions_without_usage_alert_the_user_once_for_their_tool_version() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    let mut readings = Readings::default();
+    fixture.runs(&space, "e1", "c1").await;
+    append(
+        &fixture.transcript("c1"),
+        &(prompt() + &reply_without_usage("m1")),
+    );
+    end_turn(&fixture, &mut readings, &space, "e1").await;
+    fixture.runs(&space, "e2", "c2").await;
+    append(
+        &fixture.transcript("c2"),
+        &(prompt() + &reply_without_usage("m2")),
+    );
+    end_turn(&fixture, &mut readings, &space, "e2").await;
+    let alerts = users_alerts(&fixture);
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert!(alerts[0].contains("Session c1 of claude"), "{}", alerts[0]);
+}
+
+#[tokio::test]
+async fn a_session_with_usage_alerts_nobody() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    let mut readings = Readings::default();
+    fixture.runs(&space, "e1", "c1").await;
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    end_turn(&fixture, &mut readings, &space, "e1").await;
+    assert_eq!(users_alerts(&fixture), Vec::<String>::new());
+}

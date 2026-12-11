@@ -1,11 +1,12 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::notifications::Notifications;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
     repository_ids::RepositoryId, space_ids::SpaceId,
@@ -26,7 +27,7 @@ use crate::{
 
 pub(crate) const ACP_AGENT: &str = "claude-acp";
 
-const TESTED: shoal_store::Schemas = &[&crate::SCHEMA];
+const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
 pub(crate) struct Fixture {
     pub root: tempfile::TempDir,
@@ -49,6 +50,7 @@ impl Fixture {
             store.clone(),
             Paths::for_test(root.path()),
             Default::default(),
+            Arc::new(Notifications::new(store.clone())),
         );
         let repository = shoal_protocol::test_support::repository("r1", &root.path().join("app"));
         Self {
@@ -67,6 +69,7 @@ impl Fixture {
             self.store.clone(),
             Paths::for_test(self.root.path()),
             Default::default(),
+            Arc::new(Notifications::new(self.store.clone())),
         )
     }
 

@@ -1,13 +1,13 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 use anyhow::{Context as _, Result};
-use shoal_daemon_base::log;
+use shoal_daemon_base::{log, notifications::Notifications};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
@@ -24,6 +24,7 @@ use tokio::sync::{Notify, oneshot};
 
 use crate::{
     daemon::Daemon,
+    drift::{self, Drift, Gained, Judged},
     entries,
     files::{Advanced, SessionFiles},
     history,
@@ -38,6 +39,7 @@ pub struct Meter {
     store: Store,
     paths: Paths,
     inherited: Environment,
+    notifications: Arc<Notifications>,
     asked: Mutex<VecDeque<Asked>>,
     arrived: Notify,
     served: AtomicBool,
@@ -61,11 +63,17 @@ struct Readings {
 }
 
 impl Meter {
-    pub fn new(store: Store, paths: Paths, inherited: Environment) -> Self {
+    pub fn new(
+        store: Store,
+        paths: Paths,
+        inherited: Environment,
+        notifications: Arc<Notifications>,
+    ) -> Self {
         Self {
             store,
             paths,
             inherited,
+            notifications,
             asked: Mutex::new(VecDeque::new()),
             arrived: Notify::new(),
             served: AtomicBool::new(false),
@@ -323,7 +331,8 @@ impl Meter {
                 stage,
                 files: advanced.ends,
             };
-            (self.record(&advanced.source, advanced.responses, position)).await?;
+            let read = (advanced.responses, advanced.gained);
+            (self.record(&advanced.source, read, position)).await?;
             anyhow::Ok(advanced.reading)
         };
         match read.await {
@@ -344,19 +353,43 @@ impl Meter {
     async fn record(
         &self,
         source: &Source,
-        responses: Vec<Response>,
+        (responses, gained): (Vec<Response>, Option<Gained>),
         position: Position,
     ) -> Result<()> {
         let now = UnixTime::now();
         let made: Vec<_> = (responses.into_iter())
             .map(|response| source.record(response, now))
             .collect();
-        (self.store)
+        let found = Drift {
+            tool: source.tool.clone(),
+            session: source.session.clone(),
+            at: now,
+        };
+        let judged = (self.store)
             .write(move |tx| {
                 entries::append(tx, &position.space, &made)?;
-                positions::record(tx, position)
+                positions::record(tx, position)?;
+                (gained.map(|gained| drift::record(tx, gained, found))).transpose()
             })
-            .await
+            .await?;
+        if let Some(Judged::Unmetered { alert }) = judged {
+            self.tell_unmetered(source, alert);
+        }
+        Ok(())
+    }
+
+    /// Log that the session `source` names gained assistant messages but
+    /// no usage, and wake the watchers of the user's alerts once its
+    /// `alert` was recorded.
+    fn tell_unmetered(&self, source: &Source, alert: bool) {
+        log!(
+            "usage: session {} of {} gained assistant messages but no usage",
+            source.session,
+            drift::shown(&source.tool)
+        );
+        if alert {
+            self.notifications.recorded();
+        }
     }
 }
 

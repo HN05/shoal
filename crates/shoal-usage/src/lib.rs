@@ -2,6 +2,7 @@
 //! the events of agents' sessions and keeps forever as the change log's
 //! usage class, as `docs/design/usage.md` describes.
 pub mod daemon;
+mod drift;
 mod entries;
 mod files;
 mod history;

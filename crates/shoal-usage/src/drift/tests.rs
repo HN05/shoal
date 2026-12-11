@@ -1,0 +1,130 @@
+use std::collections::BTreeSet;
+
+use agent_sessions::TokenUsage;
+
+use super::*;
+
+fn event(kind: EventKind) -> Event {
+    Event {
+        file: "session.jsonl".into(),
+        offset: 0,
+        timestamp: None,
+        kind,
+    }
+}
+
+fn text() -> Event {
+    event(EventKind::AssistantText {
+        text: "working".to_owned(),
+    })
+}
+
+fn usage() -> Event {
+    event(EventKind::Usage(TokenUsage {
+        input: 5,
+        output: 11,
+        ..TokenUsage::default()
+    }))
+}
+
+fn prompt() -> Event {
+    event(EventKind::UserMessage {
+        text: "go".to_owned(),
+    })
+}
+
+fn gained(events: &[Event]) -> Gained {
+    let mut gained = Gained::default();
+    gained.read(events);
+    gained
+}
+
+fn tool(name: &str, version: Option<&str>) -> Tool {
+    Tool {
+        name: name.to_owned(),
+        version: version.map(str::to_owned),
+    }
+}
+
+/// Judge each session in turn, as the store remembers the versions the user
+/// was alerted of; the judgement of each.
+fn judge_each(sessions: &[(Tool, Gained)]) -> Vec<Judged> {
+    let mut alerted = BTreeSet::new();
+    (sessions.iter())
+        .map(|(tool, gained)| {
+            let judged = judge(*gained, alerted.contains(&shown(tool)));
+            if judged == (Judged::Unmetered { alert: true }) {
+                alerted.insert(shown(tool));
+            }
+            judged
+        })
+        .collect()
+}
+
+#[test]
+fn the_alert_fires_once_per_tool_version_for_sessions_without_usage() {
+    let unmetered = gained(&[prompt(), text(), text()]);
+    let sessions = [
+        (tool("codex", Some("0.98.0")), unmetered),
+        (tool("codex", Some("0.98.0")), unmetered),
+        (tool("codex", Some("0.99.0")), unmetered),
+        (tool("claude", None), unmetered),
+        (tool("codex", Some("0.99.0")), unmetered),
+    ];
+    assert_eq!(
+        judge_each(&sessions),
+        [
+            Judged::Unmetered { alert: true },
+            Judged::Unmetered { alert: false },
+            Judged::Unmetered { alert: true },
+            Judged::Unmetered { alert: true },
+            Judged::Unmetered { alert: false },
+        ]
+    );
+}
+
+#[test]
+fn a_session_with_usage_fires_no_alert() {
+    let sessions = [
+        (tool("claude", None), gained(&[prompt(), text(), usage()])),
+        (tool("claude", None), gained(&[prompt(), usage(), text()])),
+    ];
+    assert_eq!(judge_each(&sessions), [Judged::Metered, Judged::Metered]);
+}
+
+#[test]
+fn a_session_without_assistant_messages_fires_no_alert() {
+    assert_eq!(
+        judge_each(&[(tool("claude", None), gained(&[prompt()]))]),
+        [Judged::Metered]
+    );
+}
+
+#[test]
+fn a_tool_call_alone_is_an_assistant_message() {
+    let call = event(EventKind::ToolCall {
+        id: "call-1".to_owned(),
+        name: "Bash".to_owned(),
+        input: agent_sessions::Body::Inline {
+            value: serde_json::Value::Null,
+        },
+    });
+    assert_eq!(
+        judge(gained(&[call]), false),
+        Judged::Unmetered { alert: true }
+    );
+}
+
+#[test]
+fn the_alert_names_the_tool_version_and_the_session() {
+    let drift = Drift {
+        tool: tool("codex", Some("0.98.0")),
+        session: AgentSessionId::from("019a2b3c"),
+        at: UnixTime::from_seconds(0),
+    };
+    let message = alert(&drift).message;
+    assert!(
+        message.contains("Session 019a2b3c of codex 0.98.0 gained"),
+        "{message}"
+    );
+}

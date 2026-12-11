@@ -211,6 +211,7 @@ impl Manager {
             store.clone(),
             paths.clone(),
             config_state.inherited().clone(),
+            notifications.clone(),
         ));
         let spaces = shoal_spaces::Spaces::new(
             store.clone(),

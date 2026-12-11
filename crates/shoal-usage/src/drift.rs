@@ -1,0 +1,143 @@
+use agent_sessions::{Event, EventKind};
+use anyhow::Result;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_daemon_base::{
+    alerts::{About, AlertKind, NewAlert},
+    notifications,
+};
+use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_store::{Key, State, Write};
+use shoal_time::UnixTime;
+
+use crate::record::Tool;
+
+shoal_store::stored_record! {
+    /// A tool version whose session gained assistant messages but no
+    /// usage, which the user was alerted of.
+    pub(crate) DriftKind(Drift) kind usage_drifts {
+        fn key(drift: &Drift) -> Key {
+            key(&drift.tool)
+        }
+    }
+    schema = crate::migrations::SCHEMA;
+    writer = DriftWriter;
+    samples = vec![
+        Drift {
+            tool: Tool {
+                name: "claude".to_owned(),
+                version: None,
+            },
+            session: AgentSessionId::from("0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f"),
+            at: UnixTime::from_seconds(1_797_000_000),
+        },
+        Drift {
+            tool: Tool {
+                name: "codex".to_owned(),
+                version: Some("0.98.0".to_owned()),
+            },
+            session: AgentSessionId::from("019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"),
+            at: UnixTime::from_seconds(1_797_000_060),
+        },
+    ];
+}
+
+/// The first session of a tool version that gained assistant messages but
+/// no usage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Drift {
+    pub tool: Tool,
+    pub session: AgentSessionId,
+    /// When a reading found it.
+    pub at: UnixTime,
+}
+
+/// What a session's files gained since a reading last judged its format.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Gained {
+    assistant: bool,
+    usage: bool,
+}
+
+impl Gained {
+    /// Take `events`, as the tool's files hold them.
+    pub fn read(&mut self, events: &[Event]) {
+        for event in events {
+            match event.kind {
+                EventKind::AssistantText { .. }
+                | EventKind::Thinking { .. }
+                | EventKind::ToolCall { .. } => self.assistant = true,
+                EventKind::Usage(_) => self.usage = true,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// What a reading makes of what a session gained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum Judged {
+    /// It reported usage, or gained no assistant message.
+    Metered,
+    /// It gained assistant messages but no usage, as after a change of its
+    /// tool's session format. `alert` says whether the user hears of it:
+    /// the first time for its tool version.
+    Unmetered { alert: bool },
+}
+
+/// What `gained` says of a session of a tool version that `alerted` says
+/// the user was alerted of already, or not.
+pub(crate) fn judge(gained: Gained, alerted: bool) -> Judged {
+    match gained.assistant && !gained.usage {
+        true => Judged::Unmetered { alert: !alerted },
+        false => Judged::Metered,
+    }
+}
+
+/// Judge what `found`'s session gained, and record it as its tool
+/// version's drift with the user's alert, the first time for the version.
+/// Returns the judgement, whose alert the caller wakes the alerts'
+/// watchers for once `tx` commits.
+pub(crate) fn record(tx: &Write<'_>, gained: Gained, found: Drift) -> Result<Judged> {
+    let judged = judge(gained, alerted(&tx.state(), &found.tool));
+    if judged == (Judged::Unmetered { alert: true }) {
+        notifications::insert(tx, &alert(&found))?;
+        tx.put(&DriftWriter::new(), found);
+    }
+    Ok(judged)
+}
+
+/// Whether the user was alerted of a session of `tool` that gained no
+/// usage.
+fn alerted(state: &State, tool: &Tool) -> bool {
+    state.get::<DriftKind>(&key(tool)).is_some()
+}
+
+/// The user's alert of `drift`.
+fn alert(drift: &Drift) -> NewAlert {
+    let tool = shown(&drift.tool);
+    let message = format!(
+        "Session {} of {tool} gained assistant messages but no token usage, so Shoal recorded none for them. {tool} may have changed its session format. Shoal alerts once for each version of the tool.",
+        drift.session
+    );
+    NewAlert::shoal(AlertKind::EnvironmentProblem, About::default(), message)
+}
+
+/// `tool` as people name it: its name, with its version where known.
+pub(crate) fn shown(tool: &Tool) -> String {
+    match &tool.version {
+        Some(version) => format!("{} {version}", tool.name),
+        None => tool.name.clone(),
+    }
+}
+
+fn key(tool: &Tool) -> Key {
+    Key::of(&[
+        tool.name.as_str(),
+        tool.version.as_deref().unwrap_or_default(),
+    ])
+}
+
+#[cfg(test)]
+mod tests;

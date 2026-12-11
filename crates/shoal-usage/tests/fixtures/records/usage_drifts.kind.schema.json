@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "tool": {
+      "$ref": "#/$defs/Tool"
+    }
+  },
+  "required": [
+    "tool",
+    "session",
+    "at"
+  ],
+  "title": "Drift",
+  "type": "object"
+}
