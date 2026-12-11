@@ -188,6 +188,44 @@ async fn only_a_run_that_succeeded_attests_its_check() {
 }
 
 #[tokio::test]
+async fn a_waiting_command_attests_the_commit_it_is_admitted_at() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    fixture.agents.suspend_queue(true).await;
+    let mut wrapper = admit(&fixture, &workspace, false).await;
+    let daemon = &*fixture.daemon;
+    while fixture
+        .agents
+        .queue_entries(daemon)
+        .await
+        .unwrap()
+        .is_empty()
+    {
+        tokio::task::yield_now().await;
+    }
+    // The agent commits while its run waits.
+    *fixture.recorded.attested_head.lock().unwrap() = Some("2222222".into());
+    fixture.agents.suspend_queue(false).await;
+    let gate = fixture.agents.claim_admission().await.unwrap();
+    fixture.agents.admit_waiting(daemon, None).await.unwrap();
+    drop(gate);
+    let admitted = loop {
+        match wrapper.frame().await {
+            AdmissionFrame::Waiting { .. } => {}
+            frame => break frame,
+        }
+    };
+    assert_eq!(admitted, AdmissionFrame::Admitted);
+    wrapper.end(whole_run(GIB)).await;
+    let attested = fixture.recorded.attested.lock().unwrap().clone();
+    let commits: Vec<_> = attested
+        .iter()
+        .map(|attested| attested.commit.as_str())
+        .collect();
+    assert_eq!(commits, ["2222222"]);
+}
+
+#[tokio::test]
 async fn new_arguments_are_admitted_at_their_family_s_median() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;

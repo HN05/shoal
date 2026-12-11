@@ -1,5 +1,5 @@
 //! Attestations, which the fixture records: every configured command run
-//! in full attests the check `ci` at a fixed commit.
+//! in full attests the check `ci` at the commit the fixture sets.
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::attestations::Attestable;
 use shoal_ids::space_ids::SpaceId;
@@ -15,12 +15,13 @@ impl Attestations for Recorded {
         command: &'a CommandKey,
         forwarded_arguments: bool,
     ) -> BoxFuture<'a, Option<Attestable>> {
+        let head = self.attested_head.lock().unwrap().clone();
         let attestable = match command {
             CommandKey::Named(name) if !forwarded_arguments => Some(Attestable {
                 workspace: space.clone(),
                 command: name.clone(),
                 check: "ci".into(),
-                commit: "1111111".into(),
+                commit: head.unwrap_or_else(|| "1111111".into()),
             }),
             _ => None,
         };

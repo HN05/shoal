@@ -81,10 +81,9 @@ pub async fn admit_command(
     };
     protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
     drop(startup);
-    let attestable = attestable(&*daemon, &admitting, &request).await;
     let (stops, stopped) = mpsc::unbounded_channel();
     let (pauses, paused) = mpsc::unbounded_channel();
-    let admission = agents.request_command(&admitting, &request, stops).await?;
+    let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
     agents.admit_fitting(&*daemon).await;
     let (reader, writer) = stream.into_split();
@@ -95,7 +94,11 @@ pub async fn admit_command(
         paused,
         estimate: admitting.estimate,
     };
-    let Some((ran, kept)) = link.serve(&agents, admission).await? else {
+    if !link.wait(&agents, &mut admission).await? {
+        return Ok(());
+    }
+    let attestable = attestable(&*daemon, &admitting, &request).await;
+    let Some((ran, kept)) = link.serve(admission).await? else {
         return Ok(());
     };
     let succeeded = ran.succeeded();
@@ -113,9 +116,9 @@ pub async fn admit_command(
     Ok(())
 }
 
-/// What the run `request` asks to admit attests once it succeeds. A run
-/// admitted again while it runs attests nothing, since no daemon read the
-/// workspace as it started.
+/// What the run `request` asks to admit attests once it succeeds, read as
+/// it is admitted. A run admitted again while it runs attests nothing,
+/// since no daemon read the workspace as it started.
 async fn attestable(
     daemon: &dyn Daemon,
     admitting: &Admitting,
@@ -142,17 +145,13 @@ struct Link {
 }
 
 impl Link {
-    /// Tell the command what holds it until it is admitted, then serve its
-    /// admission, returning its run once it reports one, with what its
-    /// admission kept of it, or none when it hung up first.
+    /// Serve the admission of the command [`Self::wait`] let start,
+    /// returning its run once it reports one, with what its admission kept
+    /// of it, or none when it hung up first.
     async fn serve(
         &mut self,
-        agents: &Agents,
-        mut admission: OneShotAdmission<'_>,
+        admission: OneShotAdmission<'_>,
     ) -> Result<Option<(RunReport, Admitted)>> {
-        if !self.wait(agents, &mut admission).await? {
-            return Ok(None);
-        }
         protocol::write(&mut self.writer, &AdmissionFrame::Admitted).await?;
         loop {
             tokio::select! {

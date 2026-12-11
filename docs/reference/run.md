@@ -122,8 +122,8 @@ names attests a CI check. `shoal run <name>` posts that attestation on HEAD
 when the run:
 
 - runs the command in full, without arguments after `--`;
-- starts and ends at a committed HEAD, with no staged, unstaged or untracked
-  change;
+- starts, once Shoal admits it, and ends at a committed HEAD, with no staged,
+  unstaged or untracked change;
 - exits with status 0.
 
 Shoal posts it as the agent account, as the success status

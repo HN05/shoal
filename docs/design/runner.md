@@ -372,9 +372,11 @@ check, since only the repository knows which command does what a job does.
 A run attests only when it tested the commit: the command in full, without
 arguments that narrow it, at a committed HEAD with nothing uncommitted, as it
 starts and as it ends, and with exit status 0. The daemon admits each run, so
-it reads the workspace at both ends. A run that a restarted daemon admits
-again while it runs attests nothing, since no daemon read it as it started.
-A failed run posts nothing: the job runs then anyway.
+it reads the workspace once it admits the run and once the run ends. A run
+can wait for memory while the agent commits, so the daemon reads the
+workspace at admission rather than at the request. A run that a restarted
+daemon admits again while it runs attests nothing, since no daemon read it as
+it started. A failed run posts nothing: the job runs then anyway.
 
 ### The attestation has a context of its own
 

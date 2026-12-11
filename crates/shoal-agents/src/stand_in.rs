@@ -163,6 +163,8 @@ pub(crate) struct State {
     chat_tokens: Mutex<HashMap<SpaceId, ScopeToken>>,
     /// The checks commands attested.
     pub(crate) attested: Mutex<Vec<shoal_daemon_base::attestations::Attestable>>,
+    /// The commit a run that starts now attests, once a test sets one.
+    pub(crate) attested_head: Mutex<Option<shoal_refs::CommitId>>,
 }
 
 impl Recorded {
