@@ -63,14 +63,31 @@ impl Fixture {
     }
 
     async fn refresh(&self, workspace: &Workspace) -> Result<crate::model::Refreshed> {
+        self.refresh_as(workspace, Caller::root()).await
+    }
+
+    async fn refresh_as(
+        &self,
+        workspace: &Workspace,
+        caller: &Caller,
+    ) -> Result<crate::model::Refreshed> {
+        let selector = SpaceSelector::id(&workspace.id);
         (self.manager)
             .spaces
-            .refresh_workspace(
-                &*self.manager,
-                &SpaceSelector::id(&workspace.id),
-                Caller::root(),
-            )
+            .refresh_workspace(&*self.manager, &selector, caller)
             .await
+    }
+}
+
+/// The agent of the space `space`, as one of its commands calls.
+fn agent_caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
+    Caller {
+        execution: Some(crate::scope::ScopedExecution {
+            id: "agent".into(),
+            kind: shoal_protocol::executions::ExecutionKind::Command,
+            agent_execution: None,
+        }),
+        ..Caller::of_space(space.clone())
     }
 }
 
@@ -157,3 +174,71 @@ async fn a_copy_of_a_checkpoint_is_up_to_date() {
         format!("checkpoint {} of topic", checkpoint.number)
     );
 }
+
+#[tokio::test]
+async fn a_copys_own_changes_and_commits_are_refused() {
+    let (f, source) = Fixture::copied().await;
+    let copy = f.copy(&source, "copy", None, false).await;
+    add_commit(&source.path, "later");
+    fs::write(copy.path.join("own"), "own\n").unwrap();
+
+    let refused = f.refresh(&copy).await.unwrap_err().to_string();
+    assert!(refused.contains("uncommitted changes to own"), "{refused}");
+    assert!(refused.contains("shoal start --copy"), "{refused}");
+    assert!(copy.path.join("own").exists());
+
+    commit(&copy.path, "own");
+    let refused = f.refresh(&copy).await.unwrap_err().to_string();
+    assert!(
+        refused.contains("1 commit(s) since it was copied"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn a_copy_of_a_removed_workspace_has_nothing_to_refresh_from() {
+    let (f, source) = Fixture::copied().await;
+    let copy = f.copy(&source, "copy", None, false).await;
+    (f.manager)
+        .spaces
+        .remove_selected(
+            &*f.manager,
+            &SpaceSelector::id(&source.id),
+            crate::removal::UnsavedWork::All,
+            crate::removal::InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    let refused = f.refresh(&copy).await.unwrap_err().to_string();
+    assert!(refused.contains("source topic was removed"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_workspace_process_refreshes_a_copy_only_from_a_source_it_reaches() {
+    let (f, source) = Fixture::copied().await;
+    let copy = f.copy(&source, "copy", None, false).await;
+    add_commit(&source.path, "later");
+    let own = agent_caller(&copy.id);
+
+    let refused = (f.refresh_as(&copy, &own).await).unwrap_err().to_string();
+    assert!(refused.contains("outside this one's scope"), "{refused}");
+    assert!(!f.refresh(&copy).await.unwrap().up_to_date);
+}
+
+#[tokio::test]
+async fn a_copy_keeps_its_own_worktree_config() {
+    let (f, source) = Fixture::copied().await;
+    git(
+        &f.repo.path,
+        &["config", "extensions.worktreeConfig", "true"],
+    );
+    let copy = f.copy(&source, "copy", None, false).await;
+    git(&copy.path, &["config", "--worktree", "user.name", "Copy"]);
+    add_commit(&source.path, "later");
+
+    assert!(!f.refresh(&copy).await.unwrap().up_to_date);
+    let name = git(&copy.path, &["config", "--worktree", "user.name"]);
+    assert_eq!(name.trim(), "Copy");
+}
+
+mod workspaces;

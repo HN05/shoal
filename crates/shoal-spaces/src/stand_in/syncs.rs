@@ -1,5 +1,5 @@
 //! The syncs of default branches, for the tests that sync none.
-use anyhow::Result;
+use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
@@ -29,10 +29,9 @@ impl Syncs for Unsynced {
         Box::pin(async { true })
     }
 
-    fn sync_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<SyncedRepository>> {
-        Syncs::sync_repository(&Absent, selector)
+    /// A sync fails, as one without a reachable remote does, so a caller
+    /// goes on with the local default branch.
+    fn sync_repository<'a>(&'a self, _: &'a Selector) -> BoxFuture<'a, Result<SyncedRepository>> {
+        Box::pin(async { bail!("the stand-in syncs no checkout") })
     }
 }
