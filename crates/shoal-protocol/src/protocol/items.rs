@@ -63,10 +63,6 @@ pub enum ItemMethod {
         item: Option<crate::forge::items::reference::ItemInput>,
         options: crate::forge::items::create::PullOptions,
     },
-    MergedPull {
-        space: SpaceSelector,
-        item: Option<crate::forge::items::reference::ItemInput>,
-    },
     OpenIssue {
         #[serde(flatten)]
         target: RepoTarget,
@@ -306,7 +302,6 @@ impl ItemMethod {
             | Self::SetPr { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
-            | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
@@ -352,7 +347,6 @@ impl ItemMethod {
             | Self::WatchItems { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
-            | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
@@ -386,7 +380,6 @@ impl ItemMethod {
             | Self::SetPr { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
-            | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
             | Self::ItemAction { .. }
@@ -405,7 +398,6 @@ impl ItemMethod {
             | Self::SetPr { .. }
             | Self::OpenPull { .. }
             | Self::RevertPull { .. }
-            | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
@@ -436,8 +428,7 @@ impl ItemMethod {
             | Self::UnlinkItems { space, .. }
             | Self::SetPr { space, .. }
             | Self::WatchItems { space, .. }
-            | Self::RevertPull { space, .. }
-            | Self::MergedPull { space, .. } => Some(Target::Space(space)),
+            | Self::RevertPull { space, .. } => Some(Target::Space(space)),
             Self::PrWait { workspace, .. } | Self::OpenPull { workspace, .. } => {
                 Some(Target::Space(workspace))
             }

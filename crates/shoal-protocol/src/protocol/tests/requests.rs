@@ -235,7 +235,6 @@ const REQUESTS: &[&str] = &[
     r#"{"acknowledge_pr_updates":{"space":"fix","deliveries":["d1"],"messages":[{"id":3,"seq":8}]}}"#,
     r#"{"open_pull":{"workspace":"fix","options":{"title":null,"body":null,"base":null,"draft":true,"labels":[],"reviewers":[],"assignees":[],"milestone":null,"attachments":[]}}}"#,
     r#"{"revert_pull":{"space":"fix","item":"42","options":{"title":null,"body":null,"base":null,"draft":null,"labels":[],"reviewers":[],"assignees":[],"milestone":null,"attachments":[]}}}"#,
-    r#"{"merged_pull":{"space":"fix","item":null}}"#,
     r#"{"open_issue":{"space":{"space":"fix"},"issue":{"title":"Bug","body":"","labels":[],"assignees":[],"milestone":null,"attachments":[]},"link":false,"blockers":["12"]}}"#,
     r#"{"edit_issue_blockers":{"space":{"space":"fix"},"item":"42","changes":{"add":["12","https://forge.example/o/r/pulls/13"],"remove":["14"]}}}"#,
     r#"{"merge_warning":{"space":{"space":"fix"},"item":"7"}}"#,

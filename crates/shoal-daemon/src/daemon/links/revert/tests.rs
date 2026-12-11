@@ -89,15 +89,17 @@ async fn a_chat_reverts_from_its_repositorys_checkout() {
             Caller::root(),
         )
         .await;
-    let merged = manager
+    let started = manager
         .links
-        .merged_pull(
+        .start_revert(
             &*manager,
             &SpaceSelector::id(&chat.id),
-            Some("7".parse().unwrap()),
+            (Some("7".parse().unwrap()), PullOptions::default()),
+            None,
+            Caller::root(),
         )
         .await;
-    for error in [reverted.unwrap_err(), merged.unwrap_err()] {
+    for error in [reverted.unwrap_err(), started.unwrap_err()] {
         assert!(
             format!("{error:#}").contains("need an origin remote"),
             "{error:#}"

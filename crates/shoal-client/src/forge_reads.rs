@@ -15,14 +15,12 @@ use crate::{
             link::{ItemKind, LinkKind, Selection},
             list::Search,
             reaction::allowed::AllowedReactions,
-            revert::MergedPull,
             review::{reviewers::Reviewer, thread::Thread},
         },
         numbers::CommentId,
         raw::RawRequest,
     },
 };
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     model::{MergeWarning, Selected},
     protocol::{DownloadPiece, ItemContext, ItemMethod, RepoTarget},
@@ -172,12 +170,4 @@ pub async fn merge_warning(
     item: Option<ItemInput>,
 ) -> Result<Option<MergeWarning>> {
     request(daemon, ItemMethod::MergeWarning { target, item }).await
-}
-
-pub async fn merged_pull(
-    daemon: &impl Daemon,
-    space: SpaceSelector,
-    item: Option<ItemInput>,
-) -> Result<MergedPull> {
-    request(daemon, ItemMethod::MergedPull { space, item }).await
 }

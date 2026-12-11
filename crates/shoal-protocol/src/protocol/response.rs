@@ -377,7 +377,6 @@ response_bodies! {
     Spaces(Vec<crate::model::Space>),
     FoundSpaces(crate::model::FoundSpaces),
     SelectedItems(crate::model::Selected),
-    MergedPull(crate::forge::items::revert::MergedPull),
     CheckLog(crate::forge::ci::checks::CheckLog),
     CiActed(crate::forge::ci::CiActed),
     CiRunStarted(crate::forge::ci::run::StartedRun),

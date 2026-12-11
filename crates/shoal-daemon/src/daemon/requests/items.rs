@@ -228,15 +228,6 @@ pub(super) async fn handle(
                 .revert_pull(&**manager, &workspace, item, options, caller)
                 .await?,
         ),
-        ItemMethod::MergedPull {
-            space: workspace,
-            item,
-        } => Body::MergedPull(
-            manager
-                .links
-                .merged_pull(&**manager, &workspace, item)
-                .await?,
-        ),
         ItemMethod::OpenIssue {
             target,
             issue,
@@ -325,7 +316,6 @@ impl Checked for ItemMethod {
             | Self::PrWait { .. }
             | Self::WatchItems { .. }
             | Self::RevertPull { .. }
-            | Self::MergedPull { .. }
             | Self::OpenIssue { .. }
             | Self::EditIssueBlockers { .. }
             | Self::MergeWarning { .. }
@@ -485,9 +475,6 @@ impl Scoped for ItemMethod {
             | ItemMethod::OpenPull { workspace, .. }
             | ItemMethod::RevertPull {
                 space: workspace, ..
-            }
-            | ItemMethod::MergedPull {
-                space: workspace, ..
             } => Some(workspace),
         })
     }
@@ -517,7 +504,6 @@ impl Scoped for ItemMethod {
             | ItemMethod::WatchItems { .. }
             | ItemMethod::OpenPull { .. }
             | ItemMethod::RevertPull { .. }
-            | ItemMethod::MergedPull { .. }
             | ItemMethod::OpenIssue { .. }
             | ItemMethod::EditIssueBlockers { .. }
             | ItemMethod::MergeWarning { .. }

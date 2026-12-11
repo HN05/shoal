@@ -1,5 +1,4 @@
-//! Reverting a merged PR: through the forge where it reverts PRs, or else
-//! by reading what a revert with Git needs.
+//! Reverting a merged PR through the forge where it reverts PRs.
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -9,7 +8,7 @@ use shoal_forge::{
     items::revert::{NewRevert, RevertRequests, revert_options},
 };
 use shoal_forge_types::items::{
-    create::PullOptions, item::Opened, link::ItemKind, reference::ItemInput, revert::MergedPull,
+    create::PullOptions, item::Opened, link::ItemKind, reference::ItemInput,
 };
 use shoal_protocol::{
     config::permissions::{Opening, Pushes},
@@ -106,23 +105,5 @@ impl Links {
                 .collect(),
             blockers: Vec::new(),
         }))
-    }
-
-    /// The merged PR `input` names, or the space's linked PR, with what
-    /// reverting its merge with Git needs, read as the agent account.
-    pub async fn merged_pull(
-        self: &Arc<Self>,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        input: Option<ItemInput>,
-    ) -> Result<MergedPull> {
-        let space = self.link_space(daemon, selector).await?;
-        daemon.spaces().verify_space(&space).await?;
-        let (forge, account) = (
-            forges::of_space(&self.forges, &space).await?,
-            self.forges.agent_account(),
-        );
-        let pull = (self.named_or_linked(input, Some(&space.id), &forge, ItemKind::Pr)).await?;
-        forge.merged_pull(&account, pull.pull()?).await
     }
 }
