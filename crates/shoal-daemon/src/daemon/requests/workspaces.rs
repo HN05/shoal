@@ -266,9 +266,10 @@ impl Checked for WorkspaceMethod {
             Self::SetBaseWorkspace { base: Some(_), .. } => Some(TargetCheck::Workspace),
             Self::ReopenWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
-            | Self::RevertMerge { .. }
             | Self::RefreshWorkspace { .. } => Some(TargetCheck::ReadyWorkspace),
-            Self::RenameBranch { .. } | Self::CreateBranch { .. } => {
+            // A crash after a revert's commit leaves its workspace failed,
+            // and the request finds the commit there.
+            Self::RenameBranch { .. } | Self::CreateBranch { .. } | Self::RevertMerge { .. } => {
                 Some(TargetCheck::SettledWorkspace)
             }
             // Only a ready workspace's current files are copied.
