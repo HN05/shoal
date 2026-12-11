@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result, bail};
 use serde_json::{Map, Value};
@@ -395,8 +395,8 @@ fn merged<'a>(shapes: &[Alternative<'a>], with: &[Alternative<'a>]) -> Vec<Alter
 }
 
 /// What tells each alternative apart, for its class's name: the values of
-/// its constant fields, such as a tag, else the required fields the others
-/// lack.
+/// its constant fields, such as a tag, else the required field that the
+/// fewest others require.
 fn suffixes(alternatives: &[Alternative<'_>]) -> Vec<String> {
     let required = |alternative: &Alternative<'_>| -> BTreeSet<String> {
         (alternative.fields.iter())
@@ -407,6 +407,10 @@ fn suffixes(alternatives: &[Alternative<'_>]) -> Vec<String> {
     let shared = (alternatives.iter().map(required))
         .reduce(|shared, each| shared.intersection(&each).cloned().collect())
         .unwrap_or_default();
+    let mut requiring: BTreeMap<String, usize> = BTreeMap::new();
+    for name in alternatives.iter().flat_map(required) {
+        *requiring.entry(name).or_default() += 1;
+    }
     let mut taken = BTreeSet::new();
     (alternatives.iter().enumerate())
         .map(|(index, alternative)| {
@@ -414,10 +418,11 @@ fn suffixes(alternatives: &[Alternative<'_>]) -> Vec<String> {
                 .filter_map(|(_, value, _)| value.get("const")?.as_str())
                 .map(pascal)
                 .collect();
-            let own: String = (alternative.fields.iter())
+            let own = (alternative.fields.iter())
                 .filter(|(name, _, required)| *required && !shared.contains(*name))
+                .min_by_key(|(name, ..)| requiring.get(*name).copied().unwrap_or_default())
                 .map(|(name, ..)| pascal(name))
-                .collect();
+                .unwrap_or_default();
             let suffix = [tags, own]
                 .into_iter()
                 .find(|suffix| !suffix.is_empty())

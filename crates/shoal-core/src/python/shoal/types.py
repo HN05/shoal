@@ -3411,40 +3411,7 @@ class ListedBranch:
 
 
 @dataclass(frozen=True)
-class ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryId:
-    controls: bool
-    id: SpaceId
-    number: SpaceNumber
-    name: SpaceName
-    mode: Optional[str] = _runtime.field(absent=None)
-    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
-    links: SpaceLinks
-    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
-    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
-    agent: Optional[Agent] = _runtime.field(absent=None)
-    progress: Optional[Progress] = _runtime.field(absent=None)
-    sleep: Optional[Sleep] = _runtime.field(absent=None)
-    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
-    asleep: Optional[Asleep] = _runtime.field(absent=None)
-    restart: Optional[AgentRestart] = _runtime.field(absent=None)
-    completion: Optional[Completion] = _runtime.field(absent=None)
-    disposable: bool
-    hidden: Optional[bool] = _runtime.field(absent=None)
-    started_at: UnixTime
-    tmp_dir: Optional[str] = _runtime.field(absent=None)
-    parent: Optional[SpaceRef]
-    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
-    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
-    workdir: Workdir
-    space_state: SpaceState
-    task: Optional[SpaceTask] = _runtime.field(absent=None)
-    repository_id: Optional[RepositoryId]
-
-
-@dataclass(frozen=True)
-class ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceAt:
+class ListedSpaceAt:
     controls: bool
     id: SpaceId
     number: SpaceNumber
@@ -3493,7 +3460,7 @@ class ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWork
 
 
 @dataclass(frozen=True)
-class ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceBranch:
+class ListedSpaceBranch:
     controls: bool
     id: SpaceId
     number: SpaceNumber
@@ -3542,7 +3509,40 @@ class ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWork
 
 
 @dataclass(frozen=True)
-class ListedSpaceMachineStatusReportedAt:
+class ListedSpaceLinks:
+    controls: bool
+    id: SpaceId
+    number: SpaceNumber
+    name: SpaceName
+    mode: Optional[str] = _runtime.field(absent=None)
+    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
+    links: SpaceLinks
+    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
+    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
+    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
+    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
+    agent: Optional[Agent] = _runtime.field(absent=None)
+    progress: Optional[Progress] = _runtime.field(absent=None)
+    sleep: Optional[Sleep] = _runtime.field(absent=None)
+    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
+    asleep: Optional[Asleep] = _runtime.field(absent=None)
+    restart: Optional[AgentRestart] = _runtime.field(absent=None)
+    completion: Optional[Completion] = _runtime.field(absent=None)
+    disposable: bool
+    hidden: Optional[bool] = _runtime.field(absent=None)
+    started_at: UnixTime
+    tmp_dir: Optional[str] = _runtime.field(absent=None)
+    parent: Optional[SpaceRef]
+    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
+    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
+    workdir: Workdir
+    space_state: SpaceState
+    task: Optional[SpaceTask] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
+
+
+@dataclass(frozen=True)
+class ListedSpaceMachine:
     controls: bool
     machine: MemberId
     id: SpaceId
@@ -6082,7 +6082,7 @@ class ShownRunErrors:
 
 
 @dataclass(frozen=True)
-class ShownRunStateJobs:
+class ShownRunState:
     kind: LinkKind
     relations: Optional[List[Relation]] = _runtime.field(absent=None)
     url: str
@@ -6275,39 +6275,7 @@ class SourceStatus:
 
 
 @dataclass(frozen=True)
-class Space2Variant3:
-    id: SpaceId
-    number: SpaceNumber
-    name: SpaceName
-    mode: Optional[str] = _runtime.field(absent=None)
-    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
-    links: SpaceLinks
-    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
-    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
-    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
-    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
-    agent: Optional[Agent] = _runtime.field(absent=None)
-    progress: Optional[Progress] = _runtime.field(absent=None)
-    sleep: Optional[Sleep] = _runtime.field(absent=None)
-    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
-    asleep: Optional[Asleep] = _runtime.field(absent=None)
-    restart: Optional[AgentRestart] = _runtime.field(absent=None)
-    completion: Optional[Completion] = _runtime.field(absent=None)
-    disposable: bool
-    hidden: Optional[bool] = _runtime.field(absent=None)
-    started_at: UnixTime
-    tmp_dir: Optional[str] = _runtime.field(absent=None)
-    parent: Optional[SpaceRef]
-    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
-    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
-    workdir: Workdir
-    space_state: SpaceState
-    task: Optional[SpaceTask] = _runtime.field(absent=None)
-    repository_id: Optional[RepositoryId]
-
-
-@dataclass(frozen=True)
-class Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceAt:
+class Space2At:
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -6355,7 +6323,7 @@ class Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorksp
 
 
 @dataclass(frozen=True)
-class Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceBranch:
+class Space2Branch:
     id: SpaceId
     number: SpaceNumber
     name: SpaceName
@@ -6400,6 +6368,38 @@ class Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorksp
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     branch: BranchName
+
+
+@dataclass(frozen=True)
+class Space2Variant3:
+    id: SpaceId
+    number: SpaceNumber
+    name: SpaceName
+    mode: Optional[str] = _runtime.field(absent=None)
+    narrowing: Optional[PermissionsConfig] = _runtime.field(absent=None)
+    links: SpaceLinks
+    review: Optional[List[ReviewMark]] = _runtime.field(absent=None)
+    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
+    agent_state: Optional[AgentStatus] = _runtime.field(absent=None)
+    coordinator_state: Optional[AgentState] = _runtime.field(absent=None)
+    agent: Optional[Agent] = _runtime.field(absent=None)
+    progress: Optional[Progress] = _runtime.field(absent=None)
+    sleep: Optional[Sleep] = _runtime.field(absent=None)
+    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
+    asleep: Optional[Asleep] = _runtime.field(absent=None)
+    restart: Optional[AgentRestart] = _runtime.field(absent=None)
+    completion: Optional[Completion] = _runtime.field(absent=None)
+    disposable: bool
+    hidden: Optional[bool] = _runtime.field(absent=None)
+    started_at: UnixTime
+    tmp_dir: Optional[str] = _runtime.field(absent=None)
+    parent: Optional[SpaceRef]
+    children: Optional[List[SpaceRef]] = _runtime.field(absent=None)
+    accesses: Optional[List[WorktreeAccess]] = _runtime.field(absent=None)
+    workdir: Workdir
+    space_state: SpaceState
+    task: Optional[SpaceTask] = _runtime.field(absent=None)
+    repository_id: Optional[RepositoryId]
 
 
 @dataclass(frozen=True)
@@ -7824,12 +7824,7 @@ ListStatus = Literal[
     "inactive",
     "finished",
 ]
-ListedSpace = Union[
-    ListedSpaceMachineStatusReportedAt,
-    ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceBranch,
-    ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryIdWorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceAt,
-    ListedSpaceLinksDisposableStartedAtParentWorkdirSpaceStateRepositoryId,
-]
+ListedSpace = Union[ListedSpaceMachine, ListedSpaceBranch, ListedSpaceAt, ListedSpaceLinks]
 Load = Literal["memory", "cpu"]
 LockMode = Literal["permit", "read", "write"]
 LogEntry = Union[
@@ -8014,7 +8009,7 @@ ShoalEventKind = Literal[
     "config_reloaded",
     "cleanup_ran",
 ]
-ShownRun = Union[ShownRunStateJobs, ShownRunErrors]
+ShownRun = Union[ShownRunState, ShownRunErrors]
 Shown = Union[ShownItem, ShownRun, ShownReview]
 Side = Literal["opener", "holder"]
 SignalTarget = Literal["wrapper", "agent"]
@@ -8040,11 +8035,7 @@ SkippedBy = Literal[
 Sleep = Literal["turn", "permanent"]
 SourceKind = Literal["timer", "webhook", "unowned_issue", "pull_request"]
 Space = Union[SpaceBranch, SpaceAt]
-Space2 = Union[
-    Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceBranch,
-    Space2WorktreeIdWorktreeNumberPathStateErrorCheckoutSetupSkippedBaseWorkspaceAt,
-    Space2Variant3,
-]
+Space2 = Union[Space2Branch, Space2At, Space2Variant3]
 Renamed2 = Optional[Union[Space2, PooledEntry]]
 SpaceId = str
 SpaceName = str
