@@ -9,9 +9,11 @@ use shoal_agents::{
 };
 use shoal_daemon_base::jobs::JobCost;
 use shoal_hub::{ClaimStep, ClaimedWork as HubWork};
+use shoal_protocol::hub::pool::{PooledTask, PooledWork};
+use shoal_protocol::progress::Blocker;
 
 use super::AgentRecords;
-use crate::daemon::Manager;
+use crate::daemon::{Manager, log};
 
 impl Manager {
     /// The pooled starts and CI jobs the hub last offered this machine that
@@ -37,6 +39,7 @@ impl Manager {
                 None => None,
             };
             let job = task.job().cloned();
+            let blockers = offered_blockers(&task);
             pooled.push(PooledOffer {
                 space: task.space,
                 name: task.name.to_string(),
@@ -45,10 +48,33 @@ impl Manager {
                 queued_at: task.queued_at,
                 scarcity: offer.scarcity,
                 job,
+                blockers,
             });
         }
         Ok(pooled)
     }
+}
+
+/// What the start `task` waits for, as its caller's machine named each
+/// blocker in a form every machine reads. One that reads as no blocker
+/// would hold the start for good, so it is left out, as the daemon's log
+/// says.
+fn offered_blockers(task: &PooledTask) -> Vec<Blocker> {
+    let PooledWork::Start { launch, .. } = &task.work else {
+        return Vec::new();
+    };
+    (launch.blockers.iter())
+        .filter_map(|named| match named.parse::<Blocker>() {
+            Ok(blocker) => Some(blocker),
+            Err(error) => {
+                log!(
+                    "pooled space {}: blocker {named} reads as none: {error:#}",
+                    task.space
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 impl Pool for Manager {

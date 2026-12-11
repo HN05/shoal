@@ -104,3 +104,21 @@ fn a_number_alone_takes_the_repository_of_the_space_it_blocks() {
         assert_eq!(numbered(named), None, "{named}");
     }
 }
+
+#[test]
+fn a_blocker_reads_back_as_it_writes() {
+    let blockers = [
+        Blocker::Space("s12".into()),
+        Blocker::Space("d3b4682d-1a69-4f74-aa0b-c0e570a25302".into()),
+        Blocker::Issue(ItemInput::Number(42)),
+        "https://github.com/team/app/issues/7".parse().unwrap(),
+        "https://github.com/team/app/pull/8".parse().unwrap(),
+        "https://github.com/team/app/actions/runs/9"
+            .parse()
+            .unwrap(),
+    ];
+    for blocker in blockers {
+        let read: Blocker = blocker.to_string().parse().unwrap();
+        assert_eq!(read, blocker, "{blocker}");
+    }
+}

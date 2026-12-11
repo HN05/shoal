@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{priority::Priority, time::UnixTime};
+use shoal_protocol::{priority::Priority, progress::Blocker, time::UnixTime};
 use shoal_schedule::snapshot::{Entry, Work};
 
 use super::ranking::entries::{Conflicting, job_work};
@@ -27,6 +27,9 @@ pub struct PooledOffer {
     pub scarcity: u32,
     /// The forge's job a pooled CI job runs; none for a start.
     pub job: Option<QueuedJob>,
+    /// What its start waits for, which this machine judges as it does its
+    /// own entries' blockers before it bids.
+    pub blockers: Vec<Blocker>,
 }
 
 impl PooledOffer {
