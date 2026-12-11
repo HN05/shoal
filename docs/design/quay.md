@@ -92,8 +92,30 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
-The timeline and work log will take the agent's session events from the
-daemon's event follow, which the core does not read yet.
+The timeline holds the agent's session too: what it was prompted with, what
+it wrote, and its tool calls as the work log. The core follows the session
+of the thread the main view shows, through the daemon's event follow, and no
+other: a session's events are large, and a thread out of view needs only its
+status. A space that goes on in another session shows that one.
+
+The follow starts at the last page of each of the session's files. The core
+reads the page before what it holds of a file when the shell asks, and puts
+its entries first: a long session costs what the user reads of it.
+
+A message the user sent shows once. When a later prompt of the session
+carries its text, the timeline shows the prompt, as the agent read it, and
+leaves the message out.
+
+The work log tells what a call did by the shape of its input, such as a
+command, a file with the text to put in it, or a pattern to search for,
+never by its tool's name. Each agent tool names its tools its own way, and
+the shapes are few. Calls that only look at things, between two things the
+agent said, show as one item. A call without a result runs, until the agent
+is prompted again, which means its tool never answered.
+
+The core cuts what an item shows, such as a command's output to its first
+and last lines, so every client shows the same. A client draws the lines it
+gets and decides only how.
 
 Each project lists its repository's open issues and PRs, each beside the
 space that works it, a queued start of it and what blocks it, to start work

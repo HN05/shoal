@@ -2,13 +2,18 @@
 //! new one.
 mod plan;
 mod requests;
+mod tabs;
 mod timeline;
+mod usage;
 mod work;
 
 pub use plan::{PlanCard, PlanStep, StepState};
 pub(crate) use requests::without_space;
 pub use requests::{ApprovalCard, QuestionCard, Request};
-pub use timeline::{Author, TimelineItem};
+pub use tabs::ThreadTab;
+pub use timeline::{Author, Content, Said, TimelineItem};
+pub use usage::UsageView;
+pub use work::{Detail, DetailTone, Work, WorkState};
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::subscriptions::records::{RecordKey, RecordKind, SpaceRecord};
@@ -34,13 +39,35 @@ pub struct ThreadView {
     pub toolbar: Toolbar,
     /// The agent's plan, while it reports steps.
     pub plan: Option<PlanCard>,
-    /// What was said, oldest first; pending items last.
+    /// What was said and what the agent did, oldest first; pending items
+    /// last.
     pub timeline: Vec<TimelineItem>,
+    /// The space's threads, whose posts the timeline holds beside the
+    /// agent's session.
+    pub threads: Vec<ThreadTab>,
+    /// Why the timeline lacks the agent's session, while the space has an
+    /// agent and its follow is lost.
+    pub session_lost: Option<String>,
+    /// The start of the agent's session, while the timeline lacks it.
+    pub earlier: Option<EarlierSession>,
+    /// What the agent's latest response used, once its session tells.
+    pub usage: Option<UsageView>,
     /// What waits for the user, shown above the composer.
     pub requests: Vec<Request>,
     pub composer: Composer,
     /// Why the record may be out of date.
     pub stale: Option<String>,
+}
+
+/// The part of the agent's session before what the timeline holds.
+#[derive(Debug, Clone)]
+pub struct EarlierSession {
+    /// Whether the client reads more of it.
+    pub reading: bool,
+    /// Why the last read of it failed.
+    pub failure: Option<String>,
+    /// Reads the page before what the timeline holds.
+    pub read: Msg,
 }
 
 #[derive(Debug, Clone)]
@@ -105,10 +132,34 @@ pub(crate) fn thread(model: &Model, space: &SpaceId) -> Option<ThreadView> {
         toolbar: toolbar(record),
         plan: record.space.progress.as_ref().and_then(plan::card),
         timeline: timeline::items(model, space),
+        threads: tabs::tabs(model, space),
+        session_lost: session_lost(model, record),
+        earlier: earlier_session(model, space),
+        usage: (model.sessions.transcript_of(space))
+            .and_then(|transcript| transcript.usage())
+            .map(usage::view),
         requests: requests::requests(model, space),
         composer: composer(model, space),
         stale: (model.replica.stale(&key)).map(|stale| stale_text(stale, model.now)),
     })
+}
+
+/// The start of `space`'s followed session, while the client holds only
+/// the end of it.
+fn earlier_session(model: &Model, space: &SpaceId) -> Option<EarlierSession> {
+    let earlier = model.sessions.earlier(space)?;
+    Some(EarlierSession {
+        reading: earlier.reading,
+        failure: earlier.failure.map(str::to_owned),
+        read: Msg::ReadEarlierSession(space.clone()),
+    })
+}
+
+/// Why the follow of the session of `record`'s agent is lost. A space
+/// without an agent has no session to miss.
+fn session_lost(model: &Model, record: &SpaceRecord) -> Option<String> {
+    record.space.agent.as_ref()?;
+    (model.sessions.lost(&record.space.id)).map(str::to_owned)
 }
 
 fn header(model: &Model, record: &SpaceRecord) -> Header {

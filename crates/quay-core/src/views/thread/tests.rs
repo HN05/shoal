@@ -1,12 +1,15 @@
 use serde_json::json;
 use shoal_protocol::{progress::Progress, subscriptions::records::Record};
 
-use super::{Author, PlanStep, Request, StepState, ThreadView, plan};
+use super::{
+    Author, Content, PlanStep, Request, Said, StepState, ThreadView, TimelineItem, WorkState, plan,
+};
 use crate::{
     Msg,
     fixtures::{
-        NOW, REPOSITORY, approval, changed, issue_proposal, message, model_with, post, space,
-        thread, workspace,
+        NOW, REPOSITORY, answered, approval, called, changed, followed_session, issue_proposal,
+        message, model_with, post, prompted, replied, session_end, session_events, space, thread,
+        workspace,
     },
     model::Model,
     views::Main,
@@ -16,6 +19,13 @@ fn thread_view(model: &Model) -> ThreadView {
     match model.screen().main {
         Main::Thread(view) => *view,
         main => panic!("expected a thread: {main:?}"),
+    }
+}
+
+fn said(item: &TimelineItem) -> &Said {
+    match &item.content {
+        Content::Said(said) => said,
+        content => panic!("expected something said: {content:?}"),
     }
 }
 
@@ -37,8 +47,9 @@ fn the_timeline_orders_what_was_said_with_pending_writes_last() {
     model.update(Msg::EditComposer("Later".to_owned()));
     model.update(Msg::SubmitComposer);
     let timeline = thread_view(&model).timeline;
-    let said: Vec<_> = (timeline.iter())
-        .map(|item| (item.author.clone(), item.text.as_str(), item.pending))
+    let said: Vec<_> = timeline.iter().map(said).collect();
+    let said: Vec<_> = (said.iter())
+        .map(|said| (said.author.clone(), said.text.as_str(), said.pending))
         .collect();
     assert_eq!(
         said,
@@ -48,7 +59,11 @@ fn the_timeline_orders_what_was_said_with_pending_writes_last() {
             (Author::User, "Later", true),
         ]
     );
-    assert_eq!(timeline[1].context.as_deref(), Some("1.1 Which layout?"));
+    assert_eq!(said[1].0, Author::Space("cache".to_owned()));
+    assert_eq!(
+        self::said(&timeline[1]).context.as_deref(),
+        Some("1.1 Which layout?")
+    );
 }
 
 #[test]
@@ -291,4 +306,148 @@ fn a_decision_the_daemon_started_settles_though_no_update_showed_it_running() {
         panic!("expected one approval");
     };
     assert_eq!(card.actions.len(), 2);
+}
+
+fn session(model: &mut Model, kinds: Vec<serde_json::Value>) {
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_events(kinds),
+    });
+}
+
+#[test]
+fn the_session_shows_what_was_said_with_the_calls_between_as_work() {
+    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(followed_session("w1", "one"));
+    session(
+        &mut model,
+        vec![
+            prompted("Fix it"),
+            called("a", "Read", json!({"file_path": "/work/a.rs"})),
+            called("b", "Read", json!({"file_path": "/work/b.rs"})),
+            answered("a", "", false),
+            answered("b", "", false),
+            replied("Found it"),
+            called("c", "Bash", json!({"command": "cargo test"})),
+        ],
+    );
+    let view = thread_view(&model);
+    let shown: Vec<String> = (view.timeline.iter())
+        .map(|item| match &item.content {
+            Content::Prompt(text) => format!("prompt {text}"),
+            Content::Reply(text) => format!("reply {text}"),
+            Content::Work(work) => format!("{:?} {} {}", work.state, work.verb, work.subject),
+            content => panic!("unexpected: {content:?}"),
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "prompt Fix it",
+            "Done Explored ",
+            "reply Found it",
+            "Running Running cargo test"
+        ]
+    );
+    let keys: std::collections::BTreeSet<_> = view.timeline.iter().map(|item| &item.key).collect();
+    assert_eq!(keys.len(), view.timeline.len());
+}
+
+#[test]
+fn a_call_without_a_result_no_longer_runs_once_the_agent_is_prompted_again() {
+    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    session(
+        &mut model,
+        vec![
+            called("a", "Bash", json!({"command": "sleep 99"})),
+            prompted("Stop"),
+            called("b", "Bash", json!({"command": "true"})),
+            answered("b", "", false),
+        ],
+    );
+    let states: Vec<_> = (thread_view(&model).timeline.iter())
+        .filter_map(|item| match &item.content {
+            Content::Work(work) => Some(work.state),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(states, [WorkState::Done, WorkState::Done]);
+}
+
+#[test]
+fn the_view_tells_the_latest_responses_context_and_why_the_session_is_lost() {
+    let mut worked = workspace("w1", 1, "fix", 0);
+    worked.space.agent = Some("claude".into());
+    let mut model = selected(vec![space(worked)]);
+    session(
+        &mut model,
+        vec![
+            json!({"type": "usage", "model": "fable", "input": 182_400, "cache_read": 0,
+            "cache_write": 0, "cache_write_1h": 0, "output": 1, "reasoning": 0}),
+        ],
+    );
+    model.update(Msg::SessionLost {
+        space: "w1".into(),
+        reason: "the daemon went".to_owned(),
+    });
+    let view = thread_view(&model);
+    let usage = view.usage.unwrap();
+    assert_eq!(
+        (usage.model.as_deref(), usage.context.as_str()),
+        (Some("fable"), "182k")
+    );
+    assert_eq!(view.session_lost.as_deref(), Some("the daemon went"));
+    model.update(followed_session("w1", "one"));
+    assert_eq!(thread_view(&model).session_lost, None);
+}
+
+#[test]
+fn a_message_the_session_shows_as_a_prompt_shows_once() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = selected(vec![
+        space(target.clone()),
+        Record::Alert(message(7, &target, "Start there", NOW - 100)),
+        Record::Alert(message(8, &target, "Not read yet", NOW - 50)),
+    ]);
+    session(&mut model, vec![prompted("From the user: Start there")]);
+    let shown: Vec<String> = (thread_view(&model).timeline.iter())
+        .map(|item| match &item.content {
+            Content::Prompt(text) => format!("prompt {text}"),
+            Content::Said(said) => format!("said {}", said.text),
+            content => panic!("unexpected: {content:?}"),
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        ["prompt From the user: Start there", "said Not read yet"]
+    );
+}
+
+#[test]
+fn a_space_without_an_agent_misses_no_session() {
+    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(Msg::SessionLost {
+        space: "w1".into(),
+        reason: "no agent reported a session".to_owned(),
+    });
+    assert_eq!(thread_view(&model).session_lost, None);
+}
+
+#[test]
+fn a_session_held_from_its_end_offers_to_read_what_comes_before() {
+    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    assert!(thread_view(&model).earlier.is_none());
+    model.update(followed_session("w1", "one"));
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_end(vec![replied("end")]),
+    });
+    let earlier = thread_view(&model).earlier.unwrap();
+    assert!(!earlier.reading && earlier.failure.is_none(), "{earlier:?}");
+    assert!(
+        matches!(&earlier.read, Msg::ReadEarlierSession(space) if space.as_str() == "w1"),
+        "{earlier:?}"
+    );
+    model.update(earlier.read);
+    assert!(thread_view(&model).earlier.unwrap().reading);
 }
