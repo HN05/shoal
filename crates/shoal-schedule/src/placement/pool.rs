@@ -131,17 +131,23 @@ fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
     contenders.iter().any(|placed| !bidding(&placed.machine))
 }
 
-/// `snapshot` with each bidder's capacity taken from its bid. A bidder
-/// holds a slot for the task, so it starts the task now, and nothing that
-/// waits there goes ahead of it.
+/// `snapshot` with each bidder's room taken from its bid. A bidder holds
+/// room for the task, so it starts the task now, and nothing that waits
+/// there goes ahead of it. What it registers and whether it is at risk
+/// stay as it last reported them, since its queue's room says neither.
 fn with_bids(snapshot: &Snapshot, bids: &[Bid]) -> Snapshot {
     let mut snapshot = snapshot.clone();
     for machine in &mut snapshot.machines {
         if let Some(bid) = bids.iter().find(|bid| bid.machine == machine.id) {
-            let mut capacity = bid.capacity.clone();
-            capacity.heavy_free = capacity.heavy_free.max(1);
-            capacity.heavy_waiting = 0;
-            machine.capacity = Some(capacity);
+            let reported = machine.capacity.take().unwrap_or_default();
+            machine.capacity = Some(Capacity {
+                repositories: reported.repositories,
+                launches: reported.launches,
+                at_risk: reported.at_risk,
+                heavy_free: bid.capacity.heavy_free.max(1),
+                heavy_waiting: 0,
+                ..bid.capacity.clone()
+            });
         }
     }
     snapshot

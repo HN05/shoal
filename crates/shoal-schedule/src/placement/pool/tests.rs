@@ -365,3 +365,35 @@ fn a_bid_queue_start_makes_is_granted_at_once() {
         granted("desk")
     );
 }
+
+fn at_risk(mut machine: Machine) -> Machine {
+    machine.capacity.as_mut().unwrap().at_risk = true;
+    machine
+}
+
+/// The bid of `machine` with the room its queue reports, which says
+/// nothing of what it registers or whether it is at risk.
+fn queue_bid(machine: &Machine) -> Bid {
+    let mut bid = bid(machine);
+    bid.capacity.repositories.clear();
+    bid.capacity.launches = Launches::default();
+    bid
+}
+
+#[test]
+fn bidders_rank_by_what_they_last_registered() {
+    let server = with_memory(machine("server", 3, 0), 16);
+    let mut laptop = with_memory(machine("laptop", 1, 0), 2);
+    laptop.always_on = false;
+    let jobs = job(vec![server.clone(), laptop.clone()]);
+    let bids = [queue_bid(&server), queue_bid(&laptop)];
+    assert_eq!(
+        arbitrate_job(&jobs, &bids, (2, true), Policy::Balanced),
+        granted("laptop")
+    );
+    // Lasting work goes to no machine at risk, which its bid does not say.
+    let (server, desk) = (at_risk(server), with_memory(machine("desk", 1, 0), 2));
+    let start = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
+    let bids = [queue_bid(&server), queue_bid(&desk)];
+    assert_eq!(arbitrate(&start, &bids, 2, true), granted("desk"));
+}
