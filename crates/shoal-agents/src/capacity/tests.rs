@@ -468,7 +468,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
             total: gib(100),
             available: gib(94),
         },
-        resident: gib(6),
+        resident: Some(gib(6)),
         stall: None,
     };
     assert_eq!(
@@ -484,7 +484,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
         reading_room(
             &reading(Some(load::WorkMemory::Read {
                 memory: work,
-                resident: gib(6),
+                resident: Some(gib(6)),
                 stall: None,
             })),
             &settings,
@@ -524,7 +524,7 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
     assert_eq!(cap(None), 100 * GIB * warning / 100);
     let limited = load::WorkMemory::Read {
         memory: memory(10),
-        resident: 9 * GIB,
+        resident: Some(9 * GIB),
         stall: None,
     };
     assert_eq!(cap(Some(limited)), 10 * GIB * warning / 100);
@@ -677,7 +677,7 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
                 total: 50 * GIB,
                 available: 20 * GIB,
             },
-            resident: 30 * GIB,
+            resident: Some(30 * GIB),
             stall: None,
         }),
         pressure: load::MemoryPressure {
@@ -777,7 +777,7 @@ fn an_idle_machine_starts_a_build_only_where_it_fits_beside_outside_memory() {
             total: gib(50),
             available: gib(20),
         },
-        resident: gib(30),
+        resident: Some(gib(30)),
         stall: None,
     };
     let warning = gib(100) * u64::from(settings.warning.memory_used_percent) / 100;

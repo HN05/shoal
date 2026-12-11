@@ -292,7 +292,7 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
             total: 6_000,
             available: 2_000,
         },
-        resident: 3_000,
+        resident: Some(3_000),
         stall: None,
     };
     assert_eq!(reading(3_000, Some(work)).outside_work(), Some(4_000));
@@ -300,6 +300,16 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
     // leaves nothing outside.
     assert_eq!(reading(8_000, Some(work)).outside_work(), Some(0));
     assert_eq!(reading(3_000, None).outside_work(), None);
+    // A footprint that counts swapped pages tells nothing of RAM.
+    let footprint = WorkMemory::Read {
+        memory: Memory {
+            total: 6_000,
+            available: 2_000,
+        },
+        resident: None,
+        stall: None,
+    };
+    assert_eq!(reading(3_000, Some(footprint)).outside_work(), None);
     let unread = Some(WorkMemory::Unread);
     assert_eq!(reading(3_000, unread).outside_work(), None);
 }

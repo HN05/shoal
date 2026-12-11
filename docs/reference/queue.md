@@ -284,8 +284,8 @@ free below the warning threshold, plus what idle agents and `shoal run`
 commands hold, since those give it back. It keeps free a margin for memory
 outside Shoal, such as your browser, to grow by: about as much as it grew
 over fifteen minutes on nine occasions in ten over the last day. Shoal learns
-it where `memory_limit` sets a limit, as it does on Linux by default. It takes running work and waiting
-entries in [rank order](#queue-order), running work first within one priority
+it on Linux where `memory_limit` sets a limit, as it does by default. It takes
+running work and waiting entries in [rank order](#queue-order), running work first within one priority
 and tier:
 
 - A waiting entry that fits what is left takes its expected memory and starts

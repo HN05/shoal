@@ -164,8 +164,11 @@ its growth.
 The overload monitor reads it each sample, as the machine's RAM in use less
 what the work holds in RAM, which it reads only under a memory limit. The
 work's own reading counts what the work swapped out, which leaves RAM, so it
-stays out. Every five minutes a
-reading starts an origin. Once a build's typical length, fifteen minutes, has
+stays out. On macOS, whose process samples count a footprint that includes
+swapped pages, Shoal cannot tell what the work holds in RAM, so outside
+memory counts at what it reads there.
+
+Every five minutes a reading starts an origin. Once a build's typical length, fifteen minutes, has
 passed, the origin records how far the readings since grew past it. A gap in
 the readings drops the origins it spans, since their growth is unknown. The
 store keeps a day of origins, so the hours the user works count, and a restart

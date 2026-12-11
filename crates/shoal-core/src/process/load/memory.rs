@@ -90,9 +90,14 @@ pub struct MemoryReading {
 
 impl MemoryReading {
     /// The bytes of RAM in use outside Shoal's work: the machine's less
-    /// what the work holds in RAM. None without a reading of the work.
+    /// what the work holds in RAM. None without a reading of what it holds
+    /// there.
     pub fn outside_work(&self) -> Option<u64> {
-        let Some(WorkMemory::Read { resident, .. }) = self.work else {
+        let Some(WorkMemory::Read {
+            resident: Some(resident),
+            ..
+        }) = self.work
+        else {
             return None;
         };
         Some(self.memory.used().saturating_sub(resident))
@@ -104,8 +109,9 @@ pub enum WorkMemory {
     Read {
         /// Against its limit, which counts what it swapped out.
         memory: Memory,
-        /// The bytes it holds in RAM, whatever its limit.
-        resident: u64,
+        /// The bytes it holds in RAM, whatever its limit; none where its
+        /// samples count what it swapped out too, as on macOS.
+        resident: Option<u64>,
         stall: Option<Stall>,
     },
     /// The work could not be read, as without a current usage sample.
