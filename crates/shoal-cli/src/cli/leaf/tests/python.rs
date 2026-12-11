@@ -157,54 +157,95 @@ fn check_parsed(call: &Call, argv: &[String]) -> Result<()> {
 }
 
 fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, String>> {
-    let mut root = Cli::command();
-    // Subcommands are deferred until their command is built.
-    root.build();
-    let globals: BTreeSet<String> = (root.get_arguments())
-        .filter(|arg| arg.is_global_set())
-        .map(|arg| arg.get_id().as_str().to_owned())
-        .collect();
-    let mut commands = Vec::new();
-    for output in outputs {
-        if let Some(command) = shown_command(&root, output.path) {
-            commands.push((output, command));
-        }
-    }
-    let mut schemas: Vec<Value> = commands
-        .iter()
-        .map(|(output, _)| output.schema.clone())
-        .collect();
-    schemas.extend([
-        schema::<CommandError>(),
-        schema::<NotAcquired>(),
-        schema::<Queued>(),
-    ]);
+    let root = built_root();
+    let globals = root_globals(&root);
+    let commands = shown_commands(&root, outputs);
+    let schemas = schemas(&commands);
     let blocks = Blocks::of(&schemas)?;
     let mut types = Types::new(&schemas, &blocks)?;
     let mut functions = Vec::new();
     let mut each = Vec::new();
     for (index, (output, command)) in commands.iter().enumerate() {
         let py = types.root(index)?;
-        let streamed = output.lines;
-        let returned = match streamed {
-            true => Py::List(Box::new(py.clone())),
-            false => py.clone(),
-        };
-        let path: Vec<String> = output.path.iter().map(ToString::to_string).collect();
-        let returns = (returned, output.passthrough);
-        let function = Function::of(command, output.path, &globals, returns)
-            .with_context(|| format!("the function of `shoal {}`", path.join(" ")))?;
-        each.push((path.join(" "), py, streamed));
-        functions.push((path, function));
+        functions.push(function_of(output, command, &py, &globals)?);
+        each.push((output.path.join(" "), py, output.lines));
     }
-    let shared = commands.len();
+    let (error, approval, held) = shared_outcomes(&mut types, commands.len())?;
     let outputs = Outputs {
         each,
-        error: types.root(shared)?,
-        approval: types.root(shared + 1)?,
-        held: types.root(shared + 2)?,
+        error,
+        approval,
+        held,
     };
     Ok(files::package(functions, types.render(), &outputs))
+}
+
+/// The command tree, with each subcommand built, as clap defers it until
+/// its command is built.
+fn built_root() -> clap::Command {
+    let mut root = Cli::command();
+    root.build();
+    root
+}
+
+/// The ids of the root's global arguments, which every command takes and no
+/// function does.
+fn root_globals(root: &clap::Command) -> BTreeSet<String> {
+    (root.get_arguments())
+        .filter(|arg| arg.is_global_set())
+        .map(|arg| arg.get_id().as_str().to_owned())
+        .collect()
+}
+
+/// Each pinned command that is shown, with its command in the tree.
+fn shown_commands(root: &clap::Command, outputs: Vec<Output>) -> Vec<(Output, &clap::Command)> {
+    (outputs.into_iter())
+        .filter_map(|output| {
+            let command = shown_command(root, output.path)?;
+            Some((output, command))
+        })
+        .collect()
+}
+
+/// Each command's output schema, in their order, then those of the outcomes
+/// every command shares, which [`shared_outcomes`] reads after them.
+fn schemas(commands: &[(Output, &clap::Command)]) -> Vec<Value> {
+    let each = commands.iter().map(|(output, _)| output.schema.clone());
+    each.chain([
+        schema::<CommandError>(),
+        schema::<NotAcquired>(),
+        schema::<Queued>(),
+    ])
+    .collect()
+}
+
+/// The types of the JSON error, an approval and a request the hub holds,
+/// whose schemas follow the `commands` commands' own.
+fn shared_outcomes(types: &mut Types<'_>, commands: usize) -> Result<(Py, Py, Py)> {
+    Ok((
+        types.root(commands)?,
+        types.root(commands + 1)?,
+        types.root(commands + 2)?,
+    ))
+}
+
+/// The function of `output`'s command, at its path, returning `py`, or a
+/// list of it for a command that prints lines.
+fn function_of(
+    output: &Output,
+    command: &clap::Command,
+    py: &Py,
+    globals: &BTreeSet<String>,
+) -> Result<(Vec<String>, Function)> {
+    let returned = match output.lines {
+        true => Py::List(Box::new(py.clone())),
+        false => py.clone(),
+    };
+    let returns = (returned, output.passthrough);
+    let function = Function::of(command, output.path, globals, returns)
+        .with_context(|| format!("the function of `shoal {}`", output.path.join(" ")))?;
+    let path = output.path.iter().map(ToString::to_string).collect();
+    Ok((path, function))
 }
 
 /// The command at `path`, unless it or a group above it is hidden.

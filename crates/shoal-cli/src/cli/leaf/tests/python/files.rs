@@ -52,6 +52,21 @@ pub(super) fn package(
     types: String,
     outputs: &Outputs,
 ) -> BTreeMap<String, String> {
+    let mut files: BTreeMap<String, String> = (modules(functions).iter())
+        .map(|(path, module)| {
+            let (file, depth) = location(path, module);
+            (file, render_module(module, depth, path.is_empty()))
+        })
+        .collect();
+    files.insert("types.py".into(), HEADER.to_owned() + &types);
+    files.insert("_outputs.py".into(), render_outputs(outputs));
+    files
+}
+
+/// The package's modules by their paths: the root, each group with the
+/// groups below it, and each command's function in its group's module, or
+/// as the module's own call where the group runs on its own.
+fn modules(functions: Vec<(Vec<String>, Function)>) -> BTreeMap<Vec<String>, Module> {
     let groups: BTreeSet<Vec<String>> = (functions.iter())
         .flat_map(|(path, _)| (1..path.len()).map(|length| path[..length].to_vec()))
         .collect();
@@ -77,25 +92,20 @@ pub(super) fn package(
             }
         }
     }
-    let mut files = BTreeMap::new();
-    for (path, module) in &modules {
-        let package = path.is_empty() || !module.children.is_empty();
-        let file = match package {
-            true => (path.iter().map(String::as_str))
-                .chain(["__init__.py"])
-                .collect::<Vec<_>>()
-                .join("/"),
-            false => format!("{}.py", path.join("/")),
-        };
-        let depth = match package {
-            true => path.len(),
-            false => path.len() - 1,
-        };
-        files.insert(file, render_module(module, depth, path.is_empty()));
+    modules
+}
+
+/// The file of the module at `path`, below the package, and how many
+/// packages below the root it sits: a module with groups below it is a
+/// package of its own.
+fn location(path: &[String], module: &Module) -> (String, usize) {
+    match path.is_empty() || !module.children.is_empty() {
+        true => {
+            let parts = path.iter().map(String::as_str).chain(["__init__.py"]);
+            (parts.collect::<Vec<_>>().join("/"), path.len())
+        }
+        false => (format!("{}.py", path.join("/")), path.len() - 1),
     }
-    files.insert("types.py".into(), HEADER.to_owned() + &types);
-    files.insert("_outputs.py".into(), render_outputs(outputs));
-    files
 }
 
 fn render_module(module: &Module, depth: usize, root: bool) -> String {
