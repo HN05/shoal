@@ -32,6 +32,12 @@ impl Followed {
             .map_or(0, |(_, growth)| *growth)
     }
 
+    /// Whether its recorded growth changes at `now`, which no step has
+    /// read yet, or later.
+    pub(super) fn changes_from(&self, now: UnixTime) -> bool {
+        (self.growth.last()).is_some_and(|(at, _)| *at >= now)
+    }
+
     /// Read it at `now`, keeping the origins whose horizon that ends.
     pub(super) fn follow(&mut self, now: UnixTime) {
         let growth = self.growth(now);
