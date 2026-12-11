@@ -5,7 +5,6 @@ use shoal_store::schema::{ABSENT_AT_FLOOR, Migration, Schema};
 
 use crate::positions::PositionKind;
 
-/// The usage schema.
 pub static SCHEMA: Schema = Schema {
     name: "usage",
     package: "crates/shoal-usage",
@@ -18,8 +17,6 @@ pub static SCHEMA: Schema = Schema {
     table_references: &[],
 };
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[(
     1,
     include_str!("migrations/0001_reading_positions.sql"),

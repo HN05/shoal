@@ -1,5 +1,3 @@
-//! A usage record is the body of its entry of the change log's usage class,
-//! and never holds the time or space that the entry's header gives.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -9,39 +7,28 @@ use shoal_ids::{
 use shoal_protocol::usage::Tokens;
 
 shoal_store::stored_record! {
-    /// One model response's usage, as the body of its usage entry keeps it.
     pub(crate) UsageRecord(Usage) in log.usage;
     schema = crate::migrations::SCHEMA;
     samples = tests::samples();
 }
 
-/// What one model response used, with what made it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Usage {
-    /// The machine that read it; none on a machine no hub has paired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<MemberId>,
     pub execution: ExecutionId,
     pub session: AgentSessionId,
     pub agent: Agent,
-    /// The turn of the session it answered: how many prompts its session
-    /// held before it, or the call that started its subagent did. None for
-    /// a subagent whose call its session never told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<u32>,
-    /// The ID the model's API gave the response, where the tool names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<String>,
     pub tool: Tool,
-    /// The model and the service tier, as the tool names them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service_tier: Option<String>,
-    /// The space's mode when it was read, kept since modes change.
     pub mode: String,
-    /// The origin of the space's repository, kept since spaces go; none
-    /// for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,21 +36,16 @@ pub struct Usage {
     pub tokens: Tokens,
 }
 
-/// Whether the session's main agent or one of its subagents made a
-/// response.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Agent {
     Main,
-    /// A subagent, by the ID its tool gives it; none for one whose file no
-    /// event of its session tied to a subagent.
     Subagent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
 }
 
-/// The agent tool and its version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Tool {
     pub name: String,
@@ -71,7 +53,6 @@ pub struct Tool {
     pub version: Option<String>,
 }
 
-/// The account the tool signed in as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Account {
     pub hash: AccountHash,
@@ -85,8 +66,6 @@ pub struct Account {
 pub struct AccountHash(String);
 
 impl AccountHash {
-    /// The hash of `account`, the tool's name for the account it signed
-    /// in as: the first 16 bytes of its SHA-256, in hex.
     pub fn of(account: &str) -> Self {
         let digest = Sha256::digest(account.as_bytes());
         Self(
@@ -98,7 +77,6 @@ impl AccountHash {
     }
 }
 
-/// How the tool signed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Login {

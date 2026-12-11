@@ -8,8 +8,6 @@ use crate::entries::Made;
 use crate::reading::Response;
 use crate::record::{Account, Tool, Usage};
 
-/// What each record of one session holds beside its response, which its
-/// reader knows rather than its files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub machine: Option<MemberId>,
@@ -22,8 +20,6 @@ pub struct Source {
 }
 
 impl Source {
-    /// The record of `response`, read at `read_at`, the time it takes when
-    /// its report states none.
     pub fn record(&self, response: Response, read_at: UnixTime) -> Made {
         let usage = Usage {
             machine: self.machine.clone(),

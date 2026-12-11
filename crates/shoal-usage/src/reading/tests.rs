@@ -37,8 +37,6 @@ fn subagent(call: &str) -> Event {
     started_in(MAIN, "a1", call, SUBAGENT)
 }
 
-/// The start of the subagent `id`, which writes `file`, by `call`, as
-/// `teller` tells it.
 fn started_in(teller: &str, id: &str, call: &str, file: &str) -> Event {
     let kind = EventKind::Subagent {
         id: id.to_owned(),
@@ -59,7 +57,6 @@ fn usage(file: &str, response: Option<&str>, output: u64) -> Event {
     event(file, EventKind::Usage(usage))
 }
 
-/// Each response in a line: its agent, turn, ID and output.
 fn lines(responses: &[Response]) -> Vec<String> {
     (responses.iter())
         .map(|response| {
@@ -152,8 +149,6 @@ fn a_subagent_file_read_before_its_call_waits_for_the_call() {
 
 const NESTED: &str = "s/subagents/agent-a2.jsonl";
 
-/// A subagent started by the subagent of the first turn, which reports
-/// after the main agent's second prompt.
 fn nested() -> Vec<Event> {
     vec![
         prompt(),

@@ -5,15 +5,12 @@ use shoal_core::test_support::properties::config;
 
 use super::*;
 
-/// A response: how many content blocks report its usage, and the blocks of
-/// each response of the subagent its last block starts, if it starts one.
 #[derive(Debug, Clone)]
 struct Planned {
     blocks: u64,
     subagent: Option<Vec<u64>>,
 }
 
-/// A session's files, with the line of each response it counts.
 struct Written {
     main: PathBuf,
     files: Vec<(PathBuf, Vec<u8>)>,
@@ -29,8 +26,6 @@ fn turns() -> impl Strategy<Value = Vec<Vec<Planned>>> {
     vec(vec(planned(), 0..4), 1..4)
 }
 
-/// Which file each read takes bytes of, among those with bytes left, and
-/// how many.
 fn steps() -> impl Strategy<Value = Vec<(usize, usize)>> {
     vec((any::<usize>(), 1usize..300), 0..80)
 }
@@ -43,7 +38,6 @@ fn prompt() -> Vec<u8> {
     line(&json!({"type": "user", "message": {"role": "user", "content": "go"}}))
 }
 
-/// The `block`th report of the response `id`, whose output grows with each.
 fn block(id: &str, block: u64, content: Value) -> Vec<u8> {
     let usage = json!({
         "input_tokens": 5,
@@ -56,8 +50,6 @@ fn block(id: &str, block: u64, content: Value) -> Vec<u8> {
     line(&json!({"type": "assistant", "message": message}))
 }
 
-/// The lines of the response `id` with `blocks` reports, the last of which
-/// makes `call` where it starts a subagent.
 fn response(id: &str, blocks: u64, call: Option<&str>) -> Vec<u8> {
     (1..=blocks)
         .flat_map(|number| {
@@ -88,9 +80,6 @@ fn counted(agent: &str, turn: u32, id: &str, blocks: u64) -> String {
     )
 }
 
-/// The files of a session named `name` whose main file starts with
-/// `copied`, the lines a fork copied from its parent, which held `before`
-/// prompts, and goes on with `turns`.
 fn write(name: &str, copied: &[u8], before: u32, turns: &[Vec<Planned>]) -> Written {
     let main = PathBuf::from(format!("{name}.jsonl"));
     let mut bytes = copied.to_vec();
@@ -130,7 +119,6 @@ fn write(name: &str, copied: &[u8], before: u32, turns: &[Vec<Planned>]) -> Writ
     }
 }
 
-/// A reading of a session's files as their bytes arrive.
 struct Feed<'a> {
     written: &'a Written,
     session: Session,
@@ -150,14 +138,12 @@ impl<'a> Feed<'a> {
         }
     }
 
-    /// The files with bytes left to read.
     fn left(&self) -> Vec<usize> {
         (0..self.written.files.len())
             .filter(|&file| self.read[file] < self.written.files[file].1.len())
             .collect()
     }
 
-    /// Read up to `length` more bytes of `file`.
     fn take(&mut self, file: usize, length: usize, counted: &mut Counted) {
         let (path, bytes) = &self.written.files[file];
         let start = self.read[file];
@@ -169,8 +155,6 @@ impl<'a> Feed<'a> {
     }
 }
 
-/// The sorted lines of the responses of `written` that `counted` did not
-/// count, read in `steps`, then each file's rest in order.
 fn read_in(written: &Written, steps: &[(usize, usize)], counted: &mut Counted) -> Vec<String> {
     let mut feed = Feed::new(written);
     for &(choice, length) in steps {
@@ -224,7 +208,6 @@ proptest! {
     }
 }
 
-/// The prompts `written`'s main file holds.
 fn before(written: &Written) -> u32 {
     let prompt = prompt();
     let main = &written.files[0].1;
