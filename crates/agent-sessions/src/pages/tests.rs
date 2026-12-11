@@ -1,7 +1,5 @@
 use super::{PAGE, Page, PageRecords};
 
-/// A file of lines of `length` bytes each, newline included, `count` of
-/// them.
 fn lines(length: usize, count: usize) -> Vec<u8> {
     let line = format!("{}\n", "x".repeat(length - 1));
     line.repeat(count).into_bytes()

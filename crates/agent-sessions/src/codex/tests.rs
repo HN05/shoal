@@ -46,15 +46,12 @@ fn an_earlier_rollout_tells_the_user_message_once() {
     assert_eq!(events, expected);
 }
 
-/// A usage record of `response`, which used `input` tokens, as a line of a
-/// rollout.
 fn usage_record(response: &str, input: u64) -> String {
     format!(
         r#"{{"type":"token_usage_record","payload":{{"response_id":"{response}","usage":{{"input_tokens":{input},"output_tokens":1}}}}}}"#
     ) + "\n"
 }
 
-/// The responses whose usage `rollout` tells, in order.
 fn responses(rollout: &[u8]) -> Vec<String> {
     Session::new(Codex::default())
         .read(Path::new("r.jsonl"), 0, rollout)

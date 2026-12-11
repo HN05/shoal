@@ -1,7 +1,6 @@
 use super::{FileRead, Line};
 use crate::Framing;
 
-/// Each line's offset and text.
 fn lines(lines: Vec<Line>) -> Vec<(u64, String)> {
     lines
         .into_iter()

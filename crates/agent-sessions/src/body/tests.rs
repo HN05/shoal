@@ -4,7 +4,6 @@ use crate::{
     Body, ClaudeCode, Codex, EventKind, INLINE, Session, output_text, test_support::read_whole,
 };
 
-/// The bodies of the calls and results `line` of `file` makes.
 fn bodies(session: &mut Session, file: &str, line: &str) -> Vec<Body> {
     let events = session.read(Path::new(file), 0, format!("{line}\n").as_bytes());
     events
@@ -17,7 +16,6 @@ fn bodies(session: &mut Session, file: &str, line: &str) -> Vec<Body> {
         .collect()
 }
 
-/// A result of Claude Code's whose content is `content`.
 fn claude_result(content: &str) -> String {
     format!(
         r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"t","content":{content}}}]}}}}"#

@@ -28,13 +28,9 @@ const QUIET_UPDATES: &[&str] = &[
     "usage_update",
 ];
 
-/// The format of the session file of an agent served over ACP.
 #[derive(Debug, Default)]
 pub struct Acp {
-    /// The tool calls of each file whose end it has not read, by their ID.
     calls: HashMap<PathBuf, HashMap<String, Call>>,
-    /// The session's tokens so far, as each file's last answer to a prompt
-    /// told them.
     totals: HashMap<PathBuf, TokenUsage>,
 }
 
@@ -43,16 +39,11 @@ pub struct Acp {
 /// and give its output before an update that only ends it.
 #[derive(Debug, Default)]
 struct Call {
-    /// The name to tell it by, once it read the update that announces it.
     name: Option<String>,
-    /// Whether its event was made.
     told: bool,
-    /// Its latest output.
     output: Option<Output>,
 }
 
-/// A call's output: its body, and the items of its content that hold no
-/// text, such as a diff.
 #[derive(Debug)]
 struct Output {
     body: Body,
@@ -98,8 +89,6 @@ impl Tool for Acp {
 }
 
 impl Acp {
-    /// The events of the answer to a prompt: an error the agent answered
-    /// with, or the tokens the turn used where the agent tells them.
     fn answer(&mut self, file: &Path, record: &Json) -> Option<Vec<EventKind>> {
         if let Some(error) = record.get("error") {
             let message = error.string("message").unwrap_or_default();
@@ -119,8 +108,6 @@ impl Acp {
         Some(vec![EventKind::Usage(turn)])
     }
 
-    /// The events of a `session/update`, none when it does not recognise
-    /// it.
     fn update(&mut self, file: &Path, update: &Json) -> Option<Vec<EventKind>> {
         let events = match update.string("sessionUpdate").unwrap_or_default().as_str() {
             "user_message_chunk" => chunk(update, |text| EventKind::UserMessage { text }),
@@ -141,8 +128,6 @@ impl Acp {
         Some(events)
     }
 
-    /// The events of what `update` says of a tool call: the call, once an
-    /// update brings its input or ends it, and its result once it ends.
     /// Only a call whose announcement it read is told, so a reader that
     /// starts past that update tells only the result, never the call again.
     fn tool_call(&mut self, file: &Path, update: &Json, announces: bool) -> Vec<EventKind> {
@@ -177,8 +162,6 @@ impl Acp {
     }
 }
 
-/// The events of the text of a message chunk `update`, whose content is
-/// one block.
 fn chunk(update: &Json, event: impl FnOnce(String) -> EventKind) -> Vec<EventKind> {
     let Some(block) = update.get("content") else {
         return Vec::new();
@@ -192,8 +175,6 @@ fn chunk(update: &Json, event: impl FnOnce(String) -> EventKind) -> Vec<EventKin
     }
 }
 
-/// The name a call is told by: the tool's, else the title the agent gave
-/// the call, else the call's kind.
 fn tool_name(call: &Json) -> String {
     ["name", "title", "kind"]
         .iter()
@@ -207,8 +188,6 @@ fn has_input(input: &Json) -> bool {
     !input.is_null() && input.raw() != "{}"
 }
 
-/// The output `update` gives a call: the text of its content, else its raw
-/// output; none when it gives neither.
 fn output(update: &Json) -> Option<Output> {
     let content = (update.get("content"))
         .filter(|content| content.items().is_some_and(|items| !items.is_empty()));
@@ -227,8 +206,6 @@ fn output(update: &Json) -> Option<Output> {
     })
 }
 
-/// The result of call `id`, whose latest `output` it is, then each item of
-/// its content that holds no text as an other event.
 fn result(output: Option<Output>, id: String, is_error: bool) -> Vec<EventKind> {
     let Output { body, others } = output.unwrap_or(Output {
         body: Body::NULL,
@@ -259,11 +236,9 @@ fn session_totals(usage: &Json) -> TokenUsage {
     }
 }
 
-/// The tokens the turn whose answer told `totals` used: what they add to
-/// `earlier`, the totals the answer before told; all of them where a count
-/// fell, as when the agent counts anew in a process it started again. One
-/// usage stands for all the turn's model responses, which it names
-/// neither.
+/// All of `totals` where a count fell, as when the agent counts anew in a
+/// process it started again. One usage stands for all the turn's model
+/// responses, which ACP does not name.
 fn turn_usage(earlier: Option<&TokenUsage>, totals: &TokenUsage) -> TokenUsage {
     let counts = |usage: &TokenUsage| {
         [

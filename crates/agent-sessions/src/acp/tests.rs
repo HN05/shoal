@@ -29,7 +29,6 @@ fn a_session_file_makes_its_events() {
     assert_eq!(events, expected);
 }
 
-/// A line of a session file: the update `update` of a tool call.
 fn update(update: &str) -> String {
     format!(r#"{{"method":"session/update","params":{{"update":{update}}}}}"#) + "\n"
 }
@@ -130,8 +129,6 @@ fn several_text_blocks_too_large_together_come_as_a_preview_of_all_their_text() 
     assert_eq!(output_text(bytes), format!("{half}\n{half}"));
 }
 
-/// A line of a session file: the answer to a prompt that tells the session's
-/// `input` and `output` tokens so far.
 fn answer(input: u64, output: u64) -> String {
     format!(
         r#"{{"method":"session/prompt","result":{{"stopReason":"end_turn","usage":{{"totalTokens":{},"inputTokens":{input},"outputTokens":{output}}}}}}}"#,

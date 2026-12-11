@@ -1,10 +1,7 @@
-//! What the tests of the modules share: reading fixtures and describing
-//! events in a line each, so that a failed comparison reads as text.
 use std::path::Path;
 
 use crate::{Body, Event, EventKind, Session, Tool};
 
-/// The events of `files`, each read whole, in order.
 pub(crate) fn read_whole(tool: impl Tool + 'static, files: &[(&str, &[u8])]) -> Vec<String> {
     let mut session = Session::new(tool);
     files
@@ -14,7 +11,6 @@ pub(crate) fn read_whole(tool: impl Tool + 'static, files: &[(&str, &[u8])]) -> 
         .collect()
 }
 
-/// `event` in a line.
 pub(crate) fn summary(event: &Event) -> String {
     let file = event.file.display();
     let kind = match &event.kind {
@@ -61,8 +57,6 @@ pub(crate) fn summary(event: &Event) -> String {
     format!("{file}: {kind}")
 }
 
-/// `body` in a line: its JSON, or with `text` the text of a string, when it
-/// is whole; else its preview.
 fn body(body: &Body, text: bool) -> String {
     match body {
         Body::Inline {

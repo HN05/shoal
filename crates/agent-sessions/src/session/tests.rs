@@ -4,7 +4,6 @@ use crate::{ClaudeCode, Codex, Session, test_support::summary};
 
 const TRANSCRIPT: &[u8] = include_bytes!("../../fixtures/claude/session.jsonl");
 
-/// The events of `bytes`, given to the session in pieces of `size` bytes.
 fn read_in_pieces(session: &mut Session, file: &str, bytes: &[u8], size: usize) -> Vec<String> {
     bytes
         .chunks(size)
@@ -144,7 +143,6 @@ fn a_page_s_events_come_newest_first_with_each_response_s_latest_usage() {
 #[test]
 fn a_document_is_page_0_whole_and_a_file_of_lines_keeps_whole_lines() {
     let session = Session::new(ClaudeCode::default());
-    // A subagent's description, pretty-printed, without a final newline.
     let description = b"{\n  \"toolUseId\": \"t\"\n}";
     let file = Path::new("p/s/subagents/agent-a.meta.json");
 

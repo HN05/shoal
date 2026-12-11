@@ -1,25 +1,17 @@
-//! Cutting a session file's bytes into its records as they arrive, keeping
-//! a partial record until the rest of it comes.
 use crate::Framing;
 
-/// What the session read of one file.
 #[derive(Debug)]
 pub(crate) struct FileRead {
     framing: Framing,
-    /// Where the bytes it was given end.
     position: u64,
-    /// Bytes of a record that is not whole yet.
     pending: Vec<u8>,
-    /// Where `pending` starts in the file.
     pending_at: u64,
     /// It lost bytes, so what comes before the next line's start belongs
     /// to a record it cannot read.
     skipping: bool,
-    /// Its document was read.
     finished: bool,
 }
 
-/// A record's bytes, unread, and where they start in the file.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Line {
     pub(crate) at: u64,
@@ -38,13 +30,10 @@ impl FileRead {
         }
     }
 
-    /// Whether it was given any of the file's bytes.
     pub(crate) fn started(&self) -> bool {
         self.position > 0
     }
 
-    /// Where the whole records it was given end: the start of a partial
-    /// record it keeps, else where its bytes end.
     pub(crate) fn whole_to(&self) -> u64 {
         match self.pending.is_empty() || self.skipping {
             true => self.position,
@@ -52,7 +41,6 @@ impl FileRead {
         }
     }
 
-    /// The records that `bytes`, the file's from `offset`, complete.
     pub(crate) fn take(&mut self, offset: u64, bytes: &[u8]) -> Vec<Line> {
         let Some((at, bytes)) = self.unread(offset, bytes) else {
             return Vec::new();
@@ -67,9 +55,8 @@ impl FileRead {
         }
     }
 
-    /// What of `bytes`, from `offset`, it was not given before, and where
-    /// that starts. Bytes after a gap start mid-record, so it drops the
-    /// partial record before them and skips to the next record. A file's
+    /// Bytes after a gap start mid-record, so it drops the partial record
+    /// before them and skips to the next record. A file's
     /// first bytes start a record wherever they start, as a follow from a
     /// file's tail sends them.
     fn unread<'a>(&mut self, offset: u64, bytes: &'a [u8]) -> Option<(u64, &'a [u8])> {
@@ -94,7 +81,6 @@ impl FileRead {
         Some(unread)
     }
 
-    /// The lines that `bytes` complete, each a record.
     fn lines(&mut self, bytes: &[u8]) -> Vec<Line> {
         self.pending.extend_from_slice(bytes);
         if self.skipping {
@@ -115,8 +101,8 @@ impl FileRead {
         split_lines(at, &whole)
     }
 
-    /// The document, once `bytes` complete it. A document that lost bytes
-    /// stays unread until its tool writes it anew.
+    /// A document that lost bytes stays unread until its tool writes it
+    /// anew.
     fn document(&mut self, bytes: &[u8]) -> Vec<Line> {
         if self.finished || self.skipping {
             return Vec::new();
@@ -133,8 +119,6 @@ impl FileRead {
     }
 }
 
-/// The lines of `whole`, which starts at `at` and ends with a newline,
-/// leaving out blank ones.
 pub(crate) fn split_lines(at: u64, whole: &[u8]) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut start = 0;

@@ -15,8 +15,6 @@ use crate::{
     json::{Content, Json, content},
 };
 
-/// Records that carry nothing the events tell, such as the settings of a
-/// turn.
 const QUIET_RECORDS: &[&str] = &[
     "compacted",
     "inter_agent_communication_metadata",
@@ -78,7 +76,6 @@ const REPEATED_ITEMS: &[&str] = &[
     "WebSearch",
 ];
 
-/// Codex's format.
 #[derive(Debug, Default)]
 pub struct Codex {
     /// What each rollout last said of the requests it makes, which its
@@ -86,13 +83,9 @@ pub struct Codex {
     settings: HashMap<PathBuf, Settings>,
 }
 
-/// The settings of a rollout's model requests.
 #[derive(Debug, Default)]
 struct Settings {
-    /// The model each turn's context names, for usage records that leave
-    /// it out.
     model: Option<String>,
-    /// The service tier, which the thread's settings name.
     service_tier: Option<String>,
 }
 
@@ -142,19 +135,16 @@ impl Codex {
         self.settings.entry(file.to_owned()).or_default()
     }
 
-    /// Keeps the model a turn's context names for the turn's usage.
     fn turn_context(&mut self, file: &Path, context: &Json) {
         self.settings(file).model = context.string("model");
     }
 
-    /// Keeps the service tier the thread's settings name for its usage.
     fn thread_settings(&mut self, file: &Path, report: &Json) {
         let settings = report.get("thread_settings");
         self.settings(file).service_tier =
             settings.and_then(|settings| settings.string("service_tier"));
     }
 
-    /// The events of a report, none when it does not recognise it.
     fn report(&mut self, file: &Path, report: &Json) -> Option<Vec<EventKind>> {
         let events = match report.string("type").unwrap_or_default().as_str() {
             "user_message" => vec![EventKind::UserMessage {
@@ -173,7 +163,6 @@ impl Codex {
         Some(events)
     }
 
-    /// The tokens the response a usage record names used.
     fn usage(&mut self, file: &Path, record: &Json) -> Option<EventKind> {
         let usage = record.get("usage").filter(Json::is_object)?;
         let settings = self.settings(file);
@@ -191,8 +180,6 @@ impl Codex {
     }
 }
 
-/// The events of what the model saw or said, none when it does not
-/// recognise it.
 fn response_item(item: &Json) -> Option<Vec<EventKind>> {
     let named = |name: &str| Some(name.to_owned());
     let events = match item.string("type").unwrap_or_default().as_str() {
@@ -226,7 +213,6 @@ fn response_item(item: &Json) -> Option<Vec<EventKind>> {
     Some(events)
 }
 
-/// The input at `key` of `item`.
 fn field(item: &Json, key: &str) -> Option<Body> {
     item.get(key).map(|input| Body::input(&input))
 }
@@ -240,8 +226,6 @@ fn message(item: &Json) -> Vec<EventKind> {
     content(item.get("content").as_ref()).told(|text| EventKind::AssistantText { text })
 }
 
-/// The reasoning's summary and its text, where Codex keeps them, a blank
-/// line apart.
 fn reasoning(item: &Json) -> Vec<EventKind> {
     let [summary, text] = ["summary", "content"].map(|key| content(item.get(key).as_ref()));
     let joined = [&summary.text, &text.text]
@@ -269,7 +253,6 @@ fn function_input(item: &Json) -> Option<Body> {
     }))
 }
 
-/// The call `item` makes of the tool `name`, with `input`.
 fn tool_call(item: &Json, name: Option<String>, input: Option<Body>) -> EventKind {
     EventKind::ToolCall {
         id: item
@@ -293,8 +276,6 @@ fn tool_result(item: &Json) -> Vec<EventKind> {
     })
 }
 
-/// The events of an item Codex completed: the user's message and the
-/// subagents it started; none when it does not recognise the item.
 fn completed(item: &Json) -> Option<Vec<EventKind>> {
     let events = match item.string("type").unwrap_or_default().as_str() {
         "UserMessage" => {
@@ -307,8 +288,6 @@ fn completed(item: &Json) -> Option<Vec<EventKind>> {
     Some(events)
 }
 
-/// The subagent `activity` started, by the tool call `tool_call`; none for
-/// its other activity, such as its completion.
 fn started(activity: &Json, tool_call: Option<String>) -> Option<EventKind> {
     activity.is("kind", "started").then(|| EventKind::Subagent {
         id: activity.string("agent_thread_id").unwrap_or_default(),

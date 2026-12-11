@@ -15,8 +15,6 @@ use crate::{
 };
 use subagents::Subagents;
 
-/// Records that carry nothing the events tell, such as the requests the
-/// tool sent and its bookkeeping.
 const QUIET_RECORDS: &[&str] = &[
     "agent-name",
     "ai-title",
@@ -45,7 +43,6 @@ const QUIET_RECORDS: &[&str] = &[
     "worktree-state",
 ];
 
-/// System records that carry nothing the events tell.
 const QUIET_SYSTEM_RECORDS: &[&str] = &[
     "away_summary",
     "bridge_status",
@@ -62,7 +59,6 @@ const QUIET_SYSTEM_RECORDS: &[&str] = &[
 /// error or "No response requested.", which used no tokens.
 const SYNTHETIC_MODEL: &str = "<synthetic>";
 
-/// Claude Code's format.
 #[derive(Debug, Default)]
 pub struct ClaudeCode {
     /// The usage each transcript told last, which it tells again on each
@@ -113,7 +109,6 @@ impl Tool for ClaudeCode {
 }
 
 impl ClaudeCode {
-    /// A message of the user's, or the results of the agent's tool calls.
     /// Messages Claude Code adds for the model alone, such as a
     /// compaction's summary, make none.
     fn user(&mut self, file: &Path, record: &Json) -> Vec<EventKind> {
@@ -137,9 +132,6 @@ impl ClaudeCode {
         events
     }
 
-    /// What a block of the user's message tells besides its text: a tool's
-    /// result, with the subagent it started, or a block it does not
-    /// recognise.
     fn user_block(&mut self, file: &Path, record: &Json, block: &Json) -> Vec<EventKind> {
         match block.string("type").as_deref() {
             Some("tool_result") => {
@@ -156,9 +148,6 @@ impl ClaudeCode {
         }
     }
 
-    /// The agent's text, thinking and tool calls, with the response's
-    /// usage once it changes. Messages Claude Code made itself make none,
-    /// unless they report an error.
     fn assistant(&mut self, file: &Path, record: &Json) -> Vec<EventKind> {
         let Some(message) = record.get("message") else {
             return Vec::new();
@@ -180,8 +169,6 @@ impl ClaudeCode {
         events
     }
 
-    /// The usage of `message`'s response, when it differs from the last
-    /// the transcript told.
     fn usage(&mut self, file: &Path, message: &Json) -> Option<EventKind> {
         let usage = token_usage(message)?;
         if self.usage.get(file) == Some(&usage) {
@@ -192,7 +179,6 @@ impl ClaudeCode {
     }
 }
 
-/// The text blocks of a user's message, as one message.
 fn user_message(blocks: &[Json]) -> Vec<EventKind> {
     let texts: Vec<_> = blocks
         .iter()
@@ -210,7 +196,6 @@ fn user_message(blocks: &[Json]) -> Vec<EventKind> {
     }]
 }
 
-/// A tool's result, then the blocks of its output it does not recognise.
 fn tool_result(file: &Path, block: &Json) -> Vec<EventKind> {
     let event = |output| EventKind::ToolResult {
         id: block.string("tool_use_id").unwrap_or_default(),
@@ -276,7 +261,6 @@ fn token_usage(message: &Json) -> Option<TokenUsage> {
     })
 }
 
-/// The error a system record reports, if any.
 fn system(record: &Json) -> Vec<EventKind> {
     let content = || record.string("content");
     let message = match record.string("subtype").unwrap_or_default().as_str() {

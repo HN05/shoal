@@ -23,37 +23,25 @@ pub use events::{Event, EventKind, TokenUsage};
 pub use pages::{PAGE, Page, PageRecords};
 pub use session::Session;
 
-/// An agent tool's format: how it writes each file of a session, and what
-/// each record of them means. Each tool implements it, so no code chooses
-/// by the kind of tool.
 pub trait Tool: Send {
-    /// How `file`, a path in the tool's session directory, holds records.
     fn framing(&self, file: &Path) -> Framing;
 
-    /// The events of `record`, a record of `file`. A record it does not
-    /// recognise becomes [`EventKind::Other`]: a new record type or field
-    /// never fails the session.
+    /// A record it does not recognise becomes [`EventKind::Other`]: a new
+    /// record type or field never fails the session.
     fn record(&mut self, file: &Path, record: &json::Json) -> Record;
 
-    /// Forget what it kept of `file`, which its tool wrote anew.
     fn reset(&mut self, file: &Path);
 }
 
-/// How a session file holds its records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Framing {
-    /// One JSON record per line, appended as the session goes on.
     Lines,
-    /// One JSON document, read once it is whole.
     Document,
-    /// Nothing that makes events, such as a large tool result's text.
     Ignored,
 }
 
-/// What one record brings.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Record {
-    /// When the tool wrote it, as the record states it.
     pub timestamp: Option<String>,
     pub events: Vec<EventKind>,
 }
