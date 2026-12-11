@@ -497,6 +497,12 @@ it, and its machine tells the user, the space's agent and its agent's
 [execution wrapper](execution.md#the-execution-wrapper). The space that held
 the number first keeps it.
 
+A start answers with the number its space keeps, so a selector copied from
+the answer names it. A number taken from the spares is kept. One taken above
+them may go to another machine's space, so the start waits until the hub
+answers a report of the space, which gives it any new number. A hub that
+does not answer in time leaves the start with the number it took.
+
 A machine also reports the numbers it holds without a space, those of a
 removed space's issue proposals. The hub gives them to no other space.
 

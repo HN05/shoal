@@ -98,6 +98,9 @@ impl Spaces {
         if forwarded && let Ok(launched) = &launched {
             daemon.hub().listed(&launched.space.id).await;
         }
+        if let Ok(launched) = &mut launched {
+            answer_kept_number(&**daemon, launched).await;
+        }
         launched.map(|launched| LaunchAnswer::Launched(Box::new(launched)))
     }
 
@@ -183,6 +186,17 @@ pub fn carried_commits(launch: &Launch) -> Option<(String, Vec<shoal_refs::Commi
     let files = (launch.carried_copy.as_ref()).map(|copy| copy.files.clone());
     let files = files.filter(|files| base.as_ref() != Some(files));
     Some((origin, base.into_iter().chain(files).collect()))
+}
+
+/// Answers with the number the space of `launched` keeps across the
+/// network, so a selector copied from the answer names it. A failed read
+/// leaves the one it took here, since the start has happened.
+async fn answer_kept_number(daemon: &dyn Daemon, launched: &mut Launched) {
+    let space = &mut launched.space;
+    match daemon.hub().kept_number(&space.id, space.number).await {
+        Ok(number) => space.number = number,
+        Err(error) => crate::log!("could not read the number {} keeps: {error:#}", space.name),
+    }
 }
 
 #[cfg(test)]

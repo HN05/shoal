@@ -90,6 +90,12 @@ pub async fn join_stand_in(
     link
 }
 
+/// Report `hub`'s machine's spaces over `calls`, as a member reports them
+/// over its link to the hub, and number them from each answer.
+pub async fn keep_reporting(hub: &Hub, daemon: &dyn crate::daemon::Daemon, calls: &Calls) {
+    match hub.keep_reporting(daemon, calls).await {}
+}
+
 /// Have `hub`, which joined a hub, serve `calls` as the calls of a link
 /// the hub welcomed it on, under the name it has.
 pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {

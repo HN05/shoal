@@ -91,6 +91,12 @@ impl Reported {
         });
     }
 
+    /// Whether the last report the hub took listed the space `id`, so this
+    /// machine took the hub's answer to it.
+    pub(crate) fn took_space(&self, id: &SpaceId) -> bool {
+        self.taken.borrow().spaces.contains(id)
+    }
+
     /// Asks for a report though nothing changed, and returns the number of
     /// the last report begun before it.
     fn ask(&self) -> u64 {

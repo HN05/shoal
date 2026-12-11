@@ -5,7 +5,7 @@ use shoal_core::launches::SpaceRepository;
 use shoal_daemon_base::Absent;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
@@ -68,6 +68,15 @@ impl Hub for Alone {
     /// No hub lists the spaces of a machine in none.
     fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(async { false })
+    }
+
+    /// A machine in no hub numbers its spaces itself.
+    fn kept_number<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Box::pin(async move { Ok(number) })
     }
 
     fn waiting_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, usize> {

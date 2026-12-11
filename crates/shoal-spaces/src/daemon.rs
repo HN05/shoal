@@ -948,6 +948,14 @@ pub trait Hub: Send + Sync {
     /// there as it is now. Returns whether it did.
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
+    /// The number this machine's space, which took `number` here, keeps
+    /// across the network: the one the hub gives it in its place, if any.
+    fn kept_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>>;
+
     /// Counts the threads the space opened on other machines that wait for
     /// their holder, as the hub lists them.
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize>;

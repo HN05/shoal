@@ -14,8 +14,18 @@ use shoal_store::test_support::seeds;
 
 use crate::{
     config::permissions::PermissionsConfig,
-    daemon::{item_numbers::ItemNumber, spaces, test_support},
+    daemon::{
+        agent_service::tests::queue::{create, register},
+        item_numbers::ItemNumber,
+        spaces,
+        test_support::{self, configure},
+    },
 };
+use shoal_hub::test_support::{join_stand_in, keep_reporting};
+use shoal_protocol::hub::directory::Report;
+use shoal_protocol::hub::link::{Call, Reply};
+use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
+use shoal_protocol::protocol::LaunchAnswer;
 
 /// Record a chat `id` as a new space is, and its number.
 fn record(
@@ -296,4 +306,79 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
         "{notices:?}"
     );
     Ok(())
+}
+
+/// The numbers a stand-in for the hub answers `report` with: none spare,
+/// and 100 above its own for each space numbered below 100, as the hub
+/// renumbers a space whose number another machine's space held first.
+fn renumbering_answer(report: Report) -> Numbering {
+    let (Report::Whole(summaries)
+    | Report::Changes {
+        changed: summaries, ..
+    }) = report;
+    let renumbered = (summaries.into_iter())
+        .filter(|summary| summary.number.get() < 100)
+        .map(|summary| Renumbering {
+            number: SpaceNumber::new(summary.number.get() + 100),
+            space: summary.id,
+        })
+        .collect();
+    Numbering {
+        renumbered,
+        ..Numbering::default()
+    }
+}
+
+#[tokio::test]
+async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it() {
+    let (root, manager) = test_support::manager().await;
+    configure(
+        &manager,
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n",
+    )
+    .await;
+    let repo = register(&manager, &root, "repo").await;
+    let blocker = create(&manager, &repo, "blocker").await;
+    // A member without a spare numbers a space above its highest.
+    (manager.store)
+        .write(|tx| keep_spares(tx, &Numbering::default()))
+        .await
+        .unwrap();
+    let answer = |call| match call {
+        Call::Report { report, .. } => Reply::Reported(renumbering_answer(report)),
+        Call::Directory => Reply::Directory(Default::default()),
+        _ => Reply::Left,
+    };
+    let link = join_stand_in(&manager.hub, "desk", answer).await;
+    let reporting = tokio::spawn({
+        let (manager, calls) = (manager.clone(), link.opener.clone());
+        async move { keep_reporting(&manager.hub, &*manager, &calls).await }
+    });
+
+    let launch = Launch {
+        target: Some(StartTarget::Repository(repo.id.to_string())),
+        branch: Some("waiting".into()),
+        agent: Some("claude".into()),
+        blockers: vec![blocker.id.to_string()],
+        ..Launch::default()
+    };
+    let launched = (manager.spaces)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::root(),
+        )
+        .await
+        .and_then(LaunchAnswer::launched)
+        .unwrap();
+    let listed = manager.hub.listed(&launched.space.id).await;
+    reporting.abort();
+
+    assert!(listed, "the stand-in took a report of the space");
+    let selector = SpaceSelector::id(&launched.space.id);
+    let kept = manager.spaces.space(&selector).await.unwrap().number;
+    assert_eq!(launched.space.number, kept);
+    assert!(kept.get() > 100, "the hub renumbered it, to {kept:?}");
 }

@@ -163,6 +163,36 @@ impl Hub {
         }
     }
 
+    /// The number this machine's space `id`, which took `number` here,
+    /// keeps across the hub. Where the hub may still give it another, that
+    /// is the one it has once this machine took the hub's answer to a
+    /// report of it; `number` should the hub not answer in time, or the
+    /// space be gone.
+    pub async fn kept_number(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        number: SpaceNumber,
+    ) -> Result<SpaceNumber> {
+        let unsettled = self.reaches_other_machines(daemon)
+            && !self.reported.took_space(id)
+            && may_renumber(&self.store.state(), number);
+        if !unsettled {
+            return Ok(number);
+        }
+        self.listed(id).await;
+        Ok(self.number_here(id).await?.unwrap_or(number))
+    }
+
+    /// The number the space `id` has here, if it is here.
+    async fn number_here(&self, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+        let (records, id) = (self.records.clone(), id.clone());
+        let named = (self.store)
+            .read(move |db| records.spaces().space_number(db, &id))
+            .await?;
+        Ok(named.map(|(_, number)| number))
+    }
+
     /// Keep `number`, which the hub keeps for the space `id` this machine
     /// imports, for when the import records the space here.
     pub async fn keep_imported_number(&self, id: &SpaceId, number: SpaceNumber) -> Result<()> {
@@ -219,6 +249,15 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
         Some(spare) => Ok(Some(spare)),
         None => above_highest(&read).map(Some),
     }
+}
+
+/// Whether the hub may give a space here that holds `number` another once
+/// it lists the space: this machine numbers from the hub's sequence, and
+/// took `number` above the spares the hub keeps for it, which another
+/// machine's space may hold.
+fn may_renumber(state: &State, number: SpaceNumber) -> bool {
+    let spare = Key::new(number.get().to_string());
+    numbered_by_hub(state) && state.get::<SpareKind>(&spare).is_none()
 }
 
 fn numbered_by_hub(state: &State) -> bool {

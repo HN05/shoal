@@ -91,6 +91,14 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.listed(id))
     }
 
+    fn kept_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Box::pin(self.hub.kept_number(self, id, number))
+    }
+
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {
         Box::pin(self.hub.waiting_elsewhere(self, id))
     }
