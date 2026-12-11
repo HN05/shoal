@@ -108,10 +108,13 @@ impl Runner {
         self.store.write(move |tx| records::put(tx, &job)).await
     }
 
-    /// The `DOCKER_HOST` of each API a recorded job started containers on.
+    /// The `DOCKER_HOST` of each API a claimed job started containers on.
     pub fn container_job_hosts(&self) -> BTreeSet<String> {
-        let jobs = records::all(&self.store.state()).into_iter();
-        jobs.map(|job| job.docker_host).collect()
+        let state = self.store.state();
+        let claimed = super::claimed::records::workspaces(&state)
+            .cloned()
+            .collect();
+        claimed_hosts(records::all(&state), &claimed)
     }
 
     /// Remove what the runtime of `job` lists of its containers, and what a
@@ -134,6 +137,16 @@ impl Runner {
             .remove_job_containers(&job.docker_host, &removal)
             .await
     }
+}
+
+/// The APIs of `recorded` jobs that a space of `claimed` runs. An ended
+/// job's record outlives its claim while its API does not answer, and its
+/// containers, whose space went, count in no usage.
+fn claimed_hosts(recorded: Vec<ContainerJob>, claimed: &HashSet<SpaceId>) -> BTreeSet<String> {
+    (recorded.into_iter())
+        .filter(|job| claimed.contains(&job.space))
+        .map(|job| job.docker_host)
+        .collect()
 }
 
 /// The jobs whose containers the sweep removes: those of `recorded` that no

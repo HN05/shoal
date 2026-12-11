@@ -4,7 +4,7 @@ use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::QueuedJob;
 
-use super::{records, records::ContainerJob, unclaimed};
+use super::{claimed_hosts, records, records::ContainerJob, unclaimed};
 use crate::stand_in::{Fixture, containers::Runtime};
 
 fn space(name: &str) -> SpaceId {
@@ -38,6 +38,16 @@ fn the_sweep_takes_the_recorded_and_listed_jobs_no_claim_holds() {
     assert_eq!(
         unclaimed(recorded, listed, &claimed),
         [cut_short, job("orphan", DOCKER)]
+    );
+}
+
+#[test]
+fn usage_reads_only_the_apis_of_claimed_jobs() {
+    let recorded = vec![job("running", PODMAN), job("ended", DOCKER)];
+    let claimed = HashSet::from([space("running")]);
+    assert_eq!(
+        claimed_hosts(recorded, &claimed),
+        std::collections::BTreeSet::from([PODMAN.to_owned()])
     );
 }
 
