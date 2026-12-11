@@ -309,6 +309,28 @@ fn outside_memory_s_margin_holds_back_a_job_rather_than_let_it_be_stopped() {
 }
 
 #[test]
+fn outside_growth_after_the_last_start_still_stops_an_agent() {
+    // An agent that runs without end, beside memory outside Shoal that
+    // grows by 8 GiB half an hour later.
+    let agent = Arrival {
+        estimate: Some(10 * GIB),
+        peak: 10 * GIB,
+        ..launch("agent", 0)
+    };
+    let recording = Recording {
+        outside: Outside {
+            before: Vec::new(),
+            growth: vec![(at(0), 0), (at(1800), 8 * GIB)],
+        },
+        ..recording(16, vec![agent])
+    };
+
+    let report = replay(&recording, minutes(60), Estimates::Recorded);
+
+    assert!(report.protection.stops() >= 1, "{}", report.render());
+}
+
+#[test]
 fn a_job_beside_steady_outside_memory_runs_whole() {
     let recording = job_beside(outside(6, 6, |_| 0));
 

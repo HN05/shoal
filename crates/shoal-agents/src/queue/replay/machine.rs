@@ -293,8 +293,9 @@ impl Machine {
         }
     }
 
-    /// Whether nothing is left to happen: all work arrived, none waits, and
-    /// what runs runs until the replay ends.
+    /// Whether nothing is left to happen: all work arrived, none waits,
+    /// what runs runs until the replay ends, and memory outside Shoal no
+    /// longer changes beside it.
     pub(super) fn settled(&self) -> bool {
         self.next == self.work.len()
             && (self.work.iter()).all(|work| match work.state {
@@ -302,6 +303,14 @@ impl Machine {
                 State::Running { ends, .. } => ends.is_none(),
                 State::Ahead | State::Done => true,
             })
+            && !self.outside_changes_beside_work()
+    }
+
+    /// Whether memory outside Shoal changes later while work runs, which
+    /// protection may then stop.
+    fn outside_changes_beside_work(&self) -> bool {
+        let running = (self.work.iter()).any(|work| matches!(work.state, State::Running { .. }));
+        running && self.outside.changes_from(self.now)
     }
 
     /// One admission pass, then `step` of simulated time.
