@@ -460,6 +460,19 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
     };
     assert_eq!(
         reading_room(&reading(None), &settings, outside),
+        gib(100) * warning / 100 - gib(10) + gib(3),
+        "without a reading of the work, memory outside Shoal keeps no margin"
+    );
+    let roomy = load::WorkMemory::Read {
+        memory: load::Memory {
+            total: gib(100),
+            available: gib(94),
+        },
+        resident: gib(6),
+        stall: None,
+    };
+    assert_eq!(
+        reading_room(&reading(Some(roomy)), &settings, outside),
         gib(100) * warning / 100 - gib(10) + gib(3) - gib(5),
         "the margin of memory outside Shoal stays free in RAM"
     );
@@ -659,7 +672,14 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
         swap: None,
         stall: None,
         swap_ins: None,
-        work: None,
+        work: Some(load::WorkMemory::Read {
+            memory: load::Memory {
+                total: 50 * GIB,
+                available: 20 * GIB,
+            },
+            resident: 30 * GIB,
+            stall: None,
+        }),
         pressure: load::MemoryPressure {
             critical: false,
             stalled: false,
@@ -677,6 +697,15 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
     assert_eq!(
         reserve_short(&reading, &settings, reserve(room + 4 * GIB)),
         3 * GIB
+    );
+    let unmeasured = load::MemoryReading {
+        work: None,
+        ..reading
+    };
+    assert_eq!(
+        reserve_short(&unmeasured, &settings, reserve(room + 4 * GIB)),
+        0,
+        "without a reading of the work, memory outside Shoal keeps no margin"
     );
 }
 

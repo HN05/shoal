@@ -597,7 +597,7 @@ fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
 /// grows into the machine's RAM alone.
 fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
     let machine = (memory_room(reading.memory, settings).saturating_add(reserve.covered))
-        .saturating_sub(reserve.outside);
+        .saturating_sub(outside_margin(reading, reserve));
     let work = match reading.work {
         Some(load::WorkMemory::Read { memory, .. }) => Some(memory_room(memory, settings)),
         Some(load::WorkMemory::Unread) | None => None,
@@ -609,7 +609,14 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Res
 /// the warning threshold under `reading`.
 fn reserve_short(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
     let room = memory_room(reading.memory, settings).saturating_add(reserve.covered);
-    reserve.outside.saturating_sub(room)
+    outside_margin(reading, reserve).saturating_sub(room)
+}
+
+/// The margin of `reserve` that memory outside Shoal's work keeps under
+/// `reading`: none without a reading of the work, where it holds what it
+/// reads, as before its margin was learned.
+fn outside_margin(reading: &load::MemoryReading, reserve: Reserve) -> u64 {
+    reading.outside_work().map_or(0, |_| reserve.outside)
 }
 
 /// The bytes below the machine's warning threshold that memory outside
