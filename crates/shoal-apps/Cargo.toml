@@ -15,8 +15,6 @@ workspace = true
 unnamed-dependencies = ["serde_bytes"]
 
 [features]
-# The `Absent` stand-in of each interface, for the tests of the crates that
-# implement them.
 test-support = []
 
 [dependencies]

@@ -6,7 +6,6 @@ use shoal_protocol::apps::{
 use super::{Holder, LatestRevision, StoredEntry};
 use crate::{Apps, refusal::Reason, stand_in::Fixture, time::UnixTime};
 
-/// Entries as their records keep them.
 pub(super) fn entries() -> Vec<StoredEntry> {
     vec![
         StoredEntry {
@@ -32,7 +31,6 @@ pub(super) fn entries() -> Vec<StoredEntry> {
     ]
 }
 
-/// The latest revision, as its record keeps it.
 pub(super) fn revisions() -> Vec<LatestRevision> {
     vec![LatestRevision {
         revision: Revision(41),
@@ -149,14 +147,11 @@ async fn a_write_past_the_limits_is_refused_before_its_bytes_come() {
         &vec![0; mib as usize],
     )
     .await;
-    // Every entry of the app counts, whoever holds it.
     let full = apps.check_write(Holder::Shared, quay(), write("three", None), 1);
     assert!(full.await.is_err());
-    // Replacing an entry counts only what it adds.
     let replacing = write("two", Some(first.revision));
     let fits = apps.check_write(Holder::Own, quay(), replacing, mib);
     fits.await.unwrap();
-    // Another app has room of its own.
     let other = "other".parse().unwrap();
     let elsewhere = apps.check_write(Holder::Shared, other, write("a", None), mib);
     elsewhere.await.unwrap();

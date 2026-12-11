@@ -1,4 +1,3 @@
-//! Watching an app's entries under a key prefix.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -12,17 +11,12 @@ use shoal_protocol::{
 
 use crate::{Apps, Holder};
 
-/// Where a watch's answer goes.
 pub trait Watcher: Send {
-    /// Send `body`; `false` once the watch ends instead, as when its
-    /// caller's scope ended or the daemon restarts.
     fn send(&mut self, body: Body) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Return once whoever watches goes.
     fn gone(&mut self) -> impl Future<Output = ()> + Send;
 }
 
-/// The entries of an app one watch follows.
 pub struct Watched {
     pub holder: Holder,
     pub app: AppName,
@@ -30,8 +24,6 @@ pub struct Watched {
 }
 
 impl Apps {
-    /// Send `watched`'s entries to `watcher`, then each change of them,
-    /// until it goes.
     pub async fn watch_entries(&self, watched: Watched, watcher: &mut impl Watcher) -> Result<()> {
         // Watch before reading, so a change in between still wakes it.
         let mut changes = self.changes();
@@ -56,7 +48,6 @@ impl Apps {
         }
     }
 
-    /// The entries `watched` covers now, by key.
     async fn watched_entries(&self, watched: &Watched) -> Result<BTreeMap<EntryKey, Entry>> {
         let Watched {
             holder,
@@ -71,8 +62,6 @@ impl Apps {
     }
 }
 
-/// What changed from `before` to `after`: each entry written since, then
-/// each one deleted.
 fn changed(before: &BTreeMap<EntryKey, Entry>, after: &BTreeMap<EntryKey, Entry>) -> Vec<Change> {
     let written = (after.iter())
         .filter(|(key, entry)| {

@@ -25,8 +25,6 @@ pub use writes::{Writing, ask_bytes};
 pub struct Apps {
     store: Store,
     config: Arc<ConfigState>,
-    /// Counts the changes of the entries this daemon keeps, which wakes
-    /// their watches.
     changes: tokio::sync::watch::Sender<u64>,
 }
 
@@ -39,8 +37,6 @@ impl Apps {
         }
     }
 
-    /// The table `[apps.<app>]` resolves to for `target` after every
-    /// layer, none where no layer sets it.
     pub async fn app_config(
         &self,
         daemon: &dyn daemon::Repositories,
@@ -52,12 +48,10 @@ impl Apps {
         Ok(settings.apps.remove(app.as_str()))
     }
 
-    /// Wake the watches after a change of the entries.
     fn changed(&self) {
         self.changes.send_modify(|changes| *changes += 1);
     }
 
-    /// What wakes a watch after each change of the entries.
     fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes.subscribe()
     }

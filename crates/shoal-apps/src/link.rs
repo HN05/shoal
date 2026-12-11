@@ -1,5 +1,3 @@
-//! The hub's answers to its members' app store requests, as the frames its
-//! socket would answer its own callers with.
 use anyhow::Result;
 use shoal_protocol::{
     apps::store::EntryPiece,
@@ -9,8 +7,6 @@ use shoal_protocol::{
 use crate::{Apps, Holder};
 
 impl Apps {
-    /// The answer to `method`, other than a watch, of `holder`'s entries,
-    /// a write of `bytes`.
     pub async fn answer_kept(
         &self,
         holder: Holder,
@@ -53,7 +49,6 @@ impl Apps {
     }
 }
 
-/// The frames of `body`, as the socket writes them.
 pub fn frames(body: Body) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     for frame in Response::new(0, body).frames()? {

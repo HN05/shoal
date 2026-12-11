@@ -1,5 +1,5 @@
-//! Writing an entry. A request fits in one frame and an entry need not, so
-//! the client sends the bytes as frames after the write is checked.
+//! A request fits in one frame and an entry need not, so the client sends
+//! an entry's bytes as frames after the write is checked.
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::{
     apps::{
@@ -12,7 +12,6 @@ use tokio::io::{AsyncBufRead, AsyncWrite};
 
 use crate::{Apps, Holder};
 
-/// A write of `size` bytes as `write` to `app`'s entries.
 pub struct Writing {
     pub app: AppName,
     pub write: Write,
@@ -20,9 +19,6 @@ pub struct Writing {
 }
 
 impl Apps {
-    /// Check `writing` to `holder`'s entries, ask the client on `writer`
-    /// for its bytes, answering the request `request_id`, read them from
-    /// `reader` and write them.
     pub async fn take_write(
         &self,
         writer: &mut (impl AsyncWrite + Unpin),
@@ -38,8 +34,6 @@ impl Apps {
     }
 }
 
-/// Ask the client on `writer` for the write's `size` bytes, answering the
-/// request `request_id`, and take them from `reader`.
 pub async fn ask_bytes(
     writer: &mut (impl AsyncWrite + Unpin),
     reader: &mut (impl AsyncBufRead + Unpin),
@@ -50,8 +44,6 @@ pub async fn ask_bytes(
     receive(reader, size).await
 }
 
-/// The `size` bytes a client sends as [`AppData`] frames, each within the
-/// time a request takes to arrive.
 async fn receive(reader: &mut (impl AsyncBufRead + Unpin), size: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     while (bytes.len() as u64) < size {

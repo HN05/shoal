@@ -1,14 +1,11 @@
-//! The Rust of the migration that moves the apps' tables into the store's
-//! records. It builds each record in the shape the kinds had at that
-//! migration, with types of its own, which later changes to the kinds'
-//! types leave alone.
+//! The migration builds each record in the shape the kinds had then, with
+//! types of its own, which later changes to the kinds' types leave alone.
 use anyhow::Result;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::Value;
 use shoal_store::{Key, kinds::put_moved};
 
-/// An entry as the kind `app_entries` first held it.
 #[derive(Serialize)]
 struct Entry {
     app: String,
@@ -23,14 +20,11 @@ struct Entry {
     bytes: Vec<u8>,
 }
 
-/// The latest revision as the kind `app_revisions` first held it.
 #[derive(Serialize)]
 struct Latest {
     revision: Value,
 }
 
-/// Append a record for each entry and for the latest revision, before
-/// their tables go.
 pub(super) fn move_into_records(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT app,scope,device,key,bytes,record FROM app_entries ORDER BY rowid")?;

@@ -1,4 +1,3 @@
-//! A repository whose local config holds what a test gives.
 use std::sync::Mutex;
 
 use anyhow::Result;
@@ -10,14 +9,12 @@ use crate::{
     daemon::Repositories,
 };
 
-/// The repositories, as one whose local config holds what a test gives.
 #[derive(Default)]
 pub(crate) struct StandIn {
     local_config: Mutex<RepoConfig>,
 }
 
 impl StandIn {
-    /// Give the repository the local config `toml`.
     pub(crate) fn set_local_config(&self, toml: &str) {
         *self.local_config.lock().unwrap() = toml::from_str(toml).unwrap();
     }
