@@ -188,6 +188,24 @@ What only this client holds, such as which pane has the keys, its mode, how
 far a timeline is scrolled and where a cursor stands, lives in the client
 and never reaches the core.
 
+### The web client
+
+The web client lays the three columns out as T3 Code does. On a narrow
+screen, such as a phone's, the thread fills the screen, the sidebar slides
+over it and the right panel covers it.
+
+Leptos draws from the core's screen, which the client reads again after each
+message. A part of the page redraws only when what it shows changed, so a
+field keeps its focus and a timeline its place while the user types.
+
+Text an agent or a user wrote shows as Markdown. An agent's output is not
+trusted: the client shows HTML in it as text, loads no image it names and
+opens only web and mail links.
+
+The web client reaches no Shoal yet. Until the gateway exists, it answers
+the core's daemon effects from sample records and refuses every write. It
+draws no terminal and keeps no replica.
+
 ## Toolkits
 
 | Client | Toolkit | Terminal |
@@ -274,6 +292,8 @@ types its records carry.
 - **The native runtime** (`quay-native`) runs the core's daemon effects
   against the local daemon, and drives a client's loop. The terminal client,
   the Linux app and the UniFFI layer of the Apple apps use it.
+- **The web client** (`quay-web`) is the Leptos shell. Trunk builds it into
+  the static bundle: `trunk serve` in its directory serves the page.
 - **The session parser** (`agent-sessions`) turns agent session bytes into
   events, which the daemon runs and whose event types the protocol carries.
   It is pure, incremental and builds for wasm32. It depends on no Quay
