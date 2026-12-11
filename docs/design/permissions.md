@@ -377,8 +377,9 @@ approval first and sends the request with the grant.
 
 Config sets permissions, so a scoped process edits it key by key. It sets a
 permission only to a value it holds, as it gives one with `--permission`.
-Replacing the file could drop a narrowing, so that stays the user's. A setup's
-agent edits the file, so a setup starts as `admin` allows.
+Replacing the file could drop a narrowing, so that stays the user's. A
+configure agent writes the file through `config set`, so each of its writes
+follows `admin`, and starting one asks for nothing.
 
 Forge writes these keys allow go out as the agent account, so the forge shows
 who made them.

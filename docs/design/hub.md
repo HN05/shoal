@@ -1817,8 +1817,7 @@ says.
 `disposable`: a `--disposable` start is disposable, and any other start is
 lasting. Its requirements are its repository, by origin, its mode and its
 agent tool. A hand-over, takeover or pause places a space by its own
-profile: a setup space by the mode it takes its definition from, and any
-space only on a machine whose mode of that name starts a space in its
+profile, and only on a machine whose mode of that name starts a space in its
 repository or without one as it is. Its kind may differ from its mode's, as
 for a chat a start without a branch began in `worker`.
 

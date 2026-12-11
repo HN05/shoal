@@ -499,7 +499,7 @@ mode the copied workspace's repository defines as a chat, follows it.
 
 A start whose mode alone decides whether it needs a repository asks for the
 mode before the repository. That is a start of an agent that found no
-repository, names no mode, takes none from a setup or an item's labels, and
+repository, names no mode, takes none from an item's labels, and
 whose arguments call for no repository, as a bare `shoal start` outside a
 checkout. Its caller's machine offers the modes that fit, the usual mode
 first, from the config of the machine `--machine` names, else its own global
