@@ -170,3 +170,23 @@ fn a_paused_scope_s_curve_holds_no_reading_while_paused() {
         ]
     );
 }
+
+#[test]
+fn a_resumed_scope_s_curve_counts_its_cpu_from_the_resume() {
+    let scope = tempfile::tempdir().unwrap();
+    let mut read = Read {
+        scope: Some(scope.path().to_owned()),
+        paused: true,
+        ..Read::default()
+    };
+    write_scope(scope.path(), 0, 1_000_000_000);
+    read.update(SECOND * 10);
+    // Resumed half a second after its last paused read, it used the half
+    // second after the resume fully.
+    let resumed_at = SECOND * 10 + SECOND / 2;
+    let pausing = super::super::admission::Pausing::unheard();
+    read.step((0, resumed_at), Some(None), (None, Some(&pausing)));
+    write_scope(scope.path(), 0, 1_500_000_000);
+    read.update(SECOND * 11);
+    assert_eq!(steps(&read)[2], Some((1_500_000_000, Some(1000))));
+}

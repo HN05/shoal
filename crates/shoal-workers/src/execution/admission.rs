@@ -318,6 +318,21 @@ pub(super) struct Pausing {
 }
 
 impl Pausing {
+    /// One that nothing asks to pause, whose reports go nowhere, for a
+    /// test that drives the pauses itself.
+    #[cfg(test)]
+    pub(super) fn unheard() -> Self {
+        Self {
+            paused: watch::channel(None).1,
+            using: watch::channel(0).0,
+            swapped: watch::channel(0).0,
+            cached: watch::channel(0).0,
+            reports: watch::channel(None).0,
+            pauses: Arc::new(AtomicU64::new(0)),
+            stops: false,
+        }
+    }
+
     /// It stopping the command at every pause where `stops`.
     pub(super) fn stopping_only(self, stops: bool) -> Self {
         Self { stops, ..self }

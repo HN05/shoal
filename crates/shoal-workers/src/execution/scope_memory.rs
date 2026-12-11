@@ -219,10 +219,14 @@ impl Read {
         (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>),
     ) -> Option<Reclaim> {
         self.find_scope(pid);
+        let was_paused = self.paused;
         let reclaim = match (asked, pausing) {
             (Some(asked), Some(pausing)) => self.pause(asked, pausing),
             _ => None,
         };
+        if was_paused && !self.paused {
+            self.skip_in_curve(at);
+        }
         if self.update(at) {
             self.report((using, pausing));
         }
@@ -326,16 +330,27 @@ impl Read {
     /// Add the read `at` after the command started to its curve, with the
     /// CPU time and programs the scope shows: none while it is paused.
     fn add_to_curve(&mut self, at: Duration) {
+        if self.paused {
+            return self.skip_in_curve(at);
+        }
         let Some(scope) = &self.scope else {
             return;
         };
         let cpu_time = control_group::cpu_time(scope).ok().flatten();
-        if self.paused {
-            return self.curve.skip(at, cpu_time);
-        }
         let processes = oom::scope_processes(scope).unwrap_or_default();
         self.curve
             .read(at, self.held, cpu_time, programs(processes));
+    }
+
+    /// Count nothing in the curve over the time until `at` after the
+    /// command started, nor of the CPU time its scope shows by then: the
+    /// time it was paused.
+    fn skip_in_curve(&mut self, at: Duration) {
+        let Some(scope) = &self.scope else {
+            return;
+        };
+        let cpu_time = control_group::cpu_time(scope).ok().flatten();
+        self.curve.skip(at, cpu_time);
     }
 }
 
