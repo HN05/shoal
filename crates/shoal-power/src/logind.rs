@@ -1,4 +1,3 @@
-//! systemd-logind's manager over the system bus.
 use std::time::Duration;
 
 use zbus::OwnedFd;
@@ -35,8 +34,6 @@ pub(crate) trait Login {
 /// sleep off, for when it does not say.
 const DEFAULT_DELAY_LIMIT: Duration = Duration::from_secs(5);
 
-/// How long logind holds a shutdown or a sleep off for a delay lock, as
-/// `proxy` reads it, logging under `lock` when it cannot.
 pub(crate) async fn delay_limit(proxy: &LoginProxy<'_>, lock: &str) -> Duration {
     match proxy.inhibit_delay_max_usec().await {
         Ok(limit) => Duration::from_micros(limit),

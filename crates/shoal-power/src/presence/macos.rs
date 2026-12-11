@@ -1,4 +1,3 @@
-//! macOS's view of the user's presence, as IOKit holds it.
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -9,13 +8,11 @@ pub struct Mac {
     timer: Option<readings::TimerReading>,
 }
 
-/// macOS's view, which is always there.
 pub async fn connect() -> Option<Mac> {
     Some(Mac { timer: None })
 }
 
 impl Mac {
-    /// The idle sleep timer, read again once its last reading is stale.
     fn sleep_timer(&mut self) -> Result<Option<Duration>> {
         let now = Instant::now();
         if let Some(reading) = self.timer

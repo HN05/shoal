@@ -13,7 +13,6 @@ pub struct Logind {
     announcements: PrepareForShutdownStream,
 }
 
-/// logind, when the system bus reaches it.
 pub async fn connect() -> Option<Logind> {
     match Logind::connect().await {
         Ok(logind) => Some(logind),

@@ -1,4 +1,3 @@
-//! Platforms that announce no sleep.
 use super::{PowerEvent, PowerEvents};
 
 pub enum Unsupported {}

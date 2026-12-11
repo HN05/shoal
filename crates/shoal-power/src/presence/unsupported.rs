@@ -1,5 +1,3 @@
-//! Platforms whose lid and idle state Shoal does not read, where the user
-//! always counts as present.
 use anyhow::Result;
 
 use super::{Lid, Platform};

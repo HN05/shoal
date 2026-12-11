@@ -1,5 +1,3 @@
-//! What IOKit holds of the lid, the user's last input and the idle sleep
-//! timer, read in process.
 use std::ffi::{CStr, c_ulong};
 
 use anyhow::{Context, Result, bail};
@@ -14,8 +12,6 @@ use objc2_io_kit::{
 /// The named constant needs macOS 12.
 const MAIN_PORT: u32 = 0;
 
-/// The root power domain's `AppleClamshellState` and
-/// `AppleClamshellCausesSleep`, each none when it is missing or no boolean.
 pub fn clamshell() -> Result<(Option<bool>, Option<bool>)> {
     let root = Service::matching(c"IOPMrootDomain")?;
     Ok((
@@ -30,9 +26,6 @@ pub fn hid_idle_time() -> Result<i64> {
         .context("IOHIDSystem has no HIDIdleTime")
 }
 
-/// The root power domain's system sleep timer, in minutes, which the power
-/// daemon sets from the power settings in use for the source powering the
-/// Mac now; 0 when it never sleeps for idleness.
 pub fn sleep_timer_minutes() -> Result<u64> {
     let root = PowerManagement::find()?;
     let mut minutes: c_ulong = 0;
@@ -46,7 +39,6 @@ pub fn sleep_timer_minutes() -> Result<u64> {
     Ok(minutes)
 }
 
-/// A connection to the root power domain, closed when dropped.
 struct PowerManagement(io_connect_t);
 
 impl PowerManagement {
@@ -64,11 +56,9 @@ impl Drop for PowerManagement {
     }
 }
 
-/// A registry entry this code holds, released when dropped.
 struct Service(io_object_t);
 
 impl Service {
-    /// The first registry entry of the service class `class`.
     fn matching(class: &CStr) -> Result<Self> {
         let name = class.to_string_lossy();
         // SAFETY: `class` is NUL-terminated.
@@ -83,20 +73,15 @@ impl Service {
         Ok(Self(entry))
     }
 
-    /// The entry's boolean property `key`, none when it is missing or no
-    /// boolean.
     fn boolean(&self, key: &str) -> Option<bool> {
         let property = self.property(key)?;
         property.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
     }
 
-    /// The entry's number property `key`, none when it is missing or no
-    /// 64-bit integer.
     fn number(&self, key: &str) -> Option<i64> {
         self.property(key)?.downcast_ref::<CFNumber>()?.as_i64()
     }
 
-    /// The entry's property `key`, none when it has none.
     fn property(&self, key: &str) -> Option<CFRetained<CFType>> {
         let key = CFString::from_str(key);
         // SAFETY: the entry is held, and no allocator means the default.

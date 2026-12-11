@@ -1,5 +1,3 @@
-//! Platforms without a login manager that announces shutdowns, such as
-//! macOS, where the signals of the shutdown itself stop the work.
 use std::time::Duration;
 
 use anyhow::Result;

@@ -1,8 +1,3 @@
-//! systemd-logind's view of the user's presence, over the system bus.
-//! It reads the idle hint of the user's sessions, not the manager's, which
-//! the idle inhibitor that keep-awake holds would keep from idling. A user
-//! without a session that takes input, as on a headless machine, reads as
-//! idle to logind but gives no input to wait for, so counts as present.
 use anyhow::{Context, Result};
 use zbus::proxy::CacheProperties;
 
@@ -31,19 +26,15 @@ pub(super) trait Session {
     fn class(&self) -> zbus::Result<String>;
 }
 
-/// The input devices the kernel lists, a lid switch among them where the
-/// machine has one.
 const INPUT_DEVICES: &str = "/proc/bus/input/devices";
 
 pub struct Logind {
     connection: zbus::Connection,
     manager: LoginProxy<'static>,
     user: UserProxy<'static>,
-    /// Whether the machine has a lid, which the kernel lists once.
     lid: bool,
 }
 
-/// logind, when the system bus reaches it.
 pub async fn connect() -> Option<Logind> {
     match Logind::connect().await {
         Ok(logind) => Some(logind),
@@ -93,6 +84,10 @@ impl Platform for Logind {
         }))
     }
 
+    // The user's idle hint, not the manager's, which keep-awake's idle
+    // inhibitor keeps from idling. A user without a session that takes
+    // input, as on a headless machine, reads as idle to logind but gives no
+    // input to wait for, so counts as present.
     async fn idle(&mut self) -> Result<bool> {
         if !self.takes_input().await? {
             return Ok(false);
@@ -102,8 +97,6 @@ impl Platform for Logind {
 }
 
 impl Logind {
-    /// Whether one of the user's sessions takes the user's input, so its
-    /// idleness says whether they are there.
     async fn takes_input(&self) -> Result<bool> {
         for (_, path) in self.user.sessions().await? {
             let session = (SessionProxy::builder(&self.connection))
@@ -128,8 +121,6 @@ fn can_idle(class: &str) -> bool {
     )
 }
 
-/// Whether the kernel's input `devices` include a lid switch: one whose
-/// switch bitmap sets `SW_LID`, its lowest bit.
 fn has_lid(devices: &str) -> bool {
     (devices.lines())
         .filter_map(|line| line.strip_prefix("B: SW="))

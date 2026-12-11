@@ -18,7 +18,6 @@ tokio = { workspace = true, features = ["sync", "time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
-# systemd-logind's delay locks and announcements, over the system bus.
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

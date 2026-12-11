@@ -1,4 +1,3 @@
-//! systemd-logind's sleep announcements, over the system bus.
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -12,11 +11,9 @@ use shoal_daemon_base::log;
 pub struct Logind {
     proxy: LoginProxy<'static>,
     announcements: PrepareForSleepStream,
-    /// The delay lock, while the machine is awake.
     lock: Option<OwnedFd>,
 }
 
-/// logind, when the system bus reaches it.
 pub async fn connect() -> Option<Logind> {
     match Logind::connect().await {
         Ok(logind) => Some(logind),
@@ -84,7 +81,6 @@ impl PowerEvents for Logind {
                 let hold = self.lock.take();
                 return Some(PowerEvent::Sleeping { hold, allowance });
             }
-            // Held again for the next sleep.
             self.take_lock().await;
             return Some(PowerEvent::Woke);
         }

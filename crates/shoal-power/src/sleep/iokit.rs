@@ -1,5 +1,5 @@
-//! IOKit's system power notifications. macOS tells a client registered
-//! this way only of full wakes, so a dark wake passes unseen.
+//! macOS tells a client of `IORegisterForSystemPower` only of full wakes, so
+//! a dark wake passes unseen.
 use std::{ffi::c_void, time::Duration};
 
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
@@ -16,15 +16,11 @@ use shoal_daemon_base::log;
 /// How long macOS waits for a will-sleep notification's acknowledgement.
 const ALLOWANCE: Duration = Duration::from_secs(30);
 
-/// What the callback reaches: the root power domain's port, which
-/// acknowledges notifications, and where announcements go.
 struct Context {
     port: io_connect_t,
     events: mpsc::UnboundedSender<PowerEvent<Acknowledgement>>,
 }
 
-/// A will-sleep notification's acknowledgement, which lets the sleep go
-/// once dropped.
 pub struct Acknowledgement {
     port: io_connect_t,
     notification: isize,
@@ -40,7 +36,6 @@ pub struct IoKit {
     events: mpsc::UnboundedReceiver<PowerEvent<Acknowledgement>>,
 }
 
-/// IOKit's notifications, once their thread registered for them.
 pub async fn connect() -> Option<IoKit> {
     let (sender, events) = mpsc::unbounded_channel();
     let (registered, answer) = tokio::sync::oneshot::channel();
@@ -61,8 +56,6 @@ pub async fn connect() -> Option<IoKit> {
     }
 }
 
-/// Register for the notifications and run their run loop for as long as
-/// the daemon runs, saying on `registered` whether the registration took.
 fn listen(
     events: mpsc::UnboundedSender<PowerEvent<Acknowledgement>>,
     registered: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
@@ -100,8 +93,6 @@ fn listen(
     }
 }
 
-/// IOKit's callback: let an idle sleep go, hold a coming sleep for the
-/// daemon, and pass on a full wake.
 unsafe extern "C-unwind" fn notified(
     refcon: *mut c_void,
     _: io_service_t,

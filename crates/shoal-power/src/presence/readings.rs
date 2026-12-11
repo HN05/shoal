@@ -1,13 +1,9 @@
-//! The lid, the user's last input and the idle sleep timer, from the values
-//! macOS's IOKit holds of them, and how long a reading of the timer serves.
 use std::time::{Duration, Instant};
 
 use super::Lid;
 
-/// The lid, from the root power domain's `AppleClamshellState` and
-/// `AppleClamshellCausesSleep`; none on a Mac without one, which has no
-/// `AppleClamshellState`. A closed lid that does not sleep the Mac, as with
-/// an external display, is docked.
+/// A closed lid that does not sleep the Mac, as with an external display,
+/// is docked.
 pub(super) fn lid(state: Option<bool>, causes_sleep: Option<bool>) -> Option<Lid> {
     Some(Lid {
         closed: state?,
@@ -15,15 +11,10 @@ pub(super) fn lid(state: Option<bool>, causes_sleep: Option<bool>) -> Option<Lid
     })
 }
 
-/// How long ago the user's last input came, from `HIDIdleTime`'s
-/// nanoseconds; none for a negative count.
 pub(super) fn idle_time(nanoseconds: i64) -> Option<Duration> {
     Some(Duration::from_nanos(u64::try_from(nanoseconds).ok()?))
 }
 
-/// The idle time after which the system sleeps, from the root power
-/// domain's system sleep timer in minutes; none when it never sleeps for
-/// idleness, which a timer of 0 says.
 pub(super) fn sleep_timer(minutes: u64) -> Option<Duration> {
     (minutes > 0).then(|| Duration::from_secs(minutes.saturating_mul(60)))
 }
@@ -32,7 +23,6 @@ pub(super) fn sleep_timer(minutes: u64) -> Option<Duration> {
 /// the user changes the power settings or the Mac changes power source.
 const TIMER_LIFETIME: Duration = Duration::from_secs(5 * 60);
 
-/// The idle sleep timer as read at `read_at`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TimerReading {
     #[cfg_attr(
@@ -47,8 +37,6 @@ pub(super) struct TimerReading {
 }
 
 impl TimerReading {
-    /// Whether the reading still serves at `now`, before `TIMER_LIFETIME`
-    /// has passed since it was read.
     pub(super) fn fresh_at(self, now: Instant) -> bool {
         now.saturating_duration_since(self.read_at) < TIMER_LIFETIME
     }
