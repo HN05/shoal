@@ -1,4 +1,5 @@
 pub mod editing;
+mod sidebar;
 
 use quay_core::{
     Msg,

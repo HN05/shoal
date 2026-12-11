@@ -1,5 +1,6 @@
 mod field;
 mod markdown;
+pub mod sidebar;
 mod text;
 mod theme;
 mod thread;
