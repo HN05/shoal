@@ -11,10 +11,6 @@ use shoal_selectors::{Reader, RepositoryItem, Selector, SpaceItem};
 
 use crate::daemon::{Daemon, FoundSpace};
 
-/// The entity `selector` names for `caller`, which reads it, with its
-/// selector as the caller reads it. An item without its owner takes the
-/// owner from the space `context`: its repository, or its own threads and
-/// approval requests.
 pub async fn resolve(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -71,7 +67,6 @@ pub(crate) async fn one(
     })
 }
 
-/// Whoever resolves in `context`, with the owners it gives.
 async fn reader(daemon: &dyn Daemon, context: Option<&FoundSpace>) -> Result<Reader> {
     let Some(context) = context else {
         return Ok(Reader::default());
@@ -86,7 +81,6 @@ async fn reader(daemon: &dyn Daemon, context: Option<&FoundSpace>) -> Result<Rea
     })
 }
 
-/// The space numbered `number`, which `caller` reads.
 async fn space_numbered(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -129,7 +123,6 @@ async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Ent
     Ok(Entity::Repository { id, name })
 }
 
-/// The alert numbered `number`, which `caller` sent or received.
 async fn alert(daemon: &dyn Daemon, caller: &Caller, number: u64) -> Result<Entity> {
     match daemon.alerts().holds(caller, number).await? {
         true => Ok(Entity::Alert { number }),
@@ -137,8 +130,6 @@ async fn alert(daemon: &dyn Daemon, caller: &Caller, number: u64) -> Result<Enti
     }
 }
 
-/// The issue, PR or CI run `item` names, in its own repository or else in
-/// the one `reader` works in.
 async fn forge_item(
     daemon: &dyn Daemon,
     reader: &Reader,
@@ -195,8 +186,6 @@ async fn remote_item(
     Ok((Entity::Item { url }, kind.item_selector(item)))
 }
 
-/// The thread or approval request `item` names, in its own space or else
-/// the one `reader` works in, which `caller` reads.
 async fn numbered(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -261,13 +250,11 @@ async fn reported_kind(
     })
 }
 
-/// The refusal of `selector`, which names nothing the caller reads.
 pub(crate) fn absent(selector: Selector) -> anyhow::Error {
     let kind = selector.kind();
     Refusal::new(Reason::NotFound, format!("no {kind} {selector}")).into()
 }
 
-/// The refusal of `selector`, whose owner neither it nor the context gives.
 pub(crate) fn ownerless(selector: Selector, reader: &Reader) -> anyhow::Error {
     let owner = selector
         .kind()
