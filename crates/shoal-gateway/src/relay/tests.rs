@@ -67,7 +67,10 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
         app.close(None).await.unwrap();
     };
 
-    let (passed, ()) = tokio::join!(pass_on(&mut gateway, reader, writer, renew), app_side);
+    let (passed, ()) = tokio::join!(
+        pass_on(&mut gateway, reader, writer, Vec::new(), renew),
+        app_side
+    );
 
     passed.unwrap();
     assert_eq!(*renewed.lock().unwrap(), ["next-access"]);
@@ -111,7 +114,7 @@ async fn a_daemon_that_writes_before_it_reads_blocks_no_upload() {
     };
     let relayed = async {
         tokio::join!(
-            pass_on(&mut gateway, reader, writer, renew),
+            pass_on(&mut gateway, reader, writer, Vec::new(), renew),
             daemon_side,
             uploading,
             downloading
@@ -126,3 +129,42 @@ async fn a_daemon_that_writes_before_it_reads_blocks_no_upload() {
 
 /// A guard against a hang, far longer than the relay needs.
 const HANG_GUARD: Duration = Duration::from_secs(120);
+
+#[tokio::test]
+async fn bytes_that_came_with_the_request_block_no_answer() {
+    let (mut gateway, app) = sockets_of(4096).await;
+    let (daemon, relayed) = UnixStream::pair().unwrap();
+    let (reader, writer) = relayed.into_split();
+    let (mut daemon_reader, mut daemon_writer) = daemon.into_split();
+    let renew = |_: String| std::future::ready(Ok(()));
+    let daemon_side = async {
+        daemon_writer
+            .write_all(&vec![1u8; PAST_THE_BUFFERS])
+            .await
+            .unwrap();
+        let mut sent = vec![0u8; PAST_THE_BUFFERS];
+        daemon_reader.read_exact(&mut sent).await.unwrap();
+        drop(daemon_writer);
+    };
+    let (_app_sink, mut app_stream) = app.split();
+    let downloading = async {
+        let mut downloaded = 0;
+        while downloaded < PAST_THE_BUFFERS {
+            let message = app_stream.next().await.unwrap().unwrap();
+            downloaded += message.into_data().len();
+        }
+    };
+    let sent = vec![2u8; PAST_THE_BUFFERS];
+    let relayed = async {
+        tokio::join!(
+            pass_on(&mut gateway, reader, writer, sent, renew),
+            daemon_side,
+            downloading
+        )
+    };
+
+    let (passed, (), ()) = tokio::time::timeout(HANG_GUARD, relayed)
+        .await
+        .expect("both directions moved");
+    passed.unwrap();
+}

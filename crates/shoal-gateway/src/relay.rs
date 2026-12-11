@@ -70,10 +70,9 @@ impl Gateway {
         let connection = ConnectionKey::generate();
         let request = (self.daemon).relayed(opening.request, opening.access, connection.clone());
         let stream = shoal_client::devices::open_relayed(&self.daemon, &request).await?;
-        let (reader, mut writer) = stream.into_split();
-        writer.write_all(&opening.rest).await?;
+        let (reader, writer) = stream.into_split();
         let renew = |token| self.renew(&connection, token);
-        pass_on(socket, reader, writer, renew).await
+        pass_on(socket, reader, writer, opening.rest, renew).await
     }
 
     /// Keep `connection` open until the app's renewed access token
@@ -113,15 +112,17 @@ where
     }
 }
 
-/// Pass the daemon's bytes from `reader` to the app, and the app's binary
-/// messages to `writer`, as they come, until either side closes. Each text
-/// message is an access token, which `renew` renews the connection with.
-/// Each direction goes on while the other waits, so a side that writes
-/// before it reads blocks neither.
+/// Pass the daemon's bytes from `reader` to the app, and `sent`, the app's
+/// bytes that came with its request, then its binary messages to `writer`,
+/// as they come, until either side closes. Each text message is an access
+/// token, which `renew` renews the connection with. Each direction goes on
+/// while the other waits, so a side that writes before it reads blocks
+/// neither.
 async fn pass_on<S, Renewed>(
     socket: &mut S,
     reader: impl AsyncRead + Unpin,
     writer: impl AsyncWrite + Unpin,
+    sent: Vec<u8>,
     renew: impl FnMut(String) -> Renewed,
 ) -> Result<()>
 where
@@ -133,7 +134,7 @@ where
     let (mut to_app, mut from_app) = socket.split();
     tokio::select! {
         answered = to_the_app(reader, &mut to_app) => answered,
-        sent = to_the_daemon(&mut from_app, writer, renew) => sent,
+        uploaded = to_the_daemon(sent, &mut from_app, writer, renew) => uploaded,
     }
 }
 
@@ -153,9 +154,10 @@ async fn to_the_app(
     }
 }
 
-/// Pass the app's binary messages to `writer`, and renew the connection
-/// with each text message, until the app closes the WebSocket.
+/// Pass `sent`, then the app's binary messages, to `writer`, and renew the
+/// connection with each text message, until the app closes the WebSocket.
 async fn to_the_daemon<Renewed>(
+    sent: Vec<u8>,
     from_app: &mut (impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin),
     mut writer: impl AsyncWrite + Unpin,
     mut renew: impl FnMut(String) -> Renewed,
@@ -163,6 +165,7 @@ async fn to_the_daemon<Renewed>(
 where
     Renewed: Future<Output = Result<()>>,
 {
+    writer.write_all(&sent).await?;
     while let Some(message) = from_app.next().await.transpose()? {
         match message {
             Message::Binary(bytes) => writer.write_all(&bytes).await?,
