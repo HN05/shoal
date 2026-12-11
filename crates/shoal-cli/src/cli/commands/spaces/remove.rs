@@ -310,27 +310,41 @@ fn removal_losses(ctx: &Context, check: &SpaceRemovalCheck) -> Vec<String> {
     lines
 }
 
-/// Every space below, which the removal takes beyond the one named, a
-/// disposable one marked so. Below a disposable space, whose removal loses
-/// nothing that counts, a disposable one is left out.
+/// Every space below, which the removal takes beyond the one named: those
+/// `shoal restore` brings back, then the disposable ones, which keep no
+/// record to restore. Below a disposable space, whose removal loses nothing
+/// that counts, a disposable one is left out.
 fn children_loss(
     children: &[SpaceRef],
     disposable: &[SpaceId],
     removed_disposable: bool,
 ) -> Option<String> {
-    let below: Vec<String> = (children.iter())
-        .filter_map(|child| match disposable.contains(&child.id) {
-            true if removed_disposable => None,
-            true => Some(format!("{} (disposable)", child.name)),
-            false => Some(child.name.to_string()),
-        })
-        .collect();
-    (!below.is_empty()).then(|| {
-        format!(
+    let (gone, kept): (Vec<&SpaceRef>, Vec<&SpaceRef>) =
+        (children.iter()).partition(|child| disposable.contains(&child.id));
+    let names = |spaces: &[&SpaceRef]| -> String {
+        let names: Vec<&str> = spaces.iter().map(|space| space.name.as_str()).collect();
+        names.join(", ")
+    };
+    let gone = match removed_disposable {
+        true => Vec::new(),
+        false => gone,
+    };
+    match (kept.is_empty(), gone.is_empty()) {
+        (true, true) => None,
+        (false, true) => Some(format!(
             "Removes the spaces below it first, whatever their work or holds; shoal restore brings each back: {}",
-            below.join(", ")
-        )
-    })
+            names(&kept)
+        )),
+        (true, false) => Some(format!(
+            "Removes the disposable spaces below it first, which keep no record to restore: {}",
+            names(&gone)
+        )),
+        (false, false) => Some(format!(
+            "Removes the spaces below it first, whatever their work or holds; shoal restore brings each back: {}; the disposable ones keep no record to restore: {}",
+            names(&kept),
+            names(&gone)
+        )),
+    }
 }
 
 /// Git no longer knows the worktree, so removal reads what is left there

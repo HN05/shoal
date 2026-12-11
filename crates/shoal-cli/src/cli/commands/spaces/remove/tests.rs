@@ -7,11 +7,19 @@ fn child(id: &str) -> SpaceRef {
 }
 
 #[test]
-fn every_space_below_is_listed_a_disposable_one_too() {
-    let children = [child("review"), child("fix")];
+fn every_space_below_is_listed_and_only_restorable_ones_are_promised_back() {
     let disposable = [SpaceId::from("review".to_owned())];
-    let line = children_loss(&children, &disposable, false).expect("spaces below are listed");
-    assert!(line.ends_with("review (disposable), fix"), "{line}");
+    let mixed = children_loss(&[child("review"), child("fix")], &disposable, false);
+    let mixed = mixed.expect("spaces below are listed");
+    assert!(
+        mixed.contains("brings each back: fix;") && mixed.ends_with("no record to restore: review"),
+        "{mixed}"
+    );
+    let only = children_loss(&[child("review")], &disposable, false).expect("listed");
+    assert!(
+        !only.contains("shoal restore") && only.ends_with(": review"),
+        "{only}"
+    );
     assert_eq!(children_loss(&[], &[], false), None);
 }
 
@@ -21,5 +29,5 @@ fn below_a_disposable_space_only_the_spaces_that_count_are_listed() {
     assert_eq!(children_loss(&[child("review")], &disposable, true), None);
     let line = children_loss(&[child("review"), child("fix")], &disposable, true);
     let line = line.expect("a space that counts is listed");
-    assert!(line.ends_with(": fix"), "{line}");
+    assert!(line.ends_with("brings each back: fix"), "{line}");
 }
