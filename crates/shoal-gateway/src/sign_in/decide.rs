@@ -46,15 +46,52 @@ pub(crate) struct Exchange {
 /// challenge's text.
 const CHALLENGE_CHARS: std::ops::RangeInclusive<usize> = 43..=128;
 
-/// The sign-in `query` asks for, refused for a client it does not name, a
-/// redirect its client does not own, or a challenge other than `S256`.
-pub(crate) fn authorization(query: &HashMap<String, String>) -> Result<Authorization> {
+/// Why the gateway refuses to start a sign-in.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// Its return address cannot be trusted, so only a page can say why.
+    Untrusted(anyhow::Error),
+    /// Its return address is trusted, so the app hears why there, with the
+    /// state it sent, if any.
+    Invalid {
+        redirect: Redirect,
+        state: Option<String>,
+        error: anyhow::Error,
+    },
+}
+
+/// The sign-in `query` asks for: untrusted for a client it does not name or
+/// a redirect its client does not own, and otherwise invalid for a missing
+/// field or a challenge other than `S256`.
+pub(crate) fn authorization(query: &HashMap<String, String>) -> Result<Authorization, Refused> {
     let field = |name: &str| {
         (query.get(name).filter(|value| !value.is_empty()))
             .with_context(|| format!("the sign-in names no {name}"))
     };
-    let client: ClientId = field("client_id")?.parse()?;
-    let redirect = redirect_of(&client, field("redirect_uri")?)?;
+    let trusted = || {
+        let client: ClientId = field("client_id")?.parse()?;
+        let redirect = redirect_of(&client, field("redirect_uri")?)?;
+        anyhow::Ok((client, redirect))
+    };
+    let (client, redirect) = trusted().map_err(Refused::Untrusted)?;
+    requested(client, redirect.clone(), field).map_err(|error| Refused::Invalid {
+        redirect,
+        state: query
+            .get("state")
+            .filter(|state| !state.is_empty())
+            .cloned(),
+        error,
+    })
+}
+
+/// The sign-in that `field` reads for `client`, which returns to
+/// `redirect`, refused for a missing field or a challenge other than
+/// `S256`.
+fn requested<'a>(
+    client: ClientId,
+    redirect: Redirect,
+    field: impl Fn(&str) -> Result<&'a String>,
+) -> Result<Authorization> {
     ensure!(
         field("response_type")? == "code",
         "the sign-in asks for a response_type other than code"

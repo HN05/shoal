@@ -15,7 +15,7 @@ use crate::{
 mod decide;
 mod pending;
 
-use decide::{Authorization, Decision};
+use decide::{Authorization, Decision, Redirect, Refused};
 pub(crate) use decide::{Exchange, Granted, exchanged};
 use pending::Pending;
 
@@ -60,6 +60,7 @@ impl Default for SignIns {
 /// How the sign-in failed, as OAuth tells the app.
 #[derive(Debug, Clone, Copy)]
 enum Failure {
+    InvalidRequest,
     AccessDenied,
     ServerError,
 }
@@ -67,6 +68,7 @@ enum Failure {
 impl Failure {
     fn code(self) -> &'static str {
         match self {
+            Self::InvalidRequest => "invalid_request",
             Self::AccessDenied => "access_denied",
             Self::ServerError => "server_error",
         }
@@ -80,7 +82,22 @@ impl Gateway {
     pub(crate) async fn authorize(&self, query: &HashMap<String, String>) -> Answer {
         let authorization = match decide::authorization(query) {
             Ok(authorization) => authorization,
-            Err(error) => return problem(StatusCode::BAD_REQUEST, &format!("{error:#}")),
+            Err(Refused::Untrusted(error)) => {
+                return problem(StatusCode::BAD_REQUEST, &format!("{error:#}"));
+            }
+            Err(Refused::Invalid {
+                redirect,
+                state,
+                error,
+            }) => {
+                let message = format!("{error:#}");
+                return returned_failed(
+                    &redirect,
+                    state.as_deref(),
+                    Failure::InvalidRequest,
+                    &message,
+                );
+            }
         };
         match self.send_to_provider(authorization.clone()).await {
             Ok(location) => responses::redirect(&location),
@@ -207,12 +224,21 @@ impl Gateway {
 /// The app's return from the sign-in of `authorization`, which failed with
 /// `failure` for the reason `message`.
 fn failed(authorization: &Authorization, failure: Failure, message: &str) -> Answer {
-    let location = authorization.redirect.with(&[
-        ("error", failure.code()),
-        ("error_description", message),
-        ("state", &authorization.state),
-    ]);
-    responses::redirect(&location)
+    let state = Some(authorization.state.as_str());
+    returned_failed(&authorization.redirect, state, failure, message)
+}
+
+/// The app's return to `redirect`, with the `state` it sent, from a sign-in
+/// that failed with `failure` for the reason `message`.
+fn returned_failed(
+    redirect: &Redirect,
+    state: Option<&str>,
+    failure: Failure,
+    message: &str,
+) -> Answer {
+    let mut parameters = vec![("error", failure.code()), ("error_description", message)];
+    parameters.extend(state.map(|state| ("state", state)));
+    responses::redirect(&redirect.with(&parameters))
 }
 
 fn expired() -> Answer {

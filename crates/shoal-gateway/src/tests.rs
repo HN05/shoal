@@ -322,3 +322,19 @@ async fn a_provider_the_gateway_cannot_reach_returns_the_failure_to_the_app() {
     assert_eq!(returned["error"], "server_error");
     assert_eq!(returned["state"], "app-state");
 }
+
+#[tokio::test]
+async fn a_sign_in_the_app_asks_for_wrongly_returns_why_to_the_app() {
+    let fixture = Fixture::start("HN05").await;
+    let plain = fixture
+        .authorize_url()
+        .replace("code_challenge_method=S256", "code_challenge_method=plain");
+
+    let Step::Redirected(redirect) = fixture.get(&plain).await else {
+        panic!("the refusal returns to the app");
+    };
+
+    let returned = returned(&redirect);
+    assert_eq!(returned["error"], "invalid_request");
+    assert_eq!(returned["state"], "app-state");
+}

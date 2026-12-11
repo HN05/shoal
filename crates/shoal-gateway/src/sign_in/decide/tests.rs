@@ -66,6 +66,31 @@ fn a_sign_in_returns_to_a_url_its_client_owns() {
 }
 
 #[test]
+fn a_trusted_redirect_hears_why_a_sign_in_is_invalid() {
+    let invalid = authorization(&query(&[("code_challenge_method", "plain")]));
+    let Err(Refused::Invalid {
+        redirect, state, ..
+    }) = invalid
+    else {
+        panic!("expected an invalid sign-in, got {invalid:?}");
+    };
+    assert!(
+        redirect
+            .with(&[])
+            .starts_with("https://quay.example.com/signed-in")
+    );
+    assert_eq!(state.as_deref(), Some("app-state"));
+
+    let stateless = authorization(&query(&[("state", "")]));
+    assert!(matches!(
+        stateless,
+        Err(Refused::Invalid { state: None, .. })
+    ));
+    let untrusted = authorization(&query(&[("redirect_uri", "https://evil.example.com/")]));
+    assert!(matches!(untrusted, Err(Refused::Untrusted(_))));
+}
+
+#[test]
 fn a_sign_in_needs_an_s256_challenge_and_every_field() {
     assert!(authorization(&query(&[("code_challenge_method", "plain")])).is_err());
     assert!(authorization(&query(&[("code_challenge", "short")])).is_err());
