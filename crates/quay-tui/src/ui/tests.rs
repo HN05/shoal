@@ -298,3 +298,18 @@ fn the_shortcuts_scroll_to_those_a_small_terminal_cuts_off() {
         "{end}"
     );
 }
+
+#[test]
+fn a_frame_s_sides_stay_beside_what_the_frame_holds() {
+    let model = shown();
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    shell.show_help();
+    let shortcuts = screen(&model, &shell, 80, 24);
+    let row = (shortcuts.lines())
+        .find(|line| line.contains("scroll half a page"))
+        .expect("the shortcuts show");
+    assert_eq!(row.matches('│').count(), 2, "{shortcuts}");
+}

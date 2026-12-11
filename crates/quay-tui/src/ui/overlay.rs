@@ -205,27 +205,42 @@ fn titled(mut title: Vec<Span<'static>>, hint: &'static str, columns: usize) -> 
 }
 
 /// Clear a panel that holds `width` by `height` in the middle of `area`,
-/// and return what it holds: a filled block, or a frame where the terminal
-/// gives no fill.
+/// and return what it holds: a filled block, or one with a frame around it
+/// where the terminal gives no fill.
 fn panel(frame: &mut Frame, area: Rect, width: u16, height: u16, colours: theme::Palette) -> Rect {
     let height = (height + 2).min(area.height);
-    let outer = Rect {
+    let filled = Rect {
         x: area.x + (area.width.saturating_sub(width)) / 2,
         y: area.y + (area.height - height) / 3,
         width: width.min(area.width),
         height,
     };
-    let block = match colours.raised {
-        Some(raised) => Block::new().style(Style::new().bg(raised)),
-        None => Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(theme::dim()),
+    let (block, outer) = match colours.raised {
+        Some(raised) => (Block::new().style(Style::new().bg(raised)), filled),
+        None => (
+            Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(theme::dim()),
+            with_sides(filled, area),
+        ),
     };
     frame.render_widget(Clear, outer);
     frame.render_widget(block, outer);
     Rect {
-        y: outer.y + 1,
-        height: outer.height.saturating_sub(2),
-        ..outer
+        y: filled.y + 1,
+        height: filled.height.saturating_sub(2),
+        ..filled
+    }
+}
+
+/// `inner` with a column more on each side that `area` has, where a
+/// frame's sides go without covering what `inner` holds.
+fn with_sides(inner: Rect, area: Rect) -> Rect {
+    let x = inner.x.saturating_sub(1).max(area.x);
+    let right = (inner.right() + 1).min(area.right());
+    Rect {
+        x,
+        width: right - x,
+        ..inner
     }
 }
