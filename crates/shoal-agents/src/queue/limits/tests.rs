@@ -1527,6 +1527,22 @@ fn a_won_job_displaces_lower_ranked_running_work_and_starts() {
 }
 
 #[test]
+fn a_won_job_waits_where_outside_memory_grew_past_it_since_its_bid() {
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        measured: capacity::Room::Idle {
+            beside: Some(8 * GIB),
+        },
+        won: vec![won_job("won", urgent, 12 * GIB)],
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let queue = [ranked(job("won", 12 * GIB), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert!(pass.held.contains_key("won"), "{:?}", pass.held);
+}
+
+#[test]
 fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {

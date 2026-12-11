@@ -868,7 +868,11 @@ fn job_fits(
 ) -> Result<(Option<Pass>, bool), Box<Held>> {
     let (pass, displaces) = match won {
         Some(Some(held)) => return Err(target.held_after_claim(Some(held))),
-        Some(None) => (None, false),
+        Some(None) => {
+            (rooms.fits_beside_outside(cost.memory()))
+                .map_err(|unfit| target.held_after_claim(unfit))?;
+            (None, false)
+        }
         None => {
             let build = Build {
                 memory: cost.memory(),
