@@ -83,6 +83,12 @@ impl Client {
         let shown = self.app.model().screen();
         match input::handle(&mut self.shell, &shown, event) {
             Outcome::Quit => Step::Quit,
+            Outcome::Copy(text) => {
+                if let Err(error) = self.screen.copy(&text) {
+                    self.shell.failure = Some(format!("{error:#}"));
+                }
+                Step::Continue
+            }
             Outcome::Send(msgs) => {
                 for msg in msgs {
                     let effects = self.app.send(msg);

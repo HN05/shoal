@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
-crossterm = { workspace = true, features = ["event-stream"] }
+crossterm = { workspace = true, features = ["event-stream", "osc52"] }
 futures-util.workspace = true
 pulldown-cmark.workspace = true
 quay-core.workspace = true

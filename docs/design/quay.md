@@ -175,6 +175,10 @@ shows on a line above the view, with how many more wait.
 A request that outlives its space has no thread to show in. A line above
 the view tells of it, and it is decided over the view.
 
+A notice shows above the view too. One that keeps what the user wrote shows
+its first lines, and a key copies it whole through the terminal's
+clipboard, which not every terminal offers a program.
+
 The client has no drawer. It lends its terminal to the one the user opens,
 the agent's through `shoal attach`, and takes it back when the user detaches
 or it ends. It hands a URL to the desktop's opener.

@@ -30,6 +30,8 @@ const WHEEL_LINES: usize = 3;
 pub enum Outcome {
     /// Go on, after sending the core these messages.
     Send(Vec<Msg>),
+    /// Go on, after copying this text to the user's clipboard.
+    Copy(String),
     Quit,
 }
 
@@ -98,6 +100,7 @@ impl<'a> Takes<'a> {
 
 fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
     shell.failure = None;
+    shell.copied = false;
     let takes = Takes::of(shell, screen);
     if takes.is_pane()
         && let Some(outcome) = anywhere(shell, screen, key)
@@ -166,6 +169,11 @@ fn anywhere(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Option<Outcome
                 choice: 0,
             };
             Some(Outcome::none())
+        }
+        KeyCode::Char('y') => {
+            let unsent = screen.notices.first()?.unsent.clone()?;
+            shell.copied = true;
+            Some(Outcome::Copy(unsent))
         }
         KeyCode::Char('x') => {
             let dismiss = screen

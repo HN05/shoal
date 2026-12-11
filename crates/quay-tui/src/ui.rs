@@ -73,7 +73,7 @@ pub fn draw(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Drawn {
         sidebar::draw(frame, area, &screen.sidebar, cursor, shell.palette);
     }
     if let Some(area) = main_area {
-        let area = notices::below(frame, area, screen, shell.failure.as_deref());
+        let area = notices::below(frame, area, screen, shell.failure.as_deref(), shell.copied);
         draw_view(frame, area, screen, shell, &mut drawn);
     }
     draw_overlay(frame, screen, shell);

@@ -251,6 +251,12 @@ dependencies = [
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -626,6 +632,7 @@ version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b"
 dependencies = [
+ "base64 0.22.1",
  "bitflags 2.13.2",
  "crossterm_winapi",
  "derive_more",
@@ -2137,7 +2144,7 @@ version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -3119,7 +3126,7 @@ version = "1.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb7a42747bbcc4374e6922a15040dccacf720e4ce48a77e668f7116b9aa19a0a"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "indexmap 2.14.2",
  "quick-xml",
  "serde",
@@ -3513,7 +3520,7 @@ version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-core",
  "futures-util",
@@ -3925,7 +3932,7 @@ version = "3.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bs58",
  "chrono",
  "hex",
@@ -4001,7 +4008,7 @@ name = "shoal"
 version = "0.27.4"
 dependencies = [
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "libc",
  "mimalloc",
  "rusqlite",
@@ -4197,7 +4204,7 @@ version = "0.27.4"
 dependencies = [
  "aes-gcm",
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "crypto_box",
  "crypto_secretbox",
  "form_urlencoded",
@@ -4391,7 +4398,7 @@ name = "shoal-forge-types"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "futures-util",
  "rusqlite",
  "schemars 1.2.3",
@@ -4480,7 +4487,7 @@ version = "0.27.4"
 dependencies = [
  "anyhow",
  "backon",
- "base64",
+ "base64 0.23.1",
  "futures-util",
  "hex",
  "http-body-util",
@@ -4620,7 +4627,7 @@ version = "0.1.0"
 dependencies = [
  "agent-sessions",
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "clap",
  "fancy-regex 0.21.0",
  "hex",
@@ -4964,7 +4971,7 @@ version = "0.27.4"
 dependencies = [
  "anyhow",
  "backon",
- "base64",
+ "base64 0.23.1",
  "futures-util",
  "libc",
  "rustix",

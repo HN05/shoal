@@ -75,6 +75,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("shift+tab", "show the next tab"),
             ("ctrl+b", "show or hide the threads"),
             ("ctrl+r", "decide a request that no thread shows"),
+            ("ctrl+y", "copy what a notice kept of what you wrote"),
             ("q", "quit, as ctrl+c does while typing nothing"),
         ],
     ),

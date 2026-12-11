@@ -1,7 +1,11 @@
-use quay_core::views::alerts::AlertView;
+use quay_core::{
+    Msg,
+    fixtures::{model_with, snapshot, space, workspace},
+    views::{NoticeView, alerts::AlertView},
+};
 use shoal_protocol::alerts::AlertKind;
 
-use super::alerts;
+use super::{alerts, notice};
 
 fn alert(space: Option<&str>, text: &str) -> AlertView {
     AlertView {
@@ -42,5 +46,45 @@ fn a_long_alert_is_cut_before_its_time() {
     assert_eq!(
         printed(&unread, 24).as_deref(),
         Some(" ! a message that … · 5m")
+    );
+}
+
+/// The notice of a model whose space went while the user wrote `text` to
+/// it.
+fn kept(text: &str) -> NoticeView {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model.update(Msg::EditComposer(text.to_owned()));
+    model.update(snapshot(Vec::new()));
+    model.screen().notices.remove(0)
+}
+
+fn shown(notice_shown: &NoticeView, copied: bool) -> Vec<String> {
+    let lines = notice(notice_shown, 80, copied);
+    lines.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_notice_shows_what_the_user_wrote_under_the_key_that_copies_it() {
+    let lines = shown(&kept("first\nsecond"), false);
+    assert!(lines[0].contains("ctrl+y copy"), "{}", lines[0]);
+    assert_eq!(lines[1..], ["   first", "   second"]);
+}
+
+#[test]
+fn a_notice_shows_the_first_lines_of_a_long_text_and_how_many_more_it_has() {
+    let lines = shown(&kept("1\n2\n3\n4\n5\n6"), false);
+    assert_eq!(
+        lines[1..],
+        ["   1", "   2", "   3", "   4", "   … 2 more lines"]
+    );
+}
+
+#[test]
+fn a_notice_tells_that_its_text_was_copied() {
+    let line = shown(&kept("first"), true).remove(0);
+    assert!(
+        line.contains("copied") && !line.contains("ctrl+y"),
+        "{line}"
     );
 }

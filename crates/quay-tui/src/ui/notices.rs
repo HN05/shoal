@@ -8,13 +8,27 @@ use ratatui::{
 
 use super::{text, theme};
 
+const UNSENT_INDENT: &str = "   ";
+
+/// The most lines of what the user wrote that a notice shows.
+const UNSENT_ROWS: usize = 4;
+
 /// Draw what `screen` tells the user apart from any thread at the top of
 /// `area`, with why what they last asked of the machine failed, and
-/// return the rest of the area.
-pub fn below(frame: &mut Frame, area: Rect, screen: &Screen, failure: Option<&str>) -> Rect {
+/// return the rest of the area. The first notice's unsent text was just
+/// `copied` or not.
+pub fn below(
+    frame: &mut Frame,
+    area: Rect,
+    screen: &Screen,
+    failure: Option<&str>,
+    copied: bool,
+) -> Rect {
     // A column stays free at the right, as beside the view below.
     let columns = area.width.saturating_sub(1) as usize;
-    let notices = screen.notices.iter().map(notice);
+    let first = Some(copied).into_iter().chain(std::iter::repeat(false));
+    let notices = (screen.notices.iter().zip(first))
+        .flat_map(|(shown, copied)| notice(shown, columns, copied));
     let failure = failure.map(failed);
     let alerts = alerts(&screen.alerts, columns);
     let requests = requests(screen.requests_without_space.len());
@@ -28,12 +42,34 @@ pub fn below(frame: &mut Frame, area: Rect, screen: &Screen, failure: Option<&st
     }
 }
 
-fn notice(notice: &NoticeView) -> Line<'static> {
-    Line::from(vec![
+/// A notice at `columns`: what it tells and its keys, then what the user
+/// wrote that it keeps, which `ctrl+y` copies whole.
+fn notice(notice: &NoticeView, columns: usize, copied: bool) -> Vec<Line<'static>> {
+    let keys = match (&notice.unsent, copied) {
+        (None, _) => "  ctrl+x dismiss",
+        (Some(_), false) => "  ctrl+y copy what you wrote · ctrl+x dismiss",
+        (Some(_), true) => "  copied · ctrl+x dismiss",
+    };
+    let told = Line::from(vec![
         Span::styled(format!(" ✗ {}: ", notice.title), theme::tone_danger()),
         Span::raw(notice.detail.clone()),
-        Span::styled("  ctrl+x dismiss", theme::dim()),
-    ])
+        Span::styled(keys, theme::dim()),
+    ]);
+    let unsent = notice.unsent.iter().flat_map(|text| unsent(text, columns));
+    std::iter::once(told).chain(unsent).collect()
+}
+
+/// The first lines of the `text` a notice keeps, and how many more it has.
+fn unsent(text: &str, columns: usize) -> Vec<Line<'static>> {
+    let indent = [Span::raw(UNSENT_INDENT)];
+    let mut lines = text::wrap(&[Span::raw(text.to_owned())], columns, &indent, &indent);
+    let more = lines.len().saturating_sub(UNSENT_ROWS);
+    lines.truncate(UNSENT_ROWS);
+    if more > 0 {
+        let more = format!("{UNSENT_INDENT}… {more} more lines");
+        lines.push(Line::styled(more, theme::dim()));
+    }
+    lines
 }
 
 fn failed(failure: &str) -> Line<'static> {

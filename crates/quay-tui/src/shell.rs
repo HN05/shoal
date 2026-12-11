@@ -20,6 +20,8 @@ pub struct Shell {
     /// Why what the user last asked of the terminal or the desktop failed,
     /// until the next key.
     pub failure: Option<String>,
+    /// Whether the user's last key copied what the first notice keeps.
+    pub copied: bool,
     /// Which frame of its animations the next draw shows.
     pub tick: Tick,
     /// Whether the last frame showed work under way.

@@ -4,6 +4,7 @@ use std::io::{self, Stdout};
 
 use anyhow::Result;
 use crossterm::{
+    clipboard::CopyToClipboard,
     event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -31,6 +32,13 @@ impl Screen {
         screen.background = background::query();
         take()?;
         Ok(screen)
+    }
+
+    /// Ask the terminal to put `text` on the user's clipboard. A terminal
+    /// that copies for no program leaves the clipboard as it was.
+    pub fn copy(&mut self, text: &str) -> Result<()> {
+        execute!(io::stdout(), CopyToClipboard::to_clipboard_from(text))?;
+        Ok(())
     }
 
     /// Give the terminal back while `run` uses it, then take it again. The

@@ -2,8 +2,8 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use quay_core::{
     Model, Msg,
     fixtures::{
-        NOW, REPOSITORY, approval, model_with, open_item, open_items, post, pr, space, thread,
-        workspace,
+        NOW, REPOSITORY, approval, model_with, open_item, open_items, post, pr, snapshot, space,
+        thread, workspace,
     },
     messages::PanelTab,
     views::panel::Content,
@@ -421,7 +421,7 @@ fn scrolling_up_from_the_top_of_the_session_reads_earlier_in_it() {
     let (mut shell, mut model) = (in_thread(), holding_the_end_of_a_session());
     let sends = |outcome: Outcome| match outcome {
         Outcome::Send(sent) => sent,
-        Outcome::Quit => panic!("expected to go on"),
+        Outcome::Quit | Outcome::Copy(_) => panic!("expected to go on"),
     };
     assert!(sends(press(&mut shell, &mut model, &typed("k"))).is_empty());
     shell.thread.at_top = true;
@@ -529,6 +529,32 @@ fn a_view_with_nothing_in_it_leaves_its_keys_to_the_threads() {
     let outcome = press(&mut shell, &mut model, &typed("q"));
     assert!(matches!(outcome, Outcome::Quit), "{outcome:?}");
     assert_eq!(shell.focus, Focus::Sidebar);
+}
+
+#[test]
+fn ctrl_y_copies_what_a_notice_kept_of_what_the_user_wrote() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("ihello"));
+    model.update(snapshot(Vec::new()));
+    let outcome = press(&mut shell, &mut model, &[control('y')]);
+    assert!(
+        matches!(&outcome, Outcome::Copy(text) if text == "hello"),
+        "{outcome:?}"
+    );
+    assert!(shell.copied);
+    press(&mut shell, &mut model, &typed("j"));
+    assert!(!shell.copied);
+}
+
+#[test]
+fn ctrl_y_copies_nothing_where_no_notice_keeps_text() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    let outcome = press(&mut shell, &mut model, &[control('y')]);
+    assert!(
+        matches!(&outcome, Outcome::Send(sent) if sent.is_empty()),
+        "{outcome:?}"
+    );
+    assert!(!shell.copied);
 }
 
 #[test]
