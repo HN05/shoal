@@ -162,7 +162,7 @@ pub(crate) fn owner(state: &State, id: &SpaceId) -> Option<MemberId> {
     listing(state, id).map(|listing| listing.member_id.clone())
 }
 
-pub(super) fn holder(state: &State, id: &SpaceId) -> Option<MemberId> {
+pub(crate) fn holder(state: &State, id: &SpaceId) -> Option<MemberId> {
     owner(state, id).filter(|_| !listed_moved_away(state, id))
 }
 
