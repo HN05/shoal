@@ -10,6 +10,7 @@ use crate::{
 
 pub mod issue;
 pub mod pr;
+pub mod revert;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]

@@ -1,0 +1,291 @@
+{
+  "$defs": {
+    "Attachment": {
+      "properties": {
+        "alt": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "GitRevert": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "base",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "LinkOperation": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "revert": {
+              "$ref": "#/$defs/RevertRecord"
+            }
+          },
+          "required": [
+            "revert"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LinkOperationKind": {
+      "enum": [
+        "revert"
+      ],
+      "type": "string"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "PullOptions": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "body": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "base",
+        "draft",
+        "labels",
+        "reviewers",
+        "assignees",
+        "milestone",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RevertRecord": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "git": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitRevert"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opened": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "options": {
+          "$ref": "#/$defs/PullOptions"
+        },
+        "pr": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "resumed": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pr",
+        "from",
+        "scope",
+        "options"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/LinkOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/LinkOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/RepositoryId"
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
+  ],
+  "title": "StoredOperation",
+  "type": "object"
+}

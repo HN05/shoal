@@ -63,7 +63,7 @@ const REQUESTS: &[&str] = &[
     r#"{"enter_space":{"space":"fix"}}"#,
     r#"{"verify_workspace":{"workspace":"fix","on_branch":true}}"#,
     r#"{"fast_forward_workspace":{"workspace":"fix","branch":"main"}}"#,
-    r#"{"revert_merge":{"workspace":"fix","merged":{"item":{"kind":"pr","number":7,"url":"https://forge.example/team/app/pulls/7","title":"Fix","state":"merged","labels":[],"assignees":[],"milestone":null},"merge_commit":"abc","head":"def","commits":["def"],"head_ref":null},"message":"Revert"}}"#,
+    r#"{"revert_merge":{"workspace":"fix","merged":{"item":{"kind":"pr","number":7,"url":"https://forge.example/team/app/pulls/7","title":"Fix","state":"merged","labels":[],"assignees":[],"milestone":null},"merge_commit":"abc","head":"def","commits":["def"],"head_ref":null},"message":"Revert","start":"0123456789abcdef0123456789abcdef01234567"}}"#,
     r#"{"refresh_workspace":{"workspace":"fix"}}"#,
     r#"{"issue_scope":{"space":"fix"}}"#,
     r#"{"revoke_scope":{"space":"fix","token":"t1"}}"#,

@@ -21,6 +21,7 @@ serde_json.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+shoal-refs.workspace = true
 shoal-retry.workspace = true
 shoal-selectors.workspace = true
 shoal-states.workspace = true
@@ -34,6 +35,5 @@ shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
-shoal-refs.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

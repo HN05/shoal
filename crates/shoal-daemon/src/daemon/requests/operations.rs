@@ -22,6 +22,7 @@ use crate::protocol::{
 use shoal_daemon_base::operations::Entry;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::operations::OperationId;
 
 pub(in crate::daemon) mod entries;
 
@@ -32,12 +33,14 @@ fn starts_work(method: &OperationMethod) -> bool {
     match method {
         OperationMethod::StartOperation { .. }
         | OperationMethod::StartMove { .. }
+        | OperationMethod::StartRevert { .. }
         | OperationMethod::StartWorkspace { .. }
         | OperationMethod::StartCreation { .. }
         | OperationMethod::StartChild { .. } => true,
         OperationMethod::FollowOperation { .. }
         | OperationMethod::CancelOperation { .. }
-        | OperationMethod::ReportProgress { .. } => false,
+        | OperationMethod::ReportProgress { .. }
+        | OperationMethod::StepRevert { .. } => false,
     }
 }
 
@@ -187,13 +190,38 @@ pub(super) async fn handle(
         OperationMethod::CancelOperation { operation } => {
             let entry = entries::named_operation(manager, &operation, caller).await?;
             // Recorded first, so the end the interrupt brings finds the
-            // conversion cancelled.
+            // conversion or the revert cancelled. A revert whose PR opens
+            // finishes, so its worker goes on.
+            let revert = (manager.links)
+                .cancel_revert(&**manager, &operation.id)
+                .await?;
             (manager.spaces)
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
-            entry.interrupt();
+            if revert != Some(false) {
+                entry.interrupt();
+            }
             Body::Ok
         }
+        OperationMethod::StartRevert {
+            space,
+            pr,
+            options,
+            env,
+        } => Body::OperationStarted(Started {
+            id: (manager.links)
+                .start_revert(&**manager, &space, (pr, options), env, caller)
+                .await?,
+        }),
+        OperationMethod::StepRevert {
+            revert,
+            worker,
+            event,
+        } => Body::RevertAction(
+            (manager.links)
+                .step_revert(&**manager, OperationId::from(revert), worker, event)
+                .await?,
+        ),
         OperationMethod::ReportProgress { id, report } => {
             entries::report(manager, &id, report, caller).await?;
             Body::Ok
@@ -216,21 +244,26 @@ fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
         | OperationSpec::Unmerge { .. }
         | OperationSpec::Push { .. }
         | OperationSpec::OpenPull { .. } => Some(TargetCheck::AwaitedReadySpace),
-        OperationSpec::Move { .. } | OperationSpec::FinishMove { .. } => None,
+        OperationSpec::Move { .. }
+        | OperationSpec::FinishMove { .. }
+        | OperationSpec::Revert { .. } => None,
     }
 }
 
 impl Checked for OperationMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::FollowOperation { .. } | Self::CancelOperation { .. } => Some(TargetCheck::Space),
+            Self::FollowOperation { .. }
+            | Self::CancelOperation { .. }
+            | Self::StartRevert { .. } => Some(TargetCheck::Space),
             // Its spec names its workspace, which only a picker judges.
             Self::StartOperation { spec, .. } => operation_check(spec),
             Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
-            | Self::StartMove { .. } => None,
+            | Self::StartMove { .. }
+            | Self::StepRevert { .. } => None,
         }
     }
 }
@@ -301,10 +334,12 @@ impl Scoped for OperationMethod {
                     None
                 }
             },
-            OperationMethod::ReportProgress { id, .. } => {
+            OperationMethod::ReportProgress { id, .. }
+            | OperationMethod::StepRevert { worker: id, .. } => {
                 entries::operation(manager, id, caller).await?;
                 None
             }
+            OperationMethod::StartRevert { space, .. } => Some(space),
         })
     }
 }

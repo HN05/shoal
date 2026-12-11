@@ -91,6 +91,7 @@ states!(AlertKind: Variants {
     SharedFileKept => "shared_file_kept",
     SharedRepositoryFailed => "shared_repository_failed",
     Rollout => "rollout",
+    RevertEnded => "revert_ended",
 });
 
 states!(Sender {

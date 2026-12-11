@@ -4,6 +4,7 @@ mod merge;
 mod open_pull;
 mod prepare;
 mod push;
+mod revert;
 mod unmerge;
 
 use std::io::Write as _;
@@ -131,6 +132,9 @@ async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) 
         OperationSpec::FinishMove { record } => crate::moves::finish(caller, *record, reporter)
             .await
             .map(Outcome::Moved),
+        OperationSpec::Revert { revert } => revert::revert(caller, revert, reporter)
+            .await
+            .map(|reverted| Outcome::Reverted(Box::new(reverted))),
     }
 }
 

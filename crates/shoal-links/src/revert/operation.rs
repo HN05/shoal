@@ -1,0 +1,151 @@
+use anyhow::{Context, Result, bail, ensure};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::links::revert::RevertAction;
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
+use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
+
+use super::decide::{self, Decision, Ending, Event, Next};
+use super::record::{RevertRecord, RevertState, RevertSteps};
+use crate::operations::{LinkOperation, LinkOperationKind, LinkOperationRecord, LinkOperations};
+
+/// A revert as its operation records it.
+#[derive(Debug, Clone)]
+pub(super) struct Revert {
+    pub(super) id: OperationId,
+    pub(super) repository: RepositoryId,
+    pub(super) state: RevertState,
+    pub(super) record: RevertRecord,
+    pub(super) claimed: bool,
+}
+
+impl Revert {
+    /// Refuses a state the kind lacks, and a record of another kind.
+    fn read(operation: &LinkOperationRecord) -> Result<Self> {
+        let LinkOperation::Revert(record) = &operation.record;
+        Ok(Self {
+            id: operation.id,
+            repository: operation.subject.clone(),
+            state: operation.state()?,
+            record: record.clone(),
+            claimed: operation.claimed(),
+        })
+    }
+}
+
+/// What a decision left of a revert: the step its worker takes next, or
+/// how it ended.
+#[derive(Debug)]
+pub(super) enum Stepped {
+    Next(RevertAction),
+    Ended {
+        record: Box<RevertRecord>,
+        ending: Ending,
+    },
+}
+
+/// The revert `id`, while it runs.
+pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Revert>> {
+    (operation_kinds::get::<LinkOperations>(state, id))
+        .filter(|operation| operation.kind == LinkOperationKind::Revert)
+        .map(Revert::read)
+        .transpose()
+}
+
+/// Every revert that runs, oldest first.
+pub(super) fn all(state: &State) -> Result<Vec<Revert>> {
+    let kind = LinkOperationKind::Revert;
+    (operation_kinds::of_kind::<LinkOperations>(state, kind).into_iter())
+        .map(Revert::read)
+        .collect()
+}
+
+/// The revert whose worker is the operation `worker`.
+pub(super) fn of_worker(state: &State, worker: &str) -> Result<Option<Revert>> {
+    let mut reverts = all(state)?.into_iter();
+    Ok(reverts.find(|revert| revert.record.worker.as_deref() == Some(worker)))
+}
+
+pub(super) fn begin(
+    tx: &Write<'_>,
+    repository: &RepositoryId,
+    record: RevertRecord,
+) -> OperationId {
+    let (kind, first) = (LinkOperationKind::Revert, decide::first(&record));
+    LinkOperations::start(tx, repository, kind, first, LinkOperation::Revert(record))
+}
+
+/// Record that the worker operation `worker` carries out the revert `id`
+/// under `claim`, a claim of this daemon run.
+pub(super) fn assign(tx: &Write<'_>, id: OperationId, worker: &str, claim: i64) -> Result<()> {
+    let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
+    let record = RevertRecord {
+        worker: Some(worker.to_owned()),
+        ..revert.record
+    };
+    LinkOperations::rewrite(tx, id, LinkOperation::Revert(record))?;
+    LinkOperations::claim(tx, id, claim)
+}
+
+/// Decide what `event` from the worker `worker` changes of the revert `id`,
+/// record it, and return what follows. Refuses a worker other than the one
+/// the revert records, such as one an earlier daemon run started.
+pub(super) fn step(
+    tx: &Write<'_>,
+    id: OperationId,
+    worker: &str,
+    event: &Event<'_>,
+) -> Result<Stepped> {
+    let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
+    if let Some(recorded) = &revert.record.worker {
+        ensure!(
+            recorded == worker,
+            "the revert {id} is carried out by operation {recorded}, not {worker}"
+        );
+    }
+    let decision = decide::decide(revert.state, &revert.record, event)?;
+    apply(tx, &revert, decision)
+}
+
+/// Decide what `event`, an event of the daemon's, changes of `revert`,
+/// record it, and return what follows with the decision.
+pub(super) fn change(
+    tx: &Write<'_>,
+    revert: &Revert,
+    event: &Event<'_>,
+) -> Result<(Decision, Stepped)> {
+    let decision = decide::decide(revert.state, &revert.record, event)?;
+    let stepped = apply(tx, revert, decision.clone())?;
+    Ok((decision, stepped))
+}
+
+/// Record what `decision` changed of `revert`, forgetting a revert that
+/// ended.
+fn apply(tx: &Write<'_>, revert: &Revert, decision: Decision) -> Result<Stepped> {
+    let id = revert.id;
+    let record = decision.record.unwrap_or_else(|| revert.record.clone());
+    let state = match decision.next {
+        Next::End(ending) => {
+            LinkOperations::finish(tx, id);
+            let record = Box::new(record);
+            return Ok(Stepped::Ended { record, ending });
+        }
+        Next::Stay => revert.state,
+        Next::Move(to) => {
+            let moved = RevertSteps::transition(tx, &id, &[revert.state], to)?;
+            if moved != Transition::Moved {
+                bail!("revert {id} changed while its decision was recorded");
+            }
+            to
+        }
+    };
+    if record != revert.record {
+        LinkOperations::rewrite(tx, id, LinkOperation::Revert(record.clone()))?;
+    }
+    let action = decide::action(state, &record, &revert.repository)?;
+    Ok(Stepped::Next(action))
+}
+
+#[cfg(test)]
+mod tests;

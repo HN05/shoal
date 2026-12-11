@@ -368,6 +368,12 @@ pub async fn run(
         "interrupted repository removals",
         |manager| async move { manager.repositories.resume_removals(&*manager).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "interrupted reverts",
+        |manager| async move { manager.links.resume_reverts(&*manager).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });

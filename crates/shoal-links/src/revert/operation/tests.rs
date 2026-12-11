@@ -1,0 +1,95 @@
+use std::path::Path;
+
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::revert::RevertEvent;
+use shoal_protocol::test_support;
+use shoal_store::test_support::{migrated_with, seeds, write_with};
+
+use super::*;
+use crate::revert::tests::git_revert;
+
+/// Record a revert with Git of a repository `repo`, carried out by the
+/// worker `worker-1`.
+fn begun(tx: &Write<'_>) -> OperationId {
+    let repository = test_support::repository("repo", Path::new("/repo"));
+    seeds::repository(tx, &repository).unwrap();
+    let id = begin(tx, &repository.id, git_revert());
+    assign(tx, id, "worker-1", 1).unwrap();
+    id
+}
+
+fn report(tx: &Write<'_>, id: OperationId, worker: &str, event: RevertEvent) -> Result<Stepped> {
+    step(tx, id, worker, &Event::Worker(&event))
+}
+
+#[test]
+fn a_revert_records_its_worker_and_hears_from_it_alone() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let found = of_worker(&tx.state(), "worker-1").unwrap().unwrap();
+    assert_eq!((found.id, found.state), (id, RevertState::Creating));
+    assert!(found.claimed);
+    let Stepped::Next(RevertAction::Create { name, .. }) =
+        report(&tx, id, "worker-1", RevertEvent::Begun).unwrap()
+    else {
+        panic!("a new revert creates its workspace");
+    };
+    assert_eq!(name, "revert-4");
+    let error = report(&tx, id, "worker-0", RevertEvent::Begun).unwrap_err();
+    assert!(error.to_string().contains("not worker-0"), "{error}");
+}
+
+#[test]
+fn each_step_records_its_state_before_its_worker_takes_it() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let created = RevertEvent::Created {
+        workspace: "revert-4".into(),
+    };
+    let Stepped::Next(RevertAction::Prepare { workspace }) =
+        report(&tx, id, "worker-1", created).unwrap()
+    else {
+        panic!("a created workspace is prepared");
+    };
+    assert_eq!(workspace, SpaceId::from("revert-4"));
+    let revert = recorded(&tx.state(), id).unwrap().unwrap();
+    assert_eq!(revert.state, RevertState::Preparing);
+    assert_eq!(revert.record.workspace, Some(SpaceId::from("revert-4")));
+}
+
+#[test]
+fn a_revert_that_ends_is_forgotten() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let failed = RevertEvent::Failed {
+        step: shoal_protocol::links::revert::RevertStep::Create,
+        message: "no room".to_owned(),
+    };
+    let Stepped::Ended { ending, .. } = report(&tx, id, "worker-1", failed).unwrap() else {
+        panic!("a revert whose workspace was not created ends");
+    };
+    assert_eq!(
+        ending,
+        Ending::Failed {
+            message: "no room".to_owned()
+        }
+    );
+    assert!(recorded(&tx.state(), id).unwrap().is_none());
+    assert!(all(&tx.state()).unwrap().is_empty());
+}
+
+#[test]
+fn a_restart_leaves_the_revert_for_any_new_worker() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let revert = recorded(&tx.state(), id).unwrap().unwrap();
+    let (decision, _) = change(&tx, &revert, &Event::Restarted).unwrap();
+    assert_eq!(decision.next, Next::Stay);
+    let revert = recorded(&tx.state(), id).unwrap().unwrap();
+    assert!(revert.record.resumed && revert.record.worker.is_none());
+    assert!(report(&tx, id, "worker-2", RevertEvent::Begun).is_ok());
+}

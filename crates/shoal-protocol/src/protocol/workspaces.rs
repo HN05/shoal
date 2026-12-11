@@ -108,10 +108,14 @@ pub enum WorkspaceMethod {
         workspace: SpaceSelector,
         branch: BranchName,
     },
+    /// Commit the revert of `merged`'s merge with `message` on `start`,
+    /// the workspace's HEAD before the revert began, unless an earlier
+    /// request committed it there.
     RevertMerge {
         workspace: SpaceSelector,
         merged: Box<crate::forge::items::revert::MergedPull>,
         message: String,
+        start: shoal_refs::CommitId,
     },
     RefreshWorkspace {
         workspace: SpaceSelector,

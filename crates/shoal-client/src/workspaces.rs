@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use anyhow::Result;
 use shoal_protocol::forge::items::revert::MergedPull;
+use shoal_refs::CommitId;
 
 use crate::connection::{Daemon, Prepared, call, pages, request};
 use shoal_protocol::space_names::SpaceSelector;
@@ -106,13 +107,14 @@ pub async fn revert_merge(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
     merged: MergedPull,
-    message: String,
+    (message, start): (String, CommitId),
 ) -> Result<()> {
     let merged = Box::new(merged);
     let method = WorkspaceMethod::RevertMerge {
         workspace,
         merged,
         message,
+        start,
     };
     request(daemon, method).await
 }

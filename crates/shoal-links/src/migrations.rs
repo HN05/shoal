@@ -7,6 +7,7 @@ use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 use crate::issue::{
     agents::AgentIssueKind, assignees::AssignmentKind, details::IssueKind, pooled::PooledIssueKind,
 };
+use crate::operations::LinkOperations;
 use crate::pr::{record::RegistrationsKind, titles::TitleKind};
 use crate::records::items::RecordedKind;
 use crate::wait::merge_lookups::LookupKind;
@@ -36,6 +37,7 @@ pub static SCHEMA: Schema = Schema {
         PendingKind::INFO,
         ObservedKind::INFO,
         LookupKind::INFO,
+        LinkOperations::INFO,
     ],
     table_references: &[],
 };

@@ -77,6 +77,11 @@ impl Operations {
         }
     }
 
+    /// The paths of the state directory workers run against.
+    pub fn paths(&self) -> &Paths {
+        &self.paths
+    }
+
     /// Start fake workers that tests drive from now on.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fake_workers(&self) {

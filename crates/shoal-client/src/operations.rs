@@ -4,10 +4,13 @@ use anyhow::Result;
 use tokio::{io::BufReader, net::UnixStream};
 
 use crate::connection::{self, Daemon};
+use shoal_protocol::forge::items::{create::PullOptions, reference::ItemInput};
+use shoal_protocol::links::revert::{RevertAction, RevertEvent};
 use shoal_protocol::protocol::{
     Body, OperationMethod, Responses,
     operations::{Ended, OperationEvent, OperationRef, OperationSpec, Report, Started},
 };
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::{DeferredMove, MoveOrder};
 
 #[derive(Debug, Clone)]
@@ -103,6 +106,37 @@ pub fn start_request(
     env: Option<BTreeMap<String, String>>,
 ) -> connection::Prepared<Started> {
     connection::Prepared::new(OperationMethod::StartOperation { spec, env })
+}
+
+/// Revert the merged PR `pr`, else `space`'s linked PR, from `space`, its
+/// worker running in `env`, answering with the operation to follow.
+pub fn start_revert(
+    space: SpaceSelector,
+    pr: Option<ItemInput>,
+    options: PullOptions,
+    env: Option<BTreeMap<String, String>>,
+) -> connection::Prepared<Started> {
+    connection::Prepared::new(OperationMethod::StartRevert {
+        space,
+        pr,
+        options,
+        env,
+    })
+}
+
+/// From the worker `worker` of the revert `revert`: report `event`, what
+/// its last step did, and return the step it takes next.
+pub async fn step_revert(
+    daemon: &impl Daemon,
+    (revert, worker): (i64, String),
+    event: RevertEvent,
+) -> Result<RevertAction> {
+    let method = OperationMethod::StepRevert {
+        revert,
+        worker,
+        event,
+    };
+    connection::request(daemon, method).await
 }
 
 pub async fn cancel(daemon: &impl Daemon, operation: OperationRef) -> Result<()> {

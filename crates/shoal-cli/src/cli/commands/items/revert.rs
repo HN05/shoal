@@ -1,39 +1,26 @@
 use crate::cli::ui::Acting;
 use crate::cli::{args::changes::PrRevertArgs, context::CommandContext};
-use anyhow::{Context as _, Result};
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::reach::Question;
+use anyhow::Result;
 
 use super::{
     content::read_content,
-    open::{print_warnings, publish, report_proposed},
+    open::{print_warnings, report_proposed},
 };
 use crate::client::output::items::Revert;
-use crate::client::preparation::{self, NewWorkspace, Preparing};
-use crate::client::{forge_reads, items};
 use crate::{
     cli::{
         args::changes::{RevertArgs, RevertedPr},
-        client,
-        commands::create,
-        context::Context,
+        commands::operations,
         ui,
     },
-    client::connection::CommandPaths,
-    forge::{
-        capability::Capability,
-        items::{create::PullOptions, revert::MergedPull},
-    },
-    model::{Space, Workspace},
-    protocol::{ItemContext, operations::WorkspaceStart},
-    removal::UnsavedWork,
-    repository::Selector,
+    forge::items::create::PullOptions,
+    protocol::operations::OperationRef,
 };
-use shoal_forge::items::revert::revert_options;
 use shoal_protocol::links::OpenOutcome;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::links::revert::RevertOutcome;
 
+/// Start the daemon's revert from the chosen space and follow it to its
+/// end.
 pub(super) async fn revert(
     ctx: &CommandContext<PrRevertArgs>,
     selector: RevertedPr,
@@ -47,81 +34,13 @@ pub(super) async fn revert(
         ui::Fallback::CurrentDirectory(&reverting),
     );
     let space = space.await?;
-    let from = Reverting::of(ctx, space).await?;
-    if from.forge_reverts(ctx).await? {
-        let space = from.id().to_owned();
-        let outcome = items::revert_pull(SpaceSelector::id(&space), selector.item, options)
-            .send(&ctx.paths)
-            .await?;
-        return report(ctx, outcome, None);
-    }
-    let merged =
-        forge_reads::merged_pull(&ctx.paths, SpaceSelector::id(from.id()), selector.item).await?;
-    let Some(reverting) = revert_workspace(ctx, &from, &merged).await? else {
-        return Ok(1);
-    };
-    let options = revert_options(&merged.item, options);
-    let title = options.title.as_deref().unwrap_or_default();
-    let message = format!("{title}\n\nThis reverts {}.", merged.item.url);
-    if let Err(error) = revert_merge(ctx, &reverting, &merged, &message).await {
-        remove(ctx, &reverting).await?;
-        return Err(error.context(format!(
-            "could not revert {}; removed workspace {}",
-            merged.item.url, reverting.name
-        )));
-    }
-    let outcome = publish(ctx, SpaceSelector::id(&reverting.id), options)
-        .await
-        .with_context(|| {
-            format!(
-                "{} reverts {}, but opening its PR failed; retry with shoal pr open --workspace {}",
-                reverting.name,
-                merged.item.url,
-                shoal_selectors::Selector::from(reverting.number)
-            )
-        })?;
-    finish(ctx, &reverting).await?;
-    report(ctx, outcome, Some(&reverting))
-}
-
-/// The space a revert is opened from: a workspace, its worktree verified, or
-/// a running chat, which acts in its repository's registered checkout.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a lookup's result, read by the revert that made it"
-)]
-enum Reverting {
-    Workspace(Box<Workspace>),
-    Chat(Space),
-}
-
-impl Reverting {
-    async fn of(ctx: &Context, space: SpaceSelector) -> Result<Self> {
-        match crate::client::spaces::present_space(&ctx.paths, &space, Question::Control)
-            .await?
-            .map(crate::model::Space::into_workspace)
-        {
-            Some(Err(chat)) => Ok(Self::Chat(chat)),
-            _ => {
-                let workspace =
-                    crate::client::workspaces::verify(&ctx.paths, space.clone(), false).await?;
-                Ok(Self::Workspace(Box::new(workspace)))
-            }
-        }
-    }
-
-    fn id(&self) -> &SpaceId {
-        match self {
-            Self::Workspace(workspace) => &workspace.id,
-            Self::Chat(chat) => &chat.id,
-        }
-    }
-
-    async fn forge_reverts(&self, ctx: &Context) -> Result<bool> {
-        let context = ItemContext::space(SpaceSelector::id(self.id()));
-        let capabilities = client::capabilities(&ctx.paths, context.into()).await?;
-        Ok(capabilities.supports(Capability::RevertPrs))
-    }
+    let env = Some(crate::env::without_secrets(&ctx.env));
+    let started =
+        crate::client::operations::start_revert(space.clone(), selector.item, options, env);
+    let started = started.send(&ctx.paths).await?;
+    let operation = OperationRef::in_space(started.id, space);
+    let outcome: Box<RevertOutcome> = operations::follow_started(ctx, operation).await?;
+    report(ctx, *outcome)
 }
 
 fn revert_args(args: RevertArgs) -> Result<PullOptions> {
@@ -139,105 +58,27 @@ fn revert_args(args: RevertArgs) -> Result<PullOptions> {
     })
 }
 
-/// The revert workspace goes below the chat it reverts from, else below the
-/// caller's own space. `None` when setup failed.
-async fn revert_workspace(
-    ctx: &Context,
-    from: &Reverting,
-    merged: &MergedPull,
-) -> Result<Option<Workspace>> {
-    let pr = merged.item.pr.as_ref().context("only PRs revert")?;
-    let name = format!("revert-{}", merged.item.number);
-    let base = Some(format!("origin/{}", pr.base));
-    let preparing = match from {
-        Reverting::Workspace(workspace) => {
-            let repository = workspace.repository_id().clone();
-            start_workspace(ctx, repository, name, base, None).await?
+fn report(ctx: &CommandContext<PrRevertArgs>, reverted: RevertOutcome) -> Result<i32> {
+    if let Some(warning) = &reverted.warning {
+        eprintln!("warning: {warning}");
+    }
+    let opened = match reverted.outcome {
+        Some(OpenOutcome::Opened(opened)) => *opened,
+        Some(OpenOutcome::Proposed(proposed)) => {
+            return report_proposed(ctx, "Revert", &proposed);
         }
-        Reverting::Chat(chat) => {
-            let repository = (chat.repository_id().cloned())
-                .with_context(|| format!("chat {} has no repository to revert in", chat.name))?;
-            start_workspace(ctx, repository, name, base, Some(chat.id.clone())).await?
-        }
-    };
-    create::set_up(ctx, preparing).await
-}
-
-async fn start_workspace(
-    ctx: &Context,
-    repository: RepositoryId,
-    name: String,
-    base: Option<String>,
-    chat: Option<SpaceId>,
-) -> Result<Preparing<'_, CommandPaths>> {
-    let new = NewWorkspace {
-        base,
-        parent: chat.map(SpaceSelector::Id),
-        ..NewWorkspace::new(Selector::Id(repository), WorkspaceStart::Name(name))
-    };
-    preparation::create(&ctx.paths, new, crate::env::without_secrets(&ctx.env)).await
-}
-
-/// The daemon reverts the merge in the worktree setup ran in. A revert that
-/// conflicts needs a person or an agent to resolve, so it is abandoned.
-async fn revert_merge(
-    ctx: &Context,
-    workspace: &Workspace,
-    merged: &MergedPull,
-    message: &str,
-) -> Result<()> {
-    let workspace = SpaceSelector::id(&workspace.id);
-    let (merged, message) = (merged.clone(), message.to_owned());
-    crate::client::workspaces::revert_merge(&ctx.paths, workspace, merged, message).await
-}
-
-async fn remove(ctx: &Context, workspace: &Workspace) -> Result<()> {
-    crate::client::removal::remove(
-        &ctx.paths,
-        SpaceSelector::id(&workspace.id),
-        UnsavedWork::All,
-    )
-    .await
-    .map(drop)
-}
-
-/// Recorded as done, so that cleanup removes it once its PR merges.
-async fn finish(ctx: &Context, workspace: &Workspace) -> Result<()> {
-    let space = workspace.id.clone();
-    let done = shoal_protocol::assignments::Done {
-        cleanup: true,
-        ..Default::default()
-    };
-    (crate::client::assignments::mark_done(SpaceSelector::id(&space), done))
-        .send(&ctx.paths)
-        .await
-        .map(drop)
-}
-
-fn report(
-    ctx: &CommandContext<PrRevertArgs>,
-    outcome: OpenOutcome,
-    workspace: Option<&Workspace>,
-) -> Result<i32> {
-    let opened = match outcome {
-        OpenOutcome::Opened(opened) => *opened,
-        OpenOutcome::Proposed(proposed) => return report_proposed(ctx, "Revert", &proposed),
+        None => anyhow::bail!("the revert ended without its PR"),
     };
     print_warnings(&opened);
-    let text = match workspace {
+    let workspace = reverted.workspace.map(|workspace| *workspace);
+    let text = match &workspace {
         Some(workspace) => format!(
             "Revert opened from workspace {}: {}",
             workspace.name, opened.item.url
         ),
         None => format!("Revert opened: {}", opened.item.url),
     };
-    ctx.emit(
-        &text,
-        Revert {
-            opened,
-            workspace: workspace.cloned(),
-        },
-    )?;
+    ctx.emit(&text, Revert { opened, workspace })?;
     Ok(0)
 }
 

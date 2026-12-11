@@ -134,6 +134,27 @@ pub enum OperationMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         env: Option<BTreeMap<String, String>>,
     },
+    /// Revert the merged PR `pr`, else the space's linked PR, from the
+    /// space `space`, under the caller's scope: through the forge where it
+    /// reverts PRs, else with Git in a new workspace below the space. Its
+    /// worker runs with `env` as [`Self::StartOperation`] takes it.
+    /// Answers with [`super::Body::OperationStarted`].
+    StartRevert {
+        space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pr: Option<crate::forge::items::reference::ItemInput>,
+        options: PullOptions,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        env: Option<BTreeMap<String, String>>,
+    },
+    /// From the worker `worker` of the revert `revert`: record what its
+    /// last step did, and answer with the step to take next as
+    /// [`super::Body::RevertAction`].
+    StepRevert {
+        revert: i64,
+        worker: String,
+        event: crate::links::revert::RevertEvent,
+    },
 }
 
 impl OperationMethod {
@@ -141,6 +162,8 @@ impl OperationMethod {
         match self {
             Self::FollowOperation { .. } | Self::StartMove { .. } => Lifetime::Open,
             Self::StartOperation { .. }
+            | Self::StartRevert { .. }
+            | Self::StepRevert { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
@@ -267,6 +290,11 @@ pub enum OperationSpec {
     /// as when the machine restarted during it.
     FinishMove {
         record: Box<crate::transfer::MoveRecord>,
+    },
+    /// Carry out the revert `revert` records, a step at a time, as the
+    /// daemon answers what each step did.
+    Revert {
+        revert: i64,
     },
 }
 
@@ -424,7 +452,7 @@ impl OperationSpec {
             | Self::Merge { workspace, .. }
             | Self::Unmerge { workspace }
             | Self::Push { workspace, .. } => Some(workspace),
-            Self::Move { .. } | Self::FinishMove { .. } => None,
+            Self::Move { .. } | Self::FinishMove { .. } | Self::Revert { .. } => None,
         }
     }
 
@@ -440,7 +468,8 @@ impl OperationSpec {
             Self::OpenPull { .. }
             | Self::Push { .. }
             | Self::Move { .. }
-            | Self::FinishMove { .. } => None,
+            | Self::FinishMove { .. }
+            | Self::Revert { .. } => None,
         }
     }
 
@@ -453,6 +482,7 @@ impl OperationSpec {
             Self::Push { .. } => OperationKind::Push,
             Self::Move { .. } => OperationKind::Move,
             Self::FinishMove { .. } => OperationKind::FinishMove,
+            Self::Revert { .. } => OperationKind::Revert,
         }
     }
 }
@@ -466,6 +496,7 @@ shoal_states::states!(
         Push => "push",
         Move => "move",
         FinishMove => "finish_move",
+        Revert => "revert",
     }
 );
 
@@ -478,6 +509,7 @@ impl OperationKind {
             Self::Unmerge => "undoing a merge",
             Self::Push => "pushing",
             Self::Move | Self::FinishMove => "moving it",
+            Self::Revert => "reverting a PR",
         }
     }
 }
@@ -548,6 +580,7 @@ pub enum Outcome {
     Unmerged(Unmerged),
     Decided(Box<crate::approvals::ApprovalRequest>),
     Moved(crate::transfer::MoveReport),
+    Reverted(Box<crate::links::revert::RevertOutcome>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -588,7 +621,8 @@ outcomes!(
     Merged(MergedBranch),
     Unmerged(Unmerged),
     Decided(Box<crate::approvals::ApprovalRequest>),
-    Moved(crate::transfer::MoveReport)
+    Moved(crate::transfer::MoveReport),
+    Reverted(Box<crate::links::revert::RevertOutcome>)
 );
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -681,7 +715,9 @@ impl OperationMethod {
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
-            | Self::StartMove { .. } => false,
+            | Self::StartMove { .. }
+            | Self::StartRevert { .. }
+            | Self::StepRevert { .. } => false,
         }
     }
 
@@ -694,7 +730,9 @@ impl OperationMethod {
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
-            | Self::StartMove { .. } => false,
+            | Self::StartMove { .. }
+            | Self::StartRevert { .. }
+            | Self::StepRevert { .. } => false,
         }
     }
 }
@@ -714,7 +752,9 @@ impl OperationMethod {
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
-            | Self::ReportProgress { .. } => Forwarding::Never,
+            | Self::ReportProgress { .. }
+            | Self::StepRevert { .. } => Forwarding::Never,
+            Self::StartRevert { .. } => Forwarding::Online,
         }
     }
 
@@ -729,7 +769,9 @@ impl OperationMethod {
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
-            | Self::ReportProgress { .. } => None,
+            | Self::ReportProgress { .. }
+            | Self::StartRevert { .. }
+            | Self::StepRevert { .. } => None,
         }
     }
 
@@ -739,12 +781,14 @@ impl OperationMethod {
                 operation.space.as_ref().map(Target::Space)
             }
             Self::StartOperation { spec, .. } => spec.machine_space().map(Target::Space),
+            Self::StartRevert { space, .. } => Some(Target::Space(space)),
             // It names its spaces by ID, as a set.
             Self::StartMove { .. }
             | Self::StartWorkspace { .. }
             | Self::StartCreation { .. }
             | Self::StartChild { .. }
-            | Self::ReportProgress { .. } => None,
+            | Self::ReportProgress { .. }
+            | Self::StepRevert { .. } => None,
         }
     }
 }

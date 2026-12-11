@@ -339,8 +339,29 @@ the `auto_merge_at_head` capability tells the forges apart.
 
 A revert uses the forge's own where it has one. Elsewhere Shoal reverts the
 merge with Git in a new workspace, which opens the PR and goes once it merges.
-The daemon runs that revert under the workspace's lifecycle reservation and the
-repository's Git gate, after it verifies the worktree and its branch.
+The daemon picks the path, so `shoal pr revert` only starts the revert and
+follows it.
+
+A revert is one of `shoal-links`' operation records, which keeps the PR, the
+options, the space it is opened from, the caller's scope and what each step
+made. The daemon records each step before a worker takes it, and answers each
+report with the next step. After a restart it starts a new worker from the
+recorded step, which runs in the daemon's environment, not the caller's, and
+tells the caller how the revert ended. The forge's revert is one step; a
+restart during it ends the revert failed and asks the caller to check the
+forge, since Shoal cannot tell whether it opened a PR. A Git revert creates
+its workspace below the space it is opened from, prepares it, reverts, opens
+the PR and marks the workspace done. Each step is safe to repeat: the revert
+step aborts a half-made `git revert`, and makes none when HEAD is already the
+revert commit on the recorded start commit. The revert keeps its attachments
+in a directory of its own under the state directory until it ends.
+
+The revert commit is the point of no return. A failure or a cancel before it
+removes the workspace. After it, a cancel lets the revert finish, and a
+failure keeps the workspace and names the `shoal pr open` that opens its PR.
+
+The daemon runs the Git revert under the workspace's lifecycle reservation
+and the repository's Git gate, after it verifies the worktree and its branch.
 Its commit takes the workspace's `[env]` and `agent.git_profile`, as a
 publish's commands do. It runs without hooks, which could wait on the
 reservation it holds.

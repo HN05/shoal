@@ -210,9 +210,11 @@ pub(super) async fn handle(
             workspace,
             merged,
             message,
+            start,
         } => {
             let spaces = &manager.spaces;
-            (spaces.revert_merge(&**manager, &workspace, &merged, &message)).await?;
+            let reverting = (&*merged, message.as_str(), &start);
+            (spaces.revert_merge(&**manager, &workspace, reverting)).await?;
             Body::Ok
         }
         WorkspaceMethod::RefreshWorkspace { workspace } => Body::Refreshed(

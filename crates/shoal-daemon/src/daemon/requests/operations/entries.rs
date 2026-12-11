@@ -105,7 +105,8 @@ pub(in crate::daemon) async fn report(
                 | OperationKind::OpenPull
                 | OperationKind::Merge
                 | OperationKind::Unmerge
-                | OperationKind::Push => {}
+                | OperationKind::Push
+                | OperationKind::Revert => {}
             }
         }
     }

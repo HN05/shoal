@@ -87,11 +87,12 @@ dependencies = [
     "shoal-forge-types",
     "shoal-ids",
     "shoal-protocol",
+    "shoal-refs",
     "shoal-retry",
     "shoal-selectors",
     "shoal-states",
 ]
-dev-dependencies = ["shoal-core", "shoal-daemon", "shoal-refs"]
+dev-dependencies = ["shoal-core", "shoal-daemon"]
 
 [shoal-config-derive]
 dependencies = []
@@ -282,6 +283,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-refs",
     "shoal-selectors",
+    "shoal-states",
     "shoal-store",
     "shoal-text",
 ]

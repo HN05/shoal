@@ -76,6 +76,11 @@ impl Paths {
         self.state.join("moves")
     }
 
+    /// Where reverts keep copies of the files their PRs attach.
+    pub fn revert_files(&self) -> PathBuf {
+        self.state.join("reverts")
+    }
+
     #[cfg(unix)]
     pub fn prepare(&self) -> Result<()> {
         use anyhow::Context as _;

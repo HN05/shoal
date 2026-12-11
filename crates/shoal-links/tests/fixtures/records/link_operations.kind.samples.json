@@ -1,0 +1,132 @@
+[
+  {
+    "created_at": 1796480476,
+    "id": 1,
+    "kind": "revert",
+    "record": {
+      "revert": {
+        "from": "work",
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": null,
+          "body": null,
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": null
+        },
+        "pr": "https://forge.example/team/repo/pulls/4",
+        "scope": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "state": "asking",
+    "subject": "repo-0"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 2,
+    "kind": "revert",
+    "record": {
+      "revert": {
+        "files": "/state/reverts/1",
+        "from": "work",
+        "git": {
+          "base": "main",
+          "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
+          "name": "revert-4"
+        },
+        "options": {
+          "assignees": [],
+          "attachments": [
+            {
+              "alt": "Before",
+              "path": "/state/reverts/1/shot.png"
+            }
+          ],
+          "base": null,
+          "body": "![Before](</state/reverts/1/shot.png>)",
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Revert \"Fix\""
+        },
+        "pr": "https://forge.example/team/repo/pulls/4",
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "worker": "worker-1"
+      }
+    },
+    "state": "creating",
+    "subject": "repo-1"
+  },
+  {
+    "created_at": 1796480476,
+    "id": 3,
+    "kind": "revert",
+    "record": {
+      "revert": {
+        "from": "work",
+        "git": {
+          "base": "main",
+          "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
+          "name": "revert-4"
+        },
+        "opened": "https://forge.example/team/repo/pulls/9",
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": "main",
+          "body": "Reverts #4",
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Revert \"Fix\""
+        },
+        "pr": "https://forge.example/team/repo/pulls/4",
+        "resumed": true,
+        "scope": "agent",
+        "start": "0123456789abcdef0123456789abcdef01234567",
+        "workspace": "revert-4"
+      }
+    },
+    "state": "finishing",
+    "subject": "repo-2"
+  },
+  {
+    "claim": 7,
+    "created_at": 1796480476,
+    "id": 4,
+    "kind": "revert",
+    "record": {
+      "revert": {
+        "cancelled": true,
+        "failure": "setup failed",
+        "from": "work",
+        "git": {
+          "base": "main",
+          "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
+          "name": "revert-4"
+        },
+        "options": {
+          "assignees": [],
+          "attachments": [],
+          "base": "main",
+          "body": "Reverts #4",
+          "draft": null,
+          "labels": [],
+          "milestone": null,
+          "reviewers": [],
+          "title": "Revert \"Fix\""
+        },
+        "pr": "https://forge.example/team/repo/pulls/4",
+        "scope": "00000000-0000-0000-0000-000000000000",
+        "workspace": "revert-4"
+      }
+    },
+    "state": "removing",
+    "subject": "repo-3"
+  }
+]

@@ -466,6 +466,7 @@ response_bodies! {
     ContainerOverview(crate::containers::ContainerOverview),
     ContainerCatalog(crate::containers::ContainerCatalog),
     OperationStarted(operations::Started),
+    RevertAction(crate::links::revert::RevertAction),
     WorkspaceStarted(operations::StartedWorkspace),
     OperationEvent(operations::OperationEvent),
     OperationEnded(operations::Ended),

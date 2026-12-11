@@ -15,6 +15,7 @@ mod merge_path;
 mod merge_review;
 pub mod merge_warning;
 mod migrations;
+pub mod operations;
 pub mod place;
 pub mod pr;
 pub mod proposals;

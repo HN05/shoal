@@ -4605,6 +4605,7 @@ dependencies = [
  "shoal-protocol",
  "shoal-refs",
  "shoal-selectors",
+ "shoal-states",
  "shoal-store",
  "shoal-text",
  "tempfile",

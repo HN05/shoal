@@ -90,6 +90,20 @@ impl Display for OperationId {
     }
 }
 
+/// The ID a request names, such as a worker's step: the store refuses one
+/// that names no operation of the kind the request reads.
+impl From<i64> for OperationId {
+    fn from(id: i64) -> Self {
+        Self(id)
+    }
+}
+
+impl From<OperationId> for i64 {
+    fn from(id: OperationId) -> Self {
+        id.0
+    }
+}
+
 impl ToSql for OperationId {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
         self.0.to_sql()

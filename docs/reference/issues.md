@@ -573,6 +573,11 @@ It takes `pr open`'s options, except `--base`. The new PR's defaults are:
 made one. [Merges and reverts](approvals.md#merges-and-reverts) says when a
 scoped process may revert.
 
+The daemon runs the revert as one operation, which the command follows. Ctrl-C
+cancels it until its commit exists, and a second Ctrl-C stops following. A
+revert the daemon's restart cut off goes on once it is back, and the space
+that started it, or else its coordinator, hears how it ended.
+
 ### Where the forge reverts
 
 Where the forge reverts PRs, the forge opens the PR from a branch it creates.
@@ -582,10 +587,8 @@ the PR as opened, without linking it.
 ### Where Shoal reverts
 
 Elsewhere, Shoal creates a workspace on branch `revert-<number>`, from the base
-branch as `origin` has it. Setup runs as for any new workspace. A revert from a
-chat makes it a child of the chat. Any other goes
-[where a new space goes](../design/spaces.md#where-a-new-space-goes): below
-the reverting process's space, or top-level for your own.
+branch as `origin` has it, below the space the revert is opened from. Setup
+runs as for any new workspace.
 
 Shoal reverts the merge in one commit, as tracked commands of that workspace.
 It first establishes which commits the merge added. The merge is one of these:
@@ -607,8 +610,11 @@ new workspace. It marks that workspace done with cleanup, so the workspace goes
 once the revert merges.
 
 A revert that conflicts, or that changes nothing, removes the new workspace and
-fails. The error lists the conflicting files. When only opening the PR fails,
-the workspace stays for `shoal pr open --workspace`.
+fails. The error lists the conflicting files. Any other failure before the
+revert commit, or a cancel, removes the workspace too. Once the commit exists,
+a cancel lets the revert finish. When opening the PR fails, the workspace stays
+with its commit, and the error names the `shoal pr open --workspace` that
+opens its PR.
 
 ## Review a PR
 

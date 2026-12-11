@@ -7,21 +7,23 @@ use crate::{git, model::Workspace, state::WorkspaceState};
 use anyhow::{Context, Result, bail};
 use shoal_core::config::git_profiles::Git as Profiles;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_refs::CommitId;
 
 use git::revert::{Merge, Merged, Publishing, Reverted, Reverting};
 
 impl Spaces {
-    /// Commit the revert of `merged`'s merge with `message`. The lifecycle
-    /// reservation and the repository's Git gate exclude removal, renames
-    /// and restores meanwhile. A worktree that is no longer the recorded
-    /// one, or is off its branch, is refused before Git changes anything,
-    /// and a revert that conflicts is abandoned.
+    /// Commit the revert of `merged`'s merge with `message` on `start`,
+    /// the worktree's HEAD before the revert began, unless an earlier
+    /// call committed it there. The lifecycle reservation and the
+    /// repository's Git gate exclude removal, renames and restores
+    /// meanwhile. A worktree that is no longer the recorded one, or is off
+    /// its branch, is refused before Git changes anything, and a revert
+    /// that conflicts is abandoned.
     pub async fn revert_merge(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        merged: &MergedPull,
-        message: &str,
+        (merged, message, start): (&MergedPull, &str, &CommitId),
     ) -> Result<()> {
         let id = self.workspace(selector).await?.id;
         let reserved = self
@@ -29,7 +31,7 @@ impl Spaces {
             .await?;
         let workspace = self.workspace_by_id(&id).await?;
         let state = reserved.previous();
-        let result = (self.revert(daemon, &workspace, state, (merged, message))).await;
+        let result = (self.revert(daemon, &workspace, state, (merged, message, start))).await;
         (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         result
     }
@@ -39,7 +41,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         state: WorkspaceState,
-        (merged, message): (&MergedPull, &str),
+        (merged, message, start): (&MergedPull, &str, &CommitId),
     ) -> Result<()> {
         crate::target_checks::ready(workspace, state).require()?;
         let branch = workspace.require_branch("reverting a merge")?;
@@ -54,11 +56,10 @@ impl Spaces {
         };
         let merge = Merge::of(&workspace.path, &facts).await?;
         let publishing = self.publishing(daemon, workspace).await?;
-        let (start, _) = git::head_and_branch(&workspace.path).await?;
         let reverting = Reverting {
             merge: &merge,
             message,
-            start: &start,
+            start,
         };
         outcome(git::revert::revert(&workspace.path, &reverting, &publishing).await?)
     }
