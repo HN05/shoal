@@ -326,8 +326,8 @@ impl Hub {
                 self.take_handover(daemon, sent, answering).await?;
                 Reply::Streaming
             }
-            Call::Release { space } => {
-                self.hear_release(&member.id, &space).await?;
+            Call::Release { space, handover } => {
+                self.hear_release(&member.id, &space, handover).await?;
                 Reply::Delivered
             }
             Call::GoingDark {

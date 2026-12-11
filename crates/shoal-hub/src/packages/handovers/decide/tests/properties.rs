@@ -2,12 +2,26 @@
 use proptest::{option, prelude::*};
 use shoal_core::test_support::properties::config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_store::operations::OperationId;
 
 use super::super::{ClaimRefused, Event, Standing, Step, decide, decide_claim};
 use crate::packages::handovers::records::{Handover, HandoverState};
 
 fn plan() -> SpaceId {
     SpaceId::from("plan".to_owned())
+}
+
+/// The ID the store records the hand-over under.
+const CURRENT: i64 = 2;
+
+/// The hand-over a release names: the one recorded, or an earlier one.
+fn handover() -> impl Strategy<Value = OperationId> {
+    prop_oneof![Just(CURRENT), Just(CURRENT - 1)].prop_map(OperationId::from)
+}
+
+/// `standing`, as the store records it under [`CURRENT`].
+fn recorded(standing: Option<&Standing>) -> Option<(OperationId, &Standing)> {
+    standing.map(|standing| (OperationId::from(CURRENT), standing))
 }
 
 fn machine() -> impl Strategy<Value = MemberId> {
@@ -39,7 +53,7 @@ fn standing() -> impl Strategy<Value = Standing> {
 fn event() -> impl Strategy<Value = Event> {
     prop_oneof![
         Just(Event::Unanswered),
-        Just(Event::Released),
+        handover().prop_map(|handover| Event::Released { handover }),
         Just(Event::Back),
         machine().prop_map(|to| Event::Continue { to }),
         any::<bool>().prop_map(|answered| Event::Continued { answered }),
@@ -69,15 +83,28 @@ proptest! {
         before in option::of(standing()),
         event in event(),
     ) {
-        if let Ok(step) = decide(&plan(), before.as_ref(), event.clone()) {
+        if let Ok(step) = decide(&plan(), recorded(before.as_ref()), event.clone()) {
             let once = applied(before, step);
-            match decide(&plan(), once.as_ref(), event) {
+            match decide(&plan(), recorded(once.as_ref()), event) {
                 Ok(again) => prop_assert_eq!(applied(once.clone(), again), once),
                 Err(error) => prop_assert!(
                     format!("{error:#}").contains("waits for its machine's word"),
                     "{error:#}"
                 ),
             }
+        }
+    }
+
+    /// The hub takes a release only for the hand-over it records, and
+    /// changes nothing on one that names another.
+    #[test]
+    fn a_release_names_the_hand_over_it_takes(
+        before in option::of(standing()),
+        handover in handover(),
+    ) {
+        let decided = decide(&plan(), recorded(before.as_ref()), Event::Released { handover });
+        if handover != OperationId::from(CURRENT) {
+            prop_assert!(decided.is_err());
         }
     }
 

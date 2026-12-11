@@ -3,6 +3,7 @@
 //! returns its next state, or that it ends.
 use anyhow::{Result, bail};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_store::operations::OperationId;
 
 use super::records::{Handover, HandoverState};
 
@@ -22,8 +23,9 @@ pub(crate) enum Event {
     Placed { handover: Handover },
     /// That machine never read where the hub places it.
     Unanswered,
-    /// Its machine leaves it to the hub.
-    Released,
+    /// Its machine leaves it to the hub, as the placement of the hand-over
+    /// `handover` told it.
+    Released { handover: OperationId },
     /// Its machine is back: its link opened, it stays after all, or it asks
     /// whether a release the hub never confirmed went. It keeps each space
     /// the hub chose no machine for.
@@ -57,11 +59,18 @@ pub(crate) enum Step {
     Finish,
 }
 
-/// What `event` does to `standing`, the hand-over of the space `space`
-/// from a machine, none before one started. Refuses a placement or a
-/// release the hand-over does not allow.
-pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event) -> Result<Step> {
+/// What `event` does to the hand-over of the space `space` from a machine,
+/// `recorded` as its operation's ID and where it stands, none before one
+/// started. Refuses a placement the hand-over does not allow, and a release
+/// of any placement but the one it waits on.
+pub(crate) fn decide(
+    space: &SpaceId,
+    recorded: Option<(OperationId, &Standing)>,
+    event: Event,
+) -> Result<Step> {
     use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
+    let id = recorded.map(|(id, _)| id);
+    let standing = recorded.map(|(_, standing)| standing);
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     Ok(match event {
@@ -87,8 +96,15 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             Some(Released) if to.is_none() => Step::Finish,
             _ => Step::Unchanged,
         },
-        Event::Released => match state {
-            Some(Placed | Kept) => Step::Record(moved(space, standing, Released, to)),
+        Event::Released { handover } => match state {
+            Some(Placed | Kept) if id == Some(handover) => {
+                Step::Record(moved(space, standing, Released, to))
+            }
+            Some(Placed | Kept) => {
+                bail!(
+                    "the release of space {space} names another hand-over than the one that waits"
+                )
+            }
             _ => bail!("no hand-over of space {space} waits for its machine's word"),
         },
         Event::Continue { to: chosen } => match state {

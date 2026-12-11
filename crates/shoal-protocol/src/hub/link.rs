@@ -497,7 +497,8 @@ pub enum Call {
     /// The final package of `space` from a machine shutting down, written
     /// up the call's duplex stream as for [`Call::Keep`]. The hub places
     /// `start` among the other connected machines, and writes the
-    /// placement on its side as an optional [`Decision`](super::placement::Decision) in JSON. It
+    /// placement on its side as an optional
+    /// [`HandoverPlacement`](super::packages::HandoverPlacement) in JSON. It
     /// continues the space once the machine leaves it with
     /// [`Call::Release`]. Answered with [`Reply::Streaming`].
     HandOver {
@@ -508,8 +509,13 @@ pub enum Call {
     /// A shutting-down machine's word that it read where the hub sends the
     /// space `space` it handed over, and leaves it: only now does the hub
     /// continue the space there, so one whose machine gave up waiting
-    /// stays. Answered with [`Reply::Delivered`].
-    Release { space: SpaceId },
+    /// stays. It names the hand-over whose placement it read, so the hub
+    /// refuses a word that arrives after a later placement. Answered with
+    /// [`Reply::Delivered`].
+    Release {
+        space: SpaceId,
+        handover: super::packages::HandoverId,
+    },
     /// A machine's word that the shutdown it handed its spaces over for was
     /// cancelled, so it stays: the hub has it retire the spaces taken over
     /// from it now, and those claimed later as each is. Answered with
@@ -754,7 +760,7 @@ impl Call {
             | Self::Kept { space }
             | Self::Fetch { space, .. }
             | Self::HandOver { space, .. }
-            | Self::Release { space }
+            | Self::Release { space, .. }
             | Self::Continue { space, .. }
             | Self::Owner { space }
             | Self::Claim { space, .. }

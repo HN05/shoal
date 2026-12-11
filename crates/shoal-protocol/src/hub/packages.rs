@@ -54,6 +54,20 @@ impl Destination {
     }
 }
 
+/// The hub's record of a space's hand-over from one machine, which a
+/// placement starts and that machine's release names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct HandoverId(pub i64);
+
+/// Where the hub sends a space a machine hands over, under the hand-over
+/// whose placement chose it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HandoverPlacement {
+    pub handover: HandoverId,
+    pub destination: Destination,
+}
+
 #[derive(Debug)]
 pub enum Handed {
     Went(Destination),

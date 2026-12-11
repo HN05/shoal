@@ -1,6 +1,7 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::link::{Call, Reply};
+use shoal_protocol::hub::packages::HandoverId;
 use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
 use shoal_protocol::priority::Priority;
 use std::sync::Arc;
@@ -187,6 +188,7 @@ fn an_answer_to_a_call_about_one_space_acts_for_it() {
         },
         Call::Release {
             space: space.clone(),
+            handover: HandoverId(1),
         },
     ];
 

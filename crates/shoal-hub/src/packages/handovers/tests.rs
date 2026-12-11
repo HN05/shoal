@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use shoal_protocol::{
     alerts::AlertKind,
-    hub::packages::Destination,
+    hub::packages::{Destination, HandoverId, HandoverPlacement},
     placement::{
         Placed, Placement, Reason,
         snapshot::{AgentStart, Lifetime, Request},
@@ -150,9 +150,13 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
     };
     let ((written, ended_stream), ()) = tokio::join!(hand_over(&hub, "plan", b"plan"), answering);
     ended_stream.unwrap();
-    let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
-    let Some(Destination::Machine(decision)) = destination else {
-        panic!("{destination:?}");
+    let placement: Option<HandoverPlacement> = serde_json::from_slice(&written).unwrap();
+    let Some(HandoverPlacement {
+        handover,
+        destination: Destination::Machine(decision),
+    }) = placement
+    else {
+        panic!("{placement:?}");
     };
     assert_eq!(decision.machine, own);
     assert_eq!(kept(&hub, "plan").as_deref(), Some(&b"plan"[..]));
@@ -160,8 +164,8 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
     // Only the laptop's word that it leaves the space continues it, once.
     let (laptop, plan) = (member("laptop"), space("plan"));
     keep_continuing(&hub);
-    hub.hear_release(&laptop, &plan).await.unwrap();
-    assert!(hub.hear_release(&laptop, &plan).await.is_err());
+    hub.hear_release(&laptop, &plan, handover).await.unwrap();
+    assert!(hub.hear_release(&laptop, &plan, handover).await.is_err());
     // The stand-in continues nothing, so the user hears the space stays.
     let failed = alerted(&hub, AlertKind::HandoverFailed).await;
     assert!(failed.contains("stays on laptop"), "{failed}");
@@ -180,8 +184,8 @@ async fn the_hub_continues_a_released_space_from_its_record_as_after_a_restart()
     report(&hub, "laptop", &["plan"]).await;
     let (laptop, plan) = (member("laptop"), space("plan"));
     let desk = Destination::Machine(decision("desk"));
-    (hub.record_placed((&laptop, &plan), &desk)).await.unwrap();
-    hub.hear_release(&laptop, &plan).await.unwrap();
+    let handover = (hub.record_placed((&laptop, &plan), &desk)).await.unwrap();
+    hub.hear_release(&laptop, &plan, handover).await.unwrap();
     // Nothing continued it before the restart; its record alone does.
     keep_continuing(&hub);
     let failed = alerted(&hub, AlertKind::HandoverFailed).await;
@@ -193,21 +197,24 @@ async fn the_hub_continues_a_released_space_from_its_record_as_after_a_restart()
 /// launch its agent and that has no other machine connected, and release
 /// it there.
 async fn keep_on_hub(hub: &Arc<Hub>) {
-    place_on_hub(hub).await;
-    (hub.hear_release(&member("laptop"), &space("plan")))
+    let handover = place_on_hub(hub).await;
+    (hub.hear_release(&member("laptop"), &space("plan"), handover))
         .await
         .unwrap();
 }
 
 /// Have the laptop hand `plan` over where no machine can take it, so the
-/// hub places it on itself and waits for the laptop's release.
-async fn place_on_hub(hub: &Arc<Hub>) {
+/// hub places it on itself and waits for the laptop's release; the
+/// hand-over that placement records.
+async fn place_on_hub(hub: &Arc<Hub>) -> HandoverId {
     let own = hub.own_member().await.unwrap();
     stand_in::describe(hub, &own, &[]);
     let (written, ended_stream) = hand_over(hub, "plan", b"plan").await;
     ended_stream.unwrap();
-    let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
-    assert_eq!(destination, Some(Destination::Hub));
+    let placement: Option<HandoverPlacement> = serde_json::from_slice(&written).unwrap();
+    let placement = placement.expect("the hub places the space");
+    assert_eq!(placement.destination, Destination::Hub);
+    placement.handover
 }
 
 #[tokio::test]
@@ -215,13 +222,34 @@ async fn a_release_that_reaches_the_hub_after_it_answered_that_the_space_stays_i
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["plan"]).await;
-    place_on_hub(&hub).await;
+    let handover = place_on_hub(&hub).await;
     let (laptop, plan) = (member("laptop"), space("plan"));
     // The laptop asks about a release whose word is still on its way.
     let unchosen = hub.keep_unchosen(&laptop, vec![plan.clone()]).await;
     assert_eq!(unchosen.unwrap(), std::slice::from_ref(&plan));
     assert_eq!(state(&hub, "plan").await, None);
-    assert!(hub.hear_release(&laptop, &plan).await.is_err());
+    assert!(hub.hear_release(&laptop, &plan, handover).await.is_err());
+}
+
+#[tokio::test]
+async fn a_release_that_reaches_the_hub_after_a_later_placement_leaves_that_placement() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    let first = place_on_hub(&hub).await;
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    // The first release's answer timed out, and the laptop asked about it.
+    let unchosen = hub.keep_unchosen(&laptop, vec![plan.clone()]).await;
+    assert_eq!(unchosen.unwrap(), std::slice::from_ref(&plan));
+    let second = place_on_hub(&hub).await;
+    assert_ne!(first, second);
+    // The first release arrives only now.
+    assert!(hub.hear_release(&laptop, &plan, first).await.is_err());
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Kept));
+    // The second hand-over failed before its release, so the laptop keeps
+    // the space once it is back.
+    hub.hear_stay(&StandIn::default(), &laptop).await;
+    assert_eq!(state(&hub, "plan").await, None);
 }
 
 #[tokio::test]

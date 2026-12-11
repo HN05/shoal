@@ -25,9 +25,10 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
         to: Some(member("desk")),
         ..Handover::of(&plan)
     };
-    let _ = change(&tx, (&laptop, &plan), Event::Placed { handover }).unwrap();
+    let (placed, _) = place(&tx, (&laptop, &plan), handover).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Placed));
-    let _ = change(&tx, (&laptop, &plan), Event::Released).unwrap();
+    let released = Event::Released { handover: placed };
+    let _ = change(&tx, (&laptop, &plan), released).unwrap();
     let to = member("desk");
     let (_, moved) = change(&tx, (&laptop, &plan), Event::Continue { to }).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));

@@ -1,5 +1,20 @@
 use super::*;
 
+/// The ID the store records the hand-over of `plan` under.
+fn current() -> OperationId {
+    OperationId::from(7)
+}
+
+/// The ID of an earlier hand-over of `plan`, which ended.
+fn earlier() -> OperationId {
+    OperationId::from(6)
+}
+
+/// `standing`, as the store records it under [`current`].
+fn recorded(standing: Option<&Standing>) -> Option<(OperationId, &Standing)> {
+    standing.map(|standing| (current(), standing))
+}
+
 fn member(id: &str) -> MemberId {
     MemberId::from(id.to_owned())
 }
@@ -21,7 +36,7 @@ fn standing(state: HandoverState, to: Option<&str>) -> Standing {
 
 /// The state `event` moves `before` to, none once the hand-over ends.
 fn after(before: Option<Standing>, event: Event) -> Option<HandoverState> {
-    match decide(&plan(), before.as_ref(), event).unwrap() {
+    match decide(&plan(), recorded(before.as_ref()), event).unwrap() {
         Step::Unchanged => before.map(|before| before.state),
         Step::Record(after) | Step::Replace(after) => Some(after.state),
         Step::Finish => None,
@@ -45,11 +60,30 @@ fn a_placement_waits_for_the_release_on_a_machine_or_on_the_hub() {
 fn a_release_comes_once() {
     let placed = Some(standing(HandoverState::Placed, Some("desk")));
     assert_eq!(
-        after(placed, Event::Released),
+        after(
+            placed,
+            Event::Released {
+                handover: current()
+            }
+        ),
         Some(HandoverState::Released)
     );
     let again = Some(standing(HandoverState::Released, Some("desk")));
-    assert!(decide(&plan(), again.as_ref(), Event::Released).is_err());
+    let released = Event::Released {
+        handover: current(),
+    };
+    assert!(decide(&plan(), recorded(again.as_ref()), released).is_err());
+}
+
+#[test]
+fn a_release_of_an_earlier_placement_leaves_the_later_one() {
+    for state in [HandoverState::Placed, HandoverState::Kept] {
+        let placed = standing(state, Some("desk"));
+        let late = Event::Released {
+            handover: earlier(),
+        };
+        assert!(decide(&plan(), recorded(Some(&placed)), late).is_err());
+    }
 }
 
 #[test]
@@ -75,7 +109,7 @@ fn a_space_kept_on_the_hub_continues_on_the_machine_chosen_later_unless_it_staye
     let kept = Some(standing(HandoverState::Released, None));
     let continued = decide(
         &plan(),
-        kept.as_ref(),
+        recorded(kept.as_ref()),
         Event::Continue { to: member("desk") },
     );
     let Step::Record(continuing) = continued.unwrap() else {

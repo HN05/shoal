@@ -171,22 +171,23 @@ impl Hub {
         deadline: Instant,
     ) -> Handed {
         let placed = self.placed_by(daemon, route, space, deadline);
-        let destination = match placed.await {
-            Ok(destination) => destination,
+        let placement = match placed.await {
+            Ok(placement) => placement,
             Err(why) => return self.stays(&space.id, why).await,
         };
         let releasing = match self.leave_space(daemon, &space.id).await {
             Ok(releasing) => releasing,
             Err(why) => return self.stays(&space.id, why).await,
         };
-        let released = self.release(route, &space.id, deadline).await;
+        let releasing_as = (&space.id, placement.handover);
+        let released = self.release(route, releasing_as, deadline).await;
         if !matches!(released, Some(Ok(Reply::Delivered))) {
             log!(
                 "hub: the hub did not take space {} as released: {released:?}",
                 space.name
             );
         }
-        let handed = released_as(released, destination);
+        let handed = released_as(released, placement.destination);
         match &handed {
             Handed::Went(_) => self.record_handing(&space.id, Event::Confirmed).await,
             Handed::Stayed(_) => self.stays_after_leaving(daemon, &space.id).await,

@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{
         link::{Call, Reply},
-        packages::Destination,
+        packages::{HandoverId, HandoverPlacement},
     },
     model::Space,
 };
@@ -24,10 +24,10 @@ impl Hub {
         route: &Route,
         space: &Space,
         deadline: Instant,
-    ) -> std::result::Result<Destination, String> {
+    ) -> std::result::Result<HandoverPlacement, String> {
         let handing = self.send_final_package(daemon, route, space);
         match tokio::time::timeout_at(deadline, handing).await {
-            Ok(Ok(Some(destination))) => Ok(destination),
+            Ok(Ok(Some(placement))) => Ok(placement),
             Ok(Ok(None)) => Err("the hub has no start to place it by".to_owned()),
             Ok(Err(error)) => {
                 log!("hub: could not hand space {} over: {error:#}", space.name);
@@ -44,7 +44,7 @@ impl Hub {
         daemon: &dyn Daemon,
         route: &Route,
         space: &Space,
-    ) -> Result<Option<Destination>> {
+    ) -> Result<Option<HandoverPlacement>> {
         match route {
             Route::Link(calls) => self.hand_over_space(daemon, calls, space).await,
             Route::Own(own) => self.hand_over_own(daemon, own, space).await,
@@ -52,20 +52,24 @@ impl Hub {
     }
 
     /// Tell the hub on `route` that this machine leaves the space `id`
-    /// where the hub sends it, and the hub's answer, none when it did not
-    /// come by `deadline`.
+    /// where the placement of the hand-over `handover` sends it, and the
+    /// hub's answer, none when it did not come by `deadline`.
     pub(super) async fn release(
         &self,
         route: &Route,
-        id: &SpaceId,
+        (id, handover): (&SpaceId, HandoverId),
         deadline: Instant,
     ) -> Option<Result<Reply>> {
         match route {
             Route::Link(calls) => {
-                let release = calls.call(Call::Release { space: id.clone() });
+                let space = id.clone();
+                let release = calls.call(Call::Release { space, handover });
                 tokio::time::timeout_at(deadline, release).await.ok()
             }
-            Route::Own(own) => Some(self.release_own(own, id).await.map(|()| Reply::Delivered)),
+            Route::Own(own) => {
+                let released = self.release_own(own, id, handover).await;
+                Some(released.map(|()| Reply::Delivered))
+            }
         }
     }
 
@@ -77,7 +81,7 @@ impl Hub {
         daemon: &dyn Daemon,
         calls: &Calls,
         space: &Space,
-    ) -> Result<Option<Destination>> {
+    ) -> Result<Option<HandoverPlacement>> {
         // Taken before the package, so a copy that changes after it differs.
         let state = daemon.packages().package_state(space).await?;
         let delivered = self.deliver_final_package(daemon, calls, space);
@@ -94,7 +98,7 @@ impl Hub {
         daemon: &dyn Daemon,
         calls: &Calls,
         space: &Space,
-    ) -> Result<Option<Destination>> {
+    ) -> Result<Option<HandoverPlacement>> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();

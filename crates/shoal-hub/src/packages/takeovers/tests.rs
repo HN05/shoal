@@ -80,10 +80,10 @@ async fn hand_to_desk(hub: &Hub) {
         SpaceId::from("plan".to_owned()),
     );
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
-    (hub.record_placed((&laptop, &plan), &destination))
+    let handover = (hub.record_placed((&laptop, &plan), &destination))
         .await
         .unwrap();
-    hub.hear_release(&laptop, &plan).await.unwrap();
+    hub.hear_release(&laptop, &plan, handover).await.unwrap();
     let to = MemberId::from("desk".to_owned());
     (hub.record_handover((&laptop, &plan), Event::Continue { to }))
         .await

@@ -613,9 +613,8 @@ module machines {
   // The word reaches the hub, which takes the release only while it waits
   // for it (`Event::Released`), and only for the placement the word names.
   // The hub calls each of a link's calls in a task of its own, so a word
-  // can arrive after the machine's later calls. The code's word names only
-  // the space (#4704); the spec follows the design. A machine that still
-  // waits hears the answer or not.
+  // can arrive after the machine's later calls. A machine that still waits
+  // hears the answer or not.
   action wordArrives(m: str, answered: bool): bool = all {
     val x = at(m)
     val h = hub.handover.get(m)

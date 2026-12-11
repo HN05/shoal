@@ -1172,7 +1172,11 @@ goes ahead, as any hand-over does, and that machine retires its copy.
 
 The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
-agents' restores. So a machine that gave up waiting keeps its space. One whose
+agents' restores. Its word names the hand-over whose placement it read, and
+the hub takes it only for the hand-over that waits for it. The hub handles
+each call of a link in a task of its own, so a word can arrive after the
+machine's later calls, and one from an earlier placement leaves a later one
+alone. So a machine that gave up waiting keeps its space. One whose
 word went unanswered keeps no restore, since the space may have gone. Once its
 link opens again, it asks the hub about each such space whose answer it no
 longer waits for. A claim on the release carries it from the question to the

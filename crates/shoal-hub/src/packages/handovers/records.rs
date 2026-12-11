@@ -2,7 +2,7 @@
 //! taken over: one operation of its operations kind of machines, whose
 //! subject is the machine the space leaves and whose state says where the
 //! space stands, until that machine retired its copy.
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
@@ -186,13 +186,24 @@ pub(crate) fn change(
     event: Event,
 ) -> Result<(Step, FollowUps)> {
     let recorded = of_space(&tx.state(), from, space)?;
-    let step = decide(
-        space,
-        recorded.as_ref().map(|recorded| &recorded.standing),
-        event,
-    )?;
+    let current = (recorded.as_ref()).map(|recorded| (recorded.id, &recorded.standing));
+    let step = decide(space, current, event)?;
     let follow_ups = apply(tx, (from, space), recorded.as_ref(), &step)?;
     Ok((step, follow_ups))
+}
+
+/// Record that the hub places the space `space`, which `from` hands over,
+/// as `handover` says, and return the ID of the hand-over that placement
+/// records, which the machine's release names, with what follows.
+pub(crate) fn place(
+    tx: &Write<'_>,
+    (from, space): (&MemberId, &SpaceId),
+    handover: Handover,
+) -> Result<(OperationId, FollowUps)> {
+    let (_, follow_ups) = change(tx, (from, space), Event::Placed { handover })?;
+    let placed = of_space(&tx.state(), from, space)?;
+    let placed = placed.with_context(|| format!("no placement of space {space} is recorded"))?;
+    Ok((placed.id, follow_ups))
 }
 
 /// Record `step` of the hand-over of `space` from `from`, which stood as
