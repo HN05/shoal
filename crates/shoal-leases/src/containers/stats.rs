@@ -18,6 +18,7 @@ const PROJECT_LABEL: &str = "com.docker.compose.project";
 mod api;
 mod commands;
 mod sample;
+mod swap;
 
 impl Leases {
     /// What the containers of each workspace whose project may run use,

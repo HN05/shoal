@@ -140,3 +140,16 @@ proptest! {
         prop_assert!(usage.memory_bytes <= memory);
     }
 }
+
+#[test]
+fn a_cgroup_v1_sample_counts_what_the_container_swapped_out() {
+    let sample: Sample = serde_json::from_str(
+        r#"{"memory_stats": {"usage": 3145728,
+            "stats": {"total_inactive_file": 1048576, "total_swap": 4194304}}}"#,
+    )
+    .unwrap();
+    assert!(sample.reports_swap());
+    assert_eq!(usage(&sample).memory_bytes, (2 << 20) + (4 << 20));
+    let v2: Sample = serde_json::from_str(r#"{"memory_stats": {"usage": 1024}}"#).unwrap();
+    assert!(!v2.reports_swap());
+}

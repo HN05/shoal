@@ -414,6 +414,14 @@ daemon inherited and Docker's contexts. It computes CPU and memory as
 serves, such as one over SSH, or the socket does not answer, the daemon runs
 the runtime's `ps` and `stats` instead.
 
+A container's memory counts what it swapped out at full size, as a job's
+peak does. The stats say so on cgroup v1 with swap accounting on. On cgroup
+v2 they leave it out, so the daemon reads `memory.swap.current` from the
+container's cgroup on the host, which it finds through the container's
+process. A runtime in a VM, such as Docker Desktop, runs its containers out
+of the host's reach, and their swap does not count. Neither does that of the
+containers the runtime's commands read.
+
 Work that leaves the workspace's environment, such as work handed to a shared
 server, counts only for the machine.
 

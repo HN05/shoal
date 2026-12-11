@@ -9,7 +9,7 @@ use serde::Deserialize;
 use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 
-use super::{PROJECT_LABEL, sample};
+use super::{PROJECT_LABEL, sample, swap};
 use crate::containers::engine::Engine;
 use shoal_protocol::containers::ContainerProject;
 
@@ -79,11 +79,19 @@ fn project_usage(
     })
 }
 
-/// What container `id` uses, or nothing once it has gone.
+/// What container `id` uses, its swap included, or nothing once it has
+/// gone. Its cgroup's swap counts where the sample does not say.
 async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
     let path = format!("/containers/{id}/stats?stream=false");
-    let sample = engine.get::<sample::Sample>(&path).await?;
-    Ok(sample.as_ref().map(sample::usage).unwrap_or_default())
+    let Some(sample) = engine.get::<sample::Sample>(&path).await? else {
+        return Ok(ContainerUsage::default());
+    };
+    let mut usage = sample::usage(&sample);
+    if !sample.reports_swap() {
+        let swapped = swap::cgroup_swap(engine, id).await.unwrap_or(0);
+        usage.memory_bytes = usage.memory_bytes.saturating_add(swapped);
+    }
+    Ok(usage)
 }
 
 /// One running container of `GET /containers/json`.

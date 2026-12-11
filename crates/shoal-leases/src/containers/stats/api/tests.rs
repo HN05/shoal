@@ -30,8 +30,8 @@ impl StandIn {
         Self::serve_after(Duration::ZERO, answers)
     }
 
-    /// Serve `answers`, each `delay` after its request, as a sample's second
-    /// reading comes.
+    /// Serve `answers`, each stats sample `delay` after its request, as its
+    /// second reading comes.
     fn serve_after(delay: Duration, answers: &[(&str, u16, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("podman.sock");
@@ -90,7 +90,9 @@ async fn answer(
     let request = String::from_utf8(request).unwrap();
     let path = request.split_whitespace().nth(1).unwrap().to_owned();
     asked.lock().unwrap().push(path.clone());
-    tokio::time::sleep(delay).await;
+    if path.contains("/stats") {
+        tokio::time::sleep(delay).await;
+    }
     let (status, body) = (answers.get(&path).cloned())
         .or_else(|| (path == "/_ping").then(|| (200, "OK".to_owned())))
         .unwrap_or((404, r#"{"message": "no such container"}"#.into()));
@@ -178,16 +180,16 @@ async fn each_project_adds_up_the_samples_of_its_own_containers() {
             ("c".into(), Ok(ContainerUsage::default())),
         ]
     );
-    assert_eq!(
-        engine.asked(),
-        [
-            "/_ping",
-            "/containers/a1/stats?stream=false",
-            "/containers/a2/stats?stream=false",
-            "/containers/b1/stats?stream=false",
-            LISTING,
-        ]
-    );
+    // On Linux each sample also inspects its container, for its cgroup.
+    let mut asked = vec!["/_ping".to_owned(), LISTING.to_owned()];
+    for id in ["a1", "a2", "b1"] {
+        asked.push(format!("/containers/{id}/stats?stream=false"));
+        if cfg!(target_os = "linux") {
+            asked.push(format!("/containers/{id}/json"));
+        }
+    }
+    asked.sort();
+    assert_eq!(engine.asked(), asked);
 }
 
 #[tokio::test]
@@ -277,8 +279,8 @@ async fn every_container_is_sampled_at_once() {
     let read = by_workspace(read(&engine, &[project("a")]).await);
     let took = started.elapsed();
     assert_eq!(read, [("a".into(), Ok(usage(100.0, 100)))]);
-    // The listing's second, then one for every sample together.
-    assert!(took < Duration::from_secs(3), "the samples took {took:?}");
+    // One second for every sample together.
+    assert!(took < Duration::from_secs(2), "the samples took {took:?}");
 }
 
 #[tokio::test(start_paused = true)]

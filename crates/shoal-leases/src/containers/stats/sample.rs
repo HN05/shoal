@@ -84,12 +84,31 @@ fn cpu_percent(now: &Cpu, before: &Cpu) -> f64 {
 }
 
 /// cgroup v1 names the inactive cache `total_inactive_file`, and v2
-/// `inactive_file`.
+/// `inactive_file`. What the container swapped out counts at full size, as
+/// a job's peak counts it.
 fn memory_bytes(memory: &Memory) -> u64 {
     let below_usage =
         |name| (memory.stats.get(name).copied()).filter(|inactive| *inactive < memory.usage);
     let inactive = below_usage("total_inactive_file").or_else(|| below_usage("inactive_file"));
-    memory.usage - inactive.unwrap_or(0)
+    let resident = memory.usage - inactive.unwrap_or(0);
+    resident.saturating_add(swap_bytes(memory).unwrap_or(0))
+}
+
+/// What the container swapped out, where its stats say: cgroup v1 counts
+/// it with swap accounting on, and v2's stats leave it out.
+fn swap_bytes(memory: &Memory) -> Option<u64> {
+    (memory
+        .stats
+        .get("total_swap")
+        .or_else(|| memory.stats.get("swap")))
+    .copied()
+}
+
+impl Sample {
+    /// Whether its stats say what the container swapped out.
+    pub(super) fn reports_swap(&self) -> bool {
+        swap_bytes(&self.memory_stats).is_some()
+    }
 }
 
 #[cfg(test)]
