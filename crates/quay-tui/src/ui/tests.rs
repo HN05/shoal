@@ -1,0 +1,260 @@
+use quay_core::{
+    Model, Msg,
+    fixtures::{model_with, post, space, thread, workspace},
+};
+use ratatui::{Terminal, backend::TestBackend, style::Color};
+use shoal_protocol::subscriptions::records::Record;
+
+use super::{Palette, draw};
+use crate::shell::{Focus, Shell, Tab};
+
+/// A model that shows the thread of a space with a question that waits and
+/// a thread the user answered.
+fn shown() -> Model {
+    let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
+    let answered = thread(
+        "w1",
+        1,
+        2,
+        false,
+        vec![
+            post(2, "space", "Keeping it.", 0),
+            post(3, "user", "Fine.", 0),
+        ],
+    );
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(asked)),
+        Record::Thread(Box::new(answered)),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model
+}
+
+/// What a terminal of `columns` by `rows` shows of `model` under `shell`.
+fn screen(model: &Model, shell: &Shell, columns: u16, rows: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(columns, rows)).unwrap();
+    terminal
+        .draw(|frame| {
+            draw(frame, &model.screen(), shell);
+        })
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    (0..rows)
+        .map(|row| {
+            let line: String = (0..columns)
+                .map(|column| buffer[(column, row)].symbol())
+                .collect();
+            format!("{}\n", line.trim_end())
+        })
+        .collect()
+}
+
+fn tabs(model: &Model) -> Vec<Tab> {
+    let mut tabs = vec![Tab::Session];
+    if let quay_core::views::Main::Thread(view) = model.screen().main {
+        tabs.extend(view.threads.iter().map(|tab| Tab::Thread(tab.thread)));
+    }
+    tabs
+}
+
+fn filled() -> Palette {
+    Palette::over(Some((30, 30, 46)))
+}
+
+#[test]
+fn every_tab_draws_at_every_size_with_and_without_fills() {
+    let model = shown();
+    for palette in [Palette::default(), filled()] {
+        for tab in tabs(&model) {
+            for (columns, rows) in [(1, 1), (8, 3), (20, 6), (40, 10), (66, 30), (120, 40)] {
+                let mut shell = Shell {
+                    focus: Focus::Thread,
+                    palette,
+                    ..Shell::default()
+                };
+                shell.thread.show(tab);
+                screen(&model, &shell, columns, rows);
+                shell.help = true;
+                screen(&model, &shell, columns, rows);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_thread_tab_shows_its_posts_and_the_session_tab_does_not() {
+    let model = shown();
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    let session = screen(&model, &shell, 80, 24);
+    assert!(!session.contains("Keeping it."), "{session}");
+    shell.thread.show(tabs(&model)[2]);
+    let answered = screen(&model, &shell, 80, 24);
+    assert!(
+        answered.contains("Keeping it.") && answered.contains("Fine."),
+        "{answered}"
+    );
+}
+
+#[test]
+fn a_narrow_terminal_shows_only_the_pane_with_the_keys() {
+    let model = shown();
+    let mut shell = Shell::default();
+    let threads = screen(&model, &shell, 60, 20);
+    assert!(
+        threads.contains("Quay") && !threads.contains("NORMAL"),
+        "{threads}"
+    );
+    shell.focus = Focus::Thread;
+    let thread = screen(&model, &shell, 60, 20);
+    assert!(
+        thread.contains("NORMAL") && !thread.contains("Quay"),
+        "{thread}"
+    );
+}
+
+#[test]
+fn a_fill_is_never_the_default_colour() {
+    assert!(matches!(filled().band, Some(Color::Rgb(..))));
+}
+
+#[test]
+fn every_panel_tab_draws_at_every_size() {
+    use quay_core::messages::PanelTab;
+    for tab in PanelTab::ALL {
+        let mut model = shown();
+        model.update(Msg::OpenPanel(tab));
+        let shell = Shell {
+            focus: Focus::Thread,
+            palette: filled(),
+            ..Shell::default()
+        };
+        for (columns, rows) in [(1, 1), (8, 3), (20, 6), (66, 30), (120, 40)] {
+            screen(&model, &shell, columns, rows);
+        }
+    }
+}
+
+#[test]
+fn a_panel_shows_in_the_thread_s_place_under_its_title() {
+    let mut model = shown();
+    model.update(Msg::OpenPanel(quay_core::messages::PanelTab::Pr));
+    let shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    let panel = screen(&model, &shell, 80, 24);
+    assert!(
+        panel.contains("fix")
+            && panel.contains("links no PR")
+            && !panel.contains("Message the agent"),
+        "{panel}"
+    );
+}
+
+#[test]
+fn the_open_items_draw_at_every_size() {
+    use quay_core::fixtures::{NOW, REPOSITORY, open_item, open_items};
+    let mut model = shown();
+    let items = vec![open_item("issue", 3, "Old bug"), open_item("pr", 9, "Fix")];
+    model.update(open_items(items, Some(NOW), Some("offline")));
+    model.update(Msg::ShowItems(REPOSITORY.parse().unwrap()));
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        palette: filled(),
+        ..Shell::default()
+    };
+    shell.items.cursor = 1;
+    for (columns, rows) in [(1, 1), (8, 3), (20, 6), (66, 30), (120, 40)] {
+        screen(&model, &shell, columns, rows);
+    }
+    let wide = screen(&model, &shell, 100, 30);
+    assert!(
+        wide.contains("#9 Fix") && wide.contains("offline"),
+        "{wide}"
+    );
+}
+
+#[test]
+fn the_settings_show_each_setting_with_its_value() {
+    let mut model = shown();
+    model.update(Msg::OpenSettings);
+    let shell = Shell {
+        focus: Focus::Thread,
+        palette: filled(),
+        ..Shell::default()
+    };
+    for (columns, rows) in [(1, 1), (8, 3), (20, 6), (66, 30)] {
+        screen(&model, &shell, columns, rows);
+    }
+    let settings = screen(&model, &shell, 100, 30);
+    assert!(
+        settings.contains("Show done threads") && settings.contains("off"),
+        "{settings}"
+    );
+}
+
+#[test]
+fn a_request_without_a_thread_is_told_above_the_view_and_shows_over_it() {
+    use quay_core::fixtures::{NOW, at, issue_proposal};
+    let proposal = Record::Approval(Box::new(issue_proposal("w1", 1, 3)));
+    let gone = space(workspace("w1", 1, "fix", 0));
+    let mut model = model_with(vec![gone.clone(), proposal]);
+    model.update(Msg::Records {
+        source: quay_core::replica::Source::local(),
+        update: shoal_protocol::subscriptions::Update::Removed(gone.key()),
+        at: at(NOW),
+    });
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    let told = screen(&model, &shell, 100, 30);
+    assert!(
+        told.contains("A request waits without a thread") && !told.contains("Fix login"),
+        "{told}"
+    );
+    shell.requests.open = true;
+    for (columns, rows) in [(1, 1), (8, 3), (20, 6)] {
+        screen(&model, &shell, columns, rows);
+    }
+    let over = screen(&model, &shell, 100, 30);
+    assert!(over.contains("Fix login"), "{over}");
+}
+
+#[test]
+fn a_session_held_from_its_end_tells_that_it_starts_earlier() {
+    use quay_core::fixtures::{SESSION_FILE, followed_session, replied, session_end, session_page};
+    let mut model = shown();
+    let shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    model.update(followed_session("w1", "one"));
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_end(vec![replied("end")]),
+    });
+    let held = screen(&model, &shell, 80, 24);
+    assert!(held.contains("The session starts earlier"), "{held}");
+    model.update(Msg::ReadEarlierSession("w1".into()));
+    let reading = screen(&model, &shell, 80, 24);
+    assert!(reading.contains("Reading earlier"), "{reading}");
+    model.update(Msg::SessionPageRead {
+        space: "w1".into(),
+        file: SESSION_FILE.into(),
+        result: Ok(Box::new(session_page(
+            SESSION_FILE,
+            0,
+            vec![replied("start")],
+        ))),
+    });
+    let whole = screen(&model, &shell, 80, 24);
+    assert!(
+        whole.contains("start") && !whole.contains("earlier"),
+        "{whole}"
+    );
+}
