@@ -14,13 +14,6 @@ pub fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
     shoal_store::space_records::name_of(state, id)
 }
 
-pub fn space_ids(db: &Read<'_>) -> Result<std::collections::HashSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT id FROM spaces")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
 /// Fills in what every space keeps beside its row: its holds, ready marks,
 /// progress, parent, children and the worktrees it reads.
 pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
@@ -69,14 +62,14 @@ pub fn load_states<P: RepositoryPart>(
 }
 
 /// Of every workspace when `repository` is `None`.
-pub fn workspace_ids(db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(
-            "SELECT id FROM spaces JOIN workspaces USING(id)
-                WHERE ?1 IS NULL OR repository_id=?1",
-        )?
-        .query_map([repository], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn workspace_ids(state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId> {
+    let workspaces = match repository {
+        Some(repository) => shoal_store::spaces::workspace_rows_of(state, repository),
+        None => shoal_store::spaces::workspace_rows(state).collect(),
+    };
+    (workspaces.into_iter())
+        .map(|workspace| workspace.id.clone())
+        .collect()
 }
 
 mod directories;

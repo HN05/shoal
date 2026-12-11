@@ -393,11 +393,11 @@ impl SpaceRecords for StandInRecords {
 
     fn workspaces(
         &self,
-        _db: &Read<'_>,
+        _: &shoal_store::State,
         repository: Option<&RepositoryId>,
-    ) -> Result<Vec<SpaceId>> {
+    ) -> Vec<SpaceId> {
         let listed = repository.is_none_or(|repository| repository.as_str() == "repo");
-        Ok(listed.then(|| self.workspace.into()).into_iter().collect())
+        listed.then(|| self.workspace.into()).into_iter().collect()
     }
 }
 

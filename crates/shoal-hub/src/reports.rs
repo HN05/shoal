@@ -292,7 +292,7 @@ impl Hub {
                 Ok(Held {
                     reserved: records.spaces().reserved_numbers(db)?,
                     kept: records.spaces().kept_removed(db)?,
-                    present: sorted(records.spaces().space_ids(db)?),
+                    present: sorted(records.spaces().space_ids(db.state())),
                 })
             })
             .await

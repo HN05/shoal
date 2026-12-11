@@ -8,7 +8,7 @@ use shoal_protocol::protocol::Launched;
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_reviews::daemon::{Alerts, Daemon, Machines, Notices};
 use shoal_reviews::request::ReviewerStart;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -313,8 +313,8 @@ impl SpaceRecords for ReviewRecords {
         super::threads::thread_space(db, id)
     }
 
-    fn workspaces(&self, db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>> {
-        super::spaces::workspace_ids(db, repository)
+    fn workspaces(&self, state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId> {
+        super::spaces::workspace_ids(state, repository)
     }
 }
 

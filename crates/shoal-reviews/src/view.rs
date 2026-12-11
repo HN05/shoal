@@ -60,10 +60,11 @@ impl Reviews {
             ),
             None => None,
         };
-        let records = self.records.clone();
-        self.store
-            .read(move |db| records.spaces().workspaces(db, repository.as_ref()))
-            .await
+        let state = self.store.state();
+        Ok(self
+            .records
+            .spaces()
+            .workspaces(&state, repository.as_ref()))
     }
 
     /// The reviews of the workspaces `ids`, newest first.

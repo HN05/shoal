@@ -3,7 +3,7 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -282,7 +282,7 @@ pub trait SpaceRecords: Send + Sync {
     fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace>;
 
     /// The workspaces of `repository`, or every workspace without one.
-    fn workspaces(&self, db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>>;
+    fn workspaces(&self, state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId>;
 }
 
 /// The records of the threads of reviews' findings.

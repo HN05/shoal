@@ -507,7 +507,10 @@ pub async fn sample(
     oneshot_runs: HashSet<String>,
 ) -> Result<Sample> {
     let (ids, commands) = store
-        .read(|db| Ok((crate::spaces::space_ids(db)?, command_pids(db.state())?)))
+        .read(|db| {
+            let ids = shoal_store::spaces::ids(db.state()).into_iter().collect();
+            Ok((ids, command_pids(db.state())?))
+        })
         .await?;
     let running = inventories.scan_workspaces(ids).await?;
     let oneshots = inventories.scan_oneshot_runs(oneshot_runs).await?;

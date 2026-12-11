@@ -37,8 +37,8 @@ impl SpaceRecords for NoSpaceRecords {
         Ok(KeptRemoved::default())
     }
 
-    fn space_ids(&self, _: &Read<'_>) -> Result<HashSet<SpaceId>> {
-        Ok(HashSet::new())
+    fn space_ids(&self, _: &State) -> HashSet<SpaceId> {
+        HashSet::new()
     }
 
     fn space_number(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<(SpaceName, SpaceNumber)>> {

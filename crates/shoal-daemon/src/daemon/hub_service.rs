@@ -685,8 +685,8 @@ impl SpaceRecords for HubRecords {
         })
     }
 
-    fn space_ids(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-        shoal_spaces::spaces::space_ids(db)
+    fn space_ids(&self, state: &State) -> HashSet<SpaceId> {
+        shoal_store::spaces::ids(state).into_iter().collect()
     }
 
     fn space_number(
