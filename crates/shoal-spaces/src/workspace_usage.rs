@@ -282,18 +282,20 @@ impl WorkspaceUsages {
         self.usage.get(id).cloned()
     }
 
-    /// The live processes the latest sample found in the workspace `id`,
-    /// none once sampling stalled.
-    pub fn pids(&self, id: &SpaceId, now: Instant) -> Vec<u32> {
-        let Some(latest) = self.fresh(now) else {
-            return Vec::new();
-        };
-        (latest.processes.iter())
+    /// What the latest sample found of the workspace `id`, none while it
+    /// has no processes or containers, or once sampling stalled.
+    pub fn sampled(&self, id: &SpaceId, now: Instant) -> Option<Sampled> {
+        let latest = self.fresh(now)?;
+        let pids = (latest.processes.iter())
             .filter(|(identity, (workspace, _))| {
                 workspace == id && !latest.unreaped.contains(*identity)
             })
-            .map(|(identity, _)| identity.pid)
-            .collect()
+            .map(|(identity, _)| identity.pid);
+        Some(Sampled {
+            usage: self.usage.get(id)?.clone(),
+            pids: pids.collect(),
+            time: latest.time,
+        })
     }
 
     /// The latest sample, unless sampling stalled since.
@@ -301,6 +303,25 @@ impl WorkspaceUsages {
         let latest = self.latest.as_ref()?;
         (now.duration_since(latest.time) <= STALE).then_some(latest)
     }
+}
+
+/// What a sample found of one workspace.
+pub struct Sampled {
+    pub usage: WorkspaceUsage,
+    /// Its live processes.
+    pub pids: Vec<u32>,
+    /// When it was read.
+    pub time: Instant,
+}
+
+/// What a sample found of one workspace, with the programs its processes
+/// ran.
+pub struct WorkspaceSample {
+    pub usage: WorkspaceUsage,
+    /// As [`programs`](shoal_core::process::programs::programs) counts
+    /// them.
+    pub programs: std::collections::BTreeMap<String, u32>,
+    pub sampled_at: shoal_protocol::time::UnixTime,
 }
 
 /// CPU nanoseconds an ended process had counted, waiting to be found in the

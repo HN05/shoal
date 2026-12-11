@@ -1,7 +1,7 @@
 //! The spaces the runner's jobs are for and run in, and the issues spaces
 //! are assigned and wait for.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -9,7 +9,7 @@ use shoal_daemon_base::containers::ContainerUsage;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::{Assignments, Blockers, Spaces, Usage};
+use shoal_runner::daemon::{Assignments, Blockers, Spaces, Usage, WorkspaceSample};
 
 use crate::{
     daemon::Manager,
@@ -57,7 +57,12 @@ impl Usage for Manager {
         self.spaces.workspace_containers(id)
     }
 
-    fn workspace_programs(&self, id: &SpaceId) -> BTreeMap<String, u32> {
-        self.spaces.workspace_programs(id)
+    fn workspace_sample(&self, id: &SpaceId) -> Option<WorkspaceSample> {
+        let sample = self.spaces.workspace_sample(id)?;
+        Some(WorkspaceSample {
+            usage: sample.usage,
+            programs: sample.programs,
+            sampled_at: sample.sampled_at,
+        })
     }
 }

@@ -1,5 +1,6 @@
 use serde_json::json;
 use shoal_daemon_base::jobs::JobCost;
+use shoal_protocol::model::WorkspaceUsage;
 
 use super::*;
 use crate::stand_in::Fixture;
@@ -159,17 +160,17 @@ fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
 /// A sample, read `seconds` after the epoch, of a workspace holding
 /// `memory` bytes, using `cpu_percent` and running `program` in each
 /// process.
-fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) -> Sample {
+fn sample(seconds: i64, memory: u64, cpu_percent: Option<f64>, program: &str) -> WorkspaceSample {
     let usage = WorkspaceUsage {
         cpu_percent,
         memory_bytes: memory,
         command_memory_bytes: 0,
         processes: 2,
     };
-    Sample {
+    WorkspaceSample {
         usage,
         programs: [(program.to_owned(), 2)].into(),
-        at: UnixTime::from_seconds(seconds),
+        sampled_at: UnixTime::from_seconds(seconds),
     }
 }
 
@@ -187,4 +188,14 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     assert_eq!(steps, [Some((30, None)), None, Some((10, Some(1500)))]);
     let last = run.curve.steps()[2].as_ref().unwrap();
     assert_eq!(last.programs, [("rustc".to_owned(), 2)].into());
+}
+
+#[test]
+fn a_sample_the_claim_took_before_adds_nothing() {
+    let mut sampled = claim(None, Some(130));
+    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"));
+    let once = (sampled.peak_memory, sampled.curve.clone());
+    add_sample(&mut sampled, sample(105, 30, Some(100.0), "cargo"));
+    add_sample(&mut sampled, sample(95, 90, Some(100.0), "cargo"));
+    assert_eq!((sampled.peak_memory, sampled.curve), once);
 }

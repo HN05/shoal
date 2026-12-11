@@ -3,17 +3,21 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use shoal_curves::{Cpu, Programs, Reading};
+use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
-use shoal_protocol::model::{QueuedJob, WorkspaceUsage};
+use shoal_protocol::model::QueuedJob;
 
 use super::ClaimedJob;
 use super::claimed::records::{self, Claim};
-use crate::{Runner, daemon::Daemon, time::UnixTime};
+use crate::{
+    Runner,
+    daemon::{Daemon, WorkspaceSample},
+    time::UnixTime,
+};
 
 /// The step of a job's curve, which reads the workspace usage samples
 /// taken every 10 seconds.
@@ -23,15 +27,9 @@ impl Runner {
     /// Add each claimed job's workspace's latest usage sample to the job's
     /// peak memory and curve.
     pub async fn sample_job_usage(&self, daemon: &dyn Daemon) -> Result<()> {
-        let now = UnixTime::now();
         for job in self.claimed_jobs().await? {
-            let Some(usage) = daemon.usage().workspace_usage(&job.workspace_id) else {
+            let Some(sample) = daemon.usage().workspace_sample(&job.workspace_id) else {
                 continue;
-            };
-            let sample = Sample {
-                usage,
-                programs: daemon.usage().workspace_programs(&job.workspace_id),
-                at: now,
             };
             let id = job.id.clone();
             self.store
@@ -123,27 +121,24 @@ impl Runner {
     }
 }
 
-/// What a usage sample found in a claimed job's workspace.
-struct Sample {
-    usage: WorkspaceUsage,
-    /// The programs its processes ran.
-    programs: Programs,
-    /// When it was read.
-    at: UnixTime,
-}
-
-/// Raise `claim`'s peak to the memory `sample` shows, and add the sample to
-/// its curve.
-fn add_sample(claim: &mut Claim, sample: Sample) {
-    let Sample {
+/// Raise `claim`'s peak to the memory `sample`, a usage sample of its
+/// workspace, shows, and add the sample to its curve, unless the claim
+/// took it, or a later one, before: the runner's passes do not wait for the
+/// next sample.
+fn add_sample(claim: &mut Claim, sample: WorkspaceSample) {
+    let WorkspaceSample {
         usage,
         programs,
-        at,
+        sampled_at,
     } = sample;
+    let at = sampled_at.duration_since(claim.started_at);
+    if claim.curve.latest().is_some_and(|latest| latest >= at) {
+        return;
+    }
     let memory = usage.memory_bytes;
     claim.peak_memory = Some(claim.peak_memory.unwrap_or_default().max(memory));
     claim.curve.record(Reading {
-        at: at.duration_since(claim.started_at),
+        at,
         memory,
         cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
         concurrency: None,

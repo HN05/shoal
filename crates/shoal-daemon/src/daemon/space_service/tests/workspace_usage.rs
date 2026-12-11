@@ -22,6 +22,6 @@ async fn a_chats_processes_count_in_the_sampled_work_memory_and_its_processes() 
     assert!(chat_memory > 0);
     assert!(usages.memory(now).unwrap().all >= chat_memory);
     let pid = child.id().unwrap();
-    let pids = usages.pids(&chat.id, now);
+    let pids = usages.sampled(&chat.id, now).unwrap().pids;
     assert!(pids.contains(&pid), "{pid} is not among {pids:?}");
 }

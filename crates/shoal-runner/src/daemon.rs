@@ -36,6 +36,7 @@ use shoal_protocol::{
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
     space_names::{SpaceName, SpaceSelector},
+    time::UnixTime,
 };
 use shoal_refs::CommitId;
 
@@ -224,9 +225,19 @@ pub trait Usage: Send + Sync {
     /// What of that its containers held.
     fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage>;
 
-    /// The programs the processes of the workspace `id` ran at its latest
-    /// usage sample.
-    fn workspace_programs(&self, id: &SpaceId) -> Programs;
+    /// What the latest usage sample found of the workspace `id`, with the
+    /// programs its processes ran.
+    fn workspace_sample(&self, id: &SpaceId) -> Option<WorkspaceSample>;
+}
+
+/// What a usage sample found of a workspace.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkspaceSample {
+    pub usage: WorkspaceUsage,
+    /// The programs its processes ran.
+    pub programs: Programs,
+    /// When it was read.
+    pub sampled_at: UnixTime,
 }
 
 /// The executions that run jobs.

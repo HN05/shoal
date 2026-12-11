@@ -46,6 +46,7 @@ pub use ownership::VerifiedWorktree;
 
 use crate::{
     model::{Execution, Workspace},
+    workspace_usage::WorkspaceSample,
     {spaces::status::SpaceRecords, store},
 };
 use anyhow::Result;
@@ -82,13 +83,19 @@ impl Spaces {
             .with_workspaces(|usages| usages.containers(id, now))
     }
 
-    /// How many of the processes the latest sample found in the workspace
-    /// `id` run each program, as
-    /// [`programs`](shoal_core::process::programs::programs) counts them.
-    pub fn workspace_programs(&self, id: &SpaceId) -> std::collections::BTreeMap<String, u32> {
+    /// What the latest sample found of the workspace `id`, with the
+    /// programs its processes ran.
+    pub fn workspace_sample(&self, id: &SpaceId) -> Option<WorkspaceSample> {
         let now = tokio::time::Instant::now();
-        let pids = self.usage.with_workspaces(|usages| usages.pids(id, now));
-        shoal_core::process::programs::programs(pids)
+        let sampled = self
+            .usage
+            .with_workspaces(|usages| usages.sampled(id, now))?;
+        let age = now.duration_since(sampled.time);
+        Some(WorkspaceSample {
+            usage: sampled.usage,
+            programs: shoal_core::process::programs::programs(sampled.pids),
+            sampled_at: shoal_protocol::time::UnixTime::now() - age,
+        })
     }
 
     /// In any state.

@@ -136,6 +136,14 @@ fn a_reading_past_the_last_step_doubles_the_step() {
 }
 
 #[test]
+fn a_recording_tells_when_its_latest_reading_was() {
+    let mut recording = Recording::new(READ_STEP);
+    assert_eq!(recording.latest(), None);
+    recording.record(read(12, 10, None));
+    assert_eq!(recording.latest(), Some(SECOND * 12));
+}
+
+#[test]
 fn a_counter_counts_none_of_the_time_it_skipped() {
     let mut counter = CpuCounter::default();
     counter.used(SECOND);

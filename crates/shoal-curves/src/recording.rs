@@ -110,6 +110,12 @@ impl Recording {
         self.read_ms = self.read_ms.max(millis(at));
     }
 
+    /// How long after the run started its latest reading, or the time it
+    /// skipped, ended; none before its first reading.
+    pub fn latest(&self) -> Option<Duration> {
+        (!self.steps.is_empty()).then(|| Duration::from_millis(self.read_ms))
+    }
+
     /// The curve the readings so far make, naming the programs
     /// [`programs::named`] keeps.
     pub fn curve(&self) -> Curve {
