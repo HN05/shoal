@@ -258,6 +258,16 @@ fn wire() -> BTreeSet<String> {
     ]
 }
 
+/// The arguments that make a command print what it runs or fetches instead
+/// of its output: given any value, or the value named.
+fn passthrough(path: &str) -> &'static [python::Passthrough] {
+    match path {
+        "run" => &[("name", None), ("args", None)],
+        "forge download" => &[("output", Some("-"))],
+        _ => &[],
+    }
+}
+
 /// Commands that print a stream of JSON lines, each of the pinned type.
 fn lines() -> BTreeSet<String> {
     paths![
@@ -315,6 +325,7 @@ fn output_of<C: LeafCommand>() -> python::Output {
         path: C::PATH,
         schema: schema::<C::Output>(),
         lines: lines().contains(&path_of::<C>()),
+        passthrough: passthrough(&path_of::<C>()),
     }
 }
 

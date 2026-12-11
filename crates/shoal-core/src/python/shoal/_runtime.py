@@ -139,9 +139,18 @@ def _each(given: Any) -> List[Any]:
     return [given]
 
 
+@dataclasses.dataclass(frozen=True)
+class Passed:
+    """What a command printed in a mode that prints what it runs or fetches,
+    such as `shoal run <name>`, instead of its JSON output."""
+    status: int
+    stdout: bytes
+    stderr: bytes
+
+
 def call(path: str, options: List[List[str]], positionals: Any = (),
          trailing: Optional[Any] = None, separated: bool = True,
-         missing: bool = False) -> Any:
+         missing: bool = False, passthrough: bool = False) -> Any:
     """Run `shoal <path> --json` with `options`, the encoded flags, then
     `positionals` and the `trailing` values after `--`, and read what it
     prints as the command's output.
@@ -149,7 +158,8 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
     `separated` puts the positionals after `--`, which a command without
     trailing values and without missing positionals reads the same way. With
     `missing`, the command fills its positionals from the last, so a missing
-    one may come before a given one."""
+    one may come before a given one. With `passthrough`, the command prints
+    what it runs or fetches, which returns as it is."""
     argv = [EXECUTABLE, *path.split(" "), "--json"]
     for encoded in options:
         argv += encoded
@@ -162,6 +172,8 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
     argv += ["--", *rest] if rest else []
     ran = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE)
+    if passthrough:
+        return _passed(ran.returncode, ran.stdout, ran.stderr)
     return result(path, ran.returncode, ran.stdout.decode("utf-8", "replace"),
                   ran.stderr.decode("utf-8", "replace"))
 
@@ -187,6 +199,16 @@ def _unseparated(words: List[str]) -> List[str]:
             raise ValueError(f"this command cannot take the positional value {word!r}, "
                              "which starts with '-'")
     return words
+
+
+def _passed(status: int, stdout: bytes, stderr: bytes) -> Passed:
+    """What a command in a passthrough mode printed, unless Shoal itself
+    failed, which raises as any command's failure does."""
+    if status != 0:
+        error = _json_error(stderr.decode("utf-8", "replace"))
+        if error is not None:
+            raise _error(error)
+    return Passed(status, stdout, stderr)
 
 
 def result(path: str, status: int, stdout: str, stderr: str) -> Any:

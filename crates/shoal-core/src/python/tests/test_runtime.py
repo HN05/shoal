@@ -100,6 +100,20 @@ class Calls(unittest.TestCase):
         with self.assertRaises(ValueError):
             _runtime.call("run", [], ["-x"], separated=False)
 
+    def test_a_passthrough_returns_what_the_command_printed(self):
+        self.prints("ok\n", "", status=3)
+        passed = shoal.run("test")
+        self.assertEqual(self.argv(), ["run", "--json", "test"])
+        self.assertEqual(passed, shoal.Passed(3, b"ok\n", b""))
+
+    def test_a_passthrough_raises_shoals_own_failure(self):
+        self.prints(stderr=json.dumps(sample("error")), status=1)
+        with self.assertRaises(shoal.ShoalError):
+            shoal.run("missing")
+
+    def test_without_a_passthrough_the_command_reads_its_output(self):
+        self.prints(json.dumps(sample("output/run")))
+        self.assertIsInstance(shoal.run(), list)
 
     def test_a_positional_after_a_missing_one_is_refused(self):
         with self.assertRaises(TypeError):

@@ -24,12 +24,17 @@ mod files;
 mod py;
 mod types;
 
+/// An argument that makes a command print what it runs or fetches instead
+/// of its output: given any value, or the value it names.
+pub(super) type Passthrough = (&'static str, Option<&'static str>);
+
 /// A pinned command: its path, the schema of what it prints, and whether it
 /// prints that as a stream of lines.
 pub(super) struct Output {
     pub(super) path: &'static [&'static str],
     pub(super) schema: Value,
     pub(super) lines: bool,
+    pub(super) passthrough: &'static [Passthrough],
 }
 
 #[test]
@@ -175,7 +180,8 @@ fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, 
             false => py.clone(),
         };
         let path: Vec<String> = output.path.iter().map(ToString::to_string).collect();
-        let function = Function::of(command, output.path, &shared, returned)
+        let returns = (returned, output.passthrough);
+        let function = Function::of(command, output.path, &shared, returns)
             .with_context(|| format!("the function of `shoal {}`", path.join(" ")))?;
         each.push((path.join(" "), py, streamed));
         functions.push((path, function));

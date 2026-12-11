@@ -1,10 +1,17 @@
-use std::{any::TypeId, collections::BTreeSet, path::PathBuf};
+use std::{
+    any::TypeId,
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::{Arg, ArgAction, Command};
 use serde_json::Value;
 
-use super::py::{LINE, Names, Py, identifier};
+use super::{
+    Passthrough,
+    py::{LINE, Names, Py, identifier},
+};
 
 /// A command as a function of the module.
 pub(super) struct Function {
@@ -18,6 +25,11 @@ pub(super) struct Function {
     /// Whether the command fills its positional arguments from the last,
     /// so that one missing may come before one given.
     missing: bool,
+    /// Each parameter's name, by its argument's id.
+    names: BTreeMap<String, String>,
+    /// The condition under which the command prints what it runs or
+    /// fetches instead of its output, as a Python expression.
+    passthrough: Option<String>,
     output: Py,
 }
 
@@ -38,13 +50,14 @@ enum ParamKind {
 const LEFT_OUT: [&str; 2] = ["json", "follow"];
 
 impl Function {
-    /// The function of `command`, at `path`, which returns `output`. `root`
-    /// holds the arguments every command takes, which it leaves out.
+    /// The function of `command`, at `path`, which returns `output`, or
+    /// what it passes through where `passthrough` says. `root` holds the
+    /// arguments every command takes, which it leaves out.
     pub(super) fn of(
         command: &Command,
         path: &[&str],
         root: &BTreeSet<String>,
-        output: Py,
+        (output, passthrough): (Py, &[Passthrough]),
     ) -> Result<Self> {
         let mut function = Self {
             name: identifier(path.last().context("an empty path")?),
@@ -54,6 +67,8 @@ impl Function {
             positionals: Vec::new(),
             trailing: None,
             missing: command.is_allow_missing_positional_set(),
+            names: BTreeMap::new(),
+            passthrough: None,
             output,
         };
         let arguments = (command.get_arguments())
@@ -65,6 +80,7 @@ impl Function {
                 .take(arg)
                 .with_context(|| format!("the argument {}", arg.get_id()))?;
         }
+        function.pass_through(passthrough)?;
         if function.missing {
             function.leading_optionals_as_keywords();
         }
@@ -86,15 +102,42 @@ impl Function {
             self.params.iter().all(|param| param.name != name),
             "two arguments named {name}"
         );
+        (self.names).insert(arg.get_id().to_string(), name.clone());
+        let value = value_type(arg);
         match arg.is_positional() {
-            true => self.positional(arg, name),
-            false => self.flag(arg, name),
+            true => self.positional(arg, name, value),
+            false => self.flag(arg, name, value),
         }
     }
 
-    fn positional(&mut self, arg: &Arg, name: String) -> Result<()> {
+    /// Return what the command passes through, besides its output, under
+    /// the condition `arguments` give.
+    fn pass_through(&mut self, arguments: &[Passthrough]) -> Result<()> {
+        if arguments.is_empty() {
+            return Ok(());
+        }
+        let mut conditions = Vec::new();
+        for (id, value) in arguments {
+            let name = self
+                .names
+                .get(*id)
+                .with_context(|| format!("no argument {id}"))?;
+            conditions.push(match value {
+                None => format!("{name} is not None"),
+                Some(value) => format!(
+                    "{name} is not None and str({name}) == {}",
+                    Value::from(*value)
+                ),
+            });
+        }
+        self.passthrough = Some(conditions.join(" or "));
+        let output = std::mem::replace(&mut self.output, Py::None);
+        self.output = Py::union(vec![output, Py::Runtime("Passed")]);
+        Ok(())
+    }
+
+    fn positional(&mut self, arg: &Arg, name: String, value: Py) -> Result<()> {
         let range = arg.get_num_args().context("no value count")?;
-        let value = value_type(arg);
         if arg.is_last_set() {
             let py = Py::List(Box::new(value));
             self.keyword(name.clone(), py, arg.is_required_set());
@@ -120,7 +163,7 @@ impl Function {
         Ok(())
     }
 
-    fn flag(&mut self, arg: &Arg, name: String) -> Result<()> {
+    fn flag(&mut self, arg: &Arg, name: String, value: Py) -> Result<()> {
         let flag = match (arg.get_long(), arg.get_short()) {
             (Some(long), _) => format!("--{long}"),
             (None, Some(short)) => format!("-{short}"),
@@ -138,7 +181,7 @@ impl Function {
                 self.options.push(("count", format!("{flag}, {name}")));
                 return Ok(());
             }
-            ArgAction::Set | ArgAction::Append => valued(arg, &flag, &name)?,
+            ArgAction::Set | ArgAction::Append => valued(arg, &flag, (&name, value))?,
             other => bail!("no function takes a flag that does {other:?}"),
         };
         self.keyword(name, py, arg.is_required_set());
@@ -236,6 +279,9 @@ impl Function {
         if self.missing {
             arguments.push("missing=True".into());
         }
+        if let Some(condition) = &self.passthrough {
+            arguments.push(format!("passthrough={condition}"));
+        }
         let call = wrapped("    return _runtime.call(", &arguments, ")", 1);
         format!("{signature}\n{call}\n")
     }
@@ -275,9 +321,12 @@ impl Function {
 }
 
 /// The type of a flag that takes values, and the helper that encodes it.
-fn valued(arg: &Arg, flag: &Value, name: &str) -> Result<(Py, (&'static str, String))> {
+fn valued(
+    arg: &Arg,
+    flag: &Value,
+    (name, value): (&str, Py),
+) -> Result<(Py, (&'static str, String))> {
     let range = arg.get_num_args().context("no value count")?;
-    let value = value_type(arg);
     let repeated = matches!(arg.get_action(), ArgAction::Append);
     let each = |py: Py| match repeated {
         true => Py::List(Box::new(py)),

@@ -297,7 +297,9 @@ own. Reading is strict: the package and the binary come from one release, so
 a field the package does not know raises at once, naming both releases. The
 JSON error raises `ShoalError`, an approval the command waits for or that was
 denied raises `ApprovalPending` or `ApprovalDenied`, and a request the hub
-holds raises `Held`.
+holds raises `Held`. A mode that prints what the command runs or fetches
+instead of its output, such as `shoal run test`, returns a `Passed` with the
+exit status and both streams.
 
 A test in `shoal-cli` generates the package's modules from the same commands
 and types the output pins hold, and compares them with the package's files as

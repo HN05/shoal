@@ -17,12 +17,14 @@ const HEADER: &str = "# Generated from Shoal's pinned commands by shoal-cli's te
 /// The package's files that no test generates.
 const HANDWRITTEN: [&str; 1] = ["_runtime.py"];
 
-/// The exceptions the package's root offers, which the runtime raises.
-const EXCEPTIONS: [&str; 5] = [
+/// What the package's root offers of the runtime: the exceptions it raises
+/// and what a command that passes its output through returns.
+const EXPORTED: [&str; 6] = [
     "ApprovalDenied",
     "ApprovalPending",
     "Held",
     "OutputMismatch",
+    "Passed",
     "ShoalError",
 ];
 
@@ -106,7 +108,7 @@ fn render_module(module: &Module, depth: usize, root: bool) -> String {
     }
     let mut children: Vec<&str> = module.children.iter().map(String::as_str).collect();
     if root {
-        names.runtime.extend(EXCEPTIONS);
+        names.runtime.extend(EXPORTED);
         children.push("types");
         children.sort_unstable();
     }

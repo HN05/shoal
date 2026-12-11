@@ -7,6 +7,7 @@ from ._runtime import (
     ApprovalPending,
     Held,
     OutputMismatch,
+    Passed,
     PathArg,
     ShoalError,
     Text,
@@ -697,7 +698,7 @@ def run(
     issue: Optional[Text] = None,
     now: bool = False,
     args: Optional[List[Text]] = None,
-) -> List[CommandDefinition]:
+) -> Union[List[CommandDefinition], Passed]:
     return _runtime.call(
         "run",
         [
@@ -709,6 +710,7 @@ def run(
         [name],
         trailing=args,
         separated=False,
+        passthrough=name is not None or args is not None,
     )
 
 
