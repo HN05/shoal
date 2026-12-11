@@ -265,6 +265,7 @@ impl Serving {
     /// report the turn until it ends, and return how it ended. The turn's
     /// end ends the requests it left waiting.
     async fn turn(&self, session: &shoal_acp::Session, prompt: String) -> Ended {
+        self.interrupts.begin();
         self.turns.send_replace(true);
         let ended = decide::ended(&session.prompt(prompt).await);
         self.interrupts.interrupt(Interrupt::TurnEnded);

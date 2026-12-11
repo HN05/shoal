@@ -257,9 +257,22 @@ async fn an_answer_that_comes_before_the_reminder_answers_the_elicitation() {
 }
 
 #[test]
+fn a_request_after_its_turn_was_cancelled_is_interrupted_at_once() {
+    let interrupts = Interrupts::new();
+    interrupts.begin();
+    interrupts.interrupt(Interrupt::Cancelled);
+    assert_eq!(interrupts.next().now_or_never(), Some(Interrupt::Cancelled));
+    interrupts.interrupt(Interrupt::TurnEnded);
+    assert_eq!(interrupts.next().now_or_never(), Some(Interrupt::Cancelled));
+    interrupts.begin();
+    assert_eq!(interrupts.next().now_or_never(), None);
+}
+
+#[test]
 fn a_request_reads_the_first_interrupt_after_it_began() {
     let interrupts = Interrupts::new();
     interrupts.interrupt(Interrupt::TurnEnded);
+    interrupts.begin();
     let next = interrupts.next();
     interrupts.interrupt(Interrupt::Cancelled);
     interrupts.interrupt(Interrupt::TurnEnded);

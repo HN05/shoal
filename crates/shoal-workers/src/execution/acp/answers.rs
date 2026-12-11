@@ -41,14 +41,18 @@ pub(super) enum Interrupt {
     TurnEnded,
 }
 
-/// The interrupts of the agent's turns in order, and whether the client
-/// ended, which interrupts every request from then on.
+/// The interrupts of the agent's turns in order. The first of a turn
+/// closes it until the next turn begins, so that a request the agent sent
+/// before it learned of a cancel is interrupted too. The client's end
+/// closes every turn.
 #[derive(Clone)]
 pub(super) struct Interrupts(watch::Sender<Interrupted>);
 
 #[derive(Debug, Clone, Default)]
 struct Interrupted {
     sequence: Vec<Interrupt>,
+    /// The interrupt that closed the running turn.
+    closing: Option<Interrupt>,
     ended: bool,
 }
 
@@ -58,8 +62,20 @@ impl Interrupts {
     }
 
     pub(super) fn interrupt(&self, interrupt: Interrupt) {
-        self.0
-            .send_modify(|interrupted| interrupted.sequence.push(interrupt));
+        self.0.send_modify(|interrupted| {
+            interrupted.sequence.push(interrupt);
+            interrupted.closing.get_or_insert(interrupt);
+        });
+    }
+
+    /// A turn begins, whose requests wait for an interrupt of their own,
+    /// unless the client ended.
+    pub(super) fn begin(&self) {
+        self.0.send_modify(|interrupted| {
+            if !interrupted.ended {
+                interrupted.closing = None;
+            }
+        });
     }
 
     /// End every request as the end of a turn does, the requests made
@@ -75,13 +91,19 @@ impl Interrupts {
     }
 
     /// The first interrupt from now on, however many follow it before it
-    /// is read; at once once the client ended.
+    /// is read; at once the one that closed the running turn.
     pub(super) fn next(&self) -> impl Future<Output = Interrupt> + Send + 'static {
         let mut receiver = self.0.subscribe();
-        let start = receiver.borrow().sequence.len();
+        let (start, closing) = {
+            let now = receiver.borrow();
+            (now.sequence.len(), now.closing)
+        };
         async move {
+            if let Some(closing) = closing {
+                return closing;
+            }
             let reached = receiver
-                .wait_for(|interrupted| interrupted.ended || interrupted.sequence.len() > start)
+                .wait_for(|interrupted| interrupted.sequence.len() > start)
                 .await;
             // A client that is gone ends every turn.
             (reached.ok())
