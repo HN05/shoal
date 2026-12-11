@@ -130,26 +130,6 @@ fn cases() -> Vec<Case> {
     };
     vec![
         case(
-            "space_parent_set",
-            "",
-            "INSERT INTO space_parents(space_id,parent_id) VALUES ('base','chat')",
-            vec![json!({"space_id": "base", "kind": "parent_changed",
-                "parent": {"id": "chat", "name": "planner"}})],
-        ),
-        case(
-            "space_parent_changed",
-            "",
-            "UPDATE space_parents SET parent_id='base' WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "parent_changed",
-                "parent": {"id": "base", "name": "api", "worktree": {"branch": "api"}}})],
-        ),
-        case(
-            "space_parent_cleared",
-            "",
-            "DELETE FROM space_parents WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "parent_changed", "parent": null})],
-        ),
-        case(
             "workspace_base_recorded",
             "",
             "UPDATE workspaces SET base_ref='refs/heads/main' WHERE id='work'",

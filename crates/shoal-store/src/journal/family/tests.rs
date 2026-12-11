@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use shoal_ids::space_ids::SpaceId;
 
-use super::{created, leaving};
+use super::{created, leaving, relinked};
 
 /// The workspaces `base` and `work`, which builds on `base` and is below
 /// the chat `chat`, with nothing journaled yet.
@@ -100,5 +100,86 @@ fn a_space_that_leaves_tells_its_parent() -> Result<()> {
         [json!({"space_id": "chat", "kind": "child_removed",
             "child": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}})]
     );
+    Ok(())
+}
+
+/// The parent each `parent_changed` event `db` journaled names.
+fn moves(db: &Connection) -> Result<Vec<Value>> {
+    Ok((journaled(db)?.into_iter())
+        .filter(|event| event["kind"] == "parent_changed")
+        .map(|event| json!({"space_id": event["space_id"], "parent": event["parent"]}))
+        .collect())
+}
+
+#[test]
+fn a_first_link_below_another_space_records_the_move() -> Result<()> {
+    let db = fixture()?;
+    db.execute(
+        "INSERT INTO space_parents(space_id,parent_id) VALUES ('base','chat')",
+        [],
+    )?;
+
+    relinked(&db, &SpaceId::from("base"), None)?;
+
+    assert_eq!(
+        moves(&db)?,
+        [json!({"space_id": "base", "parent": {"id": "chat", "name": "planner"}})]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_first_link_below_space_0_records_nothing() -> Result<()> {
+    let db = fixture()?;
+    db.execute(
+        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
+        [&SpaceId::from("base"), &SpaceId::root()],
+    )?;
+
+    relinked(&db, &SpaceId::from("base"), None)?;
+
+    assert!(moves(&db)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_link_to_another_parent_records_the_move() -> Result<()> {
+    let db = fixture()?;
+    db.execute(
+        "UPDATE space_parents SET parent_id='base' WHERE space_id='work'",
+        [],
+    )?;
+
+    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+
+    assert_eq!(
+        moves(&db)?,
+        [json!({"space_id": "work",
+            "parent": {"id": "base", "name": "api", "worktree": {"branch": "api"}}})]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_link_to_space_0_records_a_move_to_no_parent() -> Result<()> {
+    let db = fixture()?;
+    db.execute(
+        "UPDATE space_parents SET parent_id=?1 WHERE space_id='work'",
+        [&SpaceId::root()],
+    )?;
+
+    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+
+    assert_eq!(moves(&db)?, [json!({"space_id": "work", "parent": null})]);
+    Ok(())
+}
+
+#[test]
+fn a_link_that_stays_records_nothing() -> Result<()> {
+    let db = fixture()?;
+
+    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+
+    assert!(moves(&db)?.is_empty());
     Ok(())
 }

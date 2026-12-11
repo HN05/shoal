@@ -400,24 +400,24 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> R
         _ => None,
     };
     let record = StoredParent { elsewhere };
-    // One statement, so the journal's trigger reads the new record with the
-    // new parent.
+    let before = shoal_store::journal::parent_id(db, space)?;
+    let after = SpaceId::or_root(parent.map(|parent| &parent.id));
     db.execute(
         "INSERT INTO space_parents(space_id,parent_id,record) VALUES (?1,?2,?3)
             ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id,
                 record=excluded.record",
-        params![
-            space,
-            SpaceId::or_root(parent.map(|parent| &parent.id)),
-            Json::<ParentRecord>::new(record)
-        ],
+        params![space, after, Json::<ParentRecord>::new(record)],
     )?;
-    Ok(())
+    shoal_store::journal::relinked(db, space, before.as_ref())
 }
 
 /// Makes the spaces below `parent`, which goes, top-level. Their links name
 /// it without a foreign key, since a parent may run on another machine.
 pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
+    let children: Vec<SpaceId> = db
+        .prepare("SELECT space_id FROM space_parents WHERE parent_id=?1")?
+        .query_map([parent], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     db.execute(
         "UPDATE space_parents SET parent_id=?2,record=?3 WHERE parent_id=?1",
         params![
@@ -426,6 +426,9 @@ pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
             Json::<ParentRecord>::new(StoredParent::default())
         ],
     )?;
+    for child in &children {
+        shoal_store::journal::relinked(db, child, Some(parent))?;
+    }
     Ok(())
 }
 

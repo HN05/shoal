@@ -25,6 +25,25 @@ pub fn leaving(db: &Connection, id: &SpaceId) -> Result<()> {
     tell_parent(db, id, |child| SpaceEvent::ChildRemoved { child })
 }
 
+/// Record that the space `id` moved below another parent, once its link,
+/// which named `before`, names another: that parent, or none once it is
+/// top-level. A space that gets its first link below space 0 moves
+/// nowhere.
+pub fn relinked(db: &Connection, id: &SpaceId, before: Option<&SpaceId>) -> Result<()> {
+    let after = parent_id(db, id)?;
+    let moved = match (before, after.as_ref()) {
+        (Some(before), Some(after)) => before != after,
+        (None, Some(after)) => !after.is_root(),
+        (Some(before), None) => !before.is_root(),
+        (None, None) => false,
+    };
+    if !moved {
+        return Ok(());
+    }
+    let parent = crate::parent_records::named_parent(db, id)?;
+    record_caused(db, id, SpaceEvent::ParentChanged { parent }, None, None)
+}
+
 /// Record for the parent of the space `id` the event `of` builds from the
 /// space as a record names it. Space 0 and a parent another machine runs
 /// keep no journal here.
@@ -42,7 +61,8 @@ fn tell_parent(
     record_caused(db, &parent, of(child), None, None)
 }
 
-fn parent_id(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
+/// The parent the link of the space `id` names, space 0 included.
+pub fn parent_id(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(db
         .query_row(
             "SELECT parent_id FROM space_parents WHERE space_id=?1",

@@ -466,23 +466,6 @@ WHEN NEW.branch IS NOT OLD.branch BEGIN
     SELECT journal_append('renamed', NEW.id, json_object());
 END;
 
-CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
-WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
-    SELECT journal_append('parent_changed', NEW.space_id,
-        json_object('parent_id', NEW.parent_id));
-END;
-
-CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents
-WHEN NEW.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
-    SELECT journal_append('parent_changed', NEW.space_id,
-        json_object('parent_id', NEW.parent_id));
-END;
-
-CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents
-WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
-    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
-END;
-
 CREATE TRIGGER file_added AFTER INSERT ON space_files BEGIN
     SELECT journal_append('file_added', NEW.space_id,
         json_object('id', NEW.id, 'space_id', NEW.space_id,

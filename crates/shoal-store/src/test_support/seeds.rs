@@ -271,14 +271,16 @@ pub fn bare_execution(
     execution(tx, &recorded)
 }
 
-/// Record the space `child` below `parent`.
+/// Record the space `child` below `parent`, which the journal records as
+/// a move when the space had another.
 pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> {
+    let before = crate::journal::parent_id(db, child)?;
     db.execute(
         "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
             ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
         [child, parent],
     )?;
-    Ok(())
+    crate::journal::relinked(db, child, before.as_ref())
 }
 
 /// Have the request `request` of the repository `repository`, as a proposed

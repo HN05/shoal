@@ -38,7 +38,6 @@ pub(super) fn event(
         EventKind::Undone | EventKind::Renamed => built::<Empty>,
         EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
-        EventKind::ParentChanged => built::<Parent>,
         EventKind::ReviewReady | EventKind::ReviewCleared => built::<Review>,
         EventKind::AgentState => built::<State>,
         // The demo triggers that core's migrations make until 442 drops
@@ -146,25 +145,6 @@ impl Source for Failed {
             error: self.record.error,
             ..SpaceEvent::SetupFailed.into()
         }))
-    }
-}
-
-/// The parent the space has now; none once it is top-level, below space 0.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Parent {
-    parent_id: Option<SpaceId>,
-}
-
-impl Source for Parent {
-    fn event(self, db: &Connection, _: EventKind, id: &SpaceId) -> Result<Option<Triggered>> {
-        let parent = match crate::parent_records::link(db, id)? {
-            Some((parent, link)) if self.parent_id.as_ref() == Some(&parent) => {
-                crate::parent_records::parent_ref(db, parent, link)?
-            }
-            _ => None,
-        };
-        recorded(SpaceEvent::ParentChanged { parent })
     }
 }
 

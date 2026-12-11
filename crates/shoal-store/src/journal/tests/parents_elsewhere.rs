@@ -39,10 +39,12 @@ fn a_move_below_a_parent_elsewhere_records_a_change_that_names_it() -> Result<()
         "INSERT INTO space_parents(space_id,parent_id) VALUES ('work','base')",
         [],
     )?;
+    relinked(&db, &SpaceId::from("work"), None)?;
     db.execute(
         "UPDATE space_parents SET parent_id='away',record=?1 WHERE space_id='work'",
         [LISTED],
     )?;
+    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("base")))?;
     let base = json!({"id": "base", "name": "api", "worktree": {"branch": "api"}});
     let away = json!({"id": "away", "name": "Plan the release"});
     assert_eq!(parents_of(&db, "parent_changed")?, [base, away]);
@@ -56,6 +58,7 @@ fn a_parent_elsewhere_that_its_link_keeps_nothing_of_goes_unnamed() -> Result<()
         "INSERT INTO space_parents(space_id,parent_id) VALUES ('work','away')",
         [],
     )?;
+    relinked(&db, &SpaceId::from("work"), None)?;
     assert_eq!(parents_of(&db, "parent_changed")?, [Value::Null]);
     Ok(())
 }
