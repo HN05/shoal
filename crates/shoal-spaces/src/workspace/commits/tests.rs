@@ -701,3 +701,135 @@ async fn a_parent_of_another_repository_is_refused_before_any_fetch() {
     assert!(refused.is_err());
     assert!(git(&other, &["tag", "--list", "remote-only"]).is_empty());
 }
+
+#[tokio::test]
+async fn a_workspace_at_a_commit_goes_below_the_chat_or_workspace_it_names() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager.chat("planning", "chat", Some(&repo), None).await;
+    let parent = manager
+        .create_workspace(&repo.id, "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    let start = || CommitStart::Revision(None);
+    let below_chat = create(&manager, &repo.id, Some(&chat.id), start())
+        .await
+        .unwrap();
+    let parent_of = |workspace: Workspace| workspace.parent.map(|parent| parent.id);
+    assert_eq!(parent_of(below_chat), Some(chat.id.clone()));
+    let child = create(&manager, &repo.id, Some(&parent.id), start())
+        .await
+        .unwrap();
+    assert_eq!(parent_of(child), Some(parent.id.clone()));
+    let top = create(&manager, &repo.id, None, start()).await.unwrap();
+    assert_eq!(top.parent, None);
+}
+
+/// The caller acting in `space`, or the user for none.
+fn acting_in(space: Option<&SpaceId>) -> Caller {
+    Caller {
+        space_id: SpaceId::or_root(space),
+        execution: None,
+        granted: None,
+        access: crate::scope::Access::Full,
+        vouched: None,
+        device: None,
+    }
+}
+
+#[tokio::test]
+async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
+    let manager = Fixture::new().await;
+    let temp = manager.root.path();
+    let origin = repository(temp, "origin");
+    git(temp, &["clone", "-q", origin.to_str().unwrap(), "clone"]);
+    std::fs::write(origin.join("fork"), "fork\n").unwrap();
+    commit(&origin, "fork");
+    let head = git(&origin, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&origin, &["update-ref", "refs/pull/4/head", &head]);
+    let clone = temp.join("clone").to_str().unwrap().into();
+    let repo = manager
+        .register_repository(clone, None, None)
+        .await
+        .unwrap();
+    let first = manager.chat("first", "chat", Some(&repo), None).await;
+    let second = manager.chat("second", "chat", Some(&repo), None).await;
+    let (manager, repo) = (&manager, &repo);
+    // The chat's own agent opens it `by_agent`, and the user otherwise.
+    let open = |chat: Option<SpaceId>, by_agent: bool| {
+        let caller = acting_in(chat.as_ref().filter(|_| by_agent));
+        let head = crate::protocol::PullHead {
+            number: PullNumber::new(4),
+            reference: "refs/pull/4/head".into(),
+            commit: head.clone().into(),
+            base: None,
+        };
+        async move {
+            let url = "https://forge.example/team/repo/pulls/4".parse().unwrap();
+            let new = crate::workspace::NewWorkspace {
+                parent: chat,
+                ..Default::default()
+            };
+            let opened = (manager.spaces).open_pull_head(
+                &**manager,
+                (&repo.id).into(),
+                url,
+                head,
+                new,
+                &caller,
+            );
+            opened.await
+        }
+    };
+    let parent_of = |workspace: Workspace| workspace.parent.map(|parent| parent.id);
+    let opened = open(Some(first.id.clone()), true).await.unwrap().workspace;
+    assert_eq!(parent_of(opened.clone()), Some(first.id.clone()));
+    // Another chat's own agent cannot take it from the first.
+    open(Some(second.id.clone()), true).await.unwrap_err();
+    let kept = manager.spaces.workspace_by_id(&opened.id).await.unwrap();
+    assert_eq!(parent_of(kept), Some(first.id.clone()));
+    let reopened = open(Some(second.id.clone()), false).await.unwrap();
+    assert_eq!(parent_of(reopened.workspace), Some(second.id.clone()));
+    let by_user = open(None, false).await.unwrap().workspace;
+    assert_eq!(by_user.parent, None);
+}
+
+#[tokio::test]
+async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
+    let manager = Fixture::new().await;
+    let mut repos = Vec::new();
+    for name in ["repo", "other"] {
+        let checkout = repository(manager.root.path(), name);
+        let registered = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+        repos.push(registered.await.unwrap());
+    }
+    let chat = manager
+        .chat("planning", "chat", Some(&repos[0]), None)
+        .await;
+    let other = &repos[1];
+    let start = CommitStart::Revision(None);
+    create(&manager, &other.id, Some(&chat.id), start)
+        .await
+        .unwrap_err();
+    let head = crate::protocol::PullHead {
+        number: PullNumber::new(3),
+        reference: "refs/pull/3/head".into(),
+        commit: "0000000".into(),
+        base: None,
+    };
+    let new = crate::workspace::NewWorkspace {
+        parent: Some(chat.id.clone()),
+        ..Default::default()
+    };
+    let url = "https://forge.example/team/other/pulls/3".parse().unwrap();
+    let caller = acting_in(Some(&chat.id));
+    let opened =
+        (manager.spaces).open_pull_head(&*manager, (&other.id).into(), url, head, new, &caller);
+    opened.await.unwrap_err();
+    // Refused before anything was created.
+    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
+}
