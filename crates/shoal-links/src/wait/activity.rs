@@ -102,6 +102,9 @@ impl Links {
             merges,
             stale,
         };
+        // Noted before the write: a wait that times out drops this future,
+        // but the write it started still commits.
+        (self.watch_starts()).took(id, poll.reads(&observations));
         let (owned, records) = (id.to_owned(), self.records.clone());
         let agents = daemon.agents().own_agents().await?;
         let (recorded, follow_ups) = self
@@ -112,8 +115,6 @@ impl Links {
             .await?;
         let applied = recorded.applied.iter();
         (self.observed).note(id, Record::Cursor, applied, recorded_at);
-        let reads = recorded.read.iter().map(|(url, read)| (url, *read));
-        (self.watch_starts()).took(id, reads);
         self.follow_up(daemon, follow_ups).await;
         Ok(recorded.updates)
     }
@@ -220,6 +221,18 @@ struct Poll {
 }
 
 impl Poll {
+    /// The reads of `observations` that the cursor may take: all but the
+    /// stale ones, each by where it came from.
+    fn reads<'a>(
+        &'a self,
+        observations: &'a [(String, Snapshot)],
+    ) -> impl Iterator<Item = (&'a String, CursorRead)> {
+        (observations.iter())
+            .map(|(url, _)| url)
+            .filter(|url| !self.stale.contains(url))
+            .map(|url| (url, self.read_of(url)))
+    }
+
     /// The read the poll's observation of the item at `url` came from.
     fn read_of(&self, url: &str) -> CursorRead {
         match self.taken.get(url) {
@@ -244,7 +257,7 @@ fn record_observations(
     shoal_store::require_ready_space(tx, id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
     let mut updates = Vec::new();
-    let (mut applied, mut read) = (Vec::new(), Vec::new());
+    let mut applied = Vec::new();
     for (url, snapshot) in observations {
         let unfollowed = (followed.as_ref()).is_some_and(|followed| !followed.contains(&url));
         if unfollowed || poll.stale.contains(&url) {
@@ -261,7 +274,6 @@ fn record_observations(
         record.observe(snapshot, &url, observed_at);
         // A cursor with updates pending keeps its snapshot, not this one.
         if !replayed {
-            read.push((url.clone(), poll.read_of(&url)));
             applied.push(url.clone());
         }
         if let Some(target) = poll.merges.as_ref().filter(|_| !replayed) {
@@ -272,12 +284,7 @@ fn record_observations(
     }
     let queued = poll.delivery == Delivery::Queued && !updates.is_empty();
     let follow_ups = FollowUps::wake_if(queued, Wake::ItemUpdates);
-    let recorded = Recorded {
-        updates,
-        applied,
-        read,
-    };
-    Ok((recorded, follow_ups))
+    Ok((Recorded { updates, applied }, follow_ups))
 }
 
 /// What recording a poll's observations on a cursor did.
@@ -287,8 +294,6 @@ struct Recorded {
     /// The URLs of the observations the cursor took, which leaves out
     /// those it dropped and those it held back behind pending updates.
     applied: Vec<String>,
-    /// The read each of `applied` came from.
-    read: Vec<(String, CursorRead)>,
 }
 
 /// The URLs whose observations a watch of `poll`'s selection records on the

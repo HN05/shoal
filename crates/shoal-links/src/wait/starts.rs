@@ -16,7 +16,7 @@ use crate::Links;
 /// When a poll of item activity began: its time, which the space's own
 /// changes are compared with, and its place among the daemon's reads,
 /// which tells it from another read made in the same second.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PollStart {
     pub at: UnixTime,
     pub(crate) read: u64,
@@ -24,7 +24,7 @@ pub struct PollStart {
 
 /// A read a watch's cursor took: one of the daemon's own, by its start, or
 /// one a poll took from another read, by when that read began.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorRead {
     Own(PollStart),
     Taken(UnixTime),

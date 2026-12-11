@@ -72,3 +72,34 @@ fn a_cursor_takes_an_observation_only_when_no_update_is_pending() {
     let (recorded, _) = record(Delivery::Queued, false);
     assert_eq!(recorded.applied, [ISSUE]);
 }
+
+#[test]
+fn a_poll_s_reads_leave_out_its_stale_items_and_name_taken_ones_by_when_they_began() {
+    let (own, taken, stale) = ("own".to_owned(), "taken".to_owned(), "stale".to_owned());
+    let start = PollStart {
+        at: UnixTime::from_seconds(20),
+        read: 7,
+    };
+    let began = UnixTime::from_seconds(10);
+    let poll = Poll {
+        selection: Selection::default(),
+        report: BranchReport::Conflicts,
+        start,
+        taken: HashMap::from([(taken.clone(), began)]),
+        delivery: Delivery::Caller,
+        merges: None,
+        stale: vec![stale.clone()],
+    };
+    let observations: Vec<_> = [&own, &taken, &stale]
+        .into_iter()
+        .map(|url| (url.clone(), Snapshot::default()))
+        .collect();
+    let reads: Vec<_> = poll.reads(&observations).collect();
+    assert_eq!(
+        reads,
+        [
+            (&own, CursorRead::Own(start)),
+            (&taken, CursorRead::Taken(began))
+        ]
+    );
+}
