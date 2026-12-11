@@ -143,13 +143,27 @@ pub async fn committed(repo: &Path, message: &str, start: &CommitId) -> Result<b
     if head == *start {
         return Ok(false);
     }
-    let parents = parents(repo, &head).await?;
-    let made = crate::run(repo, &["log", "-1", "--format=%B", head.as_str()]).await?;
+    // The raw object, which no display setting such as `log.showSignature`
+    // changes.
+    let object = crate::run(repo, &["cat-file", "commit", head.as_str()]).await?;
+    let (parents, made) = commit_parts(&object);
     ensure!(
-        parents == [start.clone()] && cleaned(&made) == cleaned(message),
+        parents == [start.clone()] && cleaned(made) == cleaned(message),
         "the worktree moved from {start} to {head}, so Shoal cannot tell whether the revert was made"
     );
     Ok(true)
+}
+
+/// The parents and the message of the raw commit `object`: its headers,
+/// a signature's continued lines among them, come before the first blank
+/// line, and its message after it.
+fn commit_parts(object: &str) -> (Vec<CommitId>, &str) {
+    let (headers, message) = object.split_once("\n\n").unwrap_or((object, ""));
+    let parents = (headers.lines())
+        .filter_map(|line| line.strip_prefix("parent "))
+        .map(CommitId::from)
+        .collect();
+    (parents, message)
 }
 
 /// Whether a revert that has yet to be committed is under way, as one an

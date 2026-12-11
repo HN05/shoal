@@ -37,6 +37,7 @@ async fn revert_cases() {
     a_revert_cut_off_before_its_commit_starts_over().await;
     a_committed_revert_is_not_made_again().await;
     a_message_git_cleans_still_names_its_commit().await;
+    a_signed_revert_commit_is_found_whatever_the_log_shows().await;
     a_worktree_off_its_start_commit_refuses_the_revert().await;
     the_commit_takes_the_profile_and_skips_hooks().await;
     the_commit_takes_the_configured_environment().await;
@@ -336,6 +337,42 @@ async fn a_message_git_cleans_still_names_its_commit() {
     let message = "# Revert fix \n\n\nThis reverts it.  \n";
     reverted_from(&repo, &merge, message, &start).await.unwrap();
     assert!(committed(&repo, message, &start).await.unwrap());
+}
+
+/// HEAD rewritten into a commit with a signature header, as a signing
+/// profile leaves it.
+fn signed_head(repo: &Path) {
+    let object = git(repo, &["cat-file", "commit", "HEAD"]);
+    let (headers, message) = object.split_once("\n\n").unwrap();
+    let signed = format!(
+        "{headers}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----\n\n{message}"
+    );
+    let path = repo.join(".git/signed-commit");
+    fs::write(&path, signed).unwrap();
+    let path = path.to_str().unwrap();
+    let id = git(repo, &["hash-object", "-t", "commit", "-w", path]);
+    git(repo, &["reset", "--soft", id.trim()]);
+}
+
+async fn a_signed_revert_commit_is_found_whatever_the_log_shows() {
+    let (_root, repo, merge) = merged_topic().await;
+    let start = head(&repo);
+    reverted_from(&repo, &merge, "Revert", &start)
+        .await
+        .unwrap();
+    signed_head(&repo);
+    git(&repo, &["config", "log.showSignature", "true"]);
+    assert!(committed(&repo, "Revert", &start).await.unwrap());
+}
+
+#[test]
+fn a_commit_object_gives_its_parents_and_message_past_a_signature() {
+    let object = "tree 1\nparent 2\nparent 3\nauthor A <a> 0 +0000\n\
+        gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----\n\n\
+        Revert fix\n\nThis reverts it.\n";
+    let (parents, message) = commit_parts(object);
+    assert_eq!(parents, [CommitId::from("2"), CommitId::from("3")]);
+    assert_eq!(message, "Revert fix\n\nThis reverts it.\n");
 }
 
 async fn a_worktree_off_its_start_commit_refuses_the_revert() {
