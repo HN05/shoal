@@ -20,7 +20,6 @@ anyhow.workspace = true
 backon.workspace = true
 futures-util.workspace = true
 hex.workspace = true
-rmpv.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 rustix = { workspace = true, features = ["fs"] }
 schemars.workspace = true

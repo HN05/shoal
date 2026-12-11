@@ -12,7 +12,6 @@ use crate::jobs::reruns::records::StoppedJobKind;
 use crate::triggers::state::{consumptions::TakenKind, records as runs};
 use crate::triggers::unowned::clock::ClockKind;
 
-mod kinds;
 mod records;
 
 /// The runner's schema.
@@ -142,9 +141,10 @@ const MIGRATIONS: &[Migration] = &[
     (
         19,
         include_str!("migrations/0019_claim_curves.sql"),
-        Some(Step::Records(&[RecordEdit::Rewrite {
+        Some(Step::Records(&[RecordEdit::Field {
             kind: "ci_job_claims",
-            rewrite: kinds::add_empty_curve,
+            path: &["curve"],
+            change: FieldChange::Insert(r#"{"step_seconds": 10, "steps": [], "read_ms": 0}"#),
         }])),
     ),
 ];
