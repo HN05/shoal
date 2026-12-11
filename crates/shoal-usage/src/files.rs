@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result};
 use shoal_protocol::transcripts::{self, Found};
 
 use crate::{
-    drift::Gained,
+    drift::{Gained, Pending},
     plan::Step,
     positions::Recorded,
     reading::{Counted, Reading, Response},
@@ -34,9 +34,8 @@ pub(crate) struct SessionFiles {
     unplaced: Vec<Event>,
     read_to: HashMap<PathBuf, u64>,
     recorded: BTreeMap<PathBuf, Recorded>,
-    /// What the files gained since a step last judged the session's
-    /// format.
-    gained: Gained,
+    /// What the files gained that no step judged yet.
+    pending: Pending,
 }
 
 pub(crate) struct Advanced {
@@ -44,9 +43,9 @@ pub(crate) struct Advanced {
     pub source: Source,
     pub responses: Vec<Response>,
     pub ends: BTreeMap<PathBuf, Recorded>,
-    /// What the files gained since a step last judged the session's
-    /// format, once a turn or the agent ended; none while a turn goes on,
-    /// whose usage its tool may not have written yet.
+    /// What the files gained over the turn that ended, or until the agent
+    /// ended; none while a turn goes on, whose usage its tool may not have
+    /// written yet.
     pub gained: Option<Gained>,
 }
 
@@ -67,7 +66,7 @@ impl SessionFiles {
             unplaced: Vec::new(),
             read_to: HashMap::new(),
             recorded,
-            gained: Gained::default(),
+            pending: Pending::default(),
         }
     }
 
@@ -81,7 +80,8 @@ impl SessionFiles {
         let source = self.source.clone();
         let gained = match step {
             Step::Read => None,
-            Step::Settle { .. } | Step::Finish => Some(std::mem::take(&mut self.gained)),
+            Step::Settle { ended } => Some(self.pending.take_until(ended)),
+            Step::Finish => Some(self.pending.take_all()),
         };
         let (reading, ends) = match step {
             Step::Read => {
@@ -205,7 +205,7 @@ impl SessionFiles {
                 break;
             }
             let events = self.parser.read(file, from, &bytes);
-            self.gained.read(&events);
+            self.pending.read(&events);
             from += bytes.len() as u64;
             let events: Vec<Event> = (events.into_iter())
                 .filter(|event| !self.counted_before(event))

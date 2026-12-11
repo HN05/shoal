@@ -34,9 +34,17 @@ fn prompt() -> Event {
 }
 
 fn gained(events: &[Event]) -> Gained {
-    let mut gained = Gained::default();
-    gained.read(events);
-    gained
+    let mut pending = Pending::default();
+    pending.read(events);
+    pending.take_all()
+}
+
+/// `event` as its tool wrote it at `seconds`.
+fn at(seconds: i64, event: Event) -> Event {
+    Event {
+        timestamp: UnixTime::from_seconds(seconds).utc_rfc3339(),
+        ..event
+    }
 }
 
 fn tool(name: &str, version: Option<&str>) -> Tool {
@@ -127,4 +135,25 @@ fn the_alert_names_the_tool_version_and_the_session() {
         message.contains("Session 019a2b3c of codex 0.98.0 gained"),
         "{message}"
     );
+}
+
+#[test]
+fn a_turn_end_leaves_the_next_turns_signs_for_its_own_end() {
+    let mut pending = Pending::default();
+    pending.read(&[at(10, prompt()), at(20, prompt()), at(21, text())]);
+    let ended = UnixTime::from_seconds(15);
+    assert_eq!(judge(pending.take_until(ended), false), Judged::Metered);
+    pending.read(&[at(22, usage())]);
+    let ended = UnixTime::from_seconds(30);
+    assert_eq!(judge(pending.take_until(ended), false), Judged::Metered);
+}
+
+#[test]
+fn a_later_turn_without_usage_is_judged_at_its_own_end() {
+    let mut pending = Pending::default();
+    pending.read(&[at(10, text()), at(11, usage()), at(20, text())]);
+    let first = pending.take_until(UnixTime::from_seconds(15));
+    assert_eq!(judge(first, false), Judged::Metered);
+    let second = pending.take_until(UnixTime::from_seconds(30));
+    assert_eq!(judge(second, false), Judged::Unmetered { alert: true });
 }

@@ -52,24 +52,63 @@ pub(crate) struct Drift {
     pub at: UnixTime,
 }
 
-/// What a session's files gained since a reading last judged its format.
+/// What a session's files gained over the stretch a step judges.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Gained {
     assistant: bool,
     usage: bool,
 }
 
-impl Gained {
+/// What a session's files gained that no step judged yet, each sign with
+/// when its tool wrote it.
+#[derive(Debug, Default)]
+pub(crate) struct Pending(Vec<(Option<UnixTime>, Sign)>);
+
+/// What an event tells of the session's format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sign {
+    Assistant,
+    Usage,
+}
+
+impl Pending {
     /// Take `events`, as the tool's files hold them.
-    pub fn read(&mut self, events: &[Event]) {
+    pub fn read<'e>(&mut self, events: impl IntoIterator<Item = &'e Event>) {
         for event in events {
-            match event.kind {
+            let sign = match event.kind {
                 EventKind::AssistantText { .. }
                 | EventKind::Thinking { .. }
-                | EventKind::ToolCall { .. } => self.assistant = true,
-                EventKind::Usage(_) => self.usage = true,
-                _ => {}
-            }
+                | EventKind::ToolCall { .. } => Sign::Assistant,
+                EventKind::Usage(_) => Sign::Usage,
+                _ => continue,
+            };
+            let at = (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339);
+            self.0.push((at, sign));
+        }
+    }
+
+    /// What it gained of the turn that ended at `ended`: what its tool
+    /// wrote in an earlier second, or at no stated time. A later turn's
+    /// signs wait for its own end, since its usage may not be written yet.
+    pub fn take_until(&mut self, ended: UnixTime) -> Gained {
+        let (taken, later) = (std::mem::take(&mut self.0).into_iter())
+            .partition(|(at, _)| at.is_none_or(|at| at < ended));
+        self.0 = later;
+        Gained::of(taken)
+    }
+
+    /// All it gained, once its agent ended.
+    pub fn take_all(&mut self) -> Gained {
+        Gained::of(std::mem::take(&mut self.0))
+    }
+}
+
+impl Gained {
+    fn of(signs: Vec<(Option<UnixTime>, Sign)>) -> Self {
+        let gained = |wanted| signs.iter().any(|(_, sign)| *sign == wanted);
+        Self {
+            assistant: gained(Sign::Assistant),
+            usage: gained(Sign::Usage),
         }
     }
 }

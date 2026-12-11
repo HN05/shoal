@@ -145,7 +145,9 @@ usage since the last judgement, gained none Shoal can read. The daemon logs
 each such session. It alerts the user of the first one of each tool
 version, and keeps that version's drift in the store, so a restart alerts
 no more. A reading while a turn goes on judges nothing, since a tool may
-write a response's usage after its message.
+write a response's usage after its message. A turn's end judges what the
+tool wrote before the turn ended, and a later turn's records wait for that
+turn's end.
 
 ## Where records are kept
 
