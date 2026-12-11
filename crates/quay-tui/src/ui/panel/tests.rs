@@ -104,8 +104,10 @@ fn a_tab_of_cards_stays_where_it_is_while_the_cursor_s_card_shows() {
 }
 
 #[test]
-fn a_card_taller_than_the_view_shows_from_its_start() {
-    assert_eq!(cards(5, 2).first(0, 1), 6);
+fn a_card_taller_than_the_view_scrolls_from_its_start_to_its_end() {
+    let tall = cards(5, 2);
+    assert_eq!(tall.first(0, 1), 6);
+    assert_eq!((tall.first(7, 1), tall.first(usize::MAX, 1)), (7, 7));
 }
 
 #[test]

@@ -53,13 +53,18 @@ impl Shown {
     }
 
     /// The first line to show in `height` rows: the one `scroll` names,
-    /// or the nearest that shows the row the cursor is on.
+    /// or the nearest that shows the row the cursor is on, or as much of
+    /// it as fits.
     fn first(&self, scroll: usize, height: usize) -> usize {
         let first = scroll.min(self.lines.len().saturating_sub(height));
         match &self.marked {
             Some(marked) => {
-                let ends_in_view = marked.end.saturating_sub(height).min(marked.start);
-                first.clamp(ends_in_view, marked.start)
+                let from_its_start = marked.start;
+                let to_its_end = marked.end.saturating_sub(height);
+                first.clamp(
+                    from_its_start.min(to_its_end),
+                    from_its_start.max(to_its_end),
+                )
             }
             None => first,
         }
