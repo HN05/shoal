@@ -226,14 +226,15 @@ impl Agents {
             self.stopped_mid_turn(&present).await
         };
         saved.await.unwrap_or_else(|error| {
-            log!("shutdown: the work the stop saved is unreadable: {error:#}");
+            log!("stop: the work it saved is unreadable: {error:#}");
             HashSet::new()
         })
     }
 
     /// Do what `leave` says by `deadline`: hand spaces over, returning
     /// where each went, or tell the hub the machine shuts down, sending it
-    /// the spaces but those a hand-over sent.
+    /// the spaces but those a hand-over sent. Either adds the spaces whose
+    /// work the stop saved, which the read before it may have missed.
     async fn leave(
         &self,
         daemon: &dyn Daemon,
@@ -241,8 +242,9 @@ impl Agents {
         leave: Leave,
     ) -> Vec<(Space, Handed)> {
         match leave {
-            Leave::HandOver(handing, leaving) => {
-                (self.hand_over(daemon, deadline, handing, leaving)).await
+            Leave::HandOver(Handing(mut busy), leaving) => {
+                busy.extend(self.work_the_stop_saved(daemon).await);
+                (self.hand_over(daemon, deadline, Handing(busy), leaving)).await
             }
             Leave::ShutDown { mut busy } => {
                 busy.extend(self.work_the_stop_saved(daemon).await);

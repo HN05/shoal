@@ -215,15 +215,15 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
     assert!(!*stop.borrow_and_update());
 }
 
-#[tokio::test]
-async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed() {
+/// A fixture whose stop saved two agents the read before it missed: one
+/// that started after the read and reported no turn, and one that was
+/// idle. Returns the space of the first.
+async fn stop_saved_one_mid_turn() -> (Fixture, crate::model::Workspace) {
     let fixture = Fixture::new().await;
     let (started, idle) = (
         fixture.workspace("started").await,
         fixture.workspace("idle").await,
     );
-    // The stop saved both: one whose agent started after the snapshot and
-    // reported no turn, one whose agent was idle.
     let saved = [
         (&started, "started", None),
         (&idle, "idle", Some(crate::state::AgentState::Idle)),
@@ -246,6 +246,12 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
         .await
         .unwrap();
     }
+    (fixture, started)
+}
+
+#[tokio::test]
+async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed() {
+    let (fixture, started) = stop_saved_one_mid_turn().await;
     let missed = Leave::ShutDown {
         busy: HashSet::new(),
     };
@@ -253,6 +259,16 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
     (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;
     let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
     assert_eq!(shutdowns[0], [started.id.clone()].into());
+}
+
+#[tokio::test]
+async fn a_hand_over_takes_work_its_stop_saved_mid_turn_that_the_read_missed() {
+    let (fixture, started) = stop_saved_one_mid_turn().await;
+    let missed = Leave::HandOver(Handing(HashSet::new()), Leaving::Paused);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;
+    let handings = fixture.recorded.handings.lock().unwrap();
+    assert_eq!(*handings, [Handing([started.id.clone()].into())]);
 }
 
 #[test]

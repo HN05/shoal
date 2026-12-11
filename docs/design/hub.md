@@ -1155,6 +1155,8 @@ A space has something to do while its agent works on a turn, registered
 and has yet to start or report its state, or waits to be restored. The machine
 holds its agent queue, then reads these in one read of the store, so an
 agent that moves from one stage to the next meanwhile shows in one of them.
+Once the stop ended, it adds the spaces whose agent the stop saved mid-turn,
+as a shutdown's notice does.
 
 A space whose agent has yet to start goes too, while its launch waits in the
 queue for no more than admission and the space's preparation. Its package
