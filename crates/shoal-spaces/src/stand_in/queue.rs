@@ -88,6 +88,14 @@ impl Queue for Empty {
         Queue::check_blockers(&Absent, repository, blockers)
     }
 
+    fn without_removed_spaces<'a>(
+        &'a self,
+        _: Option<&'a RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
+        Box::pin(async { Ok(blockers) })
+    }
+
     fn cleared_locally<'a>(
         &'a self,
         _: Option<&'a RepositoryId>,

@@ -356,6 +356,19 @@ fn a_pooled_start_blocked_on_a_space_of_a_machine_without_heavy_agents_is_claime
 }
 
 #[test]
+fn a_pooled_start_blocked_on_a_space_removed_while_it_waits_is_claimed() {
+    let machines = machines();
+    let sibling = workspace(&machines.hub, "sibling");
+    let blocker = ["--branch", "child", "--add-blocker", &sibling];
+    pooled_start(&started(&machines, &blocker));
+    listed_pooled(&machines, "child");
+    machines.hub.ok(&["rm", &sibling]);
+    let claimed = running_on_server(&machines, "child");
+    let status = machines.server.ok(&["status", &claimed]);
+    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+}
+
+#[test]
 fn a_copy_of_a_pooled_workspace_waits_for_its_claim_then_goes_to_its_machine() {
     let machines = machines();
     let held = full(&machines);
