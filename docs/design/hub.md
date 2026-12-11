@@ -1595,13 +1595,14 @@ placement chooses settles one it refuses under its own. Under
 
 A start held by blockers waits in the pool as any other start does. Its
 record carries what holds it, each named as every machine reads it: a space
-by its number or ID, a queued agent by its space, and an issue, PR or CI
-run by its URL, with the issues its own issue's forge records as blocking
-it. Each machine judges them as it judges its own entries' blockers: a
-space by the hub's directory, and an item by its own forge reads, so the
-hub reads no forge. The start ranks in each machine's queue, but no
-machine bids for it until its blockers clear there, as
-[Pooled starts](queue.md#pooled-starts) says.
+by its ID, a queued agent by its space, and an issue, PR or CI run by its
+URL, with the issues its own issue's forge records as blocking it. A space's
+number would pass to another space once its own is removed, so the record
+names by ID the workspace it copies too. Each machine judges them as it
+judges its own entries' blockers: a space by the hub's directory, and an
+item by its own forge reads, so the hub reads no forge. The start ranks in
+each machine's queue, but no machine bids for it until its blockers clear
+there, as [Pooled starts](queue.md#pooled-starts) says.
 
 The caller's machine says whether its start may wait in the pool, since only
 it knows what the start carries. The hub then sends it to the pool or to a
