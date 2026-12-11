@@ -215,6 +215,26 @@ fn a_claim_takes_a_space_over_only_while_its_machine_is_away_or_handed_it_to_the
 }
 
 #[test]
+fn a_hand_over_hands_its_space_elsewhere_from_its_release_until_the_chosen_machine_has_it() {
+    use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
+    let elsewhere = |state, to: Option<&str>, claimer: &str| {
+        handed_elsewhere(&standing(state, to), &member(claimer)).cloned()
+    };
+    for state in [Released, Continuing, Importing] {
+        assert_eq!(
+            elsewhere(state, Some("desk"), "laptop"),
+            Some(member("desk"))
+        );
+        assert_eq!(elsewhere(state, Some("desk"), "desk"), None);
+    }
+    // The hub keeps a released space it chose no machine for.
+    assert_eq!(elsewhere(Released, None, "laptop"), None);
+    for state in [Placed, Kept, Claimed] {
+        assert_eq!(elsewhere(state, Some("desk"), "laptop"), None);
+    }
+}
+
+#[test]
 fn a_hand_over_ends_once_the_machine_it_left_retired_its_copy_or_was_revoked() {
     let claimed = || Some(standing(HandoverState::Claimed, Some("desk")));
     assert_eq!(after(claimed(), Event::Retired), None);

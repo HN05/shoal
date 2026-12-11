@@ -7,7 +7,7 @@ use anyhow::{Result, anyhow, bail, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::{State, Write};
 
-use super::decide::{ClaimRefused, Event, decide_claim};
+use super::decide::{self, ClaimRefused, Event, decide_claim};
 use super::records::{self as handovers, HandoverState};
 use crate::directory::{self, takeovers};
 use crate::follow_ups::FollowUps;
@@ -87,15 +87,23 @@ pub(crate) fn ensure_not_handed_elsewhere(
     id: &SpaceId,
     claimer: &MemberId,
 ) -> Result<()> {
-    let Some(owner) = directory::owner(state, id) else {
-        return Ok(());
-    };
-    let recorded = handovers::of_space(state, &owner, id)?;
-    let standing = recorded.as_ref().map(|recorded| &recorded.standing);
-    match decide_claim(id, standing, claimer, false) {
-        Err(refused @ ClaimRefused::HandedTo(_)) => Err(refusal(state, id, refused)),
-        _ => Ok(()),
+    match handed_elsewhere(state, id, claimer)? {
+        Some(to) => Err(refusal(state, id, ClaimRefused::HandedTo(to))),
+        None => Ok(()),
     }
+}
+
+/// The machine other than `claimer` that the hub hands the space `id` over
+/// to, whichever machine the space leaves and whatever the directory lists.
+pub(crate) fn handed_elsewhere(
+    state: &State,
+    id: &SpaceId,
+    claimer: &MemberId,
+) -> Result<Option<MemberId>> {
+    let handovers = handovers::of_space_from_any(state, id)?;
+    Ok((handovers.iter())
+        .find_map(|recorded| decide::handed_elsewhere(&recorded.standing, claimer))
+        .cloned())
 }
 
 /// Why the claim of the space `id` is refused, as the user reads it.

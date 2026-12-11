@@ -202,7 +202,10 @@ pub(crate) fn decide_claim(
     claimer: &MemberId,
     connected: bool,
 ) -> Result<Step, ClaimRefused> {
-    use HandoverState::{Claimed, Continuing, Importing, Released};
+    use HandoverState::{Claimed, Continuing, Importing};
+    if let Some(to) = standing.and_then(|standing| handed_elsewhere(standing, claimer)) {
+        return Err(ClaimRefused::HandedTo(to.clone()));
+    }
     let state = standing.map(|standing| standing.state);
     let to = standing.and_then(|standing| standing.handover.to.as_ref());
     match (state, to) {
@@ -216,14 +219,27 @@ pub(crate) fn decide_claim(
                 Some(claimer),
             )));
         }
-        (Some(Released | Continuing | Importing), Some(to)) if to != claimer => {
-            return Err(ClaimRefused::HandedTo(to.clone()));
-        }
         (Some(Importing | Claimed), Some(to)) if to == claimer => return Ok(Step::Unchanged),
         _ if connected => return Err(ClaimRefused::Connected),
         _ => {}
     }
     Ok(Step::Record(moved(space, standing, Claimed, Some(claimer))))
+}
+
+/// The machine other than `claimer` that a hand-over standing as
+/// `standing` hands its space to: one released to a machine, one that asked
+/// a machine to continue it, and one that machine imports. Every claim of
+/// another machine is refused while it stands.
+pub(crate) fn handed_elsewhere<'s>(
+    standing: &'s Standing,
+    claimer: &MemberId,
+) -> Option<&'s MemberId> {
+    use HandoverState::{Continuing, Importing, Released};
+    match standing.state {
+        Released | Continuing | Importing => standing.handover.to.as_ref(),
+        _ => None,
+    }
+    .filter(|to| *to != claimer)
 }
 
 #[cfg(test)]

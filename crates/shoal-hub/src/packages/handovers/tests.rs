@@ -429,3 +429,41 @@ async fn an_import_whose_answer_was_lost_ends_once_its_machine_reports_the_space
     );
     assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
 }
+
+/// Have the laptop hand `plan` over to the desk, which claims it and
+/// imports it, then remove its copy before the desk reports the space, so
+/// the directory lists no machine for it.
+async fn imported_on_the_desk_and_removed_from_the_laptop(hub: &Arc<Hub>) {
+    report(hub, "laptop", &["plan"]).await;
+    keep_on_hub(hub).await;
+    let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
+    let placed = Event::Continue { to: desk.clone() };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
+    (hub.record_space_claim(&desk, &plan, (None, true)))
+        .await
+        .unwrap();
+    report(hub, "laptop", &[]).await;
+    assert_eq!(state(hub, "plan").await, Some(HandoverState::Importing));
+    assert_eq!(crate::directory::owner(&hub.store.state(), &plan), None);
+}
+
+#[tokio::test]
+async fn a_move_s_claim_is_refused_while_a_hand_over_imports_elsewhere_though_no_machine_is_listed()
+{
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    imported_on_the_desk_and_removed_from_the_laptop(&hub).await;
+    let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
+    // The desk's user moves the space to the laptop before the desk reports it.
+    let claimed = hub.record_space_claim(&laptop, &plan, (None, false)).await;
+    let refused = format!("{:#}", claimed.unwrap_err());
+    assert!(refused.contains("over to machine desk"), "{refused}");
+    let claimant = crate::directory::space_claims::claimant(&hub.store.state(), &plan);
+    assert_eq!(claimant, Some(desk));
+    // The desk's answer then leaves the space there.
+    let answered = Event::Continued { answered: true };
+    hub.record_handover((&laptop, &plan), answered)
+        .await
+        .unwrap();
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
+}

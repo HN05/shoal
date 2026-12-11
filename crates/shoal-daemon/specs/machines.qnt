@@ -262,10 +262,8 @@ module machines {
   }
 
   // Whether the hub hands the space, released, to a machine other than
-  // `d`, which refuses every claim of `d`. The code asks only the
-  // hand-over of the machine the directory lists the space under, which a
-  // claim does not change until its machine reports the space (#4696); the
-  // spec follows the design.
+  // `d`, which refuses every claim of `d`, whichever machine the space
+  // leaves and whatever the directory lists (`claims::handed_elsewhere`).
   def handedElsewhere(d: str): bool =
     MACHINES.exists(f => H::handedTo(hub.handover.get(f), d))
 

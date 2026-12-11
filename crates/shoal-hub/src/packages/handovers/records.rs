@@ -178,6 +178,14 @@ pub(crate) fn of_space(
     Ok(recorded)
 }
 
+/// The hand-overs of the space `space`, whichever machines it leaves.
+pub(crate) fn of_space_from_any(state: &State, space: &SpaceId) -> Result<Vec<Recorded>> {
+    let handovers = all(state)?.into_iter();
+    Ok(handovers
+        .filter(|recorded| &recorded.standing.handover.space == space)
+        .collect())
+}
+
 /// Decide what `event` does to the hand-over of `space` from `from`,
 /// record it, and return it with what follows.
 pub(crate) fn change(

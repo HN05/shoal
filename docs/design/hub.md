@@ -1191,6 +1191,11 @@ A space that leaves a machine ends what its readers there read, and a reader
 that leaves ends its own reading, as [Readers](spaces.md#readers) says. No
 space follows another to a machine.
 
+From the release until the chosen machine has the space, the hub refuses
+every other machine's claim of it, a move's or a restore's. It finds the
+hand-over by the space's ID, whichever machine the space leaves, since the
+directory may list no machine once that machine removed its copy.
+
 The chosen machine's claim stands though the machine the space came from may
 still be connected. That machine forgets the space's restores, so the space
 does not come back at boot. It retires its copy once its user is back or its
