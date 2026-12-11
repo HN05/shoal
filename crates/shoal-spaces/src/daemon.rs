@@ -611,6 +611,14 @@ pub trait Queue: Send + Sync {
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<()>>;
 
+    /// `blockers` without the spaces no machine lists any longer, which
+    /// were removed while a pooled start waited for them.
+    fn without_removed_spaces<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> BoxFuture<'a, Result<Vec<Blocker>>>;
+
     /// Decides as admission does for a launch. None while the blocker blocks,
     /// and for the other kinds, which only the forge clears.
     fn cleared_locally<'a>(

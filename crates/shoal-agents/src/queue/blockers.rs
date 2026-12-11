@@ -208,23 +208,61 @@ impl Agents {
         repository: Option<&RepositoryId>,
         blockers: &[Blocker],
     ) -> Result<SpacesElsewhere> {
+        let mut elsewhere = SpacesElsewhere::default();
+        for (named, listed, refused) in self.unheld_listings(daemon, repository, blockers).await? {
+            let Some(id) = listed else {
+                return Err(refused);
+            };
+            elsewhere.insert(named, id);
+        }
+        Ok(elsewhere)
+    }
+
+    /// `blockers` without the spaces that neither this machine nor the
+    /// hub's directory lists, which were removed while a pooled start
+    /// waited for them, and clear as removed work does.
+    pub async fn without_removed_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<&RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> Result<Vec<Blocker>> {
+        let removed: HashSet<String> = (self.unheld_listings(daemon, repository, &blockers))
+            .await?
+            .into_iter()
+            .filter(|(_, listed, _)| listed.is_none())
+            .map(|(named, _, _)| named)
+            .collect();
+        Ok((blockers.into_iter())
+            .filter(|blocker| !matches!(blocker, Blocker::Space(named) if removed.contains(named)))
+            .collect())
+    }
+
+    /// Each space `blockers` name that this machine does not hold, with the
+    /// ID the hub's directory lists it by, none where it lists it nowhere,
+    /// and why a launch here could not wait for it there.
+    async fn unheld_listings(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<&RepositoryId>,
+        blockers: &[Blocker],
+    ) -> Result<Vec<(String, Option<SpaceId>, anyhow::Error)>> {
         let (repository, records, read) =
             (repository.cloned(), self.records.clone(), blockers.to_vec());
         let unheld = (self.store)
             .read(move |db| Ok(unheld_spaces(db, &*records, repository.as_ref(), &read)))
             .await?;
         let directory = Directory::new(daemon);
-        let mut elsewhere = SpacesElsewhere::default();
+        let mut listings = Vec::new();
         for (named, refused) in unheld {
-            let Ok(selector) = SpaceSelector::parse(&named) else {
-                return Err(refused);
+            let listed = match SpaceSelector::parse(&named) {
+                Ok(selector) => directory.listed(&selector).await?,
+                Err(_) => None,
             };
-            let Some(listed) = directory.listed(&selector).await? else {
-                return Err(refused);
-            };
-            elsewhere.insert(named, listed.space.id.clone());
+            let id = listed.map(|listed| listed.space.id.clone());
+            listings.push((named, id, refused));
         }
-        Ok(elsewhere)
+        Ok(listings)
     }
 
     /// The readiness of each waiting launch with blockers, by entry ID.

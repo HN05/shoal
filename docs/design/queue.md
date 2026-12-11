@@ -1277,7 +1277,8 @@ Admission judges them as it does its own entries' blockers. Its forge
 items go into the machine's blocker poll, which keeps in memory those it
 found cleared, since no record of the start here holds them to forget. A
 claim then records the start's launch with its blockers, and those found
-cleared no longer hold it.
+cleared no longer hold it. It leaves out a space no machine lists any
+longer, since removed work clears.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the

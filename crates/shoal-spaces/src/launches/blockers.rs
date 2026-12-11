@@ -62,7 +62,7 @@ impl Spaces {
     ) -> Result<Vec<Blocker>> {
         // What it names must exist even where it starts now.
         let named = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
-        let named = named.await?;
+        let named = (self.waited_blockers(daemon, launch, work.repository, named.await?)).await?;
         if launch.now {
             return Ok(Vec::new());
         }
@@ -100,8 +100,7 @@ impl Spaces {
     }
 
     /// An issue is named by its URL, which a space without a `repository`
-    /// takes as given. Refused when no space, queued agent or issue it can
-    /// wait for has the name.
+    /// takes as given. Refused when it names no item of `repository`.
     async fn named_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -137,11 +136,30 @@ impl Spaces {
                 }
             });
         }
-        daemon
-            .queue()
-            .check_blockers(repository, blockers.clone())
-            .await?;
         Ok(blockers)
+    }
+
+    /// The `named` blockers `launch` waits for, refused where they name
+    /// work a launch in `repository`, or in none, could not wait for. The
+    /// machine that claims a pooled start leaves out the spaces removed
+    /// while it waited in the pool, which clear as removed work does.
+    async fn waited_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        repository: Option<&RepositoryId>,
+        named: Vec<Blocker>,
+    ) -> Result<Vec<Blocker>> {
+        if named.is_empty() {
+            return Ok(named);
+        }
+        let queue = daemon.queue();
+        let named = match launch.pooled {
+            Some(_) => queue.without_removed_spaces(repository, named).await?,
+            None => named,
+        };
+        queue.check_blockers(repository, named.clone()).await?;
+        Ok(named)
     }
 
     /// The blocker the `kind` item `input` names in `context`, by its URL.
