@@ -29,12 +29,15 @@ Only the user's own terminal is unscoped. A master session is a chat without a
 repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
 mode holds `control_any_space` at `direct`.
 
-Inside a space, a command without a target acts on that space. In a child
-workspace's directory, it acts on the child. Outside any space, it opens a
-picker on a terminal. A session that Shoal did not launch, in a worktree Shoal
-manages, acts on the workspace of its directory, without scope or lifecycle
-tracking. `shoal list` shows each workspace's `path`. Leases need a workspace
-Shoal manages.
+Inside a space, a command without a target acts on that space, whatever
+directory it runs in. To act on a child, name it. On the user's terminal, a
+command without a target opens a picker, and without a terminal it is
+refused: the working directory never selects one on its own. `.` names the
+current entity: the space, which on the user's terminal is the workspace
+whose worktree holds the directory, else the repository of the registered
+checkout there, else this machine. `s.`, `r.`, `m.` and `pr.` name the
+current one of a kind, and `..` the current space's parent. `shoal list`
+shows each workspace's `path`. Leases need a workspace Shoal manages.
 
 Commands name entities by selectors: a kind's prefix and a number, such as
 `s12` for a space, `m1` a machine, `r12` a repository, `a7` an alert, `i42`
@@ -202,8 +205,7 @@ shoal create --copy                      # A copy of this workspace's files
 `shoal start` takes, such as a branch, an issue, or the URL of a PR, branch or
 CI run. The workspace is a child of the current space, a workspace or a chat,
 or of the space `--parent` names. It has its own worktree, branch and setup,
-and the result gives its `path`. Shoal commands run in its directory act on
-it. Its issue and PR activity reaches its parent's agent, each update naming
+and the result gives its `path`. Its issue and PR activity reaches its parent's agent, each update naming
 the child.
 
 `--no-branch` makes a workspace at a commit, with no branch or PR. An agent

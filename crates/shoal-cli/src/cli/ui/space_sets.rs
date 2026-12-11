@@ -28,7 +28,7 @@ pub struct Member {
 /// out from the space the command acts in, warning of what it may lack.
 pub(super) async fn resolve(ctx: &Context, set: Set) -> Result<SetSpaces> {
     let query = vec![Query::Set(set.clone())];
-    let context = super::space_here(ctx, super::Workspaces::Any).await?;
+    let context = super::space_here(ctx).await?;
     let resolved = crate::client::spaces::resolve_set(&ctx.paths, query, context, Page::default());
     let resolved = resolved.await?;
     // Before anything is picked or confirmed, so the user knows what the

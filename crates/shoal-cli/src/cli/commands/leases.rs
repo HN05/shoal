@@ -131,7 +131,7 @@ async fn select_target(
     holds: bool,
     explicit: Option<SpaceSelector>,
 ) -> Result<SpaceSelector> {
-    let fallback = Fallback::CurrentDirectory(&leasing);
+    let fallback = Fallback::Picker(&leasing);
     match holds {
         true => ui::select_space(ctx, explicit, fallback).await,
         false => ui::select_workspace(ctx, explicit, fallback).await,

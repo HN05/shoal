@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn conflicts(
     target: Option<String>,
 ) -> Result<i32> {
     let checking = checking();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&checking));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&checking));
     let workspace = workspace.await?;
     let check = (crate::client::diffs::conflicts(workspace.clone(), target))
         .send(&ctx.paths)

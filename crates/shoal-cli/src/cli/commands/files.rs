@@ -64,7 +64,7 @@ pub(super) async fn list(
 ) -> Result<i32> {
     let menu = listing == Listing::Menu && ctx.interactive_output();
     let listing_files = showing();
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&listing_files)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&listing_files)).await?;
     let files = crate::client::files::list(space.clone())
         .send(&ctx.paths)
         .await?;
@@ -113,7 +113,7 @@ pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
     let files = super::send::attachments(&files)?;
     let adding = adding();
     let space = ui::maybe_space_of(ctx, space).await?;
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&adding)).await?;
     let added = crate::client::files::add(space.clone(), files)
         .send(&ctx.paths)
         .await?;
@@ -133,7 +133,7 @@ pub(super) async fn add_from(
     check_selected(ctx, &from, &names, &ids).await?;
     let adding = adding_from();
     let space = ui::LookedUp::maybe_selected(space, ctx).await?;
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&adding)).await?;
     let added = crate::client::files::add_from(from, space, names, ids)
         .send(&ctx.paths)
         .await?;
@@ -169,7 +169,7 @@ pub(super) async fn remove<C: Prints<Vec<AttachedFile>>>(
     let space = if names.is_empty() && ids.is_empty() {
         ui::select_space_filter(ctx, filter, &removing).await?
     } else {
-        let fallback = Fallback::CurrentDirectory(&removing);
+        let fallback = Fallback::Picker(&removing);
         Some(ui::select_space(ctx, filter.space, fallback).await?)
     };
     if let Some(space) = &space

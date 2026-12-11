@@ -28,12 +28,8 @@ pub(in crate::cli::commands) async fn setup(
     ctx: &CommandContext<SetupArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace = ui::select_workspace(
-        ctx,
-        workspace,
-        Fallback::CurrentDirectory(&setting_up(false)),
-    )
-    .await?;
+    let workspace =
+        ui::select_workspace(ctx, workspace, Fallback::Picker(&setting_up(false))).await?;
     let inspection = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?;
@@ -57,12 +53,8 @@ pub(in crate::cli::commands) async fn skip_setup(
     ctx: &CommandContext<SetupArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace = ui::select_workspace(
-        ctx,
-        workspace,
-        Fallback::CurrentDirectory(&setting_up(true)),
-    )
-    .await?;
+    let workspace =
+        ui::select_workspace(ctx, workspace, Fallback::Picker(&setting_up(true))).await?;
     let workspace = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?

@@ -221,9 +221,8 @@ pane, as Herdr does, sees only zmx there.
 ## Attach to an agent
 
 `shoal attach [target]` reattaches to the session of the workspace or
-[chat](chats.md) that `target` names. Without a target, it takes the current
-workspace, else the only running chat of the current checkout. Otherwise it
-offers a picker of the workspaces and chats that have sessions or whose agent is
+[chat](chats.md) that `target` names. Without a target, it takes a scoped
+caller's own workspace. Otherwise it offers a picker of the workspaces and chats that have sessions or whose agent is
 [asleep](sleep.md) or stopped, each with its status.
 
 For a workspace with several sessions, it offers a picker, or

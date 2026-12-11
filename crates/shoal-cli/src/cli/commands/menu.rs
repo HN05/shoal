@@ -65,9 +65,7 @@ async fn current_items(ctx: &Context, entries: &Entries) -> Result<Option<String
     let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
-    let Some(current) =
-        crate::workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?
-    else {
+    let Some(current) = crate::workspace_context::own(&workspaces, ctx.workspace_scoping()) else {
         return Ok(None);
     };
     let has_items = entries.iter().any(|(id, _)| {

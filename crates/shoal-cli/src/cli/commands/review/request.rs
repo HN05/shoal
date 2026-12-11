@@ -84,7 +84,7 @@ async fn target(
             );
             let space = given.as_deref().map(SpaceSelector::parse).transpose()?;
             let requesting = requesting();
-            let fallback = Fallback::CurrentDirectory(&requesting);
+            let fallback = Fallback::Picker(&requesting);
             let space = ui::select_space(ctx, space, fallback).await?;
             return Ok(RequestTarget::Space { space });
         }

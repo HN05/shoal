@@ -57,8 +57,9 @@ An alert sent down is at most 8 KiB. It may hold newlines and tabs, but no
 other control characters.
 
 `--all` sends to every agent the sender's scope reaches. `--repo` sends to
-every agent of the repository it names. Without a value, `--repo` takes the
-current checkout's or workspace's repository, or else one you pick.
+every agent of the repository it names, such as `r12` or `r.` for the
+current one. Without a value, `--repo` takes a scoped caller's own space's
+repository, or else one you pick.
 
 `--all` and `--repo` reach every space but the sender's own and those being
 removed, a workspace or a chat, whose agent:

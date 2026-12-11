@@ -29,7 +29,7 @@ pub(in crate::cli::commands) async fn checkpoint(
     name: Option<String>,
 ) -> Result<i32> {
     let taking = taking();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&taking));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&taking));
     let workspace = workspace.await?;
     let taking = recovery::checkpoint(workspace.clone(), name).send(&ctx.paths);
     let checkpoint: Checkpoint = ctx.progress("Taking checkpoint", taking).await?;
@@ -53,7 +53,7 @@ pub(super) async fn run(
     ensure!(spaces.len() <= 1, "--checkpoint takes one workspace");
     let workspace = spaces.into_iter().next();
     let returning = returning();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&returning));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&returning));
     let workspace = workspace.await?;
     match checkpoint {
         Some(checkpoint) => restore(ctx, workspace, checkpoint).await,

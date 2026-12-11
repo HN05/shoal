@@ -107,7 +107,7 @@ pub(super) async fn open(
         space => {
             let opening = opening(kind);
             let space = ui::maybe_space_of(ctx, space).await?;
-            Some(ui::select_space(ctx, space, Fallback::CurrentDirectory(&opening)).await?)
+            Some(ui::select_space(ctx, space, Fallback::Picker(&opening)).await?)
         }
     };
     let thread = threads::open(given, kind, to, from)

@@ -65,7 +65,7 @@ async fn show<C: Prints<Bases>>(
     change: Option<Change>,
     acting: Acting,
 ) -> Result<i32> {
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&acting));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&acting));
     let workspace = workspace.await?;
     let workspace = match change {
         Some(change) => {

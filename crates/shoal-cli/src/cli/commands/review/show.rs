@@ -39,12 +39,12 @@ pub(in crate::cli::commands) async fn list(
     let workspace = match (workspace, &repository) {
         (Some(workspace), _) => Some(workspace),
         (None, Some(_)) => None,
-        (None, None) => ui::select_workspace(ctx, None, Fallback::CurrentDirectoryOnly)
+        (None, None) => ui::select_workspace(ctx, None, Fallback::OwnSpace)
             .await
             .ok(),
     };
     let repository = match repository {
-        Some(repository) => Some(ui::repository_selector(repository)?),
+        Some(repository) => Some(ui::named_repository(ctx, repository).await?),
         None => None,
     };
     let reviews = reviews::list(workspace, repository)
@@ -97,14 +97,9 @@ async fn selected(
 ) -> Result<Option<SpaceSelector>> {
     Ok(match id {
         Some(_) => None,
-        None => Some(
-            ui::select_workspace(
-                ctx,
-                workspace,
-                Fallback::CurrentDirectory(&super::showing()),
-            )
-            .await?,
-        ),
+        None => {
+            Some(ui::select_workspace(ctx, workspace, Fallback::Picker(&super::showing())).await?)
+        }
     })
 }
 

@@ -123,7 +123,7 @@ async fn picked_space(
     purpose: SpacePurpose,
     launch: &Launch,
 ) -> Result<SpaceSelector> {
-    let fallback = |acting| ui::Fallback::CurrentDirectory(acting);
+    let fallback = |acting| ui::Fallback::Picker(acting);
     match purpose {
         SpacePurpose::In => {
             let starting = super::start::starting();

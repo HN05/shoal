@@ -148,7 +148,7 @@ async fn target(ctx: &Context, recipients: Recipients, acting: &Acting) -> Resul
         Recipients::Space(space) => {
             let space = ui::maybe_space_of(ctx, space).await?;
             AlertTarget::Space {
-                space: ui::select_space(ctx, space, Fallback::CurrentDirectory(acting)).await?,
+                space: ui::select_space(ctx, space, Fallback::Picker(acting)).await?,
             }
         }
         Recipients::All => AlertTarget::All { repository: None },

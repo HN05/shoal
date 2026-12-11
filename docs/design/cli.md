@@ -156,10 +156,30 @@ an interface its subsystem provides and answers only with what the caller
 reads. Each resolved entity comes with its selector as the caller reads
 it: without the owner the caller's space gives.
 
+### Current entities
+
+`.` names the innermost current entity: the current space, else the
+repository of the registered checkout the working directory is in, else
+this machine. Its kind is checked once it resolves. `s.`, `r.`, `m.` and
+`pr.` name the current entity of one kind and are refused when there is
+none: `r.` is the current space's repository, else the checkout's, and
+`pr.` the one PR of that repository the current space links. `..` names
+the current space's parent. A kind without a current entity, such as `i.`,
+is refused.
+
+A scoped caller's current space is its own, whatever its directory. The
+user's is the workspace whose worktree holds the working directory. The
+client sends its working directory, and the daemon, which knows the
+caller's scope, resolves the selector to the entity before the command's
+own request names it.
+
 ## Targets
 
-A command that acts on one space takes an explicit target, then the caller's
-scoped space or the workspace that holds the current directory, then a picker.
+A command never infers its target from the user's working directory. A
+command that acts on one space takes an explicit target, such as `s12` or
+`.`, then a scoped caller's own space, then a picker on a terminal, and is
+refused without one. A directory named the wrong target without a word from
+the user; a picker or a refusal asks instead.
 [Select a space](../reference/workspaces.md#select-a-space) gives the details.
 
 An issue or PR also targets a space: as a URL in the space argument, or with

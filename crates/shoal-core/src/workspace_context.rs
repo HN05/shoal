@@ -23,12 +23,25 @@ pub struct NoCurrentWorkspace;
 
 impl std::fmt::Display for NoCurrentWorkspace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("no current workspace; pass an explicit workspace")
+        f.write_str("name a workspace, such as s12, or `.` for the one this directory is in")
     }
 }
 
 impl std::error::Error for NoCurrentWorkspace {}
 
+/// The workspace a scoped caller acts for, which it lists first among
+/// `workspaces`; none for the user, whose terminal never selects one by
+/// its directory.
+pub fn own(workspaces: &[Workspace], scoping: Scoping) -> Option<&Workspace> {
+    match scoping {
+        Scoping::Scoped => workspaces.first(),
+        Scoping::Unscoped => None,
+    }
+}
+
+/// The workspace a process that works in a worktree acts for, such as a
+/// push's gate or an agent's hook: the one whose worktree holds its
+/// directory, or its scope's, in `order`.
 pub fn current(
     workspaces: &[Workspace],
     order: ScopeOrder,

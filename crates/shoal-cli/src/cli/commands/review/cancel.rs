@@ -31,7 +31,7 @@ pub(super) async fn cancel(
     let cancelling = match (id, space) {
         (Some(id), _) => reviews::cancel(None, Some(id)),
         (None, Some(space)) => cancelled(ctx, Some(space), false).await?,
-        (None, None) => match ui::space_here(ctx, ui::Workspaces::Below).await? {
+        (None, None) => match ui::space_here(ctx).await? {
             Some(here) => cancelled(ctx, Some(here), true).await?,
             None => match super::writing::only_pending(ctx).await? {
                 Some(workspace) => reviews::cancel(Some(workspace), None),

@@ -15,7 +15,7 @@ pub(super) async fn run(
     revoke: Option<ScopeToken>,
 ) -> Result<i32> {
     let acting = exporting(revoke.clone());
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&acting)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&acting)).await?;
     match revoke {
         Some(token) => revoke_scope(ctx, space, token).await,
         None => export(ctx, space).await,

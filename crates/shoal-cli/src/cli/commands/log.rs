@@ -32,10 +32,8 @@ pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<
         follow,
     } = args;
     let space = match ui::given_space(ctx, space, by_item).await? {
-        Some(space) => {
-            Some(ui::select_space(ctx, Some(space), Fallback::CurrentDirectoryOnly).await?)
-        }
-        None => ui::space_here(ctx, ui::Workspaces::Below).await?,
+        Some(space) => Some(ui::select_space(ctx, Some(space), Fallback::OwnSpace).await?),
+        None => ui::space_here(ctx).await?,
     };
     let filter = if all {
         LogFilter::All

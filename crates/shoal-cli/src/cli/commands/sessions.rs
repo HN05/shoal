@@ -246,24 +246,17 @@ async fn previous(ctx: &Context) -> Result<Chosen> {
 async fn resolve_here(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chosen> {
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let chats = spaces.into_chats();
-    let running: Vec<Space> = (chats.iter())
-        .filter(|chat| chat.space_state.live())
-        .cloned()
-        .collect();
     if let Some(name) = name {
         let target = match (chats.into_iter()).find(|chat| name.selects(&chat.id, chat.number)) {
             Some(chat) => Target::Chat(Box::new(chat)),
             // A named workspace needs no picker.
-            None => workspace(ctx, Some(name), Fallback::CurrentDirectoryOnly).await?,
+            None => workspace(ctx, Some(name), Fallback::OwnSpace).await?,
         };
         return Ok(Chosen::Here(target));
     }
-    match workspace(ctx, None, Fallback::CurrentDirectoryOnly).await {
+    match workspace(ctx, None, Fallback::OwnSpace).await {
         Err(error) if error.is::<NoCurrentWorkspace>() => {}
         current => return current.map(Chosen::Here),
-    }
-    if let Some(chat) = checkout_chat(ctx, &running).await? {
-        return Ok(Chosen::Here(Target::Chat(Box::new(chat))));
     }
     picked(ctx, chats).await
 }
@@ -339,21 +332,6 @@ pub(in crate::cli) async fn chat_places(
         .chain(created)
         .filter(|(id, _)| chats.iter().any(|chat| chat.id == *id))
         .collect()
-}
-
-pub(in crate::cli::commands) async fn checkout_chat(
-    ctx: &Context,
-    chats: &[Space],
-) -> Result<Option<Space>> {
-    let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let Some(repo) = super::issues::current_checkout(&repos).await? else {
-        return Ok(None);
-    };
-    let mut running = (chats.iter()).filter(|chat| chat.repository_id() == Some(&repo.id));
-    Ok(match (running.next(), running.next()) {
-        (Some(only), None) => Some(only.clone()),
-        _ => None,
-    })
 }
 
 pub(super) fn attaching() -> Acting {

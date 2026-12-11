@@ -15,8 +15,7 @@ pub(in crate::cli::commands) async fn exec(
     now: bool,
     command: Vec<OsString>,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&running())).await?;
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&running())).await?;
     let argv = command.iter().map(|arg| arg.to_string_lossy().into_owned());
     let run = CommandRun {
         key: CommandKey::Argv(argv.collect()),

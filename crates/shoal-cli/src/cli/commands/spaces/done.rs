@@ -19,7 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 async fn selected(ctx: &Context, space: Option<SpaceSelector>) -> Result<Selected> {
     let marking = marking();
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&marking)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&marking)).await?;
     Ok(
         match crate::client::spaces::present_space(&ctx.paths, &space, Question::Control)
             .await?
@@ -47,7 +47,7 @@ pub(in crate::cli::commands) async fn undone(
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
     let undoing = undoing();
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&undoing)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&undoing)).await?;
     let withdrawn = assignments::undo_done(space.clone())
         .send(&ctx.paths)
         .await?;

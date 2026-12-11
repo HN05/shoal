@@ -50,7 +50,7 @@ pub(super) async fn run(
     let mut changes = changes(status, steps)?;
     let blocker = blocker_change(blocker)?;
     let space = ui::maybe_space_of(ctx, space).await?;
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&acting)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&acting)).await?;
     if let Some(blocker) = blocker {
         changes.push(blocker.resolve(ctx, &space).await?);
     }

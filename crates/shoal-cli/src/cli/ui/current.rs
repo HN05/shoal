@@ -1,7 +1,9 @@
 use anyhow::{Result, bail};
 use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Resolved};
+use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Current, Kind, Position};
 
@@ -47,6 +49,24 @@ pub async fn named_repository(ctx: &Context, value: String) -> Result<crate::rep
             "`{current}` names {} here, where a repository belongs: say r.",
             resolved.selector
         ),
+    }
+}
+
+/// The repository a scoped caller's own space is in; none for the user,
+/// whose terminal never selects one by its directory, or for a space
+/// without one.
+pub async fn own_repository(ctx: &Context) -> Result<Option<RepositoryId>> {
+    if !ctx.paths.is_scoped() {
+        return Ok(None);
+    }
+    match resolved(ctx, Current::Repository).await {
+        Ok(Resolved {
+            entity: Entity::Repository { id, .. },
+            ..
+        }) => Ok(Some(id)),
+        Ok(_) => Ok(None),
+        Err(error) if Reason::of(&error) == Some(Reason::NotFound) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

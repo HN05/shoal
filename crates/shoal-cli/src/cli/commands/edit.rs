@@ -29,8 +29,7 @@ pub(in crate::cli::commands) async fn edit(
     workspace: Option<SpaceSelector>,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&editing())).await?;
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&editing())).await?;
     let target = ConfigTarget::Space(workspace.clone());
     let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
     if let NamedCommand::Command { .. } = named.await? {

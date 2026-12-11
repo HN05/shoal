@@ -69,7 +69,7 @@ enum Reviewed {
 }
 
 async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Reviewed> {
-    let selected = ui::select_space(ctx, space, Fallback::CurrentDirectory(&showing())).await?;
+    let selected = ui::select_space(ctx, space, Fallback::Picker(&showing())).await?;
     let found = crate::client::spaces::present_space(&ctx.paths, &selected, Question::Read).await?;
     Ok(match found.filter(|space| space.worktree().is_none()) {
         Some(chat) => Reviewed::Chat(Box::new(chat)),
@@ -83,7 +83,7 @@ async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Spa
     let named = match space {
         Some(space) => space.clone(),
         None if ui::current_chat(ctx, &None).is_some() => {
-            ui::select_space(ctx, None, Fallback::CurrentDirectoryOnly).await?
+            ui::select_space(ctx, None, Fallback::OwnSpace).await?
         }
         None => return Ok(None),
     };

@@ -88,7 +88,7 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, args.space.clone()).await?,
-        Fallback::CurrentDirectory(&merging),
+        Fallback::Picker(&merging),
     )
     .await?;
     match crate::client::merging::merge_path(space.clone())

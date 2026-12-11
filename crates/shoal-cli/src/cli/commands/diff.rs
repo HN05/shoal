@@ -35,7 +35,7 @@ pub(in crate::cli::commands) async fn diff(
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let reading = reading();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&reading));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&reading));
     let base = (crate::client::diffs::diff_base(workspace.await?))
         .send(&ctx.paths)
         .await?;

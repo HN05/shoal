@@ -32,7 +32,7 @@ pub(super) async fn run(
     recursive: bool,
 ) -> Result<i32> {
     let setting = setting(value);
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&setting)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&setting)).await?;
     if recursive {
         return set_below(ctx, space, value).await;
     }

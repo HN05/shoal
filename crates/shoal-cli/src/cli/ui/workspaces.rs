@@ -17,23 +17,21 @@ use crate::{
         recent,
     },
     model::{HiddenSpaces, Workspace},
-    workspace_context::{self, ScopeOrder},
+    scoping::Scoping,
+    workspace_context,
 };
 use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::space_names::SpaceSelector;
 
+/// What a command acts on when no target is named. A scoped caller acts on
+/// its own space; the user's terminal never selects one by its directory,
+/// as [Targets](../../../../../docs/design/cli.md#targets) says.
 #[derive(Clone, Copy)]
 pub enum Fallback<'a> {
-    /// Use the worktree containing the current directory, else open the
-    /// picker, which offers the spaces that what the command does with the
-    /// picked one reaches.
-    CurrentDirectory(&'a Acting),
-    /// Use only the current workspace; never open a picker.
-    CurrentDirectoryOnly,
-    /// Use the space the caller's scope belongs to, a workspace or a chat,
-    /// else the current workspace; never open a picker. Agent hooks report
-    /// for the agent's own space wherever its shell has moved, such as into
-    /// a child workspace.
+    /// The caller's own space, else a picker, which offers the spaces that
+    /// what the command does with the picked one reaches.
+    Picker(&'a Acting),
+    /// Only the caller's own space; never a picker.
     OwnSpace,
 }
 
@@ -88,7 +86,7 @@ pub async fn select_workspace_filter(
         return Ok(None);
     }
     Ok(
-        match resolve_workspace(ctx, filter.space, Fallback::CurrentDirectory(acting)).await? {
+        match resolve_workspace(ctx, filter.space, Fallback::Picker(acting)).await? {
             Resolution::Named(selector) => Some(selector),
             Resolution::Current(id) => Some(SpaceSelector::Id(id)),
             Resolution::Picker(workspaces, acting) => {
@@ -132,31 +130,32 @@ pub(super) async fn resolve_workspace<'a>(
     if let Some(selector) = explicit {
         return Ok(Resolution::Named(explicit_workspace(ctx, selector).await?));
     }
-    // A scoped caller lists its own workspace first, then the workspaces
-    // split from it, which the current directory selects.
-    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
-        .await?
-        .into_workspaces();
-    let order = match fallback {
-        Fallback::OwnSpace => ScopeOrder::BeforeDirectory,
-        Fallback::CurrentDirectory(_) | Fallback::CurrentDirectoryOnly => {
-            ScopeOrder::AfterDirectory
-        }
-    };
-    if let Some(workspace) =
-        workspace_context::current(&workspaces, order, ctx.workspace_scoping())?
-    {
-        return Ok(Resolution::Current(workspace.id.clone()));
+    if let Some(id) = own_workspace(ctx).await? {
+        return Ok(Resolution::Current(id));
     }
     match fallback {
         // A picker offers every workspace the caller reads, which the
         // daemon judges by what the command asks of the one picked.
-        Fallback::CurrentDirectory(acting) => {
+        Fallback::Picker(acting) => {
             let read = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
             Ok(Resolution::Picker(read.into_workspaces(), acting))
         }
-        Fallback::CurrentDirectoryOnly | Fallback::OwnSpace => Err(NoCurrentWorkspace.into()),
+        Fallback::OwnSpace => Err(NoCurrentWorkspace.into()),
     }
+}
+
+/// The workspace a scoped caller acts for, which it lists first; none for
+/// the user, or for a chat's process, whose list starts with the workspaces
+/// below it.
+async fn own_workspace(ctx: &Context) -> Result<Option<SpaceId>> {
+    let scoping = ctx.workspace_scoping();
+    if scoping == Scoping::Unscoped || crate::env::own_chat(&ctx.env).is_some() {
+        return Ok(None);
+    }
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
+        .await?
+        .into_workspaces();
+    Ok(workspace_context::own(&workspaces, scoping).map(|workspace| workspace.id.clone()))
 }
 
 /// Always run the picker, including for scoped callers (whose list is filtered).

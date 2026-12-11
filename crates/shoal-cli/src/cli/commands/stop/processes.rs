@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn processes(
     let stopping = stopping_processes(selection);
     let selectors = match ui::current_chat(ctx, &None) {
         Some(_) if selectors.is_empty() => {
-            let fallback = ui::Fallback::CurrentDirectory(&stopping);
+            let fallback = ui::Fallback::Picker(&stopping);
             vec![ui::select_space(ctx, None, fallback).await?]
         }
         _ => ui::select_spaces(ctx, selectors, false, &stopping).await?,

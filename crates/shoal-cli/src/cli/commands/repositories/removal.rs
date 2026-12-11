@@ -96,7 +96,7 @@ enum Chosen {
 }
 
 async fn chosen(ctx: &Context, here: &[Repository]) -> Result<Chosen> {
-    if let Some(id) = super::super::issues::current_repository_id(ctx, here).await? {
+    if let Some(id) = ui::own_repository(ctx).await? {
         return Ok(Chosen::Named(id.to_string()));
     }
     ensure!(

@@ -27,8 +27,7 @@ pub(super) async fn show(
     kind: Option<CatalogKind>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&reading())).await?;
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&reading())).await?;
     match kind {
         Some(CatalogKind::Port) => {
             let catalog = ports::fetch_catalog(ctx, &workspace).await?;

@@ -44,7 +44,7 @@ pub(in crate::cli::commands) async fn open(
         ctx,
         space,
         // The app the space opens in runs on this machine.
-        Fallback::CurrentDirectory(&opening()),
+        Fallback::Picker(&opening()),
     )
     .await?;
     let space = crate::client::spaces::enter(selector)

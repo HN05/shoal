@@ -1,5 +1,4 @@
 use anyhow::{Result, bail};
-use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
@@ -19,7 +18,7 @@ pub(super) async fn named(
     purpose: DemoUse,
 ) -> Result<Running> {
     let acting = looking(purpose);
-    let id = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&acting)).await?;
+    let id = ui::select_workspace(ctx, workspace, Fallback::Picker(&acting)).await?;
     let workspace = crate::client::workspaces::inspect(id.clone())
         .send(&ctx.paths)
         .await?
@@ -54,18 +53,10 @@ pub(super) async fn scope(
 ) -> Result<Option<Workspace>> {
     let id = match workspace {
         Some(selector) => Some(ui::explicit_workspace(ctx, selector).await?),
-        // A workspace process selects as start and stop do: the directory's
-        // workspace, which may be a child of its own, otherwise its own.
         None if ctx.paths.is_scoped() => {
-            Some(ui::select_workspace(ctx, None, Fallback::CurrentDirectoryOnly).await?)
+            Some(ui::select_workspace(ctx, None, Fallback::OwnSpace).await?)
         }
-        None => {
-            let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
-                .await?
-                .into_workspaces();
-            crate::workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?
-                .map(|workspace| SpaceSelector::id(&workspace.id))
-        }
+        None => None,
     };
     match id {
         Some(id) => Ok(Some(

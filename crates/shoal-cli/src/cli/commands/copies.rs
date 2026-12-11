@@ -29,7 +29,7 @@ pub(super) async fn source(ctx: &Context, args: CopyArgs) -> Result<Option<Copie
     let selector = ui::select_workspace(
         ctx,
         args.copy.flatten(),
-        Fallback::CurrentDirectory(&copying(checkpoint)),
+        Fallback::Picker(&copying(checkpoint)),
     )
     .await?;
     let source = CopySource {

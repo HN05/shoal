@@ -1,5 +1,5 @@
 use crate::cli::ui::Acting;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 use std::path::PathBuf;
 
@@ -22,8 +22,6 @@ use crate::{
     config::options::Entry,
     config_file::edits::Change,
     protocol::ConfigTarget,
-    scoping::Scoping,
-    workspace_context::{ScopeOrder, WorkspaceContext},
 };
 use shoal_protocol::config::check::ConfigCheck;
 use shoal_protocol::model::{LocalConfigEdit, Workspace};
@@ -252,27 +250,10 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
     Ok(ConfigTarget::Space(SpaceSelector::id(&picked)))
 }
 
-/// The space the process acts in, else the registered checkout of its
-/// directory, among `workspaces`.
+/// The workspace a scoped process acts for, among `workspaces`.
 async fn current_target(ctx: &Context, workspaces: &[Workspace]) -> Result<Option<ConfigTarget>> {
-    let scoping = ctx.workspace_scoping();
-    let cwd = match scoping {
-        Scoping::Scoped => None,
-        Scoping::Unscoped => Some(std::fs::canonicalize(std::env::current_dir()?)?),
-    };
-    let context = WorkspaceContext::from_directory(workspaces, cwd.as_deref());
-    if let Some(workspace) = context.resolve(None, scoping, ScopeOrder::BeforeDirectory) {
-        return Ok(Some(ConfigTarget::Space(SpaceSelector::id(&workspace.id))));
-    }
-    let cwd = cwd.context("scoped workspace is unavailable")?;
-    let repositories = crate::client::repositories::list(&ctx.paths).await?;
-    let repository = repositories
-        .iter()
-        .filter(|repository| {
-            std::fs::canonicalize(&repository.path).is_ok_and(|path| cwd.starts_with(path))
-        })
-        .max_by_key(|repository| repository.path.components().count());
-    Ok(repository.map(|repository| ConfigTarget::Repository(repository.id.clone().into())))
+    let own = crate::workspace_context::own(workspaces, ctx.workspace_scoping());
+    Ok(own.map(|workspace| ConfigTarget::Space(SpaceSelector::id(&workspace.id))))
 }
 
 pub(super) fn reading() -> Acting {

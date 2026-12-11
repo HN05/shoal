@@ -36,7 +36,7 @@ pub(in crate::cli::commands) async fn read<C: Prints<Reads>>(
     args: ReadArgs,
 ) -> Result<i32> {
     let acting = acting(reading, args.reads.clone());
-    let reader = ui::select_space(ctx, args.space, Fallback::CurrentDirectory(&acting)).await?;
+    let reader = ui::select_space(ctx, args.space, Fallback::Picker(&acting)).await?;
     let reads = match reading {
         Reading::Read => spaces::read(reader, args.reads),
         Reading::Unread => spaces::unread(reader, args.reads),

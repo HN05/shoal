@@ -24,7 +24,7 @@ use crate::{
     client::connection::CommandPaths,
     model::{HiddenSpaces, Space, Workspace},
     scoping::Scoping,
-    workspace_context::{self, ScopeOrder, WorkspaceContext},
+    workspace_context::{ScopeOrder, WorkspaceContext},
 };
 use shoal_protocol::hub::directory::{HubView, Offered};
 use shoal_protocol::saved::SavedSummary;
@@ -45,7 +45,7 @@ pub async fn select_spaces(
 ) -> Result<Vec<SpaceSelector>> {
     let mut selected = named_workspaces(ctx, names).await?;
     if selected.is_empty() {
-        selected = match resolve_workspace(ctx, None, Fallback::CurrentDirectory(acting)).await? {
+        selected = match resolve_workspace(ctx, None, Fallback::Picker(acting)).await? {
             Resolution::Named(selector) => vec![selector],
             Resolution::Current(id) => vec![SpaceSelector::Id(id)],
             Resolution::Picker(workspaces, acting) => {
@@ -203,29 +203,25 @@ pub async fn pick_any_space(ctx: &Context, acting: &Acting) -> Result<SpaceSelec
 }
 
 /// The space, a workspace or chat, a command acts on: the one `explicit`
-/// names, else in the chat this process runs in the workspace below the chat
-/// that contains the current directory, as a workspace's process chooses one
-/// below its own, then the chat, else the workspace `fallback` chooses, where
-/// a picker offers the workspaces and running chats. A `fallback` of the
-/// caller's own space takes the chat wherever its directory is.
+/// names, else the chat this process runs in, else the workspace
+/// `fallback` chooses, where a picker offers the workspaces and running
+/// chats.
 pub async fn select_space(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
     fallback: Fallback<'_>,
 ) -> Result<SpaceSelector> {
     match current_chat(ctx, &explicit) {
-        Some(chat) if matches!(fallback, Fallback::OwnSpace) => Ok(SpaceSelector::Id(chat)),
-        Some(chat) => current_workspace_or_chat(ctx, chat, Workspaces::Below).await,
+        Some(chat) => Ok(SpaceSelector::Id(chat)),
         None => select_other_space(ctx, explicit, fallback).await,
     }
 }
 
-/// The space this runs in, never offering a picker: in a chat, the
-/// workspace of `which` containing the current directory, else the chat;
-/// otherwise the current workspace; none outside every space.
-pub async fn space_here(ctx: &Context, which: Workspaces) -> Result<Option<SpaceSelector>> {
+/// The space this process acts for, never offering a picker: a scoped
+/// caller's own chat or workspace; none for the user.
+pub async fn space_here(ctx: &Context) -> Result<Option<SpaceSelector>> {
     if let Some(chat) = current_chat(ctx, &None) {
-        return current_workspace_or_chat(ctx, chat, which).await.map(Some);
+        return Ok(Some(SpaceSelector::Id(chat)));
     }
     let Some(id) = current_workspace_id(ctx).await? else {
         return Ok(None);
@@ -236,42 +232,12 @@ pub async fn space_here(ctx: &Context, which: Workspaces) -> Result<Option<Space
 }
 
 async fn current_workspace_id(ctx: &Context) -> Result<Option<SpaceId>> {
-    match resolve_workspace(ctx, None, Fallback::CurrentDirectoryOnly).await {
+    match resolve_workspace(ctx, None, Fallback::OwnSpace).await {
         Ok(Resolution::Current(id)) => Ok(Some(id)),
         Ok(Resolution::Named(_) | Resolution::Picker(..)) => Ok(None),
         Err(error) if error.is::<NoCurrentWorkspace>() => Ok(None),
         Err(error) => Err(error),
     }
-}
-
-/// Which workspaces containing the current directory come before the chat.
-pub enum Workspaces {
-    /// Those below the chat, which its scope covers.
-    Below,
-    /// Any, such as the one whose worktree the chat runs in.
-    Any,
-}
-
-async fn current_workspace_or_chat(
-    ctx: &Context,
-    chat: SpaceId,
-    which: Workspaces,
-) -> Result<SpaceSelector> {
-    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
-    let below = spaces.below(&chat);
-    let workspaces = spaces.workspaces();
-    let current = workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?.filter(
-        |workspace| match which {
-            Workspaces::Below => below.iter().any(|space| space.id == workspace.id),
-            Workspaces::Any => true,
-        },
-    );
-    let Some(workspace) = current else {
-        return Ok(SpaceSelector::Id(chat));
-    };
-    let workspace = SpaceSelector::id(&workspace.id);
-    recent::record(ctx, &workspace).await;
-    Ok(workspace)
 }
 
 /// [`select_space`] for a command that never acts on the chat it runs in,
@@ -315,11 +281,11 @@ pub async fn select_space_filter(
         return Ok(None);
     }
     if current_chat(ctx, &filter.space).is_some() {
-        let space = select_space(ctx, filter.space, Fallback::CurrentDirectory(acting)).await?;
+        let space = select_space(ctx, filter.space, Fallback::Picker(acting)).await?;
         return Ok(Some(space));
     }
     Ok(
-        match resolve_workspace(ctx, filter.space, Fallback::CurrentDirectory(acting)).await? {
+        match resolve_workspace(ctx, filter.space, Fallback::Picker(acting)).await? {
             Resolution::Named(selector) => Some(selector),
             Resolution::Current(id) => Some(SpaceSelector::Id(id)),
             Resolution::Picker(workspaces, acting) => {

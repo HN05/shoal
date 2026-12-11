@@ -71,7 +71,7 @@ pub(super) async fn select(
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, items.space).await?,
-        ui::Fallback::CurrentDirectory(acting),
+        ui::Fallback::Picker(acting),
     );
     let space = space.await?;
     let target = ItemContext::space(space.clone()).into();
@@ -186,7 +186,7 @@ pub(super) async fn link(
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, items.space).await?,
-        ui::Fallback::CurrentDirectory(&linking),
+        ui::Fallback::Picker(&linking),
     );
     let space = space.await?;
     let context = ItemContext::space(space.clone());
@@ -306,7 +306,7 @@ pub(super) async fn watch(
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, items.space).await?,
-        ui::Fallback::CurrentDirectory(&watching),
+        ui::Fallback::Picker(&watching),
     );
     let space = space.await?;
     let context = ItemContext::Space {

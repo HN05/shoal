@@ -229,9 +229,8 @@ Only `shoal rename` changes it later. A branch rename leaves it as it is, and
 ### Rename a space
 
 `shoal rename [SPACE] NAME` gives a workspace or chat a new name. Its agent
-sets one to say what the work is. Without a space, it renames the current
-workspace, else the chat it runs in, else the current checkout's only running
-chat, else one a terminal picks. Scoped callers rename their own space and the
+sets one to say what the work is. Without a space, it renames the chat or
+workspace it runs in, else one a terminal picks. Scoped callers rename their own space and the
 spaces below it.
 
 The tabs, windows and blocks Shoal opened for the space, and those its agents
@@ -314,19 +313,23 @@ terminal and are refused without one, listing each.
 
 A command that acts on one space takes it as an argument, or with
 `-w`/`--workspace`, or `-s`/`--space` where it also acts on chats. Without one,
-it acts on the caller's scoped space or the workspace that holds the current
-directory, then opens a picker on a terminal. A deleted current directory
-names no workspace. An invalid target or other invalid argument fails without
-a fallback, before any prompt for the omitted ones. Without a current
-workspace, noninteractive and [JSON](output.md) calls need a target.
+it acts on a scoped caller's own space, else opens a picker on a terminal, and
+without a terminal it is refused. The user's working directory never selects
+a space on its own: `.` or `s.` names the workspace whose worktree holds it,
+and `..` that space's parent, as
+[Current entities](../design/cli.md#current-entities) says. A deleted current
+directory names no workspace. An invalid target or other invalid argument
+fails without a fallback, before any prompt for the omitted ones.
+Noninteractive and [JSON](output.md) calls from the user's terminal need a
+target.
 
 A scoped caller reads every space its
 [`read_any_space`](../design/permissions.md#reaching-any-space) permission
 allows. It controls its own space and the spaces below it, such as
 [child workspaces](create.md) and those a chat below opened, and beyond them
 what `control_any_space` allows. Without a target, a scoped command acts on
-the workspace below whose directory it runs in, else on the caller's own
-space. Agent hooks always report for the caller's own space. `--all`, the
+the caller's own space, whatever its directory, and `.` names that space too.
+Agent hooks always report for the caller's own space. `--all`, the
 inbox and the lease listings of every workspace keep to the spaces it
 controls.
 

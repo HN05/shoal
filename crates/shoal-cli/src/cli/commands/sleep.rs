@@ -33,7 +33,7 @@ pub(super) async fn run(
     timer: Option<WakeTimer>,
 ) -> Result<i32> {
     let sleeping = sleeping();
-    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&sleeping)).await?;
+    let space = ui::select_space(ctx, space, Fallback::Picker(&sleeping)).await?;
     let slept = sleep::set(space, sleep, timer).send(&ctx.paths).await?;
     ctx.show(slept, |slept| outln!("{}", summary(slept)))?;
     Ok(0)

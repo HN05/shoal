@@ -17,14 +17,12 @@ use crate::{
         client,
         context::{CommandContext, Context},
         leaf::{Effect, LeafCommand},
-        recent,
         ui::{self, Fallback},
     },
     client::connection::CommandPaths,
     model::Workspace,
     named_commands::Commands,
     protocol::ConfigTarget,
-    workspace_context::{ScopeOrder, WorkspaceContext},
 };
 
 /// Running a command passes its output through; listing them prints their
@@ -57,8 +55,7 @@ pub(super) async fn list(
 /// An explicit workspace takes precedence over the current directory.
 async fn listing_target(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<ConfigTarget> {
     if workspace.is_some() {
-        let workspace =
-            ui::select_workspace(ctx, workspace, Fallback::CurrentDirectoryOnly).await?;
+        let workspace = ui::select_workspace(ctx, workspace, Fallback::OwnSpace).await?;
         return Ok(ConfigTarget::Space(workspace));
     }
     let workspaces = running_workspaces(ctx).await?;
@@ -125,10 +122,7 @@ async fn selected_workspace<'a>(
     let Some(selector) = named else {
         return current_workspace(ctx, workspaces);
     };
-    let selector = match recent::is_previous(&selector) {
-        true => SpaceSelector::Id(recent::previous(ctx).await?),
-        false => selector,
-    };
+    let selector = ui::named_space(ctx, selector).await?;
     let spaces: shoal_protocol::model::Spaces = (workspaces.iter().cloned())
         .map(shoal_protocol::model::Space::from)
         .collect();
@@ -136,14 +130,15 @@ async fn selected_workspace<'a>(
     Ok(found.and_then(|space| workspaces.iter().find(|known| known.id == space.id)))
 }
 
-/// The workspace of the current directory, else the caller's scope.
+/// The workspace a scoped caller acts for.
 pub(in crate::cli) fn current_workspace<'a>(
     ctx: &Context,
     workspaces: &'a [Workspace],
 ) -> Result<Option<&'a Workspace>> {
-    let current = ui::current_directory()?;
-    let context = WorkspaceContext::from_directory(workspaces, current.as_deref());
-    Ok(context.resolve(None, ctx.workspace_scoping(), ScopeOrder::AfterDirectory))
+    Ok(crate::workspace_context::own(
+        workspaces,
+        ctx.workspace_scoping(),
+    ))
 }
 
 async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool> {
@@ -200,7 +195,7 @@ async fn run_defined(
     let running = super::exec::running();
     let workspace = match definition {
         Definition::Global(named) => {
-            ui::select_workspace(ctx, named, Fallback::CurrentDirectory(&running)).await?
+            ui::select_workspace(ctx, named, Fallback::Picker(&running)).await?
         }
         Definition::Workspace(workspace) => SpaceSelector::Id(workspace),
         Definition::Elsewhere(defining) => {

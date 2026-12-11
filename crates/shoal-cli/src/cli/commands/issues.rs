@@ -20,35 +20,22 @@ use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) const REPO_OR_URL: &str = "pass --repo <repository> or a forge URL";
 
-/// The registered repository of the current checkout or workspace, otherwise
-/// one chosen interactively; `hint` names the explicit alternative.
+/// The repository of a scoped caller's own space, otherwise one chosen
+/// interactively; `hint` names the explicit alternative.
 pub(super) async fn current_repository(
     ctx: &Context,
     repos: Vec<Repository>,
     hint: &str,
 ) -> Result<RepositoryId> {
-    if let Some(id) = current_repository_id(ctx, &repos).await? {
+    if let Some(id) = ui::own_repository(ctx).await? {
         return Ok(id);
     }
     ensure!(
         ctx.interactive(),
-        "no current registered repository; {hint}"
+        "name a repository, such as r12, or r. for the current one; {hint}"
     );
     let picked = ui::pick(ctx, "Repository> ", ui::repository_choices(repos).await)?;
     Ok(picked.into())
-}
-
-pub(super) async fn current_repository_id(
-    ctx: &Context,
-    repos: &[Repository],
-) -> Result<Option<RepositoryId>> {
-    let Some(root) = current_root().await? else {
-        return Ok(None);
-    };
-    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
-        .await?
-        .into_workspaces();
-    Ok(repository::at_root(&root, repos, &workspaces).cloned())
 }
 
 pub(super) async fn current_checkout(repos: &[Repository]) -> Result<Option<&Repository>> {

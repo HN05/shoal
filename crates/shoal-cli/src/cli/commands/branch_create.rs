@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn create_branch(
     branch: NewBranch,
 ) -> Result<i32> {
     let creating = creating();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&creating));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&creating));
     let workspace = workspace.await?;
     let created = (crate::client::workspaces::create_branch(workspace, branch))
         .send(&ctx.paths)

@@ -39,7 +39,7 @@ pub(super) async fn start(
     overrides.validate()?;
     let command = arguments(command)?;
     let workspace = ui::maybe_space_of(ctx, workspace).await?;
-    let id = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&starting())).await?;
+    let id = ui::select_workspace(ctx, workspace, Fallback::Picker(&starting())).await?;
     let workspace = crate::client::workspaces::inspect(id)
         .send(&ctx.paths)
         .await?

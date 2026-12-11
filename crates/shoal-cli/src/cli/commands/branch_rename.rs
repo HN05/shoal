@@ -20,7 +20,7 @@ pub(in crate::cli::commands) async fn rename_branch(
     branch: String,
 ) -> Result<i32> {
     let renaming = renaming();
-    let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&renaming));
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&renaming));
     let workspace = workspace.await?;
     let renamed = (crate::client::workspaces::rename_branch(workspace.clone(), branch))
         .send(&ctx.paths)

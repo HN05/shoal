@@ -146,7 +146,7 @@ pub(super) async fn to_agent(
 fn own_space<'a>(ctx: &Context, acting: &'a Acting) -> Fallback<'a> {
     match ctx.paths.is_scoped() {
         true => Fallback::OwnSpace,
-        false => Fallback::CurrentDirectory(acting),
+        false => Fallback::Picker(acting),
     }
 }
 

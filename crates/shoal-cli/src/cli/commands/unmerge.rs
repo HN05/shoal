@@ -26,8 +26,7 @@ pub(in crate::cli::commands) async fn unmerge(
     ctx: &CommandContext<UnmergeArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&unmerging())).await?;
+    let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&unmerging())).await?;
     let spec = OperationSpec::Unmerge { workspace };
     let unmerged = operations::run(ctx, spec).await?;
     show_unmerged(ctx, unmerged)?;

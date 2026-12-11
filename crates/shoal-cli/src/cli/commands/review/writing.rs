@@ -49,7 +49,7 @@ pub(super) async fn submit(
 /// the submit `approves` and the caller has no pending review, which an
 /// approval of that space starts.
 async fn pending_here(ctx: &Context, approves: bool) -> Result<Option<SpaceSelector>> {
-    let Some(SpaceSelector::Id(here)) = ui::space_here(ctx, ui::Workspaces::Below).await? else {
+    let Some(SpaceSelector::Id(here)) = ui::space_here(ctx).await? else {
         return Ok(None);
     };
     let pending = reviews::pending().send(&ctx.paths).await?;

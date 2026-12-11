@@ -31,7 +31,7 @@ pub(super) async fn revert(
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, selector.space).await?,
-        ui::Fallback::CurrentDirectory(&reverting),
+        ui::Fallback::Picker(&reverting),
     );
     let space = space.await?;
     let env = Some(crate::env::without_secrets(&ctx.env));

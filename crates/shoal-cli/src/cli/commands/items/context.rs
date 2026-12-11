@@ -75,7 +75,7 @@ async fn known_item_context(
     }
     // A named space, or the chat this runs in, needs no picker.
     if space.is_some() || ui::current_chat(ctx, &space).is_some() {
-        let space = ui::select_space(ctx, space, ui::Fallback::CurrentDirectoryOnly).await?;
+        let space = ui::select_space(ctx, space, ui::Fallback::OwnSpace).await?;
         return Ok(Some(ItemContext::space(space)));
     }
     if let Some(context) = current_context(ctx).await? {
@@ -86,7 +86,7 @@ async fn known_item_context(
 
 async fn picked_space(ctx: &Context, acting: &Acting) -> Result<ItemContext> {
     ensure!(ctx.interactive(), "{NO_CONTEXT}");
-    let space = ui::select_space(ctx, None, ui::Fallback::CurrentDirectory(acting)).await?;
+    let space = ui::select_space(ctx, None, ui::Fallback::Picker(acting)).await?;
     Ok(ItemContext::space(space))
 }
 
@@ -258,7 +258,7 @@ pub(in crate::cli::commands) async fn current_context(
     if let Some(chat) = ui::current_chat(ctx, &None) {
         return Ok(Some(ItemContext::space(SpaceSelector::id(&chat))));
     }
-    match ui::select_workspace(ctx, None, ui::Fallback::CurrentDirectoryOnly).await {
+    match ui::select_workspace(ctx, None, ui::Fallback::OwnSpace).await {
         Ok(workspace) => {
             return Ok(Some(ItemContext::space(workspace)));
         }

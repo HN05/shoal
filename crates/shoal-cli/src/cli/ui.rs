@@ -27,7 +27,7 @@ mod workspaces;
 
 pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
-pub use current::{current_item, current_space, named_repository, named_space};
+pub use current::{current_item, current_space, named_repository, named_space, own_repository};
 use elsewhere::elsewhere_entries;
 pub use item_spaces::{
     LookedUp, given_space, given_spaces, given_spaces_among, given_spaces_here,
