@@ -17,7 +17,7 @@ use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Estimate, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -46,8 +46,8 @@ const HELD_POLL: Duration = Duration::from_secs(2);
 pub struct CommandRequest {
     pub space: SpaceSelector,
     pub command: CommandKey,
-    /// Arguments follow the configured command.
-    pub forwarded_arguments: bool,
+    /// What a configured command runs as.
+    pub configured: Option<Configured>,
     /// Admit it at once, whatever the limits.
     pub now: bool,
     pub admit_as: AdmitAs,
@@ -132,8 +132,8 @@ async fn attestable(
     }
     let attestations = daemon.attestations();
     let command = &request.command;
-    let forwarded = request.forwarded_arguments;
-    (attestations.attestable(&request.caller, &admitting.space, command, forwarded)).await
+    let configured = request.configured.as_ref();
+    (attestations.attestable(&request.caller, &admitting.space, command, configured)).await
 }
 
 /// What a run that began as `attestable` attests now that it ended as

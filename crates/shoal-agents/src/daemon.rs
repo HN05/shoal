@@ -46,7 +46,7 @@ use shoal_protocol::{
     priority::Priority,
     progress::Progress,
     protocol::ScopeMemory,
-    runs::CommandKey,
+    runs::{CommandKey, Configured},
     space_names::{SpaceName, SpaceSelector},
     state::WorkspaceState,
 };
@@ -115,7 +115,7 @@ pub trait Attestations: Send + Sync {
         caller: &'a Caller,
         space: &'a SpaceId,
         command: &'a CommandKey,
-        forwarded_arguments: bool,
+        configured: Option<&'a Configured>,
     ) -> BoxFuture<'a, Option<Attestable>>;
 
     /// Whether the run of `attestable`, which just ended, still attests:

@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 use crate::model::HeldBy;
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
+/// What a run of a configured command runs: the command's definition as
+/// the wrapper read it, before placeholders expand, and whether arguments
+/// follow it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Configured {
+    pub definition: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forwarded_arguments: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CommandKey {

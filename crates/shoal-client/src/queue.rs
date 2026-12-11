@@ -11,7 +11,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     model::{QueueEntry, QueuedPlan, Queues},
     protocol::QueueMethod,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
 };
 
 const ADMISSION_REPLY: Duration = Duration::from_secs(60);
@@ -227,14 +227,14 @@ impl CommandAdmission {
         daemon: &impl Daemon,
         space: SpaceSelector,
         command: CommandKey,
-        forwarded_arguments: bool,
+        configured: Option<Configured>,
         now: bool,
         admit_as: AdmitAs,
     ) -> Result<Self> {
         let method = QueueMethod::AdmitCommand {
             space,
             command,
-            forwarded_arguments,
+            configured,
             now,
             admit_as,
         };

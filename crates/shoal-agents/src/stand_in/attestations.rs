@@ -4,7 +4,7 @@
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{attestations::Attestable, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::runs::CommandKey;
+use shoal_protocol::runs::{CommandKey, Configured};
 
 use super::Recorded;
 use crate::daemon::Attestations;
@@ -15,16 +15,18 @@ impl Attestations for Recorded {
         _: &'a Caller,
         space: &'a SpaceId,
         command: &'a CommandKey,
-        forwarded_arguments: bool,
+        configured: Option<&'a Configured>,
     ) -> BoxFuture<'a, Option<Attestable>> {
         let head = self.attested_head.lock().unwrap().clone();
         let attestable = match command {
-            CommandKey::Named(name) if !forwarded_arguments => Some(Attestable {
-                workspace: space.clone(),
-                command: name.clone(),
-                check: "ci".into(),
-                commit: head.unwrap_or_else(|| "1111111".into()),
-            }),
+            CommandKey::Named(name) if configured.is_some_and(|run| !run.forwarded_arguments) => {
+                Some(Attestable {
+                    workspace: space.clone(),
+                    command: name.clone(),
+                    check: "ci".into(),
+                    commit: head.unwrap_or_else(|| "1111111".into()),
+                })
+            }
             _ => None,
         };
         Box::pin(async { attestable })

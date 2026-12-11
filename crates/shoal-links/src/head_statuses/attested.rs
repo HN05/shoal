@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
+use shoal_core::named_commands::Commands;
 use shoal_daemon_base::{attestations::Attestable, callers::Caller, log};
 use shoal_forge_types::{
     ForgeRepo,
@@ -14,18 +15,20 @@ use shoal_forge_types::{
 use shoal_git as git;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    config::permissions::Pushes, model::Workspace, runs::CommandKey, space_names::SpaceSelector,
+    config::permissions::Pushes,
+    model::Workspace,
+    runs::{CommandKey, Configured},
+    space_names::SpaceSelector,
 };
 use shoal_refs::CommitId;
 
 use super::PostedOn;
 use crate::{Links, daemon::Daemon};
 
-/// A run of a command, as its caller asked for it.
+/// A run of a command, as its wrapper asked to run it.
 struct AttestedRun<'a> {
-    caller: &'a Caller,
     command: &'a CommandKey,
-    forwarded_arguments: bool,
+    configured: Option<&'a Configured>,
 }
 
 /// The context of the status that attests `check`.
@@ -33,20 +36,23 @@ fn attestation_context(check: &str) -> String {
     format!("shoal/attest/{check}")
 }
 
-/// The check that `checks`, `[ci.attest]`, names for a run of `command`
-/// by a caller whose `push` permission is `push`: only a configured command
-/// run in full, without arguments after it, attests one, and only for a
-/// caller that may put commits on the forge.
+/// The check that `checks`, `[ci.attest]`, names for `run` by a caller
+/// whose `push` permission is `push`, where `commands` define the
+/// configured commands. Only a configured command run in full, as
+/// `commands` define it, without arguments after it, attests one, and only
+/// for a caller that may put commits on the forge.
 fn attested_check<'a>(
     checks: &'a BTreeMap<String, String>,
-    command: &CommandKey,
-    forwarded_arguments: bool,
+    commands: &Commands,
+    run: &AttestedRun<'_>,
     push: Pushes,
 ) -> Option<&'a str> {
-    let CommandKey::Named(name) = command else {
+    let (CommandKey::Named(name), Some(configured)) = (run.command, run.configured) else {
         return None;
     };
-    (!forwarded_arguments && push != Pushes::Deny)
+    let in_full =
+        !configured.forwarded_arguments && commands.get(name) == Some(&configured.definition);
+    (in_full && push != Pushes::Deny)
         .then(|| checks.get(name))
         .flatten()
         .map(String::as_str)
@@ -79,14 +85,13 @@ impl Links {
         caller: &Caller,
         space: &SpaceId,
         command: &CommandKey,
-        forwarded_arguments: bool,
+        configured: Option<&Configured>,
     ) -> Option<Attestable> {
         let run = AttestedRun {
-            caller,
             command,
-            forwarded_arguments,
+            configured,
         };
-        let read = self.read_attestable(daemon, space, &run);
+        let read = self.read_attestable(daemon, caller, space, &run);
         read.await.unwrap_or_else(|error| {
             log!("could not read what {command} in {space} attests: {error:#}");
             None
@@ -96,6 +101,7 @@ impl Links {
     async fn read_attestable(
         &self,
         daemon: &dyn Daemon,
+        caller: &Caller,
         space: &SpaceId,
         run: &AttestedRun<'_>,
     ) -> Result<Option<Attestable>> {
@@ -104,10 +110,10 @@ impl Links {
         };
         let settings = daemon.settings().workspace_settings(&workspace).await?;
         let permissions = (daemon.permissions())
-            .caller_permissions(run.caller, Some(workspace.repository_id()))
+            .caller_permissions(caller, Some(workspace.repository_id()))
             .await?;
         let (checks, push) = (&settings.ci.attest, permissions.push.value);
-        let Some(check) = attested_check(checks, run.command, run.forwarded_arguments, push) else {
+        let Some(check) = attested_check(checks, &settings.commands, run, push) else {
             return Ok(None);
         };
         let Some(commit) = git::status::committed_head(&workspace.path).await? else {

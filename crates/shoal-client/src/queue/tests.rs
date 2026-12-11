@@ -56,7 +56,7 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
         &paths,
         space,
         command,
-        false,
+        None,
         false,
         AdmitAs::New,
     ))

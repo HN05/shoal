@@ -18,7 +18,7 @@ use anyhow::{Context as _, Result, bail};
 use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
-    runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -56,8 +56,8 @@ fn retries() -> ExponentialBuilder {
 #[derive(Debug, Clone)]
 pub struct CommandRun {
     pub key: CommandKey,
-    /// Arguments follow the configured command `key` names.
-    pub forwarded_arguments: bool,
+    /// What the configured command `key` names runs as.
+    pub configured: Option<Configured>,
     /// Run it at once, whatever the limits.
     pub now: bool,
 }
@@ -173,7 +173,7 @@ impl Admission {
             paths: paths.clone(),
             space: space.clone(),
             key: run.key.clone(),
-            forwarded_arguments: run.forwarded_arguments,
+            configured: run.configured.clone(),
             shared: Arc::downgrade(&shared),
         };
         let registered = shared.execution.subscribe();
@@ -497,9 +497,9 @@ impl Request<'_> {
 
     async fn send(&self) -> Result<CommandAdmission> {
         let (space, key) = (self.space.clone(), self.run.key.clone());
-        let forwarded = self.run.forwarded_arguments;
+        let configured = self.run.configured.clone();
         let admit_as = self.admit_as.clone();
-        CommandAdmission::request(self.paths, space, key, forwarded, self.now, admit_as).await
+        CommandAdmission::request(self.paths, space, key, configured, self.now, admit_as).await
     }
 }
 
@@ -587,7 +587,7 @@ struct Holding {
     paths: CommandPaths,
     space: SpaceSelector,
     key: CommandKey,
-    forwarded_arguments: bool,
+    configured: Option<Configured>,
     shared: std::sync::Weak<Shared>,
 }
 
@@ -776,7 +776,7 @@ impl Holding {
             &self.paths,
             self.space.clone(),
             self.key.clone(),
-            self.forwarded_arguments,
+            self.configured.clone(),
             false,
             admit_as,
         );

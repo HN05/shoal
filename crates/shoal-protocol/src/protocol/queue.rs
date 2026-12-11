@@ -96,13 +96,13 @@ pub enum QueueMethod {
     /// until the connection ends. The daemon answers, then sends
     /// [`AdmissionFrame`](crate::runs::AdmissionFrame)s and reads
     /// [`RunReport`](crate::runs::RunReport)s. `now` admits it at once,
-    /// whatever the limits. `forwarded_arguments` says that arguments follow
-    /// a configured command, so the run is not that command in full.
+    /// whatever the limits. `configured` says what a configured command
+    /// runs as.
     AdmitCommand {
         space: SpaceSelector,
         command: crate::runs::CommandKey,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        forwarded_arguments: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        configured: Option<crate::runs::Configured>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         now: bool,
         #[serde(default)]

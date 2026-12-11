@@ -255,7 +255,7 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
     let mut run_now = crate::protocol::QueueMethod::AdmitCommand {
         space: SpaceSelector::id(other.space().unwrap()),
         command: shoal_protocol::runs::CommandKey::Named("test".into()),
-        forwarded_arguments: false,
+        configured: None,
         now: true,
         admit_as: Default::default(),
     };

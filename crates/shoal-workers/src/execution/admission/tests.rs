@@ -106,7 +106,7 @@ fn waiting_wrapper(
 fn test_run() -> CommandRun {
     CommandRun {
         key: CommandKey::Named("test".into()),
-        forwarded_arguments: false,
+        configured: None,
         now: false,
     }
 }

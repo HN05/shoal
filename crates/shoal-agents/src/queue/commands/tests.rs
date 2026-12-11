@@ -9,7 +9,10 @@ use shoal_protocol::{
     events::{CommandRanEvent, EventItem, SpaceEvent},
     model::Workspace,
     protocol::{Body, Response},
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Estimate, EstimateSource, Margin, RunReport},
+    runs::{
+        AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, EstimateSource, Margin,
+        RunReport,
+    },
     space_names::SpaceSelector,
 };
 use shoal_store::test_support::seeds;
@@ -78,10 +81,15 @@ async fn request(
     admit_as: AdmitAs,
 ) -> (Response, Wrapper) {
     let (client, server) = UnixStream::pair().unwrap();
+    // A configured command runs in full, as its wrapper read it.
+    let configured = matches!(command, CommandKey::Named(_)).then(|| Configured {
+        definition: vec!["cargo".into(), "test".into()],
+        forwarded_arguments: false,
+    });
     let request = CommandRequest {
         space: SpaceSelector::id(&workspace.id),
         command,
-        forwarded_arguments: false,
+        configured,
         now,
         admit_as,
         caller: Caller::root().clone(),

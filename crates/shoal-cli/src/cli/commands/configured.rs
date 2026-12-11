@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use shoal_protocol::{
     config::answers::{CommandDefinition, NamedCommand},
-    runs::CommandKey,
+    runs::{CommandKey, Configured},
     space_names::SpaceSelector,
 };
 use shoal_workers::execution::CommandRun;
@@ -212,12 +212,15 @@ async fn run_defined(
     let inspection = crate::client::workspaces::inspect(workspace)
         .send(&ctx.paths)
         .await?;
+    let configured = Configured {
+        definition: argv.clone(),
+        forwarded_arguments: !args.is_empty(),
+    };
     let commands = Commands::from([(name.to_owned(), argv)]);
-    let forwarded_arguments = !args.is_empty();
     let command = expand(&ctx.paths, &commands, name, &inspection.workspace, args).await?;
     let run = CommandRun {
         key: CommandKey::Named(name.to_owned()),
-        forwarded_arguments,
+        configured: Some(configured),
         now,
     };
     shoal_workers::execution::run_command(

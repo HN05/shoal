@@ -374,7 +374,9 @@ arguments that narrow it, at a committed HEAD with nothing uncommitted, as it
 starts and as it ends, and with exit status 0. The daemon admits each run, so
 it reads the workspace once it admits the run and once the run ends. A run
 can wait for memory while the agent commits, so the daemon reads the
-workspace at admission rather than at the request. A run that a restarted
+workspace at admission rather than at the request. The wrapper read the
+command's definition before the run waited, so a commit that redefines
+the command meanwhile leaves the run attesting nothing. A run that a restarted
 daemon admits again while it runs attests nothing, since no daemon read it as
 it started. A failed run posts nothing: the job runs then anyway.
 

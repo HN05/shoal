@@ -121,7 +121,8 @@ A command that [`[ci.attest]`](../../crates/shoal-cli/src/cli/commands/configura
 names attests a CI check. `shoal run <name>` posts that attestation on HEAD
 when the run:
 
-- runs the command in full, without arguments after `--`;
+- runs the command in full, without arguments after `--`, as the config
+  defines it when Shoal admits the run;
 - starts, once Shoal admits it, and ends at a committed HEAD, with no staged,
   unstaged or untracked change;
 - exits with status 0;

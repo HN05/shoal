@@ -39,7 +39,7 @@ pub(super) async fn handle(
         QueueMethod::AdmitCommand {
             space,
             command,
-            forwarded_arguments,
+            configured,
             now,
             admit_as,
         } => {
@@ -47,7 +47,7 @@ pub(super) async fn handle(
             let request = CommandRequest {
                 space,
                 command,
-                forwarded_arguments,
+                configured,
                 now,
                 admit_as,
                 caller: caller.clone(),
