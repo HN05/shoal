@@ -22,7 +22,7 @@ use crate::shell::{Focus, RequestsState, Shell};
 /// How many lines half a page scrolls.
 const HALF_PAGE_LINES: usize = 10;
 
-/// How many lines a turn of the mouse wheel scrolls the timeline.
+/// How many lines a turn of the mouse wheel scrolls.
 const WHEEL_LINES: usize = 3;
 
 /// What the client does about an event.
@@ -50,10 +50,7 @@ pub fn handle(shell: &mut Shell, screen: &Screen, event: Event) -> Outcome {
     match event {
         Event::Key(key) if key.kind != KeyEventKind::Release => handle_key(shell, screen, key),
         Event::Paste(text) => handle_paste(shell, screen, &text),
-        Event::Mouse(mouse) => {
-            scroll_by_wheel(shell, mouse);
-            Outcome::none()
-        }
+        Event::Mouse(mouse) => handle_wheel(shell, screen, mouse),
         _ => Outcome::none(),
     }
 }
@@ -240,13 +237,25 @@ fn selects(palette: &Palette) -> bool {
     items.any(|item| item.selected)
 }
 
-fn scroll_by_wheel(shell: &mut Shell, mouse: MouseEvent) {
-    match mouse.kind {
-        MouseEventKind::ScrollUp => shell.thread.scroll += WHEEL_LINES,
-        MouseEventKind::ScrollDown => {
-            shell.thread.scroll = shell.thread.scroll.saturating_sub(WHEEL_LINES);
+/// Turn the wheel over what shows beside the sidebar: the right panel
+/// while it is open, else the thread. What lies over the view takes no
+/// wheel.
+fn handle_wheel(shell: &mut Shell, screen: &Screen, mouse: MouseEvent) -> Outcome {
+    let up = match mouse.kind {
+        MouseEventKind::ScrollUp => true,
+        MouseEventKind::ScrollDown => false,
+        _ => return Outcome::none(),
+    };
+    if !Takes::of(shell, screen).is_pane() {
+        return Outcome::none();
+    }
+    match (&screen.panel, &screen.main) {
+        (Some(panel), _) => {
+            panel::wheel(&mut shell.panel, panel, up);
+            Outcome::none()
         }
-        _ => {}
+        (None, Main::Thread(view)) => thread::wheel(shell, view, up),
+        (None, Main::Draft(_) | Main::Items(_) | Main::Empty) => Outcome::none(),
     }
 }
 

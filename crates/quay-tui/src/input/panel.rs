@@ -1,10 +1,10 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use quay_core::{Msg, views::panel::Panel};
 
-use super::{HALF_PAGE_LINES, Outcome};
+use super::{HALF_PAGE_LINES, Outcome, WHEEL_LINES};
 use crate::{
     panel::{open, rows},
-    shell::Shell,
+    shell::{PanelState, Shell},
 };
 
 /// What `key` does while `panel` shows in the thread's place: it moves
@@ -48,6 +48,17 @@ pub fn key(shell: &mut Shell, panel: &Panel, key: KeyEvent) -> Outcome {
         _ => {}
     }
     Outcome::none()
+}
+
+/// Turn the wheel over `panel`, `up` or down: it moves among rows that
+/// open, and else scrolls.
+pub fn wheel(state: &mut PanelState, panel: &Panel, up: bool) {
+    match (rows(&panel.content) > 0, up) {
+        (true, true) => state.cursor = state.cursor.saturating_sub(1),
+        (true, false) => state.cursor += 1,
+        (false, true) => state.scroll = state.scroll.saturating_sub(WHEEL_LINES),
+        (false, false) => state.scroll = state.scroll.saturating_add(WHEEL_LINES),
+    }
 }
 
 /// Open the tab `by` after the open one, around the ends.

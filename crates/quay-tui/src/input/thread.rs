@@ -10,7 +10,7 @@ use quay_core::{
 };
 
 use super::{
-    HALF_PAGE_LINES, Outcome,
+    HALF_PAGE_LINES, Outcome, WHEEL_LINES,
     typing::{self, Typed},
 };
 use crate::{
@@ -35,6 +35,18 @@ pub fn key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
         }
         (outcome, _) => outcome,
     }
+}
+
+/// Scroll the thread `view` by a turn of the wheel, `up` or down.
+pub fn wheel(shell: &mut Shell, view: &ThreadView, up: bool) -> Outcome {
+    let state = &mut shell.thread;
+    let scrolled_from = state.scroll;
+    state.scroll = match up {
+        true => state.scroll.saturating_add(WHEEL_LINES),
+        false => state.scroll.saturating_sub(WHEEL_LINES),
+    };
+    let read = earlier_read(state, view, scrolled_from);
+    Outcome::Send(read.into_iter().collect())
 }
 
 /// What reads more of the start of the agent's session: the user scrolled

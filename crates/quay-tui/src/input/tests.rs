@@ -1,4 +1,4 @@
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use quay_core::{
     Model, Msg,
     fixtures::{
@@ -566,4 +566,52 @@ fn a_hidden_sidebar_shows_again_when_it_takes_the_keys() {
         press(&mut shell, &mut model, &typed(leave));
         assert_eq!((shell.focus, shell.sidebar.shown), (Focus::Sidebar, true));
     }
+}
+
+/// Turn the wheel, applying what that sends, and return it.
+fn wheel(shell: &mut Shell, model: &mut Model, kind: MouseEventKind) -> Vec<Msg> {
+    let turned = Event::Mouse(MouseEvent {
+        kind,
+        column: 0,
+        row: 0,
+        modifiers: KeyModifiers::NONE,
+    });
+    let Outcome::Send(msgs) = handle(shell, &model.screen(), turned) else {
+        panic!("the wheel only scrolls");
+    };
+    for msg in &msgs {
+        model.update(msg.clone());
+    }
+    msgs
+}
+
+#[test]
+fn the_wheel_scrolls_the_panel_that_shows_in_the_thread_s_place() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    model.update(Msg::OpenPanel(PanelTab::Diff));
+    wheel(&mut shell, &mut model, MouseEventKind::ScrollDown);
+    assert_eq!((shell.panel.scroll, shell.thread.scroll), (3, 0));
+    model.update(Msg::OpenPanel(PanelTab::Pr));
+    wheel(&mut shell, &mut model, MouseEventKind::ScrollDown);
+    assert_eq!((shell.panel.cursor, shell.thread.scroll), (1, 0));
+}
+
+#[test]
+fn the_wheel_scrolls_the_thread_and_reads_earlier_in_its_session_from_the_top() {
+    let (mut shell, mut model) = (in_thread(), holding_the_end_of_a_session());
+    shell.thread.at_top = true;
+    let sent = wheel(&mut shell, &mut model, MouseEventKind::ScrollUp);
+    assert_eq!(shell.thread.scroll, 3);
+    assert!(
+        matches!(&sent[..], [Msg::ReadEarlierSession(space)] if space.as_str() == "w1"),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn the_wheel_scrolls_nothing_under_the_palette() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed(":"));
+    wheel(&mut shell, &mut model, MouseEventKind::ScrollUp);
+    assert_eq!(shell.thread.scroll, 0);
 }
