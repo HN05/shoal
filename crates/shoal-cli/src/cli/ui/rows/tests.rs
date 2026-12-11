@@ -968,5 +968,8 @@ fn the_list_shows_each_state() {
 }
 
 fn held(held_by: HeldBy) -> EntryWait {
-    EntryWait::Held { held_by }
+    EntryWait::Held {
+        held_by,
+        machine: None,
+    }
 }

@@ -5,22 +5,31 @@ use std::collections::HashMap;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use super::waits::WaitReason;
-use crate::model::{EntryWait, HeldBy};
+use crate::model::{EntryWait, HeldBy, HoldCause};
 
 /// What each entry a pass saw wait waited for, from the `reasons` the pass
-/// names and what held back the entries it `held`.
+/// names, what held back the entries it `held` and what `held_machine`, if
+/// anything, held every heavy start.
 pub fn seen_waits(
     reasons: &HashMap<QueueEntryId, WaitReason>,
     held: &HashMap<QueueEntryId, HeldBy>,
+    held_machine: Option<&HoldCause>,
 ) -> HashMap<QueueEntryId, EntryWait> {
     (reasons.iter())
-        .map(|(id, reason)| (id.clone(), seen_wait(*reason, held.get(id))))
+        .map(|(id, reason)| {
+            let wait = seen_wait(*reason, held.get(id), held_machine);
+            (id.clone(), wait)
+        })
         .collect()
 }
 
 /// What an entry that `reason` held back at a pass waited for, `held` being
-/// what the pass named for it.
-fn seen_wait(reason: WaitReason, held: Option<&HeldBy>) -> EntryWait {
+/// what the pass named for it, and `held_machine` the hold of the machine.
+fn seen_wait(
+    reason: WaitReason,
+    held: Option<&HeldBy>,
+    held_machine: Option<&HoldCause>,
+) -> EntryWait {
     let held_by = match (reason, held) {
         (WaitReason::Blocked, _) => return EntryWait::Blocked,
         (WaitReason::Update, _) => return EntryWait::WaitsForUpdate,
@@ -28,7 +37,37 @@ fn seen_wait(reason: WaitReason, held: Option<&HeldBy>) -> EntryWait {
         (_, Some(held)) => held.clone(),
         (_, None) => return EntryWait::Next,
     };
-    EntryWait::Held { held_by }
+    let machine = held_machine.filter(|cause| explains(cause, &held_by));
+    EntryWait::Held {
+        machine: machine.cloned(),
+        held_by,
+    }
+}
+
+/// Whether the machine's hold `cause` is what `held` an entry back: memory
+/// holds what waits for memory or for builds that do, disk what waits for
+/// disk, a missing reading all of those, and each what waits for healthy
+/// readings after a stop. Critical memory or disk holds each entry as a
+/// missing reading does, so either explains that hold too.
+fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
+    let memory = matches!(
+        held,
+        HeldBy::Memory { .. }
+            | HeldBy::Booked { .. }
+            | HeldBy::BehindBooking { .. }
+            | HeldBy::BehindBuild
+            | HeldBy::Unestimated
+            | HeldBy::BehindUnestimated
+    );
+    match cause {
+        HoldCause::Memory { .. } => memory || matches!(held, HeldBy::Reading | HeldBy::Recovery),
+        HoldCause::Disk { .. } => {
+            matches!(held, HeldBy::Disk | HeldBy::Reading | HeldBy::Recovery)
+        }
+        HoldCause::Reading => {
+            memory || matches!(held, HeldBy::Disk | HeldBy::Reading | HeldBy::Recovery)
+        }
+    }
 }
 
 /// What a waiting entry waits for as the queue lists it: its `blockers`

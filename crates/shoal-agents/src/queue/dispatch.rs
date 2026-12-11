@@ -462,7 +462,7 @@ impl Agents {
     /// which healthy readings published or not, `recovered`, decides too.
     fn record_waits(&self, work: &WaitingWork, admission: &Admission, recovered: bool) {
         let reasons = work.wait_reasons(admission, recovered);
-        let waits = seen_waits(&reasons, &admission.held);
+        let waits = seen_waits(&reasons, &admission.held, admission.held_machine.as_ref());
         self.agent_queue.record_entry_waits(waits);
         (self.agent_queue).observe_waits(UnixTime::now(), reasons, &admission.admitted);
     }
@@ -593,7 +593,10 @@ impl Agents {
         let agent = limits.budget.map_or(0, |budget| budget.agent);
         limits.timeline = self.timeline(daemon, &jobs, (agent, limits.cap), now);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
-        Ok(admit(&occupied, &work.admissible(), &limits, recovered))
+        Ok(Admission {
+            held_machine: limits.held_machine.clone(),
+            ..admit(&occupied, &work.admissible(), &limits, recovered)
+        })
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,

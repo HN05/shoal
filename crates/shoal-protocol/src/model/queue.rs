@@ -62,12 +62,47 @@ pub enum EntryWait {
     /// Nothing held it at the last pass: only the next pass or the stagger
     /// stands before its start.
     Next,
-    Held { held_by: HeldBy },
+    /// `machine` is the hold of every heavy start on its machine, such as
+    /// memory past a level, where that holds it.
+    Held {
+        held_by: HeldBy,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<HoldCause>,
+    },
     /// The restore of an agent that stopped idle, which starts only once an
     /// update arrives for it.
     WaitsForUpdate,
     /// A space, an issue or its setup, which the entry's `blockers` name.
     Blocked,
+}
+
+/// What held every heavy start on a machine at its last admission pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "cause", rename_all = "snake_case")]
+pub enum HoldCause {
+    /// Memory reads past a level, or not yet back below the `recovery`
+    /// levels admission waits for: `used_percent` of the machine's memory,
+    /// or of Shoal's work's under its limit, in use, and tasks stalled on
+    /// memory `stall_percent` of the last minute where the kernel reports
+    /// it. Work stops at the `stop` levels.
+    Memory {
+        used_percent: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stall_percent: Option<u8>,
+        recovery: MemoryLevel,
+        stop: MemoryLevel,
+    },
+    /// The filesystem with the least space has `free` bytes, below the
+    /// `warning` bytes at which admission opens again.
+    Disk { free: u64, warning: u64 },
+    /// A memory or disk reading is missing.
+    Reading,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryLevel {
+    pub used_percent: u8,
+    pub stall_percent: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

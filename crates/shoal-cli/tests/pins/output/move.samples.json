@@ -777,6 +777,19 @@
                   "needed": 4294967296,
                   "reason": "memory"
                 },
+                "machine": {
+                  "cause": "memory",
+                  "recovery": {
+                    "stall_percent": 5,
+                    "used_percent": 80
+                  },
+                  "stall_percent": 12,
+                  "stop": {
+                    "stall_percent": 40,
+                    "used_percent": 98
+                  },
+                  "used_percent": 95
+                },
                 "state": "held"
               }
             },
@@ -851,6 +864,18 @@
                   "needed": 4294967296,
                   "reason": "memory"
                 },
+                "machine": {
+                  "cause": "memory",
+                  "recovery": {
+                    "stall_percent": 5,
+                    "used_percent": 80
+                  },
+                  "stop": {
+                    "stall_percent": 40,
+                    "used_percent": 98
+                  },
+                  "used_percent": 85
+                },
                 "state": "held"
               }
             },
@@ -923,6 +948,11 @@
                 "held_by": {
                   "reason": "disk"
                 },
+                "machine": {
+                  "cause": "disk",
+                  "free": 3221225472,
+                  "warning": 10737418240
+                },
                 "state": "held"
               }
             },
@@ -994,6 +1024,9 @@
               "wait": {
                 "held_by": {
                   "reason": "reading"
+                },
+                "machine": {
+                  "cause": "reading"
                 },
                 "state": "held"
               }

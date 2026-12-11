@@ -1871,6 +1871,7 @@ class EntryWaitBlocked:
 class EntryWaitHeld:
     state: Literal["held"]
     held_by: HeldBy
+    machine: Optional[HoldCause] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -2274,6 +2275,27 @@ class HeldSecret:
 class HeldSim:
     kind: Literal["sim"]
     name: str
+
+
+@dataclass(frozen=True)
+class HoldCauseDisk:
+    cause: Literal["disk"]
+    free: int
+    warning: int
+
+
+@dataclass(frozen=True)
+class HoldCauseMemory:
+    cause: Literal["memory"]
+    used_percent: int
+    stall_percent: Optional[int] = _runtime.field(absent=None)
+    recovery: MemoryLevel
+    stop: MemoryLevel
+
+
+@dataclass(frozen=True)
+class HoldCauseReading:
+    cause: Literal["reading"]
 
 
 @dataclass(frozen=True)
@@ -4586,6 +4608,12 @@ class Membership:
     name: str
     through: Route
     joined_at: UnixTime
+
+
+@dataclass(frozen=True)
+class MemoryLevel:
+    used_percent: int
+    stall_percent: int
 
 
 @dataclass(frozen=True)
@@ -7869,6 +7897,7 @@ HeldBy = Union[
     HeldByUpstreamLimit,
 ]
 HoldAcquired = Union[SpaceHold, NotAcquired]
+HoldCause = Union[HoldCauseMemory, HoldCauseDisk, HoldCauseReading]
 HoldPlacer = Literal["user", "agent"]
 Holder = Union[HolderUser, HolderSpace]
 HostName = Literal["herdr", "rex", "zmx", "tmux", "zellij", "terminal"]

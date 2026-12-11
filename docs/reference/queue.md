@@ -693,6 +693,15 @@ Each `entry` gives:
   - `hub`, for a restore whose start found the hub out of reach, until this
     machine reaches it,
   - `recovery`, for an agent or a run that load or disk space stopped;
+- `machine` in a held entry's `wait`, where memory, disk or a missing
+  reading holds every heavy start on its machine, with that hold's `cause`:
+  - `memory`, with the `used_percent` in use, the `stall_percent` of the
+    time tasks stalled on memory over the last minute where the kernel
+    reports it, and the `recovery` and `stop` levels, each with its
+    `used_percent` and `stall_percent`,
+  - `disk`, with the `free` bytes of the filesystem with the least, and the
+    `warning` bytes at which admission opens again,
+  - `reading`, while a memory or disk reading is missing;
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,

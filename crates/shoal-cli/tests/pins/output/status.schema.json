@@ -3040,6 +3040,16 @@
             "held_by": {
               "$ref": "#/$defs/HeldBy"
             },
+            "machine": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HoldCause"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "state": {
               "const": "held",
               "type": "string"
@@ -3809,6 +3819,82 @@
             "reason",
             "limit",
             "until"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HoldCause": {
+      "oneOf": [
+        {
+          "properties": {
+            "cause": {
+              "const": "memory",
+              "type": "string"
+            },
+            "recovery": {
+              "$ref": "#/$defs/MemoryLevel"
+            },
+            "stall_percent": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "stop": {
+              "$ref": "#/$defs/MemoryLevel"
+            },
+            "used_percent": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cause",
+            "used_percent",
+            "recovery",
+            "stop"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "const": "disk",
+              "type": "string"
+            },
+            "free": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "warning": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cause",
+            "free",
+            "warning"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "const": "reading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cause"
           ],
           "type": "object"
         }
@@ -4838,6 +4924,27 @@
         "name",
         "through",
         "joined_at"
+      ],
+      "type": "object"
+    },
+    "MemoryLevel": {
+      "properties": {
+        "stall_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "used_percent",
+        "stall_percent"
       ],
       "type": "object"
     },

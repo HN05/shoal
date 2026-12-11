@@ -1,7 +1,10 @@
 use super::*;
 
 fn held(held_by: HeldBy) -> EntryWait {
-    EntryWait::Held { held_by }
+    EntryWait::Held {
+        held_by,
+        machine: None,
+    }
 }
 
 fn id(name: &str) -> QueueEntryId {
@@ -22,7 +25,7 @@ fn a_pass_gives_each_waiting_entry_one_state() {
         (id("held"), HeldBy::MaxHeavyAgents),
         (id("blocked"), HeldBy::Disk),
     ]);
-    let waits = seen_waits(&reasons, &named);
+    let waits = seen_waits(&reasons, &named, None);
     let expected = HashMap::from([
         (id("held"), held(HeldBy::MaxHeavyAgents)),
         (id("blocked"), EntryWait::Blocked),
@@ -72,4 +75,79 @@ fn a_resumed_agent_waits_for_no_update_the_pass_saw_it_wait_for() {
 fn an_entry_no_pass_saw_is_next_unless_it_waits_for_an_update() {
     assert_eq!(listed_wait(false, None, false), EntryWait::Next);
     assert_eq!(listed_wait(false, None, true), EntryWait::WaitsForUpdate);
+}
+
+#[test]
+fn a_machine_hold_marks_the_entries_it_explains() {
+    let memory = HoldCause::Memory {
+        used_percent: 95,
+        stall_percent: None,
+        recovery: crate::model::MemoryLevel {
+            used_percent: 80,
+            stall_percent: 5,
+        },
+        stop: crate::model::MemoryLevel {
+            used_percent: 98,
+            stall_percent: 40,
+        },
+    };
+    let reasons = HashMap::from([
+        (id("agent"), WaitReason::Memory),
+        (id("restore"), WaitReason::Recovery),
+        (id("job"), WaitReason::MaxJobs),
+        (id("asleep"), WaitReason::Update),
+    ]);
+    let named = HashMap::from([
+        (id("agent"), HeldBy::BehindBuild),
+        (id("job"), HeldBy::MaxJobs),
+    ]);
+    let waits = seen_waits(&reasons, &named, Some(&memory));
+    let machine = |held_by| EntryWait::Held {
+        held_by,
+        machine: Some(memory.clone()),
+    };
+    assert_eq!(waits[&id("agent")], machine(HeldBy::BehindBuild));
+    assert_eq!(waits[&id("restore")], machine(HeldBy::Recovery));
+    assert_eq!(waits[&id("job")], held(HeldBy::MaxJobs));
+    assert_eq!(waits[&id("asleep")], EntryWait::WaitsForUpdate);
+}
+
+#[test]
+fn a_disk_hold_explains_no_wait_for_memory() {
+    let disk = HoldCause::Disk {
+        free: 1,
+        warning: 2,
+    };
+    assert!(explains(&disk, &HeldBy::Disk));
+    assert!(!explains(&disk, &HeldBy::BehindBuild));
+    assert!(explains(&HoldCause::Reading, &HeldBy::BehindBuild));
+    assert!(!explains(&HoldCause::Reading, &HeldBy::MaxHeavyAgents));
+}
+
+/// Critical memory or disk holds each entry as a missing reading does.
+#[test]
+fn a_critical_reading_is_explained_by_its_machine_hold() {
+    let level = crate::model::MemoryLevel {
+        used_percent: 80,
+        stall_percent: 5,
+    };
+    let memory = HoldCause::Memory {
+        used_percent: 99,
+        stall_percent: Some(30),
+        recovery: level,
+        stop: level,
+    };
+    let reasons = HashMap::from([(id("agent"), WaitReason::Memory)]);
+    let named = HashMap::from([(id("agent"), HeldBy::Reading)]);
+    let waits = seen_waits(&reasons, &named, Some(&memory));
+    let wait = EntryWait::Held {
+        held_by: HeldBy::Reading,
+        machine: Some(memory),
+    };
+    assert_eq!(waits[&id("agent")], wait);
+    let disk = HoldCause::Disk {
+        free: 1,
+        warning: 2,
+    };
+    assert!(explains(&disk, &HeldBy::Reading));
 }

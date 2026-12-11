@@ -1029,6 +1029,12 @@ The listing reads the blockers again, since they clear between passes, and
 takes the rest from the last pass. An entry that arrived since that pass is
 next, unless it is the restore of an agent that stopped idle.
 
+Memory past a level, low disk or a missing reading holds every heavy start
+at once. Each entry's own reason then only repeats the machine's, and hides
+the entries held for something else among them. The pass therefore records
+the machine's hold, with its reading and the levels it waits for, and marks
+the entries it holds.
+
 A coordinator hears nothing when a child's start is held or released. Holds
 change with every pass, and a coordinator can rarely act on one, so the
 alerts would be noise. `shoal list` shows the state of a space's queued

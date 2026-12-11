@@ -169,7 +169,7 @@ impl Disk {
 pub struct Recovery {
     pub enabled: bool,
     pub memory_used_percent: u8,
-    pub(crate) memory_stall_percent: u8,
+    pub memory_stall_percent: u8,
     pub sustained_seconds: u64,
 }
 

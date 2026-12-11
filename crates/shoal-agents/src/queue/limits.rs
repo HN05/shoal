@@ -25,7 +25,7 @@ use crate::config::MachineLimit;
 use crate::config::RunLimit;
 use crate::config::overload::Overload;
 use crate::daemon::Daemon;
-use crate::model::HeldBy;
+use crate::model::{HeldBy, HoldCause};
 use rooms::{Rooms, light_hold};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
@@ -63,6 +63,15 @@ pub struct Limits {
     pub timeline: Timeline,
     /// What admission counts a build's memory at most at.
     pub cap: MachineCap,
+    /// What holds every heavy start on the machine, which the pass records.
+    pub held_machine: Option<HoldCause>,
+}
+
+/// What one measure of the machine read: its sample, and the memory reading
+/// it took that from.
+struct Measured {
+    sample: capacity::HostSample,
+    memory: capacity::MemoryRead,
 }
 
 /// A pooled start or CI job the hub granted this machine, which has yet to
@@ -125,6 +134,7 @@ impl Limits {
             paced: true,
             timeline: Timeline::default(),
             cap: MachineCap::default(),
+            held_machine: None,
         }
     }
 
@@ -343,6 +353,8 @@ pub struct Admission {
     /// What an agent's start is counted at, where admission measures
     /// memory.
     pub agent_memory: Option<u64>,
+    /// What held every heavy start on the machine.
+    pub held_machine: Option<HoldCause>,
     /// The admitted builds that passed the booking of a build ranked above
     /// them, as predicted to end first: a command among them gives way to
     /// it once it runs past that.
@@ -1206,7 +1218,8 @@ impl Agents {
         let config = self.config.current();
         let overload = &config.machine.overload;
         let activities = self.activities(slots, jobs);
-        let (sample, cap, activities) = self.measure(daemon, overload, activities).await?;
+        let (measured, cap, activities) = self.measure(daemon, overload, activities).await?;
+        let sample = measured.sample;
         let counted = || capacity::Agents::count(activities.iter().copied());
         let room = capacity::room(sample, counted(), overload);
         let max_jobs = config.machine.max_jobs;
@@ -1220,6 +1233,7 @@ impl Agents {
             budget: capacity::budget(sample, counted(), overload),
             paced: overload.memory.enabled,
             cap,
+            held_machine: capacity::machine_hold(sample, &measured.memory, overload),
             ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {
@@ -1275,7 +1289,7 @@ impl Agents {
         daemon: &dyn Daemon,
         overload: &Overload,
         activities: Vec<Activity>,
-    ) -> Result<(capacity::HostSample, MachineCap, Vec<Activity>)> {
+    ) -> Result<(Measured, MachineCap, Vec<Activity>)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         let memory =
@@ -1287,7 +1301,7 @@ impl Agents {
         let margins = capacity::Agents::count(activities.iter().copied()).margins;
         let covered = self.covered_reserve(daemon, margins);
         let sample = capacity::sample(&paths, overload, (&memory, covered), &self.free_space);
-        Ok((sample, cap, activities))
+        Ok((Measured { sample, memory }, cap, activities))
     }
 
     /// The bytes of the reserve for the running work's mispredictions,

@@ -10,6 +10,7 @@ use crate::process::load;
 pub use shoal_protocol::executions::STAGGER;
 
 pub use cap::MachineCap;
+pub use hold::machine_hold;
 
 /// How long a new agent counts at a settled agent's memory instead of its own.
 pub const WARM_UP: Duration = Duration::from_secs(3 * 60);
@@ -710,5 +711,6 @@ fn blocked(sample: HostSample, settings: &Overload) -> bool {
 }
 
 mod cap;
+mod hold;
 #[cfg(test)]
 mod tests;
