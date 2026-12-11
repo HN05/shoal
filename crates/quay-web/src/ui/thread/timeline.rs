@@ -3,7 +3,7 @@
 use leptos::{ev, html::Div, prelude::*};
 use quay_core::views::{
     status::Status,
-    thread::{Author, Content, Said, TimelineItem},
+    thread::{Author, Content, EarlierSession, Said, TimelineItem},
 };
 
 use super::{
@@ -39,6 +39,9 @@ pub fn Timeline() -> impl IntoView {
     view! {
         <div class="timeline" class:in-thread=move || !session() node_ref=scroller on:scroll=on_scroll>
             <div class="column">
+                <Show when=session>
+                    <Earlier />
+                </Show>
                 <For
                     each=move || items.get()
                     key=fingerprint
@@ -145,6 +148,30 @@ fn post(author: String, context: Option<impl IntoView>, text: &str) -> impl Into
             <div class="md" inner_html=markdown::to_html(text)></div>
         </div>
     }
+}
+
+/// What reads the page before the timeline's first item, while the
+/// timeline does not hold the start of the agent's session.
+#[component]
+fn Earlier() -> impl IntoView {
+    let shell = Shell::expect();
+    let earlier = shell.shown(|screen| thread(screen).and_then(|view| view.earlier.clone()));
+    let show = move |earlier: EarlierSession| {
+        let label = match earlier.reading {
+            true => "Reading earlier…",
+            false => "Show earlier",
+        };
+        let read = earlier.read;
+        view! {
+            <div class="earlier">
+                {earlier.failure.map(|failure| view! { <p class="callout">{failure}</p> })}
+                <button class="button" disabled=earlier.reading on:click=move |_| shell.send(read.clone())>
+                    {label}
+                </button>
+            </div>
+        }
+    };
+    view! { {move || earlier.get().value.map(show)} }
 }
 
 /// The line that says the agent works, with the progress line it set.

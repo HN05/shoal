@@ -292,3 +292,11 @@ summary.work-head:hover .work-verb {
 .in-thread .said-context {
   display: none;
 }
+
+.earlier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
