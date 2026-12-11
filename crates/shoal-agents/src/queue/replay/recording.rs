@@ -57,7 +57,6 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         origins,
     } = recorded;
     let first = waits.iter().map(|started| started.wait.queued_at).min();
-    let outside = outside(origins, first);
     let (before, mut runs): (Vec<_>, Vec<_>) =
         (runs.into_iter()).partition(|run| first.is_some_and(|first| run.usage.ended_at < first));
     let mut ends: HashMap<SpaceId, Vec<UnixTime>> = HashMap::new();
@@ -108,11 +107,12 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
             runs_for,
         });
     }
+    let arrived = arrivals.iter().map(|arrival| arrival.at).min();
     let recording = Recording {
         memory,
+        outside: outside(origins, arrived),
         arrivals,
         history: histories(before),
-        outside,
     };
     (recording, left_out)
 }

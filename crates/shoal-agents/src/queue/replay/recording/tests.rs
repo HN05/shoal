@@ -237,3 +237,28 @@ fn origins_ended_before_the_first_arrival_start_the_margin_and_later_ones_its_gr
         ]
     );
 }
+
+#[test]
+fn origins_split_at_the_first_arrival_the_recording_keeps() {
+    let origin = |seconds, outside| Origin {
+        at: at(seconds),
+        outside,
+        highest: outside,
+    };
+    // The command queued at 900 lost its run, so the replay starts at 2900.
+    let recorded = Recorded {
+        waits: vec![
+            started(WaitKind::Command, "lost", 1000),
+            started(WaitKind::Command, "work", 3000),
+        ],
+        runs: vec![run(3010, 300, 5)],
+        agent_ends: Vec::new(),
+        origins: vec![origin(400, 7), origin(1500, 8), origin(2900, 6)],
+    };
+
+    let (recording, left_out) = recording(recorded, MEMORY);
+
+    assert_eq!(left_out.lost, 1);
+    assert_eq!(recording.outside.before, [origin(400, 7), origin(1500, 8)]);
+    assert_eq!(recording.outside.growth, [(at(2900), 0)]);
+}
