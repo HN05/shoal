@@ -6,7 +6,7 @@
 //! `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use shoal_core::launches;
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::{Decision, Placing, Unplaced};
@@ -81,6 +81,11 @@ impl Spaces {
                 super::destination::fix_on(launch, &machine);
                 None
             }
+            Destination::Fixed(Machine::Pool) => {
+                return self
+                    .launch_after_copied(daemon, launch, source, caller)
+                    .await;
+            }
             Destination::Placed => match self.place_launch(daemon, launch, source, caller).await? {
                 Routed::Machine(decision) => decision,
                 Routed::Pool(pool, plan) => {
@@ -137,6 +142,30 @@ impl Spaces {
                 warning: Some(warning),
             }),
         })
+    }
+
+    /// Send `launch`, which copies a space that waits in the hub's pool, to
+    /// the pool after it, where it fits no machine until one claims that
+    /// space, and then only that one.
+    async fn launch_after_copied(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        source: &LaunchSource,
+        caller: &Caller,
+    ) -> Result<Placed> {
+        let this = (daemon.machines().this_machine().await?)
+            .context("a copy of a space in the hub's pool needs this machine to be joined to it")?;
+        let request = (self.placement_request(daemon, launch, caller, &this.id)).await?;
+        let request = request.with_context(|| {
+            "a copy of a space in the hub's pool starts in a repository whose origin every machine clones"
+        })?;
+        let plan = self.pool_plan(daemon, (launch, source), request, caller);
+        let plan = plan.await?.with_context(|| {
+            "a copy of a space in the hub's pool starts in a repository whose origin every machine clones"
+        })?;
+        let pool = Unplaced::default();
+        (self.launch_in_pool(daemon, (pool, Box::new(plan)), launch, caller)).await
     }
 
     async fn reaches_named_machine(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {

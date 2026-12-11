@@ -32,6 +32,7 @@ fn going(facts: Facts) -> String {
     match destination(&facts).expect("goes") {
         Destination::Fixed(Machine::Here) => "here".to_owned(),
         Destination::Fixed(Machine::Elsewhere(machine)) => machine.name,
+        Destination::Fixed(Machine::Pool) => "pool".to_owned(),
         Destination::Placed => "placed".to_owned(),
     }
 }
@@ -88,6 +89,36 @@ fn a_start_that_reopens_a_workspace_goes_to_its_machine() {
 }
 
 #[test]
+fn a_copy_goes_where_its_source_runs() {
+    let facts = Facts {
+        copied: Some(on("5", desk())),
+        ..Facts::default()
+    };
+    assert_eq!(going(facts), "desk");
+    let pooled = Facts {
+        copied: Some(on("5", Machine::Pool)),
+        ..Facts::default()
+    };
+    assert_eq!(going(pooled), "pool");
+}
+
+#[test]
+fn a_copy_goes_where_its_machine_is_named_or_needed_and_its_files_follow() {
+    let named = Facts {
+        named: Some(machine("laptop", true)),
+        copied: Some(on("5", desk())),
+        ..Facts::default()
+    };
+    assert_eq!(going(named), "laptop");
+    let here = Facts {
+        needs_here: Some("--here"),
+        copied: Some(on("5", Machine::Pool)),
+        ..Facts::default()
+    };
+    assert_eq!(going(here), "here");
+}
+
+#[test]
 fn a_start_goes_where_the_worktrees_it_reads_are() {
     let facts = Facts {
         reads: vec![on("7", desk())],
@@ -114,6 +145,21 @@ fn facts_that_agree_fix_their_machine() {
         ..Facts::default()
     };
     assert_eq!(going(facts), "desk");
+}
+
+#[test]
+fn a_copy_on_one_machine_and_a_reopen_on_another_refuse_the_start() {
+    let refused = refused(Facts {
+        reopened: Some(on("4", Machine::Here)),
+        copied: Some(on("5", desk())),
+        ..Facts::default()
+    });
+    assert!(
+        refused.contains("workspace 4 it reopens runs on this machine")
+            && refused.contains("workspace 5 it copies runs on machine desk")
+            && refused.contains("shoal move <space> --machine <name>"),
+        "{refused}"
+    );
 }
 
 #[test]
@@ -147,11 +193,11 @@ fn a_start_that_needs_this_machine_refuses_a_workspace_elsewhere() {
 #[test]
 fn a_start_fixed_on_a_machine_that_is_not_connected_is_refused() {
     let refused = refused(Facts {
-        reads: vec![on("5", machine("desk", false))],
+        copied: Some(on("5", machine("desk", false))),
         ..Facts::default()
     });
     assert!(
-        refused.contains("workspace 5 that --read names runs on machine desk, which is not connected"),
+        refused.contains("workspace 5 it copies runs on machine desk, which is not connected"),
         "{refused}"
     );
 }
@@ -160,7 +206,7 @@ fn a_start_fixed_on_a_machine_that_is_not_connected_is_refused() {
 fn spaces_outside_the_caller_s_scope_count_for_nothing() {
     let facts = Facts {
         reopened: Some(unreached("4", desk())),
-        reads: vec![unreached("5", machine("laptop", true))],
+        copied: Some(unreached("5", machine("laptop", true))),
         ..Facts::default()
     };
     assert_eq!(going(facts), "placed");

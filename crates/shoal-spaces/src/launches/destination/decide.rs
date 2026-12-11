@@ -11,12 +11,14 @@ pub(crate) enum Machine {
     /// The caller's.
     Here,
     Elsewhere(Box<Member>),
+    /// Whichever machine claims a space that waits in the hub's pool.
+    Pool,
 }
 
 impl Machine {
     fn same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Here, Self::Here) => true,
+            (Self::Here, Self::Here) | (Self::Pool, Self::Pool) => true,
             (Self::Elsewhere(one), Self::Elsewhere(other)) => one.id == other.id,
             _ => false,
         }
@@ -26,6 +28,7 @@ impl Machine {
         match self {
             Self::Here => "this machine".to_owned(),
             Self::Elsewhere(machine) => format!("machine {}", machine.name),
+            Self::Pool => "the machine that claims it from the hub's pool".to_owned(),
         }
     }
 }
@@ -52,6 +55,10 @@ pub(crate) struct Facts {
     pub in_workspace: Option<Located>,
     /// The workspace the start would reopen, by its branch or issue.
     pub reopened: Option<Located>,
+    /// The workspace `--copy` names, whose machine makes the copy unless
+    /// `--machine` or what needs the caller's machine sends the start
+    /// elsewhere, which the copy's files go to.
+    pub copied: Option<Located>,
     /// The workspaces whose worktrees the start's space reads.
     pub reads: Vec<Located>,
 }
@@ -118,6 +125,13 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
     if let Some(workspace) = facts.reopened.as_ref().filter(reached) {
         let said = format!("the workspace {} it reopens", workspace.space);
         pointing.push(located(workspace, said));
+    }
+    let carries_copy = facts.named.is_some() || facts.needs_here.is_some();
+    if let Some(source) = facts.copied.as_ref().filter(reached)
+        && !carries_copy
+    {
+        let said = format!("the workspace {} it copies", source.space);
+        pointing.push(located(source, said));
     }
     for read in facts.reads.iter().filter(reached) {
         let said = format!("the workspace {} that --read names", read.space);

@@ -694,8 +694,11 @@ A start stays on your machine when it needs your machine:
   terminal cannot attach to on another machine;
 - it runs its agent with `--here`, in your terminal or a space's process.
 
-A copy or a fork may go to another machine, which receives the files and
-the session it starts from; `balanced` ranks your machine first for it.
+A fork, and a copy of a checkpoint, may go to another machine, which
+receives the session or files it starts from; `balanced` ranks your machine
+first for it. A `--copy` of a workspace goes to that workspace's machine.
+One of a workspace that still waits in the hub's pool waits there too, until
+a machine claims that workspace, and then starts there.
 
 `--add-blocker` keeps no start on your machine. A heavy start it holds waits
 in the hub's pool, and each machine judges its blockers: a space by the

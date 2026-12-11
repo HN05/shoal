@@ -1482,12 +1482,14 @@ rule that applies:
    workspace's machine.
 5. A start whose space reads other worktrees, with `--read`, goes to their
    machine, since a reader reads only worktrees on its own.
-6. Otherwise the hub chooses, among the machines that register the start's
+6. A copy of a workspace's files, with `--copy`, goes to that workspace's
+   machine, which copies them without carrying them.
+7. Otherwise the hub chooses, among the machines that register the start's
    repository, or any machine for a start without one: a heavy start waits
    in its [pool](#the-pool) for their bids, and the placement policy places
    any other.
 
-Only spaces in the caller's scope count for rules 3 to 5, so neither the
+Only spaces in the caller's scope count for rules 3 to 6, so neither the
 start nor its refusal reveals where any other space runs. Two facts that
 point to different machines refuse the start, such as a workspace it
 reopens on one machine and one it reads on another. The refusal names each
@@ -1499,11 +1501,18 @@ Blockers fix no machine. A machine's queue waits for any space of the
 network, as the hub's directory lists it, so a start held on a space goes
 wherever these rules send it, as [Blockers](queue.md#blockers) says.
 
-A copy and a fork are placed like any start: the launch carries the copy's
-files and the forked session to the machine it goes to, as
-[What a launch carries](#what-a-launch-carries) says.
+A copy whose machine rule 1 or 2 fixes elsewhere, and a copy of a
+checkpoint, which the hub places, carry the copied files to the machine
+they go to, as [What a launch carries](#what-a-launch-carries) says. So
+does a fork its forked session.
 
-A heavy start that rule 6 leaves to the hub waits unplaced in its pool even
+A copy of a workspace that waits in the [pool](#the-pool) waits there too,
+since no machine has its files yet. The hub offers it to no machine until
+one claims the workspace, then only to that one. A copy whose workspace
+leaves the network first is offered as any start, and fails on the machine
+that claims it, as its coordinator hears.
+
+A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
 while some machine has room. Machines bid for it
 with the room they have as they bid, so it goes where it starts soonest,
 rather than where capacity reports up to 15 seconds old said it would. The
@@ -1574,10 +1583,11 @@ room the machines report. It goes there too when only one joined machine
 fits it, which then wins its own bid at once. A start is heavy here when it
 is heavy on every connected machine that fits it. A light start, one that
 skips the queue, one `--machine` names and one that needs the caller's
-machine go to their machine at once, as above. So does a copy or a fork,
-whose files or session only its launch carries, one whose base only the
-caller's machine has, since a claimer starts it from the origin. So does
-one the caller's machine refuses to settle, such as one that names a
+machine go to their machine at once, as above. So does a fork or a copy of
+a checkpoint, whose session or files only its launch carries, a copy of a
+workspace a machine runs, which goes to that machine, and one whose base
+only the caller's machine has, since a claimer starts it from the origin. So
+does one the caller's machine refuses to settle, such as one that names a
 mode, agent or git profile only another machine defines: the caller's
 machine settles a pooled start under its own config, and the machine
 placement chooses settles one it refuses under its own. Under
@@ -1934,10 +1944,10 @@ shows what it read. The stages, in order:
 3. Disposable work prefers an `intermittent` machine. Lasting work goes to
    `always_on` machines first, so they keep their room for it.
 4. The caller's machine comes first for a start that uses something that
-   exists only there: a worktree it copies, such as its parent's, a session
-   it forks, a `--base` that may hold unpushed work, or worktrees it reads.
+   exists only there: a checkpoint it copies, a session it forks, a
+   `--base` that may hold unpushed work, or worktrees it reads.
    Any other start skips this stage, since nothing ties it to the caller,
-   and rules 1 to 5 of [Placement](#placement) already fix the starts that
+   and rules 1 to 6 of [Placement](#placement) already fix the starts that
    need one machine. It follows the lifetime stage, so disposable work
    leaves an `always_on` caller for an `intermittent` machine.
 5. A light start goes where it takes the least from heavy agents, since

@@ -62,11 +62,14 @@ impl Spaces {
                 }
                 self.removed_copy(daemon, &selector, caller).await?
             }
-            None => {
-                return Err(self
-                    .unseen(daemon, caller, &selector, Lookup::Control)
-                    .await?);
-            }
+            None => match self.pooled_copy(daemon, caller, &selector).await? {
+                Some(pooled) => pooled,
+                None => {
+                    return Err(self
+                        .unseen(daemon, caller, &selector, Lookup::Control)
+                        .await?);
+                }
+            },
         };
         let source = CopySource {
             workspace: SpaceSelector::id(&workspace),
@@ -79,6 +82,61 @@ impl Spaces {
             },
             repository,
         }))
+    }
+
+    /// Confine the copy `caller` starts of `source` to the workspaces its
+    /// scope reaches, naming the copied one by ID. A live workspace this
+    /// machine does not hold waits in the hub's pool, where
+    /// [`Self::launch_copy`] found it within reach.
+    pub(in crate::launches) async fn copy_within(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        source: &mut CopySource,
+    ) -> Result<()> {
+        if source.checkpoint.is_none() && !self.holds_space(&source.workspace).await? {
+            return Ok(());
+        }
+        let coordination = daemon.coordination();
+        (coordination.copy_within(daemon.coordination_daemon(), caller, source)).await
+    }
+
+    /// The workspace `selector` names that waits in the hub's pool, where
+    /// `caller`'s scope reaches it: its ID, this machine's repository of its
+    /// origin, and its name. The start waits in the pool after it, and
+    /// copies it on the machine that claims it.
+    async fn pooled_copy(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        selector: &SpaceSelector,
+    ) -> Result<Option<(shoal_ids::space_ids::SpaceId, RepositoryId, String)>> {
+        let Ok(Some((_, listed))) = daemon.hub().machine_of(selector).await else {
+            return Ok(None);
+        };
+        let space = listed.space;
+        if !space.pooled {
+            return Ok(None);
+        }
+        let reached = daemon
+            .hub()
+            .reaches_elsewhere(caller, &space.id, Question::Control);
+        if !reached.await? {
+            return Ok(None);
+        }
+        let origin = (space.repository.and_then(|repository| repository.origin))
+            .with_context(|| format!("workspace {selector} has no origin to copy it from"))?;
+        let repositories = daemon.repositories().all().await?;
+        let repository =
+            crate::repository::with_origin(&repositories, &origin, &shoal_git::origins()).await;
+        let repository = repository.with_context(|| {
+            format!("this machine registers no repository of {origin}, which workspace {selector} works in")
+        })?;
+        Ok(Some((
+            space.id,
+            repository.id.clone(),
+            space.name.to_string(),
+        )))
     }
 
     /// Its ID, its repository, and its branch or else its name.

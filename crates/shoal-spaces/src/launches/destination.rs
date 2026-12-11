@@ -51,6 +51,7 @@ impl Spaces {
             needs_here: needs_here(launch, caller),
             in_workspace: self.located_in(daemon, launch, caller).await?,
             reopened: self.located_reopen(daemon, launch, caller).await?,
+            copied: self.located_copy(daemon, launch, caller).await?,
             reads: self.located_reads(daemon, launch, caller).await?,
         };
         decide::destination(&facts)
@@ -116,6 +117,40 @@ impl Spaces {
         };
         self.space_located(daemon, selector, &selector.to_string(), caller)
             .await
+    }
+
+    /// The workspace `--copy` names: here, on another machine as the hub
+    /// lists it, or in the hub's pool. A copy of the caller's own
+    /// workspace, or of a checkpoint, is made here.
+    async fn located_copy(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<Located>> {
+        let named = launch.copy.as_ref().and_then(SpaceChoice::named);
+        let Some(selector) = named.filter(|_| launch.checkpoint.is_none()) else {
+            return Ok(None);
+        };
+        let shown = selector.to_string();
+        if self.held_space_id(selector).await?.is_some() {
+            return self.space_located(daemon, selector, &shown, caller).await;
+        }
+        let Ok(Some((machine, listed))) = daemon.hub().machine_of(selector).await else {
+            return Ok(None);
+        };
+        let reached = (daemon.hub())
+            .reaches_elsewhere(caller, &listed.space.id, Question::Control)
+            .await?;
+        let machine = match listed.space.pooled {
+            true => Machine::Pool,
+            false => Machine::Elsewhere(Box::new(machine)),
+        };
+        Ok(Some(Located {
+            space: shown,
+            machine,
+            reached,
+        }))
     }
 
     /// Each workspace `--read` names that runs here or, as the hub lists

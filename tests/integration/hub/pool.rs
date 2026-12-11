@@ -103,12 +103,17 @@ fn reported_free(hub: &Base, id: &str, free: u64) {
 }
 
 fn started(machines: &Machines, args: &[&str]) -> Vec<Value> {
+    let repo = machines.hub.repo.to_str().unwrap();
+    started_in_coordinator(machines, &[&[repo][..], args].concat())
+}
+
+/// What `shoal start` with `args` shows, run in the coordinator's scope.
+fn started_in_coordinator(machines: &Machines, args: &[&str]) -> Vec<Value> {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
     command.env("SHOAL_SCOPE_TOKEN", &token);
-    let repo = machines.hub.repo.to_str().unwrap();
     command
-        .args(["start", repo, "--agent", "pi", "--json"])
+        .args(["start", "--agent", "pi", "--json"])
         .args(args);
     let started = machines.hub.output(&mut command);
     assert!(started.status.success(), "{}", printed(&started));
@@ -348,4 +353,20 @@ fn a_pooled_start_blocked_on_a_space_of_a_machine_without_heavy_agents_is_claime
     let claimed = running_on_server(&machines, "child");
     let status = machines.server.ok(&["status", &claimed]);
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
+}
+
+#[test]
+fn a_copy_of_a_pooled_workspace_waits_for_its_claim_then_goes_to_its_machine() {
+    let machines = machines();
+    let held = full(&machines);
+    pooled_start(&started(&machines, &["--branch", "source"]));
+    let source = listed_pooled(&machines, "source");
+    let source = source["id"].as_str().unwrap();
+    started_in_coordinator(&machines, &["--copy", source, "--name", "copy"]);
+    listed_pooled(&machines, "copy");
+    machines.server.ok(&["stop", &held]);
+    let running = running_on_server(&machines, "source");
+    machines.server.ok(&["stop", &running]);
+    let copy = listed_on(&machines, "copy", &machines.server_id);
+    assert_eq!(copy["worktree"]["branch"], "source-copy", "{copy}");
 }

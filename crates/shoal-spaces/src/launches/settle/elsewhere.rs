@@ -76,7 +76,9 @@ impl Spaces {
             ..launch.clone()
         };
         match self.launch_destination(daemon, &deciding, caller).await? {
-            Destination::Fixed(Machine::Here) => Ok(Settles::Here),
+            // The caller's machine settles a start that follows its copied
+            // space into the hub's pool, as it settles any pooled start.
+            Destination::Fixed(Machine::Here | Machine::Pool) => Ok(Settles::Here),
             Destination::Fixed(Machine::Elsewhere(machine)) => Ok(Settles::Elsewhere(Elsewhere {
                 machine,
                 placement: None,
@@ -342,7 +344,9 @@ impl Spaces {
         let carried = self
             .settling_carried(daemon, (chosen, named), machine)
             .await?;
-        self.copy_settling(daemon, &mut launch, caller).await?;
+        if !self.copies_there(daemon, &launch, machine).await? {
+            self.copy_settling(daemon, &mut launch, caller).await?;
+        }
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
         unname_repository(&mut launch);
         // A repository the start names stays named, by its origin's URL, so

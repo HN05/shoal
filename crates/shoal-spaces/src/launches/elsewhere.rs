@@ -10,7 +10,9 @@ use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::config::modes::ModeShapes;
 use shoal_protocol::hub::Member;
-use shoal_protocol::launches::{Carried, CarriedCopy, Launch, LaunchSource, StartTarget};
+use shoal_protocol::launches::{
+    Carried, CarriedCopy, Launch, LaunchSource, SpaceChoice, StartTarget,
+};
 use shoal_protocol::protocol::{ConfigMethod, LaunchMethod, Launched, Operation};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
@@ -37,7 +39,10 @@ impl Spaces {
         ensure_carried(launch, &machine.name)?;
         let mut launch = std::mem::take(launch);
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
-        let copied = self.copy_as_carried(daemon, &mut launch, caller).await?;
+        let copied = match self.copies_there(daemon, &launch, &machine).await? {
+            true => None,
+            false => self.copy_as_carried(daemon, &mut launch, caller).await?,
+        };
         let mut carried = self.carried(daemon, &mut launch, &machine, caller).await?;
         let forked = (launch.fork.as_ref()).map(|session| (copied.as_ref(), session));
         if let Some(forked) = forked {
@@ -53,6 +58,25 @@ impl Spaces {
             .await?;
         launched.machine = Some(machine.name);
         Ok(Some(launched))
+    }
+
+    /// Whether `launch` copies a workspace of `machine`, which that machine
+    /// copies as its own, so its files need not travel.
+    pub(super) async fn copies_there(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        machine: &Member,
+    ) -> Result<bool> {
+        let named = launch.copy.as_ref().and_then(SpaceChoice::named);
+        let Some(selector) = named.filter(|_| launch.checkpoint.is_none()) else {
+            return Ok(false);
+        };
+        if self.held_space_id(selector).await?.is_some() {
+            return Ok(false);
+        }
+        let found = daemon.hub().machine_of(selector).await?;
+        Ok(found.is_some_and(|(owner, listed)| owner.id == machine.id && !listed.space.pooled))
     }
 
     /// Another machine starts a copy from a new branch, the one it names or
