@@ -164,6 +164,7 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
     fixture.agents.config.publish(config);
     let (mut sampler, mut handoff) = Sampler::new(fixture.agents.clone(), fixture.daemon.clone());
     let critical = || Readings {
+        at: UnixTime::EPOCH,
         memory: Some(MemoryReading {
             memory: load::Memory {
                 total: 100,
@@ -237,6 +238,7 @@ async fn calm_readings_and_disabled_protection_withdraw_the_pressure() {
         .publish(crate::config::Config::default());
     let (mut sampler, handoff) = Sampler::new(fixture.agents.clone(), fixture.daemon.clone());
     let readings = |pressure| Readings {
+        at: UnixTime::EPOCH,
         memory: Some(MemoryReading {
             memory: load::Memory {
                 total: 100,

@@ -25,6 +25,7 @@ mod calibration;
 mod commands;
 mod estimates;
 mod history;
+pub use calibration::{ENOUGH_ERRORS, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;

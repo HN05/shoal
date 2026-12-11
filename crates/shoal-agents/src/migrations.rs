@@ -14,6 +14,7 @@ use crate::executions::registrations::RegistrationKind;
 use crate::executions::stop_requests::StopRequestKind;
 use crate::idle_wakes::sleep::SleepKind;
 use crate::oom_kills::KillKind;
+use crate::outside_memory::OriginKind;
 use crate::pause::PauseKind;
 use crate::place_watchers::WatchKind;
 use crate::places::OwnedKind;
@@ -75,6 +76,7 @@ pub static SCHEMA: Schema = Schema {
         FailedLaunchKind::INFO,
         SavedWorkKind::INFO,
         SessionKind::INFO,
+        OriginKind::INFO,
     ],
     table_references: &[],
 };

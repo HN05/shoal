@@ -17,6 +17,8 @@ use crate::process::load::{self, MemoryPressure};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
+use crate::outside_memory::{self, Origin};
+use crate::time::UnixTime;
 use crate::warnings::{self, Signal, Warning, Warnings};
 use shoal_protocol::agent_ends::{EndCause, Load};
 
@@ -213,6 +215,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
             handoff.outcomes
         ),
         warn_agents(&agents, &*daemon, handoff.warnings),
+        keep_origins(&agents, handoff.origins),
     );
     // The handoff ends only once the thread has, which it does only by
     // panicking while this task runs; the panic restarts the monitor.
@@ -273,6 +276,23 @@ async fn warn_agents(
             }
         };
         agents.slow_record.pass("overload warnings", warning).await;
+    }
+}
+
+/// Keep each origin of memory outside Shoal whose horizon a sample ended,
+/// which admission's margin reads.
+async fn keep_origins(agents: &Agents, mut origins: mpsc::Receiver<Vec<Origin>>) {
+    while let Some(ended) = origins.recv().await {
+        let now = UnixTime::now();
+        let kept = (agents.store)
+            .write(move |tx| {
+                outside_memory::record(tx, &ended, now);
+                Ok(())
+            })
+            .await;
+        if let Err(error) = kept {
+            log!("memory outside Shoal: {error:#}");
+        }
     }
 }
 

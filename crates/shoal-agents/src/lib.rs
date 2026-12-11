@@ -47,6 +47,7 @@ mod moving;
 pub mod oom_kills;
 #[cfg(target_os = "linux")]
 pub mod oom_scores;
+pub mod outside_memory;
 pub mod overload;
 pub mod overload_recovery;
 pub mod own_agents;
