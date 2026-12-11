@@ -29,7 +29,7 @@ pub fn key(shell: &mut Shell, view: &ItemsView, key: KeyEvent) -> Outcome {
         KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab | KeyCode::Esc => {
             shell.enter_sidebar();
         }
-        KeyCode::Char('?') => shell.help = true,
+        KeyCode::Char('?') => shell.show_help(),
         KeyCode::Char(':') => return Outcome::one(Msg::OpenPalette),
         KeyCode::Char('q') => return Outcome::Quit,
         _ => {}

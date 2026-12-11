@@ -117,7 +117,7 @@ fn normal_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
             shell.enter_sidebar();
             shell.sidebar.filtering = true;
         }
-        KeyCode::Char('?') => shell.help = true,
+        KeyCode::Char('?') => shell.show_help(),
         KeyCode::Char(':') => return Outcome::one(Msg::OpenPalette),
         KeyCode::Char('d') => return Outcome::one(Msg::OpenPanel(PanelTab::Diff)),
         KeyCode::Char('p') => return Outcome::one(Msg::OpenPanel(PanelTab::Pr)),

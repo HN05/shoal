@@ -631,3 +631,16 @@ fn a_draft_and_a_project_s_items_take_the_keys_from_an_open_panel() {
         );
     }
 }
+
+#[test]
+fn the_shortcuts_scroll_by_the_keys_and_the_wheel_and_close_by_another_key() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    press(&mut shell, &mut model, &typed("?jj"));
+    wheel(&mut shell, &mut model, MouseEventKind::ScrollDown);
+    assert_eq!(shell.help.map(|help| help.scroll), Some(5));
+    assert_eq!(shell.thread.scroll, 0);
+    press(&mut shell, &mut model, &typed("gg"));
+    assert_eq!(shell.help.map(|help| help.scroll), Some(0));
+    press(&mut shell, &mut model, &typed("x"));
+    assert_eq!(shell.help, None);
+}

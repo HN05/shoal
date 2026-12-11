@@ -75,7 +75,7 @@ fn every_tab_draws_at_every_size_with_and_without_fills() {
                 };
                 shell.thread.show(tab);
                 screen(&model, &shell, columns, rows);
-                shell.help = true;
+                shell.show_help();
                 screen(&model, &shell, columns, rows);
             }
         }
@@ -272,5 +272,29 @@ fn a_draft_shows_without_the_panel_that_is_open() {
     assert!(
         draft.contains("New thread in") && !draft.contains("gt next tab"),
         "{draft}"
+    );
+}
+
+#[test]
+fn the_shortcuts_scroll_to_those_a_small_terminal_cuts_off() {
+    let model = shown();
+    let mut shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    shell.show_help();
+    let start = screen(&model, &shell, 80, 24);
+    assert!(
+        start.contains("Thread, normal mode") && !start.contains("quit, as ctrl+c"),
+        "{start}"
+    );
+    shell.help = Some(crate::shell::HelpState {
+        scroll: usize::MAX,
+        ..Default::default()
+    });
+    let end = screen(&model, &shell, 80, 24);
+    assert!(
+        end.contains("quit, as ctrl+c") && !end.contains("Thread, normal mode"),
+        "{end}"
     );
 }

@@ -42,7 +42,7 @@ pub fn key(shell: &mut Shell, panel: &Panel, key: KeyEvent) -> Outcome {
         }
         KeyCode::Esc => return Outcome::one(panel.close.msg.clone()),
         KeyCode::Char('h') | KeyCode::Left | KeyCode::Tab => shell.enter_sidebar(),
-        KeyCode::Char('?') => shell.help = true,
+        KeyCode::Char('?') => shell.show_help(),
         KeyCode::Char(':') => return Outcome::one(Msg::OpenPalette),
         KeyCode::Char('q') => return Outcome::Quit,
         _ => {}

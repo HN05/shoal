@@ -53,7 +53,7 @@ pub fn key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
             Outcome::none()
         }
         KeyCode::Char('?') => {
-            shell.help = true;
+            shell.show_help();
             Outcome::none()
         }
         KeyCode::Tab | KeyCode::Esc if shows_main(screen) => {

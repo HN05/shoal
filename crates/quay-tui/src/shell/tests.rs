@@ -1,4 +1,4 @@
-use super::{ItemsState, PanelState, Shell, ThreadState};
+use super::{HelpState, ItemsState, PanelState, Shell, ThreadState};
 use crate::ui::{Drawn, ViewDrawn};
 
 /// A shell that scrolled its thread and its panel and moved down its
@@ -55,4 +55,20 @@ fn a_frame_keeps_only_the_view_it_drew_within_what_it_showed() {
 #[test]
 fn a_frame_that_drew_no_view_keeps_every_place() {
     assert_eq!(places(&fitted(None)), (5, 7, 2, 3));
+}
+
+#[test]
+fn the_shortcuts_stay_within_what_the_frame_could_not_show() {
+    let mut shell = Shell {
+        help: Some(HelpState {
+            scroll: usize::MAX,
+            ..HelpState::default()
+        }),
+        ..Shell::default()
+    };
+    shell.fit(Drawn {
+        help_hidden: Some(20),
+        ..Drawn::default()
+    });
+    assert_eq!(shell.help.map(|help| help.scroll), Some(20));
 }

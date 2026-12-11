@@ -16,7 +16,8 @@ pub struct Shell {
     pub requests: RequestsState,
     /// What tells the thread the main view shows apart from another.
     pub shown: Option<String>,
-    pub help: bool,
+    /// The shortcuts, while they show.
+    pub help: Option<HelpState>,
     /// Why what the user last asked of the terminal or the desktop failed,
     /// until the next key.
     pub failure: Option<String>,
@@ -145,7 +146,19 @@ pub enum DraftField {
     Branch,
 }
 
+/// Where the shortcuts are scrolled to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HelpState {
+    /// The line they show first.
+    pub scroll: usize,
+    pub pending_g: bool,
+}
+
 impl Shell {
+    pub fn show_help(&mut self) {
+        self.help = Some(HelpState::default());
+    }
+
     /// Give the sidebar the keys, and show it where the user hid it.
     pub fn enter_sidebar(&mut self) {
         self.focus = Focus::Sidebar;
@@ -168,6 +181,9 @@ impl Shell {
                 self.items.cursor = self.items.cursor.min(rows.saturating_sub(1));
             }
             None => {}
+        }
+        if let (Some(help), Some(hidden)) = (&mut self.help, drawn.help_hidden) {
+            help.scroll = help.scroll.min(hidden);
         }
         self.sidebar.cursor = (self.sidebar.cursor).min(drawn.sidebar_rows.saturating_sub(1));
         self.animated = drawn.animated;

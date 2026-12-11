@@ -51,6 +51,9 @@ pub struct Drawn {
     /// What the frame drew beside the sidebar that scrolls or has rows.
     /// The shell keeps its place in what the frame did not draw.
     pub view: Option<ViewDrawn>,
+    /// How many lines of the shortcuts lie below the frame's when it
+    /// shows their start, where it drew them.
+    pub help_hidden: Option<usize>,
     /// Whether the frame shows work under way, whose mark moves.
     pub animated: bool,
 }
@@ -91,7 +94,7 @@ pub fn draw(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Drawn {
         drawn.animated =
             matches!(drawn.view, Some(ViewDrawn::Thread { .. })) && animated(&screen.main);
     }
-    draw_overlay(frame, screen, shell);
+    drawn.help_hidden = draw_overlay(frame, screen, shell);
     drawn
 }
 
@@ -127,8 +130,9 @@ fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell) -> O
     }
 }
 
-/// Draw what lies over the view, if anything does.
-fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) {
+/// Draw what lies over the view, if anything does, and return how many
+/// lines of the shortcuts lie below the frame's, where it drew them.
+fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Option<usize> {
     let (area, colours) = (frame.area(), shell.palette);
     if let Some(palette) = &screen.palette {
         overlay::palette(frame, area, palette, colours);
@@ -137,9 +141,10 @@ fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) {
     } else if shell.requests.open {
         let (requests, choice) = (&screen.requests_without_space, shell.requests.choice);
         overlay::requests::draw(frame, area, requests, choice, colours);
-    } else if shell.help {
-        overlay::help(frame, area, colours);
+    } else if let Some(help) = shell.help {
+        return Some(overlay::help(frame, area, help.scroll, colours));
     }
+    None
 }
 
 fn animated(main: &Main) -> bool {

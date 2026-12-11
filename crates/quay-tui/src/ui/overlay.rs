@@ -150,9 +150,35 @@ fn palette_item(item: &PaletteItem, colours: theme::Palette, columns: usize) -> 
     }
 }
 
-/// Draw what each key does over the middle of `area`.
-pub fn help(frame: &mut Frame, area: Rect, colours: theme::Palette) {
+/// Draw what each key does over the middle of `area`, from line `scroll`
+/// or the last that still fills it, and return how many lines lie below
+/// what shows from the start.
+pub fn help(frame: &mut Frame, area: Rect, scroll: usize, colours: theme::Palette) -> usize {
     let width = 76.min(area.width.saturating_sub(4)) as usize;
+    let lines = shortcuts();
+    let inner = panel(frame, area, width as u16, lines.len() as u16 + 1, colours);
+    let list = Rect {
+        y: inner.y + 1,
+        height: inner.height.saturating_sub(1),
+        ..inner
+    };
+    let hidden = lines.len().saturating_sub(list.height as usize);
+    let title = vec![Span::styled("  Shortcuts", theme::bold())];
+    let hint = match hidden {
+        0 => "esc closes",
+        _ => "j k scroll · esc closes",
+    };
+    let head = Rect { height: 1, ..inner };
+    frame.render_widget(titled(title, hint, width), head);
+    let shown: Vec<_> = (lines.into_iter().skip(scroll.min(hidden)))
+        .take(list.height as usize)
+        .collect();
+    frame.render_widget(Paragraph::new(shown), list);
+    hidden
+}
+
+/// What each key does, a line each under its place's.
+fn shortcuts() -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for (place, keys) in SHORTCUTS {
         lines.push(Line::default());
@@ -167,16 +193,7 @@ pub fn help(frame: &mut Frame, area: Rect, colours: theme::Palette) {
             ]));
         }
     }
-    let inner = panel(frame, area, width as u16, lines.len() as u16 + 1, colours);
-    let title = vec![Span::styled("  Shortcuts", theme::bold())];
-    let head = Rect { height: 1, ..inner };
-    frame.render_widget(titled(title, "any key closes", width), head);
-    let list = Rect {
-        y: inner.y + 1,
-        height: inner.height.saturating_sub(1),
-        ..inner
-    };
-    frame.render_widget(Paragraph::new(lines), list);
+    lines
 }
 
 /// A panel's first line, `columns` wide: `title`, and `hint` at its right.

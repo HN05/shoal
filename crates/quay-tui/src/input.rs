@@ -1,5 +1,6 @@
 mod draft;
 pub mod editing;
+mod help;
 mod items;
 mod panel;
 mod settings;
@@ -81,10 +82,10 @@ impl<'a> Takes<'a> {
             return Self::Request(request);
         }
         match (shell.help, shell.focus, crate::panel::shown(screen)) {
-            (true, ..) => Self::Help,
-            (false, Focus::Sidebar, _) => Self::Sidebar,
-            (false, Focus::Thread, Some((_, panel))) => Self::Panel(panel),
-            (false, Focus::Thread, None) => Self::Main,
+            (Some(_), ..) => Self::Help,
+            (None, Focus::Sidebar, _) => Self::Sidebar,
+            (None, Focus::Thread, Some((_, panel))) => Self::Panel(panel),
+            (None, Focus::Thread, None) => Self::Main,
         }
     }
 
@@ -109,7 +110,7 @@ fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         Takes::Settings(settings) => settings::key(shell, settings, key),
         Takes::Request(request) => request_key(shell, request, key),
         Takes::Help => {
-            shell.help = false;
+            shell.help = shell.help.and_then(|shown| help::key(shown, key));
             Outcome::none()
         }
         Takes::Sidebar => sidebar::key(shell, screen, key),
@@ -237,16 +238,20 @@ fn selects(palette: &Palette) -> bool {
     items.any(|item| item.selected)
 }
 
-/// Turn the wheel over what shows beside the sidebar: the right panel
-/// while it is open, else the thread. What lies over the view takes no
-/// wheel.
+/// Turn the wheel over the shortcuts while they show, else over what
+/// shows beside the sidebar: the right panel while it is open, else the
+/// thread. What else lies over the view takes no wheel.
 fn handle_wheel(shell: &mut Shell, screen: &Screen, mouse: MouseEvent) -> Outcome {
     let up = match mouse.kind {
         MouseEventKind::ScrollUp => true,
         MouseEventKind::ScrollDown => false,
         _ => return Outcome::none(),
     };
-    if !Takes::of(shell, screen).is_pane() {
+    let takes = Takes::of(shell, screen);
+    if let (Takes::Help, Some(shown)) = (&takes, &mut shell.help) {
+        help::wheel(shown, up);
+    }
+    if !takes.is_pane() {
         return Outcome::none();
     }
     match (crate::panel::shown(screen), &screen.main) {
