@@ -84,3 +84,21 @@ fn a_set_of_another_kind_is_refused() {
         "{refusal}"
     );
 }
+
+#[test]
+fn the_current_entity_of_a_kind_that_fits_is_taken() {
+    assert_eq!(SPACE.parse_current("s."), Some(Ok(Current::Space)));
+    assert_eq!(SPACE.parse_current(".."), Some(Ok(Current::Parent)));
+    assert_eq!(SPACE.parse_current("."), Some(Ok(Current::Innermost)));
+    assert_eq!(SPACE.parse_current("s12"), None);
+}
+
+#[test]
+fn a_current_entity_of_no_kind_that_fits_is_refused_naming_those_that_do() {
+    let refusal = SPACE.parse_current("r.").unwrap().unwrap_err();
+    let message = refusal.to_string();
+    assert!(message.contains("say s."), "{message}");
+    let threads = Position::of(&[Kind::Thread]);
+    let refusal = threads.parse_current(".").unwrap().unwrap_err();
+    assert!(matches!(refusal, Refusal::CurrentKind { .. }), "{refusal}");
+}

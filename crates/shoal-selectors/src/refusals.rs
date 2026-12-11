@@ -41,6 +41,14 @@ pub enum Refusal {
         given: Kind,
         kinds: Vec<Kind>,
     },
+    NoCurrent {
+        text: String,
+        kind: Kind,
+    },
+    CurrentKind {
+        text: String,
+        kinds: Vec<Kind>,
+    },
     Kind {
         text: String,
         given: Kind,
@@ -150,6 +158,22 @@ impl fmt::Display for Refusal {
                 f,
                 "`{text}` names one entity, which takes no filter: filter a set, such as r12/pr:open"
             ),
+            Self::NoCurrent { text, kind } => write!(
+                f,
+                "`{text}`: there is no current {kind}; name one by its number, such as {}1",
+                kind.prefix()
+            ),
+            Self::CurrentKind { text, kinds } => write!(
+                f,
+                "`{text}` names no {} here: say {}",
+                alternatives(
+                    &kinds
+                        .iter()
+                        .map(|kind| kind.noun().to_owned())
+                        .collect::<Vec<_>>()
+                ),
+                current_forms(kinds)
+            ),
             Self::Kind {
                 text,
                 given,
@@ -178,6 +202,16 @@ fn nouns(kinds: &[Kind]) -> String {
 fn forms(kinds: &[Kind], number: u64) -> String {
     let forms: Vec<String> = (kinds.iter())
         .map(|kind| format!("{}{number}", kind.prefix()))
+        .collect();
+    alternatives(&forms)
+}
+
+fn current_forms(kinds: &[Kind]) -> String {
+    let forms: Vec<String> = (kinds.iter())
+        .map(|kind| match crate::Current::of_kind(*kind) {
+            Some(current) => current.to_string(),
+            None => format!("{}1", kind.prefix()),
+        })
         .collect();
     alternatives(&forms)
 }

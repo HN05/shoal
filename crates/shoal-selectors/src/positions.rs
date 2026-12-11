@@ -1,4 +1,4 @@
-use crate::{Kind, Query, Refusal, Selector};
+use crate::{Current, Kind, Query, Refusal, Selector};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
@@ -44,6 +44,21 @@ impl Position {
                 kinds: self.kinds.to_vec(),
             }),
         }
+    }
+
+    pub fn parse_current(self, text: &str) -> Option<Result<Current, Refusal>> {
+        let current = match Current::parse(text)? {
+            Ok(current) => current,
+            Err(refusal) => return Some(Err(refusal)),
+        };
+        let fits = (current.kinds().iter()).any(|kind| self.kinds.contains(kind));
+        Some(match fits {
+            true => Ok(current),
+            false => Err(Refusal::CurrentKind {
+                text: text.to_owned(),
+                kinds: self.kinds.to_vec(),
+            }),
+        })
     }
 
     fn check(self, text: &str, selector: Selector) -> Result<Selector, Refusal> {

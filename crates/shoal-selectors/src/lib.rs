@@ -1,7 +1,9 @@
 //! The selector language, which names one of Shoal's entities by a prefix
-//! and a number, such as `s12` or `r12/ci2765`, or a set one step away,
-//! such as `m1/s:-done`. `docs/design/cli.md` states the grammar.
+//! and a number, such as `s12` or `r12/ci2765`, a set one step away, such
+//! as `m1/s:-done`, or the current one, such as `.` or `s.`.
+//! `docs/design/cli.md` states the grammar.
 
+mod current;
 mod filters;
 mod kinds;
 mod positions;
@@ -11,6 +13,7 @@ mod relations;
 mod selectors;
 mod sets;
 
+pub use current::Current;
 pub use filters::{Filter, Filters, Term};
 pub use kinds::Kind;
 pub use positions::Position;
