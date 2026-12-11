@@ -529,7 +529,7 @@ fn without_caller_machine(method: serde_json::Value) -> Result<serde_json::Value
     Ok(serde_json::to_value(operation)?)
 }
 
-/// Refuses a start whose source the client or device that sent `operation`
+/// Refuses a start whose source the client that sent `operation`
 /// names: only the machine that forwards a start vouches for its source.
 pub(crate) fn refuse_named_source(operation: &Operation) -> Result<()> {
     if let Operation::Launch(launch) = operation {

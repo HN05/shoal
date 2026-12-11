@@ -90,8 +90,7 @@ impl Typed {
             Target::Checkpoints if let Some(source) = &self.copy => {
                 agents::checkpoints(&paths, source).await
             }
-            Target::Machines => machines::members(&paths, true).await,
-            Target::NetworkMembers => machines::members(&paths, false).await,
+            Target::Machines => machines::members(&paths).await,
             Target::KeptBranches => {
                 repository::kept_branches(&paths, self.cleanup_repository.clone()).await
             }

@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result};
 use shoal_apps::{Holder, Watched, Watcher, frames};
 use shoal_protocol::{
     apps::store::AppScope,
-    hub::{Member, link::Call},
+    hub::link::Call,
     protocol::{AppMethod, Body, FrameBuffer, Response},
     scope_tokens::ScopeToken,
 };
@@ -95,18 +95,18 @@ impl Manager {
         relayed.relay(&mut reader, &mut writer, incoming).await
     }
 
-    /// As the hub, answer `member`'s `method`, a write with `data`, on
-    /// `out`: a device's own entries are those `member` has.
+    /// As the hub, answer a member's `method`, a write with `data`, on
+    /// `out`. A machine keeps its own entries, so the hub answers only for
+    /// the shared ones.
     pub(crate) fn serve_app_request(
         self: &Arc<Self>,
-        member: &Member,
         method: AppMethod,
         data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()> {
         let holder = match method.kept_in() {
             Some(AppScope::Shared) => Holder::Shared,
-            Some(AppScope::Device) => Holder::Device(member.id.clone()),
+            Some(AppScope::Device) => anyhow::bail!("a machine keeps its own entries"),
             None => anyhow::bail!("an app reads its config from the machine it runs on"),
         };
         let manager = self.clone();

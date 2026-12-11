@@ -358,8 +358,7 @@ impl Directory {
     }
 
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
-        let machines =
-            || (self.machines.iter()).filter(|member| member.kind == super::MemberKind::Machine);
+        let machines = || self.machines.iter();
         let unknown = || format!("the network has no machine {named}; shoal network ls lists them");
         if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
             return Ok(machine);

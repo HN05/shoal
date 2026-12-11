@@ -11,7 +11,7 @@ The hub is a role of the ordinary daemon, which `[machine.hub] enabled` turns
 on. The user's other machines join it. So the hub needs no server of its own,
 and it stays the machine of its own spaces.
 
-The hub and the machines and devices that joined it form the user's network.
+The hub and the machines that joined it form the user's network.
 The `shoal network` commands act on that set, and "hub" names only the role
 of the machine that decides for it.
 
@@ -195,8 +195,9 @@ needs no code.
 
 ### Credentials and pairing codes
 
-A credential records its kind, a machine or a device. The hub refuses a
-revoked credential, and one that another installation's link holds.
+Only machines join: an app without a daemon reaches Shoal through a gateway
+instead. The hub refuses a revoked credential, and one
+that another installation's link holds.
 
 Pairing codes live only in the hub's memory, so a restart voids every unused
 one.
@@ -701,8 +702,8 @@ space, naming that machine.
 
 ### Vouching for callers
 
-Each machine vouches for its own callers. Its unscoped callers' and devices'
-requests go as the user's. A space's process's requests go with that space's
+Each machine vouches for its own callers. Its unscoped callers' requests go
+as the user's. A space's process's requests go with that space's
 ID, the reach of its scope, its effective permissions and the agent whose
 process tree it is, which the files it attaches name. The owning machine
 checks them through the operation every scope check takes. The hub checks
@@ -837,9 +838,9 @@ agent's conversation attaches anew.
 
 The hub forwards requests under a `[machine.hub] forward` path prefix to a
 local address, such as an app's own server. So one address and tunnel serve
-both. That server is a device-paired client and never part of Shoal.
+both. That server runs on a joined machine and is never part of Shoal.
 
-The hub forwards a request only once a paired member signed it, with a fresh
+The hub forwards a request only once a joined machine signed it, with a fresh
 time and an unused nonce.
 
 The hub speaks HTTP/1.1 to that server, on a connection of its own for each
@@ -885,8 +886,7 @@ The launch carries:
 That machine records the start with the source it carries, so a trigger's
 start counts as no interaction of the user's there either. It takes a source
 only from a launch another joined machine forwarded. Each machine refuses a
-source its own client names, whether it starts the launch or passes it on,
-and the hub refuses one a device names.
+source its own client names, whether it starts the launch or passes it on.
 
 A base only the caller's machine has goes first as a Git bundle, of the
 history the origin's default branch lacks, over a duplex stream of the hub's
@@ -914,7 +914,7 @@ caller's terminal, with `--here` or `--focus`, starts the agent there at once
 and attaches to it as `shoal attach` does, since the agent runs on the space's
 machine.
 
-### Repositories and devices
+### Repositories elsewhere
 
 A start may go in a repository only other machines register: one it names
 by name or origin, one the caller picks among the hub's, or the one of
@@ -925,10 +925,6 @@ the origin, while none of them is connected. A start that stays on the
 caller's machine below such a space clones the origin there, and one that
 names such a repository is refused there, naming `--machine` and
 `shoal repo add`.
-
-A device is on no machine. Its start, and its read of the modes it may start
-in, go to the machine its launch names. Without one, they go to the hub's
-`[machine.hub] default_machine`, else to the machine the device sent it to.
 
 ## The space tree across machines
 

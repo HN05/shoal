@@ -54,7 +54,6 @@ fn desk() -> shoal_protocol::hub::Member {
     shoal_protocol::hub::Member {
         id: MemberId::from("desk".to_owned()),
         number: Default::default(),
-        kind: shoal_protocol::hub::MemberKind::Machine,
         name: "desk".into(),
         version: None,
         joined_at: shoal_protocol::time::UnixTime::from_seconds(0),

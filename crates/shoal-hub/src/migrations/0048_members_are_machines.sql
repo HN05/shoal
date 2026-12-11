@@ -1,0 +1,2 @@
+-- Every member is a machine: the migration's record edits revoke each
+-- device a pairing code joined and drop the members' kind.

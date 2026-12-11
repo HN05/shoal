@@ -4,7 +4,6 @@ use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::config::machine::AppStore;
-use shoal_ids::member_ids::MemberId;
 use shoal_protocol::apps::{
     AppName,
     store::{AppScope, ContentType, Entry, EntryKey, KeyPrefix, Revision, Stored, Write},
@@ -110,8 +109,6 @@ pub enum Holder {
     Shared,
     /// This machine's own.
     Own,
-    /// As the hub, a paired device's own.
-    Device(MemberId),
 }
 
 impl Holder {
@@ -128,7 +125,6 @@ impl Holder {
         match self {
             Self::Shared => (AppScope::Shared, ""),
             Self::Own => (AppScope::Device, ""),
-            Self::Device(member) => (AppScope::Device, member.as_str()),
         }
     }
 }

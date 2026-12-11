@@ -5,10 +5,7 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Result, bail};
 use futures_util::future::join_all;
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::{
-    MemberKind,
-    link::{Call, Reply},
-};
+use shoal_protocol::hub::link::{Call, Reply};
 
 use crate::{
     Hub, daemon::Daemon, log, members::record, membership, session::Calls, time::UnixTime,
@@ -55,9 +52,7 @@ impl Hub {
         }
         let state = self.store.state();
         (self.links.connected().into_iter())
-            .filter(|id| {
-                record::get(&state, id).is_some_and(|member| member.kind == MemberKind::Machine)
-            })
+            .filter(|id| record::get(&state, id).is_some())
             .filter_map(|id| Some((Some(id.clone()), self.links.calls(&id)?)))
             .collect()
     }

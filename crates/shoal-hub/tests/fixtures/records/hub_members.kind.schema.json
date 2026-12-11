@@ -11,13 +11,6 @@
     "MemberId": {
       "type": "string"
     },
-    "MemberKind": {
-      "enum": [
-        "machine",
-        "device"
-      ],
-      "type": "string"
-    },
     "MemberNumber": {
       "format": "uint32",
       "minimum": 0,
@@ -130,9 +123,6 @@
     "joined_at": {
       "$ref": "#/$defs/UnixTime"
     },
-    "kind": {
-      "$ref": "#/$defs/MemberKind"
-    },
     "last_seen": {
       "anyOf": [
         {
@@ -219,7 +209,6 @@
   },
   "required": [
     "id",
-    "kind",
     "public_key",
     "availability",
     "name",

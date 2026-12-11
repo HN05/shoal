@@ -45,7 +45,7 @@ use shoal_states::states;
 use crate::{space_names::SpaceSelector, time::UnixTime};
 
 use super::{
-    ExchangeKey, Mac, MemberKind, Nonce, Overview, PublicKey, Signature,
+    ExchangeKey, Mac, Nonce, Overview, PublicKey, Signature,
     alerts::{AlertNumbering, AlertsReport},
     availability::{Classified, Description},
     directory::{Directory, Report},
@@ -102,7 +102,7 @@ impl Hello {
     /// The fields of what the member claims, in the order the transcript
     /// signs them: its version, installation, how it updates, nonce and
     /// exchange key, then
-    /// its intent, a joiner's kind, name and key, or the member it
+    /// its intent, a joiner's name and key, or the member it
     /// connects as.
     fn claim(&self) -> Vec<Vec<u8>> {
         let mut fields = vec![
@@ -113,9 +113,8 @@ impl Hello {
             self.exchange.as_bytes().to_vec(),
         ];
         match &self.intent {
-            Intent::Join(Joining { kind, name, key }) => fields.extend([
+            Intent::Join(Joining { name, key }) => fields.extend([
                 b"join".to_vec(),
-                kind.as_str().as_bytes().to_vec(),
                 name.as_bytes().to_vec(),
                 key.as_bytes().to_vec(),
             ]),
@@ -134,12 +133,11 @@ pub enum Intent {
     Connect { member: MemberId },
 }
 
-/// A new member: its kind and name, and the key it holds. Over the
+/// A new machine: its name, and the key it holds. Over the
 /// listener its proof also proves a pairing code; through the daemon's
 /// socket, whose callers act as the user already, it needs none.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Joining {
-    pub kind: MemberKind,
     pub name: String,
     pub key: PublicKey,
 }

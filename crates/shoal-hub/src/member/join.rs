@@ -3,7 +3,7 @@ use anyhow::{Result, bail};
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_protocol::{
     hub::{
-        Left, MemberKind, Membership, Route,
+        Left, Membership, Route,
         link::{Call, HubVersion, Intent, Joining},
     },
     protocol::JoinVia,
@@ -50,7 +50,6 @@ impl Hub {
             JoinVia::Command(command) => (Route::Command(command), Expected::Any, None),
         };
         let intent = Intent::Join(Joining {
-            kind: MemberKind::Machine,
             name: name.unwrap_or_else(crate::process::machine::hostname),
             key: identity.public.clone(),
         });

@@ -25,7 +25,6 @@ use shoal_protocol::{
     config::permissions::Permissions,
     files::SentFile,
     hub::{
-        Member,
         directory::{KeptRemoved, UnfinishedBranch},
         numbering::RepositoryNumbering,
         routing::ChainedMode,
@@ -425,12 +424,11 @@ impl Dispatch for Manager {
 impl Apps for Manager {
     fn serve_app_request(
         self: Arc<Self>,
-        member: &Member,
         method: AppMethod,
         data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()> {
-        Manager::serve_app_request(&self, member, method, data, out)
+        Manager::serve_app_request(&self, method, data, out)
     }
 }
 

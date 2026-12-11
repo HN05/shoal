@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde_json::json;
 use shoal_protocol::{
     hub::{
-        Member, MemberKind,
+        Member,
         availability::{AvailabilityReason, Classified},
         directory::{Listed, Report},
     },
@@ -148,7 +148,6 @@ fn machine(name: &str, availability: Availability) -> Member {
     Member {
         id: MemberId::from(name.to_owned()),
         number: Default::default(),
-        kind: MemberKind::Machine,
         name: name.into(),
         version: None,
         joined_at: UnixTime::from_seconds(0),
@@ -214,7 +213,6 @@ fn only_a_member_with_a_dark_time_is_dark() {
     let row = |id: &str, dark_at: Option<i64>| crate::members::record::HubMember {
         id: MemberId::from(id.to_owned()),
         number: None,
-        kind: shoal_protocol::hub::MemberKind::Machine,
         key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             .parse()
             .unwrap(),

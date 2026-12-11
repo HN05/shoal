@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_protocol::hub::{
-    Machine, Member, MemberKind,
+    Machine, Member,
     directory::{HubView, Listed, ListedRepository},
 };
 use shoal_protocol::list_status::ListStatus;
@@ -36,8 +36,7 @@ impl Coordination {
             return Ok(listing(here, None, Vec::new(), &[]));
         };
         let own = own_machine(&view);
-        let others = (view.directory.machines.iter())
-            .filter(|member| member.id != view.machine && member.kind == MemberKind::Machine);
+        let others = (view.directory.machines.iter()).filter(|member| member.id != view.machine);
         let answers =
             join_all(others.map(|member| async {
                 (member.clone(), other_queue(daemon, member, caller).await)

@@ -206,9 +206,8 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
     let root = tempfile::tempdir().unwrap();
     let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
     let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
-    let kind = shoal_protocol::hub::MemberKind::Machine;
     let laptop = (hub.store)
-        .write(move |tx| crate::members::join(tx, kind, "laptop", &key))
+        .write(move |tx| crate::members::join(tx, "laptop", &key))
         .await
         .unwrap();
     // A call nobody hears the fate of, which a delivery under way sent.

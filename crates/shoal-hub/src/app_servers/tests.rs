@@ -7,7 +7,7 @@ use http_body_util::{Empty, Full, StreamBody};
 use hyper::body::{Bytes, Frame};
 use hyper::{Request, StatusCode, Version, header};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::{MemberKind, app_servers};
+use shoal_protocol::hub::app_servers;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{TcpListener, TcpStream},
@@ -47,17 +47,17 @@ async fn server() -> (SocketAddr, tokio::sync::mpsc::UnboundedReceiver<String>) 
     (address, received)
 }
 
-/// The hub forwarding `/quay/` to `server`, with a paired device.
+/// The hub forwarding `/quay/` to `server`, with a joined machine.
 async fn hub(server: SocketAddr) -> (tempfile::TempDir, Arc<Hub>, MemberId, Identity) {
     let root = tempfile::tempdir().unwrap();
     let hub = forwarding(&root, server).await;
-    let device = Identity::new(&KeyPair::generate().unwrap()).unwrap();
-    let key = device.public.clone();
+    let machine = Identity::new(&KeyPair::generate().unwrap()).unwrap();
+    let key = machine.public.clone();
     let member = (hub.store)
-        .write(move |tx| members::join(tx, MemberKind::Device, "phone", &key))
+        .write(move |tx| members::join(tx, "laptop", &key))
         .await
         .unwrap();
-    (root, hub, member, device)
+    (root, hub, member, machine)
 }
 
 /// The hub over the store in `root`, forwarding `/quay/` to `server`.
@@ -115,7 +115,7 @@ fn signed(member: &MemberId, key: &Identity, target: &str, nonce: &str) -> Strin
 }
 
 #[tokio::test]
-async fn a_paired_device_s_signed_request_reaches_the_server_once() {
+async fn a_joined_machine_s_signed_request_reaches_the_server_once() {
     let (address, mut heads) = server().await;
     let (root, hub, member, device) = hub(address).await;
     let fresh = nonce().to_string();

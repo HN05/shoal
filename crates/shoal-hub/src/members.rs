@@ -2,7 +2,7 @@
 use anyhow::{Result, bail};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{
-    Member, MemberKind, PublicKey, RevokedMember,
+    Member, PublicKey, RevokedMember,
     availability::{AvailabilitySetting, Description},
 };
 use shoal_selectors::Kind;
@@ -26,7 +26,6 @@ fn recorded(member: &HubMember, own: &PublicKey) -> Recorded {
     let HubMember {
         id,
         number,
-        kind,
         key,
         stored,
         ..
@@ -35,7 +34,6 @@ fn recorded(member: &HubMember, own: &PublicKey) -> Recorded {
         member: Member {
             id,
             number: number.unwrap_or_default(),
-            kind,
             name: stored.name,
             version: stored.version,
             joined_at: stored.joined_at,
@@ -75,27 +73,21 @@ pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
             Some(_) => format!("{name}-1"),
             None => name.to_owned(),
         };
-        join(tx, MemberKind::Machine, &name, own)?;
+        join(tx, &name, own)?;
     }
     Ok(())
 }
 
-/// Record a new member of `kind` named `name`, which proves `key`, under a
-/// new ID and the smallest number free.
-pub fn join(tx: &Write<'_>, kind: MemberKind, name: &str, key: &PublicKey) -> Result<MemberId> {
+/// Record a new machine named `name`, which proves `key`, under a new ID
+/// and the smallest number free.
+pub fn join(tx: &Write<'_>, name: &str, key: &PublicKey) -> Result<MemberId> {
     if record::holds(&tx.state(), key) {
-        bail!("this key is paired already; a joining machine or device makes a key of its own");
+        bail!("this key is paired already; a joining machine makes a key of its own");
     }
     let id = MemberId::generate();
     let now = UnixTime::now();
     let number = free_number(tx, now);
-    record::insert(
-        tx,
-        (&id, Some(number)),
-        kind,
-        key,
-        StoredMember::new(name, now),
-    );
+    record::insert(tx, (&id, Some(number)), key, StoredMember::new(name, now));
     Ok(id)
 }
 
@@ -227,7 +219,7 @@ pub fn select(state: &State, selector: &str, own: &PublicKey) -> Result<Member> 
 fn unknown(selector: &str) -> anyhow::Error {
     Refusal::new(
         Reason::NotFound,
-        format!("no machine or device of the network is {selector}; shoal network ls lists them"),
+        format!("no machine of the network is {selector}; shoal network ls lists them"),
     )
     .into()
 }

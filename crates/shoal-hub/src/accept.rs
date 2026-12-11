@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
-    ExchangeKey, Mac, Member, MemberKind, PublicKey, Signature,
+    ExchangeKey, Mac, Member, PublicKey, Signature,
     link::{Frame, Hello, Intent, Joining, Refusal, RefusalReason, Signer, Transcript},
 };
 use tokio::sync::OwnedRwLockReadGuard;
@@ -216,8 +216,8 @@ impl Hub {
             return Ok(Err(refusal(
                 RefusalReason::Duplicate,
                 format!(
-                    "another machine holds the link of {} {}, as one with a copy of its state directory does; run shoal network join there to join as a machine of its own",
-                    member.kind, member.name
+                    "another machine holds the link of machine {}, as one with a copy of its state directory does; run shoal network join there to join as a machine of its own",
+                    member.name
                 ),
             )));
         };
@@ -339,12 +339,12 @@ impl Hub {
     /// Record the new member `joining` asks for.
     async fn join_member(&self, joining: &Joining) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
-        let Joining { kind, name, key } = joining.clone();
+        let Joining { name, key } = joining.clone();
         // The joiner chose it, and logs and listings show it.
         let name = shown(&name);
         self.store
             .write(move |tx| {
-                let id = members::join(tx, kind, &name, &key)?;
+                let id = members::join(tx, &name, &key)?;
                 let recorded = members::find(&tx.state(), &id, &own);
                 Ok(recorded.context("a member just recorded")?.member)
             })
@@ -369,8 +369,8 @@ impl Hub {
             Ok(records) => records,
             Err(error) => return log_failed(&error),
         };
-        log!("hub: {} {} connected", member.kind, member.name);
-        let peer = format!("{} {}", member.kind, member.name);
+        log!("hub: machine {} connected", member.name);
+        let peer = format!("machine {}", member.name);
         let (calls, served) = session::open(records, Side::Hub, peer);
         registration.serve_calls(calls.clone());
         // A hand-over that waits to ask this member again can now reach it.
@@ -382,9 +382,7 @@ impl Hub {
             calls.clone(),
         ));
         self.hear_back(&member.id).await;
-        if member.kind == MemberKind::Machine {
-            self.rollout_connected(&member.id).await;
-        }
+        self.rollout_connected(&member.id).await;
         tokio::spawn((self.clone()).retire_taken_over(member.id.clone(), calls.clone()));
         let answer = |call, answering| {
             let (hub, daemon, member, calls) =
@@ -405,10 +403,10 @@ impl Hub {
             self.hear_link_end(&**daemon, &member.id, &end).await;
         }
         match end {
-            End::Closed | End::Stopped => log!("hub: {} {} disconnected", member.kind, member.name),
+            End::Closed | End::Stopped => log!("hub: machine {} disconnected", member.name),
             End::Lost(error) => {
                 let error = shown(&format!("{error:#}"));
-                log!("hub: lost {} {}: {error}", member.kind, member.name)
+                log!("hub: lost machine {}: {error}", member.name)
             }
         }
     }
@@ -500,8 +498,8 @@ fn revoked(member: &Member) -> Refusal {
     refusal(
         RefusalReason::Revoked,
         format!(
-            "the hub revoked the credential of {} {}; run shoal network join to join it again",
-            member.kind, member.name
+            "the hub revoked the credential of machine {}; run shoal network join to join it again",
+            member.name
         ),
     )
 }

@@ -6,7 +6,6 @@ use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
-    MemberKind,
     availability::{
         Availability, AvailabilityReason, AvailabilitySetting, Classified, Description,
     },
@@ -229,10 +228,7 @@ impl Hub {
         &self,
         members: &mut [shoal_protocol::hub::Member],
     ) -> Result<()> {
-        let machines: Vec<MemberId> = (members.iter())
-            .filter(|member| member.kind == MemberKind::Machine)
-            .map(|member| member.id.clone())
-            .collect();
+        let machines: Vec<MemberId> = (members.iter()).map(|member| member.id.clone()).collect();
         let mut classified = of_machines(&self.store.state(), machines, UnixTime::now())?;
         for member in members {
             member.availability = classified.remove(&member.id);

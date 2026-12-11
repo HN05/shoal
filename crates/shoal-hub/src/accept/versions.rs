@@ -131,8 +131,8 @@ impl Hub {
     ) -> String {
         let theirs = claimed_version(opening);
         let name = match member {
-            Some(member) => format!("{} {}", member.kind, member.name),
-            None => "a machine or device joining".to_owned(),
+            Some(member) => format!("machine {}", member.name),
+            None => "a machine joining".to_owned(),
         };
         let newer = shoal_core::update::is_newer(&theirs, OWN_VERSION)
             .unwrap_or(protocol > protocol::VERSION);

@@ -1,8 +1,5 @@
 use serde_json::json;
-use shoal_protocol::hub::{
-    MemberKind,
-    availability::{AvailabilityReason, Classified},
-};
+use shoal_protocol::hub::availability::{AvailabilityReason, Classified};
 
 use super::*;
 use crate::packages::tests::hub;
@@ -11,7 +8,6 @@ fn machine(name: &str, availability: Availability, last_seen: UnixTime) -> Membe
     Member {
         id: MemberId::from(name.to_owned()),
         number: Default::default(),
-        kind: MemberKind::Machine,
         name: name.into(),
         version: None,
         joined_at: UnixTime::from_seconds(0),

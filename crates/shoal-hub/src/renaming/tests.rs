@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// The hub, named `shoal-test-hub` whatever the host's name, with the
-/// machine `laptop` and the device `phone` joined.
+/// machines `laptop` and `phone` joined.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
@@ -22,13 +22,10 @@ async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
         .write(move |tx| members::rename(tx, &own, "shoal-test-hub"))
         .await
         .unwrap();
-    for (kind, name) in [
-        (MemberKind::Machine, "laptop"),
-        (MemberKind::Device, "phone"),
-    ] {
+    for name in ["laptop", "phone"] {
         let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
         (hub.store)
-            .write(move |tx| members::join(tx, kind, name, &key).map(drop))
+            .write(move |tx| members::join(tx, name, &key).map(drop))
             .await
             .unwrap();
     }
@@ -91,7 +88,7 @@ async fn renaming_changes_the_name_the_hub_lists_and_selects() {
 }
 
 #[tokio::test]
-async fn the_hub_renames_its_own_machine_and_devices() {
+async fn the_hub_renames_its_own_machine_and_joined_ones() {
     let (_root, hub) = hub().await;
     let own = hub.own_member().await.unwrap();
 
@@ -110,7 +107,7 @@ async fn renaming_refuses_a_name_that_would_select_another_member() {
     let phone = named(&hub, "phone").await;
 
     for (name, refusal) in [
-        ("phone", "another machine or device"),
+        ("phone", "another machine"),
         (phone.id.as_str(), "a member's ID"),
         ("7", "digits"),
     ] {

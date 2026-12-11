@@ -29,7 +29,7 @@ pub enum ServiceCommand {
         #[command(subcommand)]
         command: DaemonCommand,
     },
-    /// Pair your machines and devices into a network through its hub, join it and leave it.
+    /// Pair your machines into a network through its hub, join it and leave it.
     Network {
         #[command(subcommand)]
         command: super::network::NetworkCommand,

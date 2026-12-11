@@ -430,7 +430,7 @@ url = "https://desk.example.ts.net"   # What a tunnel or proxy with TLS serves t
 shoal network pair                   # On the hub: a code
 shoal network join '<code>'          # On the machine that joins
 shoal network join --connect "ssh desk shoal daemon connect"   # Or over SSH, without a code or proxy
-shoal network ls                     # Every machine and device, and whether it is connected
+shoal network ls                     # Every machine, and whether it is connected
 ```
 
 The listener stays on loopback until something with TLS is in front of it.

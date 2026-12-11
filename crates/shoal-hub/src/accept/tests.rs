@@ -19,10 +19,9 @@ pub(super) async fn hub_with_laptop(
     let own = hub.hub_identity().await.unwrap().public.clone();
     let identity = Identity::new(&KeyPair::generate().unwrap()).unwrap();
     let key = identity.public.clone();
-    let kind = shoal_protocol::hub::MemberKind::Machine;
     let laptop = (hub.store)
         .write(move |tx| {
-            let id = members::join(tx, kind, "laptop", &key)?;
+            let id = members::join(tx, "laptop", &key)?;
             Ok(members::find(&tx.state(), &id, &own).unwrap().member)
         })
         .await

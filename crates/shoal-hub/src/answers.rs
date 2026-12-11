@@ -2,7 +2,7 @@
 //! callers alike.
 use anyhow::{Result, anyhow};
 use shoal_protocol::hub::{
-    Member, MemberKind, Overview, Revoked,
+    Member, Overview, Revoked,
     dark::Clocks,
     link::{Call, Reply},
     pairing::Pairing,
@@ -107,7 +107,6 @@ impl Hub {
             }
             Call::Update { version } => Reply::Updated(self.roll_out(Target::of(version)).await?),
             Call::Staged { version, stage } => {
-                ensure_machine(member)?;
                 self.hear_staged(&member.id, version, stage).await?;
                 Reply::Delivered
             }
@@ -122,7 +121,6 @@ impl Hub {
                 sent_at,
                 heard,
             } => {
-                ensure_machine(member)?;
                 let report = report.on_hub_clock(arrived(sent_at));
                 let out_of_risk = capacity.as_ref().is_some_and(|capacity| !capacity.at_risk);
                 // A report from a link another replaced describes nothing.
@@ -145,18 +143,15 @@ impl Hub {
                 )
             }
             Call::Unreported { unreported } => {
-                ensure_machine(member)?;
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     (self.capacities).keep_unreported((&member.id, Some(link)), unreported);
                 }
                 Reply::Delivered
             }
             Call::ReportAlerts { report } => {
-                ensure_machine(member)?;
                 Reply::AlertsReported(self.record_alert_report(&member.id, report).await?)
             }
             Call::MarkAlerts { machine, marks } => {
-                ensure_machine(member)?;
                 self.take_alert_marks(&machine, marks).await?;
                 Reply::Delivered
             }
@@ -166,25 +161,21 @@ impl Hub {
                 Reply::Streaming
             }
             Call::ReportPolls { report } => {
-                ensure_machine(member)?;
                 // Only the link that serves the member now speaks for it.
                 let linked = || self.links.serving(&member.id, calls).is_some();
                 (self.poll_relay).report_while(member.id.clone(), report, linked);
                 Reply::Delivered
             }
             Call::SharePoll { read } => {
-                ensure_machine(member)?;
                 self.poll_relay.share(member.id.clone(), read);
                 Reply::Delivered
             }
             Call::FollowPolls => {
-                ensure_machine(member)?;
                 let (out, _) = answering.streams(false);
                 self.serve_poll_news(member.id.clone(), out);
                 Reply::Streaming
             }
             Call::ReportLimits { report } => {
-                ensure_machine(member)?;
                 // Only the link that serves the member now speaks for it.
                 let linked = || self.links.serving(&member.id, calls).is_some();
                 let (id, name) = (member.id.clone(), member.name.clone());
@@ -192,13 +183,11 @@ impl Hub {
                 Reply::Delivered
             }
             Call::FollowLimits => {
-                ensure_machine(member)?;
                 let (out, _) = answering.streams(false);
                 self.serve_limit_news(member.id.clone(), out);
                 Reply::Streaming
             }
             Call::FollowOpenItems { origin } => {
-                ensure_machine(member)?;
                 let (out, _) = answering.streams(false);
                 Self::serve_open_items(daemon.clone(), origin, out);
                 Reply::Streaming
@@ -208,37 +197,26 @@ impl Hub {
                 ticket,
                 takeover,
             } => {
-                ensure_machine(member)?;
                 let claim = (ticket.as_ref(), takeover);
                 Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
             }
             Call::ClaimRestored { space } => {
-                ensure_machine(member)?;
                 Reply::Claimed(self.record_restore_claim(&member.id, &space).await?)
             }
             Call::Pool { task } => {
-                ensure_machine(member)?;
                 Reply::Pooled(self.record_pooled(&**daemon, &member.id, *task).await?)
             }
-            Call::Claimable => {
-                ensure_machine(member)?;
-                Reply::Claimable(self.claimable_for(&**daemon, &member.id).await?)
-            }
+            Call::Claimable => Reply::Claimable(self.claimable_for(&**daemon, &member.id).await?),
             Call::ClaimTask { space } => {
-                ensure_machine(member)?;
                 let claimed = self.record_task_claim(&member.id, &space).await?;
                 Reply::TaskClaimed(claimed.map(Box::new))
             }
-            Call::Offers => {
-                ensure_machine(member)?;
-                Reply::Offers(self.offers_for(&**daemon, &member.id).await?)
-            }
+            Call::Offers => Reply::Offers(self.offers_for(&**daemon, &member.id).await?),
             Call::Bid {
                 space,
                 capacity,
                 displaces,
             } => {
-                ensure_machine(member)?;
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
@@ -248,45 +226,33 @@ impl Hub {
                 Reply::Bid(bid.await?)
             }
             Call::FollowPool => {
-                ensure_machine(member)?;
                 let (out, _) = answering.streams(false);
                 self.serve_pool_changes(out);
                 Reply::Streaming
             }
             Call::Confirm { space, recorded } => {
-                ensure_machine(member)?;
                 (self.record_confirmed(&**daemon, &member.id, &space, recorded)).await?;
                 Reply::Delivered
             }
             Call::Sent { space } => {
-                ensure_machine(member)?;
                 self.record_sent(&member.id, &space).await?;
                 Reply::Delivered
             }
             Call::ReportJobs { report } => {
-                ensure_machine(member)?;
                 Reply::JobsMerged(self.record_job_report(&member.id, *report).await?)
             }
             Call::Unclaim { space } => {
-                ensure_machine(member)?;
                 self.record_unclaim(&member.id, &space).await?;
                 Reply::Delivered
             }
-            Call::Grants => {
-                ensure_machine(member)?;
-                Reply::Pool(self.granted_to(&member.id).await?)
-            }
+            Call::Grants => Reply::Pool(self.granted_to(&member.id).await?),
             Call::PoolEntries => Reply::Pool(self.local_pool_entries().await?),
             Call::Settle {
                 space,
                 machine,
                 ticket,
-            } => {
-                ensure_machine(member)?;
-                Reply::Settled(self.record_settled_move(&space, &machine, &ticket).await?)
-            }
+            } => Reply::Settled(self.record_settled_move(&space, &machine, &ticket).await?),
             Call::Describe { description } => {
-                ensure_machine(member)?;
                 Reply::Availability(self.describe_member(&member.id, description).await?)
             }
             Call::Directory => Reply::Directory(self.local_directory(&**daemon).await?),
@@ -295,12 +261,10 @@ impl Hub {
                 mut request,
                 poolable,
             } => {
-                ensure_machine(member)?;
                 request.caller = member.id.clone();
                 Reply::Placed(self.place_for(&**daemon, request, poolable).await?)
             }
             Call::OpenModes { mut request } => {
-                ensure_machine(member)?;
                 request.caller = member.id.clone();
                 Reply::Modes(self.open_modes_for(&**daemon, request).await?)
             }
@@ -320,15 +284,12 @@ impl Hub {
                 (self.route_stream_to_space(daemon, member, &space, request, answering)).await?
             }
             Call::Stream { machine, request } => {
-                (self.route_stream(daemon, member, &machine, request, answering)).await?
+                (self.route_stream(daemon, &machine, request, answering)).await?
             }
-            Call::Tell { told } => {
-                ensure_machine(member)?;
-                self.route_told(&**daemon, &member.id, told).await?
-            }
+            Call::Tell { told } => self.route_told(&**daemon, &member.id, told).await?,
             Call::App { method, data } => {
                 let (out, _) = answering.streams(false);
-                (daemon.clone().apps()).serve_app_request(member, method, data, out)?;
+                (daemon.clone().apps()).serve_app_request(method, data, out)?;
                 Reply::Streaming
             }
             Call::Keep {
@@ -336,7 +297,6 @@ impl Hub {
                 built_at,
                 start,
             } => {
-                ensure_machine(member)?;
                 let sent = Sent {
                     member: member.id.clone(),
                     space,
@@ -353,7 +313,6 @@ impl Hub {
                 built_at,
                 start,
             } => {
-                ensure_machine(member)?;
                 let sent = Sent {
                     member: member.id.clone(),
                     space,
@@ -366,7 +325,6 @@ impl Hub {
                 Reply::Streaming
             }
             Call::Release { space } => {
-                ensure_machine(member)?;
                 self.hear_release(&member.id, &space).await?;
                 Reply::Delivered
             }
@@ -375,7 +333,6 @@ impl Hub {
                 busy,
                 sent_at,
             } => {
-                ensure_machine(member)?;
                 let clocks = arrived(sent_at);
                 let lagging = (lagging.into_iter())
                     .map(|lag| lag.on_hub_clock(clocks))
@@ -384,12 +341,10 @@ impl Hub {
                 Reply::Delivered
             }
             Call::Restarting => {
-                ensure_machine(member)?;
                 self.hear_restarting(&member.id).await?;
                 Reply::Delivered
             }
             Call::CutOff { jobs, sent_at } => {
-                ensure_machine(member)?;
                 let clocks = arrived(sent_at);
                 let jobs = (jobs.into_iter())
                     .map(|job| job.on_hub_clock(clocks))
@@ -398,29 +353,23 @@ impl Hub {
                 Reply::Delivered
             }
             Call::Stay => {
-                ensure_machine(member)?;
                 self.hear_stay(&**daemon, &member.id).await;
                 Reply::Delivered
             }
             Call::Unconfirmed { spaces } => {
-                ensure_machine(member)?;
                 Reply::Unchosen(self.keep_unchosen(&member.id, spaces).await?)
             }
             Call::PackagesLacking => {
-                ensure_machine(member)?;
                 Reply::PackagesLacking(self.packages_lacking_of(&member.id).await?)
             }
             Call::Kept { space } => {
-                ensure_machine(member)?;
                 Reply::Kept(self.local_kept_package(&space).await?.map(Box::new))
             }
             Call::Fetch { space } => {
-                ensure_machine(member)?;
                 (self.serve_fetch(&member.id, &space, answering)).await?;
                 Reply::Streaming
             }
             Call::Share { edits } => {
-                ensure_machine(member)?;
                 Reply::Shared(self.take_edits(daemon, &member.id, edits).await?)
             }
             Call::Value {
@@ -428,7 +377,6 @@ impl Hub {
                 setting,
                 command,
             } => {
-                ensure_machine(member)?;
                 let from = super::values::Requester {
                     id: &member.id,
                     name: &member.name,
@@ -613,16 +561,6 @@ fn arrived(sent_at: UnixTime) -> Clocks {
         sent: sent_at,
         received: UnixTime::now(),
     }
-}
-
-/// Refuse a call only a machine makes, such as a report of its spaces or
-/// an event one passes up, from a device.
-fn ensure_machine(member: &Member) -> Result<()> {
-    anyhow::ensure!(
-        member.kind == MemberKind::Machine,
-        "only a machine reports, claims, keeps and passes up spaces, shares files and asks for values at the hub"
-    );
-    Ok(())
 }
 
 /// The overview a [`Call::Members`] reply carries.

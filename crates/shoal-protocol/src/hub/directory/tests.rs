@@ -115,11 +115,10 @@ fn a_space_whose_threads_fill_more_than_a_frame_arrives_whole() {
     assert_eq!(view.directory.spaces[0].space.threads.len(), 6);
 }
 
-fn member(id: &str, name: &str, kind: super::super::MemberKind) -> Member {
+fn member(id: &str, name: &str) -> Member {
     Member {
         id: id.into(),
         number: Default::default(),
-        kind,
         name: name.into(),
         version: None,
         joined_at: UnixTime::from_seconds(0),
@@ -144,7 +143,7 @@ fn directory(members: Vec<Member>) -> Directory {
 
 #[test]
 fn a_machine_is_named_by_its_id_or_a_name_only_it_has() {
-    let machine = |id, name| member(id, name, super::super::MemberKind::Machine);
+    let machine = member;
     let directory = directory(vec![
         machine("m1", "laptop"),
         machine("m2", "desk"),
@@ -157,28 +156,12 @@ fn a_machine_is_named_by_its_id_or_a_name_only_it_has() {
 }
 
 #[test]
-fn a_device_s_name_never_names_a_machine() {
-    use super::super::MemberKind::{Device, Machine};
-    let directory = directory(vec![
-        member("m1", "desk", Machine),
-        member("d1", "desk", Device),
-    ]);
-    assert_eq!(directory.named_machine("desk").unwrap().id.as_str(), "m1");
-    assert!(directory.named_machine("d1").is_err());
-}
-
-#[test]
 fn a_selector_of_digits_names_a_machine_by_its_number_only() {
-    use super::super::MemberKind::{Device, Machine};
-    let numbered = |id, name, kind, number: u32| Member {
+    let numbered = |id, name, number: u32| Member {
         number: number.into(),
-        ..member(id, name, kind)
+        ..member(id, name)
     };
-    let directory = directory(vec![
-        numbered("m1", "laptop", Machine, 1),
-        numbered("m2", "1", Machine, 2),
-        numbered("d1", "phone", Device, 3),
-    ]);
+    let directory = directory(vec![numbered("m1", "laptop", 1), numbered("m2", "1", 2)]);
     assert_eq!(directory.named_machine("2").unwrap().id.as_str(), "m2");
     assert_eq!(directory.named_machine("1").unwrap().id.as_str(), "m1");
     assert!(directory.named_machine("3").is_err());

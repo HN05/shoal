@@ -32,8 +32,8 @@ fn renamed_message(renamed: &Renamed, now: UnixTime) -> String {
         number => format!("{number} "),
     };
     let mut message = format!(
-        "Renamed {} {number}{} to {} ({})",
-        member.kind, renamed.previous, member.name, member.id
+        "Renamed machine {number}{} to {} ({})",
+        renamed.previous, member.name, member.id
     );
     if !renamed.fetched_from.is_empty() {
         message.push_str(&format!(

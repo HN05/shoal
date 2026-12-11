@@ -415,7 +415,6 @@ listen = "127.0.0.1:7474"                # The default
 url = "https://shoal.example.ts.net"     # Default: http:// and the listen address
 connect = ["ssh", "desk", "shoal", "daemon", "connect"]   # Overrides a joined machine's route
 escalate_after_minutes = 30              # The default
-default_machine = "desk"                 # Where a device's start goes when it names none
 placement = "balanced"                   # The default; or "local" or "external"
 
 [machine.hub.forward]
@@ -424,8 +423,7 @@ placement = "balanced"                   # The default; or "local" or "external"
 
 These options configure the [hub](../../../../../../docs/reference/network.md).
 
-- `enabled` makes this daemon the hub that your other machines and devices
-  join.
+- `enabled` makes this daemon the hub that your other machines join.
 - `listen` is the address the hub serves HTTP and WebSocket on. Shoal handles
   no TLS. On loopback, the default, nothing reaches the hub until a tunnel or
   reverse proxy is in front of it, such as Tailscale Serve, cloudflared or
@@ -438,8 +436,6 @@ These options configure the [hub](../../../../../../docs/reference/network.md).
 - `escalate_after_minutes` is how long a thread or approval request waits for
   a coordinator whose machine is offline. Then it passes to the next party
   above with an agent on a connected machine, or else to you.
-- `default_machine`, on the hub, names the machine, by name or ID, that a
-  device's start goes to when it names none.
 - `placement`, on the hub, picks where a start that names no machine goes, as
   described below.
 - `forward` maps path prefixes, each starting and ending with `/`, to local

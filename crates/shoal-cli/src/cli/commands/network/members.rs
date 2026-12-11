@@ -78,7 +78,6 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
                     Some(Style::Muted),
                 ),
                 (member.name.clone(), Some(Style::Heading)),
-                (member.kind.to_string(), None),
                 (
                     member.version.clone().unwrap_or_default(),
                     Some(Style::Muted),
@@ -105,7 +104,7 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     ui::aligned(rows, palette)
 }
 
-fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
+fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
     let member = &revoked.member;
     let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
     [
@@ -114,7 +113,6 @@ fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
             Some(Style::Muted),
         ),
         (member.name.clone(), Some(Style::Muted)),
-        (member.kind.to_string(), None),
         (String::new(), None),
         (String::new(), None),
         (state, Some(Style::Muted)),
@@ -156,8 +154,7 @@ pub(super) async fn revoke(ctx: &CommandContext<NetworkRevokeArgs>, member: Stri
 fn revoked_message(revoked: &Revoked, now: UnixTime) -> String {
     let member = &revoked.member;
     let mut message = format!(
-        "Revoked the credential of {} {} ({})",
-        member.kind,
+        "Revoked the credential of machine {} ({})",
         member.label(),
         member.id
     );

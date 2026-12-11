@@ -4,7 +4,7 @@ use shoal_protocol::hub::pairing::PairingCode;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum NetworkCommand {
-    /// Print a code that joins one machine or device to the network.
+    /// Print a code that joins one machine to the network.
     ///
     /// It runs on the hub, or on a machine that joined it. The code admits one join within
     /// ten minutes, and carries the hub's URL and its key's fingerprint.
@@ -18,13 +18,13 @@ pub enum NetworkCommand {
     Join(JoinArgs),
     /// Leave the network, revoking this machine's credential on the hub.
     Leave(NetworkLeaveArgs),
-    /// List the network's machines and devices, with the hub's listener.
+    /// List the network's machines, with the hub's listener.
     Ls(NetworkLsArgs),
-    /// Revoke the credential of a machine or device, named by its number, ID or name.
+    /// Revoke the credential of a machine, named by its number, ID or name.
     Revoke(NetworkRevokeArgs),
-    /// Rename a machine or device, named by its number, ID or name.
+    /// Rename a machine, named by its number, ID or name.
     ///
-    /// It renames the hub's own machine, joined machines and devices alike, from the hub or any
+    /// It renames the hub's own machine and joined machines alike, from the hub or any
     /// joined machine. A setting whose on names the machine by its old name stops resolving, so
     /// it lists the settings the hub saw other machines fetch from it.
     Rename(NetworkRenameArgs),

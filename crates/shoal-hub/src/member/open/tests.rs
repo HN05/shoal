@@ -1,12 +1,9 @@
 use shoal_core::config::Config;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    hub::{
-        MemberKind,
-        link::{
-            Frame, Hello, HubVersion, Intent, Joining, Opening, Refusal, RefusalProof,
-            RefusalReason, Updates,
-        },
+    hub::link::{
+        Frame, Hello, HubVersion, Intent, Joining, Opening, Refusal, RefusalProof, RefusalReason,
+        Updates,
     },
     protocol::{Method, Request},
 };
@@ -63,7 +60,6 @@ fn a_machine_proves_its_key_only_to_a_challenge_of_its_membership() {
     };
     assert_eq!(refusal_proof(&unchallenged, &connecting, &key), None);
     let joining = hello(Intent::Join(Joining {
-        kind: MemberKind::Machine,
         name: "laptop".into(),
         key: key.public.clone(),
     }));

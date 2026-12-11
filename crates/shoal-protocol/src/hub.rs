@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 use shoal_ids::member_ids::{MemberId, MemberNumber};
-use shoal_states::{states, text_key};
+use shoal_states::text_key;
 
 use crate::time::UnixTime;
 
@@ -30,13 +30,6 @@ pub mod shared_config;
 pub mod shared_repositories;
 pub mod sharing;
 pub mod upstream_limits;
-
-states! {
-    MemberKind {
-        Machine => "machine",
-        Device => "device",
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -263,7 +256,6 @@ pub struct Member {
     pub id: MemberId,
     /// The number the hub gave it; 0 where only its ID is known.
     pub number: MemberNumber,
-    pub kind: MemberKind,
     pub name: String,
     pub version: Option<String>,
     pub joined_at: UnixTime,
@@ -290,7 +282,6 @@ impl Member {
             name: id.to_string(),
             id,
             number: MemberNumber::default(),
-            kind: MemberKind::Machine,
             version: None,
             joined_at: UnixTime::from_seconds(0),
             last_seen: None,
@@ -317,7 +308,7 @@ impl Member {
     }
 
     pub fn undescribed(&self) -> bool {
-        self.kind == MemberKind::Machine && self.connected && self.capacity.is_none()
+        self.connected && self.capacity.is_none()
     }
 
     pub fn away_since(&self, now: UnixTime) -> Option<UnixTime> {

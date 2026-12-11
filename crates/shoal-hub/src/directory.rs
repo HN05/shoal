@@ -8,7 +8,7 @@ use shoal_ids::{
 };
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::hub::{
-    Member, MemberKind,
+    Member,
     directory::{Conflict, Directory, KeptRemoved, RegisteredRepository, Report, SpaceOwner},
     numbering::{Numbering, Revision},
 };
@@ -282,10 +282,7 @@ impl Hub {
     /// The machines this daemon's directory lists as the hub, with whether
     /// each is connected and when it was last seen.
     async fn local_machines(&self, daemon: &dyn Daemon) -> Result<Vec<Member>> {
-        let members = self.local_hub_overview(daemon).await?.members;
-        Ok((members.into_iter())
-            .filter(|member| member.kind == MemberKind::Machine)
-            .collect())
+        Ok(self.local_hub_overview(daemon).await?.members)
     }
 
     /// What a message selects the space `id` by: the number the directory

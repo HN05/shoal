@@ -13,7 +13,7 @@ into Shoal's protocol or `shoal-client`, never into a service of Quay's own.
 
 - On a machine that runs Shoal, a client connects to the local daemon's
   socket as the user.
-- The iOS and iPadOS apps run no daemon. They pair with the hub as devices.
+- The iOS and iPadOS apps run no daemon. They reach Shoal through a gateway.
 - A browser reaches Shoal through `quay serve`, a gateway that relays its
   protocol traffic to the local daemon as the user.
 

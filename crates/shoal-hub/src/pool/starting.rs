@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, anyhow};
 use shoal_protocol::{
     hub::{
-        MachineSelector, Member, MemberKind,
+        MachineSelector, Member,
         directory::Directory,
         link::{Call, Reply},
         pool::{PoolAnswer, PoolEntry},
@@ -132,18 +132,14 @@ fn stopped_refusal(number: shoal_ids::space_ids::SpaceNumber) -> Refusal {
 }
 
 /// The machine `machine` names in `directory`, where the member `from` sent
-/// it: `from` itself for an empty `--machine`, which a device cannot name.
+/// it: `from` itself for an empty `--machine`.
 fn named_machine<'a>(
     directory: &'a Directory,
     machine: &MachineSelector,
     from: &'a Member,
 ) -> Result<&'a Member> {
     let named = match machine {
-        MachineSelector::This if from.kind == MemberKind::Machine => return Ok(from),
-        MachineSelector::This => Err(format!(
-            "{} is no machine, so --machine needs a machine's name",
-            from.name
-        )),
+        MachineSelector::This => return Ok(from),
         MachineSelector::Named(named) => directory.named_machine(named),
     };
     named.map_err(|message| Refusal::new(Reason::NotFound, message).into())

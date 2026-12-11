@@ -1,5 +1,5 @@
 use super::{
-    ExchangeKey, HubUrl, MachineSelector, MemberKind, Nonce, PublicKey,
+    ExchangeKey, HubUrl, MachineSelector, Nonce, PublicKey,
     link::{Hello, Intent, Joining, Signer, Transcript, Updates},
     pairing::PairingCode,
 };
@@ -114,7 +114,6 @@ fn joining(key: u8) -> Transcript {
             instance: "desk".into(),
             updates: Updates::Follows,
             intent: Intent::Join(Joining {
-                kind: MemberKind::Machine,
                 name: "laptop".into(),
                 key: PublicKey::try_from(bytes(key).as_slice()).unwrap(),
             }),

@@ -10,7 +10,7 @@ use backon::ExponentialBuilder;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
-    Member, MemberKind, PublicKey, Renamed,
+    Member, PublicKey, Renamed,
     link::{Call, Reply},
 };
 use shoal_retry::Delays;
@@ -158,12 +158,9 @@ impl Hub {
     }
 
     /// Whether `member` has its name, as far as its link goes: the machine
-    /// kept it, or nothing reaches it now. A device keeps its own name, and
-    /// a machine whose link is closed learns it from its next welcome.
+    /// kept it, or nothing reaches it now. A machine whose link is closed
+    /// learns it from its next welcome.
     async fn told_name(&self, member: &Member) -> bool {
-        if member.kind != MemberKind::Machine {
-            return true;
-        }
         let Some(calls) = self.links.calls(&member.id) else {
             return true;
         };
@@ -231,17 +228,14 @@ pub(super) struct Named {
 /// character.
 fn checked_name(name: &str) -> Result<String> {
     let name = name.trim();
-    ensure!(
-        !name.is_empty(),
-        "a machine's or device's name cannot be empty"
-    );
+    ensure!(!name.is_empty(), "a machine's name cannot be empty");
     ensure!(
         !name.chars().any(char::is_control),
-        "a machine's or device's name is one line without control characters"
+        "a machine's name is one line without control characters"
     );
     ensure!(
         name.chars().count() <= MAX_NAME_CHARS,
-        "a machine's or device's name is at most {MAX_NAME_CHARS} characters"
+        "a machine's name is at most {MAX_NAME_CHARS} characters"
     );
     if let Some(why) = members::unselectable_name(name) {
         bail!("{why}");
@@ -258,7 +252,7 @@ fn ensure_free(state: &State, name: &str, id: &MemberId) -> Result<()> {
     );
     if members::name_held(state, name, id) {
         let message = format!(
-            "another machine or device is named {name}; rename that one first, or choose another name"
+            "another machine is named {name}; rename that one first, or choose another name"
         );
         return Err(Refusal::new(Reason::NameTaken, message).into());
     }

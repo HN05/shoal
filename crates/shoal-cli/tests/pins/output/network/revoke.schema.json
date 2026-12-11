@@ -257,9 +257,6 @@
         "joined_at": {
           "$ref": "#/$defs/UnixTime"
         },
-        "kind": {
-          "$ref": "#/$defs/MemberKind"
-        },
         "last_seen": {
           "anyOf": [
             {
@@ -314,7 +311,6 @@
       "required": [
         "id",
         "number",
-        "kind",
         "name",
         "version",
         "joined_at",
@@ -325,13 +321,6 @@
       "type": "object"
     },
     "MemberId": {
-      "type": "string"
-    },
-    "MemberKind": {
-      "enum": [
-        "machine",
-        "device"
-      ],
       "type": "string"
     },
     "MemberNumber": {

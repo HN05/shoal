@@ -8,7 +8,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        Member, MemberKind,
+        Member,
         link::{Call, Reply},
         reruns::{CutOffJob, CutOffRerun},
     },
@@ -131,7 +131,7 @@ impl Hub {
     async fn rerunning_machines(&self, daemon: &dyn Daemon) -> Result<Vec<Member>> {
         let members = self.local_hub_overview(daemon).await?.members;
         Ok((members.into_iter())
-            .filter(|member| member.kind == MemberKind::Machine && member.connected && !member.hub)
+            .filter(|member| member.connected && !member.hub)
             .collect())
     }
 

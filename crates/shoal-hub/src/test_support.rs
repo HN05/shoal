@@ -145,8 +145,7 @@ pub fn save_membership(
 pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyhow::Result<()> {
     let stored = crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0));
     let member = (&MemberId::from(id.to_owned()), None);
-    let kind = shoal_protocol::hub::MemberKind::Machine;
-    crate::members::record::insert(tx, member, kind, &key.parse()?, stored);
+    crate::members::record::insert(tx, member, &key.parse()?, stored);
     Ok(())
 }
 

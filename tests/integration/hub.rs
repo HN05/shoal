@@ -128,7 +128,6 @@ fn a_machine_joins_through_a_command_and_keeps_its_link() {
         named(&members, "laptop").unwrap()["id"],
         membership["member"]
     );
-    assert_eq!(named(&members, "laptop").unwrap()["kind"], "machine");
     let hub_machine = members.iter().find(|member| member["hub"] == true).unwrap();
     assert_eq!(hub_machine["number"], 1);
     assert_eq!(named(&members, "laptop").unwrap()["number"], 2);

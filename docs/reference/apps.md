@@ -210,5 +210,4 @@ A machine that joined a hub keeps its own entries, and reaches the shared ones
 on the hub through its daemon. That daemon sends the hub the requests and
 writes of shared entries and relays its answers, an entry's bytes on a byte
 stream of its link. The shared entries a machine held before it joined stay in
-its state directory, out of reach while it is a member. A device keeps its own
-entries on the hub.
+its state directory, out of reach while it is a member.

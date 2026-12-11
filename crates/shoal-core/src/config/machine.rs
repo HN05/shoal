@@ -139,8 +139,6 @@ pub struct Hub {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub connect: Vec<String>,
     pub escalate_after_minutes: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_machine: Option<String>,
     pub placement: shoal_protocol::placement::Policy,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) forward: std::collections::BTreeMap<
@@ -157,7 +155,6 @@ impl Default for Hub {
             url: None,
             connect: Vec::new(),
             escalate_after_minutes: 30,
-            default_machine: None,
             placement: Default::default(),
             forward: Default::default(),
         }

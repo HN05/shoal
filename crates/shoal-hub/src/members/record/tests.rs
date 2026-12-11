@@ -4,7 +4,6 @@ pub(super) fn members() -> Vec<HubMember> {
     let member = |(id, number, key): (&str, Option<u32>, u8), stored| HubMember {
         id: MemberId::from(id.to_owned()),
         number: number.map(MemberNumber::new),
-        kind: MemberKind::Machine,
         key: PublicKey::try_from([key; 32].as_slice()).unwrap(),
         battery: (key == 3).then_some(true),
         availability: match key {
@@ -62,9 +61,14 @@ pub(super) fn members() -> Vec<HubMember> {
             },
         ),
         HubMember {
-            kind: MemberKind::Device,
             availability: AvailabilitySetting::AlwaysOn,
-            ..member(("phone", Some(2), 4), StoredMember::new("phone", at(9)))
+            ..member(
+                ("phone", Some(2), 4),
+                StoredMember {
+                    revoked_at: Some(at(9)),
+                    ..StoredMember::new("phone", at(9))
+                },
+            )
         },
     ]
 }

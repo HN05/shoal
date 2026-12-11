@@ -42,13 +42,12 @@ fn machine_keys_merge_table_by_table_with_references_across_files() {
         "[machine]\nmax_heavy_agents = 4\n[machine.hub]\nescalate_after_minutes = 5\n",
         "[machine]\nkeep_awake = 'finish'\nauto_update = false\n\
          max_jobs = { same_as = 'max_heavy_agents' }\n\
-         [machine.hub]\ndefault_machine = 'desk'\nescalate_after_minutes = 60\n",
+         [machine.hub]\nescalate_after_minutes = 60\n",
     );
     let machine = Config::load(&paths).unwrap().machine;
     assert_eq!(machine.keep_awake, KeepAwake::Finish);
     assert_eq!(machine.max_jobs, MachineLimit::Fixed(4));
     assert!(!machine.auto_update);
-    assert_eq!(machine.hub.default_machine.as_deref(), Some("desk"));
     assert_eq!(machine.hub.escalate_after_minutes, 5);
     write_beside_global_config(&paths, "config.toml", "[machine]\nmax_jobs = 2\n");
     let machine = Config::load(&paths).unwrap().machine;

@@ -17,10 +17,7 @@ fn a_paused_machine_says_since_when() {
 
 #[test]
 fn a_connected_machine_without_a_capacity_is_undescribed_with_why() {
-    use shoal_protocol::hub::{
-        MemberKind,
-        placement::{Unreportable, Unreported},
-    };
+    use shoal_protocol::hub::placement::{Unreportable, Unreported};
 
     let now = UnixTime::from_seconds(1_800_000_000);
     let mut member = Member::unlisted("devmini".to_owned().into());
@@ -48,9 +45,6 @@ fn a_connected_machine_without_a_capacity_is_undescribed_with_why() {
         rows[0]
     );
     member.capacity = Some(Default::default());
-    assert_eq!(state(&member, now).0, "connected");
-    member.kind = MemberKind::Device;
-    member.capacity = None;
     assert_eq!(state(&member, now).0, "connected");
 }
 

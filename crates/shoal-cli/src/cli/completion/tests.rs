@@ -645,7 +645,7 @@ fn record_flags_complete_their_records() {
         (&["resume"], "machine", Target::Machines),
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
-        (&["network", "revoke"], "member", Target::NetworkMembers),
+        (&["network", "revoke"], "member", Target::Machines),
         (&["release", "hold"], "name", Target::Holds),
         (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
         (&["acquire", "sim"], "device", Target::SimulatorDevices),
@@ -948,11 +948,10 @@ fn a_running_demo_completes_with_its_kind() {
 
 #[test]
 fn a_hub_member_completes_by_its_number_else_its_id() {
-    let member = |id: &str, number: u32, kind: &str, name: &str| -> Member {
+    let member = |id: &str, number: u32, name: &str| -> Member {
         record(serde_json::json!({
             "id": id,
             "number": number,
-            "kind": kind,
             "name": name,
             "version": null,
             "joined_at": 0,
@@ -961,15 +960,9 @@ fn a_hub_member_completes_by_its_number_else_its_id() {
             "hub": false,
         }))
     };
-    let members = [
-        member("laptop-id", 2, "machine", "laptop"),
-        member("new-id", 0, "machine", "new"),
-        member("phone-id", 3, "device", "phone"),
-    ];
+    let members = [member("laptop-id", 2, "laptop"), member("new-id", 0, "new")];
     let machines = [described("m2", "laptop"), described("new-id", "new")];
-    assert_eq!(shown(machines::member_candidates(&members, true)), machines);
-    let everyone = shown(machines::member_candidates(&members, false));
-    assert_eq!(everyone.last(), Some(&described("m3", "phone")));
+    assert_eq!(shown(machines::member_candidates(&members)), machines);
 }
 
 #[test]

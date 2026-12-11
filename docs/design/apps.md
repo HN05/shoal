@@ -54,8 +54,7 @@ the same daemon.
 A machine that joins a hub keeps its own entries. It sends requests of shared
 entries to the hub over its link, on a stream of the link when the answer goes
 on, as an entry's bytes or a watch do. The shared entries it held before it
-joined stay in its state directory, out of reach while it is a member. The hub
-keeps each device's own entries under the device's member ID.
+joined stay in its state directory, out of reach while it is a member.
 
 ## The crate's boundary
 

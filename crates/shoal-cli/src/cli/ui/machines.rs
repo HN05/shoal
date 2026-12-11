@@ -1,5 +1,5 @@
 use anyhow::{Result, ensure};
-use shoal_protocol::hub::{Member, MemberKind, directory::HubView};
+use shoal_protocol::hub::{Member, directory::HubView};
 
 use super::{Entries, pick_with_header};
 use crate::{cli::context::Context, time::UnixTime};
@@ -33,7 +33,7 @@ pub fn can_pick_machine(view: &HubView) -> bool {
 
 fn other_machines(view: &HubView) -> (Vec<&Member>, Vec<&Member>) {
     let mut others: Vec<&Member> = (view.directory.machines.iter())
-        .filter(|member| member.kind == MemberKind::Machine && member.id != view.machine)
+        .filter(|member| member.id != view.machine)
         .collect();
     others.sort_by(|a, b| a.name.cmp(&b.name));
     others.into_iter().partition(|machine| machine.connected)

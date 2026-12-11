@@ -4,14 +4,14 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
-use shoal_protocol::hub::{MemberKind, PublicKey, availability::AvailabilitySetting};
+use shoal_protocol::hub::{PublicKey, availability::AvailabilitySetting};
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
 use crate::{packages::dark::PlannedRestart, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// A machine or device of the hub, revoked or not.
+    /// A machine of the hub, revoked or not.
     pub(crate) HubMemberKind(HubMember) kind hub_members {
         const UNIQUE: &'static [Index<HubMember>] = &[BY_KEY, BY_NUMBER];
 
@@ -36,7 +36,7 @@ const BY_NUMBER: Index<HubMember> = Index {
     key: |member| (member.number).map(|number| Key::new(number.get().to_string())),
 };
 
-/// What the hub keeps of a member: its ID, number, kind and key, what it
+/// What the hub keeps of a member: its ID, number and key, what it
 /// said of its battery and availability, and the rest.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct HubMember {
@@ -44,7 +44,6 @@ pub(crate) struct HubMember {
     /// None once a member the hub revoked gave its number up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<MemberNumber>,
-    pub kind: MemberKind,
     #[serde(rename = "public_key")]
     pub key: PublicKey,
     /// Whether it has a battery; none before it said.
@@ -56,7 +55,7 @@ pub(crate) struct HubMember {
     pub stored: StoredMember,
 }
 
-/// What the hub keeps of a member beside its ID, number, kind, key and
+/// What the hub keeps of a member beside its ID, number, key and
 /// what it said of its battery and availability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredMember {
@@ -125,19 +124,16 @@ impl StoredMember {
     }
 }
 
-/// Record the member `id` of `kind`, which proves `key`, under `number`,
-/// if any.
+/// Record the member `id`, which proves `key`, under `number`, if any.
 pub(crate) fn insert(
     tx: &Write<'_>,
     (id, number): (&MemberId, Option<MemberNumber>),
-    kind: MemberKind,
     key: &PublicKey,
     stored: StoredMember,
 ) {
     let member = HubMember {
         id: id.clone(),
         number,
-        kind,
         key: key.clone(),
         battery: None,
         availability: AvailabilitySetting::default(),

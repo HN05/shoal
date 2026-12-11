@@ -4,7 +4,7 @@ use serde_json::json;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     hub::{
-        Member, MemberKind, Nonce, Signature,
+        Member, Nonce, Signature,
         link::{Frame, Hello, HubVersion, Intent, Joining, RefusalProof, Updates},
     },
     protocol::VERSION,
@@ -298,7 +298,6 @@ async fn the_hub_challenges_only_a_member_it_recorded_and_did_not_revoke() {
     assert!(!challenged(&hello_of(&MemberId::generate())).await);
     let joining = Hello {
         intent: Intent::Join(Joining {
-            kind: MemberKind::Machine,
             name: "desk".into(),
             key: Identity::new(&KeyPair::generate().unwrap()).unwrap().public,
         }),

@@ -12,7 +12,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        HubUpdate, MemberKind,
+        HubUpdate,
         link::{Call, HubVersion, Reply},
         rollouts::{MachineStage, Rollout, Stage, StageEnd},
     },
@@ -144,9 +144,7 @@ impl Hub {
     fn linked_machines(&self) -> Vec<MemberId> {
         let state = self.store.state();
         let mut connected: Vec<MemberId> = (self.links.connected().into_iter())
-            .filter(|id| {
-                members::get(&state, id).is_some_and(|member| member.kind == MemberKind::Machine)
-            })
+            .filter(|id| members::get(&state, id).is_some())
             .collect();
         connected.sort();
         connected

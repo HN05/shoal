@@ -7,18 +7,18 @@ network work together. [Hub](../design/hub.md) gives the reasons.
 shoal network pair                     # On the hub or a joined machine: a code to join with
 shoal network join <code> [--name N]   # Join this machine with that code
 shoal network join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
-shoal network ls                       # The hub's listener, and every machine and device
-shoal network revoke <machine or device>   # By the number or name network ls shows
-shoal network rename <machine or device> <name>   # Selected as revoke selects it
+shoal network ls                       # The hub's listener, and every machine
+shoal network revoke <machine>         # By the number or name network ls shows
+shoal network rename <machine> <name>  # Selected as revoke selects it
 shoal network leave
 ```
 
 ## The hub and its members
 
-A network is your machines and devices. One of your daemons takes the hub
+A network is your machines. One of your daemons takes the hub
 role, which
 [`[machine.hub] enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-turns on. Your other machines and devices join it. The hub stays the machine
+turns on. Your other machines join it. The hub stays the machine
 of its own spaces. A hub without repositories serves only as the hub.
 
 Each joined machine keeps one link to the hub. It opens the link again with
@@ -63,8 +63,8 @@ is `http://` to another machine.
 `shoal network join <code>` joins this machine under its host's name, or the
 name `--name` gives. A name made only of digits is refused, since digits select
 a member by its number. So is a name of lowercase letters followed by digits,
-such as `m2`, which reads as a selector. An app joins as a device with the same
-code.
+such as `m2`, which reads as a selector. Only machines join: an app without
+Shoal reaches it through a gateway.
 
 Each join gives the machine a key pair of its own. A machine that left or was
 revoked joins again as a new member.
@@ -113,7 +113,7 @@ overrides the route a machine joined by.
 
 ## List, rename, revoke and leave
 
-The hub gives each machine and device an ID and a number at pairing. The
+The hub gives each machine an ID and a number at pairing. The
 number is the smallest one free, as a space's is. `shoal network ls` lists them
 with their number, name, kind, Shoal version, stage in the hub's
 [rollout](#update-the-hub) and when each was last seen. For
@@ -132,8 +132,8 @@ record`, until a report with its capacity gets through. `--json` gives it as
 
 `shoal network revoke` revokes a member by the number or name `network ls`
 shows, or by the ID `--json` gives.
-`shoal network rename <machine or device> <name>` renames a member, selected
-the same way: the hub's own machine, a joined machine or a device. It runs on the hub or any joined machine. A name is at most
+`shoal network rename <machine> <name>` renames a machine, selected
+the same way: the hub's own machine or a joined one. It runs on the hub or any joined machine. A name is at most
 40 characters, takes a shape a join takes, and is neither a member's ID nor
 another member's name. `network ls` and every selector take the new name at
 once. A joined machine learns it at once while connected, and otherwise when it
@@ -150,7 +150,7 @@ A revoked or departed member keeps its number for seven days, and `network ls`
 lists it as revoked until then. The hub gives the number to a new member only
 after that, so a number you saw lately never names another machine.
 
-Every option that names a machine or device takes its number, as well as its
+Every option that names a machine takes its number, as well as its
 name or ID, such as `--machine 2`. A selector made only of digits is always a
 number. `--machine` without a value names this machine, on a machine in no
 network too. Since the flag may then take the next word as its value, write it
@@ -282,7 +282,7 @@ The daemon that needs the value sends the command over its link, and the hub
 passes it on. The named machine runs it as the user, for at most a minute, and
 sends the output back. When `on` names this machine, the command runs here.
 
-Only a machine's daemon asks for a value, never a device. A space's process
+A space's process
 asks its own daemon for the setting's value, and that daemon runs only the
 command its config gives.
 
@@ -498,7 +498,7 @@ This covers every command that reads or changes a space's state. It also
 covers following an agent's session and reading an attached file, whose bytes
 come back as that machine reads them.
 
-Your terminal's commands and a device's go as yours. A space's processes'
+Your terminal's commands go as yours. A space's processes'
 commands go with that space's scope and permissions, which its machine vouches
 for. So an agent acts on the spaces below its own on every machine, and is
 refused the rest. An action a space's permission sets to `propose` is refused
@@ -631,11 +631,6 @@ copy's new branch there starts at that HEAD, with the files unsaved.
 
 `--in` names a workspace of your machine, so it does not combine with
 `--machine`.
-
-A start from a device, such as an app, goes to the machine its launch names.
-Without one, it goes to the hub's
-[`[machine.hub] default_machine`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub),
-else to the machine the device sent it to.
 
 ## Placement
 
@@ -1101,14 +1096,14 @@ is, and gives the `shoal restore` that takes it over.
 
 [`[machine.hub] forward`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 lets one address and tunnel serve both the hub and an app's own server, such
-as Quay's. That server runs as its own process, a paired device that uses
-`shoal-client`.
+as Quay's. That server runs as its own process, on a joined machine, and
+uses `shoal-client`.
 
 The hub's listener forwards a request under one of the path prefixes to that
 prefix's local address, with its path unchanged. The longest prefix that
 covers the request wins. Upgrades, such as a WebSocket's, are forwarded too.
 
-The hub forwards a request only once a paired machine or device signed it. A
+The hub forwards a request only once a joined machine signed it. A
 signed request carries these headers:
 
 - `shoal-member` names the member;

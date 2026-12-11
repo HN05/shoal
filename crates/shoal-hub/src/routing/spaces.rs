@@ -8,7 +8,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     approvals::OutsideReach,
     hub::{
-        Member, MemberKind,
+        Member,
         directory::{Directory, Keeps, Listed},
         link::Reply,
         routing::{Answered, Delivery, Forwarded, Vouched},
@@ -113,17 +113,14 @@ impl Hub {
     /// Where `request` from the member `from` for the space `space` names
     /// goes, as the hub's directory lists the space: to the other machine
     /// that has it, or for a removed space's record or files to the machine
-    /// that keeps them. A device's goes as the user's, whatever it vouches.
+    /// that keeps them.
     pub(crate) async fn resolve_route(
         &self,
         daemon: &dyn Daemon,
         from: &Member,
         space: &SpaceSelector,
-        mut request: Forwarded,
+        request: Forwarded,
     ) -> Result<Routed> {
-        if from.kind == MemberKind::Device {
-            super::from_device(&mut request)?;
-        }
         let operation: Operation = serde_json::from_value(request.method.clone())
             .context("unreadable forwarded request")?;
         let directory = self.local_directory(daemon).await?;

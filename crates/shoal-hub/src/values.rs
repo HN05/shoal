@@ -1,16 +1,15 @@
 //! Values a machine's settings take from a command another machine of the
-//! hub runs. Only a machine's daemon asks, never a device or a scoped
-//! caller.
+//! hub runs. Only a machine's daemon asks, never a scoped caller.
 use std::sync::{Arc, Weak};
 
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 use shoal_core::config::values::{Remote, Unanswered};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     config::value::Resolved,
     hub::{
-        Member, MemberKind,
+        Member,
         link::{Call, Reply},
     },
     time::UnixTime,
@@ -187,12 +186,7 @@ impl Hub {
     /// command.
     async fn value_machine(&self, named: &str) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
-        let member = members::select(&self.store.state(), named, &own)?;
-        ensure!(
-            member.kind == MemberKind::Machine,
-            "{named} is a device, which runs no command"
-        );
-        Ok(member)
+        members::select(&self.store.state(), named, &own)
     }
 
     /// This machine's answer to the hub's call to run `command` for the

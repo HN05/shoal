@@ -9,7 +9,7 @@ use anyhow::{Result, anyhow};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     hub::{
-        Member, MemberKind,
+        Member,
         availability::Availability,
         directory::Report,
         link::{Call, Reply},
@@ -436,7 +436,7 @@ pub(crate) fn placed_machines<'a>(
     origin: Option<&str>,
 ) -> Vec<Machine> {
     members
-        .filter(|member| member.kind == MemberKind::Machine && member.connected)
+        .filter(|member| member.connected)
         .map(|member| Machine {
             id: member.id.clone(),
             name: member.name.clone(),

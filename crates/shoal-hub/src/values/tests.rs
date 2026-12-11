@@ -7,19 +7,17 @@ use crate::{
     test_support::linked,
 };
 
-/// The hub, with a machine and a device joined, as it records them.
+/// The hub, with the machines `laptop` and `phone` joined, as it records
+/// them.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>, Member, Member) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
     let hub = stand_in::hub(&root, Config::from_toml(config).unwrap()).await;
     hub.own_member().await.unwrap();
-    for (kind, name) in [
-        (MemberKind::Machine, "laptop"),
-        (MemberKind::Device, "phone"),
-    ] {
+    for name in ["laptop", "phone"] {
         let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
         (hub.store)
-            .write(move |tx| members::join(tx, kind, name, &key).map(drop))
+            .write(move |tx| members::join(tx, name, &key).map(drop))
             .await
             .unwrap();
     }
@@ -86,19 +84,6 @@ async fn revoking_a_machine_names_the_settings_it_fetched() {
         fetched,
         [("machine.proxies.gateway.key", hub_name.as_str())]
     );
-}
-
-#[tokio::test]
-async fn a_device_has_no_machine_run_a_command() {
-    let (_root, hub, _, phone) = hub().await;
-
-    let reply = ask(&hub, &phone).await;
-
-    let Reply::Failed { message } = reply else {
-        panic!("expected a refusal");
-    };
-    assert!(message.contains("only a machine"), "{message}");
-    assert!(fetched(&hub, &phone).await.is_empty());
 }
 
 /// A link whose other side answers every call with a failure, as a machine

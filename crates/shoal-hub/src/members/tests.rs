@@ -8,7 +8,7 @@ fn key(byte: u8) -> PublicKey {
 
 fn joined(db: &mut Connection, name: &str, byte: u8) -> MemberId {
     let tx = crate::test_support::write(db).unwrap();
-    let id = join(&tx, MemberKind::Machine, name, &key(byte)).unwrap();
+    let id = join(&tx, name, &key(byte)).unwrap();
     tx.commit().unwrap();
     id
 }
@@ -121,7 +121,6 @@ fn row(id: &str, number: Option<u32>, revoked_at: Option<i64>) -> HubMember {
     HubMember {
         id: MemberId::from(id.to_owned()),
         number: number.map(MemberNumber::new),
-        kind: MemberKind::Machine,
         key: key(id.as_bytes()[0]),
         battery: None,
         availability: AvailabilitySetting::Auto,

@@ -1,14 +1,13 @@
 //! The hub's routing of what one machine sends another.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
-    Member, MemberKind,
+    Member,
     link::{Call, Reply},
     routing::{Delivery, Expired, Forwarded, Told, Vouched},
 };
-use shoal_protocol::protocol::{LaunchMethod, Operation};
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{queue::Held, session::Calls, streams::Answering};
@@ -25,63 +24,32 @@ pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, pooled
 
 impl Hub {
     /// The answer to `request`, which the member `from` forwards to the
-    /// machine `machine`: a device's goes as the user's, whatever it
-    /// vouches.
+    /// machine `machine`.
     pub(super) async fn route_request(
         &self,
         daemon: &dyn Daemon,
         from: &Member,
         machine: &MemberId,
-        mut request: Forwarded,
+        request: Forwarded,
         delivery: Delivery,
     ) -> Result<Reply> {
-        let machine = match from.kind {
-            MemberKind::Device => {
-                from_device(&mut request)?;
-                self.device_target(daemon, machine, &mut request).await?
-            }
-            MemberKind::Machine => machine.clone(),
-        };
-        let machine = self.hub_machine(daemon, &machine).await?;
+        let machine = self.hub_machine(daemon, machine).await?;
         self.pass_on(daemon, from, &machine, request, delivery)
             .await
     }
 
-    /// The machine a device's `request` goes to: for a launch, the one it
-    /// names, which it then names no longer, else `[machine.hub]
-    /// default_machine`, else `machine`, the one the device sent it to.
-    async fn device_target(
-        &self,
-        daemon: &dyn Daemon,
-        machine: &MemberId,
-        request: &mut Forwarded,
-    ) -> Result<MemberId> {
-        let default = self
-            .hub_settings(daemon)
-            .and_then(|hub| hub.default_machine);
-        let Some(named) = launch_machine(&mut request.method, default)? else {
-            return Ok(machine.clone());
-        };
-        Ok(self.named_machine(daemon, &named).await?.machine.id)
-    }
-
-    /// Answer `request`, which the member `from` forwards to the machine
-    /// `machine` and whose answer goes on, on the stream of `from`'s call,
-    /// `answering`: the hub's own machine writes it there, and any other's
-    /// comes from its link and is relayed, with what `from` writes on a
-    /// duplex stream relayed the other way. A device's goes as the user's,
-    /// whatever it vouches.
+    /// Answer `request`, which a member forwards to the machine `machine`
+    /// and whose answer goes on, on the stream of its call, `answering`:
+    /// the hub's own machine writes it there, and any other's comes from
+    /// its link and is relayed, with what the member writes on a duplex
+    /// stream relayed the other way.
     pub(super) async fn route_stream(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
-        from: &Member,
         machine: &MemberId,
-        mut request: Forwarded,
+        request: Forwarded,
         answering: Answering,
     ) -> Result<Reply> {
-        if from.kind == MemberKind::Device {
-            from_device(&mut request)?;
-        }
         let machine = self.hub_machine(&**daemon, machine).await?;
         self.stream_to(daemon, &machine, request, answering).await
     }
@@ -205,7 +173,7 @@ impl Hub {
     pub(super) async fn hub_machine(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Member> {
         let members = self.local_hub_overview(daemon).await?.members;
         (members.into_iter())
-            .find(|member| &member.id == id && member.kind == MemberKind::Machine)
+            .find(|member| &member.id == id)
             .ok_or_else(|| anyhow!("the network has no machine {id}"))
     }
 
@@ -333,38 +301,6 @@ fn sender_space(caller: &Vouched) -> Option<SpaceId> {
     }
 }
 
-/// `request` from a device, which goes as the user's, whatever it vouches.
-/// Refuses a start whose source the device names.
-pub(crate) fn from_device(request: &mut Forwarded) -> Result<()> {
-    request.caller = Vouched::User;
-    let operation: Operation =
-        serde_json::from_value(request.method.clone()).context("unreadable forwarded request")?;
-    crate::forwarding::refuse_named_source(&operation)
-}
-
-/// The machine the launch `method` names, or a round of its settling or the
-/// read of the modes it starts in, which go where the launch would, taken
-/// from it, else `default`; none for any other request.
-fn launch_machine(
-    method: &mut serde_json::Value,
-    default: Option<String>,
-) -> Result<Option<String>> {
-    let Ok(Operation::Launch(mut launching)) = serde_json::from_value::<Operation>(method.clone())
-    else {
-        return Ok(None);
-    };
-    let launch = match &mut launching {
-        LaunchMethod::Launch { launch }
-        | LaunchMethod::Settle { launch, .. }
-        | LaunchMethod::LaunchModes { launch } => launch,
-        // It goes to the machine of the workspace it enters.
-        LaunchMethod::ReceiveSession { .. } | LaunchMethod::Entering { .. } => return Ok(None),
-    };
-    let named = launch.machine.take().or(default);
-    *method = serde_json::to_value(Operation::Launch(launching))?;
-    Ok(named)
-}
-
 /// Ask the machine whose link `calls` serves for the stream that answers
 /// `request`, and relay it to the caller's stream `answering`. On a duplex
 /// stream, what the caller writes is relayed back.
@@ -402,6 +338,3 @@ pub fn files_stay_here(elsewhere: &str) -> anyhow::Error {
     );
     Refusal::new(Reason::NotReady, message).into()
 }
-
-#[cfg(test)]
-mod tests;

@@ -23,7 +23,6 @@ use shoal_protocol::{
     files::{Attacher, SentFile},
     forge::items::reference::ItemRef,
     hub::{
-        Member,
         directory::{KeptRemoved, UnfinishedBranch},
         numbering::RepositoryNumbering,
         packages::Departure,
@@ -421,11 +420,10 @@ pub trait Dispatch: Send + Sync {
 /// The app store, as a member's request of it reaches the hub.
 #[interface]
 pub trait Apps: Send + Sync {
-    /// Answer `member`'s request `method` of the app store, with `data`
+    /// Answer a member's request `method` of the app store, with `data`
     /// its upload, on `out`, in the background.
     fn serve_app_request(
         self: Arc<Self>,
-        member: &Member,
         method: AppMethod,
         data: Option<Vec<u8>>,
         out: Outgoing,
