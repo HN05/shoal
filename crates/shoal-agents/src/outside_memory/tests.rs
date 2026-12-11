@@ -109,6 +109,23 @@ fn a_one_off_rise_sets_no_margin() {
 }
 
 #[test]
+fn a_one_off_rise_over_a_build_s_length_sets_no_margin_from_the_least_history() {
+    // Outside memory climbs by 6 GiB over fifteen minutes, an hour in, and
+    // falls back half an hour later.
+    let ramp = |seconds: u64| match seconds {
+        3600..4500 => 4 * GIB + (seconds - 3600) * 6 * GIB / 900,
+        4500..6300 => 10 * GIB,
+        _ => 4 * GIB,
+    };
+    let ended = follow(&mut Series::default(), Duration::from_secs(8 * 3600), ramp);
+    let least: Vec<Origin> = ended.into_iter().take(enough_origins()).collect();
+    assert_eq!(least.len(), enough_origins());
+    let rising = least.iter().filter(|origin| origin.growth() > 0).count();
+    assert!(rising > 3, "the rise reaches {rising} origins");
+    assert_eq!(margin_of(least.iter().map(Origin::growth)), 0);
+}
+
+#[test]
 fn too_few_origins_keep_no_margin() {
     let growths = std::iter::repeat_n(GIB, enough_origins() - 1);
     assert_eq!(margin_of(growths), 0);
