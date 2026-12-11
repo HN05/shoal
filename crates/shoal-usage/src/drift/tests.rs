@@ -34,9 +34,15 @@ fn prompt() -> Event {
 }
 
 fn gained(events: &[Event]) -> Gained {
-    let mut pending = Pending::default();
+    let mut pending = pending();
     pending.read(events);
     pending.take_all()
+}
+
+/// What a session whose main agent writes the events' file gained, before
+/// any reading.
+fn pending() -> Pending {
+    Pending::new("session.jsonl".into())
 }
 
 /// `event` as its tool wrote it at `seconds`.
@@ -139,7 +145,7 @@ fn the_alert_names_the_tool_version_and_the_session() {
 
 #[test]
 fn a_turn_end_leaves_the_next_turns_signs_for_its_own_end() {
-    let mut pending = Pending::default();
+    let mut pending = pending();
     pending.read(&[at(10, prompt()), at(20, prompt()), at(21, text())]);
     let ended = UnixTime::from_seconds(15);
     assert_eq!(judge(pending.take_until(ended), false), Judged::Metered);
@@ -150,10 +156,25 @@ fn a_turn_end_leaves_the_next_turns_signs_for_its_own_end() {
 
 #[test]
 fn a_later_turn_without_usage_is_judged_at_its_own_end() {
-    let mut pending = Pending::default();
-    pending.read(&[at(10, text()), at(11, usage()), at(20, text())]);
+    let mut pending = pending();
+    let events = [
+        at(9, prompt()),
+        at(10, text()),
+        at(11, usage()),
+        at(19, prompt()),
+        at(20, text()),
+    ];
+    pending.read(&events);
     let first = pending.take_until(UnixTime::from_seconds(15));
     assert_eq!(judge(first, false), Judged::Metered);
     let second = pending.take_until(UnixTime::from_seconds(30));
     assert_eq!(judge(second, false), Judged::Unmetered { alert: true });
+}
+
+#[test]
+fn usage_written_in_the_second_its_turn_ended_counts_for_that_turn() {
+    let mut pending = pending();
+    pending.read(&[at(9, prompt()), at(10, text()), at(11, usage())]);
+    let judged = judge(pending.take_until(UnixTime::from_seconds(11)), false);
+    assert_eq!(judged, Judged::Metered);
 }

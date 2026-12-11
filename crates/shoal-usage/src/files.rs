@@ -61,12 +61,12 @@ impl SessionFiles {
             found,
             parser: store.parser(),
             reading: Reading::new(main.clone()),
+            pending: Pending::new(main.clone()),
             main,
             subagents: BTreeMap::new(),
             unplaced: Vec::new(),
             read_to: HashMap::new(),
             recorded,
-            pending: Pending::default(),
         }
     }
 

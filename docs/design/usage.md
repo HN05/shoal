@@ -145,11 +145,17 @@ usage since the last judgement, gained none Shoal can read. The daemon logs
 each such session. It alerts the user of the first one of each tool
 version, and keeps that version's drift in the store, so a restart alerts
 no more. A reading while a turn goes on judges nothing, since a tool may
-write a response's usage after its message. A turn's end judges what the
-tool wrote before the turn ended, and a later turn's records wait for that
-turn's end. A reading judges only the records past where the last reading
-of each file ended, so a daemon that reads a session again from its start
-judges only what is new.
+write a response's usage after its message.
+
+A turn's end judges the turns whose prompts came before it ended, each
+whole, so a response and its usage stay together. A turn whose prompt
+came in the second the turn ended, or later, waits for its own end.
+
+A reading judges only the records past where the last reading of each
+file ended, so a daemon that reads a session again from its start judges
+only what is new. A restart thus drops what no step judged yet, such as a
+later turn that waited. A changed format shows again in the turns that
+follow, so the alert comes a turn later.
 
 ## Where records are kept
 

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use agent_sessions::{Event, EventKind};
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -59,56 +61,92 @@ pub(crate) struct Gained {
     usage: bool,
 }
 
-/// What a session's files gained that no step judged yet, each sign with
-/// when its tool wrote it.
-#[derive(Debug, Default)]
-pub(crate) struct Pending(Vec<(Option<UnixTime>, Sign)>);
+/// What a session's files gained that no step judged yet, by the turn
+/// whose prompt in the main agent's file began it.
+#[derive(Debug)]
+pub(crate) struct Pending {
+    /// The file of the session's main agent, whose prompts begin turns.
+    main: PathBuf,
+    /// The turns before `latest`; the first holds what came before any
+    /// prompt it read.
+    earlier: Vec<Turn>,
+    latest: Turn,
+}
 
-/// What an event tells of the session's format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sign {
-    Assistant,
-    Usage,
+/// What a session gained in one turn.
+#[derive(Debug, Default)]
+struct Turn {
+    /// When its tool wrote its prompt.
+    began: Option<UnixTime>,
+    gained: Gained,
 }
 
 impl Pending {
-    /// Take `events`, as the tool's files hold them.
-    pub fn read<'e>(&mut self, events: impl IntoIterator<Item = &'e Event>) {
-        for event in events {
-            let sign = match event.kind {
-                EventKind::AssistantText { .. }
-                | EventKind::Thinking { .. }
-                | EventKind::ToolCall { .. } => Sign::Assistant,
-                EventKind::Usage(_) => Sign::Usage,
-                _ => continue,
-            };
-            let at = (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339);
-            self.0.push((at, sign));
+    /// What the session whose main agent writes `main` gained, before any
+    /// reading.
+    pub fn new(main: PathBuf) -> Self {
+        Self {
+            main,
+            earlier: Vec::new(),
+            latest: Turn::default(),
         }
     }
 
-    /// What it gained of the turn that ended at `ended`: what its tool
-    /// wrote in an earlier second, or at no stated time. A later turn's
-    /// signs wait for its own end, since its usage may not be written yet.
+    /// Take `events`, as the tool's files hold them.
+    pub fn read<'e>(&mut self, events: impl IntoIterator<Item = &'e Event>) {
+        for event in events {
+            match event.kind {
+                EventKind::UserMessage { .. } if event.file == self.main => {
+                    let began = (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339);
+                    let next = Turn {
+                        began,
+                        gained: Gained::default(),
+                    };
+                    self.earlier.push(std::mem::replace(&mut self.latest, next));
+                }
+                EventKind::AssistantText { .. }
+                | EventKind::Thinking { .. }
+                | EventKind::ToolCall { .. } => self.latest.gained.assistant = true,
+                EventKind::Usage(_) => self.latest.gained.usage = true,
+                _ => {}
+            }
+        }
+    }
+
+    /// What it gained of the turn that ended at `ended`, and of the turns
+    /// before it. A turn whose prompt came in that second or later waits
+    /// for its own end, whole, since its usage may not be written yet.
     pub fn take_until(&mut self, ended: UnixTime) -> Gained {
-        let (taken, later) = (std::mem::take(&mut self.0).into_iter())
-            .partition(|(at, _)| at.is_none_or(|at| at < ended));
-        self.0 = later;
-        Gained::of(taken)
+        let mut turns = self.take_turns();
+        let later = (turns.iter().skip(1))
+            .position(|turn| turn.began.is_some_and(|began| began >= ended))
+            .map_or(turns.len(), |later| later + 1);
+        let mut waiting = turns.split_off(later);
+        if let Some(latest) = waiting.pop() {
+            self.latest = latest;
+            self.earlier = waiting;
+        }
+        Gained::of(&turns)
     }
 
     /// All it gained, once its agent ended.
     pub fn take_all(&mut self) -> Gained {
-        Gained::of(std::mem::take(&mut self.0))
+        Gained::of(&self.take_turns())
+    }
+
+    /// Every turn it holds, which it then forgets.
+    fn take_turns(&mut self) -> Vec<Turn> {
+        let mut turns = std::mem::take(&mut self.earlier);
+        turns.push(std::mem::take(&mut self.latest));
+        turns
     }
 }
 
 impl Gained {
-    fn of(signs: Vec<(Option<UnixTime>, Sign)>) -> Self {
-        let gained = |wanted| signs.iter().any(|(_, sign)| *sign == wanted);
+    fn of(turns: &[Turn]) -> Self {
         Self {
-            assistant: gained(Sign::Assistant),
-            usage: gained(Sign::Usage),
+            assistant: turns.iter().any(|turn| turn.gained.assistant),
+            usage: turns.iter().any(|turn| turn.gained.usage),
         }
     }
 }
