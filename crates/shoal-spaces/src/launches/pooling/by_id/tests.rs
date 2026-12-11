@@ -23,11 +23,15 @@ async fn a_pooled_start_names_the_spaces_it_copies_and_waits_for_by_id() {
         .await
         .unwrap();
     assert_eq!(launch.copy, Some(SpaceChoice::Space(by_id.clone())));
+    let entry = "00000000-0000-4000-8000-000000000001";
     let blockers = vec![
         Blocker::Space(by_number.to_string()),
-        Blocker::Space("s999".into()),
+        Blocker::Space(entry.into()),
     ];
     let kept = manager.spaces.blockers_by_id(&*manager, blockers).await;
-    assert_eq!(kept, [by_id.to_string(), "s999".to_owned()]);
+    assert_eq!(kept.unwrap(), [by_id.to_string(), entry.to_owned()]);
+    let gone = vec![Blocker::Space("s999".into())];
+    let refused = manager.spaces.blockers_by_id(&*manager, gone).await;
+    assert!(refused.is_err(), "{refused:?}");
     manager.store.shutdown().await;
 }

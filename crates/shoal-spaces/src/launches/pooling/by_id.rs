@@ -18,31 +18,30 @@ impl Spaces {
         Ok(())
     }
 
-    /// `blockers` as the pool keeps them, each space this machine or the
-    /// hub's directory lists named by its ID, for the reason
-    /// [`Self::copy_by_id`] gives. Any other stays as named, for the
-    /// claimer to judge.
+    /// `blockers` as the pool keeps them, each space named by number
+    /// named by its ID instead, for the reason [`Self::copy_by_id`] gives.
+    /// Refused where that space is gone, which a later space may number
+    /// alike. An ID stays as named, as does any other blocker.
     pub(super) async fn blockers_by_id(
         &self,
         daemon: &dyn Daemon,
         blockers: Vec<Blocker>,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>> {
         let mut kept = Vec::new();
         for blocker in blockers {
             let selector = match &blocker {
                 Blocker::Space(named) => SpaceSelector::parse(named).ok(),
                 _ => None,
             };
-            let id = match selector {
-                Some(selector) => self.space_id_anywhere(daemon, &selector).await.ok(),
-                None => None,
-            };
-            kept.push(match id {
-                Some(id) => SpaceSelector::id(&id).to_string(),
-                None => blocker.to_string(),
+            kept.push(match selector {
+                Some(selector) if selector.given_id().is_none() => {
+                    let id = self.space_id_anywhere(daemon, &selector).await?;
+                    SpaceSelector::id(&id).to_string()
+                }
+                _ => blocker.to_string(),
             });
         }
-        kept
+        Ok(kept)
     }
 }
 
