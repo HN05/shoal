@@ -18,7 +18,7 @@ use crate::protocol::{Body, Operation, QueueMethod};
 use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
-use shoal_protocol::protocol::RetryStart;
+use shoal_protocol::protocol::{BlockerDone, RetryStart};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn handle(
@@ -165,6 +165,11 @@ pub(super) async fn handle(
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         }
+        QueueMethod::BlockerDone { space } => {
+            let space = manager.spaces.space(&space).await?;
+            let done = manager.agents.done_here(&**manager, &space.id).await?;
+            Body::BlockerDone(BlockerDone { done })
+        }
     }))
 }
 
@@ -218,9 +223,10 @@ async fn on_entry_machine(
 impl Checked for QueueMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::SetPriority { .. } | Self::CancelPooled { .. } | Self::GrantPooled { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::SetPriority { .. }
+            | Self::CancelPooled { .. }
+            | Self::GrantPooled { .. }
+            | Self::BlockerDone { .. } => Some(TargetCheck::Space),
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
             | Self::ListQueueEverywhere
@@ -253,9 +259,9 @@ impl Scoped for QueueMethod {
             QueueMethod::ListQueue
             | QueueMethod::ListQueueEverywhere
             | QueueMethod::QueueRemove { .. } => None,
-            QueueMethod::SetPriority { space, .. } | QueueMethod::CancelPooled { space } => {
-                Some(space)
-            }
+            QueueMethod::SetPriority { space, .. }
+            | QueueMethod::CancelPooled { space }
+            | QueueMethod::BlockerDone { space } => Some(space),
             QueueMethod::GrantPooled { space, .. } => {
                 let start = format!("start pooled space {space} now");
                 (manager

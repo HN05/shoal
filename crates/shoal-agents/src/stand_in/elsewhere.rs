@@ -35,4 +35,13 @@ impl Elsewhere for Recorded {
         };
         Box::pin(async move { listed })
     }
+
+    fn done_elsewhere<'a>(&'a self, listed: &'a Listed) -> BoxFuture<'a, Result<bool>> {
+        let moved = self
+            .moved_past_done
+            .lock()
+            .unwrap()
+            .contains(&listed.space.id);
+        Box::pin(async move { Ok(!moved) })
+    }
 }

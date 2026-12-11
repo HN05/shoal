@@ -862,6 +862,11 @@ pub trait Elsewhere: Send + Sync {
     /// The spaces of the other machines and of the hub's pool, as the hub's
     /// directory lists them; none on a machine in no hub.
     fn spaces_elsewhere(&self) -> BoxFuture<'_, Result<Option<Vec<Listed>>>>;
+
+    /// Whether the space `listed`, which the hub's directory lists done on
+    /// another machine, is done there at its current HEAD, as that machine
+    /// judges it.
+    fn done_elsewhere<'a>(&'a self, listed: &'a Listed) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The hub's pool of unplaced starts and CI jobs, which this machine's
