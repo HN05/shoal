@@ -60,9 +60,7 @@ impl Spaces {
         let Some(mut copied) = self.launch_copy(daemon, launch, caller).await? else {
             return Ok(());
         };
-        let coordination = daemon.coordination();
-        let source = &mut copied.creation.source;
-        (coordination.copy_within(daemon.coordination_daemon(), caller, source)).await
+        (self.copy_within(daemon, caller, &mut copied.creation.source)).await
     }
 
     /// Puts the spaces in `launch` by name, with the session and agent a

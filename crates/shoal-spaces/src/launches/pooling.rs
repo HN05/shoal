@@ -43,17 +43,18 @@ pub(super) enum Pooling {
     Here(String),
 }
 
-/// Whether a start may wait unplaced: one that skips the queue goes to its
-/// machine at once, and so does a copy or a fork, whose files and session
-/// only this machine has. Its destination already kept the starts that need
-/// this machine here.
+/// Whether placement may leave a start unplaced: one that skips the queue
+/// goes to its machine at once, and so does a copy or a fork, whose files
+/// and session only this machine has. Its destination already kept the
+/// starts that need this machine here, and sent a copy of a pooled space
+/// to the pool after that space.
 pub fn poolable(launch: &Launch) -> bool {
     !launch.now && launch.copy.is_none() && launch.fork.is_none()
 }
 
 impl Spaces {
-    /// The plan of `launch`, which placement found no machine to start now,
-    /// carrying its `source` to the claimer; none where another machine
+    /// The plan of `launch`, which waits in the pool for a machine to claim
+    /// it, carrying its `source` to the claimer; none where another machine
     /// could not start it from what the hub keeps, as for a base only this
     /// machine has, so it goes where placement put it.
     pub(super) async fn pool_plan(
@@ -63,9 +64,6 @@ impl Spaces {
         request: Request,
         caller: &Caller,
     ) -> Result<Option<PoolPlan>> {
-        if !poolable(launch) {
-            return Ok(None);
-        }
         let mut carried = launch.clone();
         self.forwarded_spaces(daemon, &mut carried, caller).await?;
         let Some(repository) = self.found_repository(daemon, &carried, caller).await? else {

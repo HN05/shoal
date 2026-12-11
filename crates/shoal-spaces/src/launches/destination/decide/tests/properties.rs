@@ -22,11 +22,20 @@ fn elsewhere(name: &str, connected: bool) -> Machine {
 }
 
 fn located() -> impl Strategy<Value = Located> {
-    (0..20u32, machine(), any::<bool>()).prop_map(|(space, machine, reached)| Located {
+    located_on(machine())
+}
+
+fn located_on(machine: impl Strategy<Value = Machine>) -> impl Strategy<Value = Located> {
+    (0..20u32, machine, any::<bool>()).prop_map(|(space, machine, reached)| Located {
         space: space.to_string(),
         machine,
         reached,
     })
+}
+
+/// A copied workspace, which may also wait in the hub's pool.
+fn copied() -> impl Strategy<Value = Located> {
+    located_on(prop_oneof![machine(), Just(Machine::Pool)])
 }
 
 fn facts() -> impl Strategy<Value = Facts> {
@@ -36,14 +45,16 @@ fn facts() -> impl Strategy<Value = Facts> {
         needs,
         option::of(located()),
         option::of(located()),
+        option::of(copied()),
         vec(located(), 0..3),
     )
         .prop_map(
-            |(named, needs_here, in_workspace, reopened, reads)| Facts {
+            |(named, needs_here, in_workspace, reopened, copied, reads)| Facts {
                 named,
                 needs_here,
                 in_workspace,
                 reopened,
+                copied,
                 reads,
             },
         )
@@ -55,6 +66,7 @@ fn outcome(facts: &Facts) -> String {
     match destination(facts) {
         Ok(Destination::Fixed(Machine::Here)) => "here".to_owned(),
         Ok(Destination::Fixed(Machine::Elsewhere(machine))) => machine.name,
+        Ok(Destination::Fixed(Machine::Pool)) => "pool".to_owned(),
         Ok(Destination::Placed) => "placed".to_owned(),
         Err(error) => format!("{error:#}"),
     }
@@ -68,6 +80,7 @@ fn reached_only(facts: &Facts) -> Facts {
         needs_here: facts.needs_here,
         in_workspace: facts.in_workspace.as_ref().and_then(reached),
         reopened: facts.reopened.as_ref().and_then(reached),
+        copied: facts.copied.as_ref().and_then(reached),
         reads: facts.reads.iter().filter_map(reached).collect(),
     }
 }
@@ -77,11 +90,17 @@ fn pointed(facts: &Facts) -> Vec<String> {
     let name = |machine: &Machine| match machine {
         Machine::Here => "here".to_owned(),
         Machine::Elsewhere(machine) => machine.name.clone(),
+        Machine::Pool => "pool".to_owned(),
     };
     let facts = reached_only(facts);
     let here = facts.needs_here.map(|_| Machine::Here);
+    // The start carries the copy's files where `--machine` or the caller's
+    // machine fixes it.
+    let carried = facts.named.is_some() || facts.needs_here.is_some();
+    let copied = facts.copied.iter().filter(|_| !carried);
     let located = (facts.in_workspace.iter())
         .chain(&facts.reopened)
+        .chain(copied)
         .chain(&facts.reads)
         .map(|located| located.machine.clone());
     let mut names: Vec<String> = (facts.named.iter().cloned())

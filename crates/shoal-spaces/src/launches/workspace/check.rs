@@ -65,10 +65,7 @@ impl Spaces {
         // so that the command asks to reach both at once.
         let copied = match &mut creation.copy {
             Some(copy) if !caller.controls_every_space() => {
-                daemon
-                    .coordination()
-                    .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)
-                    .await
+                self.copy_within(daemon, caller, &mut copy.source).await
             }
             _ => Ok(()),
         };
