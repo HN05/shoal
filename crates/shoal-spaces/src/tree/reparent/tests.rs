@@ -264,6 +264,14 @@ impl Hub for Far {
         Box::pin(async { true })
     }
 
+    fn kept_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Alone.kept_number(id, number)
+    }
+
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {
         Alone.waiting_elsewhere(id)
     }
