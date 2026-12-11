@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 76374951d70d4b31723d9b143b00c009541e8672e012ba04c19dd28bf46a635f # shrinks to text = "wordlongerwordthanmost    longerwordthanmostlongerwordthanmostwordwordword", columns = 22

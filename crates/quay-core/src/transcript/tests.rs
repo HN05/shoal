@@ -1,3 +1,5 @@
+mod properties;
+
 use agent_sessions::{EventKind, PAGE, Page};
 use serde_json::json;
 

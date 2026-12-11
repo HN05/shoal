@@ -1,3 +1,5 @@
+mod properties;
+
 use super::{Edit, Field};
 
 fn edited(text: &str, cursor: usize, edits: &[Edit]) -> (String, usize) {

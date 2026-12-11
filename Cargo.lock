@@ -3244,8 +3244,10 @@ name = "quay-core"
 version = "0.1.0"
 dependencies = [
  "agent-sessions",
+ "proptest",
  "serde",
  "serde_json",
+ "shoal-core",
  "shoal-ids",
  "shoal-protocol",
 ]
@@ -3272,6 +3274,7 @@ dependencies = [
  "anyhow",
  "crossterm",
  "futures-util",
+ "proptest",
  "pulldown-cmark",
  "quay-core",
  "quay-native",
@@ -3279,6 +3282,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "shoal-client",
+ "shoal-core",
  "shoal-protocol",
  "tokio",
  "unicode-width",
