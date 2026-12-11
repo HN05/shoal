@@ -23,9 +23,12 @@ pub(super) trait Asks: Send + Sync {
     /// Withdraw the pending approval request `number`.
     fn withdraw(&self, number: ItemNumber) -> BoxFuture<'_, Result<()>>;
 
-    /// Open a question named `name` with the coordinator and post `post`
-    /// in it; the thread as posted.
-    fn ask(&self, name: String, post: NewPost) -> BoxFuture<'_, Result<Thread>>;
+    /// Open a question named `name` with the coordinator.
+    fn open_question(&self, name: String) -> BoxFuture<'_, Result<Thread>>;
+
+    /// Post `post` in `thread`, which the agent's space opened; the thread
+    /// as posted.
+    fn post(&self, thread: &Thread, post: NewPost) -> BoxFuture<'_, Result<Thread>>;
 
     /// `thread` once the other side posts after the post `after` or it is
     /// resolved.
@@ -61,13 +64,18 @@ impl Asks for FromDaemon {
         })
     }
 
-    fn ask(&self, name: String, post: NewPost) -> BoxFuture<'_, Result<Thread>> {
+    fn open_question(&self, name: String) -> BoxFuture<'_, Result<Thread>> {
         Box::pin(async move {
             let opening = ThreadOpening::named(name);
             let kind = Some(ThreadKind::Question);
             let opened = crate::client::threads::open(opening, kind, None, None);
-            let thread = opened.send(&self.paths).await?;
-            let number = ThreadNumber::Full(thread.number);
+            Ok(*opened.send(&self.paths).await?)
+        })
+    }
+
+    fn post(&self, thread: &Thread, post: NewPost) -> BoxFuture<'_, Result<Thread>> {
+        let number = ThreadNumber::Full(thread.number);
+        Box::pin(async move {
             let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
             crate::client::threads::post(&self.paths, number, post, files, code, edits, None).await
         })

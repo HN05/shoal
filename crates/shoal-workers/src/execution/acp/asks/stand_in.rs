@@ -24,7 +24,8 @@ pub(in crate::execution::acp) enum Asked {
     ToolCall(String),
     Approval(ItemNumber),
     Withdraw(ItemNumber),
-    Question(String, Box<NewPost>),
+    Open(String),
+    Post(Box<NewPost>),
     AwaitPost(i64),
     Resolve(OutcomeKind),
 }
@@ -39,6 +40,8 @@ pub(in crate::execution::acp) struct Scripted {
     pub(in crate::execution::acp) replies: Mutex<VecDeque<Vec<Post>>>,
     /// The daemon's time to open the question.
     opening: Duration,
+    /// Whether the daemon refuses the question's post.
+    refuses_post: bool,
     asked: mpsc::UnboundedSender<Asked>,
 }
 
@@ -50,6 +53,7 @@ impl Scripted {
             approvals: Mutex::default(),
             replies: Mutex::default(),
             opening: Duration::ZERO,
+            refuses_post: false,
             asked,
         };
         (scripted, received)
@@ -85,6 +89,14 @@ impl Scripted {
         };
         lock(&self.verdicts).push_back((Duration::ZERO, Err(refusal)));
         self
+    }
+
+    /// Refuse the question's post.
+    pub(in crate::execution::acp) fn with_refused_post(self) -> Self {
+        Self {
+            refuses_post: true,
+            ..self
+        }
     }
 
     /// Open the question `after` it is asked.
@@ -205,14 +217,22 @@ impl Asks for Scripted {
         Box::pin(async { Ok(()) })
     }
 
-    fn ask(&self, name: String, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
-        self.record(Asked::Question(name, Box::new(asked.clone())));
-        let thread = thread(vec![post(1, Side::Opener, asked)], false);
+    fn open_question(&self, name: String) -> BoxFuture<'_, Result<Thread>> {
+        self.record(Asked::Open(name));
         let opening = self.opening;
         Box::pin(async move {
             tokio::time::sleep(opening).await;
-            Ok(thread)
+            Ok(thread(Vec::new(), false))
         })
+    }
+
+    fn post(&self, _thread: &Thread, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
+        self.record(Asked::Post(Box::new(asked.clone())));
+        let posted = match self.refuses_post {
+            true => Err(anyhow::anyhow!("the post is too large")),
+            false => Ok(thread(vec![post(1, Side::Opener, asked)], false)),
+        };
+        Box::pin(async move { posted })
     }
 
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>> {

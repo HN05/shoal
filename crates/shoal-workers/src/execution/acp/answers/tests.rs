@@ -206,11 +206,11 @@ async fn an_answer_in_the_question_thread_answers_the_elicitation() {
     assert_eq!(answer, ElicitationAnswer::Accept(proceed));
     let asked = asked(&mut received);
     assert!(
-        matches!(&asked[0], Asked::Question(name, _) if name == "Proceed?"),
+        matches!(&asked[..2], [Asked::Open(name), Asked::Post(_)] if name == "Proceed?"),
         "{asked:?}"
     );
     assert_eq!(
-        asked[1..],
+        asked[2..],
         [
             Asked::AwaitPost(1),
             Asked::AwaitPost(2),
@@ -278,6 +278,20 @@ async fn an_interrupt_while_asking_withdraws_the_question_the_daemon_then_opens(
         !asked
             .iter()
             .any(|asked| matches!(asked, Asked::AwaitPost(_))),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_whose_post_fails_is_withdrawn_and_declined() {
+    let (scripted, mut received) = Scripted::new();
+    let scripted = scripted.with_refused_post();
+    let answer = elicitation(Arc::new(scripted), elicited(), std::future::pending()).await;
+    assert_eq!(answer, ElicitationAnswer::Decline);
+    let asked = asked(&mut received);
+    assert_eq!(
+        asked.last(),
+        Some(&Asked::Resolve(OutcomeKind::Withdrawn)),
         "{asked:?}"
     );
 }

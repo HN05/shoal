@@ -6,7 +6,10 @@ use std::{future::Future, sync::Arc, time::Duration};
 use backon::ExponentialBuilder;
 use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer};
 use shoal_protocol::{
-    approvals::ApprovalRequest, protocol::RemoteError, threads::OutcomeKind, tool_calls::ToolCall,
+    approvals::ApprovalRequest,
+    protocol::RemoteError,
+    threads::{NewPost, OutcomeKind, Thread},
+    tool_calls::ToolCall,
     tool_calls::ToolCallVerdict,
 };
 use shoal_retry::Delays;
@@ -194,7 +197,7 @@ pub(super) async fn elicitation(
     };
     let (name, post) = question::question(&request.message, &form);
     tokio::pin!(interrupted);
-    let asking = asks.ask(name, post);
+    let asking = ask(&*asks, name, post);
     tokio::pin!(asking);
     let asked = tokio::select! {
         interrupt = &mut interrupted => {
@@ -244,6 +247,17 @@ pub(super) async fn elicitation(
     }
 }
 
+/// The question named `name` that asks `post`, as posted. A question
+/// whose post fails is withdrawn, so that no empty question stays open.
+async fn ask(asks: &dyn Asks, name: String, post: NewPost) -> anyhow::Result<Thread> {
+    let thread = asks.open_question(name).await?;
+    let posted = asks.post(&thread, post).await;
+    if posted.is_err() {
+        resolve(asks, &thread, OutcomeKind::Withdrawn).await;
+    }
+    posted
+}
+
 fn interrupted_answer(interrupt: Interrupt) -> ElicitationAnswer {
     match interrupt {
         Interrupt::Cancelled => ElicitationAnswer::Cancel,
@@ -251,7 +265,7 @@ fn interrupted_answer(interrupt: Interrupt) -> ElicitationAnswer {
     }
 }
 
-async fn resolve(asks: &dyn Asks, thread: &shoal_protocol::threads::Thread, outcome: OutcomeKind) {
+async fn resolve(asks: &dyn Asks, thread: &Thread, outcome: OutcomeKind) {
     if let Err(error) = asks.resolve(thread, outcome).await {
         let number = thread.number.thread();
         eprintln!("shoal: cannot resolve thread {number}: {error:#}");
