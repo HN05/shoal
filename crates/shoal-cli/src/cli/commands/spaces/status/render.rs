@@ -284,8 +284,7 @@ fn render_tokens(out: &mut Text, status: &SpaceStatus) {
         count => format!("{count} responses"),
     };
     let model = turn.model.as_deref().unwrap_or("unknown model");
-    // A turn's number counts the prompts before it.
-    let number = turn.number.saturating_add(1);
+    let number = turn.number;
     writeln!(out, "Tokens:        turn {number}, {model}, {responses}");
     writeln!(out, "  {}", turns::tokens(&turn.tokens));
     let context = turns::count(turn.context);

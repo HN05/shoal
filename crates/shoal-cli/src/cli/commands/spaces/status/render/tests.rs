@@ -453,14 +453,14 @@ fn usage_and_leftovers_count_processes_beyond_those_listed() {
 }
 
 #[test]
-fn tokens_show_the_latest_turn_by_its_number_from_one() {
+fn tokens_show_the_latest_turn_by_the_prompts_through_its_own() {
     let mut view = chat_view();
     assert_eq!(field(&shown(&view), "Tokens:"), Some("none"));
 
     view.status.tokens = Some(from(json!({
         "execution": "e1",
         "session": "s1",
-        "number": 4,
+        "number": 1,
         "model": "claude-opus-5-5",
         "responses": 1,
         "tokens": {"uncached": 3, "cache_read": 2_000, "cache_write_5m": 40,
@@ -471,7 +471,7 @@ fn tokens_show_the_latest_turn_by_its_number_from_one() {
     let text = shown(&view);
     assert_eq!(
         field(&text, "Tokens:"),
-        Some("turn 5, claude-opus-5-5, 1 response"),
+        Some("turn 1, claude-opus-5-5, 1 response"),
         "{text}"
     );
     assert_eq!(

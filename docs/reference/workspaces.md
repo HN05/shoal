@@ -667,15 +667,15 @@ was recorded, which a conversion keeps.
 A turn's tokens come from the [usage records](../design/usage.md#a-turns-figures)
 of its responses, its subagents' included. Shoal records them once the turn
 ends, so a turn in progress shows no tokens yet. `Tokens` names the turn by
-its place in its session, counted from one, its main agent's model and its
-responses. The next line sums their tokens: the input the cache did not hold,
+its place in its session, whose first prompt makes turn 1, its main agent's
+model and its responses. The next line sums their tokens: the input the cache did not hold,
 the cache's reads and writes, and the output. The last gives the context of
 its last response, its input and output, and whether its first request read
 the cache. A count over a thousand is cut to three digits, as in `1.2k` and
 `45k`.
 
 `--json` gives the turn in `tokens`, with its `execution`, `session` and
-`number`, the count of prompts its session held before it. Its `tokens` split
+`number`, its place in its session. Its `tokens` split
 the cache's writes into `cache_write_5m` and `cache_write_1h`, and give the
 output's `reasoning` part. Its `cache_hit` says whether the first request read
 the cache, and `context` gives the context.

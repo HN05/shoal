@@ -67,7 +67,8 @@ impl Tokens {
 pub struct Turn {
     pub execution: ExecutionId,
     pub session: AgentSessionId,
-    /// How many prompts its session held before it.
+    /// Its place in its session: how many prompts its session held through
+    /// its own, so its session's first prompt makes turn 1.
     pub number: u32,
     /// The model of its main agent's first response, as the tool names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
