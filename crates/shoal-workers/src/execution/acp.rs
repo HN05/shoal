@@ -34,11 +34,6 @@ use updates::{Delivery, FromDaemon, Source};
 /// it closes the agent's input.
 const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
-/// How long a stop waits for the agent's requests to withdraw what they
-/// leave open: a guard against a daemon that never answers, since each
-/// request to the daemon is bounded already.
-const SETTLE_LIMIT: Duration = Duration::from_secs(120);
-
 /// The client of a running agent, which serves it until the agent exits or
 /// the client ends.
 pub(super) struct Client {
@@ -110,14 +105,13 @@ impl Client {
     }
 
     /// End the agent's session before its process stops: cancel its turn,
-    /// wait up to [`CANCEL_GRACE`] for the turn to end and up to
-    /// [`SETTLE_LIMIT`] for its requests to withdraw what they leave open,
-    /// then close the agent's input.
+    /// wait up to [`CANCEL_GRACE`] for the turn to end, settle its
+    /// requests, then close the agent's input.
     pub(super) async fn end(&self) {
         self.cancel_turn();
         let mut turn = self.turn.clone();
         let _ = tokio::time::timeout(CANCEL_GRACE, turn.wait_for(|running| !running)).await;
-        let _ = tokio::time::timeout(SETTLE_LIMIT, self.unsettled.settled()).await;
+        self.settle().await;
         self.task.abort();
     }
 

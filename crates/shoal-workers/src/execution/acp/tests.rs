@@ -394,7 +394,7 @@ async fn a_stop_while_the_daemon_answers_withdraws_what_it_opens() {
     let pending = approval(DecisionStatus::Pending);
     let (asks, mut decided) = Scripted::new();
     let late = ToolCallVerdict::Pending(Box::new(pending.clone()));
-    let asks = asks.with_late_verdict(CANCEL_GRACE * 2, late);
+    let asks = asks.with_late_verdict(std::time::Duration::from_secs(600), late);
     let (client, mut agent, _reports, _asked) =
         client_opened_with(&directory, Some("Go"), Vec::new(), asks);
     let prompt = agent.take_first_prompt().await;
