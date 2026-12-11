@@ -142,8 +142,11 @@ or is a duplicate of one that did. The run is recorded and its launch queued
 before the label goes. A run that fails or is skipped, and a firing the filter
 drops, leave the label, and the next pass fires again. A label left behind
 after a firing took its request, as after a crash, goes at the next pass
-without another run, so a request never launches twice; a crash in the
-middle of a launch can lose it. Once Shoal sees the label gone, adding it
+without another run, so a request never launches twice. A crash in the
+middle of a launch leaves its run `launching`, and the next pass finds the
+launch or gives the request back, as
+[A firing's launch is found again](../design/runner.md#a-firings-launch-is-found-again)
+says, with its limits. Once Shoal sees the label gone, adding it
 again starts a new run. A label added again while Shoal cannot tell whether
 its removal went through counts as the request it already took.
 
