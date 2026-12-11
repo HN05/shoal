@@ -44,7 +44,7 @@ fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause
 /// limit, against the levels admission opens below and the stop levels.
 fn level_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
     let (work_memory, work_stall) = match reading.work {
-        Some(load::WorkMemory::Read { memory, stall }) => (Some(memory), stall),
+        Some(load::WorkMemory::Read { memory, stall, .. }) => (Some(memory), stall),
         Some(load::WorkMemory::Unread) | None => (None, None),
     };
     let used = (std::iter::once(reading.memory).chain(work_memory))

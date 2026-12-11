@@ -89,6 +89,7 @@ fn describe(reading: &MemoryReading, swap_in: Option<f64>) -> String {
         Some(WorkMemory::Read {
             memory,
             stall: work,
+            ..
         }) => {
             let _ = write!(
                 text,

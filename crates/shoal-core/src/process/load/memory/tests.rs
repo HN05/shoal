@@ -286,17 +286,19 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         pressure: calm,
         native: None,
     };
+    // The work's limit counts 4_000, of which 1_000 is in swap.
     let work = WorkMemory::Read {
         memory: Memory {
             total: 6_000,
             available: 2_000,
         },
+        resident: 3_000,
         stall: None,
     };
-    assert_eq!(reading(3_000, Some(work)).outside_work(), Some(3_000));
+    assert_eq!(reading(3_000, Some(work)).outside_work(), Some(4_000));
     // A work reading past the machine's, as a process tree's sum can be,
     // leaves nothing outside.
-    assert_eq!(reading(7_000, Some(work)).outside_work(), Some(0));
+    assert_eq!(reading(8_000, Some(work)).outside_work(), Some(0));
     assert_eq!(reading(3_000, None).outside_work(), None);
     let unread = Some(WorkMemory::Unread);
     assert_eq!(reading(3_000, unread).outside_work(), None);

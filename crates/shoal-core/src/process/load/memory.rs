@@ -89,20 +89,23 @@ pub struct MemoryReading {
 }
 
 impl MemoryReading {
-    /// The bytes in use outside Shoal's work: the machine's less the
-    /// work's. None without a reading of the work.
+    /// The bytes of RAM in use outside Shoal's work: the machine's less
+    /// what the work holds in RAM. None without a reading of the work.
     pub fn outside_work(&self) -> Option<u64> {
-        let Some(WorkMemory::Read { memory, .. }) = self.work else {
+        let Some(WorkMemory::Read { resident, .. }) = self.work else {
             return None;
         };
-        Some(self.memory.used().saturating_sub(memory.used()))
+        Some(self.memory.used().saturating_sub(resident))
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WorkMemory {
     Read {
+        /// Against its limit, which counts what it swapped out.
         memory: Memory,
+        /// The bytes it holds in RAM, whatever its limit.
+        resident: u64,
         stall: Option<Stall>,
     },
     /// The work could not be read, as without a current usage sample.
@@ -126,9 +129,14 @@ pub fn memory(
         return Ok(machine);
     };
     Ok(match work.read(set_aside) {
-        Ok((used, stall)) => MemoryReading {
+        Ok(work::Read {
+            memory: used,
+            resident,
+            stall,
+        }) => MemoryReading {
             work: Some(WorkMemory::Read {
                 memory: used,
+                resident,
                 stall,
             }),
             pressure: machine.pressure.or(pressure(used, stall, levels)),
