@@ -16,28 +16,19 @@ use crate::handler::{Handler, Message, record};
 
 const PROMPT: &str = "session/prompt";
 
-/// The agent at the other end of a connection, before its session starts.
 pub struct Agent {
     connection: ConnectionTo<agent_client_protocol::Agent>,
     handler: Arc<dyn Handler>,
 }
 
-/// What a session starts with.
 #[derive(Debug, Clone, Default)]
 pub struct Setup {
-    /// The directory the agent works in.
     pub cwd: PathBuf,
-    /// Other directories it works in, which an agent gets only where it
-    /// advertises them.
     pub additional_directories: Vec<PathBuf>,
     pub mcp_servers: Vec<McpServer>,
-    /// Instructions the agent adds to its own, which it gets only where it
-    /// advertises a system prompt from the client.
     pub instructions: String,
 }
 
-/// An MCP server the agent starts on its standard streams, which every
-/// agent supports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpServer {
     pub name: String,
@@ -46,14 +37,11 @@ pub struct McpServer {
     pub env: Vec<(String, String)>,
 }
 
-/// A started session, and whether its agent took the instructions as its
-/// system prompt.
 pub struct Started {
     pub session: Session,
     pub took_instructions: bool,
 }
 
-/// An agent's session, which takes prompts one turn at a time.
 #[derive(Clone)]
 pub struct Session {
     connection: ConnectionTo<agent_client_protocol::Agent>,
@@ -61,7 +49,6 @@ pub struct Session {
     id: SessionId,
 }
 
-/// Why a turn ended that the agent answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
     EndTurn,
@@ -71,16 +58,13 @@ pub enum StopReason {
     Cancelled,
 }
 
-/// A turn the agent did not answer with a stop reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TurnError {
-    /// The agent answered the prompt with a JSON-RPC error.
     Agent {
         code: i32,
         message: String,
         data: Option<serde_json::Value>,
     },
-    /// The connection ended before the agent answered.
     Disconnected(String),
 }
 
@@ -106,7 +90,6 @@ impl Agent {
         }
     }
 
-    /// Initialize the connection and start a session with `setup`.
     pub async fn start(self, setup: Setup) -> anyhow::Result<Started> {
         let initialized = self.initialize().await?;
         let capabilities = &initialized.agent_capabilities.session_capabilities;
@@ -132,9 +115,6 @@ impl Agent {
         })
     }
 
-    /// Initialize the connection as a client that offers the agent neither
-    /// its file system nor its terminals, refusing an agent that does not
-    /// speak protocol v1.
     async fn initialize(&self) -> anyhow::Result<InitializeResponse> {
         let request = InitializeRequest::new(ProtocolVersion::V1)
             .client_capabilities(ClientCapabilities::new());
@@ -154,7 +134,6 @@ impl Session {
         &self.id.0
     }
 
-    /// Send `prompt` and wait for the turn it starts to end.
     pub async fn prompt(&self, prompt: String) -> Result<StopReason, TurnError> {
         let request = PromptRequest::new(self.id.clone(), vec![text(prompt)]);
         record(&*self.handler, PROMPT, &request);
@@ -171,8 +150,6 @@ impl Session {
         }
     }
 
-    /// Hand the handler the agent's `answer` to a prompt, which a
-    /// connection that ended never gave.
     fn record_answer(&self, answer: &Result<PromptResponse, agent_client_protocol::Error>) {
         let message = match answer {
             Ok(response) => serde_json::to_value(response).map(Message::Result),
@@ -184,8 +161,6 @@ impl Session {
         }
     }
 
-    /// Ask the agent to end its running turn, which it then ends as
-    /// cancelled.
     pub fn cancel(&self) -> anyhow::Result<()> {
         (self.connection)
             .send_notification(CancelNotification::new(self.id.clone()))
@@ -193,8 +168,6 @@ impl Session {
     }
 }
 
-/// Whether `error` is the connection's end rather than the agent's answer:
-/// the connection ended, or the agent's output closed, as when it exits.
 fn disconnected(error: &agent_client_protocol::Error) -> bool {
     agent_client_protocol::is_connection_terminated(error)
         || agent_client_protocol::is_incoming_transport_closed(error)
@@ -214,7 +187,6 @@ fn stdio_server(server: McpServer) -> agent_client_protocol::v1::schema::McpServ
     agent_client_protocol::v1::schema::McpServer::Stdio(stdio)
 }
 
-/// A stop reason a later protocol adds ends the turn as `end_turn` does.
 fn stop_reason(reason: AcpStopReason) -> StopReason {
     match reason {
         AcpStopReason::MaxTokens => StopReason::MaxTokens,

@@ -1,7 +1,5 @@
 //! The client side of the Agent Client Protocol (ACP) v1, built on its
-//! official SDK. It starts a session with an agent over the agent's standard
-//! streams, prompts it and cancels its turns, and hands what the agent sends
-//! to its caller. It knows nothing of Shoal.
+//! official SDK. It knows nothing of Shoal.
 mod handler;
 mod session;
 
@@ -16,10 +14,6 @@ pub use handler::{
 };
 pub use session::{Agent, McpServer, Session, Setup, Started, StopReason, TurnError};
 
-/// Serve the agent whose standard input is `to_agent` and whose standard
-/// output is `from_agent`, handing what it sends to `handler`, while
-/// `client` drives it. Ends with what `client` returns, once it returns,
-/// or fails once the connection does.
 pub async fn connect<T>(
     (to_agent, from_agent): (
         impl AsyncWrite + Send + 'static,

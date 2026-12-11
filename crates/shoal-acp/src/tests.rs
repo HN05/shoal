@@ -7,7 +7,6 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use super::*;
 
-/// What the client handed the test's handler.
 #[derive(Default)]
 struct Handed {
     records: Mutex<Vec<(String, Message)>>,
@@ -50,7 +49,6 @@ impl Handler for Handed {
     }
 }
 
-/// The agent's side of the connection, which the test scripts.
 struct FakeAgent {
     reader: BufReader<DuplexStream>,
     writer: DuplexStream,
@@ -73,8 +71,6 @@ impl FakeAgent {
         assert!(written.is_ok(), "the client closed its input");
     }
 
-    /// Read a request of `method` and answer it with `result`; the request's
-    /// parameters.
     async fn answer(&mut self, method: &str, result: Value) -> Value {
         let request = self.read().await;
         assert_eq!(request["method"], method, "{request}");
@@ -95,7 +91,6 @@ impl FakeAgent {
     }
 }
 
-/// A client served with `handler`, and the agent at the other end.
 fn pipes() -> ((DuplexStream, DuplexStream), FakeAgent) {
     let (to_agent, agent_reads) = tokio::io::duplex(1 << 16);
     let (agent_writes, from_agent) = tokio::io::duplex(1 << 16);
@@ -120,7 +115,6 @@ fn setup() -> Setup {
     }
 }
 
-/// Run `client` against an agent that `agent` scripts.
 async fn run<T>(
     handler: Arc<Handed>,
     client: impl AsyncFnOnce(Agent) -> T,
