@@ -191,6 +191,9 @@ are resolved and whose reviewer heard nothing the user did not vouch for, a
 disputed blocker settled only as its reviewer or the user agreed, and a
 cancelled review without findings.
 
+`crates/shoal-links/specs/cursor.qnt` models the order in which a watch's
+cursor takes reads of an item, as [links](links.md#a-cursor-per-item) says.
+
 The liveness rules of these operations, such as every move ending, wait for
 [#4116](https://git.henriknordvik.com/HN05/shoal/issues/4116).
 

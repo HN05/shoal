@@ -516,9 +516,17 @@ still reported.
 
 The daemon numbers its reads in order. A poll that began before the latest
 read a cursor took, from a new start or another poll, is dropped whenever it
-finishes, since it may show the item as it was before that read.
-The write that records a poll checks and notes the reads the cursor took,
-so they change together, even when the wait that queued the write times out.
+finishes, since it may show the item as it was before that read. A read taken
+from another machine tells only the second it began in, so it orders against
+the cursor's reads by time, and one that began in the same second counts as
+later.
+
+The write that records a poll checks and notes the reads the cursor took, so
+they change together, even when the wait that queued the write times out. The
+background poll forgets the reads of spaces that are gone, but keeps those
+noted since it listed the present spaces.
+`crates/shoal-links/specs/cursor.qnt` models this order, and its invariant
+keeps a cursor from going back to an older version of its item.
 
 A watch of an item the space does not follow, or whose first read failed,
 reports existing activity on its first read. Cancelling the watch discards that
