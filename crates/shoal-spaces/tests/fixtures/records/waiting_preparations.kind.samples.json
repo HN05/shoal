@@ -2519,5 +2519,21 @@
     },
     "workspace_id": "work-25",
     "worktree_id": "work-25"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "copy",
+      "space": "api"
+    },
+    "workspace_id": "work-26",
+    "worktree_id": "work-26"
   }
 ]

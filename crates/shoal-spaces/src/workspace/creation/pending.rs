@@ -535,6 +535,21 @@ impl Spaces {
         })
     }
 
+    /// The live workspace the pending workspace `id` copies.
+    pub(in crate::workspace) async fn pending_copy_source(
+        &self,
+        id: &SpaceId,
+    ) -> Result<Option<SpaceId>> {
+        let plan = rows::read(&self.store.state(), id)?;
+        Ok(plan.and_then(|plan| match plan.source {
+            PendingSource::Copy {
+                workspace,
+                checkpoint: None,
+            } => Some(workspace),
+            _ => None,
+        }))
+    }
+
     async fn pending_base(&self, id: &SpaceId) -> Result<Option<PendingBase>> {
         let plan = rows::read(&self.store.state(), id)?;
         Ok(plan.and_then(|plan| match plan.source {

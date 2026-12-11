@@ -370,3 +370,55 @@ fn a_copy_of_a_pooled_workspace_waits_for_its_claim_then_goes_to_its_machine() {
     let copy = listed_on(&machines, "copy", &machines.server_id);
     assert_eq!(copy["worktree"]["branch"], "source-copy", "{copy}");
 }
+
+/// The space `name` of the server, by its ID, with its status there.
+fn server_status(machines: &Machines, name: &str) -> (String, Value) {
+    let id = wait_for("the space on the server", || {
+        let listed = machines.server.ok(&["list"]);
+        let space = (listed.as_array().unwrap().iter()).find(|space| space["name"] == name)?;
+        Some(space["id"].as_str()?.to_owned())
+    });
+    let status = machines.server.ok(&["status", &id]);
+    (id, status)
+}
+
+/// A workspace on the server whose preparation waits for the coordinator
+/// on the hub's machine, and a copy of it, by their IDs, once the copy
+/// waits for it.
+fn copy_of_a_preparing_source(machines: &Machines) -> (String, String) {
+    let blocked = ["--branch", "source", "--machine", "server"];
+    started(
+        machines,
+        &[&blocked[..], &["--add-blocker", &machines.coordinator]].concat(),
+    );
+    let (source, _) = server_status(machines, "source");
+    started_in_coordinator(machines, &["--copy", &source, "--name", "copy"]);
+    let copy = wait_for("the copy waiting for its source", || {
+        let (copy, status) = server_status(machines, "copy");
+        let waits = &status["workspace"]["preparation_waits"]["for"];
+        (waits == "copy").then_some(copy)
+    });
+    (source, copy)
+}
+
+#[test]
+fn a_copy_of_a_workspace_still_preparing_waits_for_it() {
+    let machines = machines();
+    let (_, copy) = copy_of_a_preparing_source(&machines);
+    machines.hub.ok(&["done", &machines.coordinator]);
+    wait_for("the copy prepared", || {
+        let status = machines.server.ok(&["status", &copy]);
+        (status["workspace"]["state"] == "ready").then_some(())
+    });
+}
+
+#[test]
+fn a_copy_whose_source_is_removed_while_it_waits_fails() {
+    let machines = machines();
+    let (source, copy) = copy_of_a_preparing_source(&machines);
+    machines.hub.ok(&["rm", &source]);
+    wait_for("the copy failed", || {
+        let status = machines.server.ok(&["status", &copy]);
+        (status["workspace"]["state"] == "failed").then_some(())
+    });
+}

@@ -110,6 +110,12 @@ fn a_refusal_names_what_the_preparation_waits_for() {
             "waits for disk space",
         ),
         (
+            PreparationHold::Waits(&PreparationWait::Copy {
+                space: "api".into(),
+            }),
+            "waits for the preparation of api",
+        ),
+        (
             PreparationHold::Waits(&PreparationWait::Stopped),
             "stopped; start it with `shoal setup s60`",
         ),
