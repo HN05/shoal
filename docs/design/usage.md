@@ -146,3 +146,21 @@ records into blocks against the class's dictionary, as it packs the journal.
 The store keeps every record. Neither a space's removal nor
 [journal retention](daemon.md#journal-retention) drops them, since a day's
 records take little room once packed.
+
+## A turn's figures
+
+A turn's figures derive from the records of its responses when a command
+asks for them, and the store keeps no figures of its own. A turn is a turn
+of an execution's session: the records of its main agent's responses and of
+the subagents that answer it.
+
+- **Its tokens** are the sum of its records' tokens.
+- **Its model** is that of its main agent's first response. A subagent may
+  run another model.
+- **Whether its first request found the cache warm**: that response read
+  the cache.
+- **Its context at the end** is the input and output of its main agent's
+  last response.
+
+`shoal status` shows the latest turn of the space: that of the newest
+record of a main agent, among the space's newest thousand records.

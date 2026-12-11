@@ -18,6 +18,7 @@ pub mod recent;
 pub mod shell;
 mod supervision;
 mod text;
+mod turns;
 pub mod ui;
 pub mod usage;
 

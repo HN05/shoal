@@ -5,7 +5,7 @@ use crate::{
         list_status::{ListStatus, ListStatusStyle},
         output::{Palette, Style},
         text::Text,
-        ui,
+        turns, ui,
     },
     forge::activity::status::PrStatus,
     model::{Access, Completion, Head, RepositoryPart, Space, SpaceTask, WorktreeAccess},
@@ -236,6 +236,7 @@ fn render_activity(out: &mut Text, view: &StatusView, palette: Palette, now: Uni
     render_jobs(out, &view.status, palette);
     render_sessions(out, view, palette);
     render_transcripts(out, view, palette);
+    render_tokens(out, &view.status);
     if let Some(worktree) = view.status.space.worktree() {
         render_agent(out, worktree, now);
     }
@@ -271,6 +272,24 @@ fn render_transcripts(out: &mut Text, view: &StatusView, palette: Palette) {
     if let Some(error) = &view.transcripts_error {
         writeln!(out, "  {}", palette.paint(Style::Warning, error));
     }
+}
+
+fn render_tokens(out: &mut Text, status: &SpaceStatus) {
+    let Some(turn) = &status.tokens else {
+        writeln!(out, "Tokens:        none");
+        return;
+    };
+    let responses = match turn.responses {
+        1 => "1 response".to_owned(),
+        count => format!("{count} responses"),
+    };
+    let model = turn.model.as_deref().unwrap_or("unknown model");
+    // A turn's number counts the prompts before it.
+    let number = turn.number.saturating_add(1);
+    writeln!(out, "Tokens:        turn {number}, {model}, {responses}");
+    writeln!(out, "  {}", turns::tokens(&turn.tokens));
+    let context = turns::count(turn.context);
+    writeln!(out, "  {context} context, {}", turns::cache(turn));
 }
 
 fn render_processes(out: &mut Text, status: &WorktreeStatus, palette: Palette) {

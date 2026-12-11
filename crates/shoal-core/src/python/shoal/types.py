@@ -6797,6 +6797,7 @@ class StatusViewChat:
     turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
     proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
     machine: Optional[Machine] = _runtime.field(absent=None)
+    tokens: Optional[Turn] = _runtime.field(absent=None)
     sessions: List[TerminalSession]
     sessions_error: Optional[str] = _runtime.field(absent=None)
     transcripts: List[Transcript]
@@ -6825,6 +6826,7 @@ class StatusViewWorkspace:
     turn_retry: Optional[TurnRetry] = _runtime.field(absent=None)
     proxy_retry: Optional[ProxyRetry] = _runtime.field(absent=None)
     machine: Optional[Machine] = _runtime.field(absent=None)
+    tokens: Optional[Turn] = _runtime.field(absent=None)
     sessions: List[TerminalSession]
     sessions_error: Optional[str] = _runtime.field(absent=None)
     transcripts: List[Transcript]
@@ -6975,6 +6977,16 @@ class ThreadSpace:
 
 
 @dataclass(frozen=True)
+class Tokens:
+    uncached: int
+    cache_read: int
+    cache_write_5m: int
+    cache_write_1h: int
+    output: int
+    reasoning: int
+
+
+@dataclass(frozen=True)
 class Transcript:
     agent: Agent
     session: AgentSessionId
@@ -7021,6 +7033,18 @@ class TriggerStatus:
     next_at: Optional[UnixTime] = _runtime.field(absent=None)
     last_run: Optional[TriggerRun] = _runtime.field(absent=None)
     pending: Optional[List[PendingIssue]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Turn:
+    execution: ExecutionId
+    session: AgentSessionId
+    number: int
+    model: Optional[str] = _runtime.field(absent=None)
+    responses: int
+    tokens: Tokens
+    cache_hit: bool
+    context: int
 
 
 @dataclass(frozen=True)

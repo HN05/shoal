@@ -75,6 +75,7 @@ fn view(space: SpaceDetail) -> StatusView {
             turn_retry: None,
             proxy_retry: None,
             machine: None,
+            tokens: None,
         },
         sessions: Vec::new(),
         sessions_error: None,
@@ -449,6 +450,37 @@ fn usage_and_leftovers_count_processes_beyond_those_listed() {
     let text = shown(&view);
     let usage = field(&text, "Usage:").unwrap_or_default();
     assert!(usage.ends_with(", 2 processes"), "{text}");
+}
+
+#[test]
+fn tokens_show_the_latest_turn_by_its_number_from_one() {
+    let mut view = chat_view();
+    assert_eq!(field(&shown(&view), "Tokens:"), Some("none"));
+
+    view.status.tokens = Some(from(json!({
+        "execution": "e1",
+        "session": "s1",
+        "number": 4,
+        "model": "claude-opus-5-5",
+        "responses": 1,
+        "tokens": {"uncached": 3, "cache_read": 2_000, "cache_write_5m": 40,
+            "cache_write_1h": 0, "output": 7, "reasoning": 0},
+        "cache_hit": true,
+        "context": 2_050,
+    })));
+    let text = shown(&view);
+    assert_eq!(
+        field(&text, "Tokens:"),
+        Some("turn 5, claude-opus-5-5, 1 response"),
+        "{text}"
+    );
+    assert_eq!(
+        below(&text, "Tokens:"),
+        [
+            "3 uncached, 2.0k cache reads, 40 cache writes, 7 output",
+            "2.0k context, cache hit on first request",
+        ]
+    );
 }
 
 #[test]

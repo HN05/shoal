@@ -65,6 +65,7 @@ impl Spaces {
             turn_retry,
             proxy_retry,
             machine: None,
+            tokens: None,
         })
     }
 

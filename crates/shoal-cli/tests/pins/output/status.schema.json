@@ -8275,6 +8275,16 @@
             "null"
           ]
         },
+        "tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Turn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "transcripts": {
           "default": [],
           "items": {
@@ -8550,6 +8560,49 @@
       ],
       "type": "string"
     },
+    "Tokens": {
+      "properties": {
+        "cache_read": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_5m": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uncached": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uncached",
+        "cache_read",
+        "cache_write_5m",
+        "cache_write_1h",
+        "output",
+        "reasoning"
+      ],
+      "type": "object"
+    },
     "Transcript": {
       "properties": {
         "agent": {
@@ -8652,6 +8705,53 @@
           "type": "object"
         }
       ]
+    },
+    "Turn": {
+      "properties": {
+        "cache_hit": {
+          "type": "boolean"
+        },
+        "context": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "responses": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "tokens": {
+          "$ref": "#/$defs/Tokens"
+        }
+      },
+      "required": [
+        "execution",
+        "session",
+        "number",
+        "responses",
+        "tokens",
+        "cache_hit",
+        "context"
+      ],
+      "type": "object"
     },
     "TurnFailure": {
       "enum": [

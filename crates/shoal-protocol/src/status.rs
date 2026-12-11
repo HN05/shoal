@@ -61,6 +61,9 @@ pub struct SpaceStatus {
     pub proxy_retry: Option<crate::executions::ProxyRetry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<crate::hub::Machine>,
+    /// The latest turn whose usage the space's agents recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<crate::usage::Turn>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
