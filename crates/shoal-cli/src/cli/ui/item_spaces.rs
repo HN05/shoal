@@ -201,11 +201,6 @@ async fn selected_all(ctx: &Context, looked_up: Vec<Target>) -> Result<Given> {
     for target in looked_up {
         match target {
             Target::Set(set) => {
-                ensure!(
-                    !set.members.is_empty(),
-                    "{} names no space you read",
-                    set.set
-                );
                 let members = set.members.iter().map(|member| &member.id);
                 given.spaces.extend(members.map(SpaceSelector::id));
                 given.sets.push(set);
@@ -262,7 +257,7 @@ pub struct LookedUp(Target);
 async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
     Ok(LookedUp(match space {
         SpaceArg::Space(selector) => Target::Named(selector),
-        SpaceArg::Set(set) => Target::Set(space_sets::resolve(ctx, set).await?),
+        SpaceArg::Set(set) => Target::Set(space_sets::resolve(ctx, set).await?.named()?),
         SpaceArg::Item(item) => {
             let choice = choice_for(ctx, &item).await?;
             Target::Item(item, choice)

@@ -49,6 +49,17 @@ pub(super) async fn resolve(ctx: &Context, set: Set) -> Result<SetSpaces> {
 }
 
 impl SetSpaces {
+    /// It, refused when it names no space the caller reads, before any
+    /// other target opens a picker.
+    pub fn named(self) -> Result<Self> {
+        ensure!(
+            !self.members.is_empty(),
+            "{} names no space you read",
+            self.set
+        );
+        Ok(self)
+    }
+
     /// The one space it selects where a command takes one: its only member,
     /// or none where several leave a picker to choose on a terminal. None,
     /// or several without a terminal, are refused, listing each.
