@@ -18,9 +18,12 @@ pub struct Memory {
 }
 
 impl Memory {
+    pub fn used(self) -> u64 {
+        self.total.saturating_sub(self.available)
+    }
+
     pub fn used_percent(self) -> f64 {
-        let used = self.total.saturating_sub(self.available);
-        used as f64 * 100.0 / self.total.max(1) as f64
+        self.used() as f64 * 100.0 / self.total.max(1) as f64
     }
 
     fn used_at_least(self, percent: u8) -> bool {
@@ -83,6 +86,17 @@ pub struct MemoryReading {
     /// machine's pressure in place of Shoal's levels; none where it reads
     /// normal or those levels decide.
     pub native: Option<NativePressure>,
+}
+
+impl MemoryReading {
+    /// The bytes in use outside Shoal's work: the machine's less the
+    /// work's. None without a reading of the work.
+    pub fn outside_work(&self) -> Option<u64> {
+        let Some(WorkMemory::Read { memory, .. }) = self.work else {
+            return None;
+        };
+        Some(self.memory.used().saturating_sub(memory.used()))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -265,3 +265,39 @@ fn the_swap_in_rate_counts_pages_per_second_and_none_for_a_falling_count() {
     assert_eq!(swap_in_rate(400, 100, Duration::from_secs(2)), None);
     assert_eq!(swap_in_rate(100, 400, Duration::ZERO), None);
 }
+
+#[test]
+fn memory_outside_the_work_is_the_machines_less_the_works() {
+    let calm = MemoryPressure {
+        critical: false,
+        stalled: false,
+        warning: false,
+        safe: true,
+    };
+    let reading = |available, work| MemoryReading {
+        memory: Memory {
+            total: 10_000,
+            available,
+        },
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work,
+        pressure: calm,
+        native: None,
+    };
+    let work = WorkMemory::Read {
+        memory: Memory {
+            total: 6_000,
+            available: 2_000,
+        },
+        stall: None,
+    };
+    assert_eq!(reading(3_000, Some(work)).outside_work(), Some(3_000));
+    // A work reading past the machine's, as a process tree's sum can be,
+    // leaves nothing outside.
+    assert_eq!(reading(7_000, Some(work)).outside_work(), Some(0));
+    assert_eq!(reading(3_000, None).outside_work(), None);
+    let unread = Some(WorkMemory::Unread);
+    assert_eq!(reading(3_000, unread).outside_work(), None);
+}
