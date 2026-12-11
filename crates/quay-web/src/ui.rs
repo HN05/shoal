@@ -1,6 +1,8 @@
 //! The page: the core's screen laid out as T3 Code lays its own out, with
 //! what only this client holds, such as whether the sidebar shows.
+mod draft;
 mod icons;
+mod items;
 mod shell;
 mod sidebar;
 mod thread;
@@ -46,12 +48,16 @@ fn Page(sample: Sample) -> impl IntoView {
 enum Subject {
     Empty,
     Thread(String),
+    Draft(String),
+    Items(String),
 }
 
 fn subject(main: &Main) -> Subject {
     match main {
+        Main::Empty => Subject::Empty,
         Main::Thread(view) => Subject::Thread(view.space.to_string()),
-        _ => Subject::Empty,
+        Main::Draft(view) => Subject::Draft(view.project.clone()),
+        Main::Items(view) => Subject::Items(view.repository.clone()),
     }
 }
 
@@ -64,6 +70,8 @@ fn MainPane() -> impl IntoView {
             {move || match shown.get() {
                 Subject::Empty => view! { <Empty /> }.into_any(),
                 Subject::Thread(_) => view! { <thread::Thread /> }.into_any(),
+                Subject::Draft(_) => view! { <draft::Draft /> }.into_any(),
+                Subject::Items(_) => view! { <items::Items /> }.into_any(),
             }}
         </main>
     }

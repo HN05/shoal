@@ -1,0 +1,46 @@
+.draft {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  padding: var(--gutter);
+}
+
+.draft .column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.draft-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.draft-branch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: flex-start;
+  width: min(100%, 24rem);
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.draft-branch:focus-within {
+  border-color: var(--accent);
+}
+
+.draft-branch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  outline: none;
+}
