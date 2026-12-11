@@ -25,6 +25,7 @@ fn tokens_count_the_input_the_cache_held_apart_from_the_rest() {
             reasoning: 20,
         }
     );
+    assert_eq!((tokens.input(), tokens.cache_writes()), (4_500, 400));
 }
 
 #[test]
@@ -44,5 +45,29 @@ fn tokens_never_count_below_zero_when_a_tool_reports_parts_larger_than_the_whole
             tokens.cache_write_1h
         ),
         (0, 0, 5)
+    );
+}
+
+#[test]
+fn tokens_add_each_part_to_its_own() {
+    let one = Tokens {
+        uncached: 1,
+        cache_read: 2,
+        cache_write_5m: 3,
+        cache_write_1h: 4,
+        output: 5,
+        reasoning: 6,
+    };
+    let sum = one.plus(one);
+    assert_eq!(
+        sum,
+        Tokens {
+            uncached: 2,
+            cache_read: 4,
+            cache_write_5m: 6,
+            cache_write_1h: 8,
+            output: 10,
+            reasoning: 12,
+        }
     );
 }

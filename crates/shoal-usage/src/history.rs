@@ -2,7 +2,9 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde::Deserialize;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::log::{self, EntryClass, Query, Sequence};
+use shoal_store::log::{self, Entry, EntryClass, Query, Sequence};
+
+use crate::{record::Usage, turns::Recorded};
 
 /// How many entries one read of the log takes.
 const PAGE: u32 = 1_000;
@@ -19,12 +21,7 @@ pub(crate) fn responses(db: &Connection, space: &SpaceId) -> Result<Vec<String>>
     let mut responses = Vec::new();
     let mut after = Sequence::START;
     loop {
-        let query = Query {
-            space: Some(space.clone()),
-            class: Some(EntryClass::Usage),
-            ..Query::after(after, PAGE)
-        };
-        let entries = log::entries(db, &query)?;
+        let entries = log::entries(db, &usage_after(space, after))?;
         let read = entries.len();
         for entry in entries {
             after = entry.header.sequence;
@@ -35,6 +32,62 @@ pub(crate) fn responses(db: &Connection, space: &SpaceId) -> Result<Vec<String>>
             return Ok(responses);
         }
     }
+}
+
+/// The newest [`PAGE`] usage records of the space `space`, oldest first.
+pub(crate) fn newest(db: &Connection, space: &SpaceId) -> Result<Vec<Recorded>> {
+    let query = Query {
+        space: Some(space.clone()),
+        class: Some(EntryClass::Usage),
+        ..Query::newest(PAGE)
+    };
+    let mut records = recorded(log::entries(db, &query)?)?;
+    records.reverse();
+    Ok(records)
+}
+
+/// The usage records of the space `space` after `after`, oldest first,
+/// read a page at a time until `enough` holds of those read.
+pub(crate) fn after(
+    db: &Connection,
+    space: &SpaceId,
+    mut after: Sequence,
+    enough: impl Fn(&[Recorded]) -> bool,
+) -> Result<Vec<Recorded>> {
+    let mut records = Vec::new();
+    loop {
+        let entries = log::entries(db, &usage_after(space, after))?;
+        let read = entries.len();
+        after = entries.last().map_or(after, |entry| entry.header.sequence);
+        records.extend(recorded(entries)?);
+        if read < PAGE as usize || enough(&records) {
+            return Ok(records);
+        }
+    }
+}
+
+/// A page of the usage entries of the space `space` after `after`.
+fn usage_after(space: &SpaceId, after: Sequence) -> Query {
+    Query {
+        space: Some(space.clone()),
+        class: Some(EntryClass::Usage),
+        ..Query::after(after, PAGE)
+    }
+}
+
+/// The records `entries` hold.
+fn recorded(entries: Vec<Entry>) -> Result<Vec<Recorded>> {
+    (entries.into_iter())
+        .filter_map(|entry| {
+            let body = entry.body?;
+            let header = entry.header;
+            Some(body.decode::<Usage>().map(|usage| Recorded {
+                sequence: header.sequence,
+                at: header.at,
+                usage,
+            }))
+        })
+        .collect()
 }
 
 #[cfg(test)]
