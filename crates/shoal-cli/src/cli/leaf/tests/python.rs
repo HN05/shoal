@@ -90,6 +90,11 @@ fn each_call_runs_the_arguments_it_names() -> Result<()> {
             absent: &["args"],
         },
         Call {
+            call: json!(["start", ["shoal"], {"machine": true}]),
+            given: &[("repository", &["shoal"]), ("machine", &[""])],
+            absent: &[],
+        },
+        Call {
             call: json!(["branch.rename", ["next"], {}]),
             given: &[("branch", &["next"])],
             absent: &["workspace"],

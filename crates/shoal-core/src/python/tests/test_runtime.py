@@ -88,7 +88,7 @@ class Calls(unittest.TestCase):
     def test_a_command_runs_with_json_and_its_flags(self):
         self.prints(json.dumps([]))
         self.assertEqual(shoal.ci.ls(pr=12, branch="main"), [])
-        self.assertEqual(self.argv(), ["ci", "ls", "--json", "--branch=main", "--pr=12"])
+        self.assertEqual(self.argv(), ["ci", "ls", "--branch=main", "--pr=12", "--json"])
 
     def test_positionals_follow_a_separator(self):
         self.prints(json.dumps(sample("output/forge/api")))
