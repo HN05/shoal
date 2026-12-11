@@ -21,6 +21,9 @@ dependencies = ["quay-core", "shoal-client", "shoal-ids", "shoal-protocol", "sho
 dependencies = ["quay-core", "quay-native", "shoal-client", "shoal-protocol"]
 dev-dependencies = ["shoal-core"]
 
+[quay-web]
+dependencies = ["quay-core", "shoal-ids", "shoal-protocol"]
+
 [shoal]
 dependencies = ["shoal-cli", "shoal-daemon"]
 dev-dependencies = [

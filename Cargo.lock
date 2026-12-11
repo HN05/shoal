@@ -3290,6 +3290,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quay-web"
+version = "0.1.0"
+dependencies = [
+ "quay-core",
+ "serde",
+ "serde_json",
+ "shoal-ids",
+ "shoal-protocol",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

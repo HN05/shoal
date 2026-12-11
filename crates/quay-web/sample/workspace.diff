@@ -1,0 +1,32 @@
+diff --git a/src/editor/save.ts b/src/editor/save.ts
+index 3b1c2aa..9d0e4f1 100644
+--- a/src/editor/save.ts
++++ b/src/editor/save.ts
+@@ -11,7 +11,8 @@ export async function save(note: Note, patch: Patch) {
+   const edit = { id: nanoid(), note: note.id, patch, queuedAt: Date.now() };
+   note.apply(patch);
+-  socket.sendEdit(edit);
++  await enqueue(edit);
++  void drain();
+   return edit.id;
+ }
+diff --git a/src/sync/drain.ts b/src/sync/drain.ts
+new file mode 100644
+index 0000000..5c7e2b4
+--- /dev/null
++++ b/src/sync/drain.ts
+@@ -0,0 +1,14 @@
++import { oldestFirst, remove } from "./queue";
++
++export async function drain() {
++  for (const edit of await oldestFirst()) {
++    try {
++      await socket.sendEdit(edit);
++      await remove(edit.id);
++    } catch (error) {
++      return { stoppedAt: edit.id, error };
++    }
++  }
++  return { stoppedAt: null };
++}
++

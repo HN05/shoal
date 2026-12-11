@@ -1,0 +1,21 @@
+[package]
+name = "quay-web"
+version = "0.1.0"
+description = "Quay's web client: a Leptos shell over the core's view models"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[package.metadata.shoal]
+wasm32 = true
+
+[lints]
+workspace = true
+
+[dependencies]
+quay-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shoal-ids.workspace = true
+shoal-protocol.workspace = true

@@ -1,0 +1,782 @@
+[
+ {
+  "kind": "repository",
+  "record": {
+   "id": "r1",
+   "number": 1,
+   "path": "/home/dev/src/harbor",
+   "source": "/home/dev/src/harbor",
+   "last_used": 1799999970,
+   "name": "harbor",
+   "workspaces_dir": "/home/dev"
+  }
+ },
+ {
+  "kind": "repository",
+  "record": {
+   "id": "r2",
+   "number": 2,
+   "path": "/home/dev/src/harbor-api",
+   "source": "/home/dev/src/harbor-api",
+   "last_used": 1799996000,
+   "name": "harbor-api",
+   "workspaces_dir": "/home/dev"
+  }
+ },
+ {
+  "kind": "repository",
+  "record": {
+   "id": "r3",
+   "number": 3,
+   "path": "/home/dev/src/fieldnotes",
+   "source": "/home/dev/src/fieldnotes",
+   "last_used": 1799910000,
+   "name": "fieldnotes",
+   "workspaces_dir": "/home/dev"
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s1",
+    "number": 41,
+    "name": "Sync offline edits on reconnect",
+    "repository_id": "r1",
+    "worktree_id": "s1",
+    "worktree_number": 0,
+    "path": "/home/dev/r1/feat/offline-sync",
+    "branch": "feat/offline-sync",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799994600,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s1",
+     "number": 0,
+     "path": "/home/dev/r1/feat/offline-sync",
+     "branch": "feat/offline-sync"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "running",
+      "turn": "working"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    },
+    "progress": {
+     "status": "Queueing edits in IndexedDB; replay is next",
+     "current": 3,
+     "updated_at": 1799999960,
+     "steps": [
+      {
+       "name": "Reproduce the lost edit on reload",
+       "done": true
+      },
+      {
+       "name": "Write each edit to the queue before sending",
+       "done": true
+      },
+      {
+       "name": "Replay the queue on reconnect, oldest first",
+       "done": false
+      },
+      {
+       "name": "Resolve conflicts by server time",
+       "done": false
+      },
+      {
+       "name": "Cover reload and reconnect in tests",
+       "done": false
+      }
+     ]
+    }
+   },
+   "agent": {
+    "state": "working",
+    "agent": "claude",
+    "since": 1799999960
+   }
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s2",
+    "number": 46,
+    "name": "Review the replay order",
+    "repository_id": "r1",
+    "mode": "review",
+    "agent": "codex",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799999100,
+    "parent": {
+     "id": "s1",
+     "number": 41,
+     "name": "Sync offline edits on reconnect"
+    },
+    "workdir": {
+     "kind": "checkout",
+     "path": "/home/dev/src/r1"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "running",
+      "turn": "idle"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": {
+    "state": "idle",
+    "agent": "claude",
+    "since": 1799999700
+   }
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s3",
+    "number": 39,
+    "name": "Fix the flaky checkout test",
+    "repository_id": "r1",
+    "worktree_id": "s3",
+    "worktree_number": 0,
+    "path": "/home/dev/r1/fix/flaky-checkout-test",
+    "branch": "fix/flaky-checkout-test",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799991000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s3",
+     "number": 0,
+     "path": "/home/dev/r1/fix/flaky-checkout-test",
+     "branch": "fix/flaky-checkout-test"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "running",
+      "turn": "waiting"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": {
+    "state": "waiting",
+    "agent": "claude",
+    "since": 1799998500
+   }
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s4",
+    "number": 37,
+    "name": "Dark mode for the notes editor",
+    "repository_id": "r1",
+    "worktree_id": "s4",
+    "worktree_number": 0,
+    "path": "/home/dev/r1/feat/editor-dark-mode",
+    "branch": "feat/editor-dark-mode",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799986000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s4",
+     "number": 0,
+     "path": "/home/dev/r1/feat/editor-dark-mode",
+     "branch": "feat/editor-dark-mode"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "stopped"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": null
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s5",
+    "number": 44,
+    "name": "Plan the export format",
+    "repository_id": "r1",
+    "mode": "plan",
+    "agent": "codex",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799980000,
+    "parent": null,
+    "workdir": {
+     "kind": "checkout",
+     "path": "/home/dev/src/r1"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "queued",
+      "start": "launch"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": null
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s6",
+    "number": 33,
+    "name": "Rate limit the public search endpoint",
+    "repository_id": "r2",
+    "worktree_id": "s6",
+    "worktree_number": 0,
+    "path": "/home/dev/r2/feat/search-rate-limit",
+    "branch": "feat/search-rate-limit",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799997000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s6",
+     "number": 0,
+     "path": "/home/dev/r2/feat/search-rate-limit",
+     "branch": "feat/search-rate-limit"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "running",
+      "turn": "waiting"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": {
+    "state": "waiting",
+    "agent": "claude",
+    "since": 1799999800
+   }
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s7",
+    "number": 31,
+    "name": "Upgrade to Node 24",
+    "repository_id": "r2",
+    "worktree_id": "s7",
+    "worktree_number": 0,
+    "path": "/home/dev/r2/chore/node-24",
+    "branch": "chore/node-24",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799970000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s7",
+     "number": 0,
+     "path": "/home/dev/r2/chore/node-24",
+     "branch": "chore/node-24"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "stopped"
+     },
+     "work": {
+      "blocked": true
+     },
+     "retention": []
+    }
+   },
+   "agent": null
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s8",
+    "number": 28,
+    "name": "Cache search results",
+    "repository_id": "r2",
+    "worktree_id": "s8",
+    "worktree_number": 0,
+    "path": "/home/dev/r2/perf/search-cache",
+    "branch": "perf/search-cache",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799940000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s8",
+     "number": 0,
+     "path": "/home/dev/r2/perf/search-cache",
+     "branch": "perf/search-cache"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "failed"
+     },
+     "work": {
+      "blocked": false
+     },
+     "retention": []
+    }
+   },
+   "agent": null
+  }
+ },
+ {
+  "kind": "space",
+  "record": {
+   "space": {
+    "id": "s9",
+    "number": 12,
+    "name": "Rewrite the quickstart guide",
+    "repository_id": "r3",
+    "worktree_id": "s9",
+    "worktree_number": 0,
+    "path": "/home/dev/r3/docs/quickstart",
+    "branch": "docs/quickstart",
+    "state": "ready",
+    "error": null,
+    "checkout": {
+     "state": "created",
+     "base": {
+      "commit": "abc"
+     },
+     "git_dir": "/admin"
+    },
+    "setup_skipped": false,
+    "base_workspace": null,
+    "mode": "worker",
+    "agent": "claude",
+    "links": {
+     "issues": [],
+     "prs": [],
+     "opened": [],
+     "related": []
+    },
+    "disposable": false,
+    "started_at": 1799800000,
+    "parent": null,
+    "workdir": {
+     "kind": "worktree",
+     "id": "s9",
+     "number": 0,
+     "path": "/home/dev/r3/docs/quickstart",
+     "branch": "docs/quickstart"
+    },
+    "space_state": {
+     "presence": {
+      "state": "ready"
+     },
+     "agent": {
+      "state": "stopped"
+     },
+     "work": {
+      "blocked": false,
+      "done": {
+       "head": "abc",
+       "cleanup": true,
+       "integrated": false
+      }
+     },
+     "retention": []
+    }
+   },
+   "agent": null
+  }
+ },
+ {
+  "kind": "link",
+  "record": {
+   "id": "pr-512",
+   "space_id": "s1",
+   "kind": "pr",
+   "url": "https://git.example.com/harbor/harbor/pulls/512",
+   "relation": "assigned",
+   "title": "Sync offline edits on reconnect",
+   "state": "open",
+   "head": null,
+   "checks": [
+    {
+     "name": "ci / test",
+     "state": "success",
+     "complete": true
+    },
+    {
+     "name": "ci / lint",
+     "state": "success",
+     "complete": true
+    },
+    {
+     "name": "ci / e2e",
+     "state": "pending",
+     "complete": false
+    }
+   ],
+   "conflict": false,
+   "lookup_errors": []
+  }
+ },
+ {
+  "kind": "link",
+  "record": {
+   "id": "pr-508",
+   "space_id": "s3",
+   "kind": "pr",
+   "url": "https://git.example.com/harbor/harbor/pulls/508",
+   "relation": "assigned",
+   "title": "Fix the flaky checkout test",
+   "state": "open",
+   "head": null,
+   "checks": [
+    {
+     "name": "ci / test",
+     "state": "failure",
+     "complete": true
+    },
+    {
+     "name": "ci / lint",
+     "state": "success",
+     "complete": true
+    }
+   ],
+   "conflict": false,
+   "lookup_errors": []
+  }
+ },
+ {
+  "kind": "link",
+  "record": {
+   "id": "pr-497",
+   "space_id": "s4",
+   "kind": "pr",
+   "url": "https://git.example.com/harbor/harbor/pulls/497",
+   "relation": "assigned",
+   "title": "Dark mode for the notes editor",
+   "state": "merged",
+   "head": null,
+   "checks": [
+    {
+     "name": "ci / test",
+     "state": "success",
+     "complete": true
+    }
+   ],
+   "conflict": false,
+   "lookup_errors": []
+  }
+ },
+ {
+  "kind": "link",
+  "record": {
+   "id": "pr-88",
+   "space_id": "s9",
+   "kind": "pr",
+   "url": "https://git.example.com/harbor/harbor/pulls/88",
+   "relation": "assigned",
+   "title": "Rewrite the quickstart guide",
+   "state": "merged",
+   "head": null,
+   "checks": [],
+   "conflict": false,
+   "lookup_errors": []
+  }
+ },
+ {
+  "kind": "thread",
+  "record": {
+   "id": 1,
+   "space_number": 39,
+   "item": 1,
+   "selector": "s39/t1",
+   "space_id": "s3",
+   "space": "Fix the flaky checkout test",
+   "kind": "question",
+   "name": "Mock the clock or the gateway?",
+   "opener": "space",
+   "holder": {
+    "kind": "user"
+   },
+   "created_at": 1799998500,
+   "posts": [
+    {
+     "id": 1,
+     "created_at": 1799998500,
+     "side": "opener",
+     "sender": "space",
+     "text": "The test fails when the payment gateway's sandbox answers slowly. I can fix it two ways:\n\n1. **Mock the clock**, so the timeout never fires in the test.\n2. **Mock the gateway**, so the test no longer calls the sandbox.\n\nThe second also makes the suite run offline. Which do you want?"
+    }
+   ]
+  }
+ },
+ {
+  "kind": "thread",
+  "record": {
+   "id": 2,
+   "space_number": 41,
+   "item": 2,
+   "selector": "s41/t2",
+   "space_id": "s1",
+   "space": "Sync offline edits on reconnect",
+   "kind": "question",
+   "name": "Last write wins?",
+   "opener": "space",
+   "holder": {
+    "kind": "space",
+    "id": "s1"
+   },
+   "created_at": 1799996000,
+   "posts": [
+    {
+     "id": 2,
+     "created_at": 1799996000,
+     "side": "opener",
+     "sender": "space",
+     "text": "Two devices can edit one note offline. Should the last write win per note, or per field?"
+    },
+    {
+     "id": 3,
+     "created_at": 1799996200,
+     "side": "holder",
+     "sender": "user",
+     "text": "Per note. The server's time breaks ties."
+    }
+   ]
+  }
+ },
+ {
+  "kind": "approval",
+  "record": {
+   "space_number": 33,
+   "item": 1,
+   "selector": "s33/ap1",
+   "space_id": "s6",
+   "space": "Rate limit the public search endpoint",
+   "target": "issue_open",
+   "name": "issue",
+   "specification": {
+    "issue": {
+     "title": "Search counters need their own table",
+     "body": "The sliding window keeps one counter per API key and minute.\n\n- The `requests` table has no index on `(key, minute)`.\n- A new `search_counters` table keeps the window cheap to read.",
+     "labels": [
+      "type/feature"
+     ],
+     "assignees": [],
+     "milestone": null,
+     "attachments": []
+    },
+    "link": false
+   },
+   "lifetime": "lease",
+   "reason": "The migration is outside this PR's scope",
+   "status": "pending",
+   "created_at": 1799999800,
+   "decided_at": null,
+   "active": true,
+   "warnings": [
+    "No area label"
+   ]
+  }
+ },
+ {
+  "kind": "alert",
+  "record": {
+   "id": 7,
+   "seq": 7,
+   "created_at": 1799997400,
+   "kind": "message",
+   "sender": "user",
+   "recipient": {
+    "number": 41,
+    "id": "s1",
+    "name": "Sync offline edits on reconnect"
+   },
+   "message": "Stop at the first failed replay; do not skip an edit.",
+   "read": true
+  }
+ }
+]

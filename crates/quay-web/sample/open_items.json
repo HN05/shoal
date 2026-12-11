@@ -1,0 +1,115 @@
+[
+ {
+  "kind": "open_items",
+  "record": {
+   "repository_id": "r1",
+   "read_at": 1799999880,
+   "error": null
+  }
+ },
+ {
+  "kind": "open_item",
+  "record": {
+   "repository_id": "r1",
+   "item": {
+    "kind": "issue",
+    "number": 520,
+    "url": "https://git.example.com/harbor/harbor/issues/520",
+    "title": "Export notes as CSV",
+    "state": "open",
+    "labels": [
+     "type/feature"
+    ],
+    "assignees": [],
+    "milestone": null
+   },
+   "spaces": [],
+   "queued": [],
+   "blocks": []
+  }
+ },
+ {
+  "kind": "open_item",
+  "record": {
+   "repository_id": "r1",
+   "item": {
+    "kind": "issue",
+    "number": 517,
+    "url": "https://git.example.com/harbor/harbor/issues/517",
+    "title": "Search misses notes with emoji titles",
+    "state": "open",
+    "labels": [
+     "type/bug"
+    ],
+    "assignees": [],
+    "milestone": null
+   },
+   "spaces": [],
+   "queued": [],
+   "blocks": []
+  }
+ },
+ {
+  "kind": "open_item",
+  "record": {
+   "repository_id": "r1",
+   "item": {
+    "kind": "issue",
+    "number": 511,
+    "url": "https://git.example.com/harbor/harbor/issues/511",
+    "title": "Speed up the first sync",
+    "state": "open",
+    "labels": [
+     "type/performance"
+    ],
+    "assignees": [],
+    "milestone": null
+   },
+   "spaces": [],
+   "queued": [],
+   "blocks": []
+  }
+ },
+ {
+  "kind": "open_item",
+  "record": {
+   "repository_id": "r1",
+   "item": {
+    "kind": "pr",
+    "number": 512,
+    "url": "https://git.example.com/harbor/harbor/pulls/512",
+    "title": "Sync offline edits on reconnect",
+    "state": "open",
+    "labels": [
+     "type/feature"
+    ],
+    "assignees": [],
+    "milestone": null
+   },
+   "spaces": [],
+   "queued": [],
+   "blocks": []
+  }
+ },
+ {
+  "kind": "open_item",
+  "record": {
+   "repository_id": "r1",
+   "item": {
+    "kind": "pr",
+    "number": 508,
+    "url": "https://git.example.com/harbor/harbor/pulls/508",
+    "title": "Fix the flaky checkout test",
+    "state": "open",
+    "labels": [
+     "type/test"
+    ],
+    "assignees": [],
+    "milestone": null
+   },
+   "spaces": [],
+   "queued": [],
+   "blocks": []
+  }
+ }
+]

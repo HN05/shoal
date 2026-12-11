@@ -1,0 +1,14 @@
+[
+ {
+  "workspace_id": "s1",
+  "workspace": "Sync offline edits on reconnect",
+  "execution_id": "e1",
+  "started_at": 1799999100,
+  "has_run": true,
+  "kind": "web",
+  "url": "http://localhost:5173",
+  "id": "l1",
+  "name": "web",
+  "host": "zmx"
+ }
+]
