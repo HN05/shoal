@@ -29,6 +29,10 @@ pub fn chevron() -> impl IntoView {
     icon(r#"<path d="m9 6 6 6-6 6"/>"#)
 }
 
+pub fn send() -> impl IntoView {
+    icon(r#"<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>"#)
+}
+
 pub fn terminal() -> impl IntoView {
     icon(
         r#"<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 14.5h4"/>"#,
@@ -53,4 +57,12 @@ pub fn branch() -> impl IntoView {
 
 pub fn close() -> impl IntoView {
     icon(r#"<path d="m6 6 12 12M18 6 6 18"/>"#)
+}
+
+pub fn check() -> impl IntoView {
+    icon(r#"<path d="m5.5 12.5 4.5 4.5 8.5-10"/>"#)
+}
+
+pub fn alert() -> impl IntoView {
+    icon(r#"<path d="M12 4 3.5 19h17Z"/><path d="M12 10v4M12 16.5h.01"/>"#)
 }

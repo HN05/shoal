@@ -57,3 +57,9 @@ pub fn apply_theme(theme: Theme) {
     // Setting an attribute with a valid name cannot fail.
     let _ = root.set_attribute("data-theme", name);
 }
+
+/// Whether the user types on a screen, where Enter starts a new line and
+/// only the button sends.
+pub fn types_on_screen() -> bool {
+    (window().match_media("(pointer: coarse)").ok().flatten()).is_some_and(|query| query.matches())
+}

@@ -1,5 +1,8 @@
 //! The thread view: the selected space's header, timeline, plan, requests
 //! and composer.
+mod composer;
+mod plan;
+mod requests;
 mod timeline;
 mod work;
 
@@ -10,9 +13,11 @@ use quay_core::{
     views::{
         Action, Main, Screen,
         drawer::Drawer,
-        thread::{Header, StepState, ThreadView, Toolbar},
+        thread::{Header, StepState, ThreadView, Toolbar, UsageView},
     },
 };
+
+pub use composer::Composer;
 
 use super::{
     icons,
@@ -44,6 +49,24 @@ pub fn Thread() -> impl IntoView {
         <Top />
         <timeline::Timeline />
         <TerminalDrawer />
+        <div class="dock">
+            <div class="column">
+                <plan::Plan />
+                <requests::Requests />
+                <Composer
+                    composer=|screen: &Screen| thread(screen).map(|view| view.composer.clone())
+                    footer=|screen: &Screen| thread(screen)?.usage.as_ref().map(usage_line)
+                />
+            </div>
+        </div>
+    }
+}
+
+/// What the agent's latest response used, as the composer's foot shows it.
+fn usage_line(usage: &UsageView) -> String {
+    match &usage.model {
+        Some(model) => format!("{model} · {} context", usage.context),
+        None => format!("{} context", usage.context),
     }
 }
 
@@ -174,3 +197,6 @@ fn terminal_drawer(drawer: Drawer) -> impl IntoView {
         </section>
     }
 }
+
+#[cfg(test)]
+mod tests;
