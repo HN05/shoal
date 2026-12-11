@@ -241,7 +241,11 @@ fn a_burst_while_a_machine_is_dark_waits_in_the_pool_for_it_to_return() {
         wait_for("the server's claim of one", || {
             (on_machine(&machines, &names, &machines.server_id) == 1).then_some(())
         });
-        assert_eq!(pooled(&machines), 2);
+        // The hub lists the claimed space before its grant takes the start
+        // out of the pool.
+        wait_for("the rest still in the pool", || {
+            (pooled(&machines) == 2).then_some(())
+        });
     });
     wait_for("the desk's claims of the rest", || {
         (on_machine(&machines, &names, &desk_id) == 2).then_some(())
