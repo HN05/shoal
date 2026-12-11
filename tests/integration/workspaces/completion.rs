@@ -16,9 +16,9 @@ fn done_records_a_summary_that_status_shows() {
 
 fn install_done_hook(fixture: &Fixture) -> PathBuf {
     let hook = fixture.root.path().join("done hook.sh");
-    install_test_script(
+    install_hook_script(
         &hook,
-        "#!/bin/sh\nprintf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$SHOAL_HOOK\" \"$SHOAL_WORKSPACE\" \"$SHOAL_SPACE\" \"$SHOAL_WORKSPACE_PATH\" \"$PWD\" \"$SHOAL_STATE_DIR\" \"$SHOAL_DONE_CHOICE\" \"${SHOAL_SCOPE_TOKEN-unset}\" \"${SHOAL_EXECUTION_ID-unset}\" \"${SHOAL_RESERVED_PORT_ENV-unset}\" >> \"$HOME/done-events\"\n",
+        "printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$SHOAL_HOOK\" \"$SHOAL_WORKSPACE\" \"$SHOAL_SPACE\" \"$SHOAL_WORKSPACE_PATH\" \"$PWD\" \"$SHOAL_STATE_DIR\" \"$SHOAL_DONE_CHOICE\" \"${SHOAL_SCOPE_TOKEN-unset}\" \"${SHOAL_EXECUTION_ID-unset}\" \"${SHOAL_RESERVED_PORT_ENV-unset}\" >> \"$HOME/done-events\"\n",
     );
     hook
 }
@@ -27,9 +27,9 @@ fn install_done_hook(fixture: &Fixture) -> PathBuf {
 fn agent_exit_hook_exposes_custom_agent_results_without_completing_the_assignment() {
     let fixture = Fixture::with_config(Some("hooks.post_agent_exit = '/usr/bin/false'\n"));
     let hook = fixture.root.path().join("agent-exit.sh");
-    install_test_script(
+    install_hook_script(
         &hook,
-        "#!/bin/sh\nprintf '%s|%s|%s|%s|%s|%s|%s\\n' \"$SHOAL_HOOK\" \"$SHOAL_WORKSPACE\" \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$SHOAL_AGENT_EXIT_COMPLETE\" \"${SHOAL_SCOPE_TOKEN-unset}\" \"${SHOAL_DONE_CHOICE-unset}\" >> \"$HOME/agent-exits\"\n",
+        "printf '%s|%s|%s|%s|%s|%s|%s\\n' \"$SHOAL_HOOK\" \"$SHOAL_WORKSPACE\" \"$SHOAL_AGENT\" \"$SHOAL_AGENT_EXIT_CODE\" \"$SHOAL_AGENT_EXIT_COMPLETE\" \"${SHOAL_SCOPE_TOKEN-unset}\" \"${SHOAL_DONE_CHOICE-unset}\" >> \"$HOME/agent-exits\"\n",
     );
     set_repository_toml(
         &fixture,
@@ -101,10 +101,10 @@ fn agent_exit_hook_exposes_custom_agent_results_without_completing_the_assignmen
 fn agent_exit_hook_can_signal_completion_without_a_post_done_hook() {
     let fixture = Fixture::new();
     let hook = fixture.root.path().join("finish-assignment");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!(
-            "#!/bin/sh\nexec '{}' --json done \"$SHOAL_SPACE\"\n",
+        &format!(
+            "exec '{}' --json done \"$SHOAL_SPACE\"\n",
             support::shoal_binary()
         ),
     );
@@ -143,9 +143,9 @@ fn agent_exit_acknowledgement_does_not_wait_for_the_hook() {
             .unwrap()
             .success()
     );
-    install_test_script(
+    install_hook_script(
         &hook,
-        "#!/bin/sh\ntouch \"$HOME/exit-started\"\nread release < \"$HOME/release-exit\"\ntouch \"$HOME/exit-finished\"\n",
+        "touch \"$HOME/exit-started\"\nread release < \"$HOME/release-exit\"\ntouch \"$HOME/exit-finished\"\n",
     );
     set_repository_toml(
         &fixture,

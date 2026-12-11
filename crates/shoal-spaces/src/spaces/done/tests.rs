@@ -2,7 +2,7 @@ use crate::model::Completion;
 use crate::model::HandedBack;
 use crate::spaces::done::*;
 use crate::stand_in::Fixture;
-use shoal_core::test_support::{install_test_script, repository};
+use shoal_core::test_support::{install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
@@ -104,9 +104,9 @@ async fn a_failed_hook_fails_done_and_each_repeat_runs_it_again() {
     let root = &manager.root;
     let runs = root.path().join("runs");
     let hook = root.path().join("post-done");
-    install_test_script(
+    install_hook_script(
         &hook,
-        format!("#!/bin/sh\nprintf x >> '{}'\nexit 1\n", runs.display()),
+        &format!("printf x >> '{}'\nexit 1\n", runs.display()),
     );
     manager
         .write_local_config(
@@ -440,8 +440,7 @@ async fn a_chats_post_done_hook_runs_where_it_works() {
     let chat = chat_in_repository(&manager).await;
     let ran_in = root.path().join("ran-in");
     let hook = root.path().join("post-done");
-    let script = format!("#!/bin/sh\npwd -P > '{}'\n", ran_in.display());
-    install_test_script(&hook, &script);
+    install_hook_script(&hook, &format!("pwd -P > '{}'\n", ran_in.display()));
     let config = format!(
         "hooks.post_done = '{}'\n[cleanup.done]\nenabled = false\n",
         hook.display()

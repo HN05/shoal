@@ -262,6 +262,18 @@ pub fn install_test_script(path: impl AsRef<Path>, script: impl AsRef<[u8]>) {
     install_test_script_with_mode(path, script, 0o755);
 }
 
+/// A `/bin/sh` hook that runs `body` only where Shoal runs it as a hook. It
+/// has run once outside one when this returns: macOS checks an executable on
+/// its first run, which on a loaded machine can outlast a hook's time limit.
+pub fn install_hook_script(path: impl AsRef<Path>, body: &str) {
+    let path = path.as_ref();
+    let guard = format!("[ -n \"${}\" ] || exit 0", crate::env::HOOK);
+    install_test_script(path, format!("#!/bin/sh\n{guard}\n{body}"));
+    let mut first_run = Command::new(path);
+    let ran = isolate(&mut first_run, path.parent().unwrap()).output();
+    crate::subprocess::checked_output(&path.display().to_string(), ran).unwrap();
+}
+
 /// The fixture is renamed over any earlier one, which may still be running.
 pub fn install_test_script_with_mode(path: impl AsRef<Path>, script: impl AsRef<[u8]>, mode: u32) {
     use std::{io::Write as _, os::unix::fs::PermissionsExt as _};

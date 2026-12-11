@@ -12,7 +12,7 @@ pub mod wait;
 pub mod zmx;
 
 pub use shoal_core::test_support::{
-    control_terminal_on_stdin, git, git_with_identity, install_test_script,
+    control_terminal_on_stdin, git, git_with_identity, install_hook_script, install_test_script,
     install_test_script_with_mode, printed, repository_with, set_config,
 };
 
