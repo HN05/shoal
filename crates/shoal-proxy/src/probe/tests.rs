@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Duration};
 use super::*;
 use crate::tests::{FakeUpstream, RESPONSE_CONTENT, RESPONSE_CREATED, Reply, reply, sse};
 
-/// A refused Codex request, as the proxy kept it.
 fn kept() -> StoredRequest {
     serde_json::from_value(serde_json::json!({
         "method": "POST",

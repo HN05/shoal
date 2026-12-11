@@ -1,4 +1,3 @@
-//! The proxy against a fake upstream on a loopback port.
 use std::{
     convert::Infallible,
     net::SocketAddr,
@@ -22,7 +21,6 @@ use tokio::{net::TcpListener, sync::mpsc::UnboundedReceiver};
 use super::*;
 use crate::clock;
 
-/// A request as the upstream received it.
 #[derive(Debug, Clone)]
 pub(crate) struct Received {
     pub path: String,
@@ -30,12 +28,9 @@ pub(crate) struct Received {
     pub body: String,
 }
 
-/// What the fake upstream does with a request.
 pub(crate) enum Reply {
     Answer(Response<Full<Bytes>>),
-    /// Never answer.
     Stall,
-    /// Answer with this status and a body that never ends.
     StallBody(u16),
 }
 
@@ -45,8 +40,6 @@ impl From<Response<Full<Bytes>>> for Reply {
     }
 }
 
-/// An upstream that answers each request with what `reply` returns for the
-/// requests it has received so far, the current one last.
 pub(crate) struct FakeUpstream {
     pub addr: SocketAddr,
     pub received: Arc<Mutex<Vec<Received>>>,
@@ -113,7 +106,6 @@ impl FakeUpstream {
         }
     }
 
-    /// Wait until the upstream has received `count` requests.
     pub(crate) async fn received(&self, count: usize) {
         loop {
             let arrived = self.arrived.notified();
@@ -133,7 +125,6 @@ impl FakeUpstream {
     }
 }
 
-/// Waits short enough for a test, with a budget no test reaches.
 const RETRYING: retry::Policy = retry::Policy {
     waits: ExponentialBuilder::new()
         .with_min_delay(Duration::from_millis(10))
@@ -141,7 +132,6 @@ const RETRYING: retry::Policy = retry::Policy {
     budget: Duration::from_secs(60),
 };
 
-/// A proxy for `upstream`, serving in the background, and its events.
 pub(crate) async fn proxy(upstream: Upstream) -> (SocketAddr, UnboundedReceiver<Event>) {
     proxy_with(upstream, RETRYING, Arc::new(clock::Tokio::new())).await
 }
@@ -160,8 +150,6 @@ async fn proxy_with(
     (addr, received)
 }
 
-/// A proxy for `upstream` whose waits and budget pass only as the returned
-/// clock is advanced, for tests in which the proxy gives up.
 async fn proxy_on(
     upstream: Upstream,
 ) -> (SocketAddr, UnboundedReceiver<Event>, Arc<clock::Manual>) {
@@ -170,8 +158,6 @@ async fn proxy_on(
     (addr, events, clock)
 }
 
-/// Advance `clock` whenever the proxy waits on it until `request` is
-/// answered.
 async fn drive<T>(clock: &clock::Manual, request: impl std::future::Future<Output = T>) -> T {
     tokio::pin!(request);
     loop {
@@ -182,20 +168,16 @@ async fn drive<T>(clock: &clock::Manual, request: impl std::future::Future<Outpu
     }
 }
 
-/// The events the proxy reported so far, but the requests it kept, which
-/// [`a_refused_request_is_kept_without_the_agents_credentials`] covers.
 pub(crate) fn drain(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
     (drain_all(events).into_iter())
         .filter(|event| !matches!(event, Event::Refused { .. }))
         .collect()
 }
 
-/// Every event the proxy reported so far.
 pub(crate) fn drain_all(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
     std::iter::from_fn(|| events.try_recv().ok()).collect()
 }
 
-/// What the agent receives for `request` sent to the proxy at `addr`.
 pub(crate) async fn send(
     addr: SocketAddr,
     request: hyper::http::request::Builder,
@@ -282,7 +264,6 @@ async fn an_upstream_key_replaces_the_agents_credentials() {
     for key in ["", "line\nbreak"] {
         assert!(upstream.url("").with_key(key).is_err(), "{key:?}");
     }
-    // The key never shows in what the upstream prints.
     let printed = format!("{:?}", upstream.url("").with_key("proxy-key").unwrap());
     assert!(!printed.contains("proxy-key"), "{printed}");
 }
@@ -348,7 +329,6 @@ async fn an_outage_past_its_budget_reaches_the_agent_at_once() {
         })
         .sum();
     assert!(waited <= retry::POLICY.budget, "{waited:?}");
-    // The outage outlasted its budget, so the next request fails at once.
     let attempts = upstream.requests().len();
     drive(&clock, send(addr, Request::post("/v1/messages"), "{}")).await;
     assert_eq!(upstream.requests().len(), attempts + 1);
@@ -387,7 +367,6 @@ async fn an_unreachable_upstream_is_retried_then_answers_bad_gateway() {
     );
 }
 
-/// A successful stream of `events`.
 pub(crate) fn sse(events: &str) -> Response<Full<Bytes>> {
     let mut response = reply(200, events);
     response
@@ -426,7 +405,6 @@ async fn an_overload_before_any_content_is_retried_unseen() {
     assert_eq!(headers["content-type"], "text/event-stream");
     let requests = upstream.requests();
     assert_eq!(requests.len(), 2);
-    // The proxy reads the stream, so it asks for it uncompressed.
     assert_eq!(requests[0].headers["accept-encoding"], "identity");
     assert_eq!(
         drain(&mut events),
@@ -465,7 +443,6 @@ async fn a_failure_after_content_reaches_the_agent_as_it_came() {
     let (_, _, body) = send(addr, Request::post("/v1/messages"), r#"{"stream":true}"#).await;
     assert_eq!(body, stream);
     assert_eq!(upstream.requests().len(), 1);
-    // The upstream answered: the failure came after content.
     assert_eq!(drain(&mut events), [Event::Answered(messages())]);
 }
 
@@ -495,7 +472,6 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
         })
     );
 
-    // A failure that already arrived in the stream reaches it as it came.
     let opening = format!("{RESPONSE_CREATED}{RESPONSE_OVERLOADED}");
     let reply_with = opening.clone();
     let upstream = FakeUpstream::start(move |_| sse(&reply_with)).await;
@@ -549,7 +525,6 @@ async fn a_retry_the_upstream_never_answers_gives_up_with_the_outage() {
     .await;
     let (addr, mut events, clock) = proxy_on(upstream.url("")).await;
     let request = tokio::spawn(send(addr, Request::post("/v1/messages"), "{}"));
-    // The first attempt fails, and the retry after its wait never answers.
     drive(&clock, upstream.received(2)).await;
     clock.expire().await;
     let (status, _, _) = request.await.unwrap();
@@ -614,7 +589,6 @@ async fn a_comment_that_keeps_a_stream_alive_is_no_content() {
 async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
     let upstream = FakeUpstream::start(|_| sse(MESSAGE_START)).await;
     let (addr, mut events, clock) = proxy_on(upstream.url("")).await;
-    // Claude Code gets an error, not an incomplete answer.
     let request = send(addr, Request::post("/v1/messages"), r#"{"stream":true}"#);
     let (status, _, _) = drive(&clock, request).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
@@ -630,7 +604,6 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
         })
     );
 
-    // A streaming Codex request ends its turn.
     let upstream = FakeUpstream::start(|_| sse(RESPONSE_CREATED)).await;
     let (addr, mut events, clock) = proxy_on(upstream.url("")).await;
     let request = send(addr, Request::post("/responses"), r#"{"stream":true}"#);
@@ -678,7 +651,6 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
         }]
     );
 
-    // Claude Code gets the 429 as it came, at once.
     let upstream = FakeUpstream::start(|_| {
         let mut response = reply(
             429,
@@ -708,8 +680,6 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
     );
 }
 
-/// A Claude 429 whose headers name the usage limit's reset at `reset` and
-/// its status `status`, with `retry_after` seconds when given.
 fn claude_limit(reset: &str, status: &str, retry_after: Option<&str>) -> Response<Full<Bytes>> {
     let mut response = reply(
         429,
@@ -798,7 +768,6 @@ async fn only_a_client_that_names_the_key_reaches_the_upstream() {
     let request = Request::post("/v1/messages").header(CLIENT_KEY_HEADER, "client-key");
     let (status, _, body) = send(addr, request, "{}").await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "done"));
-    // The key is the proxy's alone.
     assert!(
         upstream.requests()[0]
             .headers
@@ -822,7 +791,6 @@ async fn a_short_retry_after_does_not_hide_a_later_reset() {
     .await;
     let (addr, mut events) = proxy(upstream.url("")).await;
     send(addr, Request::post("/responses"), r#"{"stream":true}"#).await;
-    // The reset is past the budget, so the proxy hands it on at once.
     assert_eq!(upstream.requests().len(), 1);
     assert!(matches!(
         drain(&mut events)[..],
@@ -845,7 +813,6 @@ async fn a_rate_limit_inside_a_claude_stream_waits_for_the_reset_its_headers_nam
     .await;
     let (addr, mut events, _clock) = proxy_on(upstream.url("")).await;
     send(addr, Request::post("/v1/messages"), r#"{"stream":true}"#).await;
-    // The reset is past the budget, so the proxy hands it on at once.
     assert_eq!(upstream.requests().len(), 1);
     assert_eq!(
         drain(&mut events),
@@ -863,7 +830,6 @@ async fn a_rate_limit_inside_a_claude_stream_waits_for_the_reset_its_headers_nam
 #[tokio::test]
 async fn a_spent_quota_ends_the_turn_at_once_in_either_form() {
     let error = r#"{"code":"insufficient_quota","message":"Out of credits."}"#;
-    // Inside the stream, Codex gets it as it came.
     let opening = format!(
         "{RESPONSE_CREATED}event: response.failed\ndata: {}\n\n",
         format_args!(r#"{{"type":"response.failed","response":{{"error":{error}}}}}"#)
@@ -939,7 +905,6 @@ async fn a_usage_limit_inside_the_stream_ends_the_turn_at_once() {
     let (addr, mut events) = proxy(upstream.url("")).await;
     let (_, _, body) = send(addr, Request::post("/responses"), r#"{"stream":true}"#).await;
     assert_eq!(body, opening);
-    // The reset is past the budget, so the proxy does not retry it.
     assert_eq!(upstream.requests().len(), 1);
     assert_eq!(
         drain(&mut events),
@@ -970,7 +935,6 @@ async fn a_failure_whose_body_never_ends_is_retried_by_its_status() {
     assert_eq!((status, body.as_str()), (StatusCode::OK, "done"));
 }
 
-/// What a request to Anthropic's Messages API that names no model asks for.
 fn messages() -> Requested {
     Requested {
         model: None,
@@ -978,7 +942,6 @@ fn messages() -> Requested {
     }
 }
 
-/// What a request to OpenAI's Responses API that names no model asks for.
 fn responses() -> Requested {
     Requested {
         model: None,

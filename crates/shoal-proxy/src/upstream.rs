@@ -1,4 +1,3 @@
-//! The upstream the proxy forwards to.
 use anyhow::{Context, Result, ensure};
 use hyper::{Uri, header::HeaderValue};
 
@@ -6,16 +5,11 @@ use hyper::{Uri, header::HeaderValue};
 pub struct Upstream {
     scheme: String,
     authority: String,
-    /// The path before each request's, without a trailing slash.
     prefix: String,
-    /// The `Authorization` the upstream gets instead of the agent's.
     key: Option<HeaderValue>,
 }
 
 impl Upstream {
-    /// An `http` or `https` URL, such as a gateway's server root
-    /// `http://127.0.0.1:8317` or an agent's own base URL
-    /// `https://chatgpt.com/backend-api/codex`.
     pub fn parse(url: &str) -> Result<Self> {
         let uri: Uri = url
             .parse()
@@ -40,8 +34,6 @@ impl Upstream {
         })
     }
 
-    /// This upstream reached with `key` as a bearer token, such as an API key
-    /// of CLIProxyAPI's, instead of the credentials each agent sends.
     pub fn with_key(mut self, key: &str) -> Result<Self> {
         let mut value = HeaderValue::from_str(&format!("Bearer {key}"))
             .ok()
@@ -52,17 +44,14 @@ impl Upstream {
         Ok(self)
     }
 
-    /// The `Authorization` that replaces the agent's credentials.
     pub(crate) fn key(&self) -> Option<&HeaderValue> {
         self.key.as_ref()
     }
 
-    /// The upstream's `host[:port]`, which requests name as their `Host`.
     pub(crate) fn authority(&self) -> &str {
         &self.authority
     }
 
-    /// The upstream URI for a request to `path_and_query` on the proxy.
     pub(crate) fn join(&self, path_and_query: &str) -> Result<Uri> {
         let path = if path_and_query.starts_with('/') {
             path_and_query.to_owned()

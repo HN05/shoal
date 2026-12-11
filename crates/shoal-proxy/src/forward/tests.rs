@@ -8,7 +8,6 @@ use crate::{
     tests::{FakeUpstream, Reply, reply, send},
 };
 
-/// A forwarder serving on a loopback port, and its address.
 async fn serve(forwarder: Arc<Forwarder>) -> std::net::SocketAddr {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
@@ -48,7 +47,6 @@ async fn a_retry_gives_up_on_an_outage_another_request_gave_up_on() {
     let asked = Some(retry::POLICY.budget * 2);
     assert_eq!(forwarder.outage.next_wait(1, asked), None);
     clock.advance().await;
-    // A generous guard: the request gives up as soon as its wait ends.
     let answer = tokio::time::timeout(Duration::from_secs(60), request);
     let (status, _, body) = answer.await.unwrap().unwrap();
     assert_eq!(
@@ -81,7 +79,6 @@ async fn a_retry_resends_once_another_request_found_the_upstream_back() {
     // Another request succeeds while this one waits to retry.
     forwarder.outage.ended();
     clock.advance().await;
-    // A generous guard: the retry goes out as soon as its wait ends.
     let answer = tokio::time::timeout(Duration::from_secs(60), request);
     let (status, _, body) = answer.await.unwrap().unwrap();
     assert_eq!((status, body.as_str()), (StatusCode::OK, "done"));

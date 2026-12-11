@@ -1,4 +1,3 @@
-//! The clock the proxy's tests move by hand.
 use std::time::Duration;
 
 use shoal_time::UnixTime;
@@ -27,17 +26,13 @@ struct Sleeper {
     wake: tokio::sync::oneshot::Sender<()>,
 }
 
-/// The wall-clock time a [`Manual`] clock starts at.
 pub(crate) const MANUAL_UNIX_START: UnixTime = UnixTime::from_seconds(1_700_000_000);
 
 impl Manual {
-    /// Wait until something waits, then move to the end of the earliest
-    /// wait, waking everything that ends by then.
     pub(crate) async fn advance(&self) {
         self.move_to(|sleeper| !sleeper.deadline).await;
     }
 
-    /// Wait until something waits, without moving.
     pub(crate) async fn waiting(&self) {
         loop {
             let sleeping = self.sleeping.notified();
@@ -55,7 +50,6 @@ impl Manual {
         }
     }
 
-    /// [`Manual::advance`] to the earliest wait or deadline.
     pub(crate) async fn expire(&self) {
         self.move_to(|_| true).await;
     }

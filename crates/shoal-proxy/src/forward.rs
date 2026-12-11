@@ -1,4 +1,3 @@
-//! Forwarding one agent request to the upstream and its response back.
 use std::{convert::Infallible, sync::Arc, time::Duration};
 
 use bytes::Bytes;
@@ -31,7 +30,6 @@ use crate::{
 
 pub(crate) struct Forwarder {
     upstream: Upstream,
-    /// The key a client must name, when the proxy has one.
     client_key: Option<HeaderValue>,
     client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
     outage: Outage,
@@ -39,32 +37,21 @@ pub(crate) struct Forwarder {
     events: UnboundedSender<Event>,
 }
 
-/// How one attempt at a request ended.
 pub(crate) enum Attempt {
-    /// The upstream answered, and the agent gets the answer as it is.
     Answered(Response<Body>),
     Failed(Failed),
 }
 
-/// A failed attempt, with the answer the agent gets if it is the last.
 pub(crate) struct Failed {
     pub(crate) failure: Failure,
-    /// How long the upstream said it refuses requests, by any of the
-    /// times it named.
     pub(crate) wait: Option<Duration>,
-    /// The wait its `Retry-After` alone asked for.
     pub(crate) retry_after: Option<Duration>,
-    /// Whether the failure arrived inside a response stream.
     in_stream: bool,
-    /// The error object of an HTTP failure's JSON body, which the agent
-    /// hears in a failure stream in place of the HTTP failure.
     error: Option<serde_json::Value>,
     response: Response<Body>,
 }
 
 impl Failed {
-    /// A `failure` the agent hears as the proxy's own 502 for `error`, with
-    /// no wait or error of the upstream's.
     fn gateway(failure: Failure, error: &anyhow::Error) -> Self {
         Self {
             failure,
@@ -100,8 +87,7 @@ impl Forwarder {
         }
     }
 
-    /// Answer the agent's requests on `stream` until it closes. An agent
-    /// that goes away mid-response only ends its connection.
+    /// An agent that goes away mid-response only ends its connection.
     pub(crate) async fn serve_connection(self: Arc<Self>, stream: TcpStream) {
         let service = service_fn(move |request| {
             let forwarder = self.clone();
@@ -127,15 +113,12 @@ impl Forwarder {
         }
     }
 
-    /// Whether `request` names the proxy's key, when it has one.
     fn knows_key(&self, request: &Request<Incoming>) -> bool {
         self.client_key
             .as_ref()
             .is_none_or(|key| request.headers().get(crate::CLIENT_KEY_HEADER) == Some(key))
     }
 
-    /// Send `request` until the upstream answers it or the outage outlasts
-    /// its budget, then give the agent the last answer.
     async fn forward(&self, request: &Buffered) -> Response<Body> {
         let mut attempt = 1;
         loop {
@@ -208,14 +191,11 @@ impl Forwarder {
         }
     }
 
-    /// An answer to `request` ends the outage, if any.
     fn answered(&self, request: &Buffered) {
         self.outage.ended();
         self.report(Event::Answered(request.requested.clone()));
     }
 
-    /// The wait before trying again after `failed`, reported; `None` when
-    /// the agent gets the failure.
     fn wait_before_retry(
         &self,
         failed: &Failed,
@@ -235,12 +215,11 @@ impl Forwarder {
         Some(wait)
     }
 
-    /// The answer the agent gets for the last `failed` attempt. A streaming
-    /// request whose protocol ends a turn on a failure inside the stream
-    /// gets one in place of an HTTP failure, which the agent would retry
-    /// itself. Every failure is reported but one no retry fixes that the
-    /// agent hears as the upstream's HTTP failure: that one ends no turn
-    /// the proxy knows of. A spent quota still ends the turn.
+    /// A streaming request whose protocol ends a turn on a failure inside
+    /// the stream gets one in place of an HTTP failure, which the agent
+    /// would retry itself. Every failure is reported but one no retry fixes
+    /// that the agent hears as the upstream's HTTP failure: that one ends no
+    /// turn the proxy knows of. A spent quota still ends the turn.
     fn give_up(&self, failed: Failed, request: &Buffered) -> Response<Body> {
         if failed.failure == Failure::Exhausted {
             self.outage.spent();
@@ -282,19 +261,14 @@ impl Forwarder {
         failed.response
     }
 
-    /// Tell the proxy's owner, which may have stopped listening.
     fn report(&self, event: Event) {
         let _ = self.events.send(event);
     }
 }
 
-/// The most of an HTTP failure's body the proxy reads.
 const ERROR_BODY_LIMIT: usize = 1 << 20;
-/// How long the proxy waits for an HTTP failure's body.
 const ERROR_BODY_WAIT: Duration = Duration::from_secs(30);
 
-/// An HTTP failure's body, or none when it is larger than an error needs or
-/// does not arrive in time, which leaves the failure as its status says.
 async fn error_body(body: Incoming, clock: &dyn Clock) -> Bytes {
     let read = http_body_util::Limited::new(body, ERROR_BODY_LIMIT).collect();
     tokio::select! {
@@ -329,10 +303,9 @@ async fn failed_status(
     })
 }
 
-/// How long the upstream says it refuses requests, by its response's
-/// `headers` and its `error`: the latest of `Retry-After`, the error's reset
-/// and the reset of a usage limit the response says refused it, since a
-/// short Retry-After may come with that limit's far reset.
+/// The latest of `Retry-After`, the error's reset and the reset of a usage
+/// limit the response says refused it, since a short Retry-After may come
+/// with that limit's far reset.
 fn named_wait(
     headers: &hyper::HeaderMap,
     error: Option<&serde_json::Value>,
@@ -349,8 +322,6 @@ fn named_wait(
     .max()
 }
 
-/// The first events of `response`'s stream: a failure among them, or an end
-/// before any content, is an attempt that failed; content goes to the agent.
 async fn opened(protocol: Protocol, response: Response<Incoming>, clock: &dyn Clock) -> Attempt {
     let (mut parts, mut body) = response.into_parts();
     strip_hop_by_hop(&mut parts.headers);

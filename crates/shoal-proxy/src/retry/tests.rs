@@ -27,14 +27,12 @@ fn waits_double_from_a_second_to_half_a_minute() {
 async fn an_outage_is_retried_for_its_budget_until_a_request_succeeds() {
     let outage = Outage::new(POLICY, Arc::new(crate::clock::Tokio::new()));
     assert_eq!(outage.next_wait(1, None), Some(POLICY.backoff(1)));
-    // The upstream's own wait wins, but not past the budget.
     let asked = Some(Duration::from_secs(90));
     assert_eq!(outage.next_wait(2, asked), asked);
     assert_eq!(outage.bound(), Bound::Within(POLICY.budget));
     tokio::time::advance(POLICY.budget - Duration::from_secs(60)).await;
     assert_eq!(outage.bound(), Bound::Within(Duration::from_secs(60)));
     assert_eq!(outage.next_wait(3, None), Some(Duration::from_secs(4)));
-    // A wait past the budget gives up, and later requests too.
     assert_eq!(outage.next_wait(4, asked), None);
     assert_eq!(outage.next_wait(1, None), None);
     assert_eq!(outage.bound(), Bound::GivenUp);
@@ -100,7 +98,6 @@ fn an_error_that_names_its_reset_says_how_long_to_wait() {
         error_wait(&serde_json::json!({"resets_at": seconds + 86_400}), now),
         Some(Duration::from_secs(86_400))
     );
-    // A reset that has passed asks for no wait.
     assert_eq!(
         error_wait(&serde_json::json!({"resets_at": seconds - 60}), now),
         Some(Duration::ZERO)

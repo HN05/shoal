@@ -1,4 +1,3 @@
-//! Which upstream failures the proxy retries, and how long it waits.
 use std::{str::FromStr, sync::Mutex, time::Duration};
 
 use backon::ExponentialBuilder;
@@ -8,29 +7,20 @@ use std::sync::Arc;
 
 use crate::clock::Clock;
 
-/// Why an upstream request failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
-    /// A rate or usage limit refused the request.
     RateLimited,
-    /// The upstream was overloaded.
     Overloaded,
-    /// The upstream failed on its side.
     ServerError,
-    /// The upstream could not be reached.
     Unreachable,
     /// The account's quota is spent, as OpenAI's `insufficient_quota` says
     /// even on a 429: waiting does not refill it, so no retry fixes it, but
     /// the agent's turn ends on it.
     Exhausted,
-    /// Any other error, such as authentication or an invalid request, which a
-    /// retry does not fix.
     Other,
 }
 
 impl Failure {
-    /// The failure an upstream response status reports; `None` for a
-    /// success or redirect.
     pub(crate) fn of_status(status: StatusCode) -> Option<Self> {
         Some(match status.as_u16() {
             100..=399 => return None,
@@ -41,13 +31,10 @@ impl Failure {
         })
     }
 
-    /// Whether a limit of the account's refused the request, which a
-    /// later request of the same key may find lifted.
     pub fn limits(self) -> bool {
         matches!(self, Self::RateLimited | Self::Exhausted)
     }
 
-    /// Whether the same request may succeed once the upstream recovers.
     pub fn retryable(self) -> bool {
         !matches!(self, Self::Exhausted | Self::Other)
     }
@@ -63,17 +50,12 @@ impl Failure {
     }
 }
 
-/// How long the proxy waits between attempts and retries one outage.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Policy {
-    /// The waits after failed attempts.
     pub waits: ExponentialBuilder,
-    /// How long the proxy retries through one outage before it passes
-    /// failures on to the agent, until a request succeeds again.
     pub budget: Duration,
 }
 
-/// The policy every proxy runs with; it has no options.
 pub(crate) const POLICY: Policy = Policy {
     waits: ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
@@ -82,20 +64,15 @@ pub(crate) const POLICY: Policy = Policy {
 };
 
 impl Policy {
-    /// The wait after the failed attempt `attempt`, counting from 1.
     pub(crate) fn backoff(&self, attempt: u32) -> Duration {
         shoal_retry::delay_before(self.waits, attempt)
     }
 }
 
-/// How long an attempt may take, by the state of the upstream's outage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Bound {
-    /// The last request succeeded, so the upstream may take its time.
     Unbounded,
-    /// The upstream is down, with this much of the budget left.
     Within(Duration),
-    /// A request gave up on the outage.
     GivenUp,
 }
 
@@ -111,14 +88,10 @@ pub(crate) struct Outage {
 
 #[derive(Default)]
 enum State {
-    /// The last request succeeded.
     #[default]
     Up,
-    /// Requests have failed since this instant.
     Down(Duration),
-    /// A request gave up on the outage.
     GivenUp,
-    /// A request found the quota spent, which no retry waits out.
     Spent,
 }
 
@@ -131,10 +104,6 @@ impl Outage {
         }
     }
 
-    /// The wait before trying again after attempt `attempt` failed, the
-    /// upstream's own `Retry-After` when it gives one; `None`, giving up on
-    /// the outage, when that would outlast its budget or a request already
-    /// gave up.
     pub(crate) fn next_wait(
         &self,
         attempt: u32,
@@ -163,8 +132,6 @@ impl Outage {
         fits.then_some(wait)
     }
 
-    /// How long an attempt may take now: as long as the upstream needs
-    /// while it answers, the budget that is left while it is down.
     pub(crate) fn bound(&self) -> Bound {
         match *self.state.lock().unwrap() {
             State::Up | State::Spent => Bound::Unbounded,
@@ -176,13 +143,10 @@ impl Outage {
         }
     }
 
-    /// Whether a request gave up on the outage, so retries stop too.
     pub(crate) fn given_up(&self) -> bool {
         matches!(*self.state.lock().unwrap(), State::GivenUp)
     }
 
-    /// A request found the quota spent: unless requests are already
-    /// failing, the next answer ends that.
     pub(crate) fn spent(&self) {
         let mut state = self.state.lock().unwrap();
         if matches!(*state, State::Up) {
@@ -190,7 +154,6 @@ impl Outage {
         }
     }
 
-    /// A request succeeded, so the next failure starts a new outage.
     pub(crate) fn ended(&self) {
         *self.state.lock().unwrap() = State::Up;
     }
@@ -220,12 +183,10 @@ pub(crate) fn usage_limit_reset(headers: &HeaderMap, now: UnixTime) -> Option<Du
     Some(UnixTime::from_seconds(reset).duration_since(now))
 }
 
-/// The wait a `Retry-After` header in seconds asks for.
 pub(crate) fn retry_after(headers: &HeaderMap) -> Option<Duration> {
     header_seconds(headers, "retry-after").map(Duration::from_secs)
 }
 
-/// The whole number of seconds header `name` holds.
 fn header_seconds<T: FromStr>(headers: &HeaderMap, name: &str) -> Option<T> {
     headers.get(name)?.to_str().ok()?.trim().parse().ok()
 }

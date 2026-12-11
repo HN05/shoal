@@ -123,7 +123,6 @@ fn usage_limits_are_rate_limits_whose_own_error_reaches_codex() {
         Protocol::OpenAiResponses.classify("response.failed", &failed),
         Kind::Failure(Failure::RateLimited)
     );
-    // The upstream's error, named by its type, keeps its message and reset.
     let error = json!({
         "type": "usage_limit_reached",
         "message": "You've hit your usage limit.",

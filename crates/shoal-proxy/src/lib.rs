@@ -20,22 +20,15 @@ pub use retry::Failure;
 pub use stream::Protocol;
 pub use upstream::Upstream;
 
-/// What the proxy tells its owner about the requests it retries, and those
-/// the agent's subagents send.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
-    /// A subagent of the agent's sent a request, which the proxy forwards.
     SubagentRequest,
-    /// Attempt `attempt` failed, and the proxy tries again after `wait`.
     Retrying {
         failure: Failure,
         attempt: u32,
         wait: Duration,
         requested: Requested,
     },
-    /// A limit of the account's refused `request`, which the agent gets
-    /// the refusal of next: the request kept to send again, without the
-    /// agent's credentials.
     Refused {
         request: Box<StoredRequest>,
         requested: Requested,
@@ -55,18 +48,12 @@ pub enum Event {
         subagent: bool,
         requested: Requested,
     },
-    /// The upstream answered a request, which ends any outage: the account
-    /// is under no limit that refuses it, for the model it named.
     Answered(Requested),
 }
 
-/// What a request named of what it asks the upstream for, which an upstream
-/// limit belongs to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Requested {
-    /// The model its body names.
     pub model: Option<String>,
-    /// The API it speaks, when the proxy reads its responses.
     pub api: Option<Protocol>,
 }
 
@@ -76,16 +63,12 @@ pub struct Requested {
 /// line others can read; the upstream never sees it.
 pub const CLIENT_KEY_HEADER: &str = "x-shoal-proxy-key";
 
-/// A proxy listening on a loopback port.
 pub struct Proxy {
     listener: TcpListener,
     forwarder: Arc<forward::Forwarder>,
 }
 
 impl Proxy {
-    /// Listen on a free loopback port for requests to forward to `upstream`
-    /// from clients that send `client_key` in [`CLIENT_KEY_HEADER`], telling
-    /// `events` about retries.
     pub async fn bind(
         upstream: Upstream,
         client_key: &str,
@@ -112,12 +95,10 @@ impl Proxy {
         })
     }
 
-    /// The address agents send their requests to.
     pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
-    /// Serve each connection until the listener fails.
     pub async fn serve(self) -> std::io::Result<()> {
         loop {
             let (stream, _) = self.listener.accept().await?;

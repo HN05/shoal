@@ -1,5 +1,3 @@
-//! The agent's request, read whole so the proxy can send it again, and as
-//! the upstream receives it.
 use anyhow::{Context, Result};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -11,8 +9,6 @@ use hyper::{
 
 use crate::{Upstream, retry::Failure, stream::Protocol};
 
-/// Headers that describe one connection, not the request, so they are
-/// never forwarded.
 pub(crate) const HOP_BY_HOP: [&str; 8] = [
     "connection",
     "keep-alive",
@@ -24,8 +20,6 @@ pub(crate) const HOP_BY_HOP: [&str; 8] = [
     "upgrade",
 ];
 
-/// Headers that carry the agent's credentials, which an upstream key
-/// replaces.
 const CREDENTIALS: [HeaderName; 2] = [header::AUTHORIZATION, HeaderName::from_static("x-api-key")];
 
 /// An agent request the proxy keeps after a limit refused it, as the
@@ -40,15 +34,12 @@ pub struct StoredRequest {
     body: String,
 }
 
-/// An agent request read whole, so the proxy can send it again.
 pub(crate) struct Buffered {
     method: Method,
     path_and_query: String,
     headers: HeaderMap,
     body: Bytes,
-    /// The API it speaks, when the proxy reads its response stream.
     pub(crate) protocol: Option<Protocol>,
-    /// What it names of what it asks for.
     pub(crate) requested: crate::Requested,
 }
 
@@ -79,7 +70,6 @@ impl Buffered {
         })
     }
 
-    /// The request read back from `stored`.
     pub(crate) fn stored(stored: &StoredRequest) -> Result<Self> {
         let mut headers = HeaderMap::new();
         for (name, value) in &stored.headers {
@@ -104,9 +94,6 @@ impl Buffered {
         })
     }
 
-    /// This request to keep, without the agent's credentials or the
-    /// proxy's key; none for one whose API the proxy does not read, or
-    /// whose body is not text.
     pub(crate) fn to_store(&self) -> Option<StoredRequest> {
         self.protocol?;
         let body = std::str::from_utf8(&self.body).ok()?.to_owned();
@@ -135,8 +122,6 @@ impl Buffered {
         .any(|name| self.headers.contains_key(*name))
     }
 
-    /// The stream that reports `failure` to an agent that streams this
-    /// request, as its protocol does.
     pub(crate) fn failure_stream(
         &self,
         failure: Failure,
@@ -156,8 +141,6 @@ impl Buffered {
         self.protocol?.failure_stream(failure, error)
     }
 
-    /// This request addressed to `upstream`, with its own headers but the
-    /// upstream's `Host`, and the upstream's key when it has one.
     pub(crate) fn to_upstream(&self, upstream: &Upstream) -> Result<Request<Full<Bytes>>> {
         let mut request = Request::builder()
             .method(self.method.clone())
@@ -186,9 +169,6 @@ impl Buffered {
     }
 }
 
-/// Whether the upstream gets header `name` as the agent sent it: neither
-/// one of the connection's nor the proxy's own, and none the request's new
-/// address or body sets.
 fn kept(name: &HeaderName) -> bool {
     !HOP_BY_HOP.contains(&name.as_str())
         && name != crate::CLIENT_KEY_HEADER
@@ -196,8 +176,6 @@ fn kept(name: &HeaderName) -> bool {
         && name != header::CONTENT_LENGTH
 }
 
-/// The model a request's JSON `body` names, read without parsing the rest of
-/// its conversation into values.
 fn named_model(body: &[u8]) -> Option<String> {
     #[derive(serde::Deserialize)]
     struct Names {

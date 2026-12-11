@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 use crate::Failure;
 
-/// The API a request speaks, which says what its stream events mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Protocol {
     AnthropicMessages,
@@ -18,8 +17,6 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    /// The protocol of a request to `path`; `None` for one whose stream the
-    /// proxy does not read.
     pub(crate) fn of(path: &str) -> Option<Self> {
         if path.ends_with("/messages") {
             Some(Self::AnthropicMessages)
@@ -30,9 +27,8 @@ impl Protocol {
         }
     }
 
-    /// What `event` says, from its name or else its data's `type`. A record
-    /// with neither, such as a comment that keeps the stream alive, opens
-    /// nothing.
+    /// A record without a name or a data `type`, such as a comment that
+    /// keeps the stream alive, opens nothing.
     fn classify(self, name: &str, data: &Value) -> Kind {
         if name.is_empty() && data.is_null() {
             return Kind::Preamble;
@@ -109,12 +105,9 @@ impl Protocol {
     }
 }
 
-/// What one stream event says about the request.
 #[derive(Debug, PartialEq, Eq)]
 enum Kind {
-    /// It opens the stream before any content.
     Preamble,
-    /// It carries content, after which the stream goes to the agent as is.
     Content,
     Failure(Failure),
 }
@@ -128,11 +121,8 @@ fn anthropic_failure(error: Option<&str>) -> Failure {
     }
 }
 
-/// The code OpenAI names a spent quota with.
 const QUOTA_EXHAUSTED: &str = "insufficient_quota";
 
-/// Whether an upstream `error` says its account's quota is spent, by the
-/// code OpenAI classifies it with, or its type.
 pub(crate) fn spends_quota(error: &Value) -> bool {
     let code = error["code"].as_str().or(error["type"].as_str());
     openai_failure(code) == Failure::Exhausted
@@ -150,19 +140,13 @@ fn openai_failure(code: Option<&str>) -> Failure {
     }
 }
 
-/// How a stream opened, with every byte read from it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Opening {
-    /// Content arrived; the rest of the stream follows.
     Content(Bytes),
-    /// A failure arrived before any content, with the error its event
-    /// carries.
     Failure(Failure, Option<Value>, Bytes),
-    /// The stream ended without either, so it is incomplete.
     Ended(Bytes),
 }
 
-/// Read `body`'s opening events until content, a failure or its end.
 pub(crate) async fn open(protocol: Protocol, body: &mut Incoming) -> Result<Opening> {
     let mut read = BytesMut::new();
     let mut parsed = 0;
@@ -187,8 +171,6 @@ pub(crate) async fn open(protocol: Protocol, body: &mut Incoming) -> Result<Open
     }
 }
 
-/// The error object a failure event carries: a failed response's, an error
-/// event's own, or its data's.
 fn error_of(mut data: Value) -> Option<Value> {
     for pointer in ["/response/error", "/error"] {
         if data.pointer(pointer).is_some_and(Value::is_object) {
@@ -198,8 +180,6 @@ fn error_of(mut data: Value) -> Option<Value> {
     data.is_object().then_some(data)
 }
 
-/// The first complete event in `buffer`: where it ends, its name and its
-/// data; `None` until a blank line ends one.
 fn next_event(buffer: &[u8]) -> Option<(usize, String, Value)> {
     let text = std::str::from_utf8(buffer).ok().or_else(|| {
         // A multibyte character may be split across frames.
