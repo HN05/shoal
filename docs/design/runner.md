@@ -380,8 +380,9 @@ its worktree is still pending.
 
 Each job runs as a tracked execution in a disposable workspace at its commit.
 The workspace goes once the forge's runner exits. A container job gets one
-too, which its containers never reach. The job runs at low CPU
-priority, so a build takes only the cores agents and the user leave idle.
+too, which its containers never reach. A job on the host runs at low CPU
+priority, so a build takes only the cores agents and the user leave idle. A
+container job's containers run at the priority their runtime gives them.
 
 The workspace sits below [the system space](spaces.md#the-system-space), as
 the machine's own work. Its steps run a PR's code, a fork's included, so the
@@ -462,8 +463,9 @@ what it deletes before it deletes anything, since the volumes and networks
 carry no label and only the containers name them. The record goes once the
 job has ended and its containers are gone. A removal fails while the API
 does not answer, or once a request outlasts a generous limit, and the record
-keeps the job's containers for a later pass. A stop that fails to remove
-them goes on to stop the job's processes.
+keeps the job's containers for a later pass. Removals run one at a time,
+each from the job's record as it stands then, so a stop's removal and the
+job's end never forget what the other recorded.
 
 Each pass of the runner also removes the containers of every job no claim
 holds: those of each record a failed or cut-short removal left, and those a

@@ -1,7 +1,9 @@
 //! The containers of CI jobs the runner runs in containers. A job's record
 //! names the API it starts them on before they start, and what their removal
 //! deletes before it deletes anything, so a removal cut short finishes on
-//! a later pass, also after the job's claim and workspace went.
+//! a later pass, also after the job's claim and workspace went. Removals run
+//! one at a time, each from the record as it stands then, so none forgets
+//! what another recorded.
 use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
@@ -44,6 +46,7 @@ impl Runner {
     }
 
     async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
+        let _removing = self.jobs.container_removals().await;
         let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
             return Ok(());
         };
@@ -62,6 +65,7 @@ impl Runner {
         daemon: &dyn Daemon,
         job: &ClaimedJob,
     ) -> Result<()> {
+        let _removing = self.jobs.container_removals().await;
         let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
             return Ok(());
         };
@@ -77,6 +81,9 @@ impl Runner {
                 "runner: removing the containers the ended CI job in {} left",
                 job.space
             );
+            let _removing = self.jobs.container_removals().await;
+            // Another removal may have recorded or finished one meanwhile.
+            let job = records::get(&self.store.state(), &job.space).unwrap_or(job);
             if let Err(error) = self.finish_containers(daemon, &job).await {
                 log!(
                     "runner: the containers of the ended CI job in {}: {error:#}",
