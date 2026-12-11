@@ -11,9 +11,7 @@ license.workspace = true
 workspace = true
 
 [features]
-# Store typed names in SQLite columns.
 rusqlite = ["dep:rusqlite"]
-# Take typed names as CLI values.
 clap = ["dep:clap"]
 
 [dependencies]

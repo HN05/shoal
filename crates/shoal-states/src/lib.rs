@@ -1,7 +1,6 @@
 //! Macros that give Shoal's typed names one spelling in serde, JSON Schema,
-//! `Display` and, with the `rusqlite` and `clap` features, SQLite columns and
-//! CLI values. A crate that expands them depends on `serde`. This crate's
-//! features, not the expanding crate's, decide the SQLite and clap impls.
+//! `Display`, SQLite columns and CLI values. A crate that expands them
+//! depends on `serde`.
 
 #[doc(hidden)]
 pub mod __private {
@@ -12,12 +11,9 @@ pub mod __private {
     pub use schemars;
 }
 
-/// A closed set of lowercase state names with matching serde, JSON Schema,
-/// `Display`, and, with the `rusqlite` feature, SQLite conversions. Unknown
-/// values are rejected everywhere. Add `#[derive(Default)]` with a
-/// `#[default]` variant for a default, or `: ValueEnum` after the type name to
-/// expose the wire names to clap with the `clap` feature. Use `: Variants` for
-/// an ordered `ALL` list without a clap implementation.
+/// A closed set of names. `: ValueEnum` after the type name gives clap its
+/// values with the `clap` feature; `: Variants` gives an ordered `ALL` list
+/// without them.
 #[macro_export]
 macro_rules! states {
     ($(#[$enum_meta:meta])* $name:ident: ValueEnum {
@@ -79,7 +75,6 @@ macro_rules! states {
 // expands it, so each helper below is defined twice, by this crate's
 // features: once with the impls and once empty.
 
-/// [`states!`]'s clap values.
 #[cfg(feature = "clap")]
 #[doc(hidden)]
 #[macro_export]
@@ -106,7 +101,6 @@ macro_rules! states_value_enum {
     ($name:ident) => {};
 }
 
-/// [`states!`]'s SQLite conversions.
 #[cfg(feature = "rusqlite")]
 #[doc(hidden)]
 #[macro_export]
@@ -136,9 +130,6 @@ macro_rules! states_sql {
     ($($tokens:tt)*) => {};
 }
 
-/// An open set of wire names with matching serde, JSON Schema and `Display`
-/// spellings. Unfamiliar strings decode to `Unknown` and keep their spelling,
-/// so a peer's newer vocabulary round-trips without matching a known variant.
 #[macro_export]
 macro_rules! open_enum {
     ($(#[$enum_meta:meta])* $name:ident {
@@ -149,7 +140,6 @@ macro_rules! open_enum {
         #[serde(from = "String")]
         pub enum $name {
             $($(#[$meta])* #[serde(rename = $wire)] $variant,)+
-            /// An unfamiliar value, preserved verbatim.
             #[serde(untagged)]
             Unknown(String),
         }
@@ -172,8 +162,8 @@ macro_rules! open_enum {
             }
         }
 
-        /// A known name, or any other text kept as it is: the second branch
-        /// leaves out the known names, so only an `Unknown` value takes it.
+        // A known name, or any other text kept as it is: the second branch
+        // leaves out the known names, so only an `Unknown` value takes it.
         impl $crate::__private::schemars::JsonSchema for $name {
             fn schema_name() -> std::borrow::Cow<'static, str> {
                 stringify!($name).into()
@@ -197,10 +187,6 @@ macro_rules! open_enum {
     };
 }
 
-/// Serde, a JSON Schema of a string and, with the `rusqlite` feature, SQLite
-/// text conversions for a key type spelled by `Display` and parsed by
-/// `FromStr` with an error that converts into a boxed one, such as
-/// `anyhow::Error`; the spelling is the stored key.
 #[macro_export]
 macro_rules! text_key {
     ($name:ty) => {
@@ -237,7 +223,6 @@ macro_rules! text_key {
     };
 }
 
-/// [`text_key!`]'s SQLite conversions.
 #[cfg(feature = "rusqlite")]
 #[doc(hidden)]
 #[macro_export]

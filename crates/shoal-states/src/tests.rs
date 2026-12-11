@@ -1,7 +1,6 @@
 use clap::ValueEnum;
 
 states!(
-    /// Test spellings that clap cannot infer from the Rust names.
     #[derive(Default)]
     Example: ValueEnum {
         First => "first_value",
@@ -52,7 +51,6 @@ fn optional_default_and_clap_values_share_wire_spellings() {
     }
 }
 
-/// A key whose spelling joins its parts.
 #[derive(Debug, PartialEq)]
 struct Pair(String, String);
 
@@ -101,7 +99,6 @@ fn text_keys_store_and_parse_their_spelling() {
     assert!(serde_json::from_value::<Pair>("repo".into()).is_err());
 }
 
-/// Two closed sets that share a name in different modules.
 mod local {
     states!(Verdict {
         Done => "done",
