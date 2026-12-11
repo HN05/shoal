@@ -76,15 +76,15 @@ impl Failure {
 impl Gateway {
     /// Start the sign-in `query` asks for by sending the browser to the
     /// provider. A request whose redirect cannot be trusted shows why
-    /// instead.
+    /// instead, and a provider the gateway cannot reach returns to the app.
     pub(crate) async fn authorize(&self, query: &HashMap<String, String>) -> Answer {
         let authorization = match decide::authorization(query) {
             Ok(authorization) => authorization,
             Err(error) => return problem(StatusCode::BAD_REQUEST, &format!("{error:#}")),
         };
-        match self.send_to_provider(authorization).await {
+        match self.send_to_provider(authorization.clone()).await {
             Ok(location) => responses::redirect(&location),
-            Err(error) => problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+            Err(error) => failed(&authorization, Failure::ServerError, &format!("{error:#}")),
         }
     }
 

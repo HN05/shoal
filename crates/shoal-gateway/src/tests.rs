@@ -37,8 +37,14 @@ enum Step {
 impl Fixture {
     /// A gateway that lets `HN05` in, whose provider signs `account` in.
     async fn start(account: &str) -> Self {
-        let daemon = TestDaemon::start().await;
         let provider = provider::StandIn::start(account).await;
+        let issuer = provider.issuer.clone();
+        Self::reaching(provider, &issuer).await
+    }
+
+    /// A gateway that lets `HN05` in and finds its provider at `issuer`.
+    async fn reaching(provider: provider::StandIn, issuer: &str) -> Self {
+        let daemon = TestDaemon::start().await;
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let gateway = format!("http://{}", listener.local_addr().unwrap());
         let settings = Settings {
@@ -46,7 +52,7 @@ impl Fixture {
             url: gateway.parse::<WebUrl>().unwrap(),
             accounts: vec!["HN05".into()],
             provider: shoal_protocol::gateway::Provider {
-                issuer: provider.issuer.parse().unwrap(),
+                issuer: issuer.parse().unwrap(),
                 client_id: provider::CLIENT_ID.into(),
                 client_secret: provider::CLIENT_SECRET.to_owned().into(),
             },
@@ -100,9 +106,8 @@ impl Fixture {
         Step::Page(String::from_utf8(body).unwrap())
     }
 
-    /// Start a sign-in from the app and follow it through the provider back
-    /// to the gateway, to where the gateway then sends the browser.
-    async fn sign_in(&self) -> Step {
+    /// Where the app starts its sign-in.
+    fn authorize_url(&self) -> String {
         let mut authorize = url::Url::parse(&format!("{}/authorize", self.gateway)).unwrap();
         authorize.query_pairs_mut().extend_pairs([
             ("client_id", ORIGIN),
@@ -113,7 +118,13 @@ impl Fixture {
             ("state", "app-state"),
             ("device_name", "Quay in Firefox"),
         ]);
-        let Step::Redirected(to_provider) = self.get(authorize.as_str()).await else {
+        authorize.into()
+    }
+
+    /// Start a sign-in from the app and follow it through the provider back
+    /// to the gateway, to where the gateway then sends the browser.
+    async fn sign_in(&self) -> Step {
+        let Step::Redirected(to_provider) = self.get(&self.authorize_url()).await else {
             panic!("the gateway sent the browser nowhere");
         };
         assert!(
@@ -293,4 +304,21 @@ async fn a_page_of_an_unapproved_origin_reads_no_tokens() {
             .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn a_provider_the_gateway_cannot_reach_returns_the_failure_to_the_app() {
+    let provider = provider::StandIn::start("HN05").await;
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let unreachable = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let fixture = Fixture::reaching(provider, &unreachable).await;
+
+    let Step::Redirected(redirect) = fixture.get(&fixture.authorize_url()).await else {
+        panic!("the failure returns to the app");
+    };
+
+    let returned = returned(&redirect);
+    assert_eq!(returned["error"], "server_error");
+    assert_eq!(returned["state"], "app-state");
 }
