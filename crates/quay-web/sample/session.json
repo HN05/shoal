@@ -206,13 +206,6 @@
    },
    {
     "file": "/sessions/offline-sync.jsonl",
-    "offset": 1600,
-    "timestamp": "2027-01-15T07:16:40Z",
-    "type": "user_message",
-    "text": "Stop at the first failed replay; do not skip an edit."
-   },
-   {
-    "file": "/sessions/offline-sync.jsonl",
     "offset": 1700,
     "timestamp": "2027-01-15T07:17:00Z",
     "type": "tool_call",
