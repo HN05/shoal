@@ -56,6 +56,8 @@ fn deploy() -> Form {
             Input::Text {
                 min_length: None,
                 max_length: Some(20),
+                pattern: Some("^[a-z]*$".into()),
+                email: false,
                 default: None,
             },
         ),
@@ -194,4 +196,56 @@ fn an_integer_answer_keeps_every_digit() {
     let reply = answer_to(&wide, answers.iter(), false, 4);
     let expected = [("id".to_owned(), Given::Integer(9_007_199_254_740_993))];
     assert_eq!(reply, Some(ElicitationAnswer::Accept(expected.into())));
+}
+
+fn tagged(min_items: Option<u64>, max_items: Option<u64>) -> Form {
+    let input = Input::Choices {
+        options: choices(),
+        min_items,
+        max_items,
+        default: Vec::new(),
+    };
+    form(vec![field("tags", false, input)])
+}
+
+#[test]
+fn an_answer_off_the_pattern_or_beyond_the_item_bounds_declines() {
+    let cases = [
+        (deploy(), json!({"count": 2, "why": "Not lower"})),
+        (tagged(None, Some(1)), json!({"tags": ["eu", "us"]})),
+        (tagged(Some(2), None), json!({"tags": ["eu"]})),
+        (tagged(None, None), json!({"tags": ["mars"]})),
+    ];
+    for (form, values) in cases {
+        let answers = [answer(4, SUBMIT, values.clone())];
+        let reply = answer_to(&form, answers.iter(), false, 4);
+        assert_eq!(reply, Some(ElicitationAnswer::Decline), "{values}");
+    }
+}
+
+#[test]
+fn the_form_refuses_a_text_off_its_pattern_and_too_few_options() {
+    let (_, post) = question("Deploy?", &deploy());
+    let surface = post.ui.expect("the question offers a surface");
+    let given = json!({"count": "2", "why": "Not lower"});
+    let refused = surface.resolve(SUBMIT, given.as_object().cloned().unwrap_or_default());
+    assert!(
+        refused.is_err(),
+        "a reason off the pattern must be refused: {refused:?}"
+    );
+    let (_, post) = question("Tags?", &tagged(Some(1), None));
+    let surface = post.ui.expect("the question offers a surface");
+    let empty = surface.resolve(SUBMIT, serde_json::Map::new());
+    assert!(
+        empty.is_err(),
+        "a multi-select of at least one must be filled: {empty:?}"
+    );
+}
+
+#[test]
+fn a_multi_select_of_at_most_one_offers_one_choice() {
+    let (_, post) = question("Tag?", &tagged(None, Some(1)));
+    let surface = post.ui.expect("the question offers a surface");
+    let text = serde_json::to_string(&surface).unwrap_or_default();
+    assert!(text.contains("mutuallyExclusive"), "{text}");
 }

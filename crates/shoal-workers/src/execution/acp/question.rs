@@ -114,11 +114,7 @@ fn form_surface(form: &Form) -> Surface {
 }
 
 fn input_component(id: &str, field: &Field, path: &Value) -> Value {
-    let label = field.title.as_deref().unwrap_or(&field.key);
-    let label = match &field.description {
-        Some(description) => format!("{label}: {description}"),
-        None => label.to_owned(),
-    };
+    let label = label(field);
     let mut component = match &field.input {
         Input::Text { .. } => json!({"component": "TextField"}),
         Input::Number { .. } | Input::Integer { .. } => {
@@ -127,82 +123,44 @@ fn input_component(id: &str, field: &Field, path: &Value) -> Value {
         Input::Boolean { .. } => json!({"component": "CheckBox"}),
         Input::Choice { options, .. } => json!({"component": "ChoicePicker",
             "variant": "mutuallyExclusive", "options": picker_options(options)}),
-        Input::Choices { options, .. } => json!({"component": "ChoicePicker",
-            "variant": "multipleSelection", "options": picker_options(options)}),
+        Input::Choices {
+            options, max_items, ..
+        } => {
+            let variant = match max_items {
+                Some(1) => "mutuallyExclusive",
+                _ => "multipleSelection",
+            };
+            json!({"component": "ChoicePicker", "variant": variant,
+                "options": picker_options(options)})
+        }
     };
     component["id"] = json!(id);
     component["label"] = json!(label);
     component["value"] = path.clone();
-    let checks = checks(field, &label, path);
+    let checks = checks::checks(field, &label, path);
     if !checks.is_empty() {
         component["@checks"] = Value::Array(checks);
     }
     component
 }
 
-/// The checks of the input for `field`, labelled `label`, whose value is
-/// at `path`: that a required one is filled, and that a value entered
-/// keeps within the field's bounds.
-fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
-    let mut checks = Vec::new();
-    if field.required && !matches!(field.input, Input::Boolean { .. }) {
-        checks.push(json!({
-            "condition": {"@call": "required", "args": {"value": path}},
-            "message": format!("{label} is required."),
-        }));
+/// The label of `field`'s input: its title or key, its description, and
+/// how many options a multi-select takes.
+fn label(field: &Field) -> String {
+    let mut label = field.title.clone().unwrap_or_else(|| field.key.clone());
+    if let Some(description) = &field.description {
+        label = format!("{label}: {description}");
     }
-    let bounded = match &field.input {
-        Input::Text {
-            min_length,
-            max_length,
-            ..
-        } => bounds(
-            "length",
-            min_length.map(f64::from),
-            max_length.map(f64::from),
-        ),
-        Input::Number {
-            minimum, maximum, ..
-        } => bounds("numeric", *minimum, *maximum),
-        Input::Integer {
-            minimum, maximum, ..
-        } => bounds(
-            "numeric",
-            minimum.map(|minimum| minimum as f64),
-            maximum.map(|maximum| maximum as f64),
-        ),
-        _ => None,
-    };
-    if let Some((function, mut args)) = bounded {
-        args["value"] = path.clone();
-        let within = json!({"@call": function, "args": args});
-        let condition = match field.required {
-            true => within,
-            false => {
-                let filled = json!({"@call": "required", "args": {"value": path}});
-                let empty = json!({"@call": "not", "args": {"value": filled}});
-                json!({"@call": "or", "args": {"values": [empty, within]}})
-            }
-        };
-        checks.push(json!({
-            "condition": condition,
-            "message": format!("{label} is out of range."),
-        }));
+    if let Input::Choices {
+        min_items,
+        max_items,
+        ..
+    } = &field.input
+        && let Some(hint) = checks::count_hint(*min_items, *max_items)
+    {
+        label = format!("{label} ({hint})");
     }
-    checks
-}
-
-/// The check function `function` with the arguments of the bounds that
-/// are set; none where neither is.
-fn bounds(function: &str, min: Option<f64>, max: Option<f64>) -> Option<(&str, Value)> {
-    let mut args = serde_json::Map::new();
-    if let Some(min) = min {
-        args.insert("min".into(), json!(min));
-    }
-    if let Some(max) = max {
-        args.insert("max".into(), json!(max));
-    }
-    (!args.is_empty()).then(|| (function, Value::Object(args)))
+    label
 }
 
 fn picker_options(options: &[shoal_acp::Choice]) -> Value {
@@ -263,7 +221,7 @@ fn answered(
             None => ElicitationAnswer::Decline,
         };
     }
-    if action != SUBMIT {
+    if action != SUBMIT || !checked(form, values) {
         return ElicitationAnswer::Decline;
     }
     let mut entered = BTreeMap::new();
@@ -279,6 +237,12 @@ fn answered(
         }
     }
     ElicitationAnswer::Accept(entered)
+}
+
+/// Whether `values` pass the checks of `form`'s surface, as Shoal checked
+/// them when the answer was given.
+fn checked(form: &Form, values: &serde_json::Map<String, Value>) -> bool {
+    form_surface(form).resolve(SUBMIT, values.clone()).is_ok()
 }
 
 /// Whether `given` leaves a field of `input` empty.
@@ -323,7 +287,16 @@ fn value(input: &Input, entered: &Value) -> Option<shoal_acp::Value> {
             [one] => Some(Given::Text(one.clone())),
             _ => None,
         },
-        Input::Choices { options, .. } => Some(Given::Texts(chosen(options, entered)?)),
+        Input::Choices {
+            options,
+            min_items,
+            max_items,
+            ..
+        } => {
+            let chosen = chosen(options, entered)?;
+            let count = u64::try_from(chosen.len()).ok()?;
+            within(count, *min_items, *max_items).then_some(Given::Texts(chosen))
+        }
     }
 }
 
@@ -342,6 +315,8 @@ fn chosen(options: &[shoal_acp::Choice], entered: &Value) -> Option<Vec<String>>
 fn within<T: PartialOrd>(value: T, min: Option<T>, max: Option<T>) -> bool {
     min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max)
 }
+
+mod checks;
 
 #[cfg(test)]
 mod tests;

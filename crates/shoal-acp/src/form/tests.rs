@@ -15,8 +15,10 @@ fn each_kind_of_property_becomes_its_input() {
         "notify": {"type": "boolean"},
         "region": {"type": "string", "oneOf": [{"const": "eu", "title": "Europe"}]},
         "size": {"type": "string", "enum": ["s", "m"], "default": "m"},
-        "tags": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}},
-        "why": {"type": "string", "title": "Reason", "description": "Say why", "maxLength": 50}},
+        "tags": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]},
+            "maxItems": 1},
+        "why": {"type": "string", "title": "Reason", "description": "Say why", "maxLength": 50,
+            "pattern": "^[a-z]+$", "format": "email"}},
         "required": ["why"]}));
     let form = form.expect("a form of known fields");
     assert_eq!(form.title.as_deref(), Some("Deploy"));
@@ -61,6 +63,8 @@ fn each_kind_of_property_becomes_its_input() {
                 false,
                 &Input::Choices {
                     options: vec![choice("a", "a"), choice("b", "b")],
+                    min_items: None,
+                    max_items: Some(1),
                     default: vec![]
                 }
             ),
@@ -70,6 +74,8 @@ fn each_kind_of_property_becomes_its_input() {
                 &Input::Text {
                     min_length: None,
                     max_length: Some(50),
+                    pattern: Some("^[a-z]+$".into()),
+                    email: true,
                     default: None
                 }
             ),
@@ -97,4 +103,11 @@ fn values_become_the_answers_content() {
     ];
     let content = serde_json::to_value(content(values.into())).expect("content serializes");
     assert_eq!(content, json!({"a": "x", "b": 2, "c": true, "d": ["p"]}));
+}
+
+#[test]
+fn a_text_of_a_format_this_client_cannot_check_leaves_no_form() {
+    let schema = json!({"type": "object", "properties": {
+        "when": {"type": "string", "format": "date"}}});
+    assert_eq!(form(schema), None);
 }

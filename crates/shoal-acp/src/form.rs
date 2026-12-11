@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use agent_client_protocol::v1::schema::{
     ElicitationContentValue, ElicitationPropertySchema, ElicitationSchema, EnumOption,
-    MultiSelectItems, StringPropertySchema,
+    MultiSelectItems, StringFormat, StringPropertySchema,
 };
 
 /// A form the agent asks the user to fill in.
@@ -27,10 +27,14 @@ pub struct Field {
 /// What a field takes, with the value it starts with.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
-    /// Text of the lengths, in characters, between its bounds.
+    /// Text of the lengths, in characters, between its bounds, that
+    /// matches its pattern and is an email address where it says so.
     Text {
         min_length: Option<u32>,
         max_length: Option<u32>,
+        /// A regular expression the text matches somewhere.
+        pattern: Option<String>,
+        email: bool,
         default: Option<String>,
     },
     /// A number between its bounds.
@@ -53,9 +57,11 @@ pub enum Input {
         options: Vec<Choice>,
         default: Option<String>,
     },
-    /// Any of the options, by their values.
+    /// Any of the options, by their values, as many as its bounds allow.
     Choices {
         options: Vec<Choice>,
+        min_items: Option<u64>,
+        max_items: Option<u64>,
         default: Vec<String>,
     },
 }
@@ -109,7 +115,7 @@ fn described_input(
         ElicitationPropertySchema::String(text) => (
             text.title.clone(),
             text.description.clone(),
-            text_input(text),
+            text_input(text)?,
         ),
         ElicitationPropertySchema::Number(number) => {
             let input = Input::Number {
@@ -139,30 +145,43 @@ fn described_input(
                 MultiSelectItems::Titled(items) => titled(items.options),
                 _ => return None,
             };
-            let default = array.default.unwrap_or_default();
-            let input = Input::Choices { options, default };
+            let input = Input::Choices {
+                options,
+                min_items: array.min_items,
+                max_items: array.max_items,
+                default: array.default.unwrap_or_default(),
+            };
             (array.title, array.description, input)
         }
         _ => return None,
     })
 }
 
-fn text_input(text: StringPropertySchema) -> Input {
+/// The input of `text`; none for a format this client cannot check, such
+/// as a date.
+fn text_input(text: StringPropertySchema) -> Option<Input> {
     let options = match (text.one_of, text.enum_values) {
         (Some(options), _) => titled(options),
         (None, Some(values)) => untitled(values),
         (None, None) => {
-            return Input::Text {
+            let email = match text.format {
+                None => false,
+                Some(StringFormat::Email) => true,
+                Some(_) => return None,
+            };
+            return Some(Input::Text {
                 min_length: text.min_length,
                 max_length: text.max_length,
+                pattern: text.pattern,
+                email,
                 default: text.default,
-            };
+            });
         }
     };
-    Input::Choice {
+    Some(Input::Choice {
         options,
         default: text.default,
-    }
+    })
 }
 
 fn titled(options: Vec<EnumOption>) -> Vec<Choice> {
