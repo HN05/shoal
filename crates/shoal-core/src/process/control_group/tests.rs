@@ -26,9 +26,15 @@ fn a_group_counts_its_active_cache_and_leaves_out_its_inactive_cache() {
 }
 
 #[test]
-fn a_group_without_its_cache_leaves_out_all_of_it() {
+fn a_group_without_its_cache_leaves_out_all_of_it_but_shared_memory() {
     let current = "158588928\n";
-    assert_eq!(uncached_from(current, STAT).unwrap(), 158588928 - 15990784);
+    assert_eq!(
+        uncached_from(current, STAT).unwrap(),
+        158588928 - 7585792 - 8404992
+    );
+    // Of 20000 bytes filed as cache, 5000 are shared memory.
+    let shared = "file 20000\nshmem 5000\ninactive_file 7000\nactive_file 8000\n";
+    assert_eq!(uncached_from("100000\n", shared).unwrap(), 100000 - 15000);
     assert!(uncached_from(current, "anon 133021696\n").is_err());
 }
 

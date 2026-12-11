@@ -23,7 +23,8 @@ pub fn working_set(group: &Path) -> Result<Option<u64>> {
 }
 
 /// What `group` holds in memory besides page cache, all of which the
-/// machine's available memory counts.
+/// machine's available memory counts. Shared memory, such as tmpfs, stays
+/// in: the kernel files it as cache, but cannot drop it.
 pub fn uncached(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
@@ -153,7 +154,8 @@ fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64
 }
 
 fn uncached_from(current: &str, stat: &str) -> Result<u64> {
-    Ok(number(current)?.saturating_sub(field(stat, "file")?))
+    let cache = field(stat, "active_file")?.saturating_add(field(stat, "inactive_file")?);
+    Ok(number(current)?.saturating_sub(cache))
 }
 
 fn field(text: &str, name: &str) -> Result<u64> {
