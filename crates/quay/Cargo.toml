@@ -11,5 +11,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+clap = { workspace = true, features = ["derive"] }
 quay-tui.workspace = true
 shoal-protocol.workspace = true
