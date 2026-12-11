@@ -22,7 +22,7 @@ use tokio::{process::Child, sync::watch, task::JoinHandle};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
 use crate::{caller::Caller, model::ExecutionPlan, state::AgentState};
-use answers::{Interrupt, Interrupts};
+use answers::{Interrupt, Interrupts, Unsettled};
 use asks::Asks;
 use conversation::Conversation;
 use decide::Ended;
@@ -41,6 +41,7 @@ pub(super) struct Client {
     session: watch::Receiver<Option<shoal_acp::Session>>,
     turn: watch::Receiver<bool>,
     interrupts: Interrupts,
+    unsettled: Unsettled,
 }
 
 impl Client {
@@ -79,12 +80,13 @@ impl Client {
     ) -> Self {
         let session = serving.sessions.subscribe();
         let turn = serving.turns.subscribe();
-        let interrupts = serving.interrupts.clone();
+        let (interrupts, unsettled) = (serving.interrupts.clone(), serving.unsettled.clone());
         Self {
             task: tokio::spawn(serving.run(io)),
             session,
             turn,
             interrupts,
+            unsettled,
         }
     }
 
@@ -103,12 +105,14 @@ impl Client {
     }
 
     /// End the agent's session before its process stops: cancel its turn,
-    /// wait up to [`CANCEL_GRACE`] for the turn to end, then close the
-    /// agent's input.
+    /// wait up to [`CANCEL_GRACE`] for the turn to end and as long for its
+    /// requests to withdraw what they leave open, then close the agent's
+    /// input.
     pub(super) async fn end(&self) {
         self.cancel_turn();
         let mut turn = self.turn.clone();
         let _ = tokio::time::timeout(CANCEL_GRACE, turn.wait_for(|running| !running)).await;
+        let _ = tokio::time::timeout(CANCEL_GRACE, self.unsettled.settled()).await;
         self.task.abort();
     }
 }
@@ -127,6 +131,7 @@ struct Serving {
     sessions: watch::Sender<Option<shoal_acp::Session>>,
     turns: watch::Sender<bool>,
     interrupts: Interrupts,
+    unsettled: Unsettled,
     setup: shoal_acp::Setup,
     opening: Opening,
 }
@@ -142,9 +147,14 @@ impl Serving {
         updates: Box<dyn Source>,
         asks: Arc<dyn Asks>,
     ) -> Self {
-        let interrupts = Interrupts::new();
-        let conversation =
-            Conversation::new(&opening.sessions, reports.clone(), asks, interrupts.clone());
+        let (interrupts, unsettled) = (Interrupts::new(), Unsettled::new());
+        let conversation = Conversation::new(
+            &opening.sessions,
+            reports.clone(),
+            asks,
+            interrupts.clone(),
+            unsettled.clone(),
+        );
         Self {
             conversation: Arc::new(conversation),
             reports,
@@ -152,6 +162,7 @@ impl Serving {
             sessions: watch::Sender::new(None),
             turns: watch::Sender::new(false),
             interrupts,
+            unsettled,
             setup: opening.setup(directory),
             opening: opening.clone(),
         }

@@ -10,7 +10,8 @@ fn conversation(file: &Path) -> (Conversation, Received) {
     let (reports, received) = Reports::to_test();
     let (asks, _) = Scripted::new();
     let asks = asks.with_verdicts([ToolCallVerdict::Allow]);
-    let conversation = Conversation::new(file, reports, Arc::new(asks), Interrupts::new());
+    let (interrupts, unsettled) = (Interrupts::new(), Unsettled::new());
+    let conversation = Conversation::new(file, reports, Arc::new(asks), interrupts, unsettled);
     (conversation, received)
 }
 

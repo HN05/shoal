@@ -10,7 +10,7 @@ use futures_util::future::BoxFuture;
 use shoal_acp::{Elicitation, ElicitationAnswer, Message, Permission, PermissionAnswer, Update};
 
 use super::{
-    answers::{self, Interrupts},
+    answers::{self, Interrupts, Unsettled},
     asks::Asks,
     decide,
     reports::{Report, Reports},
@@ -24,6 +24,7 @@ pub(super) struct Conversation {
     /// Where the agent's permission requests and elicitations are decided.
     asks: Arc<dyn Asks>,
     interrupts: Interrupts,
+    unsettled: Unsettled,
     /// The agent's message in the running turn so far.
     message: Mutex<String>,
 }
@@ -31,18 +32,21 @@ pub(super) struct Conversation {
 impl Conversation {
     /// The conversation written to a file in `sessions` once
     /// [`Self::open_file`] names it, which it reports with `reports`, and
-    /// whose requests `asks` decides until an interrupt of `interrupts`.
+    /// whose requests `asks` decides until an interrupt of `interrupts`,
+    /// counted among `unsettled` until they are answered.
     pub(super) fn new(
         sessions: &Path,
         reports: Reports,
         asks: Arc<dyn Asks>,
         interrupts: Interrupts,
+        unsettled: Unsettled,
     ) -> Self {
         Self {
             file: Mutex::new(SessionFile::new(sessions)),
             reports,
             asks,
             interrupts,
+            unsettled,
             message: Mutex::default(),
         }
     }
@@ -63,15 +67,18 @@ impl Conversation {
         std::mem::take(&mut self.message.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// `answer`, while which the agent waits, and after which it works on,
-    /// unless an interrupt came first, which ends its turn.
-    fn waiting<T>(
+    /// `answer`, or `failed` where it fails, while which the agent waits,
+    /// and after which it works on, unless an interrupt came first, which
+    /// ends its turn.
+    fn waiting<T: Send + 'static>(
         &self,
         answer: impl std::future::Future<Output = T> + Send + 'static,
+        failed: T,
     ) -> BoxFuture<'static, T> {
         self.reports.send(Report::State(AgentState::Waiting));
         let (reports, interrupts) = (self.reports.clone(), self.interrupts.clone());
         let interrupted = interrupts.count();
+        let answer = self.unsettled.answer(answer, failed);
         Box::pin(async move {
             let answer = answer.await;
             if interrupts.count() == interrupted {
@@ -105,16 +112,14 @@ impl shoal_acp::Handler for Conversation {
 
     fn permission(&self, request: Permission) -> BoxFuture<'static, PermissionAnswer> {
         let interrupted = self.interrupts.next();
-        self.waiting(answers::permission(self.asks.clone(), request, interrupted))
+        let answer = answers::permission(self.asks.clone(), request, interrupted);
+        self.waiting(answer, PermissionAnswer::Cancelled)
     }
 
     fn elicitation(&self, request: Elicitation) -> BoxFuture<'static, ElicitationAnswer> {
         let interrupted = self.interrupts.next();
-        self.waiting(answers::elicitation(
-            self.asks.clone(),
-            request,
-            interrupted,
-        ))
+        let answer = answers::elicitation(self.asks.clone(), request, interrupted);
+        self.waiting(answer, ElicitationAnswer::Cancel)
     }
 }
 

@@ -70,6 +70,54 @@ impl Interrupts {
     }
 }
 
+/// The agent's requests still being answered. The client lets them finish
+/// before it ends, so that each withdraws what it leaves open.
+#[derive(Clone)]
+pub(super) struct Unsettled(watch::Sender<usize>);
+
+impl Unsettled {
+    pub(super) fn new() -> Self {
+        Self(watch::Sender::new(0))
+    }
+
+    /// `answer`, run in a task of its own that ending the connection that
+    /// asked does not cut short; `failed` where the task fails.
+    pub(super) fn answer<T: Send + 'static>(
+        &self,
+        answer: impl Future<Output = T> + Send + 'static,
+        failed: T,
+    ) -> impl Future<Output = T> + Send + 'static {
+        let counted = Counted::new(&self.0);
+        let task = tokio::spawn(async move {
+            let _counted = counted;
+            answer.await
+        });
+        async move { task.await.unwrap_or(failed) }
+    }
+
+    /// Once no request is being answered.
+    pub(super) async fn settled(&self) {
+        let mut count = self.0.subscribe();
+        let _ = count.wait_for(|count| *count == 0).await;
+    }
+}
+
+/// One request counted among those being answered while it lives.
+struct Counted(watch::Sender<usize>);
+
+impl Counted {
+    fn new(count: &watch::Sender<usize>) -> Self {
+        count.send_modify(|count| *count += 1);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
+    }
+}
+
 /// The answer to the permission request `request`: the option its tool
 /// call's verdict picks, or a cancel once `interrupted`, which withdraws
 /// the approval request it waits for.

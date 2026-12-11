@@ -387,3 +387,43 @@ async fn updates_whose_prompt_the_agent_never_answered_stay_unread() {
     ];
     assert_eq!(calls(&mut asked, 3).await, expected);
 }
+
+#[tokio::test]
+async fn a_stop_while_the_daemon_answers_withdraws_what_it_opens() {
+    let directory = tempfile::tempdir().unwrap();
+    let pending = approval(DecisionStatus::Pending);
+    let (asks, mut decided) = Scripted::new();
+    let late = ToolCallVerdict::Pending(Box::new(pending.clone()));
+    let asks = asks.with_late_verdict(std::time::Duration::from_millis(300), late);
+    let (client, mut agent, _reports, _asked) =
+        client_opened_with(&directory, Some("Go"), Vec::new(), asks);
+    let prompt = agent.take_first_prompt().await;
+    turn_is(&client, true).await;
+    let options = json!([{"optionId": "once", "name": "Once", "kind": "allow_once"}]);
+    agent
+        .write(
+            json!({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission",
+            "params": {"sessionId": "s1", "options": options,
+                "toolCall": {"toolCallId": "t1", "title": "Run tests"}}}),
+        )
+        .await;
+    let asked = decided.recv().await;
+    assert_eq!(asked, Some(Asked::ToolCall("t1".into())));
+
+    // The agent ends its turn at the cancel, before the daemon answers.
+    let ending = async {
+        loop {
+            let message = agent.read().await.expect("the client sent no cancel");
+            if message["method"] == "session/cancel" {
+                break;
+            }
+        }
+        agent
+            .write(json!({"jsonrpc": "2.0", "id": prompt["id"],
+                "result": {"stopReason": "cancelled"}}))
+            .await;
+    };
+    tokio::join!(client.end(), ending);
+    let withdrawn = std::iter::from_fn(|| decided.try_recv().ok()).last();
+    assert_eq!(withdrawn, Some(Asked::Withdraw(pending.number)));
+}
