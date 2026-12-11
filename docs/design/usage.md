@@ -172,6 +172,11 @@ first turn is that of its execution's first record of a main agent. The
 entry takes the sequence number and time of the turn's first record, so
 it follows the start and lies among the events by when the reading
 recorded it. A log that follows the space shows it once the reading
-records the turn, since the records' write changes the store. A log reads
-the space's records from the oldest start it shows until each start's
-first turn is followed by another turn or the records end.
+records the turn, since the records' write changes the store.
+
+A log reads the space's records from the oldest start it shows to the
+last entry of the change log that its read of the journal saw. A turn
+recorded after that entry comes after the events the log shows, so a
+followed log never moves past an event it has not printed. A subagent may
+answer a first turn after its main agent's later turns, so the log reads
+the records through that entry rather than stopping at a later turn.

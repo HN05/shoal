@@ -71,12 +71,13 @@ fn the_newest_records_of_a_space_come_oldest_first() -> Result<()> {
 }
 
 #[test]
-fn records_after_an_entry_leave_out_those_before_it() -> Result<()> {
+fn records_between_entries_leave_out_those_before_and_after_them() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(&[&crate::SCHEMA])?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let space = SpaceId::from("space");
-    let sequences = append(&tx, &space, &[turn_of(1), turn_of(2), turn_of(3)])?;
-    let turns: Vec<_> = (after(&tx, &space, sequences[0], |_| false)?.into_iter())
+    let made = [turn_of(1), turn_of(2), turn_of(3), turn_of(4)];
+    let sequences = append(&tx, &space, &made)?;
+    let turns: Vec<_> = (between(&tx, &space, sequences[0], sequences[2])?.into_iter())
         .map(|record| record.usage.turn)
         .collect();
     assert_eq!(turns, [Some(2), Some(3)]);
@@ -84,13 +85,14 @@ fn records_after_an_entry_leave_out_those_before_it() -> Result<()> {
 }
 
 #[test]
-fn records_after_an_entry_stop_at_the_page_that_is_enough() -> Result<()> {
+fn records_between_entries_span_every_page() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(&[&crate::SCHEMA])?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let space = SpaceId::from("space");
-    let made: Vec<Made> = (0..2 * PAGE).map(turn_of).collect();
-    append(&tx, &space, &made)?;
-    let read = after(&tx, &space, Sequence::START, |records| !records.is_empty())?;
-    assert_eq!(read.len(), PAGE as usize);
+    let made: Vec<Made> = (0..2 * PAGE + 1).map(turn_of).collect();
+    let sequences = append(&tx, &space, &made)?;
+    let last = sequences.last().copied().unwrap_or(Sequence::START);
+    let read = between(&tx, &space, Sequence::START, last)?;
+    assert_eq!(read.len(), made.len());
     Ok(())
 }

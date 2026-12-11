@@ -113,15 +113,3 @@ fn an_execution_without_records_has_no_first_turn() {
     let firsts = first_turns(&records, &executions(&["e2"]));
     assert!(firsts.is_empty(), "{firsts:?}");
 }
-
-#[test]
-fn a_first_turn_is_whole_once_a_later_turn_follows_it() {
-    let first = [record(1, "e1", Agent::Main, 0, tokens(1, 0, 0, 1))];
-    let wanted = executions(&["e1"]);
-    assert!(!hold_first_turns(&first, &wanted));
-    let later = [
-        first[0].clone(),
-        record(2, "e1", Agent::Main, 1, tokens(1, 0, 0, 1)),
-    ];
-    assert!(hold_first_turns(&later, &wanted));
-}

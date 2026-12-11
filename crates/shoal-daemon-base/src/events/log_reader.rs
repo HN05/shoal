@@ -20,9 +20,30 @@ pub(super) enum Journal<'a> {
     Space(&'a SpaceId),
 }
 
+/// The entries a log shows, as of the last entry of the change log its
+/// read saw: what the store recorded after it, of any class, is in no
+/// entry.
+pub struct Shown {
+    pub entries: Vec<LogEntry>,
+    pub through: Sequence,
+}
+
+/// The newest `limit` events of `journal` that `filter` shows, oldest
+/// first, as of the change log's last entry.
+pub(super) fn newest_shown(
+    tx: &Connection,
+    journal: Journal<'_>,
+    filter: LogFilter,
+    limit: u32,
+) -> Result<Shown> {
+    let through = change_log::last_sequence(tx)?;
+    let entries = newest_entries(tx, journal, filter, limit)?;
+    Ok(Shown { entries, through })
+}
+
 /// The newest `limit` events of `journal` that `filter` shows, oldest
 /// first.
-pub(super) fn newest_shown(
+fn newest_entries(
     tx: &Connection,
     journal: Journal<'_>,
     filter: LogFilter,

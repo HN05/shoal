@@ -597,6 +597,7 @@ pub async fn record_retained(
 
 pub mod agent_time;
 mod log_reader;
+pub use log_reader::Shown;
 pub mod retention;
 pub mod shoal_log;
 pub mod space_log;

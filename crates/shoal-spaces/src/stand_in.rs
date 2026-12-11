@@ -323,7 +323,8 @@ impl StandIn {
             SpaceSelector::Id(id) => id.clone(),
             other => self.spaces.space(other).await?.id,
         };
-        crate::events::space_log::read(&self.store, id, filter, limit).await
+        let shown = crate::events::space_log::read(&self.store, id, filter, limit).await?;
+        Ok(shown.entries)
     }
 
     /// Opens a new question to the space's coordinator, or else the user.

@@ -5,6 +5,7 @@ use crate::store::Store;
 use shoal_protocol::events::{
     AgentStateEvent, EventDetails, ShoalEventDetails, ShoalEventKind, SpaceEvent,
 };
+use shoal_protocol::log::LogEntry;
 use shoal_protocol::model::EventCause;
 use shoal_protocol::state::AgentState;
 use shoal_protocol::test_support;
@@ -86,7 +87,7 @@ fn lines(entries: &[LogEntry]) -> Vec<String> {
 async fn shoal_s_log_holds_every_space_s_entries_and_shoal_s_own() {
     let (_temp, store) = store().await;
     store.write(journal).await.unwrap();
-    let entries = read(&store, LogFilter::Entries, 50).await.unwrap();
+    let entries = read(&store, LogFilter::Entries, 50).await.unwrap().entries;
     assert_eq!(
         lines(&entries),
         [
@@ -99,11 +100,11 @@ async fn shoal_s_log_holds_every_space_s_entries_and_shoal_s_own() {
             "config_reloaded",
         ]
     );
-    let all = read(&store, LogFilter::All, 50).await.unwrap();
+    let all = read(&store, LogFilter::All, 50).await.unwrap().entries;
     let all = lines(&all);
     assert!(all.contains(&"fix agent_state".to_owned()), "{all:?}");
     assert_eq!(all.len(), 10, "{all:?}");
-    let newest = read(&store, LogFilter::Entries, 2).await.unwrap();
+    let newest = read(&store, LogFilter::Entries, 2).await.unwrap().entries;
     assert_eq!(lines(&newest), ["fix restored", "config_reloaded"]);
 }
 
@@ -119,7 +120,10 @@ async fn shoal_s_log_reads_the_newest_entries_across_batches() {
         anyhow::Ok(())
     };
     store.write(journal).await.unwrap();
-    let entries = read(&store, LogFilter::Entries, 1000).await.unwrap();
+    let entries = read(&store, LogFilter::Entries, 1000)
+        .await
+        .unwrap()
+        .entries;
     let versions: Vec<_> = (entries.iter())
         .map(|entry| match entry {
             LogEntry::Shoal(event) => event.details.version.clone().unwrap(),

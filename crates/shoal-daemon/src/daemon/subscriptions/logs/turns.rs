@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
+use shoal_daemon_base::events::Shown;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{
     events::{EventCursor, SpaceEvent},
@@ -15,16 +16,18 @@ use shoal_usage::FirstTurn;
 use crate::daemon::Manager;
 
 impl Manager {
-    /// The newest `limit` of `entries`, oldest first, and of the first
-    /// turns of the agents whose starts they show.
-    pub(super) async fn with_first_turns(
-        &self,
-        entries: Vec<LogEntry>,
-        limit: u32,
-    ) -> Result<Vec<LogEntry>> {
+    /// The newest `limit` of the entries `shown` holds, oldest first, and
+    /// of the first turns of the agents whose starts they show, as the
+    /// usage recorded through the same entry of the change log. A turn
+    /// recorded later would come before an event recorded meanwhile, which
+    /// a followed log, past the turn, would then never print.
+    pub(super) async fn with_first_turns(&self, shown: Shown, limit: u32) -> Result<Vec<LogEntry>> {
+        let Shown { entries, through } = shown;
         let mut turns = Vec::new();
         for (space, started) in starts(&entries) {
-            let firsts = self.usage.first_turns(&space, started.agents).await?;
+            let firsts = (self.usage)
+                .first_turns(&space, started.agents, through)
+                .await?;
             turns.extend((firsts.into_values()).map(|first| entry(&space, &started.name, first)));
         }
         Ok(newest(entries, turns, limit))

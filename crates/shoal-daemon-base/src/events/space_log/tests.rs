@@ -2,6 +2,7 @@ use std::path::Path;
 
 use super::*;
 use shoal_protocol::events::{AgentStateEvent, EventCursor, SpaceEvent};
+use shoal_protocol::log::LogEntry;
 use shoal_protocol::state::AgentState;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
@@ -74,14 +75,16 @@ async fn a_restore_shows_as_restored_rather_than_created_again() {
         .unwrap();
     let entries = read(&store, "fix".into(), LogFilter::Entries, 50)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(
         kinds(&entries),
         [EventKind::Created, EventKind::Removed, EventKind::Restored]
     );
     let all = read(&store, "fix".into(), LogFilter::All, 50)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(all.len(), 5);
 }
 
@@ -117,11 +120,13 @@ async fn a_space_s_log_reads_its_newest_entries_across_batches() {
     let (entries, _) = long_history(&store).await;
     let newest = read(&store, "fix".into(), LogFilter::Entries, 1000)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(ids(&newest), entries[entries.len() - 1000..]);
     let whole = read(&store, "fix".into(), LogFilter::Entries, 5000)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(ids(&whole), entries);
 }
 
@@ -131,7 +136,8 @@ async fn every_event_of_a_space_s_log_includes_its_agent_states_in_order() {
     let (_, every) = long_history(&store).await;
     let newest = read(&store, "fix".into(), LogFilter::All, 600)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(ids(&newest), every[every.len() - 600..]);
     let found = kinds(&newest);
     assert!(found.contains(&EventKind::AgentState), "{found:?}");

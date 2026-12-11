@@ -1,19 +1,14 @@
 //! A space's log, read from the journal.
-use super::log_reader::{Journal, newest_shown};
+use super::log_reader::{Journal, Shown, newest_shown};
 use super::{EventKind, SpaceEvent};
 use crate::store::Store;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::log::{LogEntry, LogFilter};
+use shoal_protocol::log::LogFilter;
 
 /// The newest `limit` events of the space `id`'s log that `filter` shows,
 /// oldest first.
-pub async fn read(
-    store: &Store,
-    id: SpaceId,
-    filter: LogFilter,
-    limit: u32,
-) -> Result<Vec<LogEntry>> {
+pub async fn read(store: &Store, id: SpaceId, filter: LogFilter, limit: u32) -> Result<Shown> {
     store
         .read_log(move |tx| newest_shown(tx, Journal::Space(&id), filter, limit))
         .await

@@ -60,20 +60,6 @@ pub(crate) fn first_turns(
         .collect()
 }
 
-/// Whether `records`, oldest first, hold each of `executions`' first turn
-/// whole: a later turn of its main agent follows it.
-pub(crate) fn hold_first_turns(records: &[Recorded], executions: &HashSet<ExecutionId>) -> bool {
-    executions.iter().all(|execution| {
-        let mut turns = (records.iter())
-            .filter_map(main_turn)
-            .filter(|key| key.execution == *execution);
-        let Some(first) = turns.next() else {
-            return false;
-        };
-        turns.any(|key| key != first)
-    })
-}
-
 /// A turn of an execution's session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TurnKey {

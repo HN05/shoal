@@ -21,11 +21,13 @@ impl Meter {
     }
 
     /// The first turn of each agent of the space `space` that `started`
-    /// names by its execution, with the log entry that recorded its start.
+    /// names by its execution, with the log entry that recorded its start,
+    /// as the usage recorded through the entry `through`.
     pub async fn first_turns(
         &self,
         space: &SpaceId,
         started: Vec<(ExecutionId, Sequence)>,
+        through: Sequence,
     ) -> Result<HashMap<ExecutionId, FirstTurn>> {
         let Some(after) = started.iter().map(|(_, sequence)| *sequence).min() else {
             return Ok(HashMap::new());
@@ -37,8 +39,7 @@ impl Meter {
         let space = space.clone();
         (self.store)
             .read_log(move |db| {
-                let enough = |records: &[_]| turns::hold_first_turns(records, &executions);
-                let records = history::after(db, &space, after, enough)?;
+                let records = history::between(db, &space, after, through)?;
                 Ok(turns::first_turns(&records, &executions))
             })
             .await

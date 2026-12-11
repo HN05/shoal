@@ -408,7 +408,8 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
         50,
     ))
     .await
-    .unwrap();
+    .unwrap()
+    .entries;
     let removed = entries.into_iter().rev().find_map(|entry| match entry {
         shoal_protocol::log::LogEntry::Event(event) => Some(event.details),
         _ => None,
@@ -765,7 +766,8 @@ async fn a_chat_s_log_shows_a_removal_that_failed() {
     let entries = manager
         .space_log(&selector, shoal_protocol::log::LogFilter::Entries, 50)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     let removal: Vec<_> = (entries.into_iter())
         .filter_map(|entry| match entry {
             shoal_protocol::log::LogEntry::Event(event) => Some(event.details.kind()),

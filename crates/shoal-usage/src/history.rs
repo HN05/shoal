@@ -46,21 +46,25 @@ pub(crate) fn newest(db: &Connection, space: &SpaceId) -> Result<Vec<Recorded>> 
     Ok(records)
 }
 
-/// The usage records of the space `space` after `after`, oldest first,
-/// read a page at a time until `enough` holds of those read.
-pub(crate) fn after(
+/// The usage records of the space `space` after `after` and through
+/// `through`, oldest first.
+pub(crate) fn between(
     db: &Connection,
     space: &SpaceId,
     mut after: Sequence,
-    enough: impl Fn(&[Recorded]) -> bool,
+    through: Sequence,
 ) -> Result<Vec<Recorded>> {
     let mut records = Vec::new();
     loop {
-        let entries = log::entries(db, &usage_after(space, after))?;
+        let query = Query {
+            before: Some(Sequence::new(through.get().saturating_add(1))),
+            ..usage_after(space, after)
+        };
+        let entries = log::entries(db, &query)?;
         let read = entries.len();
         after = entries.last().map_or(after, |entry| entry.header.sequence);
         records.extend(recorded(entries)?);
-        if read < PAGE as usize || enough(&records) {
+        if read < PAGE as usize {
             return Ok(records);
         }
     }

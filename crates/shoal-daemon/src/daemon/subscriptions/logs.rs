@@ -17,7 +17,7 @@ use crate::daemon::{
     events::{retention, shoal_log, space_log},
     scope::Caller,
 };
-use shoal_daemon_base::alerts::NewAlert;
+use shoal_daemon_base::{alerts::NewAlert, events::Shown};
 
 /// How far a removed space's log looks up for a space that still exists,
 /// through the spaces removed above it.
@@ -33,11 +33,11 @@ impl Manager {
         filter: LogFilter,
         limit: u32,
     ) -> Result<Vec<LogEntry>> {
-        let entries = match space {
+        let shown = match space {
             Some(space) => self.space_log(space, filter, limit).await?,
             None => shoal_log::read(&self.store, filter, limit).await?,
         };
-        self.with_first_turns(entries, limit).await
+        self.with_first_turns(shown, limit).await
     }
 
     /// The newest `limit` events of the log of the space `selector` names
@@ -47,7 +47,7 @@ impl Manager {
         selector: &SpaceSelector,
         filter: LogFilter,
         limit: u32,
-    ) -> Result<Vec<LogEntry>> {
+    ) -> Result<Shown> {
         let id = self.log_space(selector).await?;
         space_log::read(&self.store, id, filter, limit).await
     }

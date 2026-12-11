@@ -107,7 +107,8 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
     let entries = manager
         .space_log(&fix, LogFilter::Entries, 50)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(
         kinds(&entries),
         [
@@ -117,19 +118,25 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
             EventKind::Removed
         ]
     );
-    let all = manager.space_log(&fix, LogFilter::All, 50).await.unwrap();
+    let all = manager
+        .space_log(&fix, LogFilter::All, 50)
+        .await
+        .unwrap()
+        .entries;
     let found = kinds(&all);
     assert!(found.contains(&EventKind::AgentState), "{found:?}");
     let newest = manager
         .space_log(&fix, LogFilter::Entries, 2)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(kinds(&newest), [EventKind::AgentExited, EventKind::Removed]);
     let parent = SpaceSelector::from("plan");
     let parent = manager
         .space_log(&parent, LogFilter::Entries, 50)
         .await
-        .unwrap();
+        .unwrap()
+        .entries;
     assert_eq!(
         kinds(&parent),
         [EventKind::Created, EventKind::ChildRemoved]
