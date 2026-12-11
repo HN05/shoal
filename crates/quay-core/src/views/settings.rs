@@ -1,4 +1,3 @@
-//! The settings screen.
 use super::Action;
 use crate::{
     Model, Msg,
@@ -20,9 +19,7 @@ pub struct SettingRow {
 
 #[derive(Debug, Clone)]
 pub enum Control {
-    /// On or off; its action turns it the other way.
     Toggle { on: bool, toggle: Action },
-    /// One of several options.
     Choice { options: Vec<Choice> },
 }
 

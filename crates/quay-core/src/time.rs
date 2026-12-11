@@ -1,4 +1,3 @@
-//! Times as the view models show them.
 use shoal_protocol::time::UnixTime;
 
 const MINUTE: i64 = 60;
@@ -8,8 +7,6 @@ const WEEK: i64 = 7 * DAY;
 const MONTH: i64 = 30 * DAY;
 const YEAR: i64 = 365 * DAY;
 
-/// How long before `now` `then` was, in its largest whole unit, such as
-/// `5m` or `3d`; `now` for less than a minute or a time after `now`.
 pub(crate) fn ago(then: UnixTime, now: UnixTime) -> String {
     let seconds = now.seconds().saturating_sub(then.seconds());
     let (count, unit) = match seconds {
@@ -24,7 +21,6 @@ pub(crate) fn ago(then: UnixTime, now: UnixTime) -> String {
     format!("{count}{unit}")
 }
 
-/// [`ago`] as a phrase, such as `5m ago` or `just now`.
 pub(crate) fn ago_phrase(then: UnixTime, now: UnixTime) -> String {
     match ago(then, now).as_str() {
         "now" => "just now".to_owned(),

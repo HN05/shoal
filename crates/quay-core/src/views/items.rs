@@ -1,5 +1,3 @@
-//! A repository's open issues and PRs, each with what Shoal does about it,
-//! to start work from.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     forge::items::link::ItemKind,
@@ -17,38 +15,25 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub struct ItemsView {
-    /// The repository's name.
     pub repository: String,
-    /// Such as `Read 5m ago`, or `Not read yet`.
     pub read: String,
-    /// Why the latest read failed, such as a missing token; the items stay
-    /// as the last read found them.
     pub error: Option<String>,
-    /// Why the list may be out of date, while the client cannot reach its
-    /// source, with why the subscription to it was lost.
     pub stale: Option<String>,
-    /// The open issues, newest first.
     pub issues: Vec<ItemRow>,
-    /// The open PRs, newest first.
     pub prs: Vec<ItemRow>,
     pub new_thread: Action,
 }
 
 #[derive(Debug, Clone)]
 pub struct ItemRow {
-    /// Such as `#12`.
     pub number: String,
     pub title: String,
     pub labels: Vec<String>,
     pub draft: bool,
-    /// What Shoal does about it, such as `Worked in Fix the login` or
-    /// `Queued, waiting for #3`; none while Shoal does nothing.
     pub shoal: Vec<String>,
-    /// Opens it on the forge, then goes to each space that links it.
     pub actions: Vec<Action>,
 }
 
-/// The open items of `repository`, as the client last heard of them.
 pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
     let name = (model.replica.repositories())
         .find(|found| found.id == *repository)
@@ -83,8 +68,6 @@ pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
     }
 }
 
-/// Why `repository`'s list may be out of date: its subscription cannot be
-/// reached, since when, and why it was lost.
 fn stale(model: &Model, repository: &RepositoryId) -> Option<String> {
     let state = (model.replica).source_state(&Source::open_items(repository))?;
     if state.reachable {
@@ -133,8 +116,6 @@ fn row(model: &Model, open: &OpenItem) -> ItemRow {
     }
 }
 
-/// A queued launch as its item's row says it, with what holds it: the
-/// work it waits for, and what kept it from starting.
 fn queued_text(queued: &QueuedLaunch) -> String {
     let waiting = match queued.blockers.as_slice() {
         [] => None,
@@ -148,7 +129,6 @@ fn queued_text(queued: &QueuedLaunch) -> String {
     }
 }
 
-/// What kept a queued launch from starting, as a phrase.
 fn hold_text(held: &HeldBy) -> String {
     match held {
         HeldBy::Memory { .. } | HeldBy::Booked { .. } => "held for memory".to_owned(),

@@ -11,7 +11,6 @@ use crate::{
     replica::{ReplicaBatch, Source},
 };
 
-/// The output of `future`, which a memory store's futures have at once.
 fn ready<T>(future: impl Future<Output = T>) -> T {
     let mut context = Context::from_waker(Waker::noop());
     match pin!(future).poll(&mut context) {

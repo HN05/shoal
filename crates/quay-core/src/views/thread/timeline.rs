@@ -1,4 +1,3 @@
-//! The timeline: what the user, the space's agent and Shoal said in the
 //! space's threads and messages, and what the agent's session tells of its
 //! work, oldest first.
 use shoal_ids::space_ids::SpaceId;
@@ -18,7 +17,6 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineItem {
-    /// What tells it apart from the other items, as a list's key.
     pub key: String,
     /// How long ago it was said or done, such as `5m`; empty where the
     /// session states no time.
@@ -45,25 +43,19 @@ pub enum Content {
 pub struct Said {
     pub author: Author,
     pub text: String,
-    /// The thread it was said in, such as `3.1 Retry the fetch`; none for a
-    /// message to the agent.
     pub context: Option<String>,
     /// The thread it was said in.
     pub thread: Option<ItemNumber>,
-    /// Whether the daemon has yet to confirm it.
     pub pending: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Author {
     User,
-    /// A space's agent, by the space's name.
     Space(String),
     Shoal,
 }
 
-/// The items of `space`'s timeline: confirmed ones by time, then pending
-/// ones in the order they were written.
 pub(crate) fn items(model: &Model, space: &SpaceId) -> Vec<TimelineItem> {
     let mut timed = said(model, space);
     timed.extend(session_items(model, space));
@@ -132,7 +124,6 @@ fn prompted_with(prompts: &[(Option<UnixTime>, &str)], message: &str, sent: Unix
     })
 }
 
-/// Whether `space` opened, holds or numbers `thread`.
 pub(super) fn involves(thread: &Thread, space: &SpaceId) -> bool {
     let holds = thread
         .holder
@@ -237,8 +228,6 @@ fn session_item(model: &Model, entry: &Entry, content: Content) -> TimelineItem 
     }
 }
 
-/// The messages to `space`'s agent and the answers in its threads that the
-/// daemon has yet to confirm.
 fn pending_items(model: &Model, space: &SpaceId) -> Vec<TimelineItem> {
     let messages = (model.writes.messages_to(space)).map(|(pending, text)| (pending, text, None));
     let answers = (model.replica.threads())

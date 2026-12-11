@@ -1,5 +1,3 @@
-//! What the user writes to Shoal: messages, answers, decisions, renames and
-//! new threads, each sent as a pending write.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
 
@@ -78,14 +76,12 @@ impl Model {
         }
     }
 
-    /// Show `write` as pending and ask the runtime to send it.
     fn issue(&mut self, write: Write) -> (WriteId, Vec<Effect>) {
         let id = self.writes.issue(write.clone(), &self.replica, self.now);
         (id, vec![Effect::Daemon(DaemonEffect::Write { id, write })])
     }
 }
 
-/// The start `draft` asks for, once it has a task.
 pub(crate) fn start_of(draft: &Draft) -> Option<Start> {
     let task = draft.task.trim();
     let branch = draft.branch.trim();

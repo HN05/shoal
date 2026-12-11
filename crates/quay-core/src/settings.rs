@@ -1,12 +1,9 @@
-//! The user's preferences, which each shell stores the way its platform
-//! does.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
-    /// Whether the sidebar lists spaces whose work is done.
     pub show_done: bool,
 }
 
@@ -22,7 +19,6 @@ impl Default for Settings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
-    /// The platform's light or dark appearance.
     System,
     Light,
     Dark,
@@ -40,7 +36,6 @@ impl Theme {
     }
 }
 
-/// One setting the user changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     Theme(Theme),

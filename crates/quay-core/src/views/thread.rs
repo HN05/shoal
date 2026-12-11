@@ -1,5 +1,3 @@
-//! The thread view: a space with its agent's session, and the draft of a
-//! new one.
 mod plan;
 mod requests;
 mod tabs;
@@ -37,7 +35,6 @@ pub struct ThreadView {
     pub space: SpaceId,
     pub header: Header,
     pub toolbar: Toolbar,
-    /// The agent's plan, while it reports steps.
     pub plan: Option<PlanCard>,
     /// What was said and what the agent did, oldest first; pending items
     /// last.
@@ -52,10 +49,8 @@ pub struct ThreadView {
     pub earlier: Option<EarlierSession>,
     /// What the agent's latest response used, once its session tells.
     pub usage: Option<UsageView>,
-    /// What waits for the user, shown above the composer.
     pub requests: Vec<Request>,
     pub composer: Composer,
-    /// Why the record may be out of date.
     pub stale: Option<String>,
 }
 
@@ -73,28 +68,19 @@ pub struct EarlierSession {
 #[derive(Debug, Clone)]
 pub struct Header {
     pub title: String,
-    /// The space's number, such as `#12`.
     pub number: String,
-    /// Whether the title is a rename the daemon has yet to confirm.
     pub renaming: bool,
     pub status: Status,
-    /// The agent tool, such as `claude`.
     pub agent: Option<String>,
     pub mode: Option<String>,
-    /// The progress line its agent set.
     pub progress: Option<String>,
     pub actions: Vec<Action>,
 }
 
-/// The branch and environment toolbar.
 #[derive(Debug, Clone)]
 pub struct Toolbar {
-    /// The branch of the space's worktree, when it has one.
     pub branch: Option<String>,
-    /// The workspace whose branch this one builds on.
     pub base: Option<String>,
-    /// The worktree's state when it is not ready, such as `preparing`, with
-    /// its error.
     pub state: Option<String>,
 }
 
@@ -102,21 +88,15 @@ pub struct Toolbar {
 pub struct Composer {
     pub text: String,
     pub placeholder: String,
-    /// Sends the text; none while there is nothing to send.
     pub send: Option<Action>,
-    /// Why it cannot send yet, such as a missing branch.
     pub hint: Option<String>,
 }
 
-/// A new thread's draft, or a start the daemon has yet to answer.
 #[derive(Debug, Clone)]
 pub struct DraftView {
     pub project: String,
-    /// The branch the space's worktree starts on; empty starts it without
-    /// one.
     pub branch: String,
     pub composer: Composer,
-    /// Whether it waits for the daemon to start it.
     pub starting: bool,
 }
 

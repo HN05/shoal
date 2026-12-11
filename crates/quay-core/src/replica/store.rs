@@ -1,5 +1,3 @@
-//! Where a client without a daemon of its own keeps its replica between
-//! runs, such as SQLite on iOS or IndexedDB in a browser.
 use std::convert::Infallible;
 
 use super::{Replica, ReplicaBatch, ReplicaContents};
@@ -9,14 +7,11 @@ use super::{Replica, ReplicaBatch, ReplicaContents};
 pub trait ReplicaStore {
     type Error;
 
-    /// Everything stored, which the client draws until its sources report.
     fn load(&self) -> impl Future<Output = Result<ReplicaContents, Self::Error>>;
 
-    /// Store `batch` whole, or none of it.
     fn write(&mut self, batch: &ReplicaBatch) -> impl Future<Output = Result<(), Self::Error>>;
 }
 
-/// A store in memory, which keeps the replica as long as the process runs.
 #[derive(Debug, Clone, Default)]
 pub struct MemoryStore {
     replica: Replica,

@@ -1,5 +1,3 @@
-//! Keeping the model in step with its sources: their records, their loss,
-//! and the daemon's answers to writes.
 use shoal_protocol::{subscriptions::Update, time::UnixTime};
 
 use super::{Draft, Model, Selection};
@@ -41,8 +39,6 @@ impl Model {
         self.apply_batch(ReplicaBatch::of_loss(source, state.unwrap_or_default()))
     }
 
-    /// Move what the user wrote for a space or a question that no view shows
-    /// any more into a notice, so that a removal never loses it.
     fn keep_unsent_text(&mut self) {
         let replica = &self.replica;
         let gone_spaces: Vec<_> = (self.ui.composers.iter())
@@ -70,8 +66,6 @@ impl Model {
         }
     }
 
-    /// Apply `batch`, confirm the writes it shows, and store it when the
-    /// client keeps its own replica.
     pub(super) fn apply_batch(&mut self, batch: ReplicaBatch) -> Vec<Effect> {
         self.replica.apply(&batch);
         self.writes.confirm(&self.replica);
@@ -81,8 +75,6 @@ impl Model {
         }
     }
 
-    /// Record the daemon's acceptance of `id`, and select the space a start
-    /// created while the user waits for it.
     pub(super) fn accept_write(&mut self, id: WriteId, accepted: Accepted) -> Vec<Effect> {
         let created = (self.ui.selection == Selection::Starting(id))
             .then(|| accepted.created.clone())
@@ -101,9 +93,6 @@ impl Model {
         Vec::new()
     }
 
-    /// Undo what `pending` showed, giving back what the user typed, and
-    /// tell the user why the daemon refused it. Text whose place no view
-    /// shows any more stays in the notice.
     fn roll_back(&mut self, pending: Pending, reason: String) {
         let mut unsent = None;
         let title = match pending.write {

@@ -1,4 +1,3 @@
-//! Records and models the core's tests build on.
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -25,7 +24,6 @@ use crate::{Config, Model, Msg, replica::Source};
 
 pub const REPOSITORY: &str = "r1";
 
-/// The time the fixtures' models start at.
 pub const NOW: i64 = 1_800_000_000;
 
 pub fn at(seconds: i64) -> UnixTime {
@@ -39,8 +37,6 @@ pub fn repository(id: &str, name: &str, last_used: i64) -> Repository {
     repository
 }
 
-/// The ready workspace `id`, numbered `number`, of [`REPOSITORY`] on the
-/// branch `branch`, started at `started`.
 pub fn workspace(id: &str, number: u32, branch: &str, started: i64) -> SpaceRecord {
     let workspace = test_support::workspace(id, REPOSITORY, branch, Path::new("/work"));
     let mut space = test_support::space(&workspace);
@@ -49,7 +45,6 @@ pub fn workspace(id: &str, number: u32, branch: &str, started: i64) -> SpaceReco
     SpaceRecord { space, agent: None }
 }
 
-/// The chat `id`, numbered `number`, of [`REPOSITORY`].
 pub fn chat(id: &str, number: u32, started: i64) -> SpaceRecord {
     let mut space = test_support::chat(id, Some(REPOSITORY), "chat", Path::new("/src/repo"));
     space.number = SpaceNumber::new(number);
@@ -71,16 +66,11 @@ pub fn with_agent(mut record: SpaceRecord, state: ActivityState, since: i64) -> 
     record
 }
 
-/// A post of `sender` (`user`, `space` or `shoal`) for [`thread`], whose
-/// space opened it: the user posts as its holder, anyone else as its
-/// opener.
 pub fn post(id: i64, sender: &str, text: &str, created: i64) -> Value {
     let side = if sender == "user" { "holder" } else { "opener" };
     json!({"id": id, "created_at": created, "side": side, "sender": sender, "text": text})
 }
 
-/// The question `space_number.item` of the space `space_id`, held by the
-/// user or else by the space.
 pub fn thread(
     space_id: &str,
     space_number: u32,
@@ -100,8 +90,6 @@ pub fn thread(
     .unwrap()
 }
 
-/// The thread `space_number.item` the user opened with the space
-/// `space_id`, which holds it, with posts of `(side, text)`.
 pub fn opened_by_user(
     space_id: &str,
     space_number: u32,
@@ -122,8 +110,6 @@ pub fn opened_by_user(
     .unwrap()
 }
 
-/// The pending request `space_number.item` of `space_id` for a port, which
-/// the user decides.
 pub fn approval(space_id: &str, space_number: u32, item: u32) -> ApprovalRequest {
     serde_json::from_value(json!({
         "number": format!("{space_number}.{item}"), "space_number": space_number, "item": item,
@@ -135,8 +121,6 @@ pub fn approval(space_id: &str, space_number: u32, item: u32) -> ApprovalRequest
     .unwrap()
 }
 
-/// The pending proposal `space_number.item` of `space_id` to open the
-/// issue "Fix login", which the user decides.
 pub fn issue_proposal(space_id: &str, space_number: u32, item: u32) -> ApprovalRequest {
     let issue = json!({
         "assignees": [], "attachments": [], "body": "Login fails on Safari.",
@@ -152,7 +136,6 @@ pub fn issue_proposal(space_id: &str, space_number: u32, item: u32) -> ApprovalR
     .unwrap()
 }
 
-/// The unread message `text` the user sent to `to`'s agent.
 pub fn message(seq: i64, to: &SpaceRecord, text: &str, created: i64) -> Alert {
     serde_json::from_value(json!({
         "id": seq, "seq": seq, "created_at": created, "kind": "message", "sender": "user",
@@ -162,7 +145,6 @@ pub fn message(seq: i64, to: &SpaceRecord, text: &str, created: i64) -> Alert {
     .unwrap()
 }
 
-/// The PR `number` that `space_id` links, in `state`, with `checks`.
 pub fn pr(space_id: &str, number: u64, state: &str, checks: Value) -> Link {
     serde_json::from_value(json!({
         "id": format!("pr-{number}"), "space_id": space_id, "kind": "pr",
@@ -173,21 +155,16 @@ pub fn pr(space_id: &str, number: u64, state: &str, checks: Value) -> Link {
     .unwrap()
 }
 
-/// A model at [`NOW`] that knows nothing yet.
 pub fn model() -> Model {
     Model::new(Config::default(), at(NOW), None).0
 }
 
-/// A model at [`NOW`] that received a snapshot of `records` and the
-/// repository [`REPOSITORY`].
 pub fn model_with(records: Vec<Record>) -> Model {
     let mut model = model();
     model.update(snapshot(records));
     model
 }
 
-/// The local daemon's snapshot of `records` and the repository
-/// [`REPOSITORY`], reported at [`NOW`].
 pub fn snapshot(mut records: Vec<Record>) -> Msg {
     records.push(Record::Repository(repository(REPOSITORY, "shoal", 1)));
     Msg::Records {
@@ -200,7 +177,6 @@ pub fn snapshot(mut records: Vec<Record>) -> Msg {
     }
 }
 
-/// The local daemon's report at [`NOW`] that `record` changed.
 pub fn changed(record: Record) -> Msg {
     Msg::Records {
         source: Source::local(),
@@ -213,9 +189,6 @@ pub fn space(record: SpaceRecord) -> Record {
     Record::Space(Box::new(record))
 }
 
-/// The demo `name` of `kind` that workspace `space` runs, on the machine
-/// `machine` names, else here. A web demo serves on port 8080 there, and a
-/// simulator demo has a viewer.
 pub fn demo(space: &str, name: &str, kind: &str, machine: Option<&str>) -> Running {
     let url = (kind == "web").then_some("http://localhost:8080");
     let viewer = (kind == "simulator").then(|| json!({"tool": "serve-sim"}));
@@ -228,8 +201,6 @@ pub fn demo(space: &str, name: &str, kind: &str, machine: Option<&str>) -> Runni
     .unwrap()
 }
 
-/// The open item `number` of [`REPOSITORY`], an issue or a PR, that Shoal
-/// does nothing about.
 pub fn open_item(kind: &str, number: u64, title: &str) -> OpenItem {
     let path = match kind {
         "issue" => "issues",
@@ -252,8 +223,6 @@ pub fn open_item(kind: &str, number: u64, title: &str) -> OpenItem {
     .unwrap()
 }
 
-/// The subscription to [`REPOSITORY`]'s open items reporting `items`, read
-/// at `read_at` with the latest read's `error`, at [`NOW`].
 pub fn open_items(items: Vec<OpenItem>, read_at: Option<i64>, error: Option<&str>) -> Msg {
     let repository = REPOSITORY.parse().unwrap();
     let mut records = vec![Record::OpenItems(RepositoryItems {

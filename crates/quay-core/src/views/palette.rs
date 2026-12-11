@@ -1,5 +1,3 @@
-//! The command palette: commands and threads, filtered by what the user
-//! types and ranked by how well each matches.
 use std::cmp::Reverse;
 
 use super::{
@@ -9,7 +7,6 @@ use super::{
 };
 use crate::{Model, Msg, effects::TerminalTarget, messages::PanelTab};
 
-/// The most threads the palette lists.
 const MAX_THREADS: usize = 50;
 
 #[derive(Debug, Clone)]
@@ -66,8 +63,6 @@ pub(crate) fn palette(model: &Model) -> Option<Palette> {
     })
 }
 
-/// The items the query matches, in the order the palette shows them, with
-/// the selected one marked.
 pub(crate) fn items(model: &Model) -> Vec<PaletteItem> {
     let Some(state) = &model.ui.palette else {
         return Vec::new();
@@ -142,12 +137,8 @@ fn candidates(model: &Model) -> Vec<PaletteItem> {
     items
 }
 
-/// How well `query` matches `text`, both in lower case, or none when its
-/// characters do not all appear in order. Consecutive characters and a
-/// match at a word's start score higher; an empty query matches all alike.
 pub(crate) fn score(query: &str, text: &str) -> Option<i64> {
     let mut score = 0;
-    // Where the previous match ended, which a consecutive one starts at.
     let mut previous_end: Option<usize> = None;
     let mut rest = text.char_indices();
     for wanted in query.chars().filter(|c| !c.is_whitespace()) {

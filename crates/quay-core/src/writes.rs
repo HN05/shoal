@@ -1,7 +1,3 @@
-//! Writes the user made that are not yet confirmed. Each shows in the view
-//! models at once as pending, until it is confirmed or rolled back with the
-//! daemon's reason. `docs/design/quay.md`, under Cache, says what confirms
-//! each.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Sender,
@@ -13,33 +9,15 @@ use shoal_protocol::{
 
 use crate::replica::Replica;
 
-/// What tells one write apart from the others while it is pending.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WriteId(u64);
 
-/// A change the user asks the daemon for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Write {
-    /// Post `text` in the thread `thread`, as the user.
-    Answer {
-        thread: ItemNumber,
-        text: String,
-    },
-    /// Approve or deny the approval request `shown`.
-    Decide {
-        shown: ShownRequest,
-        approve: bool,
-    },
-    /// Send `text` to the agent of `space`.
-    Message {
-        space: SpaceId,
-        text: String,
-    },
-    Rename {
-        space: SpaceId,
-        name: SpaceName,
-    },
-    /// Start an agent in a new space.
+    Answer { thread: ItemNumber, text: String },
+    Decide { shown: ShownRequest, approve: bool },
+    Message { space: SpaceId, text: String },
+    Rename { space: SpaceId, name: SpaceName },
     Start(Start),
 }
 
@@ -61,8 +39,6 @@ impl ShownRequest {
         &self.0
     }
 
-    /// Whether `request` is the record shown: the same number, key and
-    /// creation, which a request that reused its number does not share.
     pub fn is(&self, request: &ApprovalRequest) -> bool {
         let shown = &self.0;
         (shown.number, &shown.key, shown.created_at)
@@ -78,9 +54,6 @@ impl PartialEq for ShownRequest {
 
 impl Eq for ShownRequest {}
 
-/// A new space with an agent working on `task`. As with `shoal start`,
-/// a branch gives the space a worktree on it, and the daemon decides the
-/// rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
     pub repository: RepositoryId,
@@ -88,34 +61,24 @@ pub struct Start {
     pub task: String,
 }
 
-/// What the daemon answered a write with, before its change arrived.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Accepted {
-    /// The space a start created.
     pub created: Option<SpaceId>,
-    /// Whether the daemon started what a decision approved, such as a push.
-    /// The request then stays pending until it ends, and again if it fails,
-    /// for the user to approve once more.
     pub started: bool,
 }
 
-/// A write that no subscription has confirmed yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub id: WriteId,
     pub write: Write,
     pub issued_at: UnixTime,
-    /// Set once the daemon accepted the write.
     pub accepted: Option<Accepted>,
-    /// The newest post of the thread an answer goes to when it was issued.
     baseline: i64,
 }
 
 impl Pending {
-    /// Whether the daemon accepted the write and the replica shows its
-    /// change, or else, for a write whose change a later one can hide, the
-    /// daemon accepted it. A change can arrive before a refusal, as when
-    /// another client resolves the thread an answer goes to.
+    /// A change can arrive before a refusal, as when another client
+    /// resolves the thread an answer goes to.
     fn confirmed(&self, replica: &Replica) -> bool {
         let Some(accepted) = &self.accepted else {
             return false;
@@ -154,9 +117,6 @@ impl Pending {
 }
 
 impl Write {
-    /// Whether this write replaces `earlier`, whose change no subscription
-    /// shows once this one lands, as a later rename of the same space
-    /// does.
     fn supersedes(&self, earlier: &Write) -> bool {
         match (self, earlier) {
             (Write::Rename { space, .. }, Write::Rename { space: renamed, .. }) => space == renamed,
@@ -165,8 +125,6 @@ impl Write {
     }
 }
 
-/// The newest post of the thread an answer goes to, which the confirming
-/// post comes after.
 fn baseline(write: &Write, replica: &Replica) -> i64 {
     match write {
         Write::Answer { thread, .. } => (replica.thread(*thread))
@@ -176,7 +134,6 @@ fn baseline(write: &Write, replica: &Replica) -> i64 {
     }
 }
 
-/// The writes awaiting confirmation, oldest first.
 #[derive(Debug, Clone, Default)]
 pub struct Writes {
     next: u64,
@@ -184,8 +141,6 @@ pub struct Writes {
 }
 
 impl Writes {
-    /// Record `write` as pending from `at`, against what `replica` holds,
-    /// in place of the pending writes it supersedes.
     pub fn issue(&mut self, write: Write, replica: &Replica, at: UnixTime) -> WriteId {
         self.pending
             .retain(|pending| !write.supersedes(&pending.write));
@@ -201,8 +156,6 @@ impl Writes {
         id
     }
 
-    /// Record the daemon's acceptance of `id`, which `replica` may already
-    /// confirm.
     pub fn accept(&mut self, id: WriteId, accepted: Accepted, replica: &Replica) {
         if let Some(pending) = self.pending.iter_mut().find(|pending| pending.id == id) {
             pending.accepted = Some(accepted);
@@ -210,13 +163,11 @@ impl Writes {
         self.confirm(replica);
     }
 
-    /// Drop the write the daemon refused, returning it to roll back.
     pub fn refuse(&mut self, id: WriteId) -> Option<Pending> {
         let index = self.pending.iter().position(|pending| pending.id == id)?;
         Some(self.pending.remove(index))
     }
 
-    /// Drop the writes `replica` confirms.
     pub fn confirm(&mut self, replica: &Replica) {
         self.pending.retain(|pending| !pending.confirmed(replica));
     }
@@ -225,7 +176,6 @@ impl Writes {
         self.pending.iter()
     }
 
-    /// The name `space` takes once its pending rename is confirmed.
     pub fn name_of(&self, space: &SpaceId) -> Option<&SpaceName> {
         self.pending
             .iter()
@@ -239,7 +189,6 @@ impl Writes {
             })
     }
 
-    /// The decision pending on `request`: approve or deny.
     pub fn decision_on(&self, request: &ApprovalRequest) -> Option<bool> {
         self.pending().find_map(|pending| match &pending.write {
             Write::Decide { shown, approve } if shown.is(request) => Some(*approve),
@@ -247,7 +196,6 @@ impl Writes {
         })
     }
 
-    /// The pending answers in `thread`, oldest first.
     pub fn answers_in(&self, thread: ItemNumber) -> impl Iterator<Item = (&Pending, &str)> {
         self.pending()
             .filter_map(move |pending| match &pending.write {
@@ -259,7 +207,6 @@ impl Writes {
             })
     }
 
-    /// The pending messages to `space`'s agent, oldest first.
     pub fn messages_to<'a>(
         &'a self,
         space: &'a SpaceId,
@@ -271,7 +218,6 @@ impl Writes {
             })
     }
 
-    /// The starts no space shows yet.
     pub fn starts(&self) -> impl Iterator<Item = (&Pending, &Start)> {
         self.pending().filter_map(|pending| match &pending.write {
             Write::Start(start) => Some((pending, start)),

@@ -1,4 +1,3 @@
-//! What the user has open, selected and typed, apart from the records.
 use std::collections::{BTreeMap, BTreeSet};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -15,11 +14,8 @@ pub(crate) struct Ui {
     pub(crate) selection: Selection,
     pub(crate) sidebar_filter: String,
     pub(crate) collapsed: BTreeSet<ProjectKey>,
-    /// The unsent text of each space's composer.
     pub(crate) composers: BTreeMap<SpaceId, String>,
-    /// The unsent answer to each question.
     pub(crate) answers: BTreeMap<ItemNumber, String>,
-    /// The new thread drafted in each repository.
     pub(crate) drafts: BTreeMap<RepositoryId, Draft>,
     pub(crate) panel: Option<PanelTab>,
     pub(crate) loads: Loads,
@@ -28,24 +24,17 @@ pub(crate) struct Ui {
     pub(crate) settings_open: bool,
     pub(crate) notices: Vec<Notice>,
     next_notice: u64,
-    /// The repository whose open items the client subscribes to.
     pub(crate) followed_items: Option<RepositoryId>,
-    /// Why the subscription to those items was last lost, until it reports
-    /// again.
     pub(crate) items_lost: Option<String>,
 }
 
-/// What the main view shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) enum Selection {
     #[default]
     None,
     Space(SpaceId),
-    /// The new thread the user is writing in a repository.
     Draft(RepositoryId),
-    /// A new thread whose start the daemon has yet to answer.
     Starting(WriteId),
-    /// The open issues and PRs of a repository.
     Items(RepositoryId),
 }
 
@@ -56,7 +45,6 @@ pub(crate) struct Draft {
     pub(crate) task: String,
 }
 
-/// What the right panel read of each space.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Loads {
     pub(crate) diffs: Loaded<String>,
@@ -66,15 +54,12 @@ pub(crate) struct Loads {
 }
 
 impl Loads {
-    /// A read no other read shares.
     pub(crate) fn next_id(&mut self) -> LoadId {
         self.next += 1;
         LoadId::new(self.next)
     }
 }
 
-/// What a panel read of each space, or is reading, with the read whose
-/// answer it takes.
 #[derive(Debug, Clone)]
 pub(crate) struct Loaded<T>(BTreeMap<SpaceId, (LoadId, Load<T>)>);
 
@@ -124,18 +109,14 @@ pub(crate) struct Drawer {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PaletteState {
     pub(crate) query: String,
-    /// The index of the selected item among those the query matches.
     pub(crate) selected: usize,
 }
 
-/// Something the user should know that no screen shows, such as why the
-/// daemon refused a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Notice {
     pub(crate) id: u64,
     pub(crate) title: String,
     pub(crate) detail: String,
-    /// What the user wrote that a refused write could not give back.
     pub(crate) unsent: Option<String>,
 }
 
@@ -157,7 +138,6 @@ impl Ui {
         self.sidebar_filter = filter;
     }
 
-    /// Open the draft of a new thread in `repository`, as the user left it.
     pub(crate) fn draft_thread(&mut self, repository: RepositoryId) {
         self.drafts
             .entry(repository.clone())
@@ -169,7 +149,6 @@ impl Ui {
         self.selection = Selection::Draft(repository);
     }
 
-    /// The draft the user is writing.
     pub(crate) fn selected_draft(&mut self) -> Option<&mut Draft> {
         match &self.selection {
             Selection::Draft(repository) => self.drafts.get_mut(repository),
@@ -197,14 +176,10 @@ impl Ui {
         }
     }
 
-    /// Put `text` back into `space`'s composer, before what the user has
-    /// typed there since.
     pub(crate) fn restore_composer(&mut self, space: SpaceId, text: String) {
         restore(self.composers.entry(space).or_default(), text);
     }
 
-    /// Put the task and branch of a refused start back into its
-    /// repository's draft, keeping what the user has typed there since.
     pub(crate) fn restore_draft(&mut self, refused: Draft) {
         let draft = (self.drafts.entry(refused.repository.clone())).or_insert_with(|| Draft {
             repository: refused.repository.clone(),
@@ -221,8 +196,6 @@ impl Ui {
         self.answers.insert(thread, text);
     }
 
-    /// Put `text` back as the answer to `thread`, before what the user has
-    /// typed there since.
     pub(crate) fn restore_answer(&mut self, thread: ItemNumber, text: String) {
         restore(self.answers.entry(thread).or_default(), text);
     }
@@ -268,8 +241,6 @@ impl Ui {
     }
 }
 
-/// Put the refused `text` back into `slot`, ahead of what the user has
-/// typed there since, so neither is lost.
 fn restore(slot: &mut String, text: String) {
     *slot = match slot.trim() {
         "" => text,

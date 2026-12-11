@@ -1,5 +1,3 @@
-//! The terminal drawer: the selected space's agent terminal and its
-//! terminal demos, which the shell draws with Ghostty.
 use super::{Action, panel::terminal_demos};
 use crate::{Model, Msg, effects::TerminalTarget};
 

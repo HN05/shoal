@@ -1,5 +1,3 @@
-//! The model a client renders, and [`Model::update`], which applies a
-//! message to it.
 mod composing;
 mod forwards;
 mod items;
@@ -22,16 +20,11 @@ pub(crate) use forwards::{Forward, Forwards};
 pub(crate) use sessions::Sessions;
 pub(crate) use ui::{Draft, Load, Selection, Ui};
 
-/// How a client runs the core.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
-    /// Whether the client keeps its own replica in a store, as a client
-    /// without a daemon does: each change then comes with a
-    /// `ShellEffect::Store`.
     pub stores_replica: bool,
 }
 
-/// Everything a client shows, and what it waits for.
 #[derive(Debug, Clone)]
 pub struct Model {
     pub(crate) config: Config,
@@ -40,15 +33,12 @@ pub struct Model {
     pub(crate) writes: Writes,
     pub(crate) settings: Settings,
     pub(crate) ui: Ui,
-    /// The forwards of other machines' demos, which the runtime runs.
     pub(crate) forwards: Forwards,
     /// The session of the agent whose thread the main view shows.
     pub(crate) sessions: Sessions,
 }
 
 impl Model {
-    /// A model at `now` that shows what a store kept, if anything, with the
-    /// effects that start it.
     pub fn new(
         config: Config,
         now: UnixTime,

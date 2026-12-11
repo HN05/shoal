@@ -276,7 +276,6 @@ fn an_approved_push_shows_while_it_runs_and_offers_its_decision_again_if_it_fail
     model.update(changed(Record::Approval(Box::new(pushing))));
     let running = card(&model);
     assert!(running.running && running.actions.is_empty());
-    // The push failed: the request waits for another approval.
     model.update(changed(Record::Approval(Box::new(request))));
     let again = card(&model);
     assert!(!again.running && again.actions.len() == 2);

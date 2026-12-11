@@ -6,7 +6,6 @@ use shoal_protocol::test_support::states;
 use super::{Status, status};
 use crate::fixtures::{approval, model_with, opened_by_user, post, space, thread, workspace};
 
-/// A ready workspace whose agent's start is `state` in the queue.
 fn queued(state: QueueState) -> SpaceSnapshot {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.agent.queued = Some(PendingStart {

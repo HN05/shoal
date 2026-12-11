@@ -1,5 +1,3 @@
-//! The one status a thread shows: what most needs the user, else what its
-//! agent is doing.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -14,9 +12,7 @@ use crate::replica::Replica;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The user decides an approval request of the space.
     PendingApproval,
-    /// The space asks the user a question, or its agent waits for the user.
     AwaitingInput,
     Failed,
     Blocked,
@@ -28,10 +24,8 @@ pub enum Status {
     Idle,
 }
 
-/// How a shell colours a status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// It needs the user.
     Attention,
     Active,
     Success,
@@ -66,8 +60,6 @@ impl Status {
     }
 }
 
-/// The status of `record`, from its space's state and, for what needs the
-/// user, the approvals and threads of `replica`.
 pub(crate) fn status(record: &SpaceRecord, replica: &Replica) -> Status {
     let space = &record.space;
     let state = &space.space_state;
@@ -98,7 +90,6 @@ pub(crate) fn status(record: &SpaceRecord, replica: &Replica) -> Status {
     }
 }
 
-/// Whether the agent works on a turn, or starts to.
 fn works(agent: &AgentStage) -> bool {
     matches!(
         agent,
@@ -108,20 +99,14 @@ fn works(agent: &AgentStage) -> bool {
     )
 }
 
-/// Whether `request`, a request of `space`, waits for the user's decision:
-/// the user decides it, and the gate is not deciding it first.
 pub(crate) fn user_decides(request: &ApprovalRequest, space: &SpaceId) -> bool {
     request.space_id == *space && request.waits_for_user()
 }
 
-/// Whether `thread`, a thread of `space`, waits for the user's turn, on
-/// whichever side the user is.
 pub(crate) fn asks_user(thread: &Thread, space: &SpaceId) -> bool {
     thread.space_id == *space && thread.waits_for_user()
 }
 
-/// When `record` last changed in a way the user sees: it started, its agent
-/// reported, or its progress moved.
 pub(crate) fn last_activity(record: &SpaceRecord) -> UnixTime {
     let space = &record.space;
     let agent = record.agent.as_ref().and_then(|agent| agent.since);

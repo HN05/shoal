@@ -1,4 +1,3 @@
-//! The sidebar: projects, each with its threads and their status.
 use std::collections::{BTreeMap, BTreeSet};
 
 use shoal_ids::space_ids::SpaceId;
@@ -22,7 +21,6 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct Sidebar {
     pub filter: String,
-    /// Projects by their latest use, then the spaces of no repository.
     pub projects: Vec<Project>,
 }
 
@@ -31,44 +29,30 @@ pub struct Project {
     pub key: ProjectKey,
     pub name: String,
     pub expanded: bool,
-    /// Its threads, latest activity first, each followed by the spaces
-    /// below it; none while it is collapsed.
     pub threads: Vec<ThreadRow>,
     pub toggle: Action,
-    /// Drafts a new thread; none for the spaces of no repository.
     pub new_thread: Option<Action>,
-    /// Shows the repository's open issues and PRs; none for the spaces of
-    /// no repository.
     pub items: Option<Action>,
 }
 
 #[derive(Debug, Clone)]
 pub struct ThreadRow {
-    /// None for a thread whose start the daemon has yet to answer.
     pub space: Option<SpaceId>,
-    /// The space's number, such as `#12`.
     pub number: Option<String>,
     pub title: String,
-    /// How many spaces it is below, under the sidebar's filter none.
     pub depth: usize,
-    /// The branch of the space's worktree, when it has one.
     pub branch: Option<String>,
     pub status: Status,
     pub pr: Option<PrBadge>,
-    /// How long ago it was last active, such as `5m`.
     pub activity: String,
     pub selected: bool,
-    /// Whether it shows a write the daemon has yet to confirm.
     pub pending: bool,
-    /// Why its record may be out of date.
     pub stale: Option<String>,
     pub open: Option<Action>,
 }
 
-/// The PR a thread links, as its row shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrBadge {
-    /// Such as `#12`, or `#12 +1` when it links more.
     pub text: String,
     pub state: PrState,
 }
@@ -78,7 +62,6 @@ pub enum PrState {
     Open,
     Merged,
     Closed,
-    /// The daemon has yet to read it.
     Unknown,
 }
 
@@ -142,7 +125,6 @@ fn project(
     }
 }
 
-/// The rows of each project's threads, ordered as the sidebar shows them.
 fn thread_rows(model: &Model, filter: &str) -> BTreeMap<ProjectKey, Vec<ThreadRow>> {
     let shown: Vec<&SpaceRecord> = (model.replica.spaces())
         .filter(|record| listed(model, record))
@@ -170,15 +152,12 @@ fn project_of(record: &SpaceRecord) -> ProjectKey {
     }
 }
 
-/// Whether the settings list `record`. The selected thread always shows.
 fn listed(model: &Model, record: &SpaceRecord) -> bool {
     let space = &record.space;
     let selected = model.ui.selection == Selection::Space(space.id.clone());
     selected || model.settings.show_done || space.space_state.work.done.is_none()
 }
 
-/// Whether `filter`, in lower case, finds `record` by its title, branch or
-/// number.
 fn matches(model: &Model, record: &SpaceRecord, filter: &str) -> bool {
     let number = record.space.number.get().to_string();
     [
@@ -190,9 +169,6 @@ fn matches(model: &Model, record: &SpaceRecord, filter: &str) -> bool {
     .any(|text| text.to_lowercase().contains(filter))
 }
 
-/// `shown` in sidebar order: latest activity first, each followed by the
-/// spaces below it, with how deep each is. Without `nest` every space is a
-/// row of its own at depth 0.
 fn tree<'a>(shown: &[&'a SpaceRecord], nest: bool) -> Vec<(&'a SpaceRecord, usize)> {
     let ids: BTreeSet<&SpaceId> = shown.iter().map(|record| &record.space.id).collect();
     let parent_of = |record: &SpaceRecord| {
@@ -266,8 +242,6 @@ fn starting_row(model: &Model, pending: &Pending, start: &Start) -> ThreadRow {
     }
 }
 
-/// The thread's title: the space's name, or the name a pending rename gives
-/// it.
 pub(crate) fn title(model: &Model, record: &SpaceRecord) -> String {
     let space = &record.space;
     (model.writes.name_of(&space.id))
@@ -280,7 +254,6 @@ pub(crate) fn branch(record: &SpaceRecord) -> Option<String> {
     worktree.head.branch().map(ToString::to_string)
 }
 
-/// The PR `space` links, its newest first, with how many more it links.
 fn pr_badge(model: &Model, space: &SpaceId) -> Option<PrBadge> {
     let mut prs: Vec<_> = (model.replica.links_of(space))
         .filter(|link| link.kind == LinkKind::Pr)

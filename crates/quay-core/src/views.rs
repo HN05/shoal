@@ -1,7 +1,3 @@
-//! The view model of each screen: what a shell shows, already sorted,
-//! filtered, grouped and formatted, with the actions it offers. A shell lays
-//! it out in its platform's conventions and sends each action's message
-//! back.
 pub mod alerts;
 pub mod drawer;
 pub mod items;
@@ -16,7 +12,6 @@ use shoal_protocol::time::UnixTime;
 
 use crate::{Model, Msg, model::Selection, replica::Stale, time::ago_phrase};
 
-/// Something the user can do, with the message that does it.
 #[derive(Debug, Clone)]
 pub struct Action {
     pub label: String,
@@ -24,13 +19,10 @@ pub struct Action {
     pub role: Role,
 }
 
-/// How a shell presents an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// What the screen is for, such as sending.
     Primary,
     Normal,
-    /// What discards or refuses something, such as denying a request.
     Destructive,
 }
 
@@ -48,36 +40,24 @@ impl Action {
     }
 }
 
-/// Everything a client shows at once.
 #[derive(Debug, Clone)]
 pub struct Screen {
     pub sidebar: sidebar::Sidebar,
     pub main: Main,
-    /// The right panel, while it is open.
     pub panel: Option<panel::Panel>,
-    /// The terminal drawer, while it is open.
     pub drawer: Option<drawer::Drawer>,
-    /// The command palette, while it is open.
     pub palette: Option<palette::Palette>,
-    /// Settings, while they are open.
     pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
-    /// Shoal's unread alerts to the user, such as why a push the user
-    /// approved failed.
     pub alerts: Vec<alerts::AlertView>,
-    /// The approval requests the user decides whose space is gone, such as
-    /// issue proposals, which outlive their space; no thread shows them.
     pub requests_without_space: Vec<thread::ApprovalCard>,
 }
 
-/// What the middle of the screen shows.
 #[derive(Debug, Clone)]
 pub enum Main {
-    /// Nothing is selected.
     Empty,
     Thread(Box<thread::ThreadView>),
     Draft(Box<thread::DraftView>),
-    /// A repository's open issues and PRs.
     Items(Box<items::ItemsView>),
 }
 
@@ -85,7 +65,6 @@ pub enum Main {
 pub struct NoticeView {
     pub title: String,
     pub detail: String,
-    /// What the user wrote that has nowhere else to show, to copy.
     pub unsent: Option<String>,
     pub dismiss: Action,
 }
@@ -133,7 +112,6 @@ fn notices(model: &Model) -> Vec<NoticeView> {
         .collect()
 }
 
-/// What tells the user that a record is stale: since when it was current.
 pub(crate) fn stale_text(stale: Stale, now: UnixTime) -> String {
     match stale.last_current {
         Some(at) => format!("Unreachable; last current {}", ago_phrase(at, now)),

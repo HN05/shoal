@@ -1,4 +1,3 @@
-//! The PR tab: the PRs a space links, with their CI checks.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     forge::items::link::LinkKind,
@@ -13,36 +12,25 @@ use crate::{Model, Msg};
 
 #[derive(Debug, Clone)]
 pub struct PrCard {
-    /// Such as `#12`.
     pub number: String,
-    /// The title, or the URL before the daemon has read it.
     pub title: String,
     pub state: PrState,
     pub checks: Checks,
-    /// Such as `Conflicts with its base`; none when it merges cleanly or
-    /// the forge has not checked.
     pub conflict: Option<String>,
-    /// What the daemon could not read of it.
     pub errors: Vec<String>,
     pub open: Action,
 }
 
-/// A PR's checks on its head, counted by outcome.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Checks {
     pub passed: usize,
     pub failed: usize,
-    /// Those that finished without passing or failing, such as cancelled
-    /// ones.
     pub other: usize,
     pub pending: usize,
-    /// The failed checks' names.
     pub failures: Vec<String>,
-    /// Such as `2 passed, 1 failed`; none without checks.
     pub summary: Option<String>,
 }
 
-/// The PRs `space` links, newest first.
 pub(crate) fn prs(model: &Model, space: &SpaceId) -> Vec<PrCard> {
     let mut prs: Vec<_> = (model.replica.links_of(space))
         .filter(|link| link.kind == LinkKind::Pr)

@@ -1,5 +1,3 @@
-//! Following the open items of the repository the main view shows, only
-//! while it shows them.
 use super::{Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
@@ -7,9 +5,6 @@ use crate::{
 };
 
 impl Model {
-    /// Follow the open items of the repository the main view shows, and
-    /// stop following those of one it no longer shows, whose records then
-    /// show as stale until it shows them again.
     pub(super) fn follow_shown_items(&mut self) -> Vec<Effect> {
         let shown = match &self.ui.selection {
             Selection::Items(repository) => Some(repository.clone()),
@@ -33,8 +28,6 @@ impl Model {
         effects
     }
 
-    /// Whether `source` is the subscription to the open items the client
-    /// follows.
     pub(super) fn follows_items_of(&self, source: &Source) -> bool {
         (self.ui.followed_items.as_ref())
             .is_some_and(|repository| *source == Source::open_items(repository))

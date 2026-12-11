@@ -1,5 +1,3 @@
-//! The forwards of other machines' demos the user opened, one per demo of a
-//! space. See `docs/design/quay.md`.
 use std::collections::BTreeMap;
 
 use shoal_ids::space_ids::SpaceId;
@@ -13,12 +11,8 @@ pub(crate) struct Forwards(BTreeMap<(SpaceId, String), Forward>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Forward {
-    /// The runtime is starting it; `open` says whether its location opens
-    /// once it reports it.
     Starting { open: bool },
-    /// It serves at `location`, of this machine.
     Running { location: String },
-    /// It could not start, or stopped, for the reason given.
     Failed(String),
 }
 
@@ -29,8 +23,6 @@ impl Forwards {
 }
 
 impl Model {
-    /// Open the demo `name` of `space`, which another machine runs, at its
-    /// forward: at once while one runs, else once a new one reports where.
     pub(super) fn open_forwarded(&mut self, space: SpaceId, name: String) -> Vec<Effect> {
         let Some(kind) = self.listed_kind(&space, &name) else {
             return Vec::new();
@@ -50,8 +42,6 @@ impl Model {
         }
     }
 
-    /// Take what the runtime reports of the forward of `space`'s demo
-    /// `name`: where it serves, or why it failed or stopped.
     pub(super) fn demo_forwarded(
         &mut self,
         space: SpaceId,
@@ -80,8 +70,6 @@ impl Model {
         }
     }
 
-    /// Stop the forwards of `space`'s demos that its listing no longer
-    /// shows.
     pub(super) fn stop_gone_forwards(&mut self, space: &SpaceId) -> Vec<Effect> {
         let Some(Load::Loaded(demos)) = self.ui.loads.demos.get(space) else {
             return Vec::new();
@@ -113,9 +101,6 @@ impl Model {
     }
 }
 
-/// Whether a demo of `kind` opens as a page: a web demo, or a simulator
-/// demo's viewer. A server demo's location is an address, which the row
-/// shows.
 fn page(kind: Kind) -> bool {
     matches!(kind, Kind::Web | Kind::Simulator)
 }

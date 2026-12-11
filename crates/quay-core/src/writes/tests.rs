@@ -21,7 +21,6 @@ fn replica(records: Vec<Record>) -> Replica {
     replica
 }
 
-/// The number `S.N` names.
 fn number(text: &str) -> ItemNumber {
     let (space, item) = text.split_once('.').unwrap();
     ItemNumber {
@@ -60,7 +59,6 @@ fn an_answer_is_confirmed_by_a_newer_post_of_the_user_with_its_text() {
     let records = vec![Record::Thread(Box::new(asked))];
     let id = writes.issue(answer("yes"), &replica(records.clone()), at(10));
     accept(&mut writes, id, records.clone());
-    // The older post with the same text confirms nothing.
     assert_eq!(pending_after(&mut writes, records), 1);
     let posts = vec![post(4, "user", "yes", 5), post(5, "user", "yes", 11)];
     let answered = thread("w1", 1, 1, false, posts);
@@ -158,7 +156,6 @@ fn a_start_is_confirmed_once_the_space_it_created_arrives() {
     });
     let id = writes.issue(start, &replica(Vec::new()), at(10));
     let created = workspace("w9", 9, "look", 0);
-    // Before the daemon answers, no space can confirm it.
     assert_eq!(pending_after(&mut writes, vec![space(created.clone())]), 1);
     let accepted = Accepted {
         created: Some(created.space.id.clone()),

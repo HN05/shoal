@@ -23,7 +23,6 @@ fn a_chat_has_no_diff() {
     assert!(matches!(content(&model), Content::Unavailable(_)));
 }
 
-/// The read of the selected space's diff that opening its tab starts.
 fn read_diff(model: &mut Model) -> LoadId {
     let effects = model.update(Msg::ReloadPanel);
     match &effects[..] {

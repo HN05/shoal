@@ -1,7 +1,6 @@
-//! Quay's core: the model every Quay client renders, the messages that
-//! change it and the view model of each screen. It does no I/O and runs no
-//! async runtime: [`Model::update`] returns [`Effect`]s for a runtime or the
-//! shell to run. `docs/design/quay.md` describes Quay.
+//! Quay's core: the model every Quay client renders, which does no I/O and
+//! returns [`Effect`]s for a runtime or the shell to run, as
+//! `docs/design/quay.md` describes.
 pub mod effects;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;

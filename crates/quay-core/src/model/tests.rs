@@ -21,7 +21,6 @@ use crate::{
     writes::{Accepted, ShownRequest, Write},
 };
 
-/// The daemon effects of `effects`, which the tests compare.
 fn daemon(effects: &[Effect]) -> Vec<DaemonEffect> {
     (effects.iter())
         .filter_map(|effect| match effect {
@@ -277,7 +276,6 @@ fn the_right_panel_reads_what_its_tab_shows_of_the_selected_space() {
     );
     assert!(model.update(Msg::OpenPanel(PanelTab::Pr)).is_empty());
     model.update(Msg::OpenPanel(PanelTab::Diff));
-    // A chat has no diff to read.
     let effects = daemon(&model.update(Msg::SelectSpace(talk.space.id.clone())));
     let reads = |effect: &DaemonEffect| matches!(effect, DaemonEffect::LoadDiff { .. });
     assert!(!effects.iter().any(reads), "{effects:?}");

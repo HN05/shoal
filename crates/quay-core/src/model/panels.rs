@@ -1,5 +1,3 @@
-//! The panels around the thread: the right panel, the terminal drawer, the
-//! command palette and settings.
 use crate::{
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     messages::PanelTab,
@@ -15,7 +13,6 @@ impl Model {
         self.load_panel()
     }
 
-    /// Read what the open panel shows of the selected space.
     pub(super) fn load_panel(&mut self) -> Vec<Effect> {
         let (Some(tab), Some(space)) = (self.ui.panel, self.ui.selected_space().cloned()) else {
             return Vec::new();
@@ -43,9 +40,6 @@ impl Model {
         vec![Effect::Daemon(effect)]
     }
 
-    /// Read what the open panel shows of the selected space once its record
-    /// is known, when nothing has read it yet, as for a space a start just
-    /// created.
     pub(super) fn load_unread_panel(&mut self) -> Vec<Effect> {
         let (Some(tab), Some(space)) = (self.ui.panel, self.ui.selected_space()) else {
             return Vec::new();
@@ -68,8 +62,6 @@ impl Model {
         self.show_drawer()
     }
 
-    /// Show the selected space's terminals in the open drawer: the one it
-    /// showed last for that space, else its agent's.
     pub(super) fn show_drawer(&mut self) -> Vec<Effect> {
         if !self.ui.drawer.open {
             return Vec::new();
@@ -108,9 +100,6 @@ impl Model {
         Vec::new()
     }
 
-    /// Run the palette's selected item, closing the palette.
-    /// Run the item the palette shows as selected, which stays in its list
-    /// when the list shrinks below the selection.
     pub(super) fn run_palette(&mut self) -> Vec<Effect> {
         let item = palette::items(self).into_iter().find(|item| item.selected);
         self.ui.close_palette();

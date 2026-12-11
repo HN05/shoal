@@ -9,8 +9,6 @@ use crate::{
     views::panel::{Content, Loadable, PreviewRow},
 };
 
-/// A model showing the Preview panel of workspace `w1`, whose listing
-/// shows `demos`.
 fn previewing(demos: Vec<Running>) -> Model {
     let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
     model.update(Msg::SelectSpace("w1".into()));
@@ -19,7 +17,6 @@ fn previewing(demos: Vec<Running>) -> Model {
     model
 }
 
-/// Answer the Preview panel's read of `w1` with `demos`.
 fn list(model: &mut Model, demos: Vec<Running>) -> Vec<Effect> {
     let effects = model.update(Msg::ReloadPanel);
     let Some(Effect::Daemon(DaemonEffect::LoadDemos { load, .. })) = effects.first() else {
@@ -81,7 +78,6 @@ fn a_forward_shows_its_location_on_the_row_and_opens_it() {
     assert!(is_opening(&effects, "http://localhost:4100"), "{effects:?}");
     let shown = row(&model, "site").url;
     assert_eq!(shown.as_deref(), Some("http://localhost:4100"));
-    // Opening it again reuses the running forward.
     let effects = open(&mut model, "site");
     assert!(is_opening(&effects, "http://localhost:4100"), "{effects:?}");
 }
@@ -115,6 +111,5 @@ fn a_listing_without_the_demo_stops_its_forward() {
         matches!(&effects[..], [Effect::Daemon(DaemonEffect::StopForward { name, .. })] if name == "site"),
         "{effects:?}"
     );
-    // A report of the stopped forward changes nothing.
     assert!(forwarded(&mut model, "site", Err("stopped")).is_empty());
 }

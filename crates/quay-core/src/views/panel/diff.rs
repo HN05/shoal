@@ -1,9 +1,5 @@
-//! A workspace's diff, read from the unified diff Git writes into files,
-//! hunks and numbered lines.
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiffView {
-    /// Such as `3 files, +10 −2`.
     pub summary: String,
     pub files: Vec<DiffFile>,
 }
@@ -11,7 +7,6 @@ pub struct DiffView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiffFile {
     pub path: String,
-    /// The path before a rename.
     pub old_path: Option<String>,
     pub added: usize,
     pub removed: usize,
@@ -21,7 +16,6 @@ pub struct DiffFile {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hunk {
-    /// The `@@` line.
     pub header: String,
     pub lines: Vec<DiffLine>,
 }
@@ -29,9 +23,7 @@ pub struct Hunk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffLine {
     pub kind: LineKind,
-    /// Its number in the old file, unless it was added.
     pub old: Option<u32>,
-    /// Its number in the new file, unless it was removed.
     pub new: Option<u32>,
     pub text: String,
 }
@@ -43,7 +35,6 @@ pub enum LineKind {
     Removed,
 }
 
-/// The files of the unified diff `text`.
 pub(crate) fn parse(text: &str) -> DiffView {
     let mut files: Vec<DiffFile> = Vec::new();
     let mut numbers = (0, 0);
@@ -117,8 +108,6 @@ fn path(text: &str) -> String {
     }
 }
 
-/// The quoted string `text` starts with, unescaped, and the text after it;
-/// none unless `text` starts with a closed quote.
 fn read_quoted(text: &str) -> Option<(String, &str)> {
     let mut bytes = Vec::new();
     let mut chars = text.strip_prefix('"')?.char_indices();
@@ -158,7 +147,6 @@ fn read_quoted(text: &str) -> Option<(String, &str)> {
     None
 }
 
-/// Read a line of a file's header, before its first hunk.
 fn read_file_header(file: &mut DiffFile, line: &str) {
     if let Some(old) = line.strip_prefix("rename from ") {
         file.old_path = Some(path(old));
@@ -174,8 +162,6 @@ fn read_file_header(file: &mut DiffFile, line: &str) {
     }
 }
 
-/// The first old and new line numbers of the hunk whose header, after its
-/// `@@`, is `header`, such as ` -3,7 +3,8 @@`.
 fn hunk_start(header: &str) -> (u32, u32) {
     let start = |sign: char| {
         (header.split_whitespace())
@@ -187,8 +173,6 @@ fn hunk_start(header: &str) -> (u32, u32) {
     (start('-'), start('+'))
 }
 
-/// The hunk line `line`, numbered from `numbers`, which it advances; none
-/// for a note such as `\ No newline at end of file`.
 fn numbered(line: &str, numbers: &mut (u32, u32)) -> Option<DiffLine> {
     let (old, new) = *numbers;
     let mut chars = line.chars();
