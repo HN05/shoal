@@ -18,6 +18,7 @@
         "name": "rust",
         "run": 3
       },
+      "lower_bound": 12884901888,
       "run": {
         "commit": "abc",
         "reference": "refs/pull/12/head",
@@ -148,6 +149,7 @@
         "name": "rust",
         "run": 3
       },
+      "lower_bound": 12884901888,
       "run": {
         "commit": "abc",
         "reference": "refs/pull/12/head",
@@ -194,6 +196,7 @@
         "name": "rust",
         "run": 3
       },
+      "lower_bound": 12884901888,
       "run": {
         "commit": "abc",
         "reference": "refs/pull/12/head",
@@ -240,6 +243,7 @@
         "name": "rust",
         "run": 3
       },
+      "lower_bound": 12884901888,
       "run": {
         "commit": "abc",
         "reference": "refs/pull/12/head",

@@ -274,6 +274,11 @@ pub struct QueuedJob {
     pub space_ids: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default_branch: bool,
+    /// The bytes a run of the job needs at least, as protection stopping
+    /// its earlier attempt on a machine of the hub showed. Every machine's
+    /// estimate of it starts from this lower bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lower_bound: Option<u64>,
 }
 
 impl QueueEntry {

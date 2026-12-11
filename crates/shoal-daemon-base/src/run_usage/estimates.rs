@@ -10,7 +10,7 @@ use super::{
     commands,
 };
 
-mod stored;
+pub(super) mod stored;
 
 /// What a run of `key` in `repository` is expected to use and how long it
 /// is expected to take, as [`estimate`] says from the runs the store keeps.
@@ -125,7 +125,7 @@ fn errors<R: Runs + ?Sized>(
 }
 
 /// What the runs of `key` tell of `measure`.
-fn key_history<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> History {
+pub(super) fn key_history<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> History {
     let runs = runs.observed(Scope::Key(key), measure);
     History::latest(runs.into_iter().map(|run| run.observation).collect())
 }

@@ -418,6 +418,7 @@
             "name": "laptop",
             "run": 4
           },
+          "lower_bound": 12884901888,
           "run": {
             "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
             "reference": "reference 1",

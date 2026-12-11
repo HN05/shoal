@@ -153,6 +153,14 @@
         "job": {
           "$ref": "#/$defs/StoredWaitingJob"
         },
+        "lower_bound": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "run": {
           "$ref": "#/$defs/JobRun"
         },

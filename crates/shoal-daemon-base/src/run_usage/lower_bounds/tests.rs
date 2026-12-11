@@ -1,0 +1,140 @@
+use std::{path::Path, time::Duration};
+
+use rusqlite::Connection;
+use shoal_protocol::test_support;
+use shoal_store::test_support::seeds;
+
+use super::*;
+use crate::run_usage::{Curve, RunStop, RunUsage, expected_memory, record_run};
+use crate::time::UnixTime;
+
+const GIB: u64 = 1 << 30;
+
+/// A store with one repository, `repo`.
+fn database() -> Connection {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let repository = test_support::repository("repo", Path::new("/repo"));
+    shoal_store::test_support::seeded(&mut db, |tx| seeds::repository(tx, &repository)).unwrap();
+    db
+}
+
+fn repository() -> RepositoryId {
+    RepositoryId::from("repo")
+}
+
+/// The job `rust` of `ci.yml`, carrying `lower_bound`.
+fn job(lower_bound: Option<u64>) -> QueuedJob {
+    let mut job: QueuedJob = serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h1", "id": 4, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
+    }))
+    .unwrap();
+    job.lower_bound = lower_bound;
+    job
+}
+
+/// A whole run that ended at `ended_at` seconds, reaching `peak` bytes.
+fn run(ended_at: i64, peak: u64) -> RunUsage {
+    RunUsage {
+        ended_at: UnixTime::from_seconds(ended_at),
+        peak_memory: peak,
+        duration: Duration::from_secs(600),
+        whole: true,
+        oom_killed: false,
+        estimate: None,
+        pauses: Vec::new(),
+        stop: None,
+        curve: Curve::default(),
+    }
+}
+
+/// A run that protection stopped at `ended_at` seconds, once it reached
+/// `peak` bytes.
+fn stopped(ended_at: i64, peak: u64) -> RunUsage {
+    RunUsage {
+        whole: false,
+        stop: Some(RunStop::Protection),
+        ..run(ended_at, peak)
+    }
+}
+
+/// Keep `runs` of the job, the last one latest.
+fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>) {
+    for run in runs {
+        record_run(db, &repository(), &RunKey::ci_job(&job(None)), &run);
+    }
+}
+
+fn expected(db: &shoal_store::Write<'_>, lower_bound: Option<u64>) -> Option<Estimate> {
+    expected_job_memory(&db.state(), &repository(), &job(lower_bound))
+}
+
+fn after_stop(db: &shoal_store::Write<'_>, lower_bound: Option<u64>, peak: u64) -> Option<u64> {
+    lower_bound_after_stop(&db.state(), &repository(), &job(lower_bound), peak)
+}
+
+#[test]
+fn a_lower_bound_counts_as_a_stop_here_at_it_would() {
+    let (mut carried, mut stopped_here) = (database(), database());
+    let carried =
+        &shoal_store::test_support::write_with(&mut carried, crate::migrations::TESTED).unwrap();
+    let stopped_here =
+        &shoal_store::test_support::write_with(&mut stopped_here, crate::migrations::TESTED)
+            .unwrap();
+    record(carried, (0..4).map(|at| run(at, 8 * GIB)));
+    record(stopped_here, (0..4).map(|at| run(at, 8 * GIB)));
+    record(stopped_here, [stopped(5, 12 * GIB)]);
+
+    let raised = expected(carried, Some(12 * GIB));
+
+    let memory = raised.map(|estimate| estimate.memory);
+    assert!(memory > Some(12 * GIB), "{raised:?}");
+    assert_eq!(raised, expected(stopped_here, None));
+}
+
+#[test]
+fn a_lower_bound_its_own_stops_pass_adds_nothing() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
+    record(db, [stopped(5, 12 * GIB)]);
+
+    let own = expected_memory(&db.state(), &repository(), &RunKey::ci_job(&job(None)));
+
+    assert_eq!(expected(db, Some(10 * GIB)), own);
+    assert_eq!(expected(db, Some(12 * GIB)), own);
+}
+
+#[test]
+fn a_stop_past_its_estimate_bounds_the_job_at_its_peak() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
+
+    assert_eq!(after_stop(db, None, 12 * GIB), Some(12 * GIB));
+}
+
+#[test]
+fn a_stop_within_its_estimate_bounds_the_job_by_nothing_new() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
+
+    assert_eq!(after_stop(db, None, 4 * GIB), None);
+    assert_eq!(
+        after_stop(db, Some(12 * GIB), 4 * GIB),
+        Some(12 * GIB),
+        "the bound the job carries outlasts a stop that tells nothing"
+    );
+}
+
+#[test]
+fn a_stop_past_the_bound_the_job_carries_raises_it() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
+    let admitted = expected(db, Some(12 * GIB)).map(|estimate| estimate.memory);
+    let past = admitted.unwrap() + GIB;
+
+    assert_eq!(after_stop(db, Some(12 * GIB), past), Some(past));
+}

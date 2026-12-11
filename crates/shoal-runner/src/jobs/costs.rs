@@ -6,7 +6,7 @@ use anyhow::Result;
 use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
-    run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run},
+    run_usage::{RunKey, RunStop, RunUsage, expected_job_memory, record_run},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
@@ -74,18 +74,15 @@ impl Runner {
     /// kept when no sample saw it run, or when a removal tried again kept it
     /// already.
     pub async fn record_job_usage(&self, job: &ClaimedJob) -> Result<()> {
-        let (id, repository, key) = (
-            job.id.clone(),
-            job.repository_id.clone(),
-            RunKey::ci_job(&job.job),
-        );
+        let (id, repository, queued) = (job.id.clone(), job.repository_id.clone(), job.job.clone());
+        let key = RunKey::ci_job(&queued);
         let now = UnixTime::now();
         self.store
             .write(move |tx| {
                 // Before the run counts: what admission counted the job at,
                 // unless another run of it ended since.
-                let estimate =
-                    expected_memory(&tx.state(), &repository, &key).map(|estimate| estimate.memory);
+                let estimate = expected_job_memory(&tx.state(), &repository, &queued)
+                    .map(|estimate| estimate.memory);
                 let ended = |claim| ended_run(&claim, now, estimate);
                 let Some(run) = records::get(&tx.state(), &id).and_then(ended) else {
                     return Ok(());
@@ -116,7 +113,7 @@ impl Runner {
     /// What a run of `job` in `repository_id` is expected to use, none
     /// while its estimate is unknown.
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
-        let estimate = expected_memory(&self.store.state(), repository_id, &RunKey::ci_job(job));
+        let estimate = expected_job_memory(&self.store.state(), repository_id, job);
         Ok(JobCost { estimate })
     }
 }

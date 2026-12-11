@@ -111,6 +111,7 @@ fn job(trigger: Trigger, default_branch: bool) -> QueuedJob {
         },
         space_ids: Vec::new(),
         default_branch,
+        lower_bound: None,
     }
 }
 

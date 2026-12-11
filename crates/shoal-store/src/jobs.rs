@@ -17,6 +17,8 @@ pub struct StoredJob {
     space_ids: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     default_branch: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lower_bound: Option<u64>,
 }
 
 impl StoredJob {
@@ -27,6 +29,7 @@ impl StoredJob {
             run,
             space_ids,
             default_branch,
+            lower_bound,
         } = job;
         let WaitingJob {
             handle: _,
@@ -45,6 +48,7 @@ impl StoredJob {
             run: run.clone(),
             space_ids: space_ids.clone(),
             default_branch: *default_branch,
+            lower_bound: *lower_bound,
         }
     }
 
@@ -55,6 +59,7 @@ impl StoredJob {
             run,
             space_ids,
             default_branch,
+            lower_bound,
         } = self;
         let StoredWaitingJob {
             id,
@@ -73,6 +78,7 @@ impl StoredJob {
             run,
             space_ids,
             default_branch,
+            lower_bound,
         }
     }
 }

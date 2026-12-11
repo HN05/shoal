@@ -240,6 +240,7 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
         },
         space_ids,
         default_branch: false,
+        lower_bound: None,
     };
     let (unlinked, linked) = (
         queued("unlinked", Trigger::Other, Vec::new()),
@@ -305,6 +306,7 @@ async fn a_job_on_a_pr_head_reported_conflicting_ranks_conflicting_after_other_w
         },
         space_ids: Vec::new(),
         default_branch: false,
+        lower_bound: None,
     };
     // The PR's poll reported its head `abc` conflicting; an earlier head's
     // job, and another PR's, ran on heads it did not report.

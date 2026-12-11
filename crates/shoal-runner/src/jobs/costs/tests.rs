@@ -199,3 +199,19 @@ fn a_sample_the_claim_took_before_adds_nothing() {
     add_sample(&mut sampled, sample(95, 90, Some(100.0), "cargo"));
     assert_eq!((sampled.peak_memory, sampled.curve), once);
 }
+
+#[tokio::test]
+async fn a_job_counts_at_least_at_the_bound_it_carries() {
+    let fixture = Fixture::new("").await;
+    let rust = queued("ci.yml", "rust");
+    end_runs(&fixture, 0, &rust, &[8 * GIB, 8 * GIB, 8 * GIB]).await;
+    let bounded = QueuedJob {
+        lower_bound: Some(12 << 30),
+        ..rust.clone()
+    };
+
+    let raised = cost(&fixture, &bounded).await;
+
+    assert!(raised > Some(12 << 30), "{raised:?}");
+    assert_eq!(cost(&fixture, &rust).await, Some(8 << 30));
+}

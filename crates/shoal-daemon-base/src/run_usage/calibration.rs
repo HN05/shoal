@@ -83,7 +83,7 @@ impl History {
     /// The highest peak of the runs since the latest whole one that needed
     /// more than they reached: a stopped run's lower bound, which holds
     /// until a whole run says what the key needs.
-    fn floor(&self) -> Option<f64> {
+    pub(super) fn floor(&self) -> Option<f64> {
         (self.0.iter().rev())
             .map_while(|run| match run {
                 Observation::AtLeast(peak) => Some(*peak as f64),

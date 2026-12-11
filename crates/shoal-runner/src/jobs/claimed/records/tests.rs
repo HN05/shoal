@@ -15,6 +15,7 @@ fn jobs() -> Vec<StoredJob> {
                 "reference": "refs/pull/12/head"},
             "space_ids": ["work"],
             "default_branch": true,
+            "lower_bound": 12_884_901_888u64,
         },
         {
             "job": {"id": 8, "run": 4, "name": "docs", "labels": []},

@@ -5389,6 +5389,7 @@ class QueuedJob:
     run: JobRun
     space_ids: Optional[List[SpaceId]] = _runtime.field(absent=None)
     default_branch: Optional[bool] = _runtime.field(absent=None)
+    lower_bound: Optional[int] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
