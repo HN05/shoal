@@ -273,3 +273,30 @@
   background: var(--raised);
   color: var(--faint);
 }
+
+.request-link {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  text-align: left;
+}
+
+.request-link .request-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request-link:hover {
+  border-color: var(--attention);
+}
+
+.dock-note {
+  padding: 0.5rem 0.25rem 0.25rem;
+  color: var(--faint);
+  font-size: 0.8125rem;
+}

@@ -19,7 +19,7 @@ use quay_core::{
 };
 
 pub use composer::Composer;
-use tabs::{TabBar, Tabs};
+use tabs::{Tab, TabBar, Tabs};
 
 use super::{
     icons,
@@ -47,7 +47,9 @@ fn step_class(state: StepState) -> &'static str {
 
 #[component]
 pub fn Thread() -> impl IntoView {
-    provide_context(Tabs::new(Shell::expect()));
+    let tabs = Tabs::new(Shell::expect());
+    provide_context(tabs);
+    let session = move || tabs.shown.get() == Tab::Session;
     view! {
         <Top />
         <TabBar />
@@ -55,12 +57,16 @@ pub fn Thread() -> impl IntoView {
         <TerminalDrawer />
         <div class="dock">
             <div class="column">
-                <plan::Plan />
+                <Show when=session>
+                    <plan::Plan />
+                </Show>
                 <requests::Requests />
-                <Composer
-                    composer=|screen: &Screen| thread(screen).map(|view| view.composer.clone())
-                    footer=|screen: &Screen| thread(screen)?.usage.as_ref().map(usage_line)
-                />
+                <Show when=session>
+                    <Composer
+                        composer=|screen: &Screen| thread(screen).map(|view| view.composer.clone())
+                        footer=|screen: &Screen| thread(screen)?.usage.as_ref().map(usage_line)
+                    />
+                </Show>
             </div>
         </div>
     }

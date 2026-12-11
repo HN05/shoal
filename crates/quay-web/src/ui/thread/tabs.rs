@@ -50,6 +50,7 @@ fn shown(space: &str, threads: &[ThreadTab], picked: &Picked) -> Tab {
 /// Which tab the thread view shows.
 #[derive(Clone, Copy)]
 pub struct Tabs {
+    shell: Shell,
     picked: RwSignal<Picked>,
     pub shown: Memo<Tab>,
 }
@@ -63,15 +64,22 @@ impl Tabs {
                 .map(|view| self::shown(&view.header.number, &view.threads, &picked))
                 .unwrap_or_default()
         });
-        Self { picked, shown }
+        Self {
+            shell,
+            picked,
+            shown,
+        }
     }
 
     pub fn expect() -> Self {
         expect_context()
     }
 
-    fn pick(self, space: String, tab: Tab) {
-        self.picked.set(Some((space, tab)));
+    /// Show `tab` of the space the thread view shows.
+    pub fn pick(self, tab: Tab) {
+        let space =
+            (self.shell).with(|screen| thread(screen).map(|view| view.header.number.clone()));
+        self.picked.set(space.map(|space| (space, tab)));
     }
 }
 
@@ -82,45 +90,31 @@ pub fn TabBar() -> impl IntoView {
     let shell = Shell::expect();
     let listed = shell.memo(|screen| {
         thread(screen)
-            .filter(|view| !view.threads.is_empty())
-            .map(|view| (view.header.number.clone(), view.threads.clone()))
+            .map(|view| view.threads.clone())
+            .unwrap_or_default()
     });
     view! {
-        {move || {
-            listed
-                .get()
-                .map(|(space, threads)| {
-                    view! {
-                        <nav class="tabs thread-tabs">
-                            {tab(space.clone(), Tab::Session, "Session")}
-                            {threads
-                                .into_iter()
-                                .map(|thread| thread_tab(space.clone(), thread))
-                                .collect_view()}
-                        </nav>
-                    }
-                })
-        }}
+        <Show when=move || !listed.with(Vec::is_empty)>
+            <nav class="tabs thread-tabs">
+                {tab(Tab::Session, "Session")} {move || listed.get().into_iter().map(thread_tab).collect_view()}
+            </nav>
+        </Show>
     }
 }
 
-fn thread_tab(space: String, thread: ThreadTab) -> impl IntoView {
+fn thread_tab(thread: ThreadTab) -> impl IntoView {
     let label = view! {
         {thread.waits.then(|| view! { <span class="tab-waits" title="Waits for you"></span> })}
         <span class="tab-number">{thread.number}</span>
         <span class="tab-title" class:resolved=thread.resolved>{thread.title}</span>
     };
-    tab(space, Tab::Thread(thread.thread), label)
+    tab(Tab::Thread(thread.thread), label)
 }
 
-fn tab(space: String, tab: Tab, label: impl IntoView + 'static) -> impl IntoView {
+fn tab(tab: Tab, label: impl IntoView + 'static) -> impl IntoView {
     let tabs = Tabs::expect();
     view! {
-        <button
-            class="tab"
-            class:selected=move || tabs.shown.get() == tab
-            on:click=move |_| tabs.pick(space.clone(), tab)
-        >
+        <button class="tab" class:selected=move || tabs.shown.get() == tab on:click=move |_| tabs.pick(tab)>
             {label}
         </button>
     }
