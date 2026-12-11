@@ -5553,6 +5553,7 @@ name = "shoal-schedule"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde_json",
  "shoal-core",
  "shoal-ids",
  "shoal-protocol",

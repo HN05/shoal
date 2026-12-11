@@ -19,8 +19,7 @@ pub struct RunnerConfig {
 const OS: &str = "{os}";
 const ARCH: &str = "{arch}";
 
-/// The label of the jobs that run in containers.
-pub const CONTAINER_LABEL: &str = "docker";
+pub use shoal_protocol::model::CONTAINER_LABEL;
 
 /// The image forgejo-runner's own default label runs a job in, whose Node
 /// the JavaScript actions need.

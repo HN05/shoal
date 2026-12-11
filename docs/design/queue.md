@@ -995,8 +995,8 @@ workspaces move, since other work's branch already exists.
 
 ### Jobs of one run
 
-Within one CI run, the jobs that carry `shoal` start before the run's other
-jobs. They build the run's code in a workspace, usually its longest work, and
+Within one CI run, the jobs that run in a Shoal workspace, which carry
+`shoal` and not `docker`, start before the run's other jobs. They build the run's code in a workspace, usually its longest work, and
 a run finishes with its last job. Each run keeps the places its jobs had, so
 the order across runs stays: a run's `shoal` jobs take the run's earliest
 places, and its other jobs the rest. Jobs rank only in `checking`, `new` and

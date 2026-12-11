@@ -126,6 +126,12 @@ pub enum HeldBy {
     },
 }
 
+/// The runner label of the CI jobs that run in a Shoal workspace.
+pub const WORKSPACE_LABEL: &str = "shoal";
+/// The runner label of the CI jobs that run in containers, whatever else
+/// they carry.
+pub const CONTAINER_LABEL: &str = "docker";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedJob {
     pub job: crate::forge::ci::runner::WaitingJob,

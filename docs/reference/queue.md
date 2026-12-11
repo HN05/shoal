@@ -817,7 +817,8 @@ Within a tier, entries start in this order:
 3. The space created earliest.
 4. A CI job ahead of an agent of the same space.
 5. The entry that arrived first. Within one CI run, its jobs that carry
-   `shoal` take the run's earliest places, and its other jobs the rest.
+   `shoal` and not `docker` take the run's earliest places, and its other
+   jobs the rest.
 
 An area is a label with the
 [`[issue] area_prefix`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues).

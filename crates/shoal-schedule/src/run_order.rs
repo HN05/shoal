@@ -3,10 +3,10 @@
 //! `docs/design/queue.md` gives the reason.
 use std::collections::HashMap;
 
-use shoal_protocol::{forge::items::reference::ItemRef, model::QueuedJob};
-
-/// The label of the jobs that run in a Shoal workspace.
-const WORKSPACE_LABEL: &str = "shoal";
+use shoal_protocol::{
+    forge::items::reference::ItemRef,
+    model::{CONTAINER_LABEL, QueuedJob, WORKSPACE_LABEL},
+};
 
 /// A job's place in its run.
 #[derive(Debug, Clone)]
@@ -18,11 +18,13 @@ pub struct RunPlace {
 
 impl RunPlace {
     /// The place of `job`, which leads its run when it runs in a Shoal
-    /// workspace.
+    /// workspace: it carries `shoal`, and not `docker`, which runs it in
+    /// containers.
     pub fn of(job: &QueuedJob) -> Self {
+        let carries = |wanted: &str| job.job.labels.iter().any(|label| label == wanted);
         Self {
             run: job.run.url.clone(),
-            leads: job.job.labels.iter().any(|label| label == WORKSPACE_LABEL),
+            leads: carries(WORKSPACE_LABEL) && !carries(CONTAINER_LABEL),
         }
     }
 }

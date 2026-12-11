@@ -19,6 +19,20 @@ fn a_run_s_workspace_jobs_take_its_earliest_keys_and_other_runs_keep_theirs() {
     assert_eq!(lead_within_runs(&jobs), [3, 2, 1]);
 }
 
+#[test]
+fn only_a_job_that_runs_in_a_shoal_workspace_leads_its_run() {
+    let job = |labels: &[&str]| -> QueuedJob {
+        serde_json::from_value(serde_json::json!({
+            "job": {"handle": "h", "id": 1, "run": 1, "name": "build", "labels": labels},
+            "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
+        }))
+        .unwrap()
+    };
+    assert!(RunPlace::of(&job(&["shoal", "linux"])).leads);
+    assert!(!RunPlace::of(&job(&["shoal", "docker"])).leads);
+    assert!(!RunPlace::of(&job(&["docker"])).leads);
+}
+
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 

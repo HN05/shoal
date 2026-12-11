@@ -49,8 +49,8 @@ pub use merges::{
 };
 pub use ports::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion};
 pub use queue::{
-    HeldBy, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
-    StoppedSpace,
+    CONTAINER_LABEL, HeldBy, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan,
+    QueuedStart, StoppedSpace, WORKSPACE_LABEL,
 };
 pub use queues::{MachineEntry, PooledEntry, QueuePart, Queues, UnreachableQueue};
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
