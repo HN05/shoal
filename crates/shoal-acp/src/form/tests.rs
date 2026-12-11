@@ -111,3 +111,22 @@ fn a_text_of_a_format_this_client_cannot_check_leaves_no_form() {
         "when": {"type": "string", "format": "date"}}});
     assert_eq!(form(schema), None);
 }
+
+#[test]
+fn a_choice_offers_only_the_options_its_length_bounds_allow() {
+    let schema = json!({"type": "object", "properties": {
+        "size": {"type": "string", "enum": ["a", "abc"], "minLength": 3}}});
+    let form = form(schema).expect("a form of known fields");
+    let Input::Choice { options, .. } = &form.fields[0].input else {
+        panic!("a choice: {form:?}");
+    };
+    let values: Vec<&str> = options.iter().map(|option| option.value.as_str()).collect();
+    assert_eq!(values, ["abc"]);
+}
+
+#[test]
+fn a_choice_constrained_by_a_pattern_leaves_no_form() {
+    let schema = json!({"type": "object", "properties": {
+        "size": {"type": "string", "enum": ["a", "b"], "pattern": "^a$"}}});
+    assert_eq!(form(schema), None);
+}

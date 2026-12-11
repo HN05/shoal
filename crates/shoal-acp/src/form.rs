@@ -157,8 +157,9 @@ fn described_input(
     })
 }
 
-/// The input of `text`; none for a format this client cannot check, such
-/// as a date.
+/// The input of `text`, whose options keep to its length bounds; none for
+/// a format this client cannot check, such as a date, or for options
+/// constrained by a pattern or a format.
 fn text_input(text: StringPropertySchema) -> Option<Input> {
     let options = match (text.one_of, text.enum_values) {
         (Some(options), _) => titled(options),
@@ -178,8 +179,16 @@ fn text_input(text: StringPropertySchema) -> Option<Input> {
             });
         }
     };
+    if text.pattern.is_some() || text.format.is_some() {
+        return None;
+    }
+    let fits = |option: &Choice| {
+        let length = u32::try_from(option.value.chars().count()).unwrap_or(u32::MAX);
+        text.min_length.is_none_or(|min| length >= min)
+            && text.max_length.is_none_or(|max| length <= max)
+    };
     Some(Input::Choice {
-        options,
+        options: options.into_iter().filter(fits).collect(),
         default: text.default,
     })
 }
