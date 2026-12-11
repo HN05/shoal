@@ -203,11 +203,20 @@ def _unseparated(words: List[str]) -> List[str]:
 
 def _passed(status: int, stdout: bytes, stderr: bytes) -> Passed:
     """What a command in a passthrough mode printed, unless Shoal itself
-    failed, which raises as any command's failure does."""
+    failed, waits for an approval or was held, which raise as for any
+    command: then the command ran nothing."""
     if status != 0:
         error = _json_error(stderr.decode("utf-8", "replace"))
         if error is not None:
             raise _error(error)
+    try:
+        documents = _documents(stdout.decode("utf-8", "replace"))
+    except ValueError:
+        documents = []
+    _raise_approvals(status, documents)
+    held = [_held(document) for document in documents]
+    if held and all(entry is not None for entry in held):
+        raise Held(held, None)
     return Passed(status, stdout, stderr)
 
 
@@ -230,9 +239,7 @@ def result(path: str, status: int, stdout: str, stderr: str) -> Any:
         _mismatch(path, "$", "JSON", stdout[:200])
     if stderr.strip():
         sys.stderr.write(stderr)
-    if status == EXIT_BUSY:
-        for document in documents:
-            _raise_approval(document)
+    _raise_approvals(status, documents)
     held = [entry for entry in map(_held, documents) if entry is not None]
     outputs = [document for document in documents if _held(document) is None]
     read = _reader(path, _outputs.OUTPUTS[path])
@@ -277,6 +284,14 @@ def _error(error: Any) -> ShoalError:
     if code == "approval_denied":
         return ApprovalDenied(code, message)
     return ShoalError(code, message)
+
+
+def _raise_approvals(status: int, documents: List[Any]) -> None:
+    """Raise the approval that a command waits for or was denied, which it
+    prints with the busy exit status."""
+    if status == EXIT_BUSY:
+        for document in documents:
+            _raise_approval(document)
 
 
 def _raise_approval(document: Any) -> None:

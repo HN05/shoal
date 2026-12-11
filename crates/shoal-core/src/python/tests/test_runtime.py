@@ -111,6 +111,17 @@ class Calls(unittest.TestCase):
         with self.assertRaises(shoal.ShoalError):
             shoal.run("missing")
 
+    def test_a_passthrough_raises_the_approval_it_waits_for(self):
+        self.prints(json.dumps(sample("approval")), status=2)
+        with self.assertRaises(shoal.ApprovalPending):
+            shoal.run("test")
+
+    def test_a_held_passthrough_raises_held(self):
+        self.prints(json.dumps(sample("held")), status=0)
+        with self.assertRaises(shoal.Held) as raised:
+            shoal.run("test")
+        self.assertEqual([each.name for each in raised.exception.held], ["desk"])
+
     def test_without_a_passthrough_the_command_reads_its_output(self):
         self.prints(json.dumps(sample("output/run")))
         self.assertIsInstance(shoal.run(), list)
