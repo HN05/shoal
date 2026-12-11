@@ -686,7 +686,7 @@ it starts.
 
 A start stays on your machine when it needs your machine:
 
-- it takes `--in`, `--path` or `--add-blocker`, or sets up a repository;
+- it takes `--in` or `--path`, or sets up a repository;
 - it reopens a workspace of yours on its branch or issue;
 - it needs a repository your machine lacks, or one without an origin; a
   start whose mode needs none is placed in such a repository's checkout;
@@ -696,6 +696,11 @@ A start stays on your machine when it needs your machine:
 
 A copy or a fork may go to another machine, which receives the files and
 the session it starts from; `balanced` ranks your machine first for it.
+
+`--add-blocker` keeps no start on your machine. A heavy start it holds waits
+in the hub's pool, and each machine judges its blockers: a space by the
+hub's directory, an issue, PR or CI run by its own forge reads. No machine
+claims the start until they clear there.
 
 The hub places a start from what each connected machine last reported with
 its spaces, which `network ls --json` shows as `capacity`:

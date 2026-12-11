@@ -51,6 +51,11 @@ module pool {
 
   type State = {
     row: Row,
+    // The start's blockers hold it, as each machine judges them.
+    blocked: bool,
+    // The machines whose own reads found the blockers clear: a space by
+    // the hub's directory, an item by their forge (`pooled_readiness`).
+    clearedOn: Set[str],
     // The machines the pool keeps a receipt of a send from.
     receipts: Set[str],
     // The machine the hub keeps the space's number for, once it confirmed
@@ -125,40 +130,52 @@ module pool {
 
   var st: State
 
-  action init = all {
-    st' = {
-      row: Waiting,
-      receipts: Set(CALLER),
-      keptFor: NONE,
-      claimFor: NONE,
-      claimedIn: 0,
-      revision: 0,
-      owed: NONE,
-      heard: MACHINES.mapBy(_ => UNHEARD),
-      report: MACHINES.mapBy(_ => NoReport),
-      removalRecord: MACHINES.mapBy(_ => false),
-      listedOn: Set(),
-      step: MACHINES.mapBy(_ => NoClaim),
-      space: MACHINES.mapBy(_ => false),
-      launch: MACHINES.mapBy(_ => NoLaunch),
-      paused: MACHINES.mapBy(_ => false),
-      kept: MACHINES.mapBy(_ => false),
-      assigned: true,
-      owners: Set(HUB),
-      callerSending: true,
-      cancelled: false,
-      refused: false,
-      ended: false,
-      endedUnrecorded: false,
-      moved: false,
-      local: MACHINES.mapBy(_ => false),
-      displaced: MACHINES.mapBy(_ => false),
-      freeBid: MACHINES.mapBy(_ => false),
-      grantedEver: Set(),
-      lapsed: MACHINES.mapBy(_ => false),
-      startedNow: false,
-    },
+  // The start as it enters the pool, held by `blocked`.
+  def entering(blocked: bool): State = {
+    row: Waiting,
+    blocked: blocked,
+    clearedOn: Set(),
+    receipts: Set(CALLER),
+    keptFor: NONE,
+    claimFor: NONE,
+    claimedIn: 0,
+    revision: 0,
+    owed: NONE,
+    heard: MACHINES.mapBy(_ => UNHEARD),
+    report: MACHINES.mapBy(_ => NoReport),
+    removalRecord: MACHINES.mapBy(_ => false),
+    listedOn: Set(),
+    step: MACHINES.mapBy(_ => NoClaim),
+    space: MACHINES.mapBy(_ => false),
+    launch: MACHINES.mapBy(_ => NoLaunch),
+    paused: MACHINES.mapBy(_ => false),
+    kept: MACHINES.mapBy(_ => false),
+    assigned: true,
+    owners: Set(HUB),
+    callerSending: true,
+    cancelled: false,
+    refused: false,
+    ended: false,
+    endedUnrecorded: false,
+    moved: false,
+    local: MACHINES.mapBy(_ => false),
+    displaced: MACHINES.mapBy(_ => false),
+    freeBid: MACHINES.mapBy(_ => false),
+    grantedEver: Set(),
+    lapsed: MACHINES.mapBy(_ => false),
+    startedNow: false,
   }
+
+  // Any start: one held by blockers or not.
+  action init = {
+    nondet blocked = Set(true, false).oneOf()
+    st' = entering(blocked)
+  }
+
+  action initWith(blocked: bool): bool = st' = entering(blocked)
+
+  // A start that nothing holds.
+  action initFree = initWith(false)
 
   def grantedTo(m: str): bool = st.row == Granted(m)
 
@@ -251,6 +268,19 @@ module pool {
     if (abandons(s, m, r))
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
+
+  // Whether `m` bids for the start: `m` found its blockers clear
+  // (`hold_back_blocked`).
+  def mayBid(s: State, m: str): bool = not(s.blocked) or s.clearedOn.contains(m)
+
+  // `m`'s own reads find the start's blockers clear: the hub's directory
+  // lists a space done, or its forge an item closed. Each machine reads
+  // them on its own, so one may find them clear before another.
+  action clearBlockers(m: str): bool = all {
+    st.blocked,
+    not(st.clearedOn.contains(m)),
+    st' = { ...st, clearedOn: st.clearedOn.union(Set(m)) },
+  }
 
   // Whether the start waits in the pool ungranted, stopped or not.
   def inPool(s: State): bool = s.row == Waiting or s.row == Stopped
@@ -383,6 +413,7 @@ module pool {
   // (`Target::bid`).
   action bid(m: str): bool = all {
     st.row == Waiting,
+    mayBid(st, m),
     st.step.get(m) == NoClaim,
     not(st.paused.get(m)),
     not(startHolds(st, m)),
@@ -644,6 +675,7 @@ module pool {
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
+      clearBlockers(m),
       bid(m),
       grant(m),
       startNow(m),
@@ -763,7 +795,12 @@ module pool {
   // A confirmation leaves the claim of the machine the space moved to.
   val moveKeepsClaim = st.moved implies st.claimFor == DEST
 
+  // A machine bids for a blocked start only once its own reads cleared
+  // the blockers.
+  val bidsHeld = MACHINES.forall(m => st.step.get(m) == Bidding implies mayBid(st, m))
+
   val invariants = and {
+    bidsHeld,
     slotKept,
     lostBidPausedNothing,
     numberKept,
@@ -784,9 +821,20 @@ module pool {
 
   // ---- Scenarios
 
+  // A blocked start waits unbid until a machine's own reads find its
+  // blockers clear, and that machine claims it.
+  run aBlockedStartGoesWhereItsBlockersClearedTest =
+    initWith(true)
+      .expect(MACHINES.forall(m => not(mayBid(st, m))))
+      .then(clearBlockers("m2"))
+      .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(st.row == Granted("m2"))
+
   // A machine bids for the start, wins it, records it and runs its agent.
   run aClaimedStartRunsWhereItIsClaimedTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -799,7 +847,7 @@ module pool {
 
   // A stopped start goes to a machine once it is resumed.
   run aResumedStartIsClaimedTest =
-    init
+    initFree
       .then(stop)
       .then(resumeStopped)
       .then(bid("m1"))
@@ -808,7 +856,7 @@ module pool {
 
   // A bid that a stop overtakes loses, and frees its claim.
   run aStopOvertakesABidTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(stop)
       .then(dropBid("m1"))
@@ -816,21 +864,21 @@ module pool {
 
   // Removing a stopped start takes its assignee off.
   run aRemovedStoppedStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(stop)
       .then(cancel)
       .expect(not(st.assigned) and st.row == NoRow)
 
   // A cancelled start's assignee goes with it.
   run aCancelledStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(cancel)
       .expect(not(st.assigned))
 
   // A claimer that refuses the start leaves the hub to take its assignee
   // off.
   run aRefusedStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -840,7 +888,7 @@ module pool {
   // A launch the user cancels before the grant is confirmed stays
   // cancelled: the grant only confirms.
   run aCancelledLaunchStaysCancelledTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -855,7 +903,7 @@ module pool {
   // A space whose recording a crash cut off, and that something kept since,
   // is not recorded again.
   run aKeptSpaceIsNotRecordedAgainTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -869,7 +917,7 @@ module pool {
   // number once its removal record goes: the second report on a link has
   // heard an answer later than the claim.
   run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -891,7 +939,7 @@ module pool {
   // A report written before the machine recorded the space, which the hub
   // takes after the confirmation, releases nothing.
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -911,7 +959,7 @@ module pool {
   // before the hub takes it, keeps its claim and number: the report's one
   // read of what it holds found the space.
   run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -936,7 +984,7 @@ module pool {
   // A won start prepares in the slot its bid held: the machine's own work
   // finds no room until its agent starts.
   run aWonStartPreparesInTheSlotItsBidHeldTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -951,7 +999,7 @@ module pool {
   // A machine whose own work fills its slot bids without pausing it, loses
   // to a machine with a free slot, and keeps its work running.
   run aBidBesideRunningWorkLosesToAFreeSlotAndPausesNothingTest =
-    init
+    initFree
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(bid("m2"))
@@ -963,7 +1011,7 @@ module pool {
   // A won start beside the machine's own work has that work make room,
   // then starts.
   run aWonStartMakesRoomThenStartsTest =
-    init
+    initFree
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
@@ -978,7 +1026,7 @@ module pool {
   // A bid another machine's grant beat drops its claim, which frees its
   // slot for the machine's own work.
   run aLostBidFreesItsSlotTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(bid("m2"))
       .then(grant("m2"))

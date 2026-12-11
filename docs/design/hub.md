@@ -1480,28 +1480,30 @@ rule that applies:
    machine.
 4. A start that reopens a workspace, by its branch or issue, goes to that
    workspace's machine.
-5. A start held on spaces or queued agents goes to the machine they run on,
-   since a machine's queue waits only for its own spaces.
-6. A start whose space reads other worktrees, with `--read`, goes to their
+5. A start whose space reads other worktrees, with `--read`, goes to their
    machine, since a reader reads only worktrees on its own.
-7. Otherwise the hub chooses, among the machines that register the start's
+6. Otherwise the hub chooses, among the machines that register the start's
    repository, or any machine for a start without one: a heavy start waits
    in its [pool](#the-pool) for their bids, and the placement policy places
    any other.
 
-Only spaces in the caller's scope count for rules 3 to 6, so neither the
+Only spaces in the caller's scope count for rules 3 to 5, so neither the
 start nor its refusal reveals where any other space runs. Two facts that
-point to different machines refuse the start, such as blockers on one
-machine and a workspace it reopens on another, or blockers on several. The
-refusal names each fact's machine and what brings them together: `--machine
-<name>`, or `shoal move <space> --machine <name>`. A start whose machine
-these rules fix on a machine that is not connected is refused, naming it.
+point to different machines refuse the start, such as a workspace it
+reopens on one machine and one it reads on another. The refusal names each
+fact's machine and what brings them together: `--machine <name>`, or `shoal
+move <space> --machine <name>`. A start whose machine these rules fix on a
+machine that is not connected is refused, naming it.
+
+Blockers fix no machine. A machine's queue waits for any space of the
+network, as the hub's directory lists it, so a start held on a space goes
+wherever these rules send it, as [Blockers](queue.md#blockers) says.
 
 A copy and a fork are placed like any start: the launch carries the copy's
 files and the forked session to the machine it goes to, as
 [What a launch carries](#what-a-launch-carries) says.
 
-A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
+A heavy start that rule 6 leaves to the hub waits unplaced in its pool even
 while some machine has room. Machines bid for it
 with the room they have as they bid, so it goes where it starts soonest,
 rather than where capacity reports up to 15 seconds old said it would. The
@@ -1574,13 +1576,22 @@ is heavy on every connected machine that fits it. A light start, one that
 skips the queue, one `--machine` names and one that needs the caller's
 machine go to their machine at once, as above. So does a copy or a fork,
 whose files or session only its launch carries, one whose base only the
-caller's machine has, since a claimer starts it from the origin, and one
-with blockers, which stay with the machine of the work they wait for. So
-does one the caller's machine refuses to settle, such as one that names a
+caller's machine has, since a claimer starts it from the origin. So does
+one the caller's machine refuses to settle, such as one that names a
 mode, agent or git profile only another machine defines: the caller's
 machine settles a pooled start under its own config, and the machine
 placement chooses settles one it refuses under its own. Under
 `local`, no start goes to the pool.
+
+A start held by blockers waits in the pool as any other start does. Its
+record carries what holds it, each named as every machine reads it: a space
+by its number or ID, a queued agent by its space, and an issue, PR or CI
+run by its URL, with the issues its own issue's forge records as blocking
+it. Each machine judges them as it judges its own entries' blockers: a
+space by the hub's directory, and an item by its own forge reads, so the
+hub reads no forge. The start ranks in each machine's queue, but no
+machine bids for it until its blockers clear there, as
+[Pooled starts](queue.md#pooled-starts) says.
 
 The caller's machine says whether its start may wait in the pool, since only
 it knows what the start carries. The hub then sends it to the pool or to a
@@ -1926,7 +1937,7 @@ shows what it read. The stages, in order:
    exists only there: a worktree it copies, such as its parent's, a session
    it forks, a `--base` that may hold unpushed work, or worktrees it reads.
    Any other start skips this stage, since nothing ties it to the caller,
-   and rules 1 to 6 of [Placement](#placement) already fix the starts that
+   and rules 1 to 5 of [Placement](#placement) already fix the starts that
    need one machine. It follows the lifetime stage, so disposable work
    leaves an `always_on` caller for an `intermittent` machine.
 5. A light start goes where it takes the least from heavy agents, since

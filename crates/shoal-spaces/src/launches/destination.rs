@@ -8,7 +8,6 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::forge::items::reference::ItemInput;
 use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
-use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
@@ -52,7 +51,6 @@ impl Spaces {
             needs_here: needs_here(launch, caller),
             in_workspace: self.located_in(daemon, launch, caller).await?,
             reopened: self.located_reopen(daemon, launch, caller).await?,
-            blockers: self.located_blockers(daemon, launch, caller).await?,
             reads: self.located_reads(daemon, launch, caller).await?,
         };
         decide::destination(&facts)
@@ -118,32 +116,6 @@ impl Spaces {
         };
         self.space_located(daemon, selector, &selector.to_string(), caller)
             .await
-    }
-
-    /// Each space or queued agent the launch waits for that runs here or,
-    /// as the hub lists it, on another machine.
-    async fn located_blockers(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        caller: &Caller,
-    ) -> Result<Vec<Located>> {
-        let mut located = Vec::new();
-        for named in &launch.blockers {
-            let Ok(Blocker::Space(named)) = named.parse() else {
-                continue;
-            };
-            let Ok(selector) = SpaceSelector::parse(&named) else {
-                continue;
-            };
-            if let Some(found) = self
-                .space_located(daemon, &selector, &named, caller)
-                .await?
-            {
-                located.push(found);
-            }
-        }
-        Ok(located)
     }
 
     /// Each workspace `--read` names that runs here or, as the hub lists

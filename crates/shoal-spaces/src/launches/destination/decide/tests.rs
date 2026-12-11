@@ -88,15 +88,6 @@ fn a_start_that_reopens_a_workspace_goes_to_its_machine() {
 }
 
 #[test]
-fn a_start_goes_where_its_blockers_run() {
-    let facts = Facts {
-        blockers: vec![on("5", desk()), on("6", desk())],
-        ..Facts::default()
-    };
-    assert_eq!(going(facts), "desk");
-}
-
-#[test]
 fn a_start_goes_where_the_worktrees_it_reads_are() {
     let facts = Facts {
         reads: vec![on("7", desk())],
@@ -119,50 +110,22 @@ fn facts_that_agree_fix_their_machine() {
     let facts = Facts {
         named: Some(desk()),
         reopened: Some(on("4", desk())),
-        blockers: vec![on("5", desk())],
+        reads: vec![on("5", desk())],
         ..Facts::default()
     };
     assert_eq!(going(facts), "desk");
 }
 
 #[test]
-fn blockers_on_one_machine_and_a_reopen_on_another_refuse_the_start() {
-    let refused = refused(Facts {
-        reopened: Some(on("4", Machine::Here)),
-        blockers: vec![on("5", desk())],
-        ..Facts::default()
-    });
-    assert!(
-        refused.contains("workspace 4 it reopens runs on this machine")
-            && refused.contains("blocker 5 runs on machine desk")
-            && refused.contains("shoal move <space> --machine <name>"),
-        "{refused}"
-    );
-}
-
-#[test]
-fn blockers_on_several_machines_refuse_the_start() {
-    let refused = refused(Facts {
-        blockers: vec![on("5", desk()), on("6", machine("laptop", true))],
-        ..Facts::default()
-    });
-    assert!(
-        refused.contains("blocker 5 runs on machine desk")
-            && refused.contains("blocker 6 runs on machine laptop"),
-        "{refused}"
-    );
-}
-
-#[test]
-fn a_named_machine_against_a_blocker_elsewhere_refuses_the_start() {
+fn a_named_machine_against_a_read_worktree_elsewhere_refuses_the_start() {
     let refused = refused(Facts {
         named: Some(machine("laptop", true)),
-        blockers: vec![on("5", desk())],
+        reads: vec![on("5", desk())],
         ..Facts::default()
     });
     assert!(
         refused.contains("--machine names machine laptop")
-            && refused.contains("blocker 5 runs on machine desk"),
+            && refused.contains("workspace 5 that --read names runs on machine desk"),
         "{refused}"
     );
 }
@@ -184,11 +147,11 @@ fn a_start_that_needs_this_machine_refuses_a_workspace_elsewhere() {
 #[test]
 fn a_start_fixed_on_a_machine_that_is_not_connected_is_refused() {
     let refused = refused(Facts {
-        blockers: vec![on("5", machine("desk", false))],
+        reads: vec![on("5", machine("desk", false))],
         ..Facts::default()
     });
     assert!(
-        refused.contains("blocker 5 runs on machine desk, which is not connected"),
+        refused.contains("workspace 5 that --read names runs on machine desk, which is not connected"),
         "{refused}"
     );
 }
@@ -197,7 +160,7 @@ fn a_start_fixed_on_a_machine_that_is_not_connected_is_refused() {
 fn spaces_outside_the_caller_s_scope_count_for_nothing() {
     let facts = Facts {
         reopened: Some(unreached("4", desk())),
-        blockers: vec![unreached("5", machine("laptop", true))],
+        reads: vec![unreached("5", machine("laptop", true))],
         ..Facts::default()
     };
     assert_eq!(going(facts), "placed");
@@ -207,13 +170,13 @@ fn spaces_outside_the_caller_s_scope_count_for_nothing() {
 fn a_refusal_never_names_the_machine_of_a_space_outside_the_caller_s_scope() {
     let refused = refused(Facts {
         named: Some(Machine::Here),
-        blockers: vec![on("5", desk()), unreached("6", machine("laptop", true))],
+        reads: vec![on("5", desk()), unreached("6", machine("laptop", true))],
         ..Facts::default()
     });
     assert!(
-        refused.contains("blocker 5 runs on machine desk")
+        refused.contains("workspace 5 that --read names runs on machine desk")
             && !refused.contains("laptop")
-            && !refused.contains("blocker 6"),
+            && !refused.contains("workspace 6"),
         "{refused}"
     );
 }
