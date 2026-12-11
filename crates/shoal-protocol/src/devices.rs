@@ -191,6 +191,13 @@ pub struct VouchedDevice {
     pub grant: DeviceGrant,
 }
 
+/// The device an access token stands for, and when the token expires.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckedAccess {
+    pub device: VouchedDevice,
+    pub expires_at: UnixTime,
+}
+
 /// A client with its devices, as `shoal network ls --devices` lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClientDevices {
@@ -261,12 +268,38 @@ pub struct DeviceTokens {
 }
 
 /// What a request the gateway relays or makes carries: the credential the
-/// daemon gave it, and for a device's request the device's access token.
+/// daemon gave it, and for a device's request what the device presents.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct GatewayPass {
     pub credential: GatewayCredential,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub access: Option<AccessToken>,
+    pub device: Option<DevicePass>,
+}
+
+/// What the gateway presents for a device's request: the device's access
+/// token, and the key the gateway gave the connection, which renews it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DevicePass {
+    pub access: AccessToken,
+    pub connection: ConnectionKey,
+}
+
+/// The gateway's name for one connection it relays, unique among the
+/// daemon's open connections.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct ConnectionKey(#[schemars(with = "String")] uuid::Uuid);
+
+impl ConnectionKey {
+    pub fn generate() -> Self {
+        Self(uuid::Uuid::new_v4())
+    }
+}
+
+impl fmt::Display for ConnectionKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
 }
 
 /// The devices a revocation names.
@@ -319,7 +352,7 @@ pub enum Kept {
     Client(Option<Client>),
     Approved(Client),
     Tokens(DeviceTokens),
-    Vouched(VouchedDevice),
+    Vouched(CheckedAccess),
     Listed(Vec<ClientDevices>),
     Revoked(RevokedDevices),
     /// Its refusal, which the machine passes on with its reason.

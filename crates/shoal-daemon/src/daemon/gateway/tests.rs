@@ -1,7 +1,7 @@
 use shoal_apps::Holder;
 use shoal_protocol::{
     apps::store::{AppScope, Write},
-    devices::{AccessToken, DeviceTokens, GatewayPass, Revocation},
+    devices::{AccessToken, ConnectionKey, DevicePass, DeviceTokens, GatewayPass, Revocation},
     protocol::{self, AppMethod, Body, ErrorCode, Method, RemoteError, Request, Response},
 };
 use tokio::net::UnixStream;
@@ -10,16 +10,32 @@ use super::*;
 use crate::daemon::test_daemon::{HANG, TestDaemon};
 
 /// A request of `method` from the gateway, for the device whose access
-/// token is `access`, or its own without one.
+/// token is `access` on a connection of its own, or its own without one.
 fn from_gateway(
     daemon: &TestDaemon,
     method: impl Into<Method>,
     access: Option<&AccessToken>,
 ) -> Request {
+    let connection = ConnectionKey::generate();
+    relayed(daemon, method, access, &connection)
+}
+
+/// A request of `method` from the gateway, for the device whose access
+/// token is `access` on its connection `connection`, or its own without a
+/// token.
+fn relayed(
+    daemon: &TestDaemon,
+    method: impl Into<Method>,
+    access: Option<&AccessToken>,
+    connection: &ConnectionKey,
+) -> Request {
     Request {
         gateway: Some(GatewayPass {
             credential: daemon.manager.gateway.clone(),
-            access: access.cloned(),
+            device: access.map(|access| DevicePass {
+                access: access.clone(),
+                connection: connection.clone(),
+            }),
         }),
         ..Request::new(method)
     }
@@ -168,12 +184,8 @@ async fn revoking_a_device_closes_its_open_connection_and_refuses_its_token() {
     let phone = signed_in(&daemon, "Quay on iPhone").await;
     let holder = Holder::Device(phone.device.clone());
     write_own(&daemon, holder.clone(), "layout").await;
-    let watch = AppMethod::WatchAppEntries {
-        app: "quay".parse().unwrap(),
-        scope: AppScope::Device,
-        prefix: Default::default(),
-    };
-    let mut watching = sent(&daemon, &from_gateway(&daemon, watch, Some(&phone.access))).await;
+    let watch = from_gateway(&daemon, watch_entries(), Some(&phone.access));
+    let mut watching = sent(&daemon, &watch).await;
     let first = protocol::read::<Response>(&mut watching);
     tokio::time::timeout(HANG, first).await.unwrap().unwrap();
 
@@ -237,4 +249,55 @@ async fn the_sweep_removes_the_own_entries_of_a_device_the_records_lack() {
     let stranded = apps.list_entries(Holder::Device(stranded), quay(), Default::default());
     assert!(stranded.await.unwrap().is_empty());
     assert_eq!(listed_keys(&daemon, &phone.access).await, ["layout"]);
+}
+
+fn watch_entries() -> AppMethod {
+    AppMethod::WatchAppEntries {
+        app: "quay".parse().unwrap(),
+        scope: AppScope::Device,
+        prefix: Default::default(),
+    }
+}
+
+/// The gateway's renewal of `connection` with `access`.
+async fn renew(daemon: &TestDaemon, connection: &ConnectionKey, access: &AccessToken) -> Body {
+    let renew = DeviceMethod::RenewConnection {
+        connection: connection.clone(),
+        access: access.clone(),
+    };
+    answer(daemon, from_gateway(daemon, renew, None)).await
+}
+
+#[tokio::test]
+async fn only_the_device_of_an_open_connection_renews_it() {
+    let daemon = TestDaemon::start().await;
+    let phone = signed_in(&daemon, "Quay on iPhone").await;
+    let tablet = signed_in(&daemon, "Quay on iPad").await;
+    let connection = ConnectionKey::generate();
+    let watch = relayed(&daemon, watch_entries(), Some(&phone.access), &connection);
+    let mut watching = sent(&daemon, &watch).await;
+    let first = protocol::read::<Response>(&mut watching);
+    tokio::time::timeout(HANG, first).await.unwrap().unwrap();
+
+    let renewed = renew(&daemon, &connection, &phone.access).await;
+    assert!(renewed.into_result().is_ok());
+    let other = renew(&daemon, &connection, &tablet.access).await;
+    assert_eq!(code(other), Some(ErrorCode::NotFound));
+    let again = relayed(&daemon, quay_entries(), Some(&phone.access), &connection);
+    assert_eq!(
+        code(answer(&daemon, again).await),
+        Some(ErrorCode::NotReady)
+    );
+
+    drop(watching);
+    let closed = async {
+        loop {
+            let renewed = renew(&daemon, &connection, &phone.access).await;
+            if code(renewed) == Some(ErrorCode::NotFound) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(HANG, closed).await.unwrap();
 }

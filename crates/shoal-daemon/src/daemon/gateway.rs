@@ -4,10 +4,10 @@
 use std::{future::Future, sync::Arc};
 
 use anyhow::{Result, ensure};
-use shoal_devices::Revocations;
+use shoal_devices::{OpenConnection, Revocations};
 use shoal_hub::session::Calls;
 use shoal_protocol::{
-    devices::{GatewayPass, Keeping, Kept, VouchedDevice},
+    devices::{AccessToken, CheckedAccess, GatewayPass, Keeping, Kept, VouchedDevice},
     protocol::{Body, DeviceMethod, Operation},
     scope_tokens::ScopeToken,
 };
@@ -35,12 +35,25 @@ pub(super) struct Device {
     /// The link to the hub the token was checked over, whose end this
     /// machine cannot hear a revocation past.
     link: Option<Arc<Calls>>,
+    /// The connection under the gateway's key, open until its latest token
+    /// expires.
+    connection: OpenConnection,
+}
+
+/// Why a device's connection ended before its answer did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    Revoked,
+    /// Its access token expired without a renewal.
+    Expired,
+    /// The link to the hub its token was checked over ended.
+    Unheard,
 }
 
 impl Device {
-    /// Wait until the device is revoked, or until this machine can no
-    /// longer tell.
-    async fn gone(&mut self, manager: &Manager) {
+    /// Wait until the device is revoked, its token expires, or this machine
+    /// can no longer tell.
+    async fn gone(&mut self, manager: &Manager) -> Ended {
         let link = async {
             match &self.link {
                 Some(calls) => manager.hub.hub_link_ends(calls).await,
@@ -48,8 +61,9 @@ impl Device {
             }
         };
         tokio::select! {
-            () = self.revocations.of(&self.vouched.id) => {}
-            () = link => {}
+            () = self.revocations.of(&self.vouched.id) => Ended::Revoked,
+            () = self.connection.expired() => Ended::Expired,
+            () = link => Ended::Unheard,
         }
     }
 }
@@ -73,26 +87,40 @@ pub(super) async fn sender(
         let message = "the gateway's credential is not this daemon run's; restart the gateway";
         return Err(Refusal::new(Reason::NotReady, message).into());
     }
-    let Some(access) = &pass.access else {
+    let Some(device) = &pass.device else {
         return Ok(Sender::Gateway);
     };
     // Taken first, so no revocation slips between the check and the watch.
     let revocations = manager.devices.revocations();
-    let (kept, link) = manager.keep_devices(Keeping::Vouch(access.clone())).await?;
-    let Kept::Vouched(vouched) = kept else {
-        anyhow::bail!("the records answered a check of a token with {kept:?}");
-    };
+    let (checked, link) = checked_access(manager, &device.access).await?;
+    let connections = manager.devices.connections();
+    let connection = connections.open(device.connection.clone(), &checked)?;
     Ok(Sender::Device(Box::new(Device {
-        vouched,
+        vouched: checked.device,
         revocations,
         link,
+        connection,
     })))
 }
 
+/// The device `access` stands for, with when it expires and the link to the
+/// hub it was checked over.
+async fn checked_access(
+    manager: &Manager,
+    access: &AccessToken,
+) -> Result<(CheckedAccess, Option<Arc<Calls>>)> {
+    let (kept, link) = manager.keep_devices(Keeping::Vouch(access.clone())).await?;
+    let Kept::Vouched(checked) = kept else {
+        anyhow::bail!("the records answered a check of a token with {kept:?}");
+    };
+    Ok((checked, link))
+}
+
 /// Run `answering`, which writes a device's answer, until the device is
-/// revoked, which closes its connection. An answer that is written goes
-/// first, so a device that revokes itself, as a sign-out does, hears it.
-pub(super) async fn until_revoked(
+/// revoked or its token expires, which closes its connection. An answer
+/// that is written goes first, so a device that revokes itself, as a
+/// sign-out does, hears it.
+pub(super) async fn until_closed(
     manager: &Manager,
     device: Option<&mut Device>,
     answering: impl Future<Output = Result<()>>,
@@ -104,9 +132,19 @@ pub(super) async fn until_revoked(
     tokio::select! {
         biased;
         answered = answering => answered,
-        () = device.gone(manager) => {
-            log!("closed a connection of device {id}, which was revoked");
+        ended = device.gone(manager) => {
+            log!("closed a connection of device {id}: {}", ended.reason());
             Ok(())
+        }
+    }
+}
+
+impl Ended {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Revoked => "the device was revoked",
+            Self::Expired => "its access token expired without a renewal",
+            Self::Unheard => "the link to the hub its token was checked over ended",
         }
     }
 }
@@ -144,6 +182,11 @@ async fn own_request(manager: &Manager, operation: Operation) -> Result<Body> {
             name,
         },
         DeviceMethod::RenewDevice { renewal } => Keeping::Renew(renewal),
+        DeviceMethod::RenewConnection { connection, access } => {
+            let (checked, _) = checked_access(manager, &access).await?;
+            manager.devices.connections().renew(&connection, &checked)?;
+            return Ok(Body::Ok);
+        }
         DeviceMethod::SignOutDevice
         | DeviceMethod::ListDevices
         | DeviceMethod::RevokeDevices { .. } => return Err(gateway_only()),

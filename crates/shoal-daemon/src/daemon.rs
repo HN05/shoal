@@ -906,7 +906,7 @@ async fn answer_request(
         elsewhere::Routed::Elsewhere(answered) => {
             let request = (request.id, scope);
             let written = elsewhere::write(stream, &server, request, answered, operation_guard);
-            return gateway::until_revoked(&server.manager, device.as_deref_mut(), written).await;
+            return gateway::until_closed(&server.manager, device.as_deref_mut(), written).await;
         }
     };
     let routes = routing.is_some();
@@ -925,7 +925,7 @@ async fn answer_request(
                 operation: operation_guard,
             };
             let answered = elsewhere::answer(stream, &server, request.id, failed);
-            return gateway::until_revoked(&server.manager, device.as_deref_mut(), answered).await;
+            return gateway::until_closed(&server.manager, device.as_deref_mut(), answered).await;
         }
     };
     let reads_only = operation.reads_only();
@@ -953,11 +953,11 @@ async fn answer_request(
                 operation: operation_guard,
             };
             let answered = elsewhere::answer(stream, &server, request.id, failed);
-            gateway::until_revoked(&server.manager, device.as_deref_mut(), answered).await
+            gateway::until_closed(&server.manager, device.as_deref_mut(), answered).await
         }
         Ok(answer) => {
             let sent = answer.send(stream, request.id, &server.manager, operation_guard);
-            gateway::until_revoked(&server.manager, device.as_deref_mut(), sent).await
+            gateway::until_closed(&server.manager, device.as_deref_mut(), sent).await
         }
     }
 }

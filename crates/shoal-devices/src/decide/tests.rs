@@ -81,8 +81,9 @@ fn a_signed_in_device_acts_as_the_user_with_an_access_token_of_fifteen_minutes()
 fn an_access_token_vouches_for_its_device_until_it_expires() {
     let issued = signed_in();
     let (access, device) = (Some(&issued.access), Some(&issued.device));
-    let device_vouched = vouched(access, device, at(10)).unwrap();
-    assert_eq!(device_vouched.id, issued.device.id);
+    let checked = vouched(access, device, at(10)).unwrap();
+    assert_eq!(checked.device.id, issued.device.id);
+    assert_eq!(checked.expires_at, issued.access.expires_at);
     assert_eq!(vouched(access, device, issued.access.expires_at), None);
     assert_eq!(vouched(None, device, at(10)), None);
     assert_eq!(vouched(access, None, at(10)), None);

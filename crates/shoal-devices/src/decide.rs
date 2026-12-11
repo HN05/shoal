@@ -3,8 +3,8 @@ use shoal_core::refusal::{Reason, Refusal};
 use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{
     devices::{
-        ACCESS_LIFETIME, ClientDevices, ClientId, DEVICE_LIFETIME, DeviceGrant, DeviceName,
-        DeviceTokens, Revocation, VouchedDevice,
+        ACCESS_LIFETIME, CheckedAccess, ClientDevices, ClientId, DEVICE_LIFETIME, DeviceGrant,
+        DeviceName, DeviceTokens, Revocation, VouchedDevice,
     },
     time::UnixTime,
 };
@@ -144,12 +144,15 @@ pub(crate) fn vouched(
     access: Option<&StoredAccess>,
     device: Option<&StoredDevice>,
     now: UnixTime,
-) -> Option<VouchedDevice> {
+) -> Option<CheckedAccess> {
     let access = access.filter(|access| now < access.expires_at)?;
     let device = device.filter(|device| device.id == access.device)?;
-    Some(VouchedDevice {
-        id: device.id.clone(),
-        grant: device.grant,
+    Some(CheckedAccess {
+        device: VouchedDevice {
+            id: device.id.clone(),
+            grant: device.grant,
+        },
+        expires_at: access.expires_at,
     })
 }
 

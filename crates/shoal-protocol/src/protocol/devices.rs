@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
-use crate::devices::{ClientId, DeviceName, RenewalToken, Revocation};
+use crate::devices::{AccessToken, ClientId, ConnectionKey, DeviceName, RenewalToken, Revocation};
 
 /// The requests of clients and devices. The gateway alone makes those it
 /// names as its own, with the credential the daemon gave it.
@@ -28,6 +28,13 @@ pub enum DeviceMethod {
     /// `renewal`. A renewal token used twice revokes its device. Answers
     /// with [`super::Body::DeviceTokens`].
     RenewDevice { renewal: RenewalToken },
+    /// The gateway's: keep the device's connection `connection` open until
+    /// `access`, the device's renewed access token, expires. Answers with
+    /// [`super::Body::Ok`].
+    RenewConnection {
+        connection: ConnectionKey,
+        access: AccessToken,
+    },
     /// A device's: revoke itself, as its app's sign-out does. Answers with
     /// [`super::Body::DevicesRevoked`].
     SignOutDevice,
@@ -46,7 +53,8 @@ impl DeviceMethod {
             Self::GatewayClient { .. }
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
-            | Self::RenewDevice { .. } => true,
+            | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. } => true,
             Self::SignOutDevice | Self::ListDevices | Self::RevokeDevices { .. } => false,
         }
     }
@@ -57,6 +65,7 @@ impl DeviceMethod {
             Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. }
             | Self::SignOutDevice
             | Self::RevokeDevices { .. } => false,
         }
@@ -64,7 +73,10 @@ impl DeviceMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::GatewayClient { .. } | Self::ListDevices | Self::ApproveClient { .. } => true,
+            Self::GatewayClient { .. }
+            | Self::ListDevices
+            | Self::ApproveClient { .. }
+            | Self::RenewConnection { .. } => true,
             Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
             | Self::SignOutDevice
@@ -80,6 +92,7 @@ impl DeviceMethod {
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. }
             | Self::SignOutDevice
             | Self::ListDevices
             | Self::RevokeDevices { .. } => Forwarding::Never,
@@ -92,6 +105,7 @@ impl DeviceMethod {
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. }
             | Self::SignOutDevice
             | Self::ListDevices
             | Self::RevokeDevices { .. } => None,

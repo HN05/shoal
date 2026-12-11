@@ -21,8 +21,14 @@ async fn two_devices_of_an_approved_client_are_two_callers() {
     let tablet = signed_in(&fixture, "Quay on iPad").await;
     let devices = &fixture.devices;
 
-    assert_eq!(devices.vouched(&phone.access).unwrap().id, phone.device);
-    assert_eq!(devices.vouched(&tablet.access).unwrap().id, tablet.device);
+    assert_eq!(
+        devices.vouched(&phone.access).unwrap().device.id,
+        phone.device
+    );
+    assert_eq!(
+        devices.vouched(&tablet.access).unwrap().device.id,
+        tablet.device
+    );
     assert_ne!(phone.device, tablet.device);
     let listed = devices.list();
     assert_eq!(listed.len(), 1);

@@ -69,11 +69,15 @@ a device.
 - The daemon makes a credential at startup and gives it to the gateway. It
   lives only in the daemon's memory, so a restart makes a new one.
 - A request may carry a gateway pass: that credential, and for a device's
-  request the device's access token. The daemon refuses a pass whose
-  credential is not its gateway's, and a pass beside a scope token.
+  request the device's access token and the gateway's key for the
+  connection. The daemon refuses a pass whose credential is not its
+  gateway's, and a pass beside a scope token.
 - The gateway's own requests, such as approving a client, signing a device
-  in and renewing its tokens, need the credential and no access token. Every
-  other caller is refused them.
+  in, renewing its tokens and renewing a connection, need the credential and
+  no access token. Every other caller is refused them.
+- A device's connection lasts until its access token expires. The gateway
+  renews it under its key with the device's next access token, which the
+  daemon refuses for another device's token.
 
 A device's request acts as the user, through a `Caller` that carries the
 device. A request that crosses machines carries the device in its

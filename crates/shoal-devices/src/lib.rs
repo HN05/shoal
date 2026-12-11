@@ -8,20 +8,22 @@ use shoal_core::refusal::{Reason, Refusal};
 use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{
     devices::{
-        AccessToken, Client, ClientDevices, ClientId, DeviceName, DeviceTokens, GatewayCredential,
-        RenewalToken, Revocation, RevokedDevices, VouchedDevice,
+        AccessToken, CheckedAccess, Client, ClientDevices, ClientId, DeviceName, DeviceTokens,
+        GatewayCredential, RenewalToken, Revocation, RevokedDevices,
     },
     time::UnixTime,
 };
 use shoal_store::{Store, Write};
 use tokio::sync::broadcast;
 
+mod connections;
 pub mod daemon;
 mod decide;
 mod migrations;
 mod records;
 mod tokens;
 
+pub use connections::{Connections, OpenConnection};
 pub use migrations::SCHEMA;
 
 use decide::{Approval, Issued, Renewed, SignIn};
@@ -35,6 +37,7 @@ pub struct Devices {
     store: Store,
     records: Arc<dyn daemon::DeviceRecords>,
     revoked: broadcast::Sender<Arc<[DeviceId]>>,
+    connections: Connections,
 }
 
 pub struct Revocations(broadcast::Receiver<Arc<[DeviceId]>>);
@@ -59,6 +62,7 @@ impl Devices {
             store,
             records,
             revoked: broadcast::Sender::new(REVOCATIONS_KEPT),
+            connections: Connections::default(),
         }
     }
 
@@ -66,6 +70,10 @@ impl Devices {
     /// checks its token, so no revocation slips between the two.
     pub fn revocations(&self) -> Revocations {
         Revocations(self.revoked.subscribe())
+    }
+
+    pub fn connections(&self) -> &Connections {
+        &self.connections
     }
 
     pub fn hear_revoked(&self, devices: Vec<DeviceId>) {
@@ -177,7 +185,7 @@ impl Devices {
         }
     }
 
-    pub fn vouched(&self, access: &AccessToken) -> Result<VouchedDevice> {
+    pub fn vouched(&self, access: &AccessToken) -> Result<CheckedAccess> {
         let state = self.store.state();
         let stored = records::access(&state, &TokenHash::of(access.expose()));
         let device = stored.and_then(|stored| records::device(&state, &stored.device));

@@ -30,7 +30,8 @@ pub(super) async fn handle(
         DeviceMethod::GatewayClient { .. }
         | DeviceMethod::ApproveClient { .. }
         | DeviceMethod::SignInDevice { .. }
-        | DeviceMethod::RenewDevice { .. } => {
+        | DeviceMethod::RenewDevice { .. }
+        | DeviceMethod::RenewConnection { .. } => {
             let message = "only the gateway, with the credential the daemon gave it, approves clients and signs devices in";
             return Err(Refusal::new(Reason::NotReady, message).into());
         }
@@ -71,6 +72,7 @@ impl Checked for DeviceMethod {
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. }
             | Self::SignOutDevice
             | Self::ListDevices
             | Self::RevokeDevices { .. } => None,
@@ -94,6 +96,7 @@ impl Scoped for DeviceMethod {
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }
             | Self::RenewDevice { .. }
+            | Self::RenewConnection { .. }
             | Self::SignOutDevice
             | Self::ListDevices
             | Self::RevokeDevices { .. } => Ok(None),
