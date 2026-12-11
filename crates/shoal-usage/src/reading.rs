@@ -128,7 +128,7 @@ impl Reading {
             EventKind::Subagent {
                 id,
                 tool_call,
-                file: Some(subagent),
+                transcript: Some(subagent),
                 ..
             } => self.started(subagent, id, tool_call.as_deref()),
             EventKind::Usage(usage) => {

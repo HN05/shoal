@@ -50,7 +50,7 @@ impl Subagents {
             id: id.to_owned(),
             tool_call: description.string("toolUseId"),
             name: description.string("description"),
-            file: Some(file.with_file_name(format!("{PREFIX}{id}.jsonl"))),
+            transcript: Some(file.with_file_name(format!("{PREFIX}{id}.jsonl"))),
             described: true,
         };
         self.tell(file, Source::Description, subagent)
@@ -69,7 +69,7 @@ impl Subagents {
         let started = record.get("toolUseResult")?;
         let id = started.string("agentId")?;
         let subagent = EventKind::Subagent {
-            file: Some(transcript(file, &id)),
+            transcript: Some(transcript(file, &id)),
             id,
             tool_call: result.string("tool_use_id"),
             name: started.string("description"),

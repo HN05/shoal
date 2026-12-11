@@ -36,11 +36,11 @@ pub(crate) fn summary(event: &Event) -> String {
             id,
             tool_call,
             name,
-            file,
+            transcript,
             described,
         } => {
             let source = if *described { " described" } else { "" };
-            format!("subagent {id} by {tool_call:?} named {name:?} in {file:?}{source}")
+            format!("subagent {id} by {tool_call:?} named {name:?} in {transcript:?}{source}")
         }
         EventKind::Usage(usage) => format!(
             "usage {:?} by {:?} at {:?}: in {} read {} written {} for 1h {} out {} reasoning {}",

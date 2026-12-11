@@ -66,7 +66,7 @@ pub enum EventKind {
         /// The session file its records come from, when it is one of this
         /// session's files.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        file: Option<PathBuf>,
+        transcript: Option<PathBuf>,
         /// Its description states it, where a tool call's result only
         /// implies where its records are.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

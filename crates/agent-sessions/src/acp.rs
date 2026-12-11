@@ -132,7 +132,7 @@ impl Acp {
                 id: update.string("sessionId").unwrap_or_default(),
                 tool_call: None,
                 name: update.string("title"),
-                file: None,
+                transcript: None,
                 described: false,
             }],
             kind if QUIET_UPDATES.contains(&kind) => Vec::new(),

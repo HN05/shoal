@@ -44,7 +44,7 @@ fn started_in(teller: &str, id: &str, call: &str, file: &str) -> Event {
         id: id.to_owned(),
         tool_call: Some(call.to_owned()),
         name: None,
-        file: Some(PathBuf::from(file)),
+        transcript: Some(PathBuf::from(file)),
         described: false,
     };
     event(teller, kind)

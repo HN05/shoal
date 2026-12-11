@@ -314,7 +314,7 @@ fn started(activity: &Json, tool_call: Option<String>) -> Option<EventKind> {
         id: activity.string("agent_thread_id").unwrap_or_default(),
         tool_call,
         name: activity.string("agent_path"),
-        file: None,
+        transcript: None,
         described: false,
     })
 }

@@ -52,3 +52,25 @@ fn an_event_is_its_file_offset_and_time_beside_its_kind() {
         .collect();
     assert_eq!(read, [call, usage]);
 }
+
+#[test]
+fn a_subagents_event_reads_back_with_its_transcript_beside_the_events_file() {
+    let event = Event {
+        file: "s.jsonl".into(),
+        offset: 0,
+        timestamp: None,
+        kind: EventKind::Subagent {
+            id: "a".to_owned(),
+            tool_call: Some("c".to_owned()),
+            name: Some("Find callers".to_owned()),
+            transcript: Some("agent-a.jsonl".into()),
+            described: true,
+        },
+    };
+    let sent = serde_json::to_string(&event).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Event>(&sent).unwrap(),
+        event,
+        "{sent}"
+    );
+}
