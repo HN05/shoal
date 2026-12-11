@@ -6,6 +6,7 @@ use crate::forge::items::revert::MergeFacts;
 use crate::{git, model::Workspace, state::WorkspaceState};
 use anyhow::{Context, Result, bail};
 use shoal_core::config::git_profiles::Git as Profiles;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
@@ -14,12 +15,13 @@ use git::revert::{Merge, Merged, Publishing, Reverted, Reverting};
 impl Spaces {
     /// Commit the revert of `merged`'s merge with `message` on `start`,
     /// the worktree's HEAD before the revert began, unless an earlier
-    /// call committed it there, whatever state its end left the workspace
-    /// in. The lifecycle reservation and the
+    /// call committed it there. The lifecycle reservation and the
     /// repository's Git gate exclude removal, renames and restores
     /// meanwhile. A worktree that is no longer the recorded one, or is off
     /// its branch, is refused before Git changes anything, and a revert
-    /// that conflicts is abandoned.
+    /// that conflicts is abandoned. Whatever fails, the revert is made once
+    /// its commit is there, as the revert's decisions take a failure here
+    /// for one before the commit.
     pub async fn revert_merge(
         &self,
         daemon: &dyn Daemon,
@@ -27,17 +29,34 @@ impl Spaces {
         (merged, message, start): (&MergeFacts, &str, &CommitId),
     ) -> Result<()> {
         let workspace = self.workspace(selector).await?;
-        // A crash between the commit and the reservation's release leaves
-        // the workspace failed, which the reservation refuses: the commit
-        // it holds must still count as the revert.
-        if git::revert::committed(&workspace.path, message, start).await? {
-            return Ok(());
+        let reverting = (merged, message, start);
+        let made = self.commit_revert(daemon, &workspace.id, reverting).await;
+        match made {
+            Err(error)
+                if git::revert::committed(&workspace.path, message, start)
+                    .await
+                    .is_ok_and(|made| made) =>
+            {
+                crate::log!(
+                    "{} holds its revert commit despite: {error:#}",
+                    workspace.name
+                );
+                Ok(())
+            }
+            made => made,
         }
-        let id = workspace.id;
-        let reserved = self
-            .reserve_lifecycle(&id, WorkspaceState::Updating)
-            .await?;
-        let workspace = self.workspace_by_id(&id).await?;
+    }
+
+    /// Commit the revert under the lifecycle reservation of the workspace
+    /// `id`.
+    async fn commit_revert(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (merged, message, start): (&MergeFacts, &str, &CommitId),
+    ) -> Result<()> {
+        let reserved = self.reserve_lifecycle(id, WorkspaceState::Updating).await?;
+        let workspace = self.workspace_by_id(id).await?;
         let state = reserved.previous();
         let result = (self.revert(daemon, &workspace, state, (merged, message, start))).await;
         (self.release_lifecycle(reserved, workspace.error.clone())).await?;

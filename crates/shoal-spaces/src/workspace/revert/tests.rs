@@ -44,3 +44,41 @@ fn an_undefined_agent_profile_refuses_the_revert() {
         "{error:#}"
     );
 }
+
+#[tokio::test]
+async fn a_failed_revert_request_counts_the_commit_it_finds() {
+    let manager = crate::stand_in::Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let workspace = (manager.create_workspace(&repo.id, "revert-4".into(), None, None, None))
+        .await
+        .unwrap();
+    let start = CommitId::from(
+        shoal_core::test_support::git(&workspace.path, &["rev-parse", "HEAD"]).trim(),
+    );
+    std::fs::write(workspace.path.join("reverted"), "reverted\n").unwrap();
+    shoal_core::test_support::commit_as(&workspace.path, "reverted", "Revert");
+    let _held = (manager.spaces)
+        .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
+        .await
+        .unwrap();
+    let merged = MergeFacts {
+        merge_commit: "1111111111111111111111111111111111111111".into(),
+        head: "2222222222222222222222222222222222222222".into(),
+        commits: Vec::new(),
+        head_ref: None,
+    };
+    let selector = SpaceSelector::id(&workspace.id);
+    let reverting = (&merged, "Revert", &start);
+    (manager.spaces.revert_merge(&*manager, &selector, reverting))
+        .await
+        .unwrap();
+    let elsewhere = CommitId::from("3333333333333333333333333333333333333333");
+    let reverting = (&merged, "Revert", &elsewhere);
+    assert!(
+        manager
+            .spaces
+            .revert_merge(&*manager, &selector, reverting)
+            .await
+            .is_err()
+    );
+}
