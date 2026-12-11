@@ -179,7 +179,8 @@
         "spaces_taken_over",
         "shared_file_kept",
         "shared_repository_failed",
-        "rollout"
+        "rollout",
+        "revert_ended"
       ],
       "type": "string"
     },

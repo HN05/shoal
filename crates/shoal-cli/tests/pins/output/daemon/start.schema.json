@@ -78,7 +78,8 @@
         "unmerge",
         "push",
         "move",
-        "finish_move"
+        "finish_move",
+        "revert"
       ],
       "type": "string"
     },

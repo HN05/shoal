@@ -1028,5 +1028,17 @@
     "sender": "shoal",
     "seq": 83,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 84,
+    "kind": "revert_ended",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 84,
+    "wakes": false
   }
 ]

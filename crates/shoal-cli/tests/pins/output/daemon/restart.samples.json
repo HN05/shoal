@@ -164,6 +164,15 @@
           "name": "fix-login",
           "number": 6
         }
+      },
+      {
+        "kind": "operation",
+        "operation": "revert",
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login",
+          "number": 6
+        }
       }
     ]
   }

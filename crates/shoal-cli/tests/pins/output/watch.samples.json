@@ -1626,6 +1626,15 @@
         "seq": 1025
       },
       {
+        "created_at": 1795901320,
+        "id": 25,
+        "kind": "revert_ended",
+        "message": "message revert_ended",
+        "read": true,
+        "sender": "space",
+        "seq": 1025
+      },
+      {
         "created_at": 1795901380,
         "id": 26,
         "kind": "space_conflict",
