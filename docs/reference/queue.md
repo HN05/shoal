@@ -256,7 +256,8 @@ workspace up, and the agent waits for that in turn.
 
 A start whose `--base` names a space that has no branch with a worktree yet
 waits the same way, blocked or not, until it has one, as
-[Base branch](workspaces.md#base-branch) says.
+[Base branch](workspaces.md#base-branch) says. A `--copy` of a workspace
+that is still preparing waits for that preparation too.
 
 With disk protection on, a preparation also waits before it creates the
 worktree while free disk is below `[machine.overload.warning] disk_free_gib`,
@@ -265,7 +266,8 @@ preparation that waits.
 
 `shoal stop` of a preparing workspace cancels its agent's entry and keeps the
 workspace. Its preparation then waits until `shoal setup` runs it. While the
-preparation waits for work, a base space's branch or disk space, `shoal setup`
+preparation waits for work, a base space's branch, a copied workspace's
+preparation or disk space, `shoal setup`
 refuses the workspace and `shoal rm` removes it.
 
 ## Admission

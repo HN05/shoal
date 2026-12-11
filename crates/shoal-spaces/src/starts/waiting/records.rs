@@ -106,6 +106,7 @@ pub(crate) fn waiting(state: &State, id: &SpaceId) -> bool {
 pub(crate) enum StoredWait {
     Blockers { blocked_by: Vec<String> },
     Base { space: String },
+    Copy { space: String },
     Disk,
     Stopped,
 }
@@ -115,6 +116,7 @@ impl From<PreparationWait> for StoredWait {
         match waits {
             PreparationWait::Blockers { blocked_by } => Self::Blockers { blocked_by },
             PreparationWait::Base { space } => Self::Base { space },
+            PreparationWait::Copy { space } => Self::Copy { space },
             PreparationWait::Disk => Self::Disk,
             PreparationWait::Stopped => Self::Stopped,
         }
@@ -126,6 +128,7 @@ impl From<StoredWait> for PreparationWait {
         match waits {
             StoredWait::Blockers { blocked_by } => Self::Blockers { blocked_by },
             StoredWait::Base { space } => Self::Base { space },
+            StoredWait::Copy { space } => Self::Copy { space },
             StoredWait::Disk => Self::Disk,
             StoredWait::Stopped => Self::Stopped,
         }

@@ -111,12 +111,19 @@ impl Spaces {
         }
     }
 
-    /// Refuses while its base space has no branch, which its worktree
-    /// needs: the wait stays for a `shoal setup` once the space has one.
+    /// Refuses while its base space has no branch, or the workspace it
+    /// copies is still preparing, which its worktree needs: the wait stays
+    /// for a `shoal setup` once that ends.
     async fn end_stopped_wait(&self, workspace: &Workspace) -> Result<()> {
         if let Some(space) = self.unready_base_space(&workspace.id).await? {
             bail!(
                 "the preparation of {} needs the branch of its base space {space}; run `shoal setup` again once {space} has one",
+                workspace.name
+            );
+        }
+        if let Some(space) = self.unprepared_copy_source(&workspace.id).await? {
+            bail!(
+                "the preparation of {} copies {space}, which is still preparing; run `shoal setup` again once {space} is ready",
                 workspace.name
             );
         }
@@ -125,7 +132,8 @@ impl Spaces {
     }
 
     /// Once the waiting launch's blockers are done, the base space it names
-    /// has a branch, and disk space allows.
+    /// has a branch, the workspace it copies is prepared, and disk space
+    /// allows.
     /// One whose launch was cancelled waits for an explicit preparation.
     async fn preparation_gate(
         &self,
@@ -144,6 +152,10 @@ impl Spaces {
         if let Some(space) = self.unready_base_space(id).await? {
             let space = space.to_string();
             return Ok(Gate::Closed(PreparationWait::Base { space }));
+        }
+        if let Some(space) = self.unprepared_copy_source(id).await? {
+            let space = space.to_string();
+            return Ok(Gate::Closed(PreparationWait::Copy { space }));
         }
         match daemon.queue().disk_holds_back_starts().await? {
             true => Ok(Gate::Closed(PreparationWait::Disk)),

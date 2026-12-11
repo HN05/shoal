@@ -3942,7 +3942,8 @@
       "parent": null,
       "path": "/home/user/src/repo-11/path",
       "preparation_waits": {
-        "for": "stopped"
+        "for": "copy",
+        "space": "api"
       },
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "review": [

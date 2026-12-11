@@ -788,7 +788,12 @@ workspace for it:
   starter.
 
 A copy is made when its preparation runs, which has waited for what the copy
-waits for.
+waits for. A copy of a workspace that is still preparing waits for that
+preparation the same way, as a copy of a workspace that waited in the
+hub's pool may reach its machine first. The copy is recorded on a new
+branch, and reads its base once its source has one. A source removed, or
+whose preparation failed, before then fails the copy's creation, which its
+coordinator hears of.
 
 ### Commands during a lifecycle operation
 

@@ -652,16 +652,13 @@ impl Spaces {
     ) -> Result<String> {
         let (commit, reference) = recorded_base(repo, base).await?;
         let (id, recorded_commit) = (workspace.id.clone(), commit.clone());
-        self.store
+        (self.store)
             .write(move |db| {
-                let before = crate::spaces::records::base_ref(db, &id);
-                crate::spaces::records::update_workspace(db, &id, |row| {
-                    row.set_base(StoredBase {
-                        commit: recorded_commit.into(),
-                        reference,
-                    });
-                });
-                crate::spaces::records::journal_base_ref(db, &id, before)
+                let base = StoredBase {
+                    commit: recorded_commit.into(),
+                    reference,
+                };
+                write_base(db, &id, base)
             })
             .await?;
         Ok(commit)
@@ -793,6 +790,13 @@ pub(super) async fn creates_branch_at(
         );
     }
     Ok(creates)
+}
+
+/// Record `base` as the base of the workspace `id`.
+pub(super) fn write_base(db: &Write<'_>, id: &SpaceId, base: StoredBase) -> Result<()> {
+    let before = crate::spaces::records::base_ref(db, id);
+    crate::spaces::records::update_workspace(db, id, |row| row.set_base(base));
+    crate::spaces::records::journal_base_ref(db, id, before)
 }
 
 /// The commit and full ref name `shoal diff` records for a workspace base.

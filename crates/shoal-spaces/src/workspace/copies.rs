@@ -1,6 +1,8 @@
 //! Copies: workspaces that start from another workspace's current files or
 //! one of its checkpoints, and record what they started with in a starting
 //! checkpoint of their own.
+mod unborn;
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
@@ -20,8 +22,8 @@ use super::super::workspace::{
 use crate::{
     git,
     model::{
-        Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, StartingCommit,
-        Workspace,
+        Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, Space,
+        StartingCommit, Workspace,
     },
     protocol::{CopyOrigin, CopySource},
     state::WorkspaceState,
@@ -30,6 +32,16 @@ use shoal_daemon_base::gates;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
+
+/// What a copy's record keeps of its source: the base its diff compares
+/// with, which a source still to be created has yet to read, and the
+/// branch of the workspace that source builds on.
+struct Copied {
+    source: SpaceId,
+    checkpoint: Option<CheckpointNumber>,
+    base: Option<Base>,
+    base_branch: Option<BranchName>,
+}
 
 #[derive(Debug)]
 pub enum CopyPlace {
@@ -151,6 +163,22 @@ impl Spaces {
         self.record_copy_checkpoint(daemon, workspace, source).await
     }
 
+    /// The workspace the pending copy `id` copies while that one is still
+    /// preparing, by name. A source that is gone or failed fails the copy's
+    /// creation instead.
+    pub async fn unprepared_copy_source(&self, id: &SpaceId) -> Result<Option<SpaceName>> {
+        let Some(source) = self.pending_copy_source(id).await? else {
+            return Ok(None);
+        };
+        let source = self.find_space(&source).await?;
+        Ok(match source.map(Space::into_workspace) {
+            Some(Ok(workspace)) if workspace.state == WorkspaceState::Preparing => {
+                Some(workspace.name)
+            }
+            _ => None,
+        })
+    }
+
     /// None once the removal record is gone.
     pub(super) fn removed_source_name(&self, id: &SpaceId) -> Option<String> {
         let state = self.store.state();
@@ -199,15 +227,18 @@ impl Spaces {
         } else {
             FilesCheck::Now
         };
-        let source = self.copy_source(daemon, source, check).await?;
-        ensure!(
-            source.repository_id == repo.id,
-            "workspace {} belongs to another repository",
-            source.name
-        );
-        let workspace = self
-            .record_copy(daemon, &repo, &source, place, &new)
-            .await?;
+        let workspace = match self.unborn_source(source, check).await? {
+            Some(unborn) => (self.record_unborn_copy(daemon, &repo, &unborn, place, &new)).await?,
+            None => {
+                let source = self.copy_source(daemon, source, check).await?;
+                ensure!(
+                    source.repository_id == repo.id,
+                    "workspace {} belongs to another repository",
+                    source.name
+                );
+                (self.record_copy(daemon, &repo, &source, place, &new)).await?
+            }
+        };
         if new.pending {
             return self.workspace_by_id(&workspace.id).await;
         }
@@ -231,6 +262,11 @@ impl Spaces {
             Ok(source) => source,
             Err(error) => return self.record_creation(workspace, Err(error)).await,
         };
+        if workspace.checkout.base().is_none()
+            && let Err(error) = self.record_unborn_copy_base(workspace, &source).await
+        {
+            return self.record_creation(workspace, Err(error)).await;
+        }
         let result = match workspace.checkout.git_dir() {
             // An earlier try created it, then failed to fill or configure it.
             Some(_) => {
@@ -332,15 +368,18 @@ impl Spaces {
         }
     }
 
-    /// The workspace must be ready and verified.
+    /// The workspace must be ready and verified, or still be set up for a
+    /// copy whose files are read when its worktree is created.
     async fn files_source(
         &self,
         daemon: &dyn Daemon,
         workspace: Workspace,
         check: FilesCheck,
     ) -> Result<Source> {
+        let setting_up =
+            check == FilesCheck::AtCreation && workspace.state == WorkspaceState::Preparing;
         ensure!(
-            workspace.state == WorkspaceState::Ready,
+            workspace.state == WorkspaceState::Ready || setting_up,
             "workspace {} is {}; copy it once it is ready",
             workspace.name,
             workspace.state
@@ -441,8 +480,37 @@ impl Spaces {
             CopyPlace::Branch(Some(branch)) => branch.clone(),
             CopyPlace::Branch(None) | CopyPlace::Commit => source.copy_name(),
         };
-        let head = match place {
-            CopyPlace::Branch(_) => {
+        let at = match place {
+            CopyPlace::Branch(_) => None,
+            CopyPlace::Commit => Some(source.head.clone()),
+        };
+        // A copy of a workspace whose creation recorded no base starts at
+        // its source's HEAD.
+        let base = (source.base.clone()).unwrap_or_else(|| Base {
+            commit: source.head.clone(),
+            reference: None,
+        });
+        let copied = Copied {
+            source: source.workspace_id.clone(),
+            checkpoint: source.checkpoint(),
+            base: Some(base),
+            base_branch: source.base_branch.clone(),
+        };
+        self.insert_copy(daemon, repo, (requested, at), copied, new)
+            .await
+    }
+
+    /// Records the copy on the branch `requested`, or at the commit `at`.
+    async fn insert_copy(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        (requested, at): (String, Option<CommitId>),
+        copied: Copied,
+        new: &NewWorkspace<'_>,
+    ) -> Result<Workspace> {
+        let head = match at {
+            None => {
                 shoal_refs::check_branch_name(&requested)?;
                 let branch = self.available_branch(repo, &requested).await?;
                 ensure!(
@@ -451,8 +519,8 @@ impl Spaces {
                 );
                 Head::Branch(branch)
             }
-            CopyPlace::Commit => Head::Commit(StartingCommit {
-                commit: source.head.clone(),
+            Some(commit) => Head::Commit(StartingCommit {
+                commit,
                 made_for: None,
             }),
         };
@@ -465,23 +533,16 @@ impl Spaces {
             // The directory takes its own suffix, never the branch's.
             .new_workspace_path(daemon, repo, &requested, new.path.clone())
             .await?;
-        let base_branch = head.branch().and(source.base_branch.clone());
+        let base_branch = head.branch().and(copied.base_branch);
         let mut record =
             Workspace::new_record(repo.id.clone(), name, path, head, WorkspaceState::Preparing);
-        // A copy of a workspace whose creation recorded no base starts at
-        // its source's HEAD.
-        let base = (source.base.clone()).unwrap_or_else(|| Base {
-            commit: source.head.clone(),
-            reference: None,
-        });
         record.checkout = Checkout::Pending {
-            base: Some(base),
+            base: copied.base,
             git_dir: None,
         };
         record.setup_skipped = new.options.skip_setup;
         record.disposable = new.options.disposable;
-        let id = source.workspace_id.clone();
-        let pending = PendingWorktree::copy(id, source.checkpoint(), new.git_profile);
+        let pending = PendingWorktree::copy(copied.source, copied.checkpoint, new.git_profile);
         let parent = self.parent_link(daemon, new.parent.clone()).await?;
         self.insert_workspace(record, base_branch, parent, Some(pending), chosen)
             .await

@@ -5148,6 +5148,12 @@ class PreparationWaitBlockers:
 
 
 @dataclass(frozen=True)
+class PreparationWaitCopy:
+    for_: Literal["copy"] = _runtime.field(json="for")
+    space: str
+
+
+@dataclass(frozen=True)
 class PreparationWaitDisk:
     for_: Literal["disk"] = _runtime.field(json="for")
 
@@ -8269,6 +8275,7 @@ Posted = Union[PostedPosted, PostedFailed]
 PreparationWait = Union[
     PreparationWaitBlockers,
     PreparationWaitBase,
+    PreparationWaitCopy,
     PreparationWaitDisk,
     PreparationWaitStopped,
 ]

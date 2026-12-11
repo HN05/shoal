@@ -185,8 +185,16 @@ pub struct Base {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum PreparationWait {
-    Blockers { blocked_by: Vec<String> },
-    Base { space: String },
+    Blockers {
+        blocked_by: Vec<String>,
+    },
+    Base {
+        space: String,
+    },
+    /// The preparation of the workspace it copies.
+    Copy {
+        space: String,
+    },
     Disk,
     Stopped,
 }
@@ -196,6 +204,7 @@ impl std::fmt::Display for PreparationWait {
         match self {
             Self::Blockers { blocked_by } => f.write_str(&blocked_by.join(", ")),
             Self::Base { space } => write!(f, "the branch of {space}"),
+            Self::Copy { space } => write!(f, "the preparation of {space}"),
             Self::Disk => f.write_str("disk space"),
             Self::Stopped => f.write_str("`shoal setup`"),
         }

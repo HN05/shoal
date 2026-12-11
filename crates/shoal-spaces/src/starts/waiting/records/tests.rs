@@ -65,7 +65,8 @@ fn steps() -> serde_json::Value {
 
 /// Waiting preparations as their records keep them, one for each shape
 /// of their steps, with each environment, scope and wait, then those in
-/// the scope of a space another machine runs.
+/// the scope of a space another machine runs, then one that waits for the
+/// space it copies.
 pub(super) fn waiting() -> Vec<StoredPreparation> {
     let extras = [
         json!({"env": {"CI": "1"}, "scope_space_id": "work-1", "for_agent": true,
@@ -83,13 +84,21 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
             "for_agent": true, "waits": {"for": "blockers", "blocked_by": ["api"]}});
         (steps, waiting)
     });
-    (steps.into_iter().zip(extras).chain(elsewhere).enumerate())
-        .map(|(index, (steps, mut waiting))| {
-            waiting["workspace_id"] = json!(format!("work-{index}"));
-            waiting["steps"] = steps;
-            serde_json::from_value(waiting).unwrap()
-        })
-        .collect()
+    let copying = json!({"setup": true, "post_setup": true,
+        "agent": {"agent": "claude", "prompt": null}});
+    let copying = (copying, json!({"waits": {"for": "copy", "space": "api"}}));
+    (steps
+        .into_iter()
+        .zip(extras)
+        .chain(elsewhere)
+        .chain([copying])
+        .enumerate())
+    .map(|(index, (steps, mut waiting))| {
+        waiting["workspace_id"] = json!(format!("work-{index}"));
+        waiting["steps"] = steps;
+        serde_json::from_value(waiting).unwrap()
+    })
+    .collect()
 }
 
 /// What another machine vouched for a space it runs: a grant of each
