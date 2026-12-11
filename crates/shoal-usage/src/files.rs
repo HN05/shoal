@@ -29,6 +29,8 @@ pub(crate) struct SessionFiles {
     source: Source,
     /// The session's files as they were last listed.
     found: Found,
+    /// The file the session's main agent writes.
+    main: PathBuf,
     parser: Session,
     reading: Reading,
     /// The rollout of each subagent whose session is a file of its own
@@ -39,8 +41,8 @@ pub(crate) struct SessionFiles {
     unplaced: Vec<Event>,
     /// Where the bytes it read of each file end.
     read_to: HashMap<PathBuf, u64>,
-    /// What an earlier reading recorded of each file, whose usages without
-    /// an ID it counted already.
+    /// What the readings recorded of each file, whose usages without an ID
+    /// they counted already.
     recorded: BTreeMap<PathBuf, Recorded>,
 }
 
@@ -70,7 +72,8 @@ impl SessionFiles {
             source,
             found,
             parser: store.parser(),
-            reading: Reading::new(main),
+            reading: Reading::new(main.clone()),
+            main,
             subagents: BTreeMap::new(),
             unplaced: Vec::new(),
             read_to: HashMap::new(),
@@ -94,11 +97,13 @@ impl SessionFiles {
         let (reading, ends) = match step {
             Step::Read => {
                 let ends = self.ends();
+                self.recorded = ends.clone();
                 (Some(self), ends)
             }
             Step::Settle { ended } => {
                 responses.extend(self.reading.settle_until(ended, counted));
                 let ends = self.ends();
+                self.recorded = ends.clone();
                 (Some(self), ends)
             }
             Step::Finish => {
@@ -120,6 +125,7 @@ impl SessionFiles {
     /// The responses that what the tool appended to the session's files
     /// completes, its subagents' own rollouts included, as it finds them.
     fn read(&mut self, counted: &mut Counted) -> Result<Vec<Response>> {
+        self.start_over_if_rewritten()?;
         let mut responses = self.place_waiting(counted)?;
         let mut read = BTreeSet::new();
         loop {
@@ -134,6 +140,38 @@ impl SessionFiles {
                 read.insert(file);
             }
         }
+    }
+
+    /// Read every file from its start again, from the first prompt on,
+    /// once a file it read is shorter than what it read of it: its tool
+    /// wrote it anew, so the turns and calls it kept no longer hold. What
+    /// it recorded of that file goes too.
+    fn start_over_if_rewritten(&mut self) -> Result<()> {
+        let mut rewritten = Vec::new();
+        for (path, file) in self.paths() {
+            let Some(read) = self.read_to.get(&file).copied() else {
+                continue;
+            };
+            match std::fs::metadata(&path) {
+                Ok(metadata) if metadata.len() < read => rewritten.push((file, metadata.len())),
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("read {}", path.display()));
+                }
+            }
+        }
+        if rewritten.is_empty() {
+            return Ok(());
+        }
+        for (file, size) in rewritten {
+            self.forget_rewritten(&file, size);
+        }
+        self.parser = self.store.parser();
+        self.reading = Reading::new(self.main.clone());
+        self.read_to.clear();
+        self.unplaced.clear();
+        Ok(())
     }
 
     /// Each file of the session, at its path and as its tool's session
@@ -157,8 +195,6 @@ impl SessionFiles {
     }
 
     /// The responses that the bytes appended to `file`, at `path`, complete.
-    /// A file shorter than what it read, which its tool wrote anew, is read
-    /// from its start.
     fn read_file(
         &mut self,
         path: &Path,
@@ -172,9 +208,6 @@ impl SessionFiles {
         };
         let size = opened.metadata()?.len();
         let mut from = self.read_to.get(file).copied().unwrap_or(0);
-        if size < from {
-            from = 0;
-        }
         if from == 0 {
             self.forget_rewritten(file, size);
         }

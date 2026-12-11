@@ -267,7 +267,7 @@ fn a_reading_after_a_restart_counts_nothing_an_earlier_one_counted() -> Result<(
 }
 
 #[test]
-fn a_file_written_anew_is_read_from_its_start() -> Result<()> {
+fn a_file_written_anew_is_read_from_its_first_prompt() -> Result<()> {
     let directory = Directory::new();
     directory.append(&(prompt() + &block(Some("m1"), 1) + &prompt()));
     let mut counted = Counted::default();
@@ -281,10 +281,25 @@ fn a_file_written_anew_is_read_from_its_start() -> Result<()> {
     )?;
     let reading = first.reading.expect("a settled reading is kept");
     let again = reading.advance(settle, &mut counted)?;
-    let responses: Vec<_> = (again.responses.iter())
-        .map(|response| response.usage.response.clone())
-        .collect();
-    assert_eq!(responses, [Some("m2".to_owned())]);
+    assert_eq!(told(&again.responses), [(Some("m2".into()), Some(1), 11)]);
+    Ok(())
+}
+
+#[test]
+fn a_file_written_anew_counts_its_reports_without_an_id() -> Result<()> {
+    let directory = Directory::new();
+    let earlier = prompt() + &block(None, 1) + &block(None, 2) + &prompt();
+    directory.append(&earlier);
+    let mut counted = Counted::default();
+    let settle = Step::Settle { ended: LATER };
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(settle, &mut counted)?;
+    assert_eq!(told(&first.responses).len(), 2);
+    std::fs::write(directory.0.path().join(MAIN), prompt() + &block(None, 3))?;
+    let reading = first.reading.expect("a settled reading is kept");
+    let again = reading.advance(settle, &mut counted)?;
+    assert_eq!(told(&again.responses), [(None, Some(1), 31)]);
     Ok(())
 }
 

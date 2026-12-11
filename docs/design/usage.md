@@ -92,7 +92,9 @@ earlier execution that keeps the session open leaves it to the later one.
 
 A space's removal waits for a reading of the space once its agents have
 stopped, ahead of the readings asked for before, since the removal deletes
-the records of its sessions.
+the records of its sessions. A reading that fails does not hold the removal
+back, so a session file Shoal cannot read never keeps a space. The usage
+that reading would have recorded is lost.
 
 A Codex subagent keeps a rollout of its own, which its start names by the
 subagent's thread. The reading finds it there and reads it as a file of the
@@ -108,8 +110,9 @@ file:
 - whether a response there is unfinished;
 - where each report without an ID that waits for its subagent's turn starts.
 
-A file shorter than what a reading recorded of it was written anew, so a
-reading forgets what it recorded of that file.
+A file shorter than what a reading recorded of it was written anew. The
+reading forgets what it recorded of that file and reads the session again
+from its first prompt, since the turns and calls it kept no longer hold.
 
 What a reading keeps between turns, such as the turn of each subagent's
 call, stays in memory. A daemon that lost it reads a session again from its
