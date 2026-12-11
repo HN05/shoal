@@ -37,20 +37,12 @@
       "type": "string"
     },
     "Stage": {
-      "oneOf": [
-        {
-          "const": "reading",
-          "type": "string"
-        },
-        {
-          "const": "ended",
-          "type": "string"
-        },
-        {
-          "const": "finished",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "reading",
+        "ended",
+        "finished"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

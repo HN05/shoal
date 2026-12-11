@@ -3,9 +3,6 @@
     "DeviceId": {
       "type": "string"
     },
-    "TokenHash": {
-      "type": "string"
-    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -20,7 +17,7 @@
       "$ref": "#/$defs/UnixTime"
     },
     "hash": {
-      "$ref": "#/$defs/TokenHash"
+      "type": "string"
     }
   },
   "required": [

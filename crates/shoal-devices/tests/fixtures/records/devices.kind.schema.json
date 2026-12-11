@@ -23,10 +23,10 @@
           "type": "integer"
         },
         "hash": {
-          "$ref": "#/$defs/TokenHash"
+          "type": "string"
         },
         "key": {
-          "$ref": "#/$defs/TagKey"
+          "type": "string"
         }
       },
       "required": [
@@ -35,12 +35,6 @@
         "key"
       ],
       "type": "object"
-    },
-    "TagKey": {
-      "type": "string"
-    },
-    "TokenHash": {
-      "type": "string"
     },
     "UnixTime": {
       "format": "int64",
