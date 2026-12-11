@@ -526,7 +526,7 @@ impl<'a> AdmissionPass<'a> {
 
     /// Weigh the agent's start, one-shot run or pooled start `entry`.
     fn admit_agent(&mut self, entry: &Waiting) {
-        let Some(own) = self.own_slots(entry.work) else {
+        let Some(own) = self.own_slots(entry) else {
             return;
         };
         if entry.light {
@@ -551,13 +551,15 @@ impl<'a> AdmissionPass<'a> {
         self.start_agent(entry, own, displaces);
     }
 
-    /// How many of the used slots are `work`'s own already, none where the
+    /// How many of the used slots are `entry`'s own already, none where the
     /// pass leaves it out: a restore that waits for an update, or a stopped
     /// run while healthy readings have not recovered.
-    fn own_slots(&self, work: Work) -> Option<usize> {
-        match work {
+    fn own_slots(&self, entry: &Waiting) -> Option<usize> {
+        match entry.work {
             Work::OneShot { after_stop: true } if !self.recovered => None,
-            Work::Launch { .. } | Work::OneShot { .. } | Work::Pooled => Some(0),
+            // A won start's claim holds the slot its launch takes over.
+            Work::Launch { .. } => Some(usize::from(self.admission.won.contains(&entry.id))),
+            Work::OneShot { .. } | Work::Pooled => Some(0),
             Work::Restore {
                 wake: Wake::Slot | Wake::Update { due: true },
                 ..
