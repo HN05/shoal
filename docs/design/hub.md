@@ -1675,7 +1675,9 @@ A machine settles its bids first in each look at the pool, so a bid the hub
 cannot hear frees its room while the hub stays out of reach. A look that
 fails drops the machine's offers, so admission bids for no task it could
 not read again, and local work goes on as with no hub. A machine in no network
-drops its bids, since no hub grants them.
+drops its bids, since no hub grants them. It drops its CI job claims too,
+since no hub takes them back: a job queued here stays in the queue as a job
+of its own, and one a crash left unqueued holds no room.
 
 `shoal queue start` on a pooled start grants it to the machine `--machine`
 names, or else to the one `balanced` ranks first, as a won bid, under the

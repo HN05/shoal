@@ -20,7 +20,10 @@ use shoal_protocol::priority::Priority;
 use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
 use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
 
-use super::{claims::Step, jobs::labels::Labels};
+use super::{
+    claims::{Step, Work},
+    jobs::labels::Labels,
+};
 use crate::daemon::{ClaimedJob, PooledStart};
 
 /// What a machine does about a start it claimed.
@@ -111,6 +114,14 @@ pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool)
         (_, ClaimedJob::Waiting) if dark => SettleJob::GiveBack,
         (_, ClaimedJob::Waiting) => SettleJob::Keep,
     }
+}
+
+/// Whether a machine in no hub forgets its claim at `step` of `work`, which
+/// no hub settles: a bid, which no hub grants, and a CI job's claim, which
+/// no hub takes back. A job queued here stays in the queue as a job of its
+/// own.
+pub(super) fn forgotten_without_hub(step: Step, work: Work) -> bool {
+    step == Step::Bidding || matches!(work, Work::Job { .. })
 }
 
 /// What a machine does with a CI job the hub granted it.

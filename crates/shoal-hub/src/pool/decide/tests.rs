@@ -6,12 +6,15 @@ use shoal_protocol::{
 };
 
 use super::{
-    RecordJob, Settle, SettleJob, admits, offers, record_job, replayed_by, settle, settle_job,
-    starting_machine,
+    RecordJob, Settle, SettleJob, admits, forgotten_without_hub, offers, record_job, replayed_by,
+    settle, settle_job, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
-    pool::{claims::Step, jobs::labels::Labels},
+    pool::{
+        claims::{Step, Work},
+        jobs::labels::Labels,
+    },
     time::UnixTime,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -55,6 +58,16 @@ fn a_recorded_claim_whose_agent_started_or_launch_went_confirms_its_grant() {
 fn a_bid_stays_until_the_hub_settles_it() {
     for start in [None, Some(PooledStart::Queued), Some(PooledStart::Unqueued)] {
         assert_eq!(settle(Step::Bidding, start), Settle::Keep, "{start:?}");
+    }
+}
+
+#[test]
+fn a_machine_in_no_hub_forgets_every_bid_and_job_claim_and_keeps_its_starts() {
+    let job = Work::Job { memory: None };
+    for step in [Step::Bidding, Step::Claimed, Step::Recorded, Step::Queued] {
+        assert!(forgotten_without_hub(step, job), "{step:?}");
+        let start = forgotten_without_hub(step, Work::Start);
+        assert_eq!(start, step == Step::Bidding, "{step:?}");
     }
 }
 

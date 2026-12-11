@@ -13,6 +13,8 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
+use super::decide;
+
 shoal_store::stored_record! {
     /// A pooled start or CI job this machine claims, at its step, which
     /// goes with the repository whose limit its slot counts toward.
@@ -202,14 +204,16 @@ pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) {
     tx.remove(&PoolClaimWriter::new(), &Key::new(space.as_str()));
 }
 
-/// Forget every claim at its bid, whether any was, as a machine in no hub
-/// does: no hub grants them.
-pub(super) fn forget_bidding(tx: &Write<'_>) -> bool {
-    let bidding = bidding(&tx.state());
-    for claimed in &bidding {
+/// Forget every claim a machine in no hub forgets, as
+/// [`decide::forgotten_without_hub`] says, whether any was.
+pub(super) fn forget_without_hub(tx: &Write<'_>) -> bool {
+    let forgotten: Vec<Claimed> = (all(&tx.state()).into_iter())
+        .filter(|claimed| decide::forgotten_without_hub(claimed.step, claimed.work))
+        .collect();
+    for claimed in &forgotten {
         forget(tx, &claimed.space);
     }
-    !bidding.is_empty()
+    !forgotten.is_empty()
 }
 
 /// The spaces of the claims at their first step, which a crash may have cut

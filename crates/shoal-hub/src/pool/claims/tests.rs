@@ -3,8 +3,8 @@ use shoal_protocol::test_support::pooled_task;
 use shoal_ids::space_ids::SpaceId;
 
 use super::{
-    Claimed, Step, Work, all, bid, bidding, claim, forget, forget_bidding, grant, recording, set,
-    step_of,
+    Claimed, Step, Work, all, bid, bidding, claim, forget, forget_without_hub, grant, recording,
+    set, step_of,
 };
 
 pub(super) fn claims() -> Vec<Claimed> {
@@ -84,19 +84,27 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
 }
 
 #[test]
-fn a_machine_in_no_hub_forgets_only_its_bids() {
+fn a_machine_in_no_hub_forgets_its_bids_and_job_claims() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    let [bidding_for, claimed] = ["bidding", "claimed"].map(|space| {
+    let job = Work::Job { memory: None };
+    let [bidding_for, claimed, job_claimed] = [
+        ("bidding", Work::Start),
+        ("claimed", Work::Start),
+        ("job", job),
+    ]
+    .map(|(space, work)| {
         let space = pooled_task(space, 7, "laptop", (None, 10)).space;
-        bid(&tx, (&space, None), Work::Start, false);
+        bid(&tx, (&space, None), work, false);
         space
     });
     set(&tx, &claimed, Step::Claimed);
-    assert!(forget_bidding(&tx));
+    set(&tx, &job_claimed, Step::Claimed);
+    assert!(forget_without_hub(&tx));
     assert_eq!(step_of(&tx.state(), &bidding_for), None);
+    assert_eq!(step_of(&tx.state(), &job_claimed), None);
     assert_eq!(step_of(&tx.state(), &claimed), Some(Step::Claimed));
-    assert!(!forget_bidding(&tx), "no bid is left to forget");
+    assert!(!forget_without_hub(&tx), "no claim is left to forget");
 }
 
 #[test]

@@ -64,7 +64,7 @@ impl Hub {
         }
         if self.this_machine(daemon).await?.is_none() {
             self.keep_offers(daemon, Vec::new());
-            return self.drop_bids(daemon).await;
+            return self.drop_claims_without_hub(daemon).await;
         }
         // First, so a bid the hub cannot hear frees its slot while the hub
         // stays out of reach.
@@ -155,11 +155,11 @@ impl Hub {
         }
     }
 
-    /// Forget every bid of this machine, which is in no hub to grant them,
-    /// freeing the slots they held.
-    async fn drop_bids(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Forget every claim of this machine that no hub settles while it is
+    /// in none, freeing the room they held.
+    async fn drop_claims_without_hub(&self, daemon: &dyn Daemon) -> Result<()> {
         let dropped = (self.store)
-            .write(|tx| Ok(claims::forget_bidding(tx)))
+            .write(|tx| Ok(claims::forget_without_hub(tx)))
             .await?;
         if dropped {
             daemon.queue().wake_admission();
