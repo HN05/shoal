@@ -1,10 +1,16 @@
 //! The gateway end to end: an app on another origin signs in through it,
-//! with a stand-in provider.
+//! with a stand-in provider, and calls the test daemon through its relay.
 use std::collections::HashMap;
 
+use futures_util::{SinkExt as _, StreamExt as _};
 use shoal_daemon::test_daemon::TestDaemon;
 use shoal_http::{Method, header};
-use shoal_protocol::gateway::{Settings, TokenAnswer, WebUrl};
+use shoal_protocol::{
+    apps::store::AppScope,
+    gateway::{Settings, TokenAnswer, WebUrl},
+    protocol::{AppMethod, Body, Request as DaemonRequest, Response as DaemonResponse},
+};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest as _};
 
 use super::*;
 
@@ -153,6 +159,29 @@ impl Fixture {
         serde_json::from_slice(&body).unwrap()
     }
 
+    /// The answer to `request`, sent over the relay as the device whose
+    /// access token is `access`, from the app's origin.
+    async fn relayed(&self, access: &str, request: &DaemonRequest) -> Body {
+        let relay = self.gateway.replace("http://", "ws://") + "/relay";
+        let mut opening = relay.into_client_request().unwrap();
+        opening
+            .headers_mut()
+            .insert("origin", ORIGIN.parse().unwrap());
+        let (mut socket, _) = tokio_tungstenite::connect_async(opening).await.unwrap();
+        socket.send(Message::text(access)).await.unwrap();
+        let frame = protocol::frame(request).unwrap();
+        socket.send(Message::binary(frame)).await.unwrap();
+        loop {
+            match socket.next().await.unwrap().unwrap() {
+                Message::Binary(frame) => {
+                    let response: DaemonResponse = protocol::decode(&frame[4..]).unwrap();
+                    return response.body;
+                }
+                Message::Close(_) => panic!("the relay closed without an answer"),
+                _ => {}
+            }
+        }
+    }
 }
 
 /// The query the app's redirect `location` carries back.
@@ -162,8 +191,16 @@ fn returned(location: &str) -> HashMap<String, String> {
     url.query_pairs().into_owned().collect()
 }
 
+fn own_entries() -> DaemonRequest {
+    DaemonRequest::new(AppMethod::ListAppEntries {
+        app: "quay".parse().unwrap(),
+        scope: AppScope::Device,
+        prefix: Default::default(),
+    })
+}
+
 #[tokio::test]
-async fn an_app_on_another_origin_signs_in_and_approves_its_client() {
+async fn an_app_on_another_origin_signs_in_approves_its_client_and_calls_shoal() {
     let fixture = Fixture::start("HN05").await;
 
     let Step::Page(approval) = fixture.sign_in().await else {
@@ -174,6 +211,13 @@ async fn an_app_on_another_origin_signs_in_and_approves_its_client() {
     assert_eq!(returned(&redirect)["state"], "app-state");
     let tokens = fixture.tokens(&redirect).await;
 
+    let answered = fixture
+        .relayed(tokens.access_token.expose(), &own_entries())
+        .await;
+    assert!(
+        matches!(&answered, Body::AppEntries(entries) if entries.is_empty()),
+        "{answered:?}"
+    );
     let devices = fixture.daemon.manager.devices.list();
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].devices[0].id, tokens.device);

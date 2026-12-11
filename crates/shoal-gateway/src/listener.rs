@@ -32,11 +32,12 @@ pub(crate) async fn serve(gateway: Arc<Gateway>, listener: TcpListener) -> Resul
 }
 
 /// Answer the requests on `stream`, in HTTP/1.1 or HTTP/2, holding
-/// `permit` until it closes.
+/// `permit` until it closes, through the relay an upgrade carries.
 async fn connection(gateway: Arc<Gateway>, stream: TcpStream, permit: OwnedSemaphorePermit) {
+    let permit = Arc::new(permit);
     let service = service_fn(move |request| {
-        let gateway = gateway.clone();
-        async move { Ok::<_, Infallible>(crate::routes::respond(gateway, request).await) }
+        let (gateway, permit) = (gateway.clone(), permit.clone());
+        async move { Ok::<_, Infallible>(crate::routes::respond(gateway, request, permit).await) }
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -45,5 +46,4 @@ async fn connection(gateway: Arc<Gateway>, stream: TcpStream, permit: OwnedSemap
         .header_read_timeout(READ_TIMEOUT);
     let connection = builder.serve_connection_with_upgrades(TokioIo::new(stream), service);
     let _ = connection.await;
-    drop(permit);
 }

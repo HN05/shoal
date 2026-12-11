@@ -5206,6 +5206,7 @@ version = "0.27.4"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -5219,6 +5220,7 @@ dependencies = [
  "shoal-http",
  "shoal-protocol",
  "tokio",
+ "tokio-tungstenite",
  "url",
 ]
 
