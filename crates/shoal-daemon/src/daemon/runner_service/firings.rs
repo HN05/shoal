@@ -16,17 +16,23 @@ pub(super) trait LaunchHolders {
     fn local<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 }
 
-/// The space of the launch from `firing`, wherever it is.
+/// The space of the launch from `firing`, wherever it is. A launch this
+/// machine holds is found while the pool cannot answer; a miss then fails
+/// with the pool's error.
 pub(super) async fn launch_of(
     holders: &impl LaunchHolders,
     firing: &FiringId,
 ) -> Result<Option<SpaceId>> {
     // A launch reaches the next holder before the one before lets it go, so
     // asking in that order finds one that moves while the lookup runs.
-    if let Some(space) = holders.pooled(firing).await? {
+    let pooled = holders.pooled(firing).await;
+    if let Ok(Some(space)) = pooled {
         return Ok(Some(space));
     }
-    holders.local(firing).await
+    match holders.local(firing).await? {
+        Some(space) => Ok(Some(space)),
+        None => pooled,
+    }
 }
 
 impl LaunchHolders for Manager {

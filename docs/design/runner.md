@@ -48,6 +48,8 @@ launch by its firing, and does not send a cancelled queued launch again.
 Shoal looks in the hub's pool before this machine's records. A machine that
 claims a pooled launch records it before the pool lets it go, so a launch
 claimed during the lookup is still found.
+While the hub cannot answer, Shoal still finds a launch this machine holds.
+A run whose launch it does not find there waits for the hub.
 
 Each pass, and each firing, first settles the trigger's runs a restart left
 launching. A run whose launch Shoal finds started that space. A run that

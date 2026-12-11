@@ -67,3 +67,35 @@ async fn a_launch_claimed_before_the_pool_answers_is_found_on_this_machine() {
 async fn a_launch_claimed_after_the_first_answer_is_found_in_the_pool() {
     assert_eq!(found(Claimed::AfterTheAnswer).await, Some("work".into()));
 }
+
+/// A pool that cannot answer, beside this machine's launch in `local`.
+struct Unreachable {
+    local: Option<SpaceId>,
+}
+
+impl LaunchHolders for Unreachable {
+    fn pooled<'a>(&'a self, _: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Box::pin(async { Err(anyhow::anyhow!("the hub did not answer")) })
+    }
+
+    fn local<'a>(&'a self, _: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Box::pin(async { Ok(self.local.clone()) })
+    }
+}
+
+#[tokio::test]
+async fn a_launch_this_machine_holds_is_found_while_the_pool_cannot_answer() {
+    let holders = Unreachable {
+        local: Some("work".into()),
+    };
+    let found = launch_of(&holders, &FiringId::from("nightly")).await;
+    assert_eq!(found.unwrap(), Some("work".into()));
+}
+
+#[tokio::test]
+async fn a_launch_missing_here_fails_while_the_pool_cannot_answer() {
+    let holders = Unreachable { local: None };
+    let found = launch_of(&holders, &FiringId::from("nightly")).await;
+    let error = found.unwrap_err().to_string();
+    assert!(error.contains("did not answer"), "{error}");
+}
