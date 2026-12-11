@@ -1,0 +1,16 @@
+[
+  {
+    "account": "HN05",
+    "client": "com.example.quay",
+    "grant": "user",
+    "id": "phone",
+    "last_used": 4,
+    "name": "Quay on iPhone",
+    "renewal": {
+      "generation": 2,
+      "hash": "78bf8ee749fe16fd3d83c4e1f427cf3d38fc8714760afbda3b3cae1256fea340",
+      "key": "key"
+    },
+    "signed_in_at": 3
+  }
+]

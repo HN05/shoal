@@ -1,0 +1,43 @@
+[package]
+name = "shoal-devices"
+version.workspace = true
+description = "The clients and devices that reach Shoal through a gateway: their records, their tokens and the checks of them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.shoal]
+# `#[interface]` names it in the `Absent` stand-in it expands to, which
+# `test-support` builds.
+unnamed-dependencies = ["shoal-daemon-base"]
+
+[features]
+# The `Absent` stand-in of each interface, for the tests of the crates that
+# implement them.
+test-support = ["dep:shoal-daemon-base"]
+
+[dependencies]
+anyhow.workspace = true
+hex.workspace = true
+ring = "0.17"
+schemars.workspace = true
+serde.workspace = true
+shoal-core.workspace = true
+shoal-daemon-base = { workspace = true, optional = true }
+shoal-ids.workspace = true
+shoal-interface-derive.workspace = true
+shoal-protocol.workspace = true
+shoal-store.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+proptest.workspace = true
+shoal-core = { workspace = true, features = ["test-support"] }
+shoal-daemon-base.workspace = true
+shoal-store = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

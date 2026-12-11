@@ -1,0 +1,89 @@
+{
+  "$defs": {
+    "ClientId": {
+      "type": "string"
+    },
+    "DeviceGrant": {
+      "enum": [
+        "user"
+      ],
+      "type": "string"
+    },
+    "DeviceId": {
+      "type": "string"
+    },
+    "DeviceName": {
+      "type": "string"
+    },
+    "StoredRenewal": {
+      "properties": {
+        "generation": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hash": {
+          "$ref": "#/$defs/TokenHash"
+        },
+        "key": {
+          "$ref": "#/$defs/TagKey"
+        }
+      },
+      "required": [
+        "generation",
+        "hash",
+        "key"
+      ],
+      "type": "object"
+    },
+    "TagKey": {
+      "type": "string"
+    },
+    "TokenHash": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "account": {
+      "type": "string"
+    },
+    "client": {
+      "$ref": "#/$defs/ClientId"
+    },
+    "grant": {
+      "$ref": "#/$defs/DeviceGrant"
+    },
+    "id": {
+      "$ref": "#/$defs/DeviceId"
+    },
+    "last_used": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "name": {
+      "$ref": "#/$defs/DeviceName"
+    },
+    "renewal": {
+      "$ref": "#/$defs/StoredRenewal"
+    },
+    "signed_in_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "id",
+    "client",
+    "account",
+    "grant",
+    "name",
+    "signed_in_at",
+    "last_used",
+    "renewal"
+  ],
+  "title": "StoredDevice",
+  "type": "object"
+}

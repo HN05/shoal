@@ -4036,6 +4036,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-devices"
+version = "0.27.4"
+dependencies = [
+ "anyhow",
+ "hex",
+ "proptest",
+ "ring",
+ "schemars 1.2.3",
+ "serde",
+ "shoal-core",
+ "shoal-daemon-base",
+ "shoal-ids",
+ "shoal-interface-derive",
+ "shoal-protocol",
+ "shoal-store",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "shoal-forge"
 version = "0.1.0"
 dependencies = [

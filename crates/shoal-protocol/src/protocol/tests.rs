@@ -90,6 +90,7 @@ fn daemon_error_codes_preserve_wire_spellings() {
             | ErrorCode::MoveInProgress
             | ErrorCode::IssueWorked
             | ErrorCode::DroppedOut
+            | ErrorCode::SignedOut
             | ErrorCode::Unknown(_) => format!("{spelling}: failed"),
         };
         assert_eq!(error.to_string(), display);

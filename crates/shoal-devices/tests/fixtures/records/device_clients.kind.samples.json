@@ -1,0 +1,12 @@
+[
+  {
+    "approved_at": 1,
+    "approved_by": "HN05",
+    "id": "https://quay.example.com"
+  },
+  {
+    "approved_at": 2,
+    "approved_by": "HN05",
+    "id": "com.example.quay"
+  }
+]

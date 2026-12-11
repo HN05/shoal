@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "DeviceId": {
+      "type": "string"
+    },
+    "TokenHash": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "device": {
+      "$ref": "#/$defs/DeviceId"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "hash": {
+      "$ref": "#/$defs/TokenHash"
+    }
+  },
+  "required": [
+    "hash",
+    "device",
+    "expires_at"
+  ],
+  "title": "StoredAccess",
+  "type": "object"
+}

@@ -4,6 +4,7 @@
 pub mod agent_session_ids;
 pub mod checkpoint_numbers;
 pub mod delivery_ids;
+pub mod device_ids;
 pub mod execution_ids;
 mod macros;
 pub mod member_ids;

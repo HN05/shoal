@@ -2,7 +2,10 @@ use std::fmt;
 
 use crate::space_names::SpaceSelector;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Reason {
     NotFound,
     NameTaken,
@@ -17,6 +20,8 @@ pub enum Reason {
     /// The machine a start goes to is not connected, so the start never
     /// reached it.
     DroppedOut,
+    /// A device's token is refused, and its app signs in again.
+    SignedOut,
 }
 
 #[derive(Debug)]
@@ -104,6 +109,7 @@ impl Reason {
             Self::IssueWorked => ErrorCode::IssueWorked,
             Self::StoppedAgent => ErrorCode::StoppedAgent,
             Self::DroppedOut => ErrorCode::DroppedOut,
+            Self::SignedOut => ErrorCode::SignedOut,
         }
     }
 

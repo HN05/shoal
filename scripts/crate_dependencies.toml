@@ -178,6 +178,16 @@ dependencies = [
     "shoal-store",
 ]
 
+[shoal-devices]
+dependencies = [
+    "shoal-core",
+    "shoal-daemon-base",
+    "shoal-ids",
+    "shoal-interface-derive",
+    "shoal-protocol",
+    "shoal-store",
+]
+
 [shoal-forge]
 dependencies = [
     "shoal-forge-derive",

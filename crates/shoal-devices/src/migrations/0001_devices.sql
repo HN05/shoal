@@ -1,0 +1,2 @@
+-- The devices schema keeps only records: its clients, devices and access
+-- tokens.

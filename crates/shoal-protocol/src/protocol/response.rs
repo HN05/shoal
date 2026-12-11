@@ -134,6 +134,10 @@ shoal_states::open_enum! {
         /// The machine a start goes to is not connected, so the start never
         /// reached it, and a caller whose placement chose it places it again.
         DroppedOut => "dropped_out",
+        /// A device's token is refused, as its device signed out, expired
+        /// or was revoked, or the token expired or was used twice: the app
+        /// signs in again.
+        SignedOut => "signed_out",
     }
 }
 
@@ -159,7 +163,8 @@ impl ErrorCode {
             | Self::Unconfirmed
             | Self::MoveInProgress
             | Self::IssueWorked
-            | Self::DroppedOut => true,
+            | Self::DroppedOut
+            | Self::SignedOut => true,
             Self::InvalidRequest
             | Self::ProtocolMismatch
             | Self::Updating

@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "ClientId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "approved_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "approved_by": {
+      "type": "string"
+    },
+    "id": {
+      "$ref": "#/$defs/ClientId"
+    }
+  },
+  "required": [
+    "id",
+    "approved_by",
+    "approved_at"
+  ],
+  "title": "StoredClient",
+  "type": "object"
+}
