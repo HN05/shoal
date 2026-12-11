@@ -24,6 +24,8 @@ use crate::{
     scope::{Caller, Requester},
 };
 
+mod by_id;
+
 /// A start that waits in the pool: the launch as the machine that claims it
 /// runs it, its profile as placement reads it, and the repository it starts
 /// in, by its origin.
@@ -66,6 +68,7 @@ impl Spaces {
     ) -> Result<Option<PoolPlan>> {
         let mut carried = launch.clone();
         self.forwarded_spaces(daemon, &mut carried, caller).await?;
+        self.copy_by_id(daemon, &mut carried).await?;
         let Some(repository) = self.found_repository(daemon, &carried, caller).await? else {
             return Ok(None);
         };
@@ -171,10 +174,8 @@ impl Spaces {
             repository: Some(&repository.id),
             issue: issue.as_ref().map(|(url, _)| url),
         };
-        launch.blockers = (self.launch_blockers(daemon, &launch, work, caller).await?)
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
+        launch.blockers = self.blockers_by_id(daemon, blockers).await;
         let title = issue.as_ref().and_then(|(_, title)| title.as_deref());
         let name = pooled_name(named, title)?;
         // The claimer records the space under the name the pool lists, and
