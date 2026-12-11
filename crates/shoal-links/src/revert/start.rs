@@ -51,7 +51,7 @@ impl Links {
         let kept = self.keep_revert_files(&space.id, options).await?;
         let record = begun(pr, (&space.id, &caller.space_id), kept, git);
         let id = (self.store)
-            .write(move |tx| Ok(operation::begin(tx, &repository, record)))
+            .write(move |tx| operation::begin(tx, &repository, record))
             .await?;
         let started = self.run_revert_worker(id, &space.id, env, caller).await;
         if started.is_err() {
@@ -109,7 +109,11 @@ impl Links {
         let account = self.forges.agent_account();
         let merged = forge.merged_pull(&account, pr.pull()?).await?;
         let name = format!("revert-{}", merged.item.number);
-        let branch = daemon.spaces().available_branch(repository, &name).await?;
+        let reserved = operation::reserved_branches(&self.store.state(), repository)?;
+        let spaces = daemon.spaces();
+        let branch = spaces
+            .available_branch(repository, &name, &reserved)
+            .await?;
         let (git, options) = git_revert(&merged, (pr, branch), options)?;
         Ok((Some(git), options))
     }
@@ -186,7 +190,7 @@ fn git_revert(
         name: branch.to_string(),
         base: summary.base.clone(),
         message: format!("{title}\n\nThis reverts {pr}."),
+        merged: merged.facts(),
     };
     Ok((git, options))
 }
-        merged: merged.facts(),

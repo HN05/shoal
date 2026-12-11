@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::links::revert::RevertAction;
+use shoal_refs::BranchName;
 use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
@@ -67,13 +68,42 @@ pub(super) fn of_worker(state: &State, worker: &str) -> Result<Option<Revert>> {
     Ok(reverts.find(|revert| revert.record.worker.as_deref() == Some(worker)))
 }
 
+/// The branches the Git reverts of `repository` hold for the workspaces
+/// they create.
+pub(super) fn reserved_branches(
+    state: &State,
+    repository: &RepositoryId,
+) -> Result<Vec<BranchName>> {
+    let reverts = all(state)?.into_iter();
+    Ok((reverts.filter(|revert| revert.repository == *repository))
+        .filter_map(|revert| revert.record.git)
+        .map(|git| BranchName::from(git.name.as_str()))
+        .collect())
+}
+
+/// Record a new revert of `record` in `repository`. Refuses a branch
+/// another revert holds, which one that began meanwhile took.
 pub(super) fn begin(
     tx: &Write<'_>,
     repository: &RepositoryId,
     record: RevertRecord,
-) -> OperationId {
+) -> Result<OperationId> {
+    if let Some(git) = &record.git {
+        let reserved = reserved_branches(&tx.state(), repository)?;
+        ensure!(
+            !reserved.contains(&BranchName::from(git.name.as_str())),
+            "another revert took the branch {} meanwhile; run shoal pr revert again",
+            git.name
+        );
+    }
     let (kind, first) = (LinkOperationKind::Revert, decide::first(&record));
-    LinkOperations::start(tx, repository, kind, first, LinkOperation::Revert(record))
+    Ok(LinkOperations::start(
+        tx,
+        repository,
+        kind,
+        first,
+        LinkOperation::Revert(record),
+    ))
 }
 
 /// Record that the worker operation `worker` carries out the revert `id`

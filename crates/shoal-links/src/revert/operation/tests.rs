@@ -13,7 +13,7 @@ use crate::revert::tests::git_revert;
 fn begun(tx: &Write<'_>) -> OperationId {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(tx, &repository).unwrap();
-    let id = begin(tx, &repository.id, git_revert());
+    let id = begin(tx, &repository.id, git_revert()).unwrap();
     assign(tx, id, "worker-1", 1).unwrap();
     id
 }
@@ -92,4 +92,17 @@ fn a_restart_leaves_the_revert_for_any_new_worker() {
     let revert = recorded(&tx.state(), id).unwrap().unwrap();
     assert!(revert.record.resumed && revert.record.worker.is_none());
     assert!(report(&tx, id, "worker-2", RevertEvent::Begun).is_ok());
+}
+
+#[test]
+fn a_revert_never_takes_a_branch_another_revert_holds() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let id = begun(&tx);
+    let repository = recorded(&tx.state(), id).unwrap().unwrap().repository;
+    let reserved = reserved_branches(&tx.state(), &repository).unwrap();
+    assert_eq!(reserved, [BranchName::from("revert-4")]);
+    let error = begin(&tx, &repository, git_revert()).unwrap_err();
+    assert!(error.to_string().contains("revert-4"), "{error}");
+    assert!(begin(&tx, &repository, crate::revert::tests::forge_revert()).is_ok());
 }

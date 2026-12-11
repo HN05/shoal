@@ -81,8 +81,9 @@ impl Spaces for StandIn {
         &'a self,
         id: &'a RepositoryId,
         name: &'a str,
+        reserved: &'a [BranchName],
     ) -> BoxFuture<'a, Result<BranchName>> {
-        Absent.available_branch(id, name)
+        Absent.available_branch(id, name, reserved)
     }
 
     /// No recorded workspace is at a commit of a fork's PR.

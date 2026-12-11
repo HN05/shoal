@@ -78,10 +78,13 @@ impl Spaces for Manager {
         &'a self,
         id: &'a RepositoryId,
         name: &'a str,
+        reserved: &'a [BranchName],
     ) -> BoxFuture<'a, Result<BranchName>> {
         Box::pin(async move {
             let repository = self.repositories.repository(id).await?;
-            self.spaces.available_branch(&repository, name).await
+            (self.spaces)
+                .available_branch_besides(&repository, name, reserved)
+                .await
         })
     }
 

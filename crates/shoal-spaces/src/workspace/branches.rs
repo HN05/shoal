@@ -102,7 +102,21 @@ impl Spaces {
     /// Called with the repository's Git gate held, through worktree
     /// creation.
     pub async fn available_branch(&self, repo: &Repository, name: &str) -> Result<BranchName> {
-        Ok(allocate_branch(name, &self.branches_taken(repo).await?))
+        self.available_branch_besides(repo, name, &[]).await
+    }
+
+    /// The requested name, or the nearest free variant, that neither the
+    /// repository nor `reserved`, names an operation holds for a workspace
+    /// it has yet to create, takes.
+    pub async fn available_branch_besides(
+        &self,
+        repo: &Repository,
+        name: &str,
+        reserved: &[BranchName],
+    ) -> Result<BranchName> {
+        let mut taken = self.branches_taken(repo).await?;
+        taken.extend_from_slice(reserved);
+        Ok(allocate_branch(name, &taken))
     }
 
     /// For a copy of the work on `name`, whether or not `name` exists here.
