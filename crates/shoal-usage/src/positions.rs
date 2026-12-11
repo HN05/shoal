@@ -13,8 +13,6 @@ use shoal_store::{
 };
 
 shoal_store::stored_record! {
-    /// What usage read of one session of a space's agents, and whether its
-    /// agent ended, which goes with its space.
     pub(crate) PositionKind(Position) kind usage_positions {
         const REFERENCES: &'static [Reference<Position>] = &[Reference::table(
             "space",
@@ -78,38 +76,27 @@ shoal_store::stored_record! {
     ];
 }
 
-/// What usage read of a session's files, and whether its agent ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Position {
     pub space: SpaceId,
     pub session: AgentSessionId,
-    /// The agent that runs the session, as the execution `execution`.
     pub agent: Agent,
     pub execution: ExecutionId,
     pub stage: Stage,
-    /// Each file, as its tool's session directory names it.
     pub files: BTreeMap<PathBuf, Recorded>,
 }
 
-/// Where a session's reading stands with its agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Stage {
-    /// Its agent may still run.
     Reading,
-    /// Its agent ended, and a reading still has to finish the session.
     Ended,
-    /// A reading finished the session after its agent ended.
     Finished,
 }
 
-/// What the readings of a session recorded of one of its files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Recorded {
-    /// Where the whole records read end.
     pub to: u64,
-    /// A response the file reported before `to` was not complete: still
-    /// open, or waiting for its subagent's turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unfinished: bool,
     /// Where each report without an ID before `to` that was not recorded
@@ -119,14 +106,10 @@ pub(crate) struct Recorded {
 }
 
 impl Recorded {
-    /// Whether a report without an ID, which starts at `offset`, was
-    /// recorded.
     pub fn recorded_without_id(&self, offset: u64) -> bool {
         offset < self.to && !self.held.contains(&offset)
     }
 
-    /// What it records of the file once the reading finished, which
-    /// completes every response.
     pub fn finished(self) -> Self {
         Self {
             to: self.to,
@@ -137,8 +120,7 @@ impl Recorded {
 }
 
 impl Position {
-    /// The position a reading leaves, which `read` says, over `previous`,
-    /// what the store holds now. Another execution that took the session
+    /// Another execution that took the session
     /// over since the reading began keeps it, with the files the reading
     /// recorded. An end recorded meanwhile stays for the next reading to
     /// finish, unless this one finished the session.
@@ -160,19 +142,15 @@ impl Position {
         }
     }
 
-    /// Whether `read`, a reading that finished the session, comes too late:
-    /// `previous`, what the store holds now, names another execution, which
-    /// resumed the session meanwhile, whatever became of it since, and
-    /// whose responses it may have completed too early.
+    /// A finishing reading comes too late where the store names another
+    /// execution, which resumed the session meanwhile, whatever became of it
+    /// since, and whose responses it may have completed too early.
     pub fn superseded(previous: Option<&Self>, read: &Self) -> bool {
         previous.is_some_and(|previous| {
             read.stage == Stage::Finished && previous.execution != read.execution
         })
     }
 
-    /// The position once the agent `execution` reported that it runs
-    /// `session` as `agent`, over `previous`, what the store holds of the
-    /// session; none where that changes nothing.
     pub fn after_report(
         previous: Option<Self>,
         (space, session): (&SpaceId, &AgentSessionId),
@@ -195,8 +173,6 @@ impl Position {
         })
     }
 
-    /// The position once the agent `execution` that ran `session` as
-    /// `agent` ended, over `previous`, what the store holds of the session.
     pub fn after_end(
         previous: Option<Self>,
         (space, session): (&SpaceId, &AgentSessionId),
@@ -222,13 +198,10 @@ fn space_key(position: &Position) -> Option<Key> {
     Some(Key::new(position.space.as_str()))
 }
 
-/// What usage read of `session` of the space `space`; none before its
-/// first reading or end.
 pub(crate) fn of(state: &State, space: &SpaceId, session: &AgentSessionId) -> Option<Position> {
     state.get::<PositionKind>(&key(space, session)).cloned()
 }
 
-/// The sessions of the space `space` whose reading has not finished.
 pub(crate) fn unfinished(state: &State, space: &SpaceId) -> Vec<Position> {
     let positions = state.all::<PositionKind>();
     let of_space = positions.filter(|position| position.space == *space);
@@ -238,8 +211,6 @@ pub(crate) fn unfinished(state: &State, space: &SpaceId) -> Vec<Position> {
         .collect()
 }
 
-/// Record where a reading of a session left it. Refuses a reading that
-/// finished a session that another execution resumed meanwhile.
 pub(crate) fn record(tx: &Write<'_>, read: Position) -> Result<()> {
     let previous = of(&tx.state(), &read.space, &read.session);
     ensure!(
@@ -252,10 +223,8 @@ pub(crate) fn record(tx: &Write<'_>, read: Position) -> Result<()> {
     Ok(())
 }
 
-/// Record, in `tx`, that the agent `agent` reported that it runs the
-/// session `session` of the space `space` as the execution `execution`, so
-/// that readings take the session until they finish it, whatever session
-/// the agent reports next.
+/// Readings take the session until they finish it, whatever session the
+/// agent reports next.
 pub fn record_report(
     tx: &Write<'_>,
     (space, session): (&SpaceId, &AgentSessionId),
@@ -268,9 +237,7 @@ pub fn record_report(
     }
 }
 
-/// Record, in `tx`, that the agent `agent`, which ran the session
-/// `session` of the space `space` as the execution `execution`, ended, so
-/// that a reading finishes the session, also after a crash.
+/// A reading then finishes the session, also after a crash.
 pub fn record_end(
     tx: &Write<'_>,
     (space, session): (&SpaceId, &AgentSessionId),

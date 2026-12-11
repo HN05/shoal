@@ -154,7 +154,8 @@ pub(crate) struct Commit<'a> {
     pub(crate) message: &'a str,
 }
 
-/// The worktree goes either way, so a failure leaves the source as the remote has it.
+/// The worktree goes either way, so a failure leaves the source as the
+/// remote has it.
 pub(crate) async fn push(
     clone: &Path,
     worktree: &Path,

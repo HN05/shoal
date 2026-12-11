@@ -1,5 +1,3 @@
-//! The spaces, machines and repositories a caller reads, which most steps
-//! walk without asking anything more.
 use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
@@ -11,8 +9,6 @@ use shoal_selectors::{Filter, RepositoryItem, Selector};
 use super::states;
 use crate::daemon::{FoundMachine, FoundRepository, RegisteredRepository, SpaceFacts};
 
-/// An entity a set holds, by its whole selector, with the filters it
-/// matches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub selector: Selector,
@@ -21,13 +17,10 @@ pub(crate) struct Candidate {
 }
 
 pub(crate) struct Graph {
-    /// This machine's ID at the hub; none on a machine in no hub.
     pub here: Option<MemberId>,
     pub spaces: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
-    /// What the graph lacks, such as the other machines' spaces while the
-    /// hub cannot be asked.
     pub partial: Vec<String>,
 }
 
@@ -55,8 +48,6 @@ impl Graph {
         self.spaces.iter().filter(of).collect()
     }
 
-    /// The spaces whose own work `url` is: those that link it as assigned
-    /// or opened.
     pub fn owning(&self, url: &ItemRef) -> Vec<&SpaceFacts> {
         let owns = |space: &&SpaceFacts| {
             (space.links.iter())
@@ -65,7 +56,6 @@ impl Graph {
         self.spaces.iter().filter(owns).collect()
     }
 
-    /// The workspaces of the repository `number` on `branch`.
     pub fn on_branch(&self, number: RepositoryNumber, branch: &str) -> Vec<&SpaceFacts> {
         let on = |space: &&SpaceFacts| {
             space.repository == Some(number) && space.branch.as_deref() == Some(branch)
@@ -86,7 +76,6 @@ impl Graph {
         self.repositories.iter().filter(on).collect()
     }
 
-    /// The registered repository whose forge numbers `url`.
     pub fn repository_of(&self, url: &ItemRef) -> Option<RepositoryNumber> {
         let origin = |registered: &&RegisteredRepository| {
             (registered.origin.as_deref()).is_some_and(|origin| url.in_remote(origin))
@@ -95,7 +84,6 @@ impl Graph {
         Some(found.repository.number)
     }
 
-    /// The items of `kind` that `spaces` link, each once, in their order.
     pub fn linked(&self, spaces: &[&SpaceFacts], kind: LinkKind) -> Vec<ItemRef> {
         let mut linked: Vec<ItemRef> = Vec::new();
         let items = spaces.iter().flat_map(|space| &space.links);
@@ -107,7 +95,6 @@ impl Graph {
         linked
     }
 
-    /// The machines `spaces` run on, each once.
     pub fn machines_of(&self, spaces: &[&SpaceFacts]) -> Vec<Candidate> {
         let mut found: Vec<Candidate> = Vec::new();
         for machine in (spaces.iter()).filter_map(|space| self.machine(space.machine.as_ref()?)) {
@@ -157,7 +144,6 @@ pub(crate) fn repository_candidate(repository: &FoundRepository) -> Candidate {
     }
 }
 
-/// The issue, PR or CI run `url` of the repository `repository`.
 pub(crate) fn item_candidate(
     repository: RepositoryNumber,
     url: ItemRef,

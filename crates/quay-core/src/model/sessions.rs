@@ -1,5 +1,3 @@
-//! Following the session of the agent whose thread the main view shows,
-//! only while it shows it.
 use std::{collections::BTreeSet, path::PathBuf};
 
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
@@ -14,7 +12,6 @@ use crate::{
     transcript::Transcript,
 };
 
-/// The session the client follows.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Sessions {
     followed: Option<Followed>,
@@ -23,41 +20,29 @@ pub(crate) struct Sessions {
 #[derive(Debug, Clone)]
 struct Followed {
     space: SpaceId,
-    /// The session its events come from, once the follow told it.
     session: Option<AgentSessionId>,
     transcript: Transcript,
-    /// Why the follow was last lost, until it reports again.
     lost: Option<String>,
     earlier: EarlierPages,
 }
 
-/// The reads of the pages before what the client holds of a session.
 #[derive(Debug, Clone, Default)]
 struct EarlierPages {
-    /// The files a page of which the client asked for and has no answer
-    /// about yet.
     reading: BTreeSet<PathBuf>,
-    /// Why the last read failed, until the next.
     failure: Option<String>,
 }
 
-/// What the client holds of a followed session lacks of its start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Earlier<'a> {
-    /// Whether a read of an earlier page has yet to answer.
     pub(crate) reading: bool,
     pub(crate) failure: Option<&'a str>,
 }
 
 impl Sessions {
-    /// What the followed session of `space` tells, when the client follows
-    /// it.
     pub(crate) fn transcript_of(&self, space: &SpaceId) -> Option<&Transcript> {
         self.of(space).map(|followed| &followed.transcript)
     }
 
-    /// What the client lacks of the start of `space`'s followed session,
-    /// while it holds only the end of one of its files.
     pub(crate) fn earlier(&self, space: &SpaceId) -> Option<Earlier<'_>> {
         let followed = self.of(space)?;
         followed.transcript.earlier().next()?;
@@ -67,7 +52,6 @@ impl Sessions {
         })
     }
 
-    /// Why the follow of `space`'s session is lost, while it is.
     pub(crate) fn lost(&self, space: &SpaceId) -> Option<&str> {
         self.of(space)?.lost.as_deref()
     }
@@ -86,8 +70,6 @@ impl Sessions {
 }
 
 impl Model {
-    /// Follow the session of the space whose thread the main view shows,
-    /// and stop following that of one it no longer shows.
     pub(super) fn follow_shown_session(&mut self) -> Vec<Effect> {
         let shown = match &self.ui.selection {
             Selection::Space(space) if self.replica.space(space).is_some() => Some(space.clone()),
@@ -118,8 +100,6 @@ impl Model {
         effects
     }
 
-    /// The follow of `space`'s session reports events of `session`: those
-    /// of another session than before replace what the client holds.
     pub(super) fn session_followed(&mut self, space: &SpaceId, session: FollowedSession) {
         let Some(followed) = self.sessions.of_mut(space) else {
             return;
@@ -133,8 +113,6 @@ impl Model {
         }
     }
 
-    /// Read the page before what the client holds of each file of
-    /// `space`'s followed session, but those it reads already.
     pub(super) fn read_earlier_session(&mut self, space: SpaceId) -> Vec<Effect> {
         let Some(followed) = self.sessions.of_mut(&space) else {
             return Vec::new();
@@ -162,8 +140,6 @@ impl Model {
         reads.into_iter().map(read_page).collect()
     }
 
-    /// The read of the page before what the client holds of `file` of
-    /// `space`'s session answered.
     pub(super) fn session_page_read(
         &mut self,
         space: &SpaceId,

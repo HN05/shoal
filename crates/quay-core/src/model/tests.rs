@@ -622,8 +622,6 @@ fn a_space_that_goes_on_in_another_session_shows_only_that_one() {
     );
 }
 
-/// A model that shows the thread of a space whose session it holds from
-/// its second page on.
 fn holding_the_end_of_a_session() -> Model {
     let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
     model.update(Msg::SelectSpace("w1".into()));
@@ -635,8 +633,6 @@ fn holding_the_end_of_a_session() -> Model {
     model
 }
 
-/// Whether the client reads more of the start of the session of `w1`,
-/// and why its last read failed; none once it holds the session's start.
 fn earlier_session(model: &Model) -> Option<(bool, Option<&str>)> {
     let earlier = model.sessions.earlier(&"w1".into())?;
     Some((earlier.reading, earlier.failure))

@@ -36,32 +36,20 @@ pub struct ThreadView {
     pub header: Header,
     pub toolbar: Toolbar,
     pub plan: Option<PlanCard>,
-    /// What was said and what the agent did, oldest first; pending items
-    /// last.
     pub timeline: Vec<TimelineItem>,
-    /// The space's threads, whose posts the timeline holds beside the
-    /// agent's session.
     pub threads: Vec<ThreadTab>,
-    /// Why the timeline lacks the agent's session, while the space has an
-    /// agent and its follow is lost.
     pub session_lost: Option<String>,
-    /// The start of the agent's session, while the timeline lacks it.
     pub earlier: Option<EarlierSession>,
-    /// What the agent's latest response used, once its session tells.
     pub usage: Option<UsageView>,
     pub requests: Vec<Request>,
     pub composer: Composer,
     pub stale: Option<String>,
 }
 
-/// The part of the agent's session before what the timeline holds.
 #[derive(Debug, Clone)]
 pub struct EarlierSession {
-    /// Whether the client reads more of it.
     pub reading: bool,
-    /// Why the last read of it failed.
     pub failure: Option<String>,
-    /// Reads the page before what the timeline holds.
     pub read: Msg,
 }
 
@@ -124,8 +112,6 @@ pub(crate) fn thread(model: &Model, space: &SpaceId) -> Option<ThreadView> {
     })
 }
 
-/// The start of `space`'s followed session, while the client holds only
-/// the end of it.
 fn earlier_session(model: &Model, space: &SpaceId) -> Option<EarlierSession> {
     let earlier = model.sessions.earlier(space)?;
     Some(EarlierSession {

@@ -40,8 +40,6 @@ pub enum Msg {
         id: WriteId,
         reason: String,
     },
-    /// The page of `file` before the records the client holds of
-    /// `space`'s session was read, or why it was not.
     SessionPageRead {
         space: SpaceId,
         file: PathBuf,
@@ -67,18 +65,14 @@ pub enum Msg {
         name: String,
         result: Result<String, String>,
     },
-    /// The follow of `space`'s session reports `session`'s events from now
-    /// on: at its start, and when the space goes on in another session.
     SessionFollowed {
         space: SpaceId,
         session: Box<FollowedSession>,
     },
-    /// Events of a file of the session `space`'s follow reports.
     SessionEvents {
         space: SpaceId,
         events: SessionEvents,
     },
-    /// The follow of `space`'s session was lost, for `reason`.
     SessionLost {
         space: SpaceId,
         reason: String,
@@ -86,8 +80,6 @@ pub enum Msg {
     SettingsLoaded(Settings),
 
     SelectSpace(SpaceId),
-    /// Read the page before what the client holds of each file of
-    /// `space`'s followed session.
     ReadEarlierSession(SpaceId),
     ToggleProject(ProjectKey),
     FilterSidebar(String),

@@ -18,10 +18,6 @@ mod steps;
 use graph::{Candidate, Graph};
 use steps::Stepping;
 
-/// The page `page` of what `selectors` name together for `caller`, sets
-/// included, each entity once, with its selector as the caller reads it.
-/// Each step reads only what the caller reads. An item without its owner
-/// takes the owner from the space `context`, as [`crate::resolve`] does.
 pub async fn resolve_set(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -94,7 +90,6 @@ async fn load(daemon: &dyn Daemon, caller: &Caller) -> Result<Graph> {
     })
 }
 
-/// What a set lacks while the hub cannot be asked, for `why`.
 fn unreached(why: Option<&String>) -> Vec<String> {
     let note = |why| {
         format!(
@@ -104,8 +99,6 @@ fn unreached(why: Option<&String>) -> Vec<String> {
     why.map(note).into_iter().collect()
 }
 
-/// The members of `set` its filters keep, with what each source that
-/// listed only its newest members left out.
 async fn members(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -146,8 +139,6 @@ async fn members(
     Ok((kept, partial))
 }
 
-/// Where a set's members come from: a step from an entity, or every
-/// entity of its kind the caller reads.
 enum Start {
     Step {
         relation: Relation,
@@ -189,7 +180,6 @@ async fn start(
     })
 }
 
-/// The owner of `kind` the context gives: its repository or its space.
 fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {
     match owner {
         Kind::Repository => context.reader.repository.map(Selector::Repository),
@@ -198,8 +188,6 @@ fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {
     }
 }
 
-/// The refusal of `set`, of a kind `owner` numbers, where the context
-/// gives no owner.
 fn ownerless(set: &Set, owner: Kind) -> anyhow::Error {
     let message = format!(
         "`{set}` names no {owner} outside one: name it before the kind, as in {}1/{set}",
@@ -208,7 +196,6 @@ fn ownerless(set: &Set, owner: Kind) -> anyhow::Error {
     Refusal::new(Reason::NotFound, message).into()
 }
 
-/// Every entity of `kind`, which no owner numbers, that the caller reads.
 async fn every(
     daemon: &dyn Daemon,
     caller: &Caller,

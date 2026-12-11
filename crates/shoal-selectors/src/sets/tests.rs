@@ -6,8 +6,6 @@ use shoal_ids::repository_ids::RepositoryNumber;
 use super::*;
 use crate::{Filter, Term};
 
-/// A set one step from an entity, or of a kind alone, with filters its kind
-/// takes.
 fn set() -> impl Strategy<Value = Set> {
     let relation = proptest::sample::select(Relation::ALL.to_vec());
     (relation, crate::selectors::tests::selector(), any::<bool>()).prop_flat_map(

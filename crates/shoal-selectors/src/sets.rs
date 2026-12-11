@@ -7,9 +7,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{Filters, Kind, Refusal, Relation, Selector};
 
-/// A set of one kind's entities, which a kind without a number names:
-/// those one step from an entity, `m1/s`, or without one those the
-/// context gives, `pr`. Its filters keep some of them: `r12/pr:failing`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Set {
     from: Option<Selector>,
@@ -17,7 +14,6 @@ pub struct Set {
     filters: Option<Filters>,
 }
 
-/// What a selector names: one entity or a set.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Query {
     One(Selector),
@@ -25,8 +21,6 @@ pub enum Query {
 }
 
 impl Set {
-    /// The entity it steps from; none for every entity of its kind that
-    /// the context gives.
     pub fn from(&self) -> Option<Selector> {
         self.from
     }
@@ -35,21 +29,17 @@ impl Set {
         self.kind
     }
 
-    /// The step from its entity, which parsing checked exists.
     pub fn relation(&self) -> Option<Relation> {
         let from = self.from?;
         Relation::between(from.kind(), self.kind)
     }
 
-    /// The filters that keep its members: its own, else its relation's
-    /// default.
     pub fn filters(&self) -> Option<Filters> {
         (self.filters.clone()).or_else(|| self.relation()?.default_filters())
     }
 }
 
 impl Query {
-    /// What a selector's text names, its prefix included.
     pub fn parse(text: &str) -> Result<Self, Refusal> {
         let (head, filters) = match text.split_once(':') {
             Some((head, filters)) => (head, Some(filters)),
@@ -78,7 +68,6 @@ impl Query {
         }))
     }
 
-    /// The kind of what it names.
     pub fn kind(&self) -> Kind {
         match self {
             Self::One(selector) => selector.kind(),
@@ -87,7 +76,6 @@ impl Query {
     }
 }
 
-/// The kind whose prefix `letters`, a set's last part, is.
 fn set_kind(text: &str, letters: &str) -> Result<Kind, Refusal> {
     if let Some(kind) = Kind::of_prefix(letters) {
         return Ok(kind);
@@ -114,8 +102,6 @@ fn set_kind(text: &str, letters: &str) -> Result<Kind, Refusal> {
     }
 }
 
-/// The entity `from` names, from which a step leads to a set of `kind`. A
-/// set before the step makes a chain.
 fn step_from(text: &str, from: &str, kind: Kind) -> Result<Selector, Refusal> {
     let selector = match Selector::parse(from) {
         Ok(selector) => selector,
@@ -168,7 +154,6 @@ impl From<Selector> for Query {
     }
 }
 
-/// A selector travels as its text, which the receiver parses again.
 impl Serialize for Query {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)

@@ -1,4 +1,3 @@
-//! The order members come in and the pages a set comes in.
 use std::cmp::Reverse;
 
 use shoal_protocol::entities::Page;
@@ -16,8 +15,6 @@ fn order(selector: &Selector) -> (usize, Option<u64>, Reverse<u64>) {
     (rank, selector.owner_number(), Reverse(selector.number()))
 }
 
-/// `found`, each entity once, in order, and the page of it `page` asks
-/// for, with how many there are and where the next page starts.
 pub(crate) fn paged(
     found: Vec<Candidate>,
     page: &Page,

@@ -33,9 +33,7 @@ use crate::daemon::{
 
 pub(crate) struct StandIn {
     pub spaces: Vec<SpaceFacts>,
-    /// Why the hub cannot be asked, where it cannot.
     pub unreachable: Option<String>,
-    /// The threads this machine lists for each of its spaces.
     pub threads: HashMap<SpaceId, Vec<Thread>>,
     pub unread: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
@@ -57,13 +55,11 @@ pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
     ItemRef::parse_kind(kind, &format!("{FORGE}/{route}/{number}")).unwrap()
 }
 
-/// A run of a repository no machine registers, which space 3 links.
 fn unregistered_run() -> ItemRef {
     let url = "https://forge.example/team/elsewhere/actions/runs/5";
     ItemRef::parse_kind(LinkKind::Ci, url).unwrap()
 }
 
-/// Issue `number` of repository 9, which only machine m2 registers.
 fn site_issue(number: u64) -> ItemRef {
     let url = format!("https://forge.example/team/site/issues/{number}");
     ItemRef::parse_kind(LinkKind::Issue, &url).unwrap()
@@ -130,7 +126,6 @@ fn run(number: u64, state: &str, branch: &str, pull: Option<u64>) -> Run {
     .unwrap()
 }
 
-/// A run a fork's PR started on the fork's branch `branch`, naming no PR.
 fn fork_run(number: u64, branch: &str) -> Run {
     let mut run = run(number, "finished", branch, None);
     run.fork = true;
@@ -151,8 +146,6 @@ fn alert(number: i64, space: &str, read: bool) -> Alert {
     .unwrap()
 }
 
-/// A thread numbered `number` in space `owner`, which `opener` opened and
-/// `holder` holds.
 pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
     let space = |id: &str| ThreadSpace {
         id: SpaceId::from(id.to_owned()),
@@ -363,7 +356,6 @@ impl Machines for StandIn {
         ready(found.cloned())
     }
 
-    /// The caller's machine is m1.
     fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
         ready(Some(MemberId::from("m-one".to_owned())))
     }
@@ -381,7 +373,6 @@ impl Repositories for StandIn {
         })
     }
 
-    /// Only this machine's registrations, as the daemon's lookup reads them.
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>> {
         let here = (self.repositories.iter()).filter(|found| found.here);
         let found = here

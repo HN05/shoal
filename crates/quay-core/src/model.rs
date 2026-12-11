@@ -34,7 +34,6 @@ pub struct Model {
     pub(crate) settings: Settings,
     pub(crate) ui: Ui,
     pub(crate) forwards: Forwards,
-    /// The session of the agent whose thread the main view shows.
     pub(crate) sessions: Sessions,
 }
 

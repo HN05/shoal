@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of usage build: spaces whose agents keep Claude Code sessions under a
-//! temporary home.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -27,13 +24,10 @@ use crate::{
     daemon::{Daemon, Machines, Repositories, Settings, Spaces},
 };
 
-/// An agent the fixture serves over ACP.
 pub(crate) const ACP_AGENT: &str = "claude-acp";
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 const TESTED: shoal_store::Schemas = &[&crate::SCHEMA];
 
-/// The service over a stand-in daemon, with its home.
 pub(crate) struct Fixture {
     pub root: tempfile::TempDir,
     pub store: shoal_store::Store,
@@ -41,7 +35,6 @@ pub(crate) struct Fixture {
     pub daemon: StandIn,
 }
 
-/// The spaces a test records, each with its sessions.
 #[derive(Default)]
 pub(crate) struct StandIn {
     spaces: Mutex<BTreeMap<SpaceId, (Space, Vec<ReportedSession>)>>,
@@ -69,8 +62,6 @@ impl Fixture {
         }
     }
 
-    /// The service as a restarted daemon has it: over the same store and
-    /// home, with nothing in memory.
     pub fn restarted(&self) -> Meter {
         Meter::new(
             self.store.clone(),
@@ -86,7 +77,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Record the chat `id` of the repository `r1`, in the mode `mode`.
     pub async fn space(&self, id: &str, mode: &str) -> SpaceId {
         let space = shoal_protocol::test_support::chat(id, Some("r1"), mode, self.root.path());
         let recorded = space.id.clone();
@@ -99,8 +89,6 @@ impl Fixture {
         space.id
     }
 
-    /// Record that the agent `execution` of the space `space` runs the
-    /// Claude Code session `session`, as the space's current one.
     pub async fn runs(&self, space: &SpaceId, execution: &str, session: &str) {
         let (id, recorded) = (execution.to_owned(), space.clone());
         (self.store)
@@ -113,10 +101,6 @@ impl Fixture {
         self.report(space, execution, session, true);
     }
 
-    /// Record that the agent `execution`, which ran the session `session`
-    /// of the space `space`, ended, as the agents' end records it: the
-    /// space keeps the session as its last, or `forgets` it, as a done
-    /// space does.
     pub async fn end(&self, space: &SpaceId, execution: &str, session: &str, forgets: bool) {
         let (id, ended) = (
             ExecutionId::from(execution),
@@ -137,14 +121,10 @@ impl Fixture {
         }
     }
 
-    /// Report that the agent `execution` of the space `space` runs the
-    /// session `session`, or ran it.
     fn report(&self, space: &SpaceId, execution: &str, session: &str, current: bool) {
         self.report_by(space, ("claude", execution), session, current);
     }
 
-    /// Report that `agent` runs the session `session` of the space `space`
-    /// as the execution `execution`, or ran it.
     pub fn report_by(
         &self,
         space: &SpaceId,
@@ -164,14 +144,12 @@ impl Fixture {
         });
     }
 
-    /// Forget that an agent of the space `space` ran the session `session`.
     fn forget(&self, space: &SpaceId, session: &str) {
         let mut spaces = lock(&self.daemon.spaces);
         let (_, sessions) = spaces.get_mut(space).expect("a recorded space");
         sessions.retain(|reported| reported.session.as_str() != session);
     }
 
-    /// The transcript of the Claude Code session `session`.
     pub fn transcript(&self, session: &str) -> PathBuf {
         let project = self.root.path().join(".claude/projects/-work-app");
         std::fs::create_dir_all(&project).unwrap();

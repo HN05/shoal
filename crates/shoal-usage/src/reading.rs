@@ -50,7 +50,6 @@ struct Started {
 
 #[derive(Debug)]
 struct Report {
-    /// Where its record starts in its file.
     offset: u64,
     at: Option<UnixTime>,
     usage: TokenUsage,
@@ -89,13 +88,12 @@ impl Reading {
         )
     }
 
-    /// The responses of the main agent still open that `counted` did not
-    /// count, of the turn that ended at `ended`: those reported in an
-    /// earlier second, or at no stated time. A subagent may run on past
-    /// its caller's turn, so its response waits for the report that
-    /// follows it or the agent's end. One reported in the second the turn ended, or later,
-    /// may belong to a turn that goes on, so it waits for the report that
-    /// follows it or the next turn's end.
+    /// Completes the main agent's responses reported before the second the
+    /// turn ended, or at no stated time. A subagent may run on past its
+    /// caller's turn, so its response waits for the report that follows it
+    /// or the agent's end. One reported in the second the turn ended, or
+    /// later, may belong to a turn that goes on, so it waits for the report
+    /// that follows it or the next turn's end.
     pub fn settle_until(&mut self, ended: UnixTime, counted: &mut Counted) -> Vec<Response> {
         let mut settled: Vec<(PathBuf, Response)> = Vec::new();
         let main = self.main.clone();
@@ -113,14 +111,10 @@ impl Reading {
         )
     }
 
-    /// Whether a response `file` reported is not complete yet: still open,
-    /// or waiting for its subagent's turn.
     pub fn unfinished(&self, file: &Path) -> bool {
         self.open.contains_key(file) || self.held.get(file).is_some_and(|held| !held.is_empty())
     }
 
-    /// Where each report of `file` without an ID that waits for its
-    /// subagent's turn starts.
     pub fn held_without_ids(&self, file: &Path) -> Vec<u64> {
         let held = self.held.get(file).into_iter().flatten();
         let unnamed = held.filter(|report| report.usage.response.is_none());

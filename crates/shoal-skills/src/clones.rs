@@ -1,5 +1,7 @@
-//! waits on the network. Fetches of one source take turns, since a new
-//! clone is staged in one place per source.
+//! Fetching runs beside agent launches; only putting what it fetched in
+//! place takes the pass lock, so a launch never waits on the network.
+//! Fetches of one source take turns, since a new clone is staged in one
+//! place per source.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -39,7 +41,6 @@ impl Clones {
         }
     }
 
-    /// Wait for the source `name`'s turn to fetch.
     pub(crate) async fn turn(&self, name: &str) -> Turn {
         let lock = (self.turns.lock().unwrap_or_else(PoisonError::into_inner))
             .entry(name.to_owned())
@@ -55,8 +56,6 @@ impl Clones {
         self.directory.join(name)
     }
 
-    /// Fetch the clone of the source whose `turn` it is, or make a new one
-    /// where it has none for `branch` of `url`.
     pub(crate) async fn fetch(
         &self,
         turn: &Turn,
@@ -83,14 +82,10 @@ impl Clones {
         Ok(Fetched::Cloned(staged))
     }
 
-    /// Where a new clone of the source `name` is made before it takes the
-    /// clone's place.
     fn staged(&self, name: &str) -> PathBuf {
         self.directory.join(format!(".{name}.new"))
     }
 
-    /// Put what a fetch of the source whose `turn` it is brought in place;
-    /// whether its files changed.
     pub(crate) async fn apply(&self, turn: &Turn, fetched: Fetched) -> Result<bool> {
         let path = self.path(&turn.name);
         match fetched {
@@ -108,9 +103,8 @@ impl Clones {
         }
     }
 
-    /// such as one removed from the config or turned off, with what a
-    /// fetch of it staged. A source's fetch removes what an earlier one
-    /// left staged in its turn. It removes nothing itself.
+    /// A source's fetch removes what an earlier one left staged in its
+    /// turn.
     pub(crate) fn removals(&self, sources: &BTreeSet<String>) -> Result<Removals> {
         let entries = match fs::read_dir(&self.directory) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

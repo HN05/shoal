@@ -21,15 +21,12 @@ mod spec;
 
 use spec::Spec;
 
-/// When a turn the replay ends ended.
 const ENDED: UnixTime = UnixTime::from_seconds(1_000_000);
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 7] {
     [
         ("init", init),
@@ -42,8 +39,6 @@ pub fn actions() -> [(&'static str, Action<Code>); 7] {
     ]
 }
 
-/// The session's position, with the agents and the reading the replay
-/// plays.
 #[derive(Debug, Default)]
 pub struct Code {
     /// The spec's number of the execution that runs the session; 0 for
@@ -52,7 +47,6 @@ pub struct Code {
     reported: bool,
     started: i64,
     position: Option<Position>,
-    /// The reading under way: the execution it reads for and its step.
     reading: Option<(ExecutionId, Step)>,
 }
 
@@ -68,12 +62,10 @@ fn agent() -> Agent {
     Agent::from("claude")
 }
 
-/// The execution the spec numbers `number`.
 fn execution(number: i64) -> ExecutionId {
     ExecutionId::from(format!("e{number}"))
 }
 
-/// The spec's number of `execution`.
 fn number(execution: &ExecutionId) -> i64 {
     let digits = execution.as_str().trim_start_matches('e');
     digits.parse().unwrap_or_default()

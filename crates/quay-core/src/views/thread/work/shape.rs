@@ -1,18 +1,14 @@
-//! What a tool call's input asks its tool for, told by the input's
-//! fields, so that every agent tool's calls read alike.
 use agent_sessions::Body;
 use serde_json::Value;
 
 use crate::views::thread::plan::StepState;
 
-/// What a call's input asks its tool for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Shape {
     Looks(Looks),
     Acts(Acts),
 }
 
-/// A call that only looks at things.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Looks {
     Read(String),
@@ -22,7 +18,6 @@ pub(super) enum Looks {
     },
 }
 
-/// A call that does something, or that no shape fits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Acts {
     Command(String),
@@ -120,7 +115,6 @@ fn command(input: &Value) -> Option<String> {
     }
 }
 
-/// The steps of the plan `input` sets, each with how far it is.
 fn plan_steps(input: &Value) -> Option<Vec<(String, StepState)>> {
     let steps = input
         .get("todos")
@@ -138,7 +132,6 @@ fn plan_steps(input: &Value) -> Option<Vec<(String, StepState)>> {
     steps.iter().map(step).collect()
 }
 
-/// An input no shape fits, as its first text or else its JSON.
 fn summary(input: &Value) -> String {
     let texts = input
         .as_object()

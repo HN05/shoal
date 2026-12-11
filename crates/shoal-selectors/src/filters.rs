@@ -96,7 +96,6 @@ impl Filter {
 }
 
 impl Kind {
-    /// The states a set of this kind filters by.
     pub const fn filters(self) -> &'static [Filter] {
         use Filter::*;
         match self {
@@ -120,7 +119,6 @@ impl fmt::Display for Filter {
     }
 }
 
-/// A filter or its negation, which `-` spells: `-done`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Term {
     pub filter: Filter,
@@ -136,7 +134,6 @@ pub struct Filters {
 }
 
 impl Filters {
-    /// The filters that keep a member where any of `filters` holds.
     pub fn any(filters: &[Filter]) -> Self {
         let terms = (filters.iter())
             .map(|&filter| Term {
@@ -153,26 +150,20 @@ impl Filters {
         &self.clauses
     }
 
-    /// Whether a member of which `holds` tells each state keeps its place.
     pub fn keeps(&self, holds: impl Fn(Filter) -> bool) -> bool {
         (self.clauses.iter())
             .all(|clause| (clause.iter()).any(|term| holds(term.filter) != term.negated))
     }
 
-    /// Whether every member it keeps matches `filter`: one clause holds
-    /// only where `filter` does.
     pub fn requires(&self, filter: Filter) -> bool {
         (self.clauses.iter())
             .any(|clause| (clause.iter()).all(|term| term.filter == filter && !term.negated))
     }
 
-    /// Every filter a clause names, which a resolver reads the state of.
     pub fn named(&self) -> impl Iterator<Item = Filter> + '_ {
         self.clauses.iter().flatten().map(|term| term.filter)
     }
 
-    /// The filters `text` spells after a set's first `:`, each of which
-    /// `kind` takes, in the selector `whole`.
     pub(crate) fn parse(whole: &str, kind: Kind, text: &str) -> Result<Self, Refusal> {
         let clauses = (text.split(':'))
             .map(|clause| {
@@ -211,7 +202,6 @@ impl fmt::Display for Term {
     }
 }
 
-/// Prints each clause after its `:`.
 impl fmt::Display for Filters {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for clause in &self.clauses {

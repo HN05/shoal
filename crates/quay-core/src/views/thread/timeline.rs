@@ -1,5 +1,3 @@
-//! space's threads and messages, and what the agent's session tells of its
-//! work, oldest first.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::Sender,
@@ -18,23 +16,16 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineItem {
     pub key: String,
-    /// How long ago it was said or done, such as `5m`; empty where the
-    /// session states no time.
     pub time: String,
     pub content: Content,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Content {
-    /// What someone said in one of the space's threads, or the user's
-    /// message to its agent.
     Said(Said),
-    /// What the agent was prompted with, from its session.
     Prompt(String),
-    /// Text the agent wrote in its session, as markdown.
     Reply(String),
     Thinking(String),
-    /// An error the agent tool met.
     Error(String),
     Work(Work),
 }
@@ -44,7 +35,6 @@ pub struct Said {
     pub author: Author,
     pub text: String,
     pub context: Option<String>,
-    /// The thread it was said in.
     pub thread: Option<ItemNumber>,
     pub pending: bool,
 }
@@ -69,7 +59,6 @@ pub(crate) fn items(model: &Model, space: &SpaceId) -> Vec<TimelineItem> {
 
 type Timed = (Option<UnixTime>, TimelineItem);
 
-/// What was said in `space`'s threads and to its agent.
 fn said(model: &Model, space: &SpaceId) -> Vec<Timed> {
     let posts = (model.replica.threads())
         .filter(|thread| involves(thread, space))
@@ -101,8 +90,6 @@ fn said(model: &Model, space: &SpaceId) -> Vec<Timed> {
     posts.chain(messages).collect()
 }
 
-/// What the followed session of `space` shows its agent was prompted with,
-/// each with when.
 fn prompts<'a>(model: &'a Model, space: &SpaceId) -> Vec<(Option<UnixTime>, &'a str)> {
     let entries = (model.sessions.transcript_of(space))
         .into_iter()
@@ -115,8 +102,8 @@ fn prompts<'a>(model: &'a Model, space: &SpaceId) -> Vec<(Option<UnixTime>, &'a 
         .collect()
 }
 
-/// Whether one of `prompts` carries `message`, sent at `sent`: the session
-/// then shows the message itself, as the agent read it.
+/// A session that carries the message shows it itself, as the agent read
+/// it.
 fn prompted_with(prompts: &[(Option<UnixTime>, &str)], message: &str, sent: UnixTime) -> bool {
     let message = message.trim();
     (prompts.iter()).any(|(at, prompt)| {
@@ -163,8 +150,6 @@ fn thread_context(thread: &Thread) -> String {
     )
 }
 
-/// What the followed session of `space` tells: each thing said, and
-/// between them the agent's tool calls as work items.
 fn session_items(model: &Model, space: &SpaceId) -> Vec<Timed> {
     let Some(transcript) = model.sessions.transcript_of(space) else {
         return Vec::new();

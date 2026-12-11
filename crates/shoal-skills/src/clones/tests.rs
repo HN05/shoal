@@ -62,7 +62,6 @@ async fn a_failed_clone_leaves_nothing_behind() {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// Fetch the source `name` of `url` in its turn and put what came in place.
 async fn fetch_in_turn(clones: &Clones, name: &str, url: &str) -> Result<bool> {
     let turn = clones.turn(name).await;
     let fetched = clones.fetch(&turn, url, None).await?;

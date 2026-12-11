@@ -11,7 +11,6 @@ use crate::record::{Agent, Tool};
 const MAIN: &str = "project/s1.jsonl";
 const SUBAGENT: &str = "project/s1/subagents/agent-a1.jsonl";
 
-/// A time after every report the tests write that states one.
 const LATER: UnixTime = UnixTime::from_seconds(4_000_000_000);
 
 fn line(record: &Value) -> String {
@@ -22,8 +21,6 @@ fn prompt() -> String {
     line(&json!({"type": "user", "message": {"role": "user", "content": "go"}}))
 }
 
-/// The `block`th report of the response `id`, or of a response without an
-/// ID; its output grows with each.
 fn block(id: Option<&str>, block: u64) -> String {
     line(&report(id, block))
 }
@@ -41,7 +38,6 @@ fn report(id: Option<&str>, block: u64) -> Value {
     json!({"type": "assistant", "message": message})
 }
 
-/// [`block`] as the tool reports it at `at`.
 fn block_at(id: &str, block: u64, at: &str) -> String {
     let mut record = report(Some(id), block);
     record["timestamp"] = json!(at);
@@ -110,7 +106,6 @@ impl Directory {
     }
 }
 
-/// Each response's ID, turn and output.
 fn told(responses: &[Response]) -> Vec<(Option<String>, Option<u32>, u64)> {
     (responses.iter())
         .map(|response| {
@@ -303,7 +298,6 @@ fn a_file_written_anew_counts_its_reports_without_an_id() -> Result<()> {
     Ok(())
 }
 
-/// A Codex rollout of the thread `thread`, holding `records`.
 fn rollout(directory: &Directory, thread: &str, records: &[Value]) -> String {
     let file = format!("2026/12/10/rollout-2026-12-10T10-00-00-{thread}.jsonl");
     std::fs::create_dir_all(directory.0.path().join("2026/12/10")).unwrap();

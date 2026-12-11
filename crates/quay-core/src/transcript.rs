@@ -1,5 +1,3 @@
-//! What a followed session's events tell of the agent's work, in the order
-//! its files hold them.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -11,31 +9,22 @@ use shoal_protocol::{
     transcripts::events::{FileIdentity, SessionEvents, SessionPage},
 };
 
-/// The entries of a session's files.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Transcript {
     files: BTreeMap<PathBuf, FileEntries>,
-    /// The files that hold a subagent's records, not the agent's own.
     subagent_files: BTreeSet<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default)]
 struct FileEntries {
     entries: Vec<Entry>,
-    /// Where the entry of each tool call is, by the call's ID.
     calls: BTreeMap<String, usize>,
     usage: Option<TokenUsage>,
-    /// The time of the last record that stated one, which a record
-    /// without one takes.
     last_at: Option<UnixTime>,
-    /// Which records of the file it holds, once it holds any.
     held: Option<Held>,
-    /// The results of calls an earlier page holds, by the call's ID.
     orphans: BTreeMap<String, CallResult>,
 }
 
-/// The records of a file that a transcript holds: those from `from` to
-/// `to`, of the file `identity` names.
 #[derive(Debug, Clone)]
 struct Held {
     identity: FileIdentity,
@@ -43,7 +32,6 @@ struct Held {
     to: u64,
 }
 
-/// The page before the records a transcript holds of a file.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct EarlierPage<'a> {
     pub(crate) file: &'a Path,
@@ -53,7 +41,6 @@ pub(crate) struct EarlierPage<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Entry {
-    /// What tells it apart from the session's other entries.
     pub(crate) key: String,
     pub(crate) at: Option<UnixTime>,
     pub(crate) kind: EntryKind,
@@ -61,16 +48,13 @@ pub(crate) struct Entry {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum EntryKind {
-    /// What the agent was prompted with.
     Prompt(String),
-    /// Text the agent wrote.
     Reply(String),
     Thinking(String),
     Error(String),
     Call(Call),
 }
 
-/// A call of a tool, with its result once the tool answered.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Call {
     pub(crate) name: String,
@@ -107,8 +91,6 @@ impl Transcript {
         }
     }
 
-    /// Put the events of `page` before those it holds of the page's file,
-    /// when it is the page before them.
     pub(crate) fn prepend(&mut self, page: SessionPage) {
         self.note_subagents(&page.events);
         if let Some(file) = self.files.get_mut(&page.file)
@@ -118,8 +100,6 @@ impl Transcript {
         }
     }
 
-    /// The page before what it holds of each of the agent's own files
-    /// that it holds only the end of.
     pub(crate) fn earlier(&self) -> impl Iterator<Item = EarlierPage<'_>> {
         (self.files.iter())
             .filter(|(path, _)| !self.subagent_files.contains(*path))
@@ -141,12 +121,10 @@ impl Transcript {
         self.subagent_files.extend(subagents);
     }
 
-    /// The entries of the agent's own files, each file's in its order.
     pub(crate) fn entries(&self) -> impl Iterator<Item = &Entry> {
         self.own_files().flat_map(|file| &file.entries)
     }
 
-    /// The tokens the agent's latest response used.
     pub(crate) fn usage(&self) -> Option<&TokenUsage> {
         self.own_files()
             .filter_map(|file| file.usage.as_ref())
@@ -161,21 +139,16 @@ impl Transcript {
 }
 
 impl FileEntries {
-    /// Whether the records it holds end before `offset`.
     fn ends_before(&self, offset: u64) -> bool {
         self.held.as_ref().is_some_and(|held| held.to < offset)
     }
 
-    /// Whether `page` is of the file it holds, and the page before the
-    /// one the records it holds start in.
     fn ends_before_held(&self, page: &SessionPage) -> bool {
         (self.held.as_ref()).is_some_and(|held| {
             held.identity == page.identity && Page::of(held.from).before() == Some(page.page)
         })
     }
 
-    /// Put the entries of `page` before its own, and give the page's
-    /// calls the results it kept for them.
     fn prepend(&mut self, page: SessionPage) {
         let Some(held) = &mut self.held else {
             return;
@@ -188,8 +161,6 @@ impl FileEntries {
         self.put_first(earlier);
     }
 
-    /// The entries of a page's `events`, which come newest first, but
-    /// those of the records from `held_from` on.
     fn of_page(events: Vec<Event>, held_from: u64) -> Self {
         let mut entries = Self::default();
         for event in events.into_iter().rev() {
@@ -200,7 +171,6 @@ impl FileEntries {
         entries
     }
 
-    /// Put what `earlier` holds, of the records before its own, first.
     fn put_first(&mut self, mut earlier: Self) {
         let shift = earlier.entries.len();
         earlier.entries.append(&mut self.entries);
@@ -267,8 +237,6 @@ impl FileEntries {
         }
     }
 
-    /// A key for the next entry of the record at `offset` of `file`, whose
-    /// record may make several.
     fn key(&self, file: &Path, offset: u64) -> String {
         let record = format!("session:{}:{offset}:", file.display());
         let earlier = (self.entries.iter().rev())

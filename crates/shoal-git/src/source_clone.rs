@@ -133,18 +133,16 @@ fn rejected(porcelain: &str) -> bool {
     (porcelain.lines()).any(|line| line.starts_with('!') && line.contains("[rejected]"))
 }
 
-/// Fetch `branch` from `origin` into the worktree's clone; the commit it
-/// names now. A planning request or the background fetch can move the
-/// shared `origin/<branch>` ref at any time, so the caller reads this
+/// A planning request or the background fetch can move the shared
+/// `origin/<branch>` ref at any time, so the caller reads the returned
 /// commit, not the ref, from here on.
 pub async fn fetch_followed(worktree: &Path, branch: &BranchName) -> Result<CommitId> {
     run_isolated(worktree, &[super::FETCH_SAFE_ARGS, &["origin"]].concat()).await?;
     resolve_commit(worktree, &format!("origin/{branch}"), run_isolated).await
 }
 
-/// Replay the edit at `worktree` onto `onto`, unless `onto` changed `path`
-/// since `base`, the commit the edit was checked against: a change there
-/// needs the edit planned and approved again.
+/// A change to `path` since the commit the edit was checked against needs
+/// the edit planned and approved again.
 pub async fn rebase_unless_changed(
     worktree: &Path,
     onto: &CommitId,

@@ -12,8 +12,6 @@ use crate::{
     transcript::Transcript,
 };
 
-/// What a record of a session tells: a prompt, a reply, a call or a
-/// result, of few enough calls that results meet theirs.
 fn record() -> impl Strategy<Value = Value> {
     let id = || select(vec!["a", "b", "c"]);
     prop_oneof![

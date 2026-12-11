@@ -105,8 +105,6 @@ impl Skills {
         }
     }
 
-    /// Fetch the Git source `name` in its turn, and put what came in place
-    /// once no pass reads its clone; whether its files changed.
     async fn fetch_source(
         &self,
         name: &str,

@@ -24,19 +24,18 @@ pub enum Refusal {
         kind: Kind,
         owner: Option<Kind>,
     },
-    /// More than one `/`, a chain of steps.
     Chain(String),
-    /// A set of `to` one step from an entity of `from`, where no step leads.
-    Step { text: String, from: Kind, to: Kind },
-    /// A filter `name` that sets of `kind` do not take.
+    Step {
+        text: String,
+        from: Kind,
+        to: Kind,
+    },
     Filter {
         text: String,
         kind: Kind,
         name: String,
     },
-    /// Filters after a selector of one entity, which only a set takes.
     FilteredOne(String),
-    /// A set of `given` where only `kinds` fit.
     SetKind {
         text: String,
         given: Kind,

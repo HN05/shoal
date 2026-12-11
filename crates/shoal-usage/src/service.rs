@@ -34,28 +34,19 @@ use crate::{
     source::Source,
 };
 
-/// The usage subsystem's service: it reads the sessions of a space's agents when it
-/// is asked to, one reading after another, and records their responses.
 pub struct Meter {
     store: Store,
-    /// Where the tools keep their sessions' files without a configured
-    /// place: under Shoal's home, in its state for the sessions it serves
-    /// over ACP, or where `inherited`, the daemon's environment, says.
     paths: Paths,
     inherited: Environment,
     asked: Mutex<VecDeque<Asked>>,
     arrived: Notify,
-    /// Whether the reading loop runs or is about to, which a reading
-    /// waited for needs.
     served: AtomicBool,
 }
 
-/// A reading a space's agent asked for.
 #[derive(Debug)]
 struct Asked {
     space: SpaceId,
     cause: Cause,
-    /// Told once the reading ended, for an asker that waits for it.
     done: Option<oneshot::Sender<()>>,
 }
 
@@ -65,7 +56,6 @@ struct Asked {
 #[derive(Default)]
 struct Readings {
     counted: Counted,
-    /// The spaces whose recorded responses `counted` holds.
     loaded: HashSet<SpaceId>,
     sessions: HashMap<(SpaceId, AgentSessionId), SessionFiles>,
 }
@@ -82,24 +72,16 @@ impl Meter {
         }
     }
 
-    /// Record the usage of the sessions of the space `space` once the turn
-    /// of its agent `execution` runs ended at `ended`; without an
-    /// execution, of its current agent.
     pub fn turn_ended(&self, space: SpaceId, execution: Option<ExecutionId>, ended: UnixTime) {
         self.ask(space, Cause::TurnEnded { execution, ended });
     }
 
-    /// Record the rest of the usage of the sessions of the space `space`
-    /// whose agents ended, as their ends recorded with
-    /// [`crate::record_end`].
     pub fn exited(&self, space: SpaceId) {
         self.ask(space, Cause::Exited);
     }
 
-    /// Record the usage of the sessions of the space `space` that its
-    /// agents left unread, ahead of the readings asked for before, and
-    /// return once it is recorded or failed, as before the space's removal
-    /// deletes what usage keeps of them. Unless [`Self::serve`] or
+    /// Runs before the space's removal deletes what usage keeps of its
+    /// sessions. Unless [`Self::serve`] or
     /// [`Self::run`] says a reading loop runs, it returns at once.
     pub async fn read_now(&self, space: SpaceId) {
         if !self.served.load(Ordering::Acquire) {
@@ -111,8 +93,6 @@ impl Meter {
         let _ = read.await;
     }
 
-    /// Ask for a reading of the space `space` ahead of every other, which
-    /// tells `done` once it ended.
     fn ask_first(&self, space: SpaceId, done: oneshot::Sender<()>) {
         let asked = Asked {
             space,
@@ -133,15 +113,12 @@ impl Meter {
         self.arrived.notify_one();
     }
 
-    /// Mark that a reading loop runs, or will before long, as the daemon
-    /// does before it can remove a space, so a reading waited for meanwhile
-    /// waits for the loop to take it.
+    /// The daemon marks it before it can remove a space, so a reading waited
+    /// for meanwhile waits for the loop to take it.
     pub fn serve(&self) {
         self.served.store(true, Ordering::Release);
     }
 
-    /// Reads what an earlier daemon left unread of each space's sessions,
-    /// then each reading asked for, in turn, until dropped.
     pub async fn run(&self, daemon: &dyn Daemon) {
         self.serve();
         match daemon.spaces().present_spaces().await {
@@ -155,8 +132,7 @@ impl Meter {
         }
     }
 
-    /// Take each reading asked for so far, in turn, one at a time, so a
-    /// reading asked for ahead of the others runs next.
+    /// One at a time, so a reading asked for ahead of the others runs next.
     async fn read_asked(&self, daemon: &dyn Daemon, readings: &mut Readings) {
         while let Some(asked) = self.next_asked() {
             if let Err(error) = self.read_space(daemon, readings, &asked).await {
@@ -168,13 +144,10 @@ impl Meter {
         }
     }
 
-    /// The reading asked for that comes next.
     fn next_asked(&self) -> Option<Asked> {
         lock(&self.asked).pop_front()
     }
 
-    /// Record the usage of the sessions of the space `asked` names that
-    /// its cause reads.
     async fn read_space(
         &self,
         daemon: &dyn Daemon,
@@ -199,8 +172,6 @@ impl Meter {
         Ok(())
     }
 
-    /// Count the responses each space this machine has recorded, once for
-    /// each space.
     async fn count_recorded(&self, daemon: &dyn Daemon, readings: &mut Readings) -> Result<()> {
         for space in daemon.spaces().present_spaces().await? {
             if readings.loaded.contains(&space) {
@@ -216,9 +187,7 @@ impl Meter {
         Ok(())
     }
 
-    /// The sessions of `space` that a reading `cause` asks for may take,
-    /// with where each one's agent stands: those the space reports, and
-    /// those whose reading did not finish, which the space may have
+    /// Includes those whose reading did not finish, which the space may have
     /// forgotten.
     async fn sessions(
         &self,
@@ -239,8 +208,7 @@ impl Meter {
         Ok((sessions, standings))
     }
 
-    /// Give `sessions` the integration of each agent that ran one, which
-    /// the space no longer reports for an agent it forgot.
+    /// The space no longer reports the integration of an agent it forgot.
     async fn resolve_integrations(
         &self,
         daemon: &dyn Daemon,
@@ -259,7 +227,6 @@ impl Meter {
         Ok(())
     }
 
-    /// Where the agent of each of `sessions`, of the space `space`, stands.
     async fn standings(
         &self,
         space: &SpaceId,
@@ -291,8 +258,6 @@ impl Meter {
             .collect())
     }
 
-    /// The sessions of `sessions`, of the space `space`, whose files this
-    /// machine has.
     async fn locate(&self, space: &SpaceId, sessions: SpaceSessions) -> Result<Vec<Located>> {
         let state = self.store.state();
         let recorded = (sessions.sessions.iter())
@@ -312,9 +277,6 @@ impl Meter {
         located.await.context("look for the sessions' files")?
     }
 
-    /// Record the responses of `located`, a session of the space `space`,
-    /// that a reading `cause` asks for completes, with where its reading
-    /// ended. Its records copy in `copied`.
     async fn read_session(
         &self,
         readings: &mut Readings,
@@ -341,9 +303,6 @@ impl Meter {
         self.take_step(readings, (key, agent), advance).await
     }
 
-    /// Record the responses that `advance`, a step of the reading of the
-    /// session `key` names, which `agent` runs, completes, with where it
-    /// ended, and keep the reading unless it finished.
     async fn take_step(
         &self,
         readings: &mut Readings,
@@ -382,8 +341,6 @@ impl Meter {
         }
     }
 
-    /// Record `responses`, whose records hold `source`, with `position`,
-    /// where the reading that completed them ended.
     async fn record(
         &self,
         source: &Source,
@@ -403,8 +360,6 @@ impl Meter {
     }
 }
 
-/// What `advance`, a step of a reading, returns, run on the blocking pool
-/// with `counted`.
 async fn on_pool(
     counted: &mut Counted,
     advance: impl FnOnce(&mut Counted) -> Result<Advanced> + Send + 'static,
@@ -419,8 +374,6 @@ async fn on_pool(
     advanced
 }
 
-/// What each record of a reading of `space` copies in: this machine, the
-/// space's mode and its repository's origin.
 async fn copied(daemon: &dyn Daemon, space: &Space) -> Result<Copied> {
     let machine = daemon.machines().this_machine().await?;
     let origin = match space.repository_id() {

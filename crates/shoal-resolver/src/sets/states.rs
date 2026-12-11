@@ -1,4 +1,3 @@
-//! The filters each kind's members match, from what their records report.
 use shoal_forge_types::ci::JobState;
 use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
@@ -9,9 +8,6 @@ use shoal_protocol::state::AgentState;
 use shoal_protocol::threads::Thread;
 use shoal_selectors::Filter;
 
-/// A space's agent's turn, where it runs, then whether it is stopped,
-/// queued, blocked, marked ready or done. A space whose machine reported no
-/// state matches only what its status says.
 pub(crate) fn of_space(state: Option<&SpaceState>, status: ListStatus) -> Vec<Filter> {
     let mut holds = Vec::new();
     if status == ListStatus::Ready {
@@ -57,8 +53,6 @@ fn of_status(status: ListStatus) -> Option<Filter> {
     }
 }
 
-/// An issue's or PR's state as the forge lists it. Its checks' state needs
-/// its runs, which [`of_checks`] reads.
 pub(crate) fn of_item(item: &Item) -> Vec<Filter> {
     let mut holds = vec![match item.state {
         ItemState::Open => Filter::Open,
@@ -89,9 +83,8 @@ pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
     }
 }
 
-/// The runs of `runs`, newest first, at the commit the newest of them ran
-/// on, which is the PR's head as far as its runs tell: those at an earlier
-/// head no longer count.
+/// The newest run's commit is the PR's head as far as its runs tell: runs
+/// at an earlier head no longer count.
 fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
     let head = runs.iter().find_map(run_commit);
     let at_head =
@@ -99,8 +92,7 @@ fn at_newest_commit(runs: &[Run]) -> Vec<&Run> {
     runs.iter().filter(at_head).collect()
 }
 
-/// The checks state of the PR numbered `pull`, from a repository's `runs`,
-/// newest first. Where the listing names its head commit, only the runs on
+/// Where the listing names its head commit, only the runs on
 /// that commit count, so a head no workflow has run on yet has none.
 /// Otherwise those that ran for it count, or, where the forge names no PR
 /// of a run, those on its head branch, unless they ran on a fork's.
@@ -120,7 +112,6 @@ pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, pr: Option<&PrSummary>) -> O
     of_checks(&runs)
 }
 
-/// The commit a run reports its checks on.
 fn run_commit(run: &Run) -> Option<&str> {
     let commit = run.pull_head.as_ref().or(run.commit.as_ref());
     commit.map(|commit| commit.as_str())
@@ -142,7 +133,6 @@ pub(crate) fn of_run(run: &Run) -> Filter {
     }
 }
 
-/// Open or resolved, and waiting while it awaits its holder.
 pub(crate) fn of_thread(thread: &Thread) -> Vec<Filter> {
     match (thread.is_open(), thread.is_waiting()) {
         (false, _) => vec![Filter::Resolved],

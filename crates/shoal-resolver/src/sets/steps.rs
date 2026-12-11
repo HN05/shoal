@@ -1,4 +1,3 @@
-//! Each step from an entity to the set one relation reaches.
 use std::sync::Mutex;
 
 use anyhow::{Result, bail};
@@ -25,21 +24,17 @@ use super::graph::{self, Candidate, Graph};
 use super::states;
 use crate::daemon::{Daemon, Listed, RegisteredRepository, SpaceFacts};
 
-/// What a step reads with: the daemon, as `caller`, the graph it loaded,
-/// and the filters the set keeps its members by, whose states a step reads
-/// from the forge only when they are named.
+/// A step reads the states of the set's filters from the forge only when
+/// they are named.
 pub(crate) struct Stepping<'a> {
     pub daemon: &'a dyn Daemon,
     pub caller: &'a Caller,
     pub graph: &'a Graph,
     pub filters: Option<Filters>,
-    /// What each source that listed only its newest members left out.
     pub partial: Mutex<Vec<String>>,
 }
 
 impl Stepping<'_> {
-    /// `listed`'s members, noting that `what` holds only its newest where
-    /// the listing reached its cap.
     fn members<T>(&self, listed: Listed<T>, what: impl FnOnce() -> String) -> Vec<T> {
         if !listed.complete {
             self.leave_out(format!(
@@ -50,14 +45,11 @@ impl Stepping<'_> {
         listed.members
     }
 
-    /// Notes that the set lacks what `note` says.
     fn leave_out(&self, note: String) {
         let mut partial = (self.partial.lock()).unwrap_or_else(|poison| poison.into_inner());
         partial.push(note);
     }
 
-    /// The CI runs of `registered`, of the PR numbered `pull` or of every
-    /// branch.
     async fn runs(&self, registered: &RegisteredRepository, pull: Option<u64>) -> Result<Vec<Run>> {
         let id = forge_here(registered)?;
         let listed = self.daemon.forge().runs(self.caller, id, pull).await?;
@@ -77,15 +69,11 @@ impl Stepping<'_> {
         self.names(&[Filter::Passing, Filter::Failing, Filter::Pending])
     }
 
-    /// Whether a filter names an item's or a run's own state, which the
-    /// forge reports of each.
     fn names_state(&self) -> bool {
         let mut named = self.filters.iter().flat_map(Filters::named);
         named.any(|filter| !matches!(filter, Filter::Passing | Filter::Failing | Filter::Pending))
     }
 
-    /// The states a forge listing reads: open only where every member the
-    /// filters keep is open.
     fn listed_state(&self) -> StateFilter {
         match &self.filters {
             Some(filters) if !filters.requires(Filter::Open) => StateFilter::All,
@@ -94,7 +82,6 @@ impl Stepping<'_> {
     }
 }
 
-/// The step from the entity `from`, which `entity` is, along `relation`.
 pub(crate) async fn step(
     at: &Stepping<'_>,
     relation: Relation,
@@ -135,8 +122,6 @@ async fn from_machine(
     }
 }
 
-/// The alerts of the machine `id` the caller holds: those it recorded,
-/// which name no machine on this one, and those that came from it.
 async fn machine_alerts(at: &Stepping<'_>, id: &MemberId) -> Result<Vec<Candidate>> {
     let alerts = at.daemon.alerts().held(at.caller).await?;
     let here = at.graph.here.as_ref();
@@ -147,7 +132,6 @@ async fn machine_alerts(at: &Stepping<'_>, id: &MemberId) -> Result<Vec<Candidat
     Ok(alerts.iter().filter(from_machine).map(alert).collect())
 }
 
-/// The alerts the space `id` sent or received that the caller holds.
 async fn space_alerts(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
     let alerts = at.daemon.alerts().held(at.caller).await?;
     let about = |alert: &&Alert| {
@@ -157,7 +141,6 @@ async fn space_alerts(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>>
     Ok(alerts.iter().filter(about).map(alert).collect())
 }
 
-/// The threads each of `spaces` numbers.
 async fn threads_of(at: &Stepping<'_>, spaces: &[&SpaceFacts]) -> Result<Vec<Candidate>> {
     let mut found = Vec::new();
     for space in spaces {
@@ -166,7 +149,6 @@ async fn threads_of(at: &Stepping<'_>, spaces: &[&SpaceFacts]) -> Result<Vec<Can
     Ok(found)
 }
 
-/// The spaces of the alert numbered `number`: its sender and recipient.
 async fn from_alert(at: &Stepping<'_>, number: u64) -> Result<Vec<Candidate>> {
     let alerts = at.daemon.alerts().held(at.caller).await?;
     let Some(found) = alerts
@@ -202,8 +184,6 @@ async fn from_space(at: &Stepping<'_>, relation: Relation, id: &SpaceId) -> Resu
     })
 }
 
-/// What `spaces` link, or the threads they number, for a relation that
-/// passes through spaces.
 async fn via_spaces(
     at: &Stepping<'_>,
     relation: Relation,
@@ -303,8 +283,6 @@ async fn from_run(
     })
 }
 
-/// The open PRs of `registered` whose base is the head branch of the PR
-/// `url`.
 async fn stacked_prs(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -322,9 +300,6 @@ async fn stacked_prs(
     item_candidates(at, registered, ForgeKind::Pr, stacked).await
 }
 
-/// The spaces owning the branch the run `url` of `registered` ran on: its
-/// PR's, where it ran for one, else the workspaces on its branch, unless
-/// that is a fork's.
 async fn run_spaces(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -346,7 +321,6 @@ async fn run_spaces(
     })
 }
 
-/// The PR the run `url` of `registered` ran for.
 async fn run_pr(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -371,8 +345,6 @@ async fn from_thread(
     }
 }
 
-/// The space numbering the thread `number`: the one its number names,
-/// where the thread is one that space has.
 async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Candidate>> {
     let Some(owner) = at.graph.numbered_space(number.space) else {
         return Ok(Vec::new());
@@ -385,8 +357,6 @@ async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Cand
         .collect())
 }
 
-/// The spaces owning the PR `url`'s branch: those that link it as their
-/// own work, and the workspaces on its head branch.
 async fn pr_spaces<'a>(
     at: &'a Stepping<'_>,
     repository: Option<&RegisteredRepository>,
@@ -411,9 +381,6 @@ async fn pr_spaces<'a>(
     Ok(spaces)
 }
 
-/// The threads the space `id` numbers that the caller reads: those another
-/// machine reported of it, or those this machine lists, without the
-/// threads it only takes part in.
 async fn threads(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
     let Some(space) = at.graph.space(id) else {
         return Ok(Vec::new());
@@ -428,8 +395,6 @@ async fn threads(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
         .collect())
 }
 
-/// The threads of `space` another machine reported, or else those this
-/// machine lists for the caller.
 async fn listed_threads(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Thread>> {
     match &space.reported {
         Some(reported) => Ok(reported.threads.clone()),
@@ -441,7 +406,6 @@ async fn listed_threads(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Thr
     }
 }
 
-/// The approval requests `space` numbers, as [`threads`] reads them.
 async fn approvals(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Candidate>> {
     let requests = match &space.reported {
         Some(reported) => reported.approvals.clone(),
@@ -478,8 +442,6 @@ pub(crate) fn alert(alert: &Alert) -> Candidate {
     }
 }
 
-/// The issues or PRs of `registered`'s forge in the states the named
-/// filters reach.
 async fn forge_items(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -489,8 +451,6 @@ async fn forge_items(
     item_candidates(at, registered, kind, items).await
 }
 
-/// The issues or PRs of `registered`'s forge, open only unless a named
-/// filter reaches past them.
 async fn listed(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -505,9 +465,6 @@ async fn listed(
     }))
 }
 
-/// `items` of `registered`, with the states they match, a PR's checks
-/// read only when a filter names them, from one listing of the
-/// repository's runs.
 async fn item_candidates(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -530,11 +487,8 @@ async fn item_candidates(
         .collect())
 }
 
-/// How many forge reads of linked items run at once.
 const CONCURRENT_READS: usize = 8;
 
-/// The items `urls` of registered repositories, with the states the named
-/// filters read from the forge, read a few at once.
 async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candidate>> {
     let mut linked = Vec::new();
     let mut unnamed = Vec::new();
@@ -568,8 +522,6 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
         .collect())
 }
 
-/// The states the named filters read of `url`: its own, and a PR's checks,
-/// from the runs the forge reports for it.
 async fn own_states(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -586,7 +538,6 @@ async fn own_states(
     Ok(holds)
 }
 
-/// The state the forge reports of the issue, PR or run `url`.
 async fn linked_states(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -598,7 +549,6 @@ async fn linked_states(
     })
 }
 
-/// The PR `url` of `registered`, with where its head is.
 async fn read_pull(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -609,7 +559,6 @@ async fn read_pull(
     at.daemon.forge().pull(at.caller, id, number).await
 }
 
-/// The issue or PR `url` of `registered`, as its forge reports it now.
 async fn read_item(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
@@ -650,7 +599,6 @@ fn runs_of(
     Ok(found)
 }
 
-/// The ID of `registered`, whose forge this machine reads.
 fn forge_here(
     registered: &RegisteredRepository,
 ) -> Result<&shoal_ids::repository_ids::RepositoryId> {
@@ -682,7 +630,6 @@ fn url_kind(url: &ItemRef) -> Kind {
     }
 }
 
-/// Why the alerts about an entity of `kind` cannot be listed.
 fn unrecorded_subjects(kind: Kind) -> String {
     format!(
         "Shoal does not record which alerts are about {} {kind} yet",

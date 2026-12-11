@@ -31,8 +31,6 @@ impl Position {
         self.check(text, selector)
     }
 
-    /// What `text` names here, one entity or a set, refused before
-    /// anything resolves when its kind does not fit.
     pub fn parse_query(self, text: &str) -> Result<Query, Refusal> {
         if bare_number(text).is_some() {
             return self.parse(text).map(Query::One);

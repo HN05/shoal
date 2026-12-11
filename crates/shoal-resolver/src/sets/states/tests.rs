@@ -126,8 +126,6 @@ fn a_run_reported_failed_but_cancelled_is_cancelled() {
     assert_eq!(of_run(&run("ci.yml", "failed")), Filter::Failed);
 }
 
-/// A ready space's state with its agent at `agent`, blocked or done as
-/// given, as its machine reports it.
 fn reported(agent: serde_json::Value, blocked: bool, done: bool) -> SpaceState {
     let done = done.then(|| json!({"head": "a".repeat(40), "cleanup": true, "integrated": false}));
     serde_json::from_value(json!({

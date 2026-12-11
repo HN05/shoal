@@ -245,11 +245,8 @@ pub fn open_items(items: Vec<OpenItem>, read_at: Option<i64>, error: Option<&str
     }
 }
 
-/// The session file the events of [`session_events`] come from.
 pub const SESSION_FILE: &str = "/sessions/one.jsonl";
 
-/// Events of [`SESSION_FILE`], one per record: each of `kinds` is an
-/// event's fields without its place.
 pub fn session_events(kinds: Vec<Value>) -> SessionEvents {
     session_events_of(SESSION_FILE, kinds)
 }
@@ -258,7 +255,6 @@ pub fn session_events_of(file: &str, kinds: Vec<Value>) -> SessionEvents {
     session_events_from(file, 0, kinds)
 }
 
-/// The events of the records of `file` from `from` on, one record each.
 pub fn session_events_from(file: &str, from: u64, kinds: Vec<Value>) -> SessionEvents {
     let events = events_at(file, from, kinds);
     serde_json::from_value(json!({
@@ -269,13 +265,10 @@ pub fn session_events_from(file: &str, from: u64, kinds: Vec<Value>) -> SessionE
     .unwrap()
 }
 
-/// The events of the records of [`SESSION_FILE`] from its second page on:
-/// what a follow tells of a file two pages long.
 pub fn session_end(kinds: Vec<Value>) -> SessionEvents {
     session_events_from(SESSION_FILE, agent_sessions::PAGE, kinds)
 }
 
-/// `page` of `file`, whose records make `kinds`, oldest first.
 pub fn session_page(file: &str, page: u64, kinds: Vec<Value>) -> SessionPage {
     let start = page * agent_sessions::PAGE;
     let mut events = events_at(file, start, kinds);
@@ -317,7 +310,6 @@ pub fn answered(id: &str, output: &str, is_error: bool) -> Value {
         "output": {"body": "inline", "value": output}})
 }
 
-/// The follow's report that it reads the events of `session` of `space`.
 pub fn followed_session(space: &str, session: &str) -> Msg {
     let session = serde_json::from_value(json!({
         "agent": "claude", "session": session, "current": true,

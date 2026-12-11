@@ -17,7 +17,6 @@ fn prompt() -> String {
     line(&json!({"type": "user", "message": {"role": "user", "content": "go"}}))
 }
 
-/// The `block`th report of the response `id`.
 fn block(id: &str, block: u64) -> String {
     let usage = json!({"input_tokens": 5, "output_tokens": block * 10 + 1});
     let message = json!({
@@ -38,7 +37,6 @@ fn append(path: &std::path::Path, text: &str) {
     file.write_all(text.as_bytes()).unwrap();
 }
 
-/// Each usage record's space and body, in the order they were appended.
 async fn recorded(fixture: &Fixture) -> Vec<(SpaceId, Usage)> {
     let query = Query {
         class: Some(EntryClass::Usage),
@@ -56,7 +54,6 @@ async fn recorded(fixture: &Fixture) -> Vec<(SpaceId, Usage)> {
         .collect()
 }
 
-/// Each record's space, response, turn and output.
 async fn told(fixture: &Fixture) -> Vec<(String, String, Option<u32>, u64)> {
     (recorded(fixture).await.into_iter())
         .map(|(space, usage)| {
@@ -249,7 +246,6 @@ async fn a_forks_copies_of_another_spaces_responses_count_once() {
     );
 }
 
-/// Read what `meter` was asked to, over `readings`.
 async fn read(fixture: &Fixture, meter: &Meter, readings: &mut Readings) {
     meter.read_asked(&fixture.daemon, readings).await;
 }

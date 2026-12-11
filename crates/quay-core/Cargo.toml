@@ -15,7 +15,6 @@ wasm32 = true
 workspace = true
 
 [features]
-# Fixtures for the tests of the crates that draw the core's views.
 test-support = ["shoal-protocol/test-support"]
 
 [dependencies]

@@ -134,8 +134,6 @@ impl Selector {
         }
     }
 
-    /// The same entity below `owner`, the number of the kind that numbers
-    /// it; itself where `owner` is none or does not fit its kind.
     pub(crate) fn with_owner(self, owner: Option<u64>) -> Self {
         match (owner, self.kind().owner()) {
             (Some(_), Some(_)) => Self::of(self.kind(), owner, self.number()).unwrap_or(self),

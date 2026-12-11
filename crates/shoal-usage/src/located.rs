@@ -1,5 +1,3 @@
-//! The sessions of a space whose files this machine has, and what their
-//! records copy in.
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
@@ -14,33 +12,24 @@ use shoal_protocol::transcripts::{self, Environments, Found, ReportedSession, Sp
 
 use crate::{files::SessionFiles, positions::Recorded, record::Tool, source::Source};
 
-/// A session of a space, with where its tool keeps its files.
 pub(crate) struct Located {
     pub reported: ReportedSession,
     pub execution: ExecutionId,
     pub tool: Tool,
     pub found: Found,
-    /// The file its main agent writes.
     pub main: PathBuf,
-    /// What earlier readings recorded of each of its files.
     pub recorded: BTreeMap<PathBuf, Recorded>,
-    /// How long each of its files that makes events was when it was found,
-    /// those earlier readings recorded included.
     pub sizes: BTreeMap<PathBuf, u64>,
     store: &'static dyn transcripts::Store,
 }
 
-/// What every record of a space's reading copies in.
 pub(crate) struct Copied {
     pub machine: Option<MemberId>,
     pub mode: String,
     pub origin: Option<String>,
 }
 
-/// The sessions of `sessions` whose files this machine has: those of
-/// agents Shoal launched, whose tool's files Shoal parses, looked for where
-/// `environments` say. Earlier readings recorded each session's files as
-/// `recorded` says. A session whose files cannot be looked for is left
+/// A session whose files cannot be looked for is left
 /// out, so the space's other sessions are still read.
 pub(crate) fn locate(
     environments: &Environments,
@@ -90,9 +79,8 @@ pub(crate) fn locate(
     Ok(located)
 }
 
-/// How long each file of `found` that makes events, as `parser` reads
-/// them, is now, with each file `recorded` names, such as a subagent's own
-/// rollout that no listing holds.
+/// Includes each file `recorded` names, such as a subagent's own rollout
+/// that no listing holds.
 fn sizes(
     found: &Found,
     parser: &agent_sessions::Session,
@@ -115,13 +103,10 @@ fn sizes(
 }
 
 impl Located {
-    /// A reading of its files from their start, whose records hold
-    /// `source`, after the earlier readings.
     pub fn into_reading(self, source: Source) -> SessionFiles {
         SessionFiles::new((self.store, self.found, self.main), source, self.recorded)
     }
 
-    /// What each of its records holds beside its response.
     pub fn source(&self, copied: &Copied) -> Source {
         Source {
             machine: copied.machine.clone(),

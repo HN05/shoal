@@ -31,7 +31,6 @@ pub struct Runtime {
     writer: AbortHandle,
     forwards: BTreeMap<(SpaceId, String), AbortHandle>,
     open_items: BTreeMap<RepositoryId, AbortHandle>,
-    /// The running follow of a space's session, which a new one replaces.
     session: Option<AbortHandle>,
 }
 

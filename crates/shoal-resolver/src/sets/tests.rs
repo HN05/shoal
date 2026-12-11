@@ -13,7 +13,6 @@ async fn members_in(context: Option<&str>, selectors: &[&str], page: Page) -> Re
     resolve_set(&daemon, Caller::root(), context.as_ref(), &selectors, &page).await
 }
 
-/// The selectors of what `selectors` name, outside any space.
 async fn named(selectors: &[&str]) -> String {
     let members = members_in(None, selectors, Page::default()).await.unwrap();
     shown(&members)

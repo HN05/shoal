@@ -1,6 +1,5 @@
-//! Resolves a parsed selector into the entity or the set it names, for a
-//! caller, through an interface per capability that the subsystem owning
-//! those records provides. It answers only with what the caller reads.
+//! Resolves a parsed selector into the entity or the set it names,
+//! answering a caller only with what it reads.
 
 pub mod daemon;
 mod resolution;

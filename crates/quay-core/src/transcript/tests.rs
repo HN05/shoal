@@ -9,7 +9,6 @@ use crate::fixtures::{
     session_events_of, session_page,
 };
 
-/// The pages before what `transcript` holds of its files.
 fn earlier_pages(transcript: &Transcript) -> Vec<Page> {
     transcript.earlier().map(|earlier| earlier.page).collect()
 }

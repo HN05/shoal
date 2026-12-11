@@ -11,8 +11,6 @@ use crate::{
 };
 
 impl Meter {
-    /// The latest turn of an agent of the space `space` whose usage is
-    /// recorded.
     pub async fn latest_turn(&self, space: &SpaceId) -> Result<Option<Turn>> {
         let space = space.clone();
         (self.store)
@@ -20,9 +18,6 @@ impl Meter {
             .await
     }
 
-    /// The first turn of each agent of the space `space` that `started`
-    /// names by its execution, with the log entry that recorded its start,
-    /// as the usage recorded through the entry `through`.
     pub async fn first_turns(
         &self,
         space: &SpaceId,

@@ -10,7 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A commit that records a late finish over a resumed session.
 fn commit_late(code: &mut Code, _: &Picks) -> Result<()> {
     let (execution, step) = code.reading.take().context("no reading under way")?;
     if step == Step::Finish {

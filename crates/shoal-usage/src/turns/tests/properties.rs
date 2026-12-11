@@ -3,8 +3,6 @@ use shoal_core::test_support::properties::config;
 
 use super::*;
 
-/// A record of execution `e<execution>`'s session `s<session>` that its
-/// main agent, or else a subagent, made in `turn`.
 #[derive(Debug, Clone)]
 struct Planned {
     execution: u8,
@@ -56,8 +54,6 @@ fn recorded(planned: &[Planned]) -> Vec<Recorded> {
         .collect()
 }
 
-/// The records of `records` that answer the turn of `main`, a main
-/// agent's record.
 fn answering<'a>(records: &'a [Recorded], main: &Recorded) -> Vec<&'a Recorded> {
     let key = (&main.usage.execution, &main.usage.session, main.usage.turn);
     (records.iter())
@@ -71,7 +67,6 @@ fn answering<'a>(records: &'a [Recorded], main: &Recorded) -> Vec<&'a Recorded> 
         .collect()
 }
 
-/// How many responses `turn` sums.
 fn responses(turn: &Turn) -> usize {
     usize::try_from(turn.responses).unwrap_or(usize::MAX)
 }

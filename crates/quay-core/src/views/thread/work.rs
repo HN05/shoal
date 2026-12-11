@@ -8,16 +8,11 @@ use shape::{Acts, Looks, Shape};
 use super::plan::StepState;
 use crate::transcript::{Call, CallResult};
 
-/// Something the agent did with its tools.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Work {
     pub state: WorkState,
-    /// What it did, such as `Ran` or `Explored`.
     pub verb: String,
-    /// What it did it to, such as a command or a file; empty for a group.
     pub subject: String,
-    /// What shows under it: a command's output, an edit's lines, or the
-    /// steps of a group.
     pub details: Vec<Detail>,
 }
 
@@ -37,11 +32,9 @@ pub struct Detail {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DetailTone {
     Plain,
-    /// Output, and what stands for lines left out.
     Muted,
     Added,
     Removed,
-    /// A step of the agent's plan.
     Step(StepState),
 }
 
@@ -54,18 +47,13 @@ impl Detail {
     }
 }
 
-/// How a session's calls show.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Showing<'a> {
-    /// Whether the session went on past the calls, so that one without a
-    /// result no longer runs.
     pub(crate) session_goes_on: bool,
-    /// The directory the agent works in, which paths show relative to.
     pub(crate) directory: &'a str,
 }
 
 impl Showing<'_> {
-    /// `path` as it shows: from the agent's directory when it lies in it.
     fn path(&self, path: &str) -> String {
         (path.strip_prefix(self.directory))
             .and_then(|below| below.strip_prefix('/'))
@@ -92,8 +80,6 @@ pub(crate) fn of_calls(calls: &[&Call], showing: Showing<'_>) -> Vec<Work> {
     works
 }
 
-/// The state of `call`: a call without a result runs, unless the session
-/// went on without one.
 fn state(call: &Call, session_goes_on: bool) -> WorkState {
     match &call.result {
         Some(CallResult { failed: true, .. }) => WorkState::Failed,
@@ -103,8 +89,6 @@ fn state(call: &Call, session_goes_on: bool) -> WorkState {
     }
 }
 
-/// The item of a call that does something: what it did, to what, and
-/// under it the change it made, or its output where it made none.
 fn acted(call: &Call, acts: Acts, showing: Showing<'_>) -> Work {
     let state = state(call, showing.session_goes_on);
     let running = state == WorkState::Running;
@@ -149,8 +133,6 @@ fn acted(call: &Call, acts: Acts, showing: Showing<'_>) -> Work {
     }
 }
 
-/// What shows under a call's item: the `change` it made, with its output
-/// once it failed, or its output where it tells no change.
 fn under(call: &Call, state: WorkState, change: Option<Vec<Detail>>) -> Vec<Detail> {
     let output = || {
         call.result
@@ -176,8 +158,6 @@ fn verb(running: bool, while_running: &str, done: &str) -> String {
     }
 }
 
-/// The item of the calls that only looked at things: one line per search,
-/// and one for the files read in a row.
 fn explored(calls: Vec<(&Call, Looks)>, showing: Showing<'_>) -> Option<Work> {
     if calls.is_empty() {
         return None;
@@ -192,8 +172,6 @@ fn explored(calls: Vec<(&Call, Looks)>, showing: Showing<'_>) -> Option<Work> {
     })
 }
 
-/// The state of an item of several calls: it runs while one does, and
-/// failed only when all did.
 fn state_of_all(states: Vec<WorkState>) -> WorkState {
     if states.contains(&WorkState::Running) {
         WorkState::Running
@@ -204,8 +182,6 @@ fn state_of_all(states: Vec<WorkState>) -> WorkState {
     }
 }
 
-/// What the calls looked at: a line per search, and one for the files
-/// read in a row.
 fn looked(looks: impl Iterator<Item = Looks>, showing: Showing<'_>) -> Vec<Detail> {
     let mut details: Vec<Detail> = Vec::new();
     let mut reading = false;

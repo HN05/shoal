@@ -27,8 +27,6 @@ impl Reader {
         }
     }
 
-    /// The whole selector of `selector`, which this reader reads: with the
-    /// owner its context gives where it names none.
     pub fn whole(&self, selector: Selector) -> Selector {
         match selector {
             Selector::Issue(item) | Selector::Pr(item) | Selector::Ci(item)

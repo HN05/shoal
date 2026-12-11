@@ -13,8 +13,6 @@ fn tokens(uncached: u64, cache_read: u64, cache_write: u64, output: u64) -> Toke
     }
 }
 
-/// A record of the response `sequence` of `execution`'s session `s1`,
-/// which `agent` made in `turn`.
 fn record(sequence: i64, execution: &str, agent: Agent, turn: u32, tokens: Tokens) -> Recorded {
     Recorded {
         sequence: Sequence::new(sequence),

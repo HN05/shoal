@@ -25,7 +25,6 @@ pub async fn resolve(
     })
 }
 
-/// The space a selector resolves in, with the owners it gives.
 pub(crate) struct Context {
     pub space: Option<FoundSpace>,
     pub reader: Reader,
@@ -42,8 +41,6 @@ impl Context {
     }
 }
 
-/// The entity `selector` names for `caller` in `context`, with its whole
-/// selector, its owner included.
 pub(crate) async fn one(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -104,8 +101,6 @@ async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {
     Ok(Entity::Machine { id, name })
 }
 
-/// The repository numbered `number`, registered here or on another
-/// machine of the hub.
 async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Entity> {
     let found = match daemon.repositories().numbered(number).await? {
         Some(found) => Some(found),
@@ -162,9 +157,6 @@ async fn forge_item(
     Ok((Entity::Item { url }, kind.item_selector(whole)))
 }
 
-/// The issue, PR or CI run `item` of the repository numbered `number`,
-/// which only another machine of the hub registers, named on the forge it
-/// is cloned from.
 async fn remote_item(
     daemon: &dyn Daemon,
     kind: LinkKind,
@@ -225,9 +217,8 @@ async fn numbered(
     Ok((entity, whole))
 }
 
-/// Whether `number` is a thread or an approval request of a space on
-/// another machine that the caller reads, as that machine reported it to
-/// the hub; this machine's coordination knows only its own spaces'.
+/// This machine's coordination knows only its own spaces' threads, so
+/// another machine's come as that machine reported them to the hub.
 async fn reported_kind(
     daemon: &dyn Daemon,
     caller: &Caller,

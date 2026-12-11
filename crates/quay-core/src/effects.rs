@@ -29,19 +29,11 @@ pub enum DaemonEffect {
     LoadDemos { space: SpaceId, load: LoadId },
     ForwardDemo { space: SpaceId, name: String },
     StopForward { space: SpaceId, name: String },
-    /// Follow the events of `space`'s current session, in place of any
-    /// session followed before, until `StopSession`, reporting the session
-    /// as `Msg::SessionFollowed`, its events as `Msg::SessionEvents` and a
-    /// loss as `Msg::SessionLost`, and following again after a loss.
     FollowSession { space: SpaceId },
-    /// End the follow of a session.
     StopSession,
-    /// Read a page of a file of `space`'s session, answering with
-    /// `Msg::SessionPageRead`.
     ReadSessionPage { space: SpaceId, read: PageRead },
 }
 
-/// A page of the file `identity` names of a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageRead {
     pub session: AgentSessionId,

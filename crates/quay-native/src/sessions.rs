@@ -1,5 +1,3 @@
-//! Reading a space's session: following its events, again after each
-//! loss, and reading its earlier pages.
 use std::time::Duration;
 
 use backon::ExponentialBuilder;
@@ -29,10 +27,6 @@ fn follows_again() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// Report the events of `space`'s current session until the receiver of
-/// `messages` goes, and each loss of the follow, following again after
-/// each from where it read each file to: a space gets its session once
-/// its agent starts.
 pub(crate) async fn follow(
     connector: Connector,
     space: SpaceId,
@@ -53,7 +47,6 @@ pub(crate) async fn follow(
     }
 }
 
-/// The page `read` names of `space`'s session, or why it cannot be read.
 pub(crate) async fn page(
     connector: &Connector,
     space: &SpaceId,
@@ -67,10 +60,6 @@ pub(crate) async fn page(
         .map_err(|error| reason(&error))
 }
 
-/// Report what a follow of `space`'s session brings from where `read`
-/// says, keeping there where it read each file to, and returning why it
-/// ended. A gone receiver ends it too. What it brings starts `delays`
-/// over.
 async fn report(
     connector: &Connector,
     space: &SpaceId,

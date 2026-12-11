@@ -40,48 +40,35 @@ pub struct FoundSpace {
     pub repository: Option<RepositoryId>,
 }
 
-/// A space the caller reads, wherever it runs, with what a set reads of
-/// it.
 #[derive(Debug, Clone)]
 pub struct SpaceFacts {
     pub id: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
     pub parent: Option<SpaceId>,
-    /// The machine it runs on; none on a machine in no hub.
     pub machine: Option<MemberId>,
     pub repository: Option<RepositoryNumber>,
-    /// Its branch, while it is a workspace on one.
     pub branch: Option<String>,
-    /// Its state, where its machine reported one, and its status.
     pub state: Option<SpaceState>,
     pub status: ListStatus,
-    /// The issues, PRs and CI runs it links, each with its relation.
     pub links: Vec<(Relation, ItemRef)>,
-    /// What its machine reported to the hub of its threads and approval
-    /// requests, for a space of another machine; none for this machine's,
-    /// which it reads itself.
+    /// None for this machine's spaces, whose threads and approval requests
+    /// it reads itself.
     pub reported: Option<Reported>,
 }
 
-/// What a list holds of this machine and the other machines of the hub,
-/// with why it holds only this machine's where the hub could not be asked.
 #[derive(Debug, Clone)]
 pub struct Reached<T> {
     pub members: Vec<T>,
     pub unreachable: Option<String>,
 }
 
-/// What a provider listed: every member, or only its newest where the
-/// listing reached its cap.
 #[derive(Debug, Clone)]
 pub struct Listed<T> {
     pub members: Vec<T>,
     pub complete: bool,
 }
 
-/// The open threads and pending approval requests another machine
-/// reported of a space.
 #[derive(Debug, Clone)]
 pub struct Reported {
     pub threads: Vec<Thread>,
@@ -96,15 +83,11 @@ pub struct FoundMachine {
     pub online: bool,
 }
 
-/// A repository registered on a machine of the hub, or on this one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredRepository {
     pub repository: FoundRepository,
-    /// The URL it is cloned from, which its forge's items name.
     pub origin: Option<String>,
-    /// The machines it is registered on; none named on a machine in no hub.
     pub machines: Vec<MemberId>,
-    /// Whether this machine registers it, so its forge is read here.
     pub here: bool,
 }
 
@@ -117,8 +100,6 @@ pub struct FoundRepository {
 
 #[interface]
 pub trait Spaces: Send + Sync {
-    /// Every space `caller` reads, on this machine and the others of the
-    /// hub.
     fn readable<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Reached<SpaceFacts>>>;
 
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>>;
@@ -135,16 +116,13 @@ pub trait Reach: Send + Sync {
 pub trait Machines: Send + Sync {
     fn numbered(&self, number: MemberNumber) -> BoxFuture<'_, Result<Option<FoundMachine>>>;
 
-    /// Every machine of the hub; none on a machine in no hub.
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>>;
 
-    /// This machine's ID at the hub; none on a machine in no hub.
     fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>>;
 }
 
 #[interface]
 pub trait Repositories: Send + Sync {
-    /// Every repository registered on this machine or another of the hub.
     fn registered(&self) -> BoxFuture<'_, Result<Reached<RegisteredRepository>>>;
 
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>>;
@@ -154,7 +132,6 @@ pub trait Repositories: Send + Sync {
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Option<FoundRepository>>>;
 
-    /// cloned from `origin`, which only another machine registers.
     fn item_at<'a>(
         &'a self,
         origin: &'a str,
@@ -178,15 +155,12 @@ pub trait NumberedItems: Send + Sync {
         number: ItemNumber,
     ) -> BoxFuture<'a, Result<Option<ItemKind>>>;
 
-    /// The threads the space `id` numbers that `caller` reads, open and
-    /// resolved.
     fn threads<'a>(
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Listed<Thread>>>;
 
-    /// The approval requests the space `id` numbers.
     fn approvals<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
 }
 
@@ -194,15 +168,11 @@ pub trait NumberedItems: Send + Sync {
 pub trait Alerts: Send + Sync {
     fn holds<'a>(&'a self, caller: &'a Caller, number: u64) -> BoxFuture<'a, Result<bool>>;
 
-    /// The alerts `caller` sent or received.
     fn held<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Alert>>>;
 }
 
-/// What the forge of a repository this machine registers reports, read as
-/// the caller.
 #[interface]
 pub trait Forge: Send + Sync {
-    /// The issues or PRs of the repository `id` in `state`, newest first.
     fn items<'a>(
         &'a self,
         caller: &'a Caller,
@@ -211,8 +181,6 @@ pub trait Forge: Send + Sync {
         state: StateFilter,
     ) -> BoxFuture<'a, Result<Listed<Item>>>;
 
-    /// The issue or PR of `kind` numbered `number` in the repository `id`,
-    /// as the forge reports it now.
     fn item<'a>(
         &'a self,
         caller: &'a Caller,
@@ -221,8 +189,6 @@ pub trait Forge: Send + Sync {
         number: u64,
     ) -> BoxFuture<'a, Result<Item>>;
 
-    /// The PR numbered `number` in the repository `id`, with where its head
-    /// is: a branch of that repository, or of a fork.
     fn pull<'a>(
         &'a self,
         caller: &'a Caller,
@@ -230,8 +196,6 @@ pub trait Forge: Send + Sync {
         number: u64,
     ) -> BoxFuture<'a, Result<PullRequest>>;
 
-    /// The CI runs of the repository `id`, of the PR numbered `pull` or
-    /// else of every branch, newest first.
     fn runs<'a>(
         &'a self,
         caller: &'a Caller,
@@ -239,7 +203,6 @@ pub trait Forge: Send + Sync {
         pull: Option<u64>,
     ) -> BoxFuture<'a, Result<Listed<Run>>>;
 
-    /// The CI run numbered `number` in the repository `id`.
     fn run<'a>(
         &'a self,
         caller: &'a Caller,

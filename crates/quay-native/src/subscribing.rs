@@ -71,7 +71,6 @@ pub(crate) async fn follow(
     }
 }
 
-/// gone receiver ends it too. An update starts `delays` over.
 async fn report(
     mut subscription: Subscription<Connector>,
     source: &Source,

@@ -6,17 +6,14 @@ use shoal_store::log::{self, Entry, EntryClass, Query, Sequence};
 
 use crate::{record::Usage, turns::Recorded};
 
-/// How many entries one read of the log takes.
 const PAGE: u32 = 1_000;
 
-/// The part of a usage record that names its response.
 #[derive(Deserialize)]
 struct Responded {
     #[serde(default)]
     response: Option<String>,
 }
 
-/// The IDs of the responses whose usage the space `space` recorded.
 pub(crate) fn responses(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
     let mut responses = Vec::new();
     let mut after = Sequence::START;
@@ -34,7 +31,6 @@ pub(crate) fn responses(db: &Connection, space: &SpaceId) -> Result<Vec<String>>
     }
 }
 
-/// The newest [`PAGE`] usage records of the space `space`, oldest first.
 pub(crate) fn newest(db: &Connection, space: &SpaceId) -> Result<Vec<Recorded>> {
     let query = Query {
         space: Some(space.clone()),
@@ -46,8 +42,6 @@ pub(crate) fn newest(db: &Connection, space: &SpaceId) -> Result<Vec<Recorded>> 
     Ok(records)
 }
 
-/// The usage records of the space `space` after `after` and through
-/// `through`, oldest first.
 pub(crate) fn between(
     db: &Connection,
     space: &SpaceId,
@@ -70,7 +64,6 @@ pub(crate) fn between(
     }
 }
 
-/// A page of the usage entries of the space `space` after `after`.
 fn usage_after(space: &SpaceId, after: Sequence) -> Query {
     Query {
         space: Some(space.clone()),
@@ -79,7 +72,6 @@ fn usage_after(space: &SpaceId, after: Sequence) -> Query {
     }
 }
 
-/// The records `entries` hold.
 fn recorded(entries: Vec<Entry>) -> Result<Vec<Recorded>> {
     (entries.into_iter())
         .filter_map(|entry| {

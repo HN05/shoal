@@ -2,7 +2,6 @@
 //! type is a `tag` with a `value`.
 use serde::{Deserialize, Serialize};
 
-/// The spec's variables.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spec {
     pub runs: i64,

@@ -84,12 +84,10 @@ fn merged<'a>(merge_commit: &'a CommitId, commits: &'a [CommitId]) -> Merged<'a>
     }
 }
 
-/// Revert `merge` on the worktree's current HEAD.
 async fn reverted(repo: &Path, merge: &Merge, message: &str) -> Result<Reverted> {
     reverted_from(repo, merge, message, &head(repo)).await
 }
 
-/// Revert `merge` from HEAD with `publishing`.
 async fn published(repo: &Path, merge: &Merge, publishing: &Publishing) -> Result<Reverted> {
     let start = head(repo);
     let reverting = Reverting {
@@ -114,8 +112,6 @@ async fn reverted_from(
     revert(repo, &reverting, &Publishing::default()).await
 }
 
-/// A worktree whose main branch merged the topic with a merge commit, and
-/// the merge.
 async fn merged_topic() -> (tempfile::TempDir, std::path::PathBuf, Merge) {
     let (root, repo) = with_topic();
     let commits = topic_commits(&repo);

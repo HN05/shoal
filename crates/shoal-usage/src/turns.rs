@@ -1,4 +1,3 @@
-//! A turn's figures, derived from the usage records of its responses.
 use std::collections::{HashMap, HashSet};
 
 use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
@@ -10,7 +9,6 @@ use shoal_time::UnixTime;
 
 use crate::record::{Agent, Usage};
 
-/// A usage record with the sequence and time of its entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Recorded {
     pub sequence: Sequence,
@@ -18,8 +16,6 @@ pub(crate) struct Recorded {
     pub usage: Usage,
 }
 
-/// The first turn an execution's agent ran, with the entry of its main
-/// agent's first record, which makes it a turn and where a log shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirstTurn {
     pub sequence: Sequence,
@@ -27,15 +23,11 @@ pub struct FirstTurn {
     pub turn: Turn,
 }
 
-/// The turn `records`, oldest first, hold last: that of the newest record
-/// of a main agent's turn.
 pub(crate) fn latest(records: &[Recorded]) -> Option<Turn> {
     let newest = records.iter().rev().find_map(main_turn)?;
     summed(records, &newest)
 }
 
-/// The first turn of each of `executions` that `records`, oldest first,
-/// hold.
 pub(crate) fn first_turns(
     records: &[Recorded],
     executions: &HashSet<ExecutionId>,
@@ -61,7 +53,6 @@ pub(crate) fn first_turns(
         .collect()
 }
 
-/// A turn of an execution's session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TurnKey {
     execution: ExecutionId,
@@ -77,7 +68,6 @@ impl TurnKey {
     }
 }
 
-/// The turn the main agent's response `record` answered.
 fn main_turn(record: &Recorded) -> Option<TurnKey> {
     let usage = &record.usage;
     if usage.agent != Agent::Main {
@@ -90,8 +80,6 @@ fn main_turn(record: &Recorded) -> Option<TurnKey> {
     })
 }
 
-/// The turn `key` names, summed from the records of `records` that answer
-/// it.
 fn summed(records: &[Recorded], key: &TurnKey) -> Option<Turn> {
     let answered: Vec<&Usage> = (records.iter())
         .map(|record| &record.usage)

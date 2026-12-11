@@ -1,42 +1,33 @@
-//! The lines under a work item: a change's lines, a patch's, a plan's
-//! steps and a tool's output, each cut to what an item shows.
 use agent_sessions::Body;
 
 use super::{Detail, DetailTone};
 use crate::{transcript::CallResult, views::thread::plan::StepState};
 
-/// The most lines of a command's output, or of an edit, a work item shows.
 const SHOWN_LINES: usize = 6;
-/// How many of those are an output's last lines, when it has more.
 const TAIL_LINES: usize = 2;
 
 pub(super) fn lines(text: &str) -> usize {
     text.lines().count()
 }
 
-/// How many lines a change adds and removes, such as `(+3 -1)`.
 pub(super) fn counts(added: usize, removed: usize) -> String {
     format!("(+{added} -{removed})")
 }
 
-/// The lines an edit takes out, then those it puts in.
 pub(super) fn edit(removed: &str, added: &str) -> Vec<Detail> {
     let mut details = changed(removed, DetailTone::Removed);
     details.extend(changed(added, DetailTone::Added));
     shorten(details)
 }
 
-/// The lines of a file a call writes.
 pub(super) fn written(content: &str) -> Vec<Detail> {
     shorten(changed(content, DetailTone::Added))
 }
 
-/// The lines a patch adds and removes.
 pub(super) fn patch(patch: &str) -> Vec<Detail> {
     shorten(patch_lines(patch))
 }
 
-/// The steps of a plan, each with how far it is.
 pub(super) fn steps(steps: Vec<(String, StepState)>) -> Vec<Detail> {
     (steps.into_iter())
         .map(|(name, state)| Detail::new(name, DetailTone::Step(state)))
@@ -47,7 +38,6 @@ fn changed(text: &str, tone: DetailTone) -> Vec<Detail> {
     text.lines().map(|line| Detail::new(line, tone)).collect()
 }
 
-/// The lines a patch adds and removes, without its file headers.
 fn patch_lines(patch: &str) -> Vec<Detail> {
     (patch.lines())
         .filter(|line| !line.starts_with("+++") && !line.starts_with("---"))
@@ -59,7 +49,6 @@ fn patch_lines(patch: &str) -> Vec<Detail> {
         .collect()
 }
 
-/// The files a patch names, with how many lines it adds and removes.
 pub(super) fn patch_files(patch: &str) -> String {
     let files: Vec<&str> = (patch.lines())
         .filter_map(|line| {
@@ -81,7 +70,6 @@ pub(super) fn patch_files(patch: &str) -> String {
     .to_owned()
 }
 
-/// `details` cut to the lines an item shows, with how many it leaves out.
 fn shorten(mut details: Vec<Detail>) -> Vec<Detail> {
     let hidden = details.len().saturating_sub(SHOWN_LINES);
     if hidden > 0 {
@@ -95,8 +83,6 @@ fn left_out(lines: usize) -> Detail {
     Detail::new(format!("… +{lines} lines"), DetailTone::Muted)
 }
 
-/// A result's output: all of a short one, and of a longer one its first
-/// lines and, where the event holds them, its last.
 pub(super) fn output(result: &CallResult) -> Vec<Detail> {
     let (text, whole) = match &result.output {
         Body::Inline { value } => match value.as_str() {
