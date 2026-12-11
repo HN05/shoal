@@ -11,21 +11,22 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     let path = Path::new(workspace["path"].as_str().unwrap());
     let execution = crashed_execution(&mut fixture, "quarantined");
     let execution = execution["id"].as_str().unwrap();
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+    let db = fixture.database();
+    fixture.restart_after(|| {
+        let mut paused = shoal_store::find_execution(&db, &execution.to_owned().into())
+            .unwrap()
+            .expect("the crashed execution is recorded");
+        paused.child = None;
+        paused.group_id = None;
+        db.execute(
+            "UPDATE executions SET record=?2 WHERE id=?1",
+            rusqlite::params![
+                execution,
+                Json::<ExecutionRecord>::new(StoredExecution::of(&paused))
+            ],
+        )
         .unwrap();
-    let mut paused = shoal_store::find_execution(&db, &execution.to_owned().into())
-        .unwrap()
-        .expect("the crashed execution is recorded");
-    paused.child = None;
-    paused.group_id = None;
-    db.execute(
-        "UPDATE executions SET record=?2 WHERE id=?1",
-        rusqlite::params![
-            execution,
-            Json::<ExecutionRecord>::new(StoredExecution::of(&paused))
-        ],
-    )
-    .unwrap();
+    });
     fs::write(
         path.join(".shoal.toml"),
         "[agents.claude]\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
