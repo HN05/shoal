@@ -1,3 +1,4 @@
+use shoal_store::agent_queue::EntryState;
 use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
@@ -13,7 +14,7 @@ use shoal_protocol::{
 };
 
 use crate::queue::store::seeds;
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 use crate::{stand_in::Fixture, state::AgentState};
 
 /// A fixture under `keep_awake = "handover"` on a machine joined to a hub,
@@ -85,7 +86,7 @@ fn seed_launch(
     let launch = seeds::QueueEntry {
         repository: Some("repo".into()),
         space: Some(space.clone()),
-        ..seeds::QueueEntry::new(id, QueueKind::Launch, QueueState::Queued)
+        ..seeds::QueueEntry::new(id, QueueKind::Launch, EntryState::Queued)
     };
     let entry = serde_json::json!({"name": id, "agent": "codex", "created_at": 0});
     let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": plan, "env": {}});
@@ -113,7 +114,7 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
                 repository: Some("repo".into()),
                 space: Some(idle_id.clone()),
                 execution: Some("execution".into()),
-                ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Queued)
+                ..seeds::QueueEntry::new("restore", QueueKind::Restore, EntryState::Queued)
             };
             let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
             seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
@@ -385,7 +386,7 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
                 repository: Some("repo".into()),
                 space: Some(idle_id.clone()),
                 execution: Some("execution".into()),
-                ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Starting)
+                ..seeds::QueueEntry::new("restore", QueueKind::Restore, EntryState::Starting)
             };
             let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
             seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
@@ -411,7 +412,7 @@ async fn a_space_whose_launch_starts_here_stays() {
             let launch = seeds::QueueEntry {
                 repository: Some("repo".into()),
                 space: Some(id.clone()),
-                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Starting)
+                ..seeds::QueueEntry::new("launch", QueueKind::Launch, EntryState::Starting)
             };
             let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
             let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}});
@@ -499,7 +500,7 @@ async fn a_space_whose_launch_registered_is_handed_over() {
             let launch = seeds::QueueEntry {
                 repository: Some("repo".into()),
                 space: Some(id.clone()),
-                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Starting)
+                ..seeds::QueueEntry::new("launch", QueueKind::Launch, EntryState::Starting)
             };
             let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
             let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}});

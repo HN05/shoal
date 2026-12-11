@@ -25,7 +25,7 @@ impl Agents {
             .await?;
         running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;
-        waiting.extend(self.queued_agent_workspaces().await?);
+        waiting.extend(self.queued_agent_workspaces());
         waiting.extend(self.saved_agent_spaces().await?);
         Ok(OwnAgents::new(running, waiting))
     }
@@ -39,7 +39,7 @@ impl Agents {
         let mut working = turn_state::reported_untracked(&self.store.state());
         working.extend(self.running_agent_workspaces().await);
         working.extend(self.recorded_agent_spaces().await?);
-        working.extend(self.admissible_agent_workspaces().await?);
+        working.extend(self.queued_agent_workspaces());
         Ok(working)
     }
 

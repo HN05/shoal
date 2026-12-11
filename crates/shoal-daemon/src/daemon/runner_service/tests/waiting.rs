@@ -6,6 +6,7 @@ use crate::forge::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::rank::Tier;
+use shoal_store::agent_queue::EntryState;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -209,7 +210,7 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
                     repository: Some(repository.clone()),
                     space: Some(workspace.clone()),
                     execution: Some(id.into()),
-                    ..seeds::QueueEntry::new(id, QueueKind::Restore, QueueState::Queued)
+                    ..seeds::QueueEntry::new(id, QueueKind::Restore, EntryState::Queued)
                 };
                 seeds::queue_entry(db, &entry)?;
             }

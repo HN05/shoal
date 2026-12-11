@@ -42,7 +42,7 @@ impl Runner {
         let records = self.records.clone();
         let waiting = self
             .store
-            .read(move |tx| records.queue().waiting_jobs(tx))
+            .read(move |tx| records.queue().waiting_jobs(tx.state()))
             .await?;
         let mut linked = HashMap::new();
         if waiting.is_empty() {

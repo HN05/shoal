@@ -7,7 +7,6 @@
 shoal-agents = [
     "agent_queue",
     "executions",
-    "queue_entries",
     "space_agent_state",
     "space_turn_retries",
 ]
@@ -74,6 +73,7 @@ shoal-store = [
 # The crate that alone makes each writer of a core record kind that
 # `stored_record!` declares with `writer = pub Writer;`, as `Writer = "crate"`.
 [writers]
+AgentQueueWriter = "shoal-agents"
 AgentStateWriter = "shoal-agents"
 ClaimsWriter = "shoal-daemon-base"
 ExecutionWriter = "shoal-agents"

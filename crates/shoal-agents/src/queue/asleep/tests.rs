@@ -1,10 +1,11 @@
+use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::queries::statements_run;
 use shoal_store::test_support::read_with;
 use shoal_store::test_support::seeds;
 
 use super::*;
 use crate::queue::store::seeds::{QueueEntry, queue_entry};
-use crate::state::{ExecutionState, QueueKind, QueueState};
+use crate::state::{ExecutionState, QueueKind};
 
 /// Record the space `id` with its agent asleep: a restore Shoal queued on
 /// its own for its stopped execution.
@@ -19,7 +20,7 @@ fn asleep(db: &shoal_store::Write<'_>, id: &SpaceId) {
         ..QueueEntry::new(
             &format!("{id}-restore"),
             QueueKind::Restore,
-            QueueState::Queued,
+            EntryState::Queued,
         )
     };
     queue_entry(db, &restore).unwrap();

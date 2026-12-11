@@ -8,8 +8,8 @@ use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
 pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
+use shoal_store::agent_queue::{EntryState, StoredQueueEntry};
 
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
@@ -17,7 +17,6 @@ use crate::follow_ups::FollowUps;
 use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
-use crate::state::QueueState;
 
 pub(crate) mod records;
 
@@ -123,17 +122,17 @@ fn selected(
     {
         return Ok((BlockerKind::Space, id.into()));
     }
-    let launch: Option<(String, Option<String>)> = db
-        .query_row(
-            "SELECT id,space_id FROM agent_queue
-             WHERE (?1 IS NULL OR repository_id=?1) AND kind=?3 AND id=?2 AND id IS NOT ?4",
-            params![repository, selector, QueueKind::Launch, entry],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
+    let selected_id = QueueEntryId::from(selector.to_owned());
+    let launch = shoal_store::agent_queue::get(db.state(), &selected_id).filter(|launch| {
+        launch.kind() == QueueKind::Launch
+            && entry != Some(&launch.id)
+            && repository.is_none_or(|repository| launch.repository_id.as_ref() == Some(repository))
+    });
     match launch {
-        Some((_, Some(workspace))) => Ok((BlockerKind::Space, workspace)),
-        Some((id, None)) => Ok((BlockerKind::Launch, id)),
+        Some(launch) => Ok(match &launch.space_id {
+            Some(workspace) => (BlockerKind::Space, workspace.to_string()),
+            None => (BlockerKind::Launch, launch.id.to_string()),
+        }),
         None if repository.is_some() => {
             bail!("{selector} is neither a space nor a queued agent of this repository")
         }
@@ -184,7 +183,10 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self.store.read(waiting_blockers).await?;
+        let recorded = self
+            .store
+            .read(|db| Ok(waiting_blockers(db.state())))
+            .await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress));
@@ -202,7 +204,7 @@ impl Agents {
     ) -> Result<Option<Readiness>> {
         let workspace = workspace.to_owned();
         let recorded = (self.store)
-            .read(move |db| opening_blockers(db, &workspace))
+            .read(move |db| Ok(opening_blockers(db.state(), &workspace)))
             .await?;
         let Some(recorded) = recorded else {
             return Ok(None);
@@ -260,7 +262,9 @@ impl Agents {
         } = blocker.clone();
         match kind {
             BlockerKind::Launch => {
-                let name = self.store.read(move |db| launch_name(db, &target)).await?;
+                let name = (self.store)
+                    .read(move |db| Ok(launch_name(db.state(), &target)))
+                    .await?;
                 Ok(name.map_or(Progress::Complete, Progress::Waiting))
             }
             BlockerKind::Space => {
@@ -400,24 +404,25 @@ impl Agents {
 }
 
 /// Each blocker of the waiting launches with its entry, in queue order.
-fn waiting_blockers(db: &Read<'_>) -> Result<Vec<(QueueEntryId, Recorded)>> {
-    let mut statement =
-        db.prepare("SELECT id,repository_id FROM agent_queue WHERE state=?1 ORDER BY seq")?;
-    let waiting =
-        statement.query_map([QueueState::Queued], |row| Ok((row.get(0)?, row.get(1)?)))?;
+fn waiting_blockers(state: &State) -> Vec<(QueueEntryId, Recorded)> {
     let mut recorded = Vec::new();
-    for entry in waiting {
-        let (entry, repository): (QueueEntryId, Option<RepositoryId>) = entry?;
-        for blocker in records::of_entry(db.state(), &entry) {
+    for entry in waiting_entries(state) {
+        for blocker in records::of_entry(state, &entry.id) {
             let blocker = Recorded {
-                repository: repository.clone(),
+                repository: entry.repository_id.clone(),
                 kind: blocker.kind,
                 target: blocker.target.clone(),
             };
-            recorded.push((entry.clone(), blocker));
+            recorded.push((entry.id.clone(), blocker));
         }
     }
-    Ok(recorded)
+    recorded
+}
+
+/// The entries that wait in the queue, in queue order.
+fn waiting_entries(state: &State) -> impl Iterator<Item = &StoredQueueEntry> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.state == EntryState::Queued)
 }
 
 /// A blocker of a waiting entry, with the space the entry starts in or
@@ -431,55 +436,38 @@ pub struct WaitingBlocker {
 }
 
 /// Each blocker of the waiting entries, in queue order.
-pub fn waiting_on(db: &Read<'_>) -> Result<Vec<WaitingBlocker>> {
-    let mut statement =
-        db.prepare("SELECT id,space_id FROM agent_queue WHERE state=?1 ORDER BY seq")?;
-    let waiting =
-        statement.query_map([QueueState::Queued], |row| Ok((row.get(0)?, row.get(1)?)))?;
+pub fn waiting_on(state: &State) -> Vec<WaitingBlocker> {
     let mut blockers = Vec::new();
-    for entry in waiting {
-        let (entry, space): (QueueEntryId, Option<SpaceId>) = entry?;
+    for entry in waiting_entries(state) {
         blockers.extend(
-            records::of_entry(db.state(), &entry)
+            records::of_entry(state, &entry.id)
                 .into_iter()
                 .map(|blocker| WaitingBlocker {
-                    entry: entry.clone(),
-                    space: space.clone(),
+                    entry: entry.id.clone(),
+                    space: entry.space_id.clone(),
                     kind: blocker.kind,
                     target: blocker.target.clone(),
                 }),
         );
     }
-    Ok(blockers)
+    blockers
 }
 
 /// The space the queued launch `id` starts its agent in, once it has one.
-pub fn launch_space(db: &Connection, id: &str) -> Result<Option<SpaceId>> {
-    let space: Option<Option<SpaceId>> = db
-        .query_row(
-            "SELECT space_id FROM agent_queue WHERE id=?1 AND kind=?2",
-            params![id, QueueKind::Launch],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(space.flatten())
+pub fn launch_space(state: &State, id: &str) -> Option<SpaceId> {
+    let launch = shoal_store::agent_queue::get(state, &QueueEntryId::from(id.to_owned()))?;
+    (launch.kind() == QueueKind::Launch)
+        .then(|| launch.space_id.clone())
+        .flatten()
 }
 
 /// The blockers besides its setup of the launch waiting to open
 /// `workspace`, if one does.
-fn opening_blockers(db: &Read<'_>, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {
-    let launch: Option<(QueueEntryId, RepositoryId)> = db
-        .query_row(
-            "SELECT id,repository_id FROM agent_queue
-             WHERE space_id=?1 AND kind=?2 AND state=?3",
-            params![workspace, QueueKind::Launch, QueueState::Queued],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let Some((entry, repository)) = launch else {
-        return Ok(None);
-    };
-    let recorded = (records::of_entry(db.state(), &entry).into_iter())
+fn opening_blockers(state: &State, workspace: &SpaceId) -> Option<Vec<Recorded>> {
+    let launch = (shoal_store::agent_queue::of_space(state, workspace).into_iter())
+        .find(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Queued)?;
+    let (entry, repository) = (&launch.id, launch.repository_id.as_ref()?);
+    let recorded = (records::of_entry(state, entry).into_iter())
         .filter(|blocker| blocker.kind != BlockerKind::Setup)
         .map(|blocker| Recorded {
             repository: Some(repository.clone()),
@@ -487,13 +475,13 @@ fn opening_blockers(db: &Read<'_>, workspace: &SpaceId) -> Result<Option<Vec<Rec
             target: blocker.target.clone(),
         })
         .collect();
-    Ok(Some(recorded))
+    Some(recorded)
 }
 
 /// The name of queue entry `id`, while it is queued or starting.
-fn launch_name(db: &Connection, id: &str) -> Result<Option<String>> {
-    let record = super::store::record::get(db, &QueueEntryId::from(id.to_owned()))?;
-    Ok(record.map(|record| record.entry().name.to_string()))
+fn launch_name(state: &State, id: &str) -> Option<String> {
+    let record = super::store::record::get(state, &QueueEntryId::from(id.to_owned()))?;
+    Some(record.entry().name.to_string())
 }
 
 /// The issues, PRs and CI runs queued launches wait for.

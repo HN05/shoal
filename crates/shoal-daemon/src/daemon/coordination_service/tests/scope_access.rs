@@ -2,6 +2,7 @@ use crate::daemon::scope::Access;
 use serde_json::json;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::progress::Blocker;
+use shoal_store::agent_queue::EntryState;
 
 use crate::config::permissions::{Acting, PermissionKey, PermissionsConfig};
 use crate::daemon::{
@@ -12,7 +13,7 @@ use crate::daemon::{
 };
 use crate::model::{QueueRequest, Repository, Workspace};
 use crate::protocol::{AlertMethod, AlertsFor};
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 use shoal_agents::queue::store::seeds;
 use shoal_ids::{
     queue_entry_ids::QueueEntryId,
@@ -74,7 +75,7 @@ async fn job(
         ..seeds::QueueEntry::new(
             QueueEntryId::generate().as_str(),
             QueueKind::Job,
-            QueueState::Starting,
+            EntryState::Starting,
         )
     };
     (manager.store)

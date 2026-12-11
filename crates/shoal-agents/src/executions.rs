@@ -36,7 +36,6 @@ use crate::protocol::timing;
 use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::params;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
@@ -1278,11 +1277,10 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     for execution in shoal_store::executions(&tx.state(), id)? {
         lifecycle::forget(tx, &execution.id, None)?;
     }
-    crate::queue::store::delete_entries(
-        tx,
-        "DELETE FROM agent_queue WHERE space_id=?1 RETURNING execution_id",
-        [id],
-    )?;
+    let state = tx.state();
+    let entries = shoal_store::agent_queue::of_space(&state, id).into_iter();
+    let ids: Vec<_> = entries.map(|entry| entry.id.clone()).collect();
+    crate::queue::store::remove_entries(tx, &ids)?;
     Ok(())
 }
 
@@ -1328,16 +1326,10 @@ pub fn agent_states(
 
 /// The executions [`running_agents`] lists, of the spaces `among` covers.
 fn unrestored_agents(db: &Read<'_>, among: &Among) -> Result<Vec<Execution>> {
-    use crate::state::{QueueKind, QueueState};
-    let restoring: HashSet<ExecutionId> = db
-        .prepare_cached(
-            "SELECT execution_id FROM agent_queue
-             WHERE kind=?1 AND state=?2 AND execution_id IS NOT NULL",
-        )?
-        .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let restoring: HashSet<&ExecutionId> = (shoal_store::agent_queue::all(db.state()).into_iter())
+        .filter(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
+        .filter_map(|entry| entry.execution())
+        .collect();
     Ok(
         (shoal_store::executions_among(db.state(), among)?.into_iter())
             .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
@@ -1392,11 +1384,8 @@ pub(crate) fn record_child(
     });
     records.demos().mark_demo_run(tx, id)?;
     // A restored agent takes over the slot its restore kept.
-    crate::queue::store::delete_entries(
-        tx,
-        "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
-        [id],
-    )?;
+    let restore = crate::queue::store::restore_of(&tx.state(), id);
+    crate::queue::store::remove_entries(tx, restore.as_slice())?;
     Ok(())
 }
 

@@ -32,7 +32,7 @@ impl Runner {
             (id.to_owned(), repository.to_owned(), job.job.handle.clone());
         self.store
             .write(move |tx| {
-                let space = records.queue().job_space(tx, &id)?;
+                let space = records.queue().job_space(&tx.state(), &id)?;
                 let deleted = records.queue().delete_waiting_entry(tx, &id)?;
                 if deleted {
                     pass_over(&*records, tx, (&repository, &handle), space.as_ref())?;

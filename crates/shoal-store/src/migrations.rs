@@ -3,6 +3,7 @@
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
 use crate::agent_handoffs::HandoffKind;
+use crate::agent_queue::AgentQueueKind;
 use crate::agent_states::AgentStateKind;
 use crate::applied_reports::AppliedKind;
 use crate::executions::RecordedExecutionKind;
@@ -13,7 +14,6 @@ use crate::repositories::{RepositoryKind, table_reference};
 use crate::schema::{
     EACH, FieldChange, FieldEdit, LOG, Migration, RecordEdit, Schema, Step, TableReference,
 };
-use crate::space_records::space_reference;
 use crate::turn_retries::TurnRetryKind;
 
 mod journal_in_log;
@@ -34,6 +34,7 @@ pub static CORE: Schema = Schema {
     rebuilds: &[445, 446, 449, 460, 464, 476],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[
+        AgentQueueKind::INFO,
         crate::kind_ids::LastIdKind::INFO,
         RepositoryKind::INFO,
         HandoffKind::INFO,
@@ -54,7 +55,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 478;
+pub const SCHEMA_VERSION: i64 = 479;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -246,6 +247,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0478_removed_space_records.sql"),
         Some(Step::Before(records::move_removed_spaces)),
     ),
+    (
+        479,
+        include_str!("migrations/0479_queue_records.sql"),
+        Some(Step::Before(records::move_queue)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -257,9 +263,6 @@ fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
 /// The columns of core's tables that name a repository's or a space's
 /// record.
 const TABLE_REFERENCES: &[TableReference] = &[
-    table_reference("agent_queue", "repository_id", Cascade),
-    space_reference("agent_queue", "space_id", Cascade),
-    space_reference("agent_queue", "launch_scope_id", Cascade),
     table_reference("removed_spaces", "repository_id", Cascade),
     table_reference("space_number_holds", "repository_id", Cascade),
     table_reference("spaces", "repository_id", Cascade),

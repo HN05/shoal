@@ -2,10 +2,10 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
 use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, State, Write};
@@ -16,7 +16,8 @@ pub mod record;
 pub mod seeds;
 
 pub use plans::{Planned, PlannedFields, PlannedItem, StoredSource};
-use record::{JOINED, LaunchEntry, RestoreEntry, StoredEntry, StoredQueued};
+pub use record::{Entry, last_number, transition};
+use record::{LaunchEntry, RestoreEntry, StoredEntry, StoredQueued};
 
 use super::blockers;
 use crate::daemon::{Records, Removals};
@@ -28,32 +29,44 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::space_state::{PendingStart, StartKind};
 use shoal_protocol::time::UnixTime;
 
-shoal_store::lifecycle! {
-    /// Where an entry of the queue stands. A launch whose start failed
-    /// leaves the queue for its space's failed launch, so the column never
-    /// holds `failed`.
-    pub QueueLifecycle(QueueState) in agent_queue.state by id: QueueEntryId {
-        Queued => Starting;
-        Starting => Queued;
+/// Take the entries `ids` out of the queue, and drop the undelivered
+/// retries of the ended executions whose restores went. Returns how many
+/// it took out.
+pub(crate) fn remove_entries(tx: &Write<'_>, ids: &[QueueEntryId]) -> Result<usize> {
+    let mut removed = 0;
+    for id in ids {
+        let Some(entry) = record::remove(tx, id) else {
+            continue;
+        };
+        removed += 1;
+        if let Some(execution) = entry.execution() {
+            crate::turn_retry::store::restore_ended(tx, execution)?;
+        }
     }
+    Ok(removed)
 }
 
-/// Run `delete`, a `DELETE FROM agent_queue` that returns each deleted
-/// entry's `execution_id`, and drop the undelivered retries of the ended
-/// executions whose restores it deleted. Returns how many it deleted.
-pub(crate) fn delete_entries(
-    tx: &Write<'_>,
-    delete: &str,
-    params: impl rusqlite::Params,
-) -> Result<usize> {
-    let restored = tx
-        .prepare(delete)?
-        .query_map(params, |row| row.get::<_, Option<ExecutionId>>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for execution in restored.iter().flatten() {
-        crate::turn_retry::store::restore_ended(tx, execution)?;
-    }
-    Ok(restored.len())
+/// The entries in `state`, in the order they joined the queue.
+pub fn in_state(state: &State, entry_state: EntryState) -> Vec<QueueEntryId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.state == entry_state)
+        .map(|entry| entry.id.clone())
+        .collect()
+}
+
+/// The spaces entries of `kinds` start in, waiting or starting.
+pub fn spaces_of_kinds(state: &State, kinds: &[QueueKind]) -> HashSet<SpaceId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| kinds.contains(&entry.kind()))
+        .filter_map(|entry| entry.space_id.clone())
+        .collect()
+}
+
+/// The IDs of `entries`.
+pub(crate) fn ids<'s>(entries: impl IntoIterator<Item = Entry<'s>>) -> Vec<QueueEntryId> {
+    (entries.into_iter())
+        .map(|entry| entry.id().clone())
+        .collect()
 }
 
 /// A waiting row of the queue.
@@ -94,100 +107,77 @@ pub struct QueuedRow {
 /// The waiting rows of the queue, in order.
 /// Its rows and the spaces a move takes show one commit, so a row's
 /// `moving` holds for the row it read.
-pub fn queued_rows(
-    db: &shoal_store::Read<'_>,
-    records: &dyn crate::daemon::Records,
-) -> Result<Vec<QueuedRow>> {
-    let moving = records.spaces().moving_spaces(db.state());
-    Ok(db
-        .prepare(&format!(
-            "SELECT q.id,q.repository_id,q.kind,q.execution_id,q.space_id,q.job,q.handle,
-                    e.record
-                 FROM {JOINED} WHERE q.state=?1 ORDER BY q.seq"
-        ))?
-        .query_map(params![QueueState::Queued], |row| {
-            let queued = record::queued(row)?;
-            let id: QueueEntryId = row.get("id")?;
-            Ok(QueuedRow {
-                blocked: super::blockers::records::held(db.state(), &id),
-                id,
-                repository: row.get("repository_id")?,
-                kind: row.get("kind")?,
-                execution: row.get("execution_id")?,
-                workspace: row.get("space_id")?,
-                started_here: queued.env().is_some(),
-                automatic: queued.automatic(),
-                by_user: queued.by_user(),
-                job: shoal_store::jobs::queued_job(row)?,
-                mode: queued.entry().mode.clone(),
-                agent: queued.entry().agent.clone(),
-                model: queued.requested_model().map(str::to_owned),
-                moving: (row.get::<_, Option<SpaceId>>("space_id")?)
-                    .is_some_and(|space| moving.contains(&space)),
-                at_once: queued.entry().starts_at_once,
-                queued_at: queued.entry().created_at,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn queued_rows(state: &State, records: &dyn crate::daemon::Records) -> Vec<QueuedRow> {
+    let moving = records.spaces().moving_spaces(state);
+    (record::entries(state).into_iter())
+        .filter(|entry| entry.state() == QueueState::Queued)
+        .map(|Entry { core, queued }| QueuedRow {
+            blocked: super::blockers::records::held(state, &core.id),
+            id: core.id.clone(),
+            repository: core.repository_id.clone(),
+            kind: core.kind(),
+            execution: core.execution().cloned(),
+            workspace: core.space_id.clone(),
+            started_here: queued.env().is_some(),
+            automatic: queued.automatic(),
+            by_user: queued.by_user(),
+            job: core.queued_job(),
+            mode: queued.entry().mode.clone(),
+            agent: queued.entry().agent.clone(),
+            model: queued.requested_model().map(str::to_owned),
+            moving: (core.space_id.as_ref()).is_some_and(|space| moving.contains(space)),
+            at_once: queued.entry().starts_at_once,
+            queued_at: queued.entry().created_at,
+        })
+        .collect()
 }
 
-/// The start the queued launch `row` plans, whose column `record` keeps it.
-pub fn queued_start(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueuedStart> {
-    let index = row.as_ref().column_index("record")?;
-    let failed = |error: anyhow::Error| {
-        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
+/// The start the queued launch `queued` plans.
+pub fn queued_start(queued: &StoredQueued) -> Result<QueuedStart> {
+    let StoredQueued::Launch(launch) = queued else {
+        anyhow::bail!("the queue entry is no launch");
     };
-    let StoredQueued::Launch(launch) = record::queued(row)? else {
-        return Err(failed(anyhow::anyhow!("the queue entry is no launch")));
-    };
-    launch.planned().start().map_err(failed)
+    launch.clone().planned().start()
 }
 
 /// A launch in the queue, with its record.
-struct QueuedLaunchRecord {
-    id: QueueEntryId,
-    repository: Option<RepositoryId>,
+struct QueuedLaunchRecord<'s> {
+    id: &'s QueueEntryId,
+    repository: Option<&'s RepositoryId>,
     state: QueueState,
-    launch: LaunchEntry,
+    launch: &'s LaunchEntry,
 }
 
 /// Each queued launch's record, waiting or starting, in the queue's order.
-fn launches(db: &rusqlite::Connection) -> Result<Vec<QueuedLaunchRecord>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT q.id,q.repository_id,q.state,e.record FROM {JOINED} WHERE q.kind=?1 ORDER BY q.seq"
-    ))?;
-    let rows = statement.query_map([QueueKind::Launch], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?, record::queued(row)?))
-    })?;
-    let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((rows.into_iter())
-        .filter_map(|(id, repository, state, queued)| match queued {
+fn launches(state: &State) -> Vec<QueuedLaunchRecord<'_>> {
+    (record::entries(state).into_iter())
+        .filter_map(|entry| match entry.queued {
             StoredQueued::Launch(launch) => Some(QueuedLaunchRecord {
-                id,
-                repository,
-                state,
-                launch: *launch,
+                id: &entry.core.id,
+                repository: entry.core.repository_id.as_ref(),
+                state: entry.state(),
+                launch,
             }),
             StoredQueued::Restore(_) | StoredQueued::Job(_) => None,
         })
-        .collect())
+        .collect()
 }
 
 /// The issues the queue's launches start on, waiting or starting.
-pub fn queued_issues(db: &rusqlite::Connection) -> Result<HashSet<ItemRef>> {
-    Ok((launches(db)?.into_iter())
+pub fn queued_issues(state: &State) -> HashSet<ItemRef> {
+    (launches(state).into_iter())
         .filter_map(|queued| queued.launch.plan.issue().cloned())
-        .collect())
+        .collect()
 }
 
 /// The issue and the PR that each of the queue's launches starts on, by
 /// its entry.
-pub fn queued_items(db: &rusqlite::Connection) -> Result<Vec<(QueueEntryId, PlannedItem)>> {
-    Ok((launches(db)?.into_iter())
+pub fn queued_items(state: &State) -> Vec<(QueueEntryId, PlannedItem)> {
+    (launches(state).into_iter())
         .flat_map(|QueuedLaunchRecord { id, launch, .. }| {
             (launch.plan.items().into_iter()).map(move |item| (id.clone(), item))
         })
-        .collect())
+        .collect()
 }
 
 /// A waiting launch in a repository, with the labels of its issue as it
@@ -209,62 +199,46 @@ pub struct QueuedRestore {
 }
 
 /// Each restore in the queue, waiting or starting, in the queue's order.
-pub fn restores(db: &rusqlite::Connection) -> Result<Vec<QueuedRestore>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT q.id,q.space_id,q.execution_id,q.state,e.record FROM {JOINED}
-         WHERE q.kind=?1 ORDER BY q.seq"
-    ))?;
-    let rows = statement.query_map([QueueKind::Restore], |row| {
-        Ok((
-            row.get(0)?,
-            row.get(1)?,
-            row.get(2)?,
-            row.get(3)?,
-            record::queued(row)?,
-        ))
-    })?;
-    let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((rows.into_iter())
-        .filter_map(|(id, space, execution, state, queued)| match queued {
-            StoredQueued::Restore(restore) => Some(QueuedRestore {
-                id,
-                space,
-                execution,
-                state,
-                restore,
-            }),
-            StoredQueued::Launch(_) | StoredQueued::Job(_) => None,
+pub fn restores(state: &State) -> Vec<QueuedRestore> {
+    (record::entries(state).into_iter())
+        .filter_map(|entry| {
+            let (Starts::Restore { execution_id }, StoredQueued::Restore(restore)) =
+                (&entry.core.starts, entry.queued)
+            else {
+                return None;
+            };
+            Some(QueuedRestore {
+                id: entry.core.id.clone(),
+                space: entry.core.space_id.clone()?,
+                execution: execution_id.clone(),
+                state: entry.state(),
+                restore: restore.clone(),
+            })
         })
-        .collect())
+        .collect()
 }
 
 /// The restores that wait in the queue or start now, each with its space
-/// and the execution it restores, none where the entry names none.
-pub fn restoring(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, Option<ExecutionId>)>> {
-    let mut statement = db.prepare(
-        "SELECT space_id, execution_id FROM agent_queue
-         WHERE kind=?1 AND state IN (?2,?3) AND space_id IS NOT NULL ORDER BY seq",
-    )?;
-    let rows = statement.query_map(
-        params![QueueKind::Restore, QueueState::Queued, QueueState::Starting],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+/// and the execution it restores.
+pub fn restoring(state: &State) -> Vec<(SpaceId, ExecutionId)> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter_map(|entry| Some((entry.space_id.clone()?, entry.execution()?.clone())))
+        .collect()
 }
 
 /// The waiting launches in a repository that were queued with their
 /// issue's labels, in order.
-pub fn labelled_launches(db: &rusqlite::Connection) -> Result<Vec<LabelledLaunch>> {
-    Ok((launches(db)?.into_iter())
+pub fn labelled_launches(state: &State) -> Vec<LabelledLaunch> {
+    (launches(state).into_iter())
         .filter(|queued| queued.state == QueueState::Queued)
         .filter_map(|queued| {
             Some(LabelledLaunch {
-                id: queued.id,
-                repository: queued.repository?,
-                labels: queued.launch.issue_labels,
+                id: queued.id.clone(),
+                repository: queued.repository?.clone(),
+                labels: queued.launch.issue_labels.clone(),
             })
         })
-        .collect())
+        .collect()
 }
 
 /// A launch to record in the queue.
@@ -274,7 +248,7 @@ pub struct Launch {
     /// one.
     pub repository: Option<RepositoryId>,
     pub request: LaunchRequest,
-    pub state: QueueState,
+    pub state: EntryState,
     /// The recorded space the launch starts its agent in; none for a chat's
     /// its caller records once admitted.
     pub space: Option<SpaceId>,
@@ -322,10 +296,10 @@ impl From<QueueRequest> for LaunchRequest {
 /// failed, freeing their slots, whether or not their caller is still there to
 /// end them. The launch left waiting for its setup takes their place.
 fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
-        params![workspace, QueueKind::Launch, QueueState::Starting],
-    )?;
+    let state = tx.state();
+    let starting = (record::of_space(&state, workspace).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Starting);
+    remove_entries(tx, &ids(starting))?;
     Ok(())
 }
 
@@ -335,118 +309,91 @@ fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
 /// agent's waiting restore, which counts as its stopped agent.
 pub fn queues_agent_in(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
     let failed_setup = setup_failed(tx, workspace)?;
+    let state = tx.state();
     Ok(
-        (agent_starts_in(tx, workspace)?.into_iter()).any(|(state, queued)| match &queued {
-            StoredQueued::Launch(_) => !(failed_setup && state == QueueState::Starting),
-            StoredQueued::Restore(_) => !(queued.automatic() && state == QueueState::Queued),
+        (record::of_space(state, workspace).into_iter()).any(|entry| match entry.queued {
+            StoredQueued::Launch(_) => !(failed_setup && entry.state() == QueueState::Starting),
+            StoredQueued::Restore(_) => {
+                !(entry.queued.automatic() && entry.state() == QueueState::Queued)
+            }
             StoredQueued::Job(_) => false,
         }),
     )
 }
 
-/// Each launch and restore queued in `workspace`, with its state, waiting
-/// or starting.
-fn agent_starts_in(
-    db: &Connection,
-    workspace: &SpaceId,
-) -> Result<Vec<(QueueState, StoredQueued)>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT q.state,e.record FROM {JOINED} WHERE q.space_id=?1 AND q.kind IN (?2,?3)
-         ORDER BY q.seq"
-    ))?;
-    let rows = statement.query_map(
-        params![workspace, QueueKind::Launch, QueueKind::Restore],
-        |row| Ok((row.get(0)?, record::queued(row)?)),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// The restores of an asleep agent of `workspace`, which Shoal queued on
 /// its own, that wait in the queue.
-pub fn asleep_restores(tx: &Connection, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
-    let mut statement = tx.prepare_cached(&format!(
-        "SELECT q.id,e.record FROM {JOINED} WHERE q.space_id=?1 AND q.kind=?2 AND q.state=?3
-         ORDER BY q.seq"
-    ))?;
-    let rows = statement.query_map(
-        params![workspace, QueueKind::Restore, QueueState::Queued],
-        |row| Ok((row.get(0)?, record::queued(row)?)),
-    )?;
-    let rows = rows.collect::<rusqlite::Result<Vec<(QueueEntryId, StoredQueued)>>>()?;
-    Ok((rows.into_iter())
-        .filter(|(_, queued)| queued.automatic())
-        .map(|(id, _)| id)
-        .collect())
+pub fn asleep_restores(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
+    let asleep = (record::of_space(state, workspace).into_iter()).filter(|entry| {
+        entry.kind() == QueueKind::Restore
+            && entry.state() == QueueState::Queued
+            && entry.queued.automatic()
+    });
+    ids(asleep)
+}
+
+/// The entries of `space` of `kind`, waiting or starting.
+fn of_space_kind<'s>(
+    state: &'s State,
+    space: &SpaceId,
+    kind: QueueKind,
+) -> impl Iterator<Item = &'s StoredQueueEntry> {
+    (shoal_store::agent_queue::of_space(state, space).into_iter())
+        .filter(move |entry| entry.kind() == kind)
 }
 
 /// Whether a launch waits in the queue or starts in `workspace`, holding
 /// its one agent.
-pub fn queues_launch_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        tx,
-        "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2",
-        params![workspace, QueueKind::Launch],
-    )
+pub fn queues_launch_in(state: &State, workspace: &SpaceId) -> bool {
+    of_space_kind(state, workspace, QueueKind::Launch)
+        .next()
+        .is_some()
 }
 
 /// Whether a launch or a restore of the space `id`'s agent waits or starts
 /// in the queue.
-pub fn queues_agent_of(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE kind IN (?2,?3) AND space_id=?1",
-        params![id, QueueKind::Launch, QueueKind::Restore],
-    )
+pub fn queues_agent_of(state: &State, id: &SpaceId) -> bool {
+    (shoal_store::agent_queue::of_space(state, id).into_iter())
+        .any(|entry| matches!(entry.kind(), QueueKind::Launch | QueueKind::Restore))
 }
 
 /// Whether the queue holds an entry of `repository`, waiting or starting.
-pub fn queues_in(db: &rusqlite::Connection, repository: &RepositoryId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE repository_id=?1",
-        [repository],
-    )
+pub fn queues_in(state: &State, repository: &RepositoryId) -> bool {
+    !shoal_store::agent_queue::of_repository(state, repository).is_empty()
 }
 
 /// Whether the queue holds an entry of `repository` besides its waiting
 /// CI jobs, which hold nothing in its directory yet.
-pub fn queues_work_in(db: &rusqlite::Connection, repository: &RepositoryId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE repository_id=?1 AND NOT (kind=?2 AND state=?3)",
-        params![repository, QueueKind::Job, QueueState::Queued],
-    )
+pub fn queues_work_in(state: &State, repository: &RepositoryId) -> bool {
+    (shoal_store::agent_queue::of_repository(state, repository).into_iter())
+        .any(|entry| !(entry.kind() == QueueKind::Job && entry.state == EntryState::Queued))
 }
 
 /// Whether a queued launch waits to start its agent in `workspace`.
-pub fn launch_waits_to_open(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
-        params![workspace, QueueKind::Launch, QueueState::Queued],
-    )
+pub fn launch_waits_to_open(state: &State, workspace: &SpaceId) -> bool {
+    of_space_kind(state, workspace, QueueKind::Launch)
+        .any(|entry| entry.state == EntryState::Queued)
 }
 
-/// The waiting launches that wait for no more than admission and their
-/// space's preparation, with the space each starts its agent in.
-const WAITING_LAUNCHES: &str = "SELECT q.id, q.space_id, e.record FROM agent_queue q
-    JOIN queue_entries e ON e.entry_id=q.id
-    WHERE q.space_id IS NOT NULL AND q.kind=?1 AND q.state=?2";
+/// The launches that wait in the queue in a space, with the space each
+/// starts its agent in.
+fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)> {
+    (record::entries(state).into_iter()).filter_map(|entry| {
+        let waiting = entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued;
+        let space = entry.core.space_id.as_ref().filter(|_| waiting)?;
+        Some((entry, space))
+    })
+}
 
 /// The start each waiting launch another machine could queue plans, by the
 /// space it starts its agent in: one that waits for no more than admission
 /// and its space's preparation, and that [`carries_elsewhere`].
-pub fn carried_launches(db: &Read<'_>) -> Result<HashMap<SpaceId, QueuedStart>> {
-    let mut statement = db.prepare(WAITING_LAUNCHES)?;
-    let rows = statement.query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
-        let id: QueueEntryId = row.get("id")?;
-        Ok((id, row.get::<_, SpaceId>("space_id")?, queued_start(row)?))
-    })?;
+pub fn carried_launches(state: &State) -> Result<HashMap<SpaceId, QueuedStart>> {
     let mut launches = HashMap::new();
-    for row in rows {
-        let (id, space, start) = row?;
-        if !super::blockers::records::held(db.state(), &id) && carries_elsewhere(&start) {
-            launches.insert(space, start);
+    for (entry, space) in waiting_launches(state) {
+        let start = queued_start(entry.queued)?;
+        if !super::blockers::records::held(state, entry.id()) && carries_elsewhere(&start) {
+            launches.insert(space.clone(), start);
         }
     }
     Ok(launches)
@@ -455,31 +402,18 @@ pub fn carried_launches(db: &Read<'_>) -> Result<HashMap<SpaceId, QueuedStart>> 
 /// The launch waiting in the queue to start the agent of `space`, with its
 /// priority and what it waits for besides its space's preparation.
 pub fn waiting_launch(
-    db: &Read<'_>,
+    state: &State,
     space: &SpaceId,
 ) -> Result<Option<super::kept_launches::Waiting>> {
-    let found = db
-        .query_row(
-            "SELECT q.id, e.record FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
-             WHERE q.space_id=?1 AND q.kind=?2 AND q.state=?3",
-            params![space, QueueKind::Launch, QueueState::Queued],
-            |row| {
-                let priority = record::queued(row)?.priority();
-                Ok((
-                    row.get::<_, QueueEntryId>("id")?,
-                    queued_start(row)?,
-                    priority,
-                ))
-            },
-        )
-        .optional()?;
-    let Some((entry, start, priority)) = found else {
+    let found = (record::of_space(state, space).into_iter())
+        .find(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued);
+    let Some(entry) = found else {
         return Ok(None);
     };
     Ok(Some(super::kept_launches::Waiting {
-        start,
-        blockers: waited_for(db.state(), &entry),
-        priority,
+        start: queued_start(entry.queued)?,
+        blockers: waited_for(state, entry.id()),
+        priority: entry.queued.priority(),
     }))
 }
 
@@ -497,31 +431,21 @@ fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept_launches::
 
 /// The spaces whose launch waits in the queue though another machine
 /// could not queue it as it is, which [`carried_launches`] leaves out.
-pub fn uncarried_launches(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-    let carried = carried_launches(db)?;
-    let waiting: HashSet<SpaceId> = db
-        .prepare(
-            "SELECT space_id FROM agent_queue WHERE space_id IS NOT NULL AND kind=?1 AND state=?2",
-        )?
-        .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok((waiting.into_iter())
-        .filter(|space| !carried.contains_key(space))
+pub fn uncarried_launches(state: &State) -> Result<HashSet<SpaceId>> {
+    let carried = carried_launches(state)?;
+    Ok((waiting_launches(state))
+        .map(|(_, space)| space)
+        .filter(|space| !carried.contains_key(*space))
+        .cloned()
         .collect())
 }
 
 /// The spaces whose agent's launch the queue starts now.
-pub fn starting_launches(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id FROM agent_queue WHERE space_id IS NOT NULL AND kind=?1 AND state=?2",
-        )?
-        .query_map(params![QueueKind::Launch, QueueState::Starting], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn starting_launches(state: &State) -> HashSet<SpaceId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Starting)
+        .filter_map(|entry| entry.space_id.clone())
+        .collect()
 }
 
 /// Whether another machine can queue `start` as it is: the daemon starts
@@ -532,72 +456,59 @@ pub fn carries_elsewhere(start: &QueuedStart) -> bool {
 
 /// The first start of the agent of each space `among` covers that waits in
 /// the queue or starts, or else its failed launch.
-pub fn pending_starts(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
+pub fn pending_starts(state: &State, among: &Among) -> HashMap<SpaceId, PendingStart> {
     let failed = PendingStart {
         kind: StartKind::Launch,
         state: QueueState::Failed,
     };
-    let failed_spaces = super::failures::failed_spaces(db.state(), among).into_iter();
+    let failed_spaces = super::failures::failed_spaces(state, among).into_iter();
     let mut pending: HashMap<SpaceId, PendingStart> =
         (failed_spaces).map(|space| (space, failed)).collect();
-    let sql = format!(
-        "SELECT space_id,kind,state FROM agent_queue WHERE kind IN (?2,?3) AND {}
-            ORDER BY seq DESC",
-        Among::condition("space_id")
-    );
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map(
-        params![among, StartKind::Launch, StartKind::Restore],
-        |row| {
+    for space in among.ids() {
+        let first = (shoal_store::agent_queue::of_space(state, space).into_iter())
+            .find_map(|entry| Some((pending_kind(entry.kind())?, entry.state)));
+        if let Some((kind, entry_state)) = first {
             let start = PendingStart {
-                kind: row.get(1)?,
-                state: row.get(2)?,
+                kind,
+                state: entry_state.into(),
             };
-            Ok((row.get::<_, SpaceId>(0)?, start))
-        },
-    )?;
-    // Newest first, so the first start of each space is the last it keeps.
-    for row in rows {
-        let (space, start) = row?;
-        pending.insert(space, start);
+            pending.insert(space.clone(), start);
+        }
     }
-    Ok(pending)
+    pending
+}
+
+/// The kind of start an entry of `kind` makes of a space's agent.
+fn pending_kind(kind: QueueKind) -> Option<StartKind> {
+    match kind {
+        QueueKind::Launch => Some(StartKind::Launch),
+        QueueKind::Restore => Some(StartKind::Restore),
+        QueueKind::Job | QueueKind::Command | QueueKind::SeedBuild => None,
+    }
 }
 
 /// Whether an agent launch in the space `id`, or one of a chat its scoped
 /// process queued that has not recorded the chat, waits in the queue or
 /// starts.
-pub fn has_queued_launch(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
-    Ok(queued_launches(db, &Among::new([id]))?.contains(id))
+pub fn has_queued_launch(state: &State, id: &SpaceId) -> bool {
+    queued_launches(state, &Among::new([id])).contains(id)
 }
 
 /// The spaces `among` covers for which [`has_queued_launch`] holds.
-pub fn queued_launches(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT COALESCE(space_id,scope_space_id) FROM agent_queue WHERE kind=?2
-            AND ({} OR (space_id IS NULL AND {}))",
-        Among::condition("space_id"),
-        Among::condition("scope_space_id"),
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map(params![among, QueueKind::Launch], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn queued_launches(state: &State, among: &Among) -> HashSet<SpaceId> {
+    let ids: HashSet<&SpaceId> = among.ids().iter().collect();
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch)
+        .filter_map(|entry| entry.space_id.as_ref().or(entry.launch_scope()))
+        .filter(|space| ids.contains(space))
+        .cloned()
+        .collect()
 }
 
 /// The agent the newest queue entry of the space `id` starts.
-pub fn queued_agent(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-) -> Result<Option<crate::agent::Agent>> {
-    let newest = db
-        .query_row(
-            "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record FROM agent_queue WHERE space_id=?1 ORDER BY rowid DESC LIMIT 1",
-            [id],
-            record::of,
-        )
-        .optional()?;
-    Ok(newest.map(|record| record.agent))
+pub fn queued_agent(state: &State, id: &SpaceId) -> Option<crate::agent::Agent> {
+    let newest = record::of_space(state, id).pop()?;
+    Some(newest.queued.entry().agent.clone())
 }
 
 /// Whether `workspace`'s setup failed, or never started and runs in no
@@ -648,22 +559,19 @@ pub fn insert_launch(
     let entry = StoredEntry {
         mode: fields.mode,
         issue_title: fields.issue_title,
-        seen_at: (launch.state == QueueState::Starting).then_some(now),
+        seen_at: (launch.state == EntryState::Starting).then_some(now),
         starts_at_once: at_once,
         ..StoredEntry::new(request.name.clone(), fields.agent, now)
     };
-    tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,scope_space_id)
-         VALUES (?1,?2,?3,?4,?5,?6)",
-        params![
-            launch.id,
-            QueueKind::Launch,
-            launch.repository,
-            launch.state,
-            launch.space,
-            launch.scope,
-        ],
-    )?;
+    let row = StoredQueueEntry {
+        id: launch.id.clone(),
+        number: record::next_number(tx),
+        state: launch.state,
+        starts: Starts::Launch,
+        repository_id: launch.repository.clone(),
+        space_id: launch.space.clone(),
+        scope_space_id: launch.scope.clone(),
+    };
     let queued = StoredQueued::Launch(Box::new(LaunchEntry {
         entry,
         plan,
@@ -673,7 +581,7 @@ pub fn insert_launch(
         source,
         priority: request.priority,
     }));
-    record::put(tx, &launch.id, &queued)?;
+    record::insert(tx, row, queued);
     if let (Some(firing), Some(space)) = (&firing, &launch.space) {
         super::firings::record(tx, firing, space, now);
     }
@@ -740,25 +648,20 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     }
     if let Some(chat) = launch.space.as_ref().filter(|_| workspace.is_none()) {
         ensure!(
-            !queues_launch_in(tx, chat)?,
+            !queues_launch_in(tx.state(), chat),
             "chat {chat} has an agent waiting in the agent queue"
         );
     }
     // The starts whose setup failed give way to a launch that waits there.
     let replaces_failed_starts = waits_for_setup && matches!(launch.awaits, Awaits::FailedSetup);
+    let queued_there = workspace.is_some_and(|workspace| {
+        of_space_kind(tx.state(), workspace, QueueKind::Launch).any(|entry| {
+            entry.repository_id == launch.repository
+                && !(replaces_failed_starts && entry.state == EntryState::Starting)
+        })
+    });
     ensure!(
-        !shoal_store::exists(
-            tx,
-            "SELECT 1 FROM agent_queue WHERE repository_id=?1 AND kind=?2
-                AND space_id=?3 AND NOT (?4 AND state=?5)",
-            params![
-                launch.repository,
-                QueueKind::Launch,
-                workspace,
-                replaces_failed_starts,
-                QueueState::Starting
-            ],
-        )?,
+        !queued_there,
         "{} is already in the agent queue",
         launch.request.name
     );
@@ -773,18 +676,22 @@ pub fn copy_launch_waiting(
     id: &QueueEntryId,
     workspace: &SpaceId,
 ) -> Result<()> {
-    let Some(mut copied) = record::get(tx, from)? else {
+    let state = tx.state();
+    let Some(from) = record::entry(&state, from) else {
         return Ok(());
     };
+    let mut copied = from.queued.clone();
     let entry = copied.entry_mut();
     entry.seen_at = None;
     entry.starts_at_once = false;
-    tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,scope_space_id)
-         SELECT ?2,kind,repository_id,?3,?4,scope_space_id FROM agent_queue WHERE id=?1",
-        params![from, id, QueueState::Queued, workspace],
-    )?;
-    record::put(tx, id, &copied)?;
+    let row = StoredQueueEntry {
+        id: id.clone(),
+        number: record::next_number(tx),
+        state: EntryState::Queued,
+        space_id: Some(workspace.clone()),
+        ..from.core.clone()
+    };
+    record::insert(tx, row, copied);
     Ok(())
 }
 
@@ -801,24 +708,24 @@ pub struct WaitingRestore {
 pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Result<QueueEntryId> {
     let now = UnixTime::now();
     let space = &restore.space;
-    match restore_of(db, &restore.execution)? {
+    let id = match restore_of(&db.state(), &restore.execution) {
         Some(recorded) => {
             record::update(db, &recorded, |record| record.seen_at = Some(now))?;
+            recorded
         }
         None => {
             let id = QueueEntryId::generate();
-            db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,execution_id)
-                 VALUES (?1,?2,?3,?4,?5,?6)",
-                params![
-                    id,
-                    QueueKind::Restore,
-                    space.repository_id(),
-                    QueueState::Queued,
-                    &space.id,
-                    restore.execution,
-                ],
-            )?;
+            let row = StoredQueueEntry {
+                id: id.clone(),
+                number: record::next_number(db),
+                state: EntryState::Queued,
+                starts: Starts::Restore {
+                    execution_id: restore.execution.clone(),
+                },
+                repository_id: space.repository_id().cloned(),
+                space_id: Some(space.id.clone()),
+                scope_space_id: None,
+            };
             let entry = StoredEntry {
                 seen_at: Some(now),
                 ..StoredEntry::new(space.name.clone(), restore.agent.clone(), now)
@@ -829,13 +736,12 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
                 automatic: true,
                 by_user: false,
             });
-            record::put(db, &id, &queued)?;
+            record::insert(db, row, queued);
+            id
         }
-    }
-    let id = (restore_of(db, &restore.execution)?)
-        .context("the restore left the queue as it was recorded")?;
+    };
     ensure!(
-        wait_again(db, &id)?,
+        wait_again(db, &id),
         "the restore left the queue as it was recorded"
     );
     Ok(id)
@@ -843,32 +749,27 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
 
 /// Return the entry `id` to wait for admission, whether it waits or starts,
 /// returning whether it is still in the queue.
-pub fn wait_again(db: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
-    let from = [QueueState::Queued, QueueState::Starting];
-    match QueueLifecycle::transition(db, id, &from, QueueState::Queued)? {
-        Transition::Moved => Ok(true),
-        // The column holds no state but those it moves from.
-        Transition::Stale(_) | Transition::Gone => Ok(false),
+pub fn wait_again(db: &Write<'_>, id: &QueueEntryId) -> bool {
+    let from = [EntryState::Queued, EntryState::Starting];
+    match transition(db, id, &from, EntryState::Queued) {
+        Transition::Moved => true,
+        // An entry holds no state but those it moves from.
+        Transition::Stale(_) | Transition::Gone => false,
     }
 }
 
 /// The entry of `execution`'s restore, while it is in the queue.
-pub fn restore_of(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
-    Ok(db
-        .query_row(
-            "SELECT id FROM agent_queue WHERE execution_id=?1",
-            [execution],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub fn restore_of(state: &State, execution: &ExecutionId) -> Option<QueueEntryId> {
+    let entry = shoal_store::agent_queue::of_execution(state, execution)?;
+    Some(entry.id.clone())
 }
 
 /// Return the entry `id` to the queue while it still starts, to be admitted
 /// again.
-pub fn return_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-    match QueueLifecycle::transition(db, id, &[QueueState::Starting], QueueState::Queued)? {
+pub fn return_start(db: &Write<'_>, id: &QueueEntryId) {
+    match transition(db, id, &[EntryState::Starting], EntryState::Queued) {
         // One that waits again, or has left, has no start to give back.
-        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+        Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
     }
 }
 
@@ -877,16 +778,15 @@ pub fn return_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
 /// its start's worker sends later, such as its failure, reaches the next
 /// start. A restore keeps its ID, which its execution keys.
 pub fn requeue_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-    let kind: Option<QueueKind> = db
-        .query_row(
-            "SELECT kind FROM agent_queue WHERE id=?1 AND state=?2",
-            params![id, QueueState::Starting],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match kind {
+    let state = db.state();
+    let starting = shoal_store::agent_queue::get(&state, id)
+        .filter(|entry| entry.state == EntryState::Starting);
+    match starting.map(StoredQueueEntry::kind) {
         Some(QueueKind::Launch) => renew_launch(db, id),
-        Some(_) => return_start(db, id),
+        Some(_) => {
+            return_start(db, id);
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -894,85 +794,55 @@ pub fn requeue_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
 /// Move the starting launch `id` to wait under a new entry ID, with its
 /// place, record and blockers.
 fn renew_launch(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
+    let state = db.state();
+    let entry = record::entry(&state, id).context("a starting launch keeps its record")?;
     let renewed = QueueEntryId::generate();
-    let seq: i64 = db.query_row("SELECT seq FROM agent_queue WHERE id=?1", [id], |row| {
-        row.get(0)
-    })?;
-    let mut queued = record::get(db, id)?.context("a starting launch keeps its record")?;
+    let mut queued = entry.queued.clone();
     queued.entry_mut().seen_at = None;
-    db.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,scope_space_id)
-         SELECT ?2,kind,repository_id,?3,space_id,scope_space_id FROM agent_queue WHERE id=?1",
-        params![id, renewed, QueueState::Queued],
-    )?;
-    record::put(db, &renewed, &queued)?;
+    let row = StoredQueueEntry {
+        id: renewed.clone(),
+        state: EntryState::Queued,
+        ..entry.core.clone()
+    };
+    record::insert(db, row, queued);
     super::blockers::records::move_entry(db, id, &renewed);
-    delete_entries(
-        db,
-        "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
-        [id],
-    )?;
-    db.execute(
-        "UPDATE agent_queue SET seq=?2 WHERE id=?1",
-        params![renewed, seq],
-    )?;
+    remove_entries(db, std::slice::from_ref(id))?;
     Ok(())
 }
 
 /// Return `execution`'s restore to the queue while it still starts.
-pub fn return_restore(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    match restore_of(db, execution)? {
-        Some(id) => return_start(db, &id),
-        None => Ok(()),
+pub fn return_restore(db: &Write<'_>, execution: &ExecutionId) {
+    if let Some(id) = restore_of(&db.state(), execution) {
+        return_start(db, &id);
     }
 }
 
-/// The sequence number of the newest queue entry, even one that has left:
-/// every entry queued later has a higher one, and it never falls.
-pub fn last_seq(db: &rusqlite::Connection) -> Result<i64> {
-    let seq: Option<i64> = db
-        .query_row(
-            "SELECT seq FROM sqlite_sequence WHERE name='agent_queue'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(seq.unwrap_or(0))
-}
-
-/// The columns [`entry`] reads, of `agent_queue` with the record beside its
-/// row.
-pub const ENTRY_COLUMNS: &str = "id,kind,repository_id,state,space_id,execution_id,job,handle,
-    scope_space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record";
-
-pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
-    let queued = record::queued(row)?;
+/// What the queue shows of `entry`.
+pub fn entry(entry: Entry<'_>) -> Result<QueueEntry> {
+    let Entry { core, queued } = entry;
     let narrowing = (queued.launch())
         .map(|launch| launch.narrowing.clone())
         .unwrap_or_default();
-    let narrowing = shoal_store::narrowings::assigned(narrowing).map_err(|error| {
-        let index = row.as_ref().column_index("record").unwrap_or_default();
-        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
-    })?;
-    let record = queued.into_entry();
+    let narrowing = shoal_store::narrowings::assigned(narrowing)?;
+    let record = queued.clone().into_entry();
     Ok(QueueEntry {
-        id: row.get("id")?,
-        kind: row.get("kind")?,
-        repository_id: row.get("repository_id")?,
+        id: core.id.clone(),
+        kind: core.kind(),
+        repository_id: core.repository_id.clone(),
         name: record.name,
         agent: record.agent,
         mode: record.mode,
         narrowing,
         issue_title: record.issue_title,
-        state: row.get("state")?,
+        state: core.state.into(),
         position: None,
         created_at: record.created_at,
-        space_id: row.get("space_id")?,
-        execution: row.get("execution_id")?,
-        queued_by: row.get("scope_space_id")?,
+        space_id: core.space_id.clone(),
+        execution: core.execution().cloned(),
+        queued_by: core.scope_space_id.clone(),
         blockers: Vec::new(),
         wait: None,
-        job: shoal_store::jobs::queued_job(row)?.map(Box::new),
+        job: core.queued_job().map(Box::new),
         command: None,
         estimate: None,
         rank: None,

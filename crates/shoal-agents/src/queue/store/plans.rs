@@ -216,19 +216,6 @@ pub enum StoredSource {
     Trigger { name: String, firing: FiringId },
 }
 
-/// The source of the launch whose queue record's JSON text is `record`, as
-/// it is read on its own, so a record of a source this build cannot read
-/// still leaves its entry; none for a launch without one.
-pub fn read_source(record: &str) -> serde_json::Result<Option<LaunchSource>> {
-    let record: serde_json::Value = serde_json::from_str(record)?;
-    let Some(source) = record.get("source").cloned() else {
-        return Ok(None);
-    };
-    Ok(Some(
-        serde_json::from_value::<StoredSource>(source)?.source(),
-    ))
-}
-
 impl StoredSource {
     pub fn of(source: &LaunchSource) -> Self {
         match source.clone() {
@@ -245,7 +232,7 @@ impl StoredSource {
         }
     }
 
-    fn source(self) -> LaunchSource {
+    pub fn source(self) -> LaunchSource {
         match self {
             Self::Manual => LaunchSource::Manual,
             Self::Trigger { name, firing } => LaunchSource::Trigger { name, firing },

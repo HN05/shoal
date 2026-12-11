@@ -111,13 +111,13 @@ impl Runner {
         let entry = self
             .store
             .write(move |tx| {
-                if let Some(job) = records.queue().job_entry_of_space(tx, &space)? {
+                if let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space)? {
                     return Ok(job.entry);
                 }
                 let spaces = records.spaces();
                 spaces.record_pooled_job_space(tx, &id, (&space, &name, number))?;
                 records.queue().queue_job(tx, &id, &job, &space)?;
-                let queued = records.queue().job_entry_of_space(tx, &space)?;
+                let queued = records.queue().job_entry_of_space(&tx.state(), &space)?;
                 Ok(queued.context("the job's entry names its space")?.entry)
             })
             .await?;
@@ -131,7 +131,7 @@ impl Runner {
         let (entry, claimed) = self
             .store
             .read(move |db| {
-                let entry = records.queue().job_entry_of_space(db, &space)?;
+                let entry = records.queue().job_entry_of_space(db.state(), &space)?;
                 let claims = super::claimed::claims(db.state());
                 let claim = claims.into_iter().find(|claim| claim.workspace_id == space);
                 Ok((entry, claim.map(|claim| claim.launched_at.is_some())))
@@ -154,7 +154,7 @@ impl Runner {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
             .read(move |db| {
-                let job = records.queue().job_entry_of_space(db, &space)?;
+                let job = records.queue().job_entry_of_space(db.state(), &space)?;
                 let waiting = job.filter(|job| job.state == QueueState::Queued);
                 Ok(waiting.map(|job| job.entry))
             })
@@ -168,7 +168,7 @@ impl Runner {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
             .write(move |tx| {
-                let Some(job) = records.queue().job_entry_of_space(tx, &space)? else {
+                let Some(job) = records.queue().job_entry_of_space(&tx.state(), &space)? else {
                     return Ok(false);
                 };
                 if job.state != QueueState::Queued {

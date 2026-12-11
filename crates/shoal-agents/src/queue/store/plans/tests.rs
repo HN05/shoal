@@ -42,22 +42,15 @@ fn everything() -> QueuedStart {
     QueuedStart { launch, pr }
 }
 
-/// The plan `entry`'s row keeps, and the start the row gives back.
-async fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, QueuedStart) {
-    let id = entry.id.clone();
-    (fixture.agents.store)
-        .write(move |db| {
-            crate::queue::store::seeds::entry(db, id.as_str(), |row| {
-                let record: String = row.get("record")?;
-                Ok((record, crate::queue::store::queued_start(row)?))
-            })
-        })
-        .await
-        .map(|(record, start)| {
-            let record: serde_json::Value = serde_json::from_str(&record).unwrap();
-            (record["plan"].clone(), start)
-        })
-        .unwrap()
+/// The plan `entry`'s record keeps, and the start the record gives back.
+fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, QueuedStart) {
+    let state = fixture.agents.store.state();
+    crate::queue::store::seeds::entry(&state, entry.id.as_str(), |entry| {
+        let record = serde_json::to_value(entry.queued).unwrap();
+        let start = crate::queue::store::queued_start(entry.queued).unwrap();
+        (record["plan"].clone(), start)
+    })
+    .unwrap()
 }
 
 #[tokio::test]
@@ -69,7 +62,7 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
     let daemon = &*fixture.daemon;
     let admission = fixture.agents.queue_add(daemon, request).await.unwrap();
 
-    let (plan, start) = stored(&fixture, &admission.entry.unwrap()).await;
+    let (plan, start) = stored(&fixture, &admission.entry.unwrap());
 
     let written = serde_json::to_value(everything()).unwrap();
     assert_eq!(serde_json::to_value(start).unwrap(), written);

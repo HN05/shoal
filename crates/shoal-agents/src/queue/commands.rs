@@ -30,7 +30,7 @@ use tokio::{
 
 use super::{
     state::{Admitted, Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses, Serving},
-    store::last_seq,
+    store::last_number,
 };
 use crate::{
     Agents,
@@ -316,7 +316,7 @@ impl Agents {
         request: &CommandRequest,
         stops: mpsc::UnboundedSender<String>,
     ) -> Result<OneShotAdmission<'_>> {
-        let queued_after = self.store.read(|db| last_seq(db)).await?;
+        let queued_after = last_number(&self.store.state());
         let serving = Serving {
             space: admitting.space.clone(),
             queued_after,

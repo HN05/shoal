@@ -447,3 +447,48 @@ fn move_removed_space_rows(db: &Connection) -> Result<i64> {
     }
     Ok(last)
 }
+
+/// Each entry of the agent queue, numbered by its row's sequence, before
+/// core stops reading its table.
+pub(super) fn move_queue(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT seq,id,kind,repository_id,execution_id,state,space_id,job,handle,scope_space_id
+            FROM agent_queue ORDER BY seq",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut last = 0;
+    while let Some(row) = rows.next()? {
+        let number: i64 = row.get(0)?;
+        let id: String = row.get(1)?;
+        let mut entry = Map::from_iter([
+            ("id".to_owned(), Value::from(id.as_str())),
+            ("number".to_owned(), Value::from(number)),
+            ("kind".to_owned(), Value::from(row.get::<_, String>(2)?)),
+            ("state".to_owned(), Value::from(row.get::<_, String>(5)?)),
+        ]);
+        let texts = [
+            ("repository_id", 3),
+            ("execution_id", 4),
+            ("space_id", 6),
+            ("handle", 8),
+            ("scope_space_id", 9),
+        ];
+        for (field, at) in texts {
+            if let Some(text) = row.get::<_, Option<String>>(at)? {
+                entry.insert(field.to_owned(), Value::from(text));
+            }
+        }
+        if let Some(job) = row.get::<_, Option<String>>(7)? {
+            entry.insert("job".to_owned(), Value::Object(object(&job)?));
+        }
+        let space = (row.get::<_, Option<String>>(6)?)
+            .or(row.get::<_, Option<String>>(9)?)
+            .map(SpaceId::from);
+        put_moved(db, "agent_queue", &Key::new(id), space.as_ref(), &entry)?;
+        last = number;
+    }
+    if last > 0 {
+        crate::kind_ids::moved(db, "agent_queue", last)?;
+    }
+    Ok(())
+}

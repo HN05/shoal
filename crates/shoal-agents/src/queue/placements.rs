@@ -1,14 +1,12 @@
 //! Where the pooled starts this machine claimed stand, which its claims
 //! settle by; `docs/design/hub.md#the-pool` says why.
 use anyhow::Result;
-use rusqlite::params;
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Read, State};
 
 use crate::Agents;
 use crate::execution::recovery::SavedKind;
-use crate::state::QueueKind;
 
 /// Where the pooled start of a space stands on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,12 +32,7 @@ fn pooled_start(db: &Read<'_>, space: &SpaceId) -> Result<Option<PooledStart>> {
     if shoal_store::spaces::facts(db.state(), space).is_none() {
         return Ok(None);
     }
-    let queued = shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2",
-        params![space, QueueKind::Launch],
-    )?;
-    if queued {
+    if super::store::queues_launch_in(db.state(), space) {
         return Ok(Some(PooledStart::Queued));
     }
     // Its setup runs as an execution too, before any agent starts.

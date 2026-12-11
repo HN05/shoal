@@ -251,7 +251,7 @@ impl Spaces {
                 else {
                     return Ok(None);
                 };
-                let queued = records.queue().queued_agent(db, &space)?.is_some();
+                let queued = records.queue().queued_agent(db.state(), &space)?.is_some();
                 let runs = !records.executions().running_agents(db, &space)?.is_empty();
                 Ok(Some((conversion.pending, queued || runs)))
             })

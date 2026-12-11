@@ -1,15 +1,14 @@
 //! The queue's CI job entries, which the runner queues, admits and forgets.
 use super::store::record::{self, StoredEntry, StoredQueued};
-use shoal_store::Write;
+use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
+use shoal_store::jobs::StoredJob;
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
 use shoal_daemon_base::jobs::SpaceJob;
-use shoal_store::jobs::JobColumns;
 
 use crate::{
     model::QueuedJob,
@@ -29,81 +28,84 @@ pub struct JobEntry {
 
 /// Queue `job` of `repository` behind the work already waiting, in the
 /// space recorded for it.
-pub fn queue(
-    db: &Write<'_>,
-    repository: &RepositoryId,
-    job: &QueuedJob,
-    space: &SpaceId,
-) -> Result<()> {
+pub fn queue(tx: &Write<'_>, repository: &RepositoryId, job: &QueuedJob, space: &SpaceId) {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
-    let columns = JobColumns::of(job);
     let entry = StoredEntry::new(
         name,
         crate::agent::Agent::unchecked(String::new()),
         UnixTime::now(),
     );
-    let id = QueueEntryId::generate();
-    db.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,state,job,handle,space_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            id,
-            QueueKind::Job,
-            repository,
-            QueueState::Queued,
-            columns.job,
-            columns.handle,
-            space,
-        ],
-    )?;
-    record::put(db, &id, &StoredQueued::Job(record::JobEntry { entry }))?;
-    Ok(())
+    let row = StoredQueueEntry {
+        id: QueueEntryId::generate(),
+        number: record::next_number(tx),
+        state: EntryState::Queued,
+        starts: Starts::Job {
+            job: StoredJob::of(job),
+            handle: job.job.handle.clone(),
+        },
+        repository_id: Some(repository.clone()),
+        space_id: Some(space.clone()),
+        scope_space_id: None,
+    };
+    record::insert(tx, row, StoredQueued::Job(record::JobEntry { entry }));
 }
 
 /// The job entries in `state`, of every repository or of `repository`
-/// alone.
+/// alone, in the order they joined the queue.
 pub fn in_state(
-    db: &Connection,
+    records: &State,
     state: QueueState,
     repository: Option<&RepositoryId>,
-) -> Result<Vec<JobEntry>> {
-    Ok(db
-        .prepare(
-            "SELECT id,repository_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,job,handle,space_id FROM agent_queue
-             WHERE kind=?1 AND state=?2 AND (?3 IS NULL OR repository_id=?3)
-             ORDER BY seq",
-        )?
-        .query_map(params![QueueKind::Job, state, repository], |row| {
-            Ok(JobEntry {
-                id: row.get("id")?,
-                repository: row.get("repository_id")?,
-                name: super::store::record::of(row)?.name,
-                job: shoal_store::jobs::job(row)?,
-                space: row.get("space_id")?,
+) -> Vec<JobEntry> {
+    (record::entries(records).into_iter())
+        .filter(|entry| entry.state() == state)
+        .filter_map(|entry| {
+            let entry_repository = entry.core.repository_id.as_ref()?;
+            if repository.is_some_and(|repository| repository != entry_repository) {
+                return None;
+            }
+            Some(JobEntry {
+                id: entry.core.id.clone(),
+                repository: entry_repository.clone(),
+                name: entry.queued.entry().name.clone(),
+                job: entry.core.queued_job()?,
+                space: entry.core.space_id.clone(),
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+        })
+        .collect()
+}
+
+/// The job entries of `repository`, waiting or admitted.
+fn of_repository<'s>(
+    state: &'s State,
+    repository: &RepositoryId,
+) -> impl Iterator<Item = &'s StoredQueueEntry> {
+    (shoal_store::agent_queue::of_repository(state, repository).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Job)
+}
+
+/// The job entry `id`, waiting or admitted.
+fn job_entry<'s>(state: &'s State, id: &QueueEntryId) -> Option<&'s StoredQueueEntry> {
+    shoal_store::agent_queue::get(state, id).filter(|entry| entry.kind() == QueueKind::Job)
 }
 
 /// Forget the job entry `id`, waiting or admitted.
-pub fn remove(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-    db.execute(
-        "DELETE FROM agent_queue WHERE id=?1 AND kind=?2",
-        params![id, QueueKind::Job],
-    )?;
-    Ok(())
+pub fn remove(tx: &Write<'_>, id: &QueueEntryId) {
+    if job_entry(&tx.state(), id).is_some() {
+        record::remove(tx, id);
+    }
 }
 
 /// Forget every job entry of `repository`, returning the spaces they
 /// named.
-pub fn forget_all(db: &Write<'_>, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("DELETE FROM agent_queue WHERE repository_id=?1 AND kind=?2 RETURNING space_id")?
-        .query_map(params![repository, QueueKind::Job], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<Option<SpaceId>>>>()?
-        .into_iter()
-        .flatten()
-        .collect())
+pub fn forget_all(tx: &Write<'_>, repository: &RepositoryId) -> Vec<SpaceId> {
+    let state = tx.state();
+    let mut spaces = Vec::new();
+    for entry in of_repository(&state, repository) {
+        record::remove(tx, &entry.id);
+        spaces.extend(entry.space_id.clone());
+    }
+    spaces
 }
 
 /// The job entries [`forget_unlisted`] keeps and the spaces of those it
@@ -118,83 +120,50 @@ pub struct Unlisted {
 /// Forget `repository`'s waiting job entries whose handles are not among
 /// `listed`.
 pub fn forget_unlisted(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     repository: &RepositoryId,
     listed: &HashSet<String>,
-) -> Result<Unlisted> {
+) -> Unlisted {
+    let state = tx.state();
     let mut unlisted = Unlisted::default();
-    for entry in handled_entries(db, repository)? {
-        if entry.state == QueueState::Queued && !listed.contains(&entry.handle) {
-            remove(db, &entry.id)?;
-            unlisted.forgotten.extend(entry.space);
+    for entry in of_repository(&state, repository) {
+        let Starts::Job { handle, .. } = &entry.starts else {
+            continue;
+        };
+        if entry.state == EntryState::Queued && !listed.contains(handle) {
+            record::remove(tx, &entry.id);
+            unlisted.forgotten.extend(entry.space_id.clone());
         } else {
-            unlisted.kept.insert(entry.handle);
+            unlisted.kept.insert(handle.clone());
         }
     }
-    Ok(unlisted)
+    unlisted
 }
 
 /// The space the job entry `id` names, if it is still queued or admitted.
-pub fn space_of(db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
-    let space: Option<Option<SpaceId>> = db
-        .query_row(
-            "SELECT space_id FROM agent_queue WHERE id=?1 AND kind=?2",
-            params![id, QueueKind::Job],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(space.flatten())
+pub fn space_of(state: &State, id: &QueueEntryId) -> Option<SpaceId> {
+    job_entry(state, id)?.space_id.clone()
 }
 
 /// The job entry that names the space `space`, if one does.
-pub fn entry_of_space(db: &Connection, space: &SpaceId) -> Result<Option<SpaceJob>> {
-    Ok(db
-        .query_row(
-            "SELECT id,state,repository_id FROM agent_queue WHERE space_id=?1 AND kind=?2",
-            params![space, QueueKind::Job],
-            |row| {
-                Ok(SpaceJob {
-                    entry: row.get(0)?,
-                    state: row.get(1)?,
-                    repository: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
+pub fn entry_of_space(state: &State, space: &SpaceId) -> Option<SpaceJob> {
+    (shoal_store::agent_queue::of_space(state, space).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Job)
+        .find_map(|entry| {
+            Some(SpaceJob {
+                entry: entry.id.clone(),
+                state: entry.state.into(),
+                repository: entry.repository_id.clone()?,
+            })
+        })
 }
 
 /// The spaces the job entries name, waiting or admitted.
-pub fn spaces(db: &Connection) -> Result<HashSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM agent_queue WHERE kind=?1 AND space_id IS NOT NULL")?
-        .query_map([QueueKind::Job], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// A job entry with the forge's handle of its job.
-struct HandledEntry {
-    id: QueueEntryId,
-    handle: String,
-    state: QueueState,
-    space: Option<SpaceId>,
-}
-
-/// Each job entry of `repository`, waiting or admitted, with its job's
-/// handle.
-fn handled_entries(db: &Connection, repository: &RepositoryId) -> Result<Vec<HandledEntry>> {
-    Ok(db
-        .prepare(
-            "SELECT id,handle,state,space_id FROM agent_queue WHERE repository_id=?1 AND kind=?2",
-        )?
-        .query_map(params![repository, QueueKind::Job], |row| {
-            Ok(HandledEntry {
-                id: row.get(0)?,
-                handle: row.get(1)?,
-                state: row.get(2)?,
-                space: row.get(3)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn spaces(state: &State) -> HashSet<SpaceId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Job)
+        .filter_map(|entry| entry.space_id.clone())
+        .collect()
 }
 
 #[cfg(test)]

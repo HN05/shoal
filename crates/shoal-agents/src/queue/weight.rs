@@ -3,7 +3,6 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_store::State;
 
 use super::store::QueuedRow;
@@ -93,7 +92,7 @@ impl Agents {
                 Ok((
                     execution_modes(tx.state(), &spaces)?,
                     spaces,
-                    queue_repositories(tx)?,
+                    queue_repositories(tx.state()),
                     crate::saved_agents::rows::by_space(tx.state()),
                 ))
             })
@@ -195,9 +194,8 @@ fn execution_modes(
 
 /// The repositories with a queue entry, `None` for an entry of a chat
 /// without one.
-fn queue_repositories(db: &Connection) -> Result<HashSet<Option<RepositoryId>>> {
-    Ok(db
-        .prepare("SELECT DISTINCT repository_id FROM agent_queue")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn queue_repositories(state: &State) -> HashSet<Option<RepositoryId>> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .map(|entry| entry.repository_id.clone())
+        .collect()
 }

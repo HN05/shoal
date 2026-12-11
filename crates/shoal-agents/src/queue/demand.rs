@@ -33,7 +33,7 @@ impl Agents {
                 Ok((
                     agent_time::running_since(tx, since, now)?,
                     run_usage::busy_since(tx.state(), since),
-                    queued_rows(tx, &*records)?,
+                    queued_rows(tx.state(), &*records),
                 ))
             })
             .await?;

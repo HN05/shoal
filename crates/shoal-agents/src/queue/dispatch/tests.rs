@@ -1,3 +1,5 @@
+use crate::state::QueueState;
+use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
@@ -5,24 +7,22 @@ use crate::queue::waits::WaitKind;
 use std::collections::HashSet;
 
 /// Record a launch `id` in `state`, whose start carries an environment.
-fn launch(db: &Write<'_>, id: &str, state: QueueState) {
+fn launch(db: &Write<'_>, id: &str, state: EntryState) {
     let entry = crate::queue::store::seeds::QueueEntry::new(id, QueueKind::Launch, state);
     crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
 }
 
 /// When marking `id` starting saw it, as its row keeps it.
 fn seen_at(db: &Write<'_>, id: &str) -> Option<UnixTime> {
-    crate::queue::store::seeds::entry(db, id, |row| {
-        Ok(crate::queue::store::record::of(row)?.seen_at)
-    })
-    .unwrap()
+    crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.queued.entry().seen_at)
+        .unwrap()
 }
 
 #[test]
 fn a_waiting_launch_starts_and_records_when() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
-    launch(&db, "a", QueueState::Queued);
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    launch(&db, "a", EntryState::Queued);
     let now = UnixTime::now();
     let start = mark_entry_starting(&db, "a".into(), now, None, &HashSet::new()).unwrap();
     assert_eq!(start.map(|start| start.id), Some("a".into()));
@@ -32,8 +32,8 @@ fn a_waiting_launch_starts_and_records_when() {
 #[test]
 fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
-    launch(&db, "a", QueueState::Starting);
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    launch(&db, "a", EntryState::Starting);
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
     assert!(start.unwrap().is_none());
     assert_eq!(seen_at(&db, "a"), None);
@@ -42,7 +42,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
 #[test]
 fn a_launch_that_left_the_queue_gives_no_start() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
     assert!(start.unwrap().is_none());
 }
@@ -54,20 +54,20 @@ fn launch_in_moving_chat(db: &Write<'_>) -> SpaceId {
     seeds::chat(db, &chat).unwrap();
     let entry = crate::queue::store::seeds::QueueEntry {
         space: Some(chat.id.clone()),
-        ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
+        ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, EntryState::Queued)
     };
     crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
     chat.id
 }
 
 fn state(db: &Write<'_>, id: &str) -> QueueState {
-    crate::queue::store::seeds::entry(db, id, |row| row.get("state")).unwrap()
+    crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.state()).unwrap()
 }
 
 #[test]
 fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = launch_in_moving_chat(&db);
 
     let moving = HashSet::from([chat]);
@@ -79,7 +79,7 @@ fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
 #[test]
 fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = launch_in_moving_chat(&db);
 
     let moving = HashSet::from([chat.clone()]);
@@ -232,8 +232,8 @@ fn recorded_waits(db: &Write<'_>) -> Vec<String> {
 #[test]
 fn a_launch_that_starts_records_its_wait_once() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
-    launch(&db, "a", QueueState::Queued);
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    launch(&db, "a", EntryState::Queued);
     let now = UnixTime::from_seconds(100);
 
     mark_entry_starting(
@@ -260,7 +260,7 @@ fn a_launch_that_starts_records_its_wait_once() {
 #[test]
 fn a_launch_a_move_keeps_waiting_records_no_wait() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let moving = HashSet::from([launch_in_moving_chat(&db)]);
 
     let now = UnixTime::from_seconds(100);

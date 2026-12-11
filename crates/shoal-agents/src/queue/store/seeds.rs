@@ -1,28 +1,26 @@
-//! The queue entries tests record, and the rows they read where the queue
-//! offers no operation that reads them.
-use anyhow::{Result, bail};
-use rusqlite::{Connection, Row, params};
+//! The queue entries tests record, and the entries they read where the
+//! queue offers no operation that reads them.
+use anyhow::{Context, Result, bail};
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
 use shoal_protocol::model::QueuedJob;
-use shoal_protocol::state::{QueueKind, QueueState};
+use shoal_protocol::state::QueueKind;
 use shoal_protocol::time::UnixTime;
-use shoal_store::Read;
-use shoal_store::jobs::JobColumns;
+use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
+use shoal_store::jobs::StoredJob;
+use shoal_store::{Read, State, Write};
 
 use std::collections::BTreeMap;
 
-use shoal_store::records::Json;
-
-use super::record::{JobEntry, LaunchEntry, QueuedRecord, RestoreEntry, StoredEntry, StoredQueued};
+use super::record::{self, Entry, JobEntry, LaunchEntry, RestoreEntry, StoredEntry, StoredQueued};
 
 /// An entry of the agent queue a test records.
 pub struct QueueEntry {
     pub id: QueueEntryId,
     pub kind: QueueKind,
-    pub state: QueueState,
+    pub state: EntryState,
     pub repository: Option<RepositoryId>,
     pub space: Option<SpaceId>,
     /// The execution a restore brings back.
@@ -38,7 +36,7 @@ impl QueueEntry {
     /// The entry `id` of `kind` in `state`, named after its ID, of no
     /// repository, space, execution or job, queued by the user at the
     /// epoch.
-    pub fn new(id: &str, kind: QueueKind, state: QueueState) -> Self {
+    pub fn new(id: &str, kind: QueueKind, state: EntryState) -> Self {
         Self {
             id: id.into(),
             kind,
@@ -56,8 +54,13 @@ impl QueueEntry {
 
 /// Record `entry`, whose launch plans nothing and whose launch or restore
 /// starts Claude Code, as a job's starts no agent.
-pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
-    let job = (entry.job.as_ref()).map(JobColumns::of);
+pub fn queue_entry(tx: &Write<'_>, entry: &QueueEntry) -> Result<()> {
+    let queued = queued(entry)?;
+    queue_entry_as(tx, entry, queued)
+}
+
+/// What [`queue_entry`] records `entry` to start.
+fn queued(entry: &QueueEntry) -> Result<StoredQueued> {
     let claude = || {
         StoredEntry::new(
             entry.name.as_str().into(),
@@ -65,7 +68,7 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
             entry.created_at,
         )
     };
-    let queued = match entry.kind {
+    Ok(match entry.kind {
         QueueKind::Launch => StoredQueued::Launch(Box::new(LaunchEntry {
             entry: claude(),
             plan: serde_json::from_value(serde_json::json!({"launch": {}}))?,
@@ -88,86 +91,80 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
             },
         }),
         QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
+    })
+}
+
+/// Record `entry`, which starts as `queued` says.
+fn queue_entry_as(tx: &Write<'_>, entry: &QueueEntry, queued: StoredQueued) -> Result<()> {
+    let starts = match entry.kind {
+        QueueKind::Launch => Starts::Launch,
+        QueueKind::Restore => Starts::Restore {
+            execution_id: entry
+                .execution
+                .clone()
+                .context("a restore names its execution")?,
+        },
+        QueueKind::Job => {
+            let job = entry.job.as_ref().context("a job's entry names its job")?;
+            Starts::Job {
+                job: StoredJob::of(job),
+                handle: job.job.handle.clone(),
+            }
+        }
+        QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
     };
-    db.execute(
-        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,job,handle)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-        params![
-            entry.id,
-            entry.kind,
-            entry.state,
-            entry.repository,
-            entry.space,
-            entry.execution,
-            job.as_ref().map(|job| &job.job),
-            job.as_ref().map(|job| &job.handle),
-        ],
-    )?;
-    db.execute(
-        "INSERT INTO queue_entries(entry_id,record) VALUES (?1,?2)",
-        params![entry.id, Json::<QueuedRecord>::new(queued)],
-    )?;
+    let row = StoredQueueEntry {
+        id: entry.id.clone(),
+        number: record::next_number(tx),
+        state: entry.state,
+        starts,
+        repository_id: entry.repository.clone(),
+        space_id: entry.space.clone(),
+        scope_space_id: None,
+    };
+    record::insert(tx, row, queued);
     Ok(())
 }
 
 /// Record `entry` with `record`, the JSON of its record, in place of the
 /// one [`queue_entry`] gives it.
 pub fn queue_entry_with(
-    db: &Connection,
+    tx: &Write<'_>,
     entry: &QueueEntry,
     record: serde_json::Value,
 ) -> Result<()> {
-    queue_entry(db, entry)?;
     let queued: StoredQueued = serde_json::from_value(record)?;
     anyhow::ensure!(queued.kind() == entry.kind, "the record is of another kind");
-    db.execute(
-        "UPDATE queue_entries SET record=?2 WHERE entry_id=?1",
-        params![entry.id, Json::<QueuedRecord>::new(queued)],
-    )?;
-    Ok(())
+    queue_entry_as(tx, entry, queued)
 }
 
 /// What `read` reads of each launch queued in a chat, oldest first, while
 /// it waits or starts.
 pub fn chat_launches<T>(
     db: &Read<'_>,
-    mut read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    mut read: impl FnMut(Entry<'_>) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let mut statement = db.prepare(
-        "SELECT q.*,(SELECT record FROM queue_entries WHERE entry_id=q.id) AS record
-         FROM agent_queue q WHERE q.kind='launch' ORDER BY q.seq",
-    )?;
-    let mut rows = statement.query([])?;
     let mut launches = Vec::new();
-    while let Some(row) = rows.next()? {
-        let space: Option<SpaceId> = row.get("space_id")?;
-        if let Some(space) = space
-            && shoal_store::spaces::is_chat(db.state(), &space)
+    for entry in record::entries(db.state()) {
+        if entry.kind() == QueueKind::Launch
+            && let Some(space) = entry.space()
+            && shoal_store::spaces::is_chat(db.state(), space)
         {
-            launches.push(read(row)?);
+            launches.push(read(entry)?);
         }
     }
     Ok(launches)
 }
 
 /// What `read` reads of the queue entry `id`, while it waits or starts.
-pub fn entry<T>(
-    db: &Connection,
-    id: &str,
-    read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
-) -> Result<T> {
-    Ok(db.query_row(
-        "SELECT *,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record
-         FROM agent_queue WHERE id=?1",
-        [id],
-        read,
-    )?)
+pub fn entry<T>(state: &State, id: &str, read: impl FnOnce(Entry<'_>) -> T) -> Result<T> {
+    let entry = record::entry(state, &id.into()).with_context(|| format!("no entry {id}"))?;
+    Ok(read(entry))
 }
 
 /// How many entries the queue records.
-pub fn entry_count(db: &Connection) -> Result<usize> {
-    let count: i64 = db.query_row("SELECT COUNT(*) FROM agent_queue", [], |row| row.get(0))?;
-    Ok(usize::try_from(count)?)
+pub fn entry_count(state: &State) -> usize {
+    record::entries(state).len()
 }
 
 #[cfg(test)]

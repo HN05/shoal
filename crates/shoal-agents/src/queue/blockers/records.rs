@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_store::agent_queue::AgentQueueKind;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write, kind_ids};
 
@@ -26,9 +27,8 @@ shoal_store::stored_record! {
 }
 
 /// A blocker goes with its entry.
-const ENTRY: Reference<StoredBlocker> = Reference::table(
+const ENTRY: Reference<StoredBlocker> = Reference::kind::<AgentQueueKind>(
     "entry",
-    ("agent_queue", "id"),
     |blocker| Some(Key::new(blocker.entry_id.as_str())),
     OnRemove::Cascade,
 );

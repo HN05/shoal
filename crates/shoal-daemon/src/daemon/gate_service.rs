@@ -118,7 +118,7 @@ impl Queue for Manager {
         stop: Box<dyn FnOnce() + Send + Sync>,
     ) -> BoxFuture<'a, Result<Box<dyn Admission + 'a>>> {
         Box::pin(async move {
-            let queued_after = self.store.read(|db| agent_queue::last_seq(db)).await?;
+            let queued_after = agent_queue::last_number(&self.store.state());
             let serving = Serving {
                 space: space.clone(),
                 queued_after,

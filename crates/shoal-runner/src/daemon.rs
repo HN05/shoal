@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_curves::Programs;
 use shoal_daemon_base::callers::Caller;
@@ -491,25 +490,21 @@ pub trait QueueRecords: Send + Sync {
     fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId)
     -> Result<Vec<SpaceId>>;
 
-    fn waiting_jobs(&self, db: &Connection)
-    -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
+    fn waiting_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
 
     fn waiting_job_entries(
         &self,
-        db: &Connection,
+        db: &State,
         repository: &RepositoryId,
     ) -> Result<Vec<WaitingEntry>>;
 
-    fn admitted_jobs(
-        &self,
-        db: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
+    fn admitted_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
 
     /// `repository`'s job entries admission let start, as
     /// [`Self::waiting_job_entries`] reads the waiting ones.
     fn admitted_job_entries(
         &self,
-        db: &Connection,
+        db: &State,
         repository: &RepositoryId,
     ) -> Result<Vec<WaitingEntry>>;
 
@@ -541,12 +536,12 @@ pub trait QueueRecords: Send + Sync {
     ) -> Result<()>;
 
     /// The space the job entry `id` names, while it is queued or admitted.
-    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>>;
+    fn job_space(&self, db: &State, id: &QueueEntryId) -> Result<Option<SpaceId>>;
 
     /// The job entry that names the space `space`, if one does.
     fn job_entry_of_space(
         &self,
-        db: &Connection,
+        db: &State,
         space: &SpaceId,
     ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>>;
 }

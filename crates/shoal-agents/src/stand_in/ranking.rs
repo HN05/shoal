@@ -19,7 +19,7 @@ impl Ranking for Recorded {
             let entries = (agents.store)
                 .read(move |tx| {
                     crate::queue::ranking::entries::waiting(
-                        tx,
+                        tx.state(),
                         &HashMap::new(),
                         &|_| Ok(false),
                         &oneshots,

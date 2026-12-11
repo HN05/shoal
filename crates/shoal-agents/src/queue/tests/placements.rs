@@ -1,5 +1,6 @@
 use super::*;
-use crate::queue::{placements::PooledStart, store::QueueLifecycle};
+use crate::queue::{placements::PooledStart, store::transition};
+use shoal_store::agent_queue::EntryState;
 use shoal_store::transitions::Transition;
 
 /// Queue the agent of the new `workspace`, as a claimed start does.
@@ -71,8 +72,7 @@ async fn an_admitted_launch_stands_queued_until_its_agent_starts() {
     let id = entry.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            let queued = [QueueState::Queued];
-            let moved = QueueLifecycle::transition(db, &id, &queued, QueueState::Starting)?;
+            let moved = transition(db, &id, &[EntryState::Queued], EntryState::Starting);
             assert_eq!(moved, Transition::Moved);
             Ok(())
         })

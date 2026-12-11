@@ -14,7 +14,7 @@ use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::{Connection, params};
+use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
 
 use super::Start;
 use super::store::record::StoredEntry;
@@ -76,7 +76,7 @@ struct Restore {
     /// wait for memory.
     by_user: bool,
     /// Queued, or starting at once.
-    state: QueueState,
+    state: EntryState,
 }
 
 impl Restore {
@@ -95,7 +95,7 @@ impl Restore {
             env: env.clone(),
             asleep,
             by_user: false,
-            state: QueueState::Queued,
+            state: EntryState::Queued,
         })
     }
 
@@ -112,7 +112,7 @@ impl Restore {
     fn starting(self, id: QueueEntryId) -> Self {
         Self {
             id,
-            state: QueueState::Starting,
+            state: EntryState::Starting,
             ..self
         }
     }
@@ -128,7 +128,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         shoal_store::require_ready(&tx.state(), &restore.target.id)
             .context("restore agents in a ready workspace")?;
     }
-    if restore.state == QueueState::Queued && keep_wrapper_restore(tx, restore)? {
+    if restore.state == EntryState::Queued && keep_wrapper_restore(tx, restore)? {
         return Ok(());
     }
     ensure!(
@@ -138,12 +138,8 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         Selector::from(restore.target.number)
     );
     ensure!(
-        restore.state == QueueState::Queued
-            || !shoal_store::exists(
-                tx,
-                "SELECT 1 FROM agent_queue WHERE execution_id=?1",
-                [&restore.execution],
-            )?,
+        restore.state == EntryState::Queued
+            || super::store::restore_of(&tx.state(), &restore.execution).is_none(),
         "the restore of {} is already in the agent queue",
         restore.target.name
     );
@@ -160,29 +156,28 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     };
     // A restore of the execution recorded already keeps its place, Shoal's
     // own only while this one is too.
-    if let Some(queued) = record_restore_of(tx, &restore.execution)? {
+    if let Some(queued) = super::store::restore_of(&tx.state(), &restore.execution) {
         update_kept(tx, &queued, restore)?;
         return Ok(());
     }
-    tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,execution_id,state,space_id)
-         VALUES (?1,?2,?3,?4,?5,?6)",
-        params![
-            restore.id,
-            QueueKind::Restore,
-            restore.target.repository,
-            restore.execution,
-            restore.state,
-            restore.target.id,
-        ],
-    )?;
+    let row = StoredQueueEntry {
+        id: restore.id.clone(),
+        number: super::store::record::next_number(tx),
+        state: restore.state,
+        starts: Starts::Restore {
+            execution_id: restore.execution.clone(),
+        },
+        repository_id: restore.target.repository.clone(),
+        space_id: Some(restore.target.id.clone()),
+        scope_space_id: None,
+    };
     let queued = StoredQueued::Restore(RestoreEntry {
         entry: record,
         env: Some(restore.env.clone()),
         automatic: restore.automatic(),
         by_user: restore.by_user,
     });
-    super::store::record::put(tx, &restore.id, &queued)?;
+    super::store::record::insert(tx, row, queued);
     Ok(())
 }
 
@@ -190,7 +185,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
 /// in place, no longer automatic unless `restore` is, returning whether the
 /// wrapper has one.
 fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
-    let Some(id) = wrapper_restore(db, &restore.execution)? else {
+    let Some(id) = wrapper_restore(&db.state(), &restore.execution) else {
         return Ok(false);
     };
     update_kept(db, &id, restore)
@@ -207,11 +202,6 @@ fn update_kept(db: &Write<'_>, id: &QueueEntryId, restore: &Restore) -> Result<b
             kept.by_user |= by_user;
         }
     })
-}
-
-/// The entry of `execution`'s restore, while it is in the queue.
-fn record_restore_of(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
-    super::store::restore_of(db, execution)
 }
 
 /// A restore a stopped agent requested, which the queue records once its
@@ -294,53 +284,46 @@ fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
 }
 
 /// The workspaces with a restore in the queue.
-fn restoring_workspaces(db: &Connection) -> Result<HashSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT DISTINCT space_id FROM agent_queue WHERE kind=?1")?
-        .query_map([QueueKind::Restore], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn restoring_workspaces(state: &State) -> HashSet<SpaceId> {
+    (restores(state).into_iter())
+        .map(|queued| queued.space)
+        .collect()
 }
 
-fn stopped_restores(db: &Connection) -> Result<HashSet<ExecutionId>> {
-    Ok((restores(db)?.into_iter())
+fn stopped_restores(state: &State) -> HashSet<ExecutionId> {
+    (restores(state).into_iter())
         .filter(|queued| queued.restore.env.is_some())
         .map(|queued| queued.execution)
-        .collect())
+        .collect()
 }
 
 /// The stopped agents of the space `id` whose restore is in the queue, with
 /// whether it is starting.
-fn space_restores(tx: &Connection, id: &SpaceId) -> Result<Vec<(ExecutionId, bool)>> {
-    Ok(tx
-        .prepare("SELECT execution_id, state=?3 FROM agent_queue WHERE space_id=?1 AND kind=?2")?
-        .query_map(
-            params![id, QueueKind::Restore, QueueState::Starting],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?
-        .collect::<rusqlite::Result<_>>()?)
+fn space_restores(state: &State, id: &SpaceId) -> Vec<(ExecutionId, bool)> {
+    (shoal_store::agent_queue::of_space(state, id).into_iter())
+        .filter_map(|entry| {
+            let starting = entry.state == EntryState::Starting;
+            Some((entry.execution()?.clone(), starting))
+        })
+        .collect()
 }
 
 /// Each waiting restore the daemon starts: its ID, workspace and execution.
-fn waiting_restores(db: &Connection) -> Result<Vec<(QueueEntryId, SpaceId, ExecutionId)>> {
-    Ok((restores(db)?.into_iter())
+fn waiting_restores(state: &State) -> Vec<(QueueEntryId, SpaceId, ExecutionId)> {
+    (restores(state).into_iter())
         .filter(|queued| queued.restore.env.is_some() && queued.state == QueueState::Queued)
         .map(|queued| (queued.id, queued.space, queued.execution))
-        .collect())
+        .collect()
 }
 
 /// Each restore whose waiting wrapper is gone, since its execution has
 /// ended and no wrapper can reattach to it: its space and execution.
-fn orphaned_restores(db: &Read<'_>) -> Result<Vec<(SpaceId, ExecutionId)>> {
-    let mut orphaned = Vec::new();
-    for queued in restores(db)?
-        .into_iter()
+fn orphaned_restores(state: &State) -> Vec<(SpaceId, ExecutionId)> {
+    (restores(state).into_iter())
         .filter(|queued| queued.restore.env.is_none())
-    {
-        if shoal_store::executions::get(db.state(), &queued.execution).is_none() {
-            orphaned.push((queued.space, queued.execution));
-        }
-    }
-    Ok(orphaned)
+        .filter(|queued| shoal_store::executions::get(state, &queued.execution).is_none())
+        .map(|queued| (queued.space, queued.execution))
+        .collect()
 }
 
 /// Take over the restore of `execution`, whose waiting wrapper is gone, from
@@ -353,11 +336,8 @@ fn take_over(
     inherited: &Environment,
 ) -> Result<()> {
     let Some(record) = record else {
-        super::store::delete_entries(
-            db,
-            "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
-            [execution],
-        )?;
+        let restore = super::store::restore_of(&db.state(), execution);
+        super::store::remove_entries(db, restore.as_slice())?;
         return Ok(());
     };
     let env = crate::terminal::detached_start_environment(record.origin.as_ref(), inherited);
@@ -373,10 +353,10 @@ fn adopt(
     env: &BTreeMap<String, String>,
     asleep: &Asleep,
 ) -> Result<()> {
-    let Some(id) = wrapper_restore(db, execution)? else {
+    let Some(id) = wrapper_restore(&db.state(), execution) else {
         return Ok(());
     };
-    if !super::store::wait_again(db, &id)? {
+    if !super::store::wait_again(db, &id) {
         return Ok(());
     }
     super::store::record::update_queued(db, &id, |queued| {
@@ -391,10 +371,10 @@ fn adopt(
 }
 
 /// The entry of the restore a waiting wrapper carries out for `execution`.
-fn wrapper_restore(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
-    Ok((restores(db)?.into_iter())
+fn wrapper_restore(state: &State, execution: &ExecutionId) -> Option<QueueEntryId> {
+    (restores(state).into_iter())
         .find(|queued| queued.execution == *execution && queued.restore.env.is_none())
-        .map(|queued| queued.id))
+        .map(|queued| queued.id)
 }
 
 /// A restore the daemon starts that Shoal queued on its own.
@@ -407,8 +387,8 @@ struct AutomaticRestore {
 }
 
 /// Each restore the daemon starts that Shoal queued on its own, in `state`.
-fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<AutomaticRestore>> {
-    Ok((restores(db)?.into_iter())
+fn automatic_restores(records: &State, state: QueueState) -> Vec<AutomaticRestore> {
+    (restores(records).into_iter())
         .filter(|queued| {
             queued.state == state && queued.restore.env.is_some() && queued.restore.automatic
         })
@@ -419,19 +399,16 @@ fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<Automati
             execution: queued.execution,
             agent: queued.restore.entry.agent,
         })
-        .collect())
+        .collect()
 }
 
 /// The IDs of the waiting restores whose stopped agent or last session is
 /// gone.
-fn resolved_restores(db: &Read<'_>) -> Result<Vec<QueueEntryId>> {
-    let mut resolved = Vec::new();
-    for (id, _, execution) in waiting_restores(db)? {
-        if saved_agent(db.state(), &execution).is_none() {
-            resolved.push(id);
-        }
-    }
-    Ok(resolved)
+fn resolved_restores(state: &State) -> Vec<QueueEntryId> {
+    (waiting_restores(state).into_iter())
+        .filter(|(_, _, execution)| saved_agent(state, execution).is_none())
+        .map(|(id, ..)| id)
+        .collect()
 }
 
 /// The record of the agent stopped as `execution`, if it saved one.
@@ -473,15 +450,11 @@ fn saved_agent(state: &State, execution: &ExecutionId) -> Option<crate::agent::A
 /// Delete the restores the daemon starts of `workspace_id`'s stopped agents,
 /// returning their executions.
 fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<ExecutionId>> {
-    let stopped = (restores(db)?.into_iter())
+    let stopped = (restores(&db.state()).into_iter())
         .filter(|queued| queued.space == *workspace_id && queued.restore.env.is_some());
     let mut cancelled = Vec::new();
     for queued in stopped {
-        super::store::delete_entries(
-            db,
-            "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
-            [queued.id],
-        )?;
+        super::store::remove_entries(db, std::slice::from_ref(&queued.id))?;
         cancelled.push(queued.execution);
     }
     Ok(cancelled)
@@ -490,20 +463,22 @@ fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec
 /// Return the entries `ids` that still start to their place in the queue.
 fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
-        super::store::return_start(db, id)?;
+        super::store::return_start(db, id);
     }
     Ok(())
 }
 
 /// Delete the entries `ids` that still wait; a starting one belongs to its agent.
 fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
-    for id in ids {
-        super::store::delete_entries(
-            db,
-            "DELETE FROM agent_queue WHERE id=?1 AND state=?2 RETURNING execution_id",
-            params![id, QueueState::Queued],
-        )?;
-    }
+    let state = db.state();
+    let waiting: Vec<QueueEntryId> = (ids.iter())
+        .filter(|id| {
+            shoal_store::agent_queue::get(&state, id)
+                .is_some_and(|entry| entry.state == EntryState::Queued)
+        })
+        .cloned()
+        .collect();
+    super::store::remove_entries(db, &waiting)?;
     Ok(())
 }
 
@@ -665,7 +640,7 @@ impl Agents {
         let (id, records) = (id.to_owned(), self.records.clone());
         (self.store)
             .read(move |db| {
-                let queued = (restores(db)?.into_iter())
+                let queued = (restores(db.state()).into_iter())
                     .filter(|queued| queued.space == id)
                     .map(|queued| queued.execution);
                 let requested = requests_queued_in_time(db, &*records, &id)?;
@@ -726,7 +701,7 @@ impl Agents {
         let inherited = self.config.inherited().clone();
         (self.store)
             .write(move |db| {
-                for (_, execution) in orphaned_restores(&db.read())? {
+                for (_, execution) in orphaned_restores(&db.state()) {
                     let record = saved_record(&db.state(), &execution);
                     take_over(db, &execution, record.as_ref(), &inherited)?;
                 }
@@ -763,7 +738,7 @@ impl Agents {
     pub async fn return_recovery_starts(&self) -> Result<()> {
         let starts = self
             .store
-            .read(move |db| automatic_restores(db, QueueState::Starting))
+            .read(move |db| Ok(automatic_restores(db.state(), QueueState::Starting)))
             .await?;
         let mut ids = Vec::new();
         for restore in starts {
@@ -782,7 +757,7 @@ impl Agents {
     async fn load_restores(&self, state: QueueState) -> Result<Vec<AutomaticRestore>> {
         (self.store)
             .read(move |db| {
-                let mut restores = automatic_restores(db, state)?;
+                let mut restores = automatic_restores(db.state(), state);
                 restores.retain(|restore| {
                     let stopped = super::wake::stopped_in(db.state(), &restore.execution);
                     stopped == super::wake::Stopped::ForLoad
@@ -811,7 +786,7 @@ impl Agents {
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
         self.store
-            .write(|db| delete_waiting(db, &resolved_restores(&db.read())?))
+            .write(|db| delete_waiting(db, &resolved_restores(&db.state())))
             .await
     }
 
@@ -878,7 +853,7 @@ impl Agents {
     pub async fn pending_restore_workspaces(&self) -> Result<HashSet<SpaceId>> {
         (self.store)
             .read(move |db| {
-                let mut pending = restoring_workspaces(db)?;
+                let mut pending = restoring_workspaces(db.state());
                 pending.extend(crate::restarts::record::renewing_spaces(db.state())?);
                 for space in shoal_store::spaces::all_facts(db.state()) {
                     if !crate::saved_agents::rows::restore_requests(db.state(), &space.id)
@@ -895,7 +870,7 @@ impl Agents {
     /// The executions of stopped agents whose restore the daemon starts from
     /// the queue, unlike one a waiting wrapper restores.
     pub async fn queued_stopped_restores(&self) -> Result<HashSet<ExecutionId>> {
-        self.store.read(|db| stopped_restores(db)).await
+        Ok(stopped_restores(&self.store.state()))
     }
 
     /// Whether a restore in the queue is about to run the agent of the space
@@ -905,7 +880,7 @@ impl Agents {
         let space = id.to_owned();
         (self.store)
             .read(move |tx| {
-                for (execution, starting) in space_restores(tx, &space)? {
+                for (execution, starting) in space_restores(tx.state(), &space) {
                     if starting || converted(tx.state(), &execution) {
                         return Ok(true);
                     }
@@ -920,7 +895,7 @@ impl Agents {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let started = matches!(super::store::record::get(db, &id)?,
+                let started = matches!(super::store::record::get(db.state(), &id),
                     Some(StoredQueued::Restore(restore)) if restore.env.is_some());
                 Ok(started)
             })

@@ -7,12 +7,11 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{OptionalExtension, params};
 
 use super::{
     Grant,
     blockers::Readiness,
-    store::{ENTRY_COLUMNS, entry as queue_entry},
+    store::{entry as queue_entry, record},
 };
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -306,13 +305,10 @@ impl Agents {
     pub async fn launch_spaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
             .read(|db| {
-                Ok(db
-                    .prepare(
-                        "SELECT DISTINCT space_id FROM agent_queue
-                         WHERE space_id IS NOT NULL AND kind=?1",
-                    )?
-                    .query_map(params![QueueKind::Launch], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?)
+                Ok(super::store::spaces_of_kinds(
+                    db.state(),
+                    &[QueueKind::Launch],
+                ))
             })
             .await
     }
@@ -358,40 +354,37 @@ impl Agents {
 /// preparation of the workspace a launch waited to open then waits for its
 /// stopped agent.
 pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) -> Result<bool> {
-    let waits_in: Option<SpaceId> = db
-        .query_row(
-            "SELECT space_id FROM agent_queue WHERE id=?1 AND state=?2",
-            params![id, QueueState::Queued],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    let opens = match waits_in {
-        Some(space) if shoal_store::spaces::is_workspace(&db.state(), &space) => Some(space),
+    let state = db.state();
+    let Some(waiting) = shoal_store::agent_queue::get(&state, id)
+        .filter(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
+    else {
+        return Ok(false);
+    };
+    let opens = match &waiting.space_id {
+        Some(space) if shoal_store::spaces::is_workspace(&state, space) => Some(space),
         _ => None,
     };
-    let deleted = super::store::delete_entries(
-        db,
-        "DELETE FROM agent_queue WHERE id=?1 AND state=?2 RETURNING execution_id",
-        params![id, QueueState::Queued],
-    )?;
-    if let (1, Some(workspace)) = (deleted, &opens) {
+    super::store::remove_entries(db, std::slice::from_ref(id))?;
+    if let Some(workspace) = opens {
         records.setups().note_preparation_stopped(db, workspace)?;
     }
-    Ok(deleted == 1)
+    Ok(true)
 }
 
 /// Delete the launches waiting or starting in `workspace_id`, returning them
 /// in queue order.
 fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
-    const LAUNCHES: &str = "FROM agent_queue WHERE space_id=?1 AND kind=?2";
-    let selection = params![workspace_id, QueueKind::Launch];
-    let launches = tx
-        .prepare(&format!("SELECT {ENTRY_COLUMNS} {LAUNCHES} ORDER BY seq"))?
-        .query_map(selection, queue_entry)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    tx.execute(&format!("DELETE {LAUNCHES}"), selection)?;
-    Ok(launches)
+    let state = tx.state();
+    let launches: Vec<_> = (record::of_space(&state, workspace_id).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch)
+        .collect();
+    let entries = (launches.iter().copied())
+        .map(queue_entry)
+        .collect::<Result<Vec<_>>>()?;
+    for launch in launches {
+        record::remove(tx, launch.id());
+    }
+    Ok(entries)
 }
 
 /// `entry`, refused unless it waits; `starting` says what to do with one

@@ -4,7 +4,7 @@ use super::*;
 /// shape: a launch of each plan, with and without what a launch may leave
 /// out, restores the daemon starts and those a waiting wrapper carries out,
 /// and a job.
-pub(super) fn queued() -> Vec<StoredQueued> {
+fn queued() -> Vec<StoredQueued> {
     let entry = || {
         StoredEntry::new(
             "fix-login".into(),
@@ -91,4 +91,28 @@ pub(super) fn queued() -> Vec<StoredQueued> {
             }),
     );
     queued
+}
+
+/// The records of [`queued`]'s starts, as their migration sample's entries
+/// keep them: each restore of a cause apart from the rest, and the restore
+/// of an unreported cause, which the sample gained later, by its own name.
+pub(super) fn samples() -> Vec<StoredQueuedEntry> {
+    let queued = queued();
+    let causes = shoal_protocol::test_support::end_causes::samples().len();
+    let rest = queued.len() - causes;
+    let mut numbered = (0..).map(|at| format!("cause-{at}"));
+    let ids = (0..rest).map(|at| format!("entry-{at}"));
+    let ids = ids.chain(
+        (queued[rest..].iter()).map(|queued| match &queued.entry().cause {
+            Some(EndCause::Unreported) => "unreported".to_owned(),
+            _ => numbered.next().unwrap(),
+        }),
+    );
+    let ids: Vec<String> = ids.collect();
+    (ids.into_iter().zip(queued))
+        .map(|(id, queued)| StoredQueuedEntry {
+            entry_id: id.into(),
+            queued,
+        })
+        .collect()
 }

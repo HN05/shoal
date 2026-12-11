@@ -2,10 +2,10 @@
 //! applies however an agent started.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::State;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::params;
 
 use super::weight::Light;
 use crate::Agents;
@@ -89,22 +89,16 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
         .collect();
     // A CI job's runner holds no agent's slot.
     unknown.retain(|execution| !jobs.contains(&execution.space));
-    let starting = db
-        .prepare(
-            "SELECT repository_id,space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,execution_id FROM agent_queue
-             WHERE state=?1 AND kind!=?2",
-        )?
-        .query_map(params![QueueState::Starting, QueueKind::Job], |row| {
-            let record = super::store::record::of(row)?;
-            Ok(StartingEntry {
-                repository: row.get("repository_id")?,
-                space: row.get("space_id")?,
-                seen_at: record.seen_at,
-                execution: row.get("execution_id")?,
-                mode: record.mode,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let starting = (super::store::record::entries(db.state()).into_iter())
+        .filter(|entry| entry.state() == QueueState::Starting && entry.kind() != QueueKind::Job)
+        .map(|entry| StartingEntry {
+            repository: entry.core.repository_id.clone(),
+            space: entry.core.space_id.clone(),
+            seen_at: entry.queued.entry().seen_at,
+            execution: entry.core.execution().cloned(),
+            mode: entry.queued.entry().mode.clone(),
+        })
+        .collect();
     let stopped = (crate::saved_agents::rows::by_space(db.state()).into_iter())
         .flat_map(|(space, files)| {
             (files.into_iter())
@@ -118,26 +112,18 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
         starting,
         stopped,
         pool_claims: records.pool().pool_claims(db.state()),
-        waiting_at_once: waiting_at_once(db)?,
+        waiting_at_once: waiting_at_once(db.state()),
     })
 }
 
 /// The spaces whose launch waits in the queue to start at once once its
 /// preparation lets it.
-fn waiting_at_once(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
-    let waiting = db
-        .prepare(
-            "SELECT space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record FROM agent_queue
-             WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
-        )?
-        .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
-            Ok((row.get(0)?, super::store::record::of(row)?.starts_at_once))
-        })?
-        .collect::<rusqlite::Result<Vec<(SpaceId, bool)>>>()?;
-    Ok((waiting.into_iter())
-        .filter(|(_, at_once)| *at_once)
-        .map(|(space, _)| space)
-        .collect())
+fn waiting_at_once(state: &State) -> HashSet<SpaceId> {
+    (super::store::record::entries(state).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued)
+        .filter(|entry| entry.queued.entry().starts_at_once)
+        .filter_map(|entry| entry.space().cloned())
+        .collect()
 }
 
 impl Agents {

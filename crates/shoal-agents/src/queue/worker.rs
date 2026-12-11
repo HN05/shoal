@@ -138,7 +138,7 @@ impl Agents {
     async fn asleep_restores(&self, space: &Space) -> Result<Vec<QueueEntryId>> {
         let id = space.id.clone();
         (self.store)
-            .read(move |tx| super::store::asleep_restores(tx, &id))
+            .read(move |tx| Ok(super::store::asleep_restores(tx.state(), &id)))
             .await
     }
 
@@ -193,7 +193,7 @@ impl Agents {
         let id = space.id.clone();
         if self
             .store
-            .read(move |tx| super::store::queues_launch_in(tx, &id))
+            .read(move |tx| Ok(super::store::queues_launch_in(tx.state(), &id)))
             .await?
         {
             let space = space.number;

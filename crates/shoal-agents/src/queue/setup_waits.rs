@@ -5,11 +5,11 @@ use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
-use rusqlite::{OptionalExtension, params};
+use shoal_store::agent_queue::EntryState;
 
 use super::blockers;
-use super::store::record::StoredQueued;
-use super::store::{ENTRY_COLUMNS, copy_launch_waiting, entry};
+use super::store::record::{self, Entry, StoredQueued};
+use super::store::{copy_launch_waiting, entry};
 use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
 use crate::daemon::{Daemon, Records};
@@ -20,9 +20,13 @@ use crate::state::QueueState;
 use crate::state::WorkspaceState;
 use shoal_store;
 
-/// The waiting launches in the workspace `?1`, which wait for its failed
-/// setup, as `shoal resume` finds them among the queue's entries.
-const AWAITING_SETUP: &str = "FROM agent_queue WHERE kind=?2 AND state=?3 AND space_id=?1";
+/// The waiting launches in `workspace`, which wait for its failed setup,
+/// as `shoal resume` finds them among the queue's entries.
+fn awaiting_setup<'s>(state: &'s State, workspace: &SpaceId) -> Vec<Entry<'s>> {
+    (record::of_space(state, workspace).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued)
+        .collect()
+}
 
 /// A starting launch in a workspace whose setup failed.
 struct FailedStart {
@@ -58,7 +62,7 @@ impl Agents {
         }
         let workspace = workspace.to_owned();
         let released = (self.store)
-            .read(move |db| released_at_once(db, &workspace))
+            .read(move |db| Ok(released_at_once(db.state(), &workspace)))
             .await?;
         // A restore that runs the agent itself holds its entry meanwhile.
         let held = self.agent_queue.held();
@@ -100,9 +104,8 @@ impl Agents {
         let workspace = workspace.to_owned();
         self.store
             .read(move |db| {
-                let query = format!("SELECT {ENTRY_COLUMNS} {AWAITING_SETUP}");
-                let selection = params![workspace, QueueKind::Launch, QueueState::Queued];
-                Ok(db.query_row(&query, selection, entry).optional()?)
+                let waiting = awaiting_setup(db.state(), &workspace).into_iter().next();
+                waiting.map(entry).transpose()
             })
             .await
     }
@@ -130,14 +133,9 @@ pub(crate) fn give_launches(
     failed: Vec<(QueueEntryId, PermissionsConfig)>,
 ) -> Result<()> {
     for (id, given) in given_keys(waiting) {
-        let waits_in: Option<SpaceId> = tx
-            .query_row(
-                "SELECT space_id FROM agent_queue WHERE id=?1 AND state=?2",
-                params![id, QueueState::Queued],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten();
+        let waits_in: Option<SpaceId> = shoal_store::agent_queue::get(&tx.state(), &id)
+            .filter(|entry| entry.state == EntryState::Queued)
+            .and_then(|entry| entry.space_id.clone());
         let opens = match waits_in {
             Some(space) => shoal_store::spaces::is_workspace(&tx.state(), &space),
             None => false,
@@ -171,21 +169,11 @@ fn given_keys(
 
 /// The launches waiting to open `workspace` that their start asked to
 /// start at once and that nothing blocks any longer.
-fn released_at_once(db: &Read<'_>, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
-    let query = format!(
-        "SELECT id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record {AWAITING_SETUP}"
-    );
-    let selection = params![workspace, QueueKind::Launch, QueueState::Queued];
-    let waiting = db
-        .prepare(&query)?
-        .query_map(selection, |row| {
-            Ok((row.get(0)?, super::store::record::of(row)?.starts_at_once))
-        })?
-        .collect::<rusqlite::Result<Vec<(QueueEntryId, bool)>>>()?;
-    Ok((waiting.into_iter())
-        .filter(|(id, at_once)| *at_once && !super::blockers::records::blocked(db.state(), id))
-        .map(|(id, _)| id)
-        .collect())
+fn released_at_once(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
+    let released = (awaiting_setup(state, workspace).into_iter()).filter(|entry| {
+        entry.queued.entry().starts_at_once && !super::blockers::records::blocked(state, entry.id())
+    });
+    super::store::ids(released)
 }
 
 /// Whether this machine won the pooled start of `workspace` from the hub.
@@ -196,7 +184,7 @@ fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool 
 /// Let the at-once admission of each launch waiting to open `workspace`
 /// lapse.
 fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
-    for id in released_at_once(&db.read(), workspace)? {
+    for id in released_at_once(&db.state(), workspace) {
         super::store::record::update(db, &id, |record| record.starts_at_once = false)?;
     }
     Ok(())
@@ -223,19 +211,15 @@ fn failed_starts(tx: &Read<'_>) -> Result<Vec<FailedStart>> {
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
         .map(|space| space.id)
         .collect();
-    let starting = tx
-        .prepare(
-            "SELECT id,space_id FROM agent_queue
-             WHERE kind=?1 AND state=?2",
-        )?
-        .query_map(params![QueueKind::Launch, QueueState::Starting], |row| {
-            Ok((row.get(0)?, row.get::<_, Option<SpaceId>>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((starting.into_iter())
-        .filter_map(|(id, workspace)| {
-            let workspace = workspace.filter(|workspace| failed.contains(workspace))?;
-            Some(FailedStart { id, workspace })
+    let starting = (shoal_store::agent_queue::all(tx.state()).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Starting);
+    Ok(starting
+        .filter_map(|entry| {
+            let workspace = (entry.space_id.clone()).filter(|space| failed.contains(space))?;
+            Some(FailedStart {
+                id: entry.id.clone(),
+                workspace,
+            })
         })
         .collect())
 }
@@ -247,6 +231,6 @@ fn return_start(tx: &Write<'_>, start: FailedStart) -> Result<(QueueEntryId, Spa
     let id = QueueEntryId::generate();
     copy_launch_waiting(tx, &start.id, &id, &start.workspace)?;
     blockers::wait_for_setup(tx, &id, &start.workspace);
-    tx.execute("DELETE FROM agent_queue WHERE id=?1", [&start.id])?;
+    record::remove(tx, &start.id);
     Ok((id, start.workspace))
 }

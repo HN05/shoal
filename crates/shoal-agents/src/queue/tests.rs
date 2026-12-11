@@ -7,7 +7,6 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -114,11 +113,7 @@ pub(crate) async fn abandon_starts(fixture: &Fixture) {
     let past = crate::time::UnixTime::now() - START_GRACE - Duration::from_secs(1);
     (fixture.agents.store)
         .write(move |db| {
-            let entries: Vec<QueueEntryId> = db
-                .prepare("SELECT id FROM agent_queue")?
-                .query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for id in entries {
+            for id in crate::queue::store::ids(crate::queue::store::record::entries(&db.state())) {
                 crate::queue::store::record::update(db, &id, |record| record.seen_at = Some(past))?;
             }
             Ok(())
@@ -988,46 +983,6 @@ async fn a_firing_finds_its_launch_once_it_was_cancelled() {
     assert_eq!(fixture.agents.firing_launch(&firing), Some(workspace.id));
 }
 
-#[tokio::test]
-async fn a_source_this_build_cannot_read_leaves_the_entry_consumed() {
-    let fixture = Fixture::new().await;
-    let daemon = &*fixture.daemon;
-    let workspace = fixture.workspace("launch").await;
-    let entry = (fixture
-        .agents
-        .queue_add(daemon, launch_in(&workspace, false)))
-    .await;
-    let entry = entry.unwrap().entry.unwrap();
-    (fixture.agents)
-        .queue_attach(daemon, &entry.id, &SpaceSelector::id(&workspace.id))
-        .await
-        .unwrap();
-    let id = entry.id.clone();
-    (fixture.agents.store)
-        .write(move |db| {
-            let record: String = db.query_row(
-                "SELECT record FROM queue_entries WHERE entry_id=?1",
-                [&id],
-                |row| row.get(0),
-            )?;
-            let mut record: serde_json::Value = serde_json::from_str(&record)?;
-            record["source"] = serde_json::json!({"kind": "webhook"});
-            db.execute(
-                "UPDATE queue_entries SET record=?2 WHERE entry_id=?1",
-                params![id, record.to_string()],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
-    let consumed = (fixture.agents.consume_queue_entry(&entry.id, &workspace.id)).await;
-    assert_eq!(consumed, None);
-    assert_eq!(
-        fixture.agents.started_launch(&entry.id).await.unwrap(),
-        Some(workspace.id.clone())
-    );
-}
-
 /// What one-shot runs of a workspace ranking finds none of serve.
 fn reviewed() -> Serving {
     Serving {
@@ -1111,7 +1066,9 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
         let id = entry.id.clone();
         (fixture.agents.store)
             .write(move |db| {
-                super::store::seeds::entry(db, id.as_str(), super::store::queued_start)
+                super::store::seeds::entry(&db.state(), id.as_str(), |entry| {
+                    super::store::queued_start(entry.queued)
+                })?
             })
             .await
             .unwrap()

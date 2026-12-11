@@ -651,9 +651,11 @@ pub fn ended(pid: u32) -> bool {
     expect(dead_code, reason = "the launch tests in `shoal-client` read it")
 )]
 pub async fn chat_launches(manager: &Manager) -> Vec<crate::protocol::operations::QueuedLaunch> {
-    let planned = crate::daemon::agent_queue::store::queued_start;
+    let planned = |entry: shoal_agents::queue::store::Entry<'_>| {
+        crate::daemon::agent_queue::store::queued_start(entry.queued)
+    };
     let starts = (manager.store)
-        .write(move |db| shoal_agents::queue::store::seeds::chat_launches(&db.read(), planned))
+        .read(move |db| shoal_agents::queue::store::seeds::chat_launches(db, planned))
         .await
         .unwrap();
     starts.into_iter().map(|start| start.launch).collect()
@@ -666,13 +668,12 @@ pub(crate) async fn planned_start(
     manager: &Manager,
     entry: &shoal_ids::queue_entry_ids::QueueEntryId,
 ) -> crate::model::QueuedStart {
-    let (entry, planned) = (
-        entry.clone(),
-        crate::daemon::agent_queue::store::queued_start,
-    );
-    (manager.store)
-        .write(move |db| shoal_agents::queue::store::seeds::entry(db, entry.as_str(), planned))
-        .await
+    let state = manager.store.state();
+    let planned = |entry: shoal_agents::queue::store::Entry<'_>| {
+        crate::daemon::agent_queue::store::queued_start(entry.queued)
+    };
+    shoal_agents::queue::store::seeds::entry(&state, entry.as_str(), planned)
+        .unwrap()
         .unwrap()
 }
 

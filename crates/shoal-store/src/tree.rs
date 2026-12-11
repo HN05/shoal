@@ -22,11 +22,13 @@ impl TrackedAgents {
         Self(agents.to_vec())
     }
 
-    /// These agents and those whose agent reports its turn state in
-    /// `state`, which [`has_agent`] counts.
+    /// These agents, those whose agent reports its turn state in `state`
+    /// and those whose agent a queued restore starts, which [`has_agent`]
+    /// counts.
     pub fn with_reporting(&self, state: &State) -> AgentSpaces {
         let mut agents = self.0.clone();
         agents.extend(crate::agent_states::reporting_spaces(state));
+        agents.extend(crate::agent_queue::restore_spaces(state).cloned());
         AgentSpaces(agents)
     }
 
@@ -36,8 +38,8 @@ impl TrackedAgents {
     }
 }
 
-/// The spaces with an agent that runs or reports its turn state, which
-/// [`TrackedAgents::with_reporting`] alone makes.
+/// The spaces with an agent that runs, reports its turn state or waits for
+/// its restore, which [`TrackedAgents::with_reporting`] alone makes.
 #[derive(Debug, Clone)]
 pub struct AgentSpaces(Vec<SpaceId>);
 
@@ -200,15 +202,10 @@ pub fn subtree(state: &State, id: &SpaceId) -> Vec<SpaceId> {
 }
 
 /// SQL true when the space in `column` has an agent: one among the
-/// [`AgentSpaces`] bound as `?2`, or a queued restore, whose agent receives
-/// what arrived once it starts.
+/// [`AgentSpaces`] bound as `?2`, which count a queued restore, whose agent
+/// receives what arrived once it starts.
 pub fn has_agent(column: &str) -> String {
-    format!(
-        "({} OR EXISTS (SELECT 1 FROM agent_queue
-                WHERE agent_queue.space_id={column} AND agent_queue.kind='{}'))",
-        runs_agent(column),
-        shoal_protocol::state::QueueKind::Restore,
-    )
+    among_agents(column)
 }
 
 /// SQL true when the agent of the space in `column` runs: one among the

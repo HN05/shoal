@@ -3,11 +3,11 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::params;
+use shoal_store::agent_queue::EntryState;
 
-use super::store::record::{JOINED, StoredQueued};
+use super::store::record;
 use crate::follow_ups::FollowUps;
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
@@ -34,20 +34,18 @@ pub fn expire_starts(
     held: &HashSet<QueueEntryId>,
     cutoff: crate::time::UnixTime,
 ) -> Result<(Vec<FailedStart>, FollowUps)> {
-    type Starting = (QueueEntryId, StoredQueued, QueueKind, Option<SpaceId>);
-    let starting = tx
-        .prepare(&format!(
-            "SELECT q.id,e.record,q.kind,q.space_id FROM {JOINED} WHERE q.state=?1"
-        ))?
-        .query_map(params![QueueState::Starting], |row| {
-            Ok((
-                row.get(0)?,
-                super::store::record::queued(row)?,
-                row.get(2)?,
-                row.get(3)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<Starting>>>()?;
+    let state = tx.state();
+    let starting = (record::entries(&state).into_iter())
+        .filter(|entry| entry.core.state == EntryState::Starting)
+        .map(|entry| {
+            let space = entry.space().cloned();
+            (
+                entry.id().clone(),
+                entry.queued.clone(),
+                entry.kind(),
+                space,
+            )
+        });
     // A start the daemon makes carries its environment; a waiting wrapper's
     // restore holds its own place.
     let stale = (starting.into_iter())
@@ -73,11 +71,7 @@ pub fn expire_starts(
                 _,
             ) => None,
         };
-        super::store::delete_entries(
-            tx,
-            "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
-            [&id],
-        )?;
+        super::store::remove_entries(tx, std::slice::from_ref(&id))?;
         failures.extend(failure);
     }
     Ok((failures, follow_ups))

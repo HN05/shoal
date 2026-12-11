@@ -4,7 +4,6 @@ use shoal_store::{Read, State, Write};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{
     AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
@@ -150,12 +149,12 @@ impl LeaseRecords for RepositoryRecords {
 }
 
 impl QueueRecords for RepositoryRecords {
-    fn queues_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        agent_queue::store::queues_in(db, id)
+    fn queues_in(&self, db: &State, id: &RepositoryId) -> Result<bool> {
+        Ok(agent_queue::store::queues_in(db, id))
     }
 
-    fn queues_work_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        agent_queue::store::queues_work_in(db, id)
+    fn queues_work_in(&self, db: &State, id: &RepositoryId) -> Result<bool> {
+        Ok(agent_queue::store::queues_work_in(db, id))
     }
 }
 

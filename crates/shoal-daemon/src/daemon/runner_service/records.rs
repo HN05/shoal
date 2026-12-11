@@ -4,7 +4,6 @@ use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use std::sync::Arc;
 
 use shoal_ids::{
@@ -69,19 +68,16 @@ impl QueueRecords for RunnerRecords {
         db: &Write<'_>,
         repository: &RepositoryId,
     ) -> Result<Vec<SpaceId>> {
-        jobs::forget_all(db, repository)
+        Ok(jobs::forget_all(db, repository))
     }
 
-    fn waiting_jobs(
-        &self,
-        db: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+    fn waiting_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
         jobs_in(db, QueueState::Queued)
     }
 
     fn waiting_job_entries(
         &self,
-        db: &Connection,
+        db: &State,
         repository: &RepositoryId,
     ) -> Result<Vec<WaitingEntry>> {
         entries_in(db, QueueState::Queued, repository)
@@ -89,25 +85,24 @@ impl QueueRecords for RunnerRecords {
 
     fn admitted_job_entries(
         &self,
-        db: &Connection,
+        db: &State,
         repository: &RepositoryId,
     ) -> Result<Vec<WaitingEntry>> {
         entries_in(db, QueueState::Starting, repository)
     }
 
-    fn admitted_jobs(
-        &self,
-        db: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+    fn admitted_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
         jobs_in(db, QueueState::Starting)
     }
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-        jobs::remove(db, id)
+        jobs::remove(db, id);
+        Ok(())
     }
 
     fn return_job_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-        crate::daemon::agent_queue::store::return_start(db, id)
+        crate::daemon::agent_queue::store::return_start(db, id);
+        Ok(())
     }
 
     fn delete_waiting_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
@@ -120,7 +115,7 @@ impl QueueRecords for RunnerRecords {
         repository: &RepositoryId,
         listed: &HashSet<String>,
     ) -> Result<UnlistedJobs> {
-        let unlisted = jobs::forget_unlisted(db, repository, listed)?;
+        let unlisted = jobs::forget_unlisted(db, repository, listed);
         Ok(UnlistedJobs {
             kept: unlisted.kept,
             forgotten: unlisted.forgotten,
@@ -134,19 +129,20 @@ impl QueueRecords for RunnerRecords {
         job: &QueuedJob,
         space: &SpaceId,
     ) -> Result<()> {
-        jobs::queue(db, repository, job, space)
+        jobs::queue(db, repository, job, space);
+        Ok(())
     }
 
-    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
-        jobs::space_of(db, id)
+    fn job_space(&self, db: &State, id: &QueueEntryId) -> Result<Option<SpaceId>> {
+        Ok(jobs::space_of(db, id))
     }
 
     fn job_entry_of_space(
         &self,
-        db: &Connection,
+        db: &State,
         space: &SpaceId,
     ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>> {
-        jobs::entry_of_space(db, space)
+        Ok(jobs::entry_of_space(db, space))
     }
 }
 
@@ -163,11 +159,11 @@ impl ExecutionRecords for RunnerRecords {
 
 /// `repository`'s job entries in `state`, as the runner reads them.
 fn entries_in(
-    db: &Connection,
+    db: &State,
     state: QueueState,
     repository: &RepositoryId,
 ) -> Result<Vec<WaitingEntry>> {
-    let entries = jobs::in_state(db, state, Some(repository))?;
+    let entries = jobs::in_state(db, state, Some(repository));
     Ok((entries.into_iter())
         .map(|entry| WaitingEntry {
             id: entry.id,
@@ -179,11 +175,8 @@ fn entries_in(
 }
 
 /// Every repository's job entries in `state`, as the runner reads them.
-fn jobs_in(
-    db: &Connection,
-    state: QueueState,
-) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-    let entries = jobs::in_state(db, state, None)?;
+fn jobs_in(db: &State, state: QueueState) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+    let entries = jobs::in_state(db, state, None);
     Ok((entries.into_iter())
         .map(
             |JobEntry {

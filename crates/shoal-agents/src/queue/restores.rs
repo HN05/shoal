@@ -2,10 +2,10 @@
 //! waiting over the wrapper's link for its admission, and keeping, returning
 //! or removing its entry.
 use anyhow::{Context, Result, bail};
-use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::agent_queue::EntryState;
 
 use super::{
     Grant, RestoreLink,
@@ -13,7 +13,6 @@ use super::{
 };
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::state::QueueState;
 
 impl Agents {
     /// Queue the automatic restore of `execution`, an agent that protection
@@ -44,27 +43,17 @@ impl Agents {
         let execution = link.execution();
         loop {
             let id = execution.to_owned();
-            let state = self
-                .store
-                .read(move |db| {
-                    Ok(db
-                        .query_row(
-                            "SELECT state FROM agent_queue WHERE execution_id=?1",
-                            [id],
-                            |row| row.get(0),
-                        )
-                        .optional()?)
-                })
-                .await?;
+            let state = shoal_store::agent_queue::of_execution(&self.store.state(), &id)
+                .map(|entry| entry.state);
             match state {
-                Some(QueueState::Starting) => {
+                Some(EntryState::Starting) => {
                     return self
                         .agent_queue
                         .restore_grant(execution)
                         .context("the restore started without admission");
                 }
-                Some(QueueState::Queued) => changed.changed().await?,
-                Some(QueueState::Failed) | None => {
+                Some(EntryState::Queued) => changed.changed().await?,
+                None => {
                     bail!("the restore is no longer in the agent queue")
                 }
             }
@@ -76,7 +65,10 @@ impl Agents {
         self.agent_queue.revoke_restore(execution);
         let execution = execution.to_owned();
         self.store
-            .write(move |db| super::store::return_restore(db, &execution))
+            .write(move |db| {
+                super::store::return_restore(db, &execution);
+                Ok(())
+            })
             .await
     }
 
@@ -96,10 +88,7 @@ impl Agents {
 /// Take `execution`'s restore out of the queue, in the transaction that
 /// records its agent's registration or the restore's end.
 pub fn end_restore(tx: &shoal_store::Write<'_>, execution: &ExecutionId) -> Result<()> {
-    super::store::delete_entries(
-        tx,
-        "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
-        [execution],
-    )?;
+    let restore = super::store::restore_of(&tx.state(), execution);
+    super::store::remove_entries(tx, restore.as_slice())?;
     Ok(())
 }

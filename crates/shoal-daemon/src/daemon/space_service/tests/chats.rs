@@ -5,11 +5,12 @@ use crate::model::Space;
 use crate::model::Workspace;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+use shoal_store::agent_queue::EntryState;
 
 use crate::model::EventCause;
 use crate::paths::StateFiles;
 use crate::removal::{InspectionPolicy, UnsavedWork};
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 use crate::time::UnixTime;
 use crate::{
     daemon::{
@@ -466,7 +467,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
                 execution: Some("stopped".into()),
                 name: "talk".into(),
                 created_at: UnixTime::from_seconds(1),
-                ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Queued)
+                ..seeds::QueueEntry::new("restore", QueueKind::Restore, EntryState::Queued)
             };
             seeds::queue_entry(db, &entry)
         })
@@ -495,7 +496,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
         .store
         .write(|db| {
             let executions = shoal_store::all_executions(&db.state())?.len();
-            Ok(executions + seeds::entry_count(db)?)
+            Ok(executions + seeds::entry_count(&db.state()))
         })
         .await
         .unwrap();

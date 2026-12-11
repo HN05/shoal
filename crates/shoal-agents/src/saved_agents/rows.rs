@@ -274,10 +274,9 @@ pub fn restored_by_start(
     executions: &[ExecutionId],
     (narrowing, unclaimed): (Option<&PermissionsConfig>, bool),
 ) -> Result<Vec<ExecutionId>> {
-    let queued = crate::queue::store::restoring(db)?;
+    let queued = crate::queue::store::restoring(db.state());
     let queues = |execution: &ExecutionId| {
-        (queued.iter())
-            .any(|(queued_in, restores)| queued_in == space && restores.as_ref() == Some(execution))
+        (queued.iter()).any(|(queued_in, restores)| queued_in == space && restores == execution)
     };
     let mut taken = Vec::new();
     for execution in executions {

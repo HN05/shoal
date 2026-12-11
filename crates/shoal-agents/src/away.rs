@@ -229,8 +229,9 @@ impl Agents {
                     let requested = requested.into_iter().map(|(execution, _)| Some(execution));
                     restores.extend(requested.map(|execution| (space.clone(), execution)));
                 }
-                let queued = restoring(db)?;
-                restores.extend(queued.into_iter().filter(|(id, _)| spaces.contains(id)));
+                let queued = restoring(db.state()).into_iter();
+                let queued = queued.map(|(space, execution)| (space, Some(execution)));
+                restores.extend(queued.filter(|(id, _)| spaces.contains(id)));
                 let mut mid_turn = HashSet::new();
                 for (id, execution) in restores {
                     if restores_mid_turn(db.state(), execution.as_ref()) {
@@ -258,7 +259,7 @@ fn spaces_with_work(db: &Read<'_>, present: &[Space]) -> Result<HashSet<SpaceId>
     spaces.extend(starting);
     spaces.extend(launches_to_hand_over(present, &launching));
     spaces.extend(restores_requested(state, present));
-    spaces.extend(restoring(db)?.into_iter().map(|(id, _)| id));
+    spaces.extend(restoring(state).into_iter().map(|(id, _)| id));
     spaces.retain(|space| !held.contains(space));
     Ok(spaces)
 }
@@ -304,9 +305,9 @@ fn launches_here(
     db: &Read<'_>,
     starting: &HashSet<SpaceId>,
 ) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
-    let launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
-    let mut held = uncarried_launches(db)?;
-    let admitted = starting_launches(db)?.into_iter();
+    let launching: HashSet<SpaceId> = carried_launches(db.state())?.into_keys().collect();
+    let mut held = uncarried_launches(db.state())?;
+    let admitted = starting_launches(db.state()).into_iter();
     held.extend(admitted.filter(|space| !starting.contains(space)));
     Ok((launching, held))
 }

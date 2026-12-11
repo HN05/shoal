@@ -27,9 +27,9 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
     .await
     .unwrap();
     let state = if starting {
-        QueueState::Starting
+        EntryState::Starting
     } else {
-        QueueState::Queued
+        EntryState::Queued
     };
     let execution = execution.to_owned();
     (fixture.agents.store)
@@ -75,7 +75,7 @@ async fn a_conversions_or_a_starting_restore_moves_the_agent() {
     assert!(moves().await.unwrap());
 
     (fixture.agents.store)
-        .write(|db| Ok(db.execute("DELETE FROM agent_queue WHERE id='converted'", [])?))
+        .write(|db| Ok(crate::queue::store::record::remove(db, &"converted".into())))
         .await
         .unwrap();
     queue_restore(&fixture, "starting", true, false).await;

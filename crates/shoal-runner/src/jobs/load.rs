@@ -59,7 +59,7 @@ impl Runner {
         let (admitted, claimed, executions) = self
             .store
             .read(move |tx| {
-                let admitted = records.queue().admitted_jobs(tx)?;
+                let admitted = records.queue().admitted_jobs(tx.state())?;
                 let executions = records.executions().recorded_executions(tx.state());
                 let mut claimed = Vec::new();
                 for job in super::claimed::claims(tx.state()) {

@@ -2,9 +2,8 @@
 //! on its own. The restore the daemon starts keeps its cause; a waiting
 //! wrapper's restore reads it from the agent's recorded stop.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_store::among::Among;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 use super::store::QueuedRestore;
@@ -25,7 +24,7 @@ pub fn current(db: &Read<'_>, id: &SpaceId, readings: bool) -> Result<Option<Asl
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
 pub fn among(db: &Read<'_>, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
-    let restores = automatic_restores(db, among)?;
+    let restores = automatic_restores(db.state(), among);
     let executions: Vec<ExecutionId> = (restores.iter())
         .map(|queued| queued.execution.clone())
         .collect();
@@ -73,31 +72,31 @@ fn described(
 }
 
 /// The first restore of the space `id` that Shoal queued on its own.
-fn automatic_restore(db: &Connection, id: &SpaceId) -> Result<Option<QueuedRestore>> {
-    Ok(automatic_restores(db, &Among::new([id]))?
+fn automatic_restore(state: &State, id: &SpaceId) -> Option<QueuedRestore> {
+    automatic_restores(state, &Among::new([id]))
         .into_iter()
-        .next())
+        .next()
 }
 
 /// The first restore Shoal queued on its own of each space `among` covers.
-fn automatic_restores(db: &Connection, among: &Among) -> Result<Vec<QueuedRestore>> {
+fn automatic_restores(state: &State, among: &Among) -> Vec<QueuedRestore> {
     let mut spaces: HashSet<&SpaceId> = among.ids().iter().collect();
-    Ok((super::store::restores(db)?.into_iter())
+    (super::store::restores(state).into_iter())
         .filter(|queued| queued.restore.automatic && spaces.remove(&queued.space))
-        .collect())
+        .collect()
 }
 
 /// The entry of the restore [`current`] describes, with the execution it
 /// restores, once it names one.
-pub fn restore(db: &Connection, id: &SpaceId) -> Result<Option<(QueueEntryId, ExecutionId)>> {
-    Ok(automatic_restore(db, id)?.map(|queued| (queued.id, queued.execution)))
+pub fn restore(state: &State, id: &SpaceId) -> Option<(QueueEntryId, ExecutionId)> {
+    automatic_restore(state, id).map(|queued| (queued.id, queued.execution))
 }
 
 /// Wake the agent of the space `id` if it is asleep: the restores Shoal
 /// queued on its own for it wait only for their turn in the agent queue, as
 /// after `shoal resume`, without withdrawing a completion.
 pub fn wake(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let asleep = (super::store::restores(db)?.into_iter())
+    let asleep = (super::store::restores(&db.state()).into_iter())
         .filter(|queued| queued.space == *id && queued.restore.automatic);
     for queued in asleep {
         super::store::record::update_queued(db, &queued.id, |kept| {

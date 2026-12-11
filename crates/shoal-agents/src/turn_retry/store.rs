@@ -235,11 +235,7 @@ pub fn delete(tx: &Write<'_>, id: &SpaceId, delivered: Option<bool>) {
 /// Drop the retry of the failed turn of `execution`, which ended, unless a
 /// restore of it waits in the queue to deliver it.
 pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    if !shoal_store::exists(
-        tx,
-        "SELECT 1 FROM agent_queue WHERE execution_id=?1",
-        [execution],
-    )? {
+    if shoal_store::agent_queue::of_execution(&tx.state(), execution).is_none() {
         forget_of_execution(tx, execution, |_| true);
     }
     Ok(())

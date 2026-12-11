@@ -1,7 +1,8 @@
 use shoal_protocol::time::UnixTime;
+use shoal_store::agent_queue::EntryState;
 
 use super::*;
-use crate::queue::{Serving, last_seq};
+use crate::queue::{Serving, last_number};
 use crate::stand_in::Fixture;
 
 #[tokio::test]
@@ -18,13 +19,13 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
                     ..crate::queue::store::seeds::QueueEntry::new(
                         entry,
                         QueueKind::Launch,
-                        QueueState::Queued,
+                        EntryState::Queued,
                     )
                 };
                 crate::queue::store::seeds::queue_entry(db, &launch)
             };
             insert("early")?;
-            let queued_after = last_seq(db)?;
+            let queued_after = last_number(&db.state());
             insert("late")?;
             Ok(queued_after)
         })
@@ -45,7 +46,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         resume: false,
     };
     let entries = (fixture.agents.store)
-        .read(move |tx| waiting(tx, &HashMap::new(), &|_| Ok(false), &[review]))
+        .read(move |tx| waiting(tx.state(), &HashMap::new(), &|_| Ok(false), &[review]))
         .await
         .unwrap();
     let arrived: Vec<_> = (entries.iter())

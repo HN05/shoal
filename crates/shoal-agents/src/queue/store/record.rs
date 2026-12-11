@@ -1,30 +1,54 @@
-//! What a queue entry keeps in the agents schema: one record of the start it
-//! makes, a variant for each kind of entry, keyed on core's row, which keeps
-//! only what core's reads name.
+//! What a queue entry keeps in the agents schema: a record of the start it
+//! makes, a variant for each kind of entry, beside core's record of the
+//! entry, which keeps only what core's reads name.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::state::QueueKind;
+use shoal_protocol::state::{QueueKind, QueueState};
 use shoal_protocol::time::UnixTime;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::agent_queue::{AgentQueueKind, AgentQueueWriter, EntryState, StoredQueueEntry};
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::transitions::Transition;
+use shoal_store::{Key, State, Write, kind_ids};
 
 use super::plans::{StoredSource, StoredStart};
 
 shoal_store::stored_record! {
-    /// The start a queue entry makes, by its kind.
-    pub QueuedRecord(StoredQueued) in queue_entries.record;
+    /// The start a queue entry makes, by its kind, which goes with core's
+    /// record of the entry.
+    pub QueuedEntryKind(StoredQueuedEntry) kind queue_entries {
+        const REFERENCES: &'static [Reference<StoredQueuedEntry>] = &[ENTRY];
+
+        fn key(queued: &StoredQueuedEntry) -> Key {
+            Key::new(queued.entry_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = tests::queued();
+    writer = QueuedWriter;
+    samples = tests::samples();
+}
+
+/// The start goes with its entry.
+const ENTRY: Reference<StoredQueuedEntry> = Reference::kind::<AgentQueueKind>(
+    "entry",
+    |queued| Some(Key::new(queued.entry_id.as_str())),
+    OnRemove::Cascade,
+);
+
+/// The start the entry `entry_id` makes.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub struct StoredQueuedEntry {
+    pub entry_id: QueueEntryId,
+    pub queued: StoredQueued,
 }
 
 /// What a queue entry keeps in its record, by its kind, so a plan or an
@@ -219,18 +243,57 @@ impl StoredQueued {
     }
 }
 
-/// The tables a query of entries with their records reads: core's row as
-/// `q` and the record beside it as `e`.
-pub const JOINED: &str = "agent_queue q JOIN queue_entries e ON e.entry_id=q.id";
-
-/// The record `row` keeps in its column `record`.
-pub fn queued(row: &Row<'_>) -> rusqlite::Result<StoredQueued> {
-    Ok(row.get::<_, Json<QueuedRecord>>("record")?.into_inner())
+/// An entry of the queue: core's record of it with the start it makes.
+#[derive(Clone, Copy)]
+pub struct Entry<'s> {
+    /// Core's record of the entry.
+    pub core: &'s StoredQueueEntry,
+    pub queued: &'s StoredQueued,
 }
 
-/// What every entry keeps, of the record `row` keeps in its column `record`.
-pub fn of(row: &Row<'_>) -> rusqlite::Result<StoredEntry> {
-    Ok(queued(row)?.into_entry())
+impl Entry<'_> {
+    pub fn id(&self) -> &QueueEntryId {
+        &self.core.id
+    }
+
+    pub fn kind(&self) -> QueueKind {
+        self.core.kind()
+    }
+
+    pub fn state(&self) -> QueueState {
+        self.core.state.into()
+    }
+
+    /// The space it starts in.
+    pub fn space(&self) -> Option<&SpaceId> {
+        self.core.space_id.as_ref()
+    }
+}
+
+/// The entry `id`, while it is in the queue.
+pub fn entry<'s>(state: &'s State, id: &QueueEntryId) -> Option<Entry<'s>> {
+    joined(state, shoal_store::agent_queue::get(state, id)?)
+}
+
+/// Every entry of the queue, in the order they joined it.
+pub fn entries(state: &State) -> Vec<Entry<'_>> {
+    joined_all(state, shoal_store::agent_queue::all(state))
+}
+
+/// The entries that start in `space`, in the order they joined the queue.
+pub fn of_space<'s>(state: &'s State, space: &SpaceId) -> Vec<Entry<'s>> {
+    joined_all(state, shoal_store::agent_queue::of_space(state, space))
+}
+
+fn joined_all<'s>(state: &'s State, rows: Vec<&'s StoredQueueEntry>) -> Vec<Entry<'s>> {
+    (rows.into_iter())
+        .filter_map(|row| joined(state, row))
+        .collect()
+}
+
+fn joined<'s>(state: &'s State, row: &'s StoredQueueEntry) -> Option<Entry<'s>> {
+    let queued = get(state, &row.id)?;
+    Some(Entry { core: row, queued })
 }
 
 /// What a launch the entry `record` keeps plans.
@@ -243,24 +306,78 @@ pub fn planned(record: StoredEntry) -> super::PlannedFields {
 }
 
 /// The record of the entry `id`, while it is in the queue.
-pub fn get(db: &Connection, id: &QueueEntryId) -> Result<Option<StoredQueued>> {
-    Ok(db
-        .query_row(
-            "SELECT record FROM queue_entries WHERE entry_id=?1",
-            [id],
-            queued,
-        )
-        .optional()?)
+pub fn get<'s>(state: &'s State, id: &QueueEntryId) -> Option<&'s StoredQueued> {
+    let queued = state.get::<QueuedEntryKind>(&Key::new(id.as_str()))?;
+    Some(&queued.queued)
 }
 
-/// Record `queued` for the entry `id`, which core's row of its kind keeps.
-pub fn put(tx: &Write<'_>, id: &QueueEntryId, queued: &StoredQueued) -> Result<()> {
-    tx.execute(
-        "INSERT INTO queue_entries(entry_id,record) VALUES (?1,?2)
-         ON CONFLICT(entry_id) DO UPDATE SET record=excluded.record",
-        params![id, Json::<QueuedRecord>::new(queued.clone())],
-    )?;
-    Ok(())
+/// The number the next entry joins the queue with.
+pub fn next_number(tx: &Write<'_>) -> i64 {
+    kind_ids::next(tx, &AgentQueueWriter::new())
+}
+
+/// The number of the newest entry, even one that has left: every entry
+/// queued later has a greater one.
+pub fn last_number(state: &State) -> i64 {
+    kind_ids::last::<AgentQueueKind>(state)
+}
+
+/// Record the entry `row`, which starts as `queued` says.
+pub fn insert(tx: &Write<'_>, row: StoredQueueEntry, queued: StoredQueued) {
+    let entry_id = row.id.clone();
+    tx.put(&AgentQueueWriter::new(), row);
+    put(tx, &entry_id, queued);
+}
+
+/// Record `queued` for the entry `id`, which core's record of it keeps.
+fn put(tx: &Write<'_>, id: &QueueEntryId, queued: StoredQueued) {
+    let entry_id = id.clone();
+    tx.put(&QueuedWriter::new(), StoredQueuedEntry { entry_id, queued });
+}
+
+/// Change core's record of the entry `id` as `change` does, while it is in
+/// the queue. Whether it is.
+pub fn update_row(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    change: impl FnOnce(&mut StoredQueueEntry),
+) -> bool {
+    let Some(mut row) = shoal_store::agent_queue::get(&tx.state(), id).cloned() else {
+        return false;
+    };
+    change(&mut row);
+    tx.put(&AgentQueueWriter::new(), row);
+    true
+}
+
+/// Move the entry `id` to `to` while it is in one of the states `from`.
+pub fn transition(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    from: &[EntryState],
+    to: EntryState,
+) -> Transition<EntryState> {
+    let Some(row) = shoal_store::agent_queue::get(&tx.state(), id).cloned() else {
+        return Transition::Gone;
+    };
+    if !from.contains(&row.state) {
+        return Transition::Stale(row.state);
+    }
+    if row.state != to {
+        tx.put(
+            &AgentQueueWriter::new(),
+            StoredQueueEntry { state: to, ..row },
+        );
+    }
+    Transition::Moved
+}
+
+/// Take the entry `id` out of the queue, with the start it makes and what
+/// blocks it. The entry it was, if it was in the queue.
+pub fn remove(tx: &Write<'_>, id: &QueueEntryId) -> Option<StoredQueueEntry> {
+    let row = shoal_store::agent_queue::get(&tx.state(), id).cloned()?;
+    tx.remove(&AgentQueueWriter::new(), &Key::new(id.as_str()));
+    Some(row)
 }
 
 /// Change the record of the entry `id` as `change` does, while it is in the
@@ -270,13 +387,13 @@ pub fn update_queued(
     id: &QueueEntryId,
     change: impl FnOnce(&mut StoredQueued),
 ) -> Result<bool> {
-    let Some(mut queued) = get(tx, id)? else {
+    let Some(mut queued) = get(&tx.state(), id).cloned() else {
         return Ok(false);
     };
     let kind = queued.kind();
     change(&mut queued);
     ensure!(queued.kind() == kind, "a queue entry keeps its kind");
-    put(tx, id, &queued)?;
+    put(tx, id, queued);
     Ok(true)
 }
 

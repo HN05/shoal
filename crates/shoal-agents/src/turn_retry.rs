@@ -338,7 +338,7 @@ fn due(
     let state = crate::turn_state::store::recorded(&db.state(), space_id);
     let snapshot = DueSnapshot {
         state: state.map(|state| (state.state, state.execution)),
-        restored: crate::queue::store::restore_of(db, &retry.execution)?.is_some(),
+        restored: crate::queue::store::restore_of(&db.state(), &retry.execution).is_some(),
         work: match records.spaces().space_done(&db.read(), space_id)? {
             true => Work::Done,
             false => Work::Unfinished,

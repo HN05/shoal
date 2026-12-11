@@ -613,6 +613,9 @@
       "minimum": 0,
       "type": "integer"
     },
+    "QueueEntryId": {
+      "type": "string"
+    },
     "RestoreEntry": {
       "properties": {
         "automatic": {
@@ -789,6 +792,49 @@
       },
       "type": "object"
     },
+    "StoredQueued": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LaunchEntry",
+          "properties": {
+            "kind": {
+              "const": "launch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/RestoreEntry",
+          "properties": {
+            "kind": {
+              "const": "restore",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/JobEntry",
+          "properties": {
+            "kind": {
+              "const": "job",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "StoredSource": {
       "oneOf": [
         {
@@ -852,46 +898,18 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "oneOf": [
-    {
-      "$ref": "#/$defs/LaunchEntry",
-      "properties": {
-        "kind": {
-          "const": "launch",
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
+  "properties": {
+    "entry_id": {
+      "$ref": "#/$defs/QueueEntryId"
     },
-    {
-      "$ref": "#/$defs/RestoreEntry",
-      "properties": {
-        "kind": {
-          "const": "restore",
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
-    },
-    {
-      "$ref": "#/$defs/JobEntry",
-      "properties": {
-        "kind": {
-          "const": "job",
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
+    "queued": {
+      "$ref": "#/$defs/StoredQueued"
     }
+  },
+  "required": [
+    "entry_id",
+    "queued"
   ],
-  "title": "StoredQueued"
+  "title": "StoredQueuedEntry",
+  "type": "object"
 }

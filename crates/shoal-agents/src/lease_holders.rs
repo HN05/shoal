@@ -2,7 +2,6 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
 
@@ -40,23 +39,11 @@ fn asleep_agents(db: &Read<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
         .filter(|execution| execution.child.is_some() || execution.group_id.is_some())
         .map(|execution| execution.space_id)
         .collect();
-    let restores: Vec<(SpaceId, UnixTime)> = db
-        .prepare(
-            "SELECT space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record FROM agent_queue
-             WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
-        )?
-        .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {
-            Ok((
-                row.get(0)?,
-                crate::queue::store::record::of(row)?.created_at,
-            ))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let restores = (crate::queue::store::record::entries(db.state()).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Restore && entry.state() == QueueState::Queued)
+        .filter_map(|entry| Some((entry.space()?.clone(), entry.queued.entry().created_at)));
     let mut asleep: HashMap<SpaceId, UnixTime> = HashMap::new();
-    for (space, queued_at) in restores
-        .into_iter()
-        .filter(|(space, _)| !running.contains(space))
-    {
+    for (space, queued_at) in restores.filter(|(space, _)| !running.contains(space)) {
         let first = asleep.entry(space).or_insert(queued_at);
         *first = (*first).min(queued_at);
     }
@@ -65,10 +52,7 @@ fn asleep_agents(db: &Read<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
 
 /// The spaces with an agent execution or a queued restore.
 fn recorded_agent_spaces(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-    let mut spaces: HashSet<SpaceId> = db
-        .prepare("SELECT space_id FROM agent_queue WHERE kind=?1 AND space_id IS NOT NULL")?
-        .query_map(params![QueueKind::Restore], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let mut spaces = crate::queue::store::spaces_of_kinds(db.state(), &[QueueKind::Restore]);
     let agents = crate::executions::agent_executions(db.state())?.into_iter();
     spaces.extend(agents.map(|execution| execution.space_id));
     Ok(spaces)

@@ -23,7 +23,7 @@ impl Agents for Manager {
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
         Box::pin(async move {
             let mut spaces = self.agents.recorded_agent_spaces().await?;
-            spaces.extend(self.agents.queued_agent_workspaces().await?);
+            spaces.extend(self.agents.queued_agent_workspaces());
             Ok(spaces)
         })
     }

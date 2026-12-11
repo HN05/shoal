@@ -677,24 +677,7 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
         .unwrap();
     dispatch(&fixture).await;
     assert!(started(&entry.id));
-    let past = crate::time::UnixTime::now()
-        - super::super::dispatch::START_GRACE
-        - std::time::Duration::from_secs(1);
-    fixture
-        .agents
-        .store
-        .write(move |db| {
-            let entries: Vec<QueueEntryId> = db
-                .prepare("SELECT id FROM agent_queue")?
-                .query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for id in entries {
-                crate::queue::store::record::update(db, &id, |record| record.seen_at = Some(past))?;
-            }
-            Ok(())
-        })
-        .await
-        .unwrap();
+    abandon_starts(&fixture).await;
 
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());

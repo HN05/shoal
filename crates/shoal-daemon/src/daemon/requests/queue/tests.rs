@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_store::agent_queue::EntryState;
 use std::sync::{Arc, Mutex};
 
 use shoal_agents::queue::store::seeds;
@@ -19,7 +20,7 @@ use crate::{
     },
     model::{QueueEntry, Queues},
     protocol::{Body, QueueMethod, Response, RetryStart},
-    state::{QueueKind, QueueState},
+    state::QueueKind,
 };
 
 /// A failed launch the user restores through the queue, not only in their
@@ -154,7 +155,7 @@ fn waiting(id: &str, repository: &str) -> QueueEntry {
 )]
 async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positions() {
     let (_temp, manager) = manager().await;
-    let near = seeds::QueueEntry::new("near", QueueKind::Launch, QueueState::Queued);
+    let near = seeds::QueueEntry::new("near", QueueKind::Launch, EntryState::Queued);
     (manager.store.write(move |tx| seeds::queue_entry(tx, &near)))
         .await
         .unwrap();

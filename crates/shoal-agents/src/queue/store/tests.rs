@@ -10,12 +10,12 @@ async fn the_last_sequence_number_holds_after_the_newest_entry_leaves() {
         .write(move |db| {
             let gone = super::seeds::QueueEntry {
                 repository: Some(id.clone()),
-                ..super::seeds::QueueEntry::new("gone", QueueKind::Launch, QueueState::Queued)
+                ..super::seeds::QueueEntry::new("gone", QueueKind::Launch, EntryState::Queued)
             };
             super::seeds::queue_entry(db, &gone)?;
-            let before = last_seq(db)?;
-            db.execute("DELETE FROM agent_queue WHERE id='gone'", [])?;
-            Ok((before, last_seq(db)?))
+            let before = last_number(&db.state());
+            record::remove(db, &gone.id);
+            Ok((before, last_number(&db.state())))
         })
         .await
         .unwrap();
@@ -41,13 +41,13 @@ async fn the_waiting_launches_are_read_with_their_issues_labels() {
     let waiting = labelled("waiting").await;
     assert_eq!(started.state, QueueState::Starting);
 
-    let read = fixture.agents.store.write(|db| labelled_launches(db));
+    let read = labelled_launches(&fixture.agents.store.state());
     let launch = LabelledLaunch {
         id: waiting.id,
         repository: waiting.repository_id.unwrap(),
         labels: vec!["area/waiting".into()],
     };
-    assert_eq!(read.await.unwrap(), [launch]);
+    assert_eq!(read, [launch]);
 }
 
 #[tokio::test]
@@ -57,10 +57,9 @@ async fn a_launch_queues_the_agent_of_the_workspace_it_opens_alone() {
     let launched = crate::queue::tests::add(&fixture, "launched").await;
     let launched = launched.entry.unwrap().space().unwrap().clone();
 
-    let queues = fixture.agents.store.write(move |db| {
-        Ok([launched, other.id].map(|space| queues_agent_of(db, &space).unwrap()))
-    });
-    assert_eq!(queues.await.unwrap(), [true, false]);
+    let state = fixture.agents.store.state();
+    let queues = [launched, other.id].map(|space| queues_agent_of(&state, &space));
+    assert_eq!(queues, [true, false]);
 }
 
 #[tokio::test]
@@ -76,18 +75,22 @@ async fn a_waiting_job_queues_in_its_repository_without_holding_work_there() {
     let read = fixture.agents.store.write(move |db| {
         let space = SpaceId::from("job");
         shoal_store::test_support::seeds::bare_space(db, &space)?;
-        crate::queue::jobs::queue(db, &repo, &job, &space)?;
+        crate::queue::jobs::queue(db, &repo, &job, &space);
         let read = |repository| {
-            Ok::<_, anyhow::Error>((queues_in(db, repository)?, queues_work_in(db, repository)?))
+            let state = db.state();
+            (
+                queues_in(&state, repository),
+                queues_work_in(&state, repository),
+            )
         };
-        let waiting = [read(&repo)?, read(&other)?];
-        let [entry] = &crate::queue::jobs::in_state(db, QueueState::Queued, None)?[..] else {
+        let waiting = [read(&repo), read(&other)];
+        let queued = crate::queue::jobs::in_state(&db.state(), QueueState::Queued, None);
+        let [entry] = &queued[..] else {
             panic!("the job is not the one waiting entry");
         };
-        let moved =
-            QueueLifecycle::transition(db, &entry.id, &[QueueState::Queued], QueueState::Starting)?;
+        let moved = transition(db, &entry.id, &[EntryState::Queued], EntryState::Starting);
         assert_eq!(moved, shoal_store::transitions::Transition::Moved);
-        Ok((waiting, read(&repo)?))
+        Ok((waiting, read(&repo)))
     });
     let (waiting, admitted) = read.await.unwrap();
     assert_eq!(waiting, [(true, false), (false, false)]);
@@ -102,7 +105,7 @@ async fn a_launch_in_a_space_removed_before_it_records_is_refused() {
         id: QueueEntryId::generate(),
         repository: None,
         request: request.into(),
-        state: QueueState::Queued,
+        state: EntryState::Queued,
         space: Some("gone".into()),
         scope: None,
         awaits: Awaits::FailedSetup,
@@ -116,7 +119,7 @@ async fn a_launch_in_a_space_removed_before_it_records_is_refused() {
             let refused = insert_launch(tx, &*records, &*removals, &launch);
             Ok((
                 refused.map_err(|error| error.to_string()),
-                queues_launch_in(tx, &"gone".into())?,
+                queues_launch_in(&tx.state(), &"gone".into()),
             ))
         })
         .await
@@ -132,7 +135,7 @@ fn each_space_starts_its_first_queued_start_or_else_has_its_failed_launch() {
     use super::seeds::{QueueEntry, queue_entry};
     use shoal_store::test_support::seeds;
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let [queued, failed, idle] = ["queued", "failed", "idle"].map(SpaceId::from);
     for space in [&queued, &failed, &idle] {
         seeds::bare_space(db, space).unwrap();
@@ -150,10 +153,10 @@ fn each_space_starts_its_first_queued_start_or_else_has_its_failed_launch() {
     .unwrap();
     let restore = QueueEntry {
         execution: Some("stopped".into()),
-        ..entry("restore", QueueKind::Restore, QueueState::Queued, &queued)
+        ..entry("restore", QueueKind::Restore, EntryState::Queued, &queued)
     };
-    let launch = entry("launch", QueueKind::Launch, QueueState::Starting, &queued);
-    let doomed = entry("doomed", QueueKind::Launch, QueueState::Starting, &failed);
+    let launch = entry("launch", QueueKind::Launch, EntryState::Starting, &queued);
+    let doomed = entry("doomed", QueueKind::Launch, EntryState::Starting, &failed);
     for entry in [&restore, &launch, &doomed] {
         queue_entry(db, entry).unwrap();
     }
@@ -161,7 +164,7 @@ fn each_space_starts_its_first_queued_start_or_else_has_its_failed_launch() {
     let (_, _follow_ups) =
         crate::queue::failures::end_start(db, &"doomed".into(), "no agent").unwrap();
     let among = Among::new([&queued, &failed, &idle]);
-    let pending = pending_starts(&db.read(), &among).unwrap();
+    let pending = pending_starts(&db.state(), &among);
     let first = PendingStart {
         kind: StartKind::Restore,
         state: QueueState::Queued,
@@ -178,26 +181,22 @@ fn a_launch_queued_for_a_chat_not_yet_recorded_counts_for_its_scope() {
     use super::seeds::{QueueEntry, queue_entry};
     use shoal_store::test_support::seeds;
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let [scope, launching, idle] = ["scope", "launching", "idle"].map(SpaceId::from);
     for space in [&scope, &launching, &idle] {
         seeds::bare_space(db, space).unwrap();
     }
     let own = QueueEntry {
         space: Some(launching.clone()),
-        ..QueueEntry::new("own", QueueKind::Launch, QueueState::Queued)
+        ..QueueEntry::new("own", QueueKind::Launch, EntryState::Queued)
     };
     queue_entry(db, &own).unwrap();
-    queue_entry(
-        db,
-        &QueueEntry::new("chat", QueueKind::Launch, QueueState::Queued),
-    )
-    .unwrap();
-    db.execute(
-        "UPDATE agent_queue SET scope_space_id=?1 WHERE id='chat'",
-        [&scope],
-    )
-    .unwrap();
-    let queued = queued_launches(db, &Among::new([&scope, &launching, &idle])).unwrap();
+    let chat = QueueEntry::new("chat", QueueKind::Launch, EntryState::Queued);
+    queue_entry(db, &chat).unwrap();
+    record::update_row(db, &chat.id, |entry| {
+        entry.scope_space_id = Some(scope.clone())
+    });
+    let among = Among::new([&scope, &launching, &idle]);
+    let queued = queued_launches(&db.state(), &among);
     assert_eq!(queued, HashSet::from([scope, launching]));
 }

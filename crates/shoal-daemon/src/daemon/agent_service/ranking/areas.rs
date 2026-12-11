@@ -2,8 +2,7 @@
 //! of its assigned issues and PRs, and those of the issue each waiting
 //! launch starts on, under its repository's `[issue] area_prefix`.
 use anyhow::Result;
-use rusqlite::Connection;
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 use super::{
     Settings,
@@ -35,7 +34,7 @@ impl Labels {
 pub(super) fn labels(db: &Read) -> Result<Labels> {
     Ok(Labels {
         workspaces: workspaces(db)?,
-        launches: launches(db)?,
+        launches: launches(db.state()),
     })
 }
 
@@ -59,15 +58,15 @@ fn workspaces(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
 
 /// The waiting launches with the labels of their issues, as they were
 /// queued with them.
-fn launches(db: &Connection) -> Result<Vec<Labelled<QueueEntryId>>> {
-    let launches = agent_queue::store::labelled_launches(db)?;
-    Ok((launches.into_iter())
+fn launches(state: &State) -> Vec<Labelled<QueueEntryId>> {
+    let launches = agent_queue::store::labelled_launches(state);
+    (launches.into_iter())
         .map(|launch| Labelled {
             id: launch.id,
             repository: launch.repository,
             labels: launch.labels,
         })
-        .collect())
+        .collect()
 }
 
 /// Give `snapshot` the areas of `labels` under each repository's area

@@ -14,6 +14,13 @@ crate::stored_record! {
     samples = crate::executions::tests::details();
 }
 
+crate::stored_record! {
+    /// A job of the runner, as core's agent queue table, which no build
+    /// reads since its rows moved into records, keeps it.
+    JobTableRecord(crate::jobs::StoredJob) in agent_queue.job;
+    samples = crate::jobs::tests::samples();
+}
+
 /// Bring `db` to every schema of core, as the store opens it.
 fn migrate(db: &mut Connection) -> Result<()> {
     migrate::migrate(db, &[&CORE])

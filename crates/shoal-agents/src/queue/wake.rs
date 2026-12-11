@@ -8,7 +8,6 @@ use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_store::State;
 
 use super::asleep;
@@ -47,14 +46,14 @@ struct RestoreRow {
 /// Every restore entry of the queue that waits for an update when its
 /// agent stopped between turns: one Shoal queued on its own, for a waiting
 /// wrapper or for the daemon to start.
-fn restore_rows(db: &Connection) -> Result<Vec<RestoreRow>> {
-    Ok((super::store::restores(db)?.into_iter())
+fn restore_rows(state: &State) -> Vec<RestoreRow> {
+    (super::store::restores(state).into_iter())
         .filter(|queued| queued.restore.automatic)
         .map(|queued| RestoreRow {
             id: queued.id,
             execution: queued.execution,
         })
-        .collect())
+        .collect()
 }
 
 /// A restore of the workspace that waits in the queue.
@@ -67,15 +66,15 @@ struct QueuedRestore {
 }
 
 /// The workspace's restores that wait in the queue.
-fn queued_restores(db: &Connection, workspace_id: &SpaceId) -> Result<Vec<QueuedRestore>> {
-    Ok((super::store::restores(db)?.into_iter())
+fn queued_restores(state: &State, workspace_id: &SpaceId) -> Vec<QueuedRestore> {
+    (super::store::restores(state).into_iter())
         .filter(|queued| queued.space == *workspace_id && queued.state == QueueState::Queued)
         .map(|queued| QueuedRestore {
             execution: queued.execution,
             started_here: queued.restore.env.is_some(),
             automatic: queued.restore.automatic,
         })
-        .collect())
+        .collect()
 }
 
 /// Why Shoal stopped an agent, as its recovery record says, which decides
@@ -120,7 +119,7 @@ impl Agents {
         let id = workspace_id.to_owned();
         let queued = (self.store)
             .read(move |db| {
-                let mut queued = queued_restores(db, &id)?;
+                let mut queued = queued_restores(db.state(), &id);
                 queued.retain(|restore| {
                     stopped_in(db.state(), &restore.execution) == Stopped::BetweenTurns
                 });
@@ -153,7 +152,7 @@ impl Agents {
         (self.store)
             .read(|db| {
                 let mut waiting = HashSet::new();
-                for row in restore_rows(db)? {
+                for row in restore_rows(db.state()) {
                     if stopped_in(db.state(), &row.execution) == Stopped::BetweenTurns {
                         waiting.insert(row.id);
                     }
@@ -169,7 +168,7 @@ impl Agents {
         let space = id.to_owned();
         let restore = self
             .store
-            .read(move |db| asleep::restore(db, &space))
+            .read(move |db| Ok(asleep::restore(db.state(), &space)))
             .await?;
         let Some((entry, execution)) = restore else {
             return Ok(None);

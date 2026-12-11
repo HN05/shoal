@@ -42,7 +42,7 @@ impl Claims {
             push_request: proposals::push_pending_among(db, among)?,
             converting: converting(db.state())?,
             merge_runs: links.awaiting_merge_runs(db.state(), among)?,
-            queued_launch: records.queue().queued_launches(db, among)?,
+            queued_launch: records.queue().queued_launches(db.state(), among)?,
             pr_watch: links.watching_prs(db.state(), among)?,
             issue: links.with_assigned_issues(db.state(), among)?,
             leases: records.leases().held_leases(db, among)?,

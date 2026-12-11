@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "EntryState": {
+      "oneOf": [
+        {
+          "const": "queued",
+          "type": "string"
+        },
+        {
+          "const": "starting",
+          "type": "string"
+        }
+      ]
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "JobRun": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "commit",
+        "trigger"
+      ],
+      "type": "object"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredJob": {
+      "properties": {
+        "default_branch": {
+          "type": "boolean"
+        },
+        "job": {
+          "$ref": "#/$defs/StoredWaitingJob"
+        },
+        "run": {
+          "$ref": "#/$defs/JobRun"
+        },
+        "space_ids": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "job",
+        "run"
+      ],
+      "type": "object"
+    },
+    "StoredWaitingJob": {
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "run": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "run",
+        "name",
+        "labels"
+      ],
+      "type": "object"
+    },
+    "Trigger": {
+      "oneOf": [
+        {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pull": {
+              "properties": {
+                "number": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "pull"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "launch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "execution_id": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "kind": {
+          "const": "restore",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "execution_id"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "job": {
+          "$ref": "#/$defs/StoredJob"
+        },
+        "kind": {
+          "const": "job",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "job",
+        "handle"
+      ],
+      "type": "object"
+    }
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
+    "number": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scope_space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/EntryState"
+    }
+  },
+  "required": [
+    "id",
+    "number",
+    "state"
+  ],
+  "title": "StoredQueueEntry",
+  "type": "object"
+}

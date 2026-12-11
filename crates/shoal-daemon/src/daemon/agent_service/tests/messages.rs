@@ -594,7 +594,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     }
     // Only the launches queued before wait in the queue.
     assert_eq!(
-        manager.agents.queued_agent_workspaces().await.unwrap(),
+        manager.agents.queued_agent_workspaces(),
         [queued.id.clone(), full.id.clone()].into()
     );
 }

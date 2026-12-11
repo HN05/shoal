@@ -169,7 +169,7 @@ impl Agents {
     pub async fn fail_lost_renewals(&self) -> Result<()> {
         let follow_ups = (self.store)
             .write(|tx| {
-                let queued = queued_ids(tx)?;
+                let queued = queued_ids(&tx.state());
                 let lost = |renewal: &Renewal| {
                     (renewal.entry.as_ref()).is_some_and(|entry| !queued.contains(entry))
                 };
@@ -246,9 +246,8 @@ fn renewal_of(state: &shoal_store::State, execution: &ExecutionId) -> Result<Opt
 }
 
 /// The IDs of every entry in the agent queue.
-fn queued_ids(db: &rusqlite::Connection) -> Result<HashSet<QueueEntryId>> {
-    Ok(db
-        .prepare("SELECT id FROM agent_queue")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn queued_ids(state: &shoal_store::State) -> HashSet<QueueEntryId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .map(|entry| entry.id.clone())
+        .collect()
 }

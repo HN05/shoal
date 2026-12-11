@@ -8,7 +8,6 @@ use std::{
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_core::shoal_dirs::ShoalDir;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
@@ -356,11 +355,11 @@ pub trait LeaseRecords: Send + Sync {
 #[interface]
 pub trait QueueRecords: Send + Sync {
     /// Whether an agent or a CI job is queued for the repository `id`.
-    fn queues_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn queues_in(&self, db: &State, id: &RepositoryId) -> Result<bool>;
 
     /// Whether an agent launch, or a CI job other than one waiting for the
     /// runner, is queued for the repository `id`.
-    fn queues_work_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn queues_work_in(&self, db: &State, id: &RepositoryId) -> Result<bool>;
 }
 
 /// The approval requests' records.

@@ -1,13 +1,14 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
+use super::store::Entry;
 use shoal_daemon_base::callers::Caller;
 use shoal_selectors::Selector;
+use shoal_store::agent_queue::EntryState;
 use shoal_store::among::Among;
 use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::RetryStart;
@@ -52,7 +53,7 @@ pub fn end_start(
     id: &QueueEntryId,
     error: &str,
 ) -> Result<(Option<Failed>, FollowUps)> {
-    end_launch(tx, id, QueueState::Starting, Ended::Failed(error))
+    end_launch(tx, id, EntryState::Starting, Ended::Failed(error))
 }
 
 /// End the waiting launch `id`, which can never start for `error`, as
@@ -65,39 +66,37 @@ fn end_waiting(
     error: &str,
     moving: &HashSet<SpaceId>,
 ) -> Result<(Option<Failed>, FollowUps)> {
-    if super::dispatch::entry_space_moving(tx, id, moving)? {
+    if super::dispatch::entry_space_moving(&tx.state(), id, moving) {
         return Ok((None, FollowUps::default()));
     }
-    end_launch(tx, id, QueueState::Queued, Ended::Failed(error))
+    end_launch(tx, id, EntryState::Queued, Ended::Failed(error))
 }
 
 /// End the entry `id` in `state` as `ended` says, as [`end_start`] says.
 fn end_launch(
     tx: &Write<'_>,
     id: &QueueEntryId,
-    expected: QueueState,
+    expected: EntryState,
     ended: Ended<'_>,
 ) -> Result<(Option<Failed>, FollowUps)> {
-    let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
-        .query_row(
-            "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,state,space_id FROM agent_queue WHERE id=?1",
-            [id],
-            |row| Ok((record::of(row)?.name, row.get(1)?, row.get(2)?)),
-        )
-        .optional()?;
-    let Some((name, state, space)) = found else {
+    let state = tx.state();
+    let Some(entry) = record::entry(&state, id) else {
         return Ok((None, FollowUps::default()));
     };
-    anyhow::ensure!(state == expected, "queue entry is no longer {expected}");
+    anyhow::ensure!(
+        entry.core.state == expected,
+        "queue entry is no longer {}",
+        expected.as_str()
+    );
+    let (name, space) = (
+        entry.queued.entry().name.clone(),
+        entry.core.space_id.clone(),
+    );
     let kept = match &space {
-        Some(space) => keep(tx, id, space, ended)?,
+        Some(space) => keep(tx, entry, space, ended)?,
         None => false,
     };
-    super::store::delete_entries(
-        tx,
-        "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
-        [id],
-    )?;
+    super::store::remove_entries(tx, std::slice::from_ref(id))?;
     let failed = Failed { name, space, kept };
     Ok((Some(failed), FollowUps::wake_queue()))
 }
@@ -105,23 +104,18 @@ fn end_launch(
 /// Keep the launch `id` as the failed launch, as `ended` says, of `space`,
 /// the space it starts its agent in, replacing the one it had, returning
 /// whether that space is recorded.
-fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) -> Result<bool> {
+fn keep(tx: &Write<'_>, entry: Entry<'_>, space: &SpaceId, ended: Ended<'_>) -> Result<bool> {
     if shoal_store::spaces::facts(&tx.state(), space).is_none() {
         return Ok(false);
     }
-    let Some(StoredQueued::Launch(launch)) = record::get(tx, id)? else {
+    let StoredQueued::Launch(launch) = entry.queued else {
         return Ok(false);
     };
-    let (repository, scope): (Option<RepositoryId>, Option<SpaceId>) = tx.query_row(
-        "SELECT repository_id,scope_space_id FROM agent_queue WHERE id=?1",
-        [id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
     let failure = Failure {
-        id,
+        id: entry.id(),
         space,
-        repository,
-        scope,
+        repository: entry.core.repository_id.clone(),
+        scope: entry.core.scope_space_id.clone(),
         name: launch.entry.name.clone(),
         created_at: launch.entry.created_at,
         env: launch.env.clone(),
@@ -129,7 +123,7 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) ->
         blockers: Vec::new(),
         ended,
     };
-    insert(tx, failure, launch.planned());
+    insert(tx, failure, launch.clone().planned());
     Ok(true)
 }
 
@@ -287,17 +281,16 @@ pub fn give(
 /// which leaves this machine, aside as that space's failed launch: no boot
 /// here starts it, and `shoal resume` queues it again if the space stays.
 fn set_waiting_aside(tx: &Write<'_>, space: &SpaceId) -> Result<FollowUps> {
-    let waiting: Vec<QueueEntryId> = tx
-        .prepare("SELECT id FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3")?
-        .query_map(
-            params![space, QueueKind::Launch, QueueState::Queued],
-            |row| row.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?;
+    let state = tx.state();
+    let waiting = super::store::ids(
+        (record::of_space(&state, space).into_iter()).filter(|entry| {
+            entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued
+        }),
+    );
     let mut follow_ups = FollowUps::default();
     for id in waiting {
         let left = Ended::SetAside(SetAside::Left);
-        let (_, ended) = end_launch(tx, &id, QueueState::Queued, left)?;
+        let (_, ended) = end_launch(tx, &id, EntryState::Queued, left)?;
         follow_ups = follow_ups.and(ended);
     }
     Ok(follow_ups)
@@ -435,7 +428,7 @@ fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
         id: failed.id.clone(),
         repository: failed.repository_id.clone(),
         request,
-        state: QueueState::Queued,
+        state: EntryState::Queued,
         space: Some(failed.space_id.clone()),
         scope: failed.failure.scope.clone(),
         awaits: Awaits::FailedSetup,

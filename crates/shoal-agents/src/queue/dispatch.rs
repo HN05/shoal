@@ -2,15 +2,15 @@
 //! what the daemon starts itself.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::State;
+use shoal_store::agent_queue::EntryState;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     time::Duration,
 };
 
 use anyhow::{Context, Result};
-use rusqlite::OptionalExtension;
 
-use super::store::QueueLifecycle;
 use super::target::{CommandHold, GiveBack, Giver, Giving, give_back};
 use super::{
     Grant, blockers,
@@ -37,7 +37,6 @@ use crate::capacity::MachineCap;
 use crate::daemon::Daemon;
 use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueKind;
-use crate::state::QueueState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -675,7 +674,7 @@ impl Agents {
         let held = self.agent_queue.held();
         let records = self.records.clone();
         let rows = (self.store)
-            .read(move |db| queued_rows(db, &*records))
+            .read(move |db| Ok(queued_rows(db.state(), &*records)))
             .await?;
         let (kept, queued): (Vec<_>, Vec<_>) =
             (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);
@@ -970,11 +969,7 @@ impl Agents {
         let now = UnixTime::now();
         self.store
             .write(move |db| {
-                let starting: Vec<QueueEntryId> = db
-                    .prepare("SELECT id FROM agent_queue WHERE state=?1")?
-                    .query_map([QueueState::Starting], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?;
-                for id in starting {
+                for id in super::store::in_state(&db.state(), EntryState::Starting) {
                     super::store::record::update(db, &id, |record| record.seen_at = Some(now))?;
                 }
                 Ok(())
@@ -1051,20 +1046,21 @@ fn mark_entry_starting(
     wait: Option<QueueWait>,
     moving: &HashSet<SpaceId>,
 ) -> Result<Option<Start>> {
-    if entry_space_moving(tx, &id, moving)? {
+    if entry_space_moving(&tx.state(), &id, moving) {
         return Ok(None);
     }
-    match QueueLifecycle::transition(tx, &id, &[QueueState::Queued], QueueState::Starting)? {
+    match super::store::transition(tx, &id, &[EntryState::Queued], EntryState::Starting) {
         Transition::Moved => {}
         Transition::Stale(_) | Transition::Gone => return Ok(None),
     }
     record_waits(tx, now, wait);
     super::store::record::update(tx, &id, |record| record.seen_at = Some(now))?;
-    let Some(queued) = super::store::record::get(tx, &id)? else {
+    let state = tx.state();
+    let Some(queued) = super::store::record::get(&state, &id) else {
         return Ok(None);
     };
     let env = queued.env().cloned();
-    let name: SpaceName = queued.into_entry().name;
+    let name: SpaceName = queued.entry().name.clone();
     Ok(env.map(|env| Start { id, name, env }))
 }
 
@@ -1085,19 +1081,12 @@ fn mark_requested(
 
 /// Whether the space the entry `id` starts in is among the `moving` ones.
 pub(super) fn entry_space_moving(
-    db: &rusqlite::Connection,
+    state: &State,
     id: &QueueEntryId,
     moving: &HashSet<SpaceId>,
-) -> Result<bool> {
-    let space: Option<SpaceId> = db
-        .query_row(
-            "SELECT space_id FROM agent_queue WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    Ok(space.is_some_and(|space| moving.contains(&space)))
+) -> bool {
+    let entry = shoal_store::agent_queue::get(state, id);
+    (entry.and_then(|entry| entry.space_id.as_ref())).is_some_and(|space| moving.contains(space))
 }
 
 #[cfg(test)]

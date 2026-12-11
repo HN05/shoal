@@ -42,7 +42,7 @@ fn agent_record(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord>
     let recorded = recorded_outside_queue(db.state(), id)?;
     Ok(AgentRecord {
         done: recorded.done,
-        present: recorded.present || agent_queue::store::queues_agent_of(db, id)?,
+        present: recorded.present || agent_queue::store::queues_agent_of(db.state(), id),
     })
 }
 

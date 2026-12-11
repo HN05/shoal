@@ -82,7 +82,7 @@ fn snapshot(
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
     let mut entries =
-        shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?;
+        shoal_agents::queue::ranking::entries::waiting(tx.state(), jobs, &conflicting, oneshots)?;
     let arrived = entries.len();
     for (index, offer) in pooled.iter().enumerate() {
         entries.push(offer.ranked(arrived + index, &conflicting)?);

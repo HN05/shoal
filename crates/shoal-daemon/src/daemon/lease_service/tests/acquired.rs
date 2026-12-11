@@ -1,5 +1,6 @@
 //! Leases that end with the agents and demos that acquired them, as the
 //! daemon tracks their executions and agents' restores.
+use shoal_store::agent_queue::EntryState;
 use std::{sync::Arc, time::Duration};
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -11,12 +12,7 @@ use crate::daemon::{
     scope::Caller,
     test_support::{self, agent_process, configure, manager, repository},
 };
-use crate::{
-    model::Workspace,
-    refusal::Reason,
-    state::{QueueKind, QueueState},
-    time::UnixTime,
-};
+use crate::{model::Workspace, refusal::Reason, state::QueueKind, time::UnixTime};
 use shoal_agents::queue::store::seeds;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::alerts::AlertKind;
@@ -129,7 +125,7 @@ impl Fixture {
             name: "worker".into(),
             automatic: true,
             created_at: since,
-            ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Queued)
+            ..seeds::QueueEntry::new("restore", QueueKind::Restore, EntryState::Queued)
         };
         let queued = (self.manager.store).write(move |db| seeds::queue_entry(db, &entry));
         queued.await.unwrap();

@@ -1,7 +1,6 @@
 //! Launches their caller runs itself, which the queue keeps for the caller
 //! while they wait.
 use anyhow::{Result, ensure};
-use rusqlite::{OptionalExtension, params};
 use shoal_daemon_base::callers::Caller;
 
 use crate::Agents;
@@ -53,18 +52,13 @@ impl Agents {
         let id = id.to_owned();
         self.store
             .read(move |tx| {
-                let released = tx
-                    .query_row(
-                        "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record
-                         FROM agent_queue WHERE id=?1 AND state=?2",
-                        params![id, QueueState::Queued],
-                        |row| {
-                            let at_once = super::store::record::of(row)?.starts_at_once;
-                            Ok(at_once && !super::blockers::records::blocked(tx.state(), &id))
-                        },
-                    )
-                    .optional()?;
-                Ok(released.unwrap_or(false))
+                let state = tx.state();
+                let waiting = super::store::record::entry(state, &id)
+                    .filter(|entry| entry.state() == QueueState::Queued);
+                Ok(waiting.is_some_and(|entry| {
+                    entry.queued.entry().starts_at_once
+                        && !super::blockers::records::blocked(state, &id)
+                }))
             })
             .await
     }

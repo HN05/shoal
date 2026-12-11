@@ -4,12 +4,11 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::Recorded;
 use crate::daemon::{QueueRecords, SpaceRecords, UnlistedJobs, WaitingEntry};
@@ -20,27 +19,21 @@ impl QueueRecords for Recorded {
         Ok(Vec::new())
     }
 
-    fn waiting_jobs(
-        &self,
-        db: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+    fn waiting_jobs(&self, db: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
         Absent.waiting_jobs(db)
     }
 
     // The jobs a poll queued keep no entry here, so a later poll finds
     // none waiting, admitted or to forget.
-    fn waiting_job_entries(&self, _: &Connection, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
+    fn waiting_job_entries(&self, _: &State, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
         Ok(Vec::new())
     }
 
-    fn admitted_jobs(
-        &self,
-        _: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+    fn admitted_jobs(&self, _: &State) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
         Ok(self.admitted.lock().unwrap().clone())
     }
 
-    fn admitted_job_entries(&self, _: &Connection, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
+    fn admitted_job_entries(&self, _: &State, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
         Ok(Vec::new())
     }
 
@@ -79,13 +72,13 @@ impl QueueRecords for Recorded {
         Ok(())
     }
 
-    fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
+    fn job_space(&self, db: &State, id: &QueueEntryId) -> Result<Option<SpaceId>> {
         Absent.job_space(db, id)
     }
 
     fn job_entry_of_space(
         &self,
-        db: &Connection,
+        db: &State,
         space: &SpaceId,
     ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>> {
         Absent.job_entry_of_space(db, space)

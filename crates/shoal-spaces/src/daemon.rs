@@ -1366,25 +1366,21 @@ pub trait ExecutionRecords: Send + Sync {
 #[interface]
 pub trait QueueRecords: Send + Sync {
     /// From the space's newest queue entry.
-    fn queued_agent(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<Agent>>;
+    fn queued_agent(&self, db: &State, id: &SpaceId) -> Result<Option<Agent>>;
 
-    fn launch_waits_to_open(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
+    fn launch_waits_to_open(&self, db: &State, id: &SpaceId) -> Result<bool>;
 
     /// The first start of the agent of each space `among` covers that waits
     /// in the queue or starts, or else its failed launch.
-    fn pending_starts(
-        &self,
-        db: &Read<'_>,
-        among: &Among,
-    ) -> Result<HashMap<SpaceId, PendingStart>>;
+    fn pending_starts(&self, db: &State, among: &Among) -> Result<HashMap<SpaceId, PendingStart>>;
 
     /// The spaces `among` covers in which an agent launch, or one of a chat
     /// its scoped process queued that has not recorded the chat, waits in
     /// the queue or starts.
-    fn queued_launches(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn queued_launches(&self, db: &State, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// What each waiting launch waits for that is a space or a queued agent.
-    fn space_waits(&self, db: &Read<'_>) -> Result<Vec<crate::moves::SpaceWait>>;
+    fn space_waits(&self, db: &State) -> Result<Vec<crate::moves::SpaceWait>>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,

@@ -1,6 +1,7 @@
 //! The daemon's SQLite store, its schema and migrations, the records it
 //! holds in memory, and the record functions every subsystem shares.
 pub mod agent_handoffs;
+pub mod agent_queue;
 pub mod agent_states;
 pub mod among;
 pub mod applied_reports;

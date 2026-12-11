@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use anyhow::{Context, Result};
+use shoal_store::agent_queue::EntryState;
 use std::path::{Path, PathBuf};
 
 use crate::daemon::Manager;
@@ -9,7 +10,7 @@ use crate::daemon::{
 };
 use crate::model::{Repository, Workspace};
 use crate::removal::{InspectionPolicy, UnsavedWork};
-use crate::state::{QueueKind, QueueState, WorkspaceState};
+use crate::state::{QueueKind, WorkspaceState};
 use crate::{fsutil, git};
 use shoal_agents::queue::store::seeds;
 use shoal_ids::space_ids::SpaceId;
@@ -645,7 +646,7 @@ async fn a_waiting_ci_job_lets_the_move_go_and_a_starting_one_holds_it_back() ->
         "job": {"handle": "h", "id": 4, "run": 1, "name": "rust", "labels": ["shoal"]},
         "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": null, "commit": "abc", "trigger": "other"},
     }))?;
-    let queue = |state: QueueState| {
+    let queue = |state: EntryState| {
         let entry = seeds::QueueEntry {
             repository: Some(repo.id.clone()),
             name: "ci-rust-4".into(),
@@ -656,7 +657,7 @@ async fn a_waiting_ci_job_lets_the_move_go_and_a_starting_one_holds_it_back() ->
             .store
             .write(move |db| seeds::queue_entry(db, &entry))
     };
-    queue(QueueState::Starting).await?;
+    queue(EntryState::Starting).await?;
     assert!(
         manager
             .repositories
@@ -668,9 +669,12 @@ async fn a_waiting_ci_job_lets_the_move_go_and_a_starting_one_holds_it_back() ->
 
     manager
         .store
-        .write(|db| agent_queue::jobs::remove(db, &QueueState::Starting.as_str().into()))
+        .write(|db| {
+            agent_queue::jobs::remove(db, &EntryState::Starting.as_str().into());
+            Ok(())
+        })
         .await?;
-    queue(QueueState::Queued).await?;
+    queue(EntryState::Queued).await?;
     manager
         .repositories
         .move_all(&*manager, Layout::Regular)

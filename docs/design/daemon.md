@@ -334,7 +334,7 @@ whether a space's work is done. A writer whose precondition no longer holds
 does nothing when its outcome was already reached, and otherwise refuses,
 naming what changed.
 
-A lifecycle column, such as `agent_queue.state`, changes only through the
+A lifecycle column, such as `workspaces.state`, changes only through the
 transition `shoal_store::lifecycle!` declares for it with its legal moves.
 The transition sets the column to its new state only while the row holds one
 of the states it moves from, and refuses a move the declaration lacks. It

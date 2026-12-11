@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kinds::{Key, Kind, Writer};
+use crate::state::State;
 use crate::write::Write;
 
 crate::stored_record! {
@@ -30,12 +31,17 @@ pub(crate) struct LastId {
 /// owner takes, as it alone makes `W`.
 pub fn next<W: Writer>(tx: &Write<'_>, _writer: &W) -> i64 {
     let kind = <W::Kind as Kind>::NAME;
-    let state = tx.state();
-    let last = state.get::<LastIdKind>(&Key::new(kind));
-    let id = last.map_or(0, |last| last.id) + 1;
+    let id = last::<W::Kind>(&tx.state()) + 1;
     let kind = kind.to_owned();
     tx.put(&LastIdWriter::new(), LastId { kind, id });
     id
+}
+
+/// The last ID the kind `K` gave, even to a record that has gone: every
+/// record it numbers later has a greater one.
+pub fn last<K: Kind>(state: &State) -> i64 {
+    let last = state.get::<LastIdKind>(&Key::new(K::NAME));
+    last.map_or(0, |last| last.id)
 }
 
 /// Append the last ID of `kind` in a migration that moves a table into the

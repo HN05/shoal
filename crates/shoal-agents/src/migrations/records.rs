@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, kinds::put_moved};
 
+pub(super) mod entries;
 pub(super) mod executions;
 pub(super) mod machine;
 pub(super) mod operations;

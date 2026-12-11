@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_store::agent_queue::EntryState;
 use std::time::Duration;
 
 use shoal_agents::queue::store::seeds;
@@ -9,7 +10,7 @@ use shoal_protocol::{
 };
 
 use crate::protocol::{Body, Response};
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 
 use crate::config::permissions::{PermissionKey, PermissionsConfig};
 
@@ -191,7 +192,7 @@ async fn served(daemon: &TestDaemon, caller: Vouched, method: serde_json::Value)
 #[tokio::test]
 async fn another_machine_lists_and_cancels_this_machine_s_queue_entries() {
     let daemon = TestDaemon::start().await;
-    let waiting = seeds::QueueEntry::new("waiting", QueueKind::Launch, QueueState::Queued);
+    let waiting = seeds::QueueEntry::new("waiting", QueueKind::Launch, EntryState::Queued);
     (daemon.manager.store)
         .write(move |tx| seeds::queue_entry(tx, &waiting))
         .await

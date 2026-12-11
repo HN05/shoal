@@ -813,9 +813,9 @@ start worker, as it starts a launch in an existing workspace. Its stopped agent
 holds no slot while it waits, so stopped agents past a limit cannot keep each
 other from restoring.
 
-The entry names the execution without referencing its row, which ended with
-the agent. It leaves the queue once the recovery record or last session is
-gone. A last session's admitted restore counts as a launch, since it has no
+The entry names the execution without referring to its record, which ended
+with the agent. It leaves the queue once the recovery record or last session
+is gone. A last session's admitted restore counts as a launch, since it has no
 slot to take over.
 
 ## Starting entries
@@ -1072,7 +1072,7 @@ reasons cover the wait from the first pass the daemon saw it in. A paused
 command's resume records no wait, since its run records its pauses. Entries
 that leave the queue unstarted, and starts the user forces, record none.
 
-The table keeps the waits of the last week, as long as the records of runs
+The store keeps the waits of the last week, as long as the records of runs
 keep every run, so the two cover the same work.
 
 ### Runs

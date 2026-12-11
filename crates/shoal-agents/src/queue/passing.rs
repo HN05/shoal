@@ -1,13 +1,13 @@
 //! Starts that failed for a passing reason, whose entry waits it out in the
 //! queue instead of ending.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::protocol::ErrorCode;
+use shoal_store::State;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::state::{QueueKind, QueueState};
+use crate::state::QueueKind;
 
 /// What a failed start leaves of its entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,12 +56,12 @@ impl Agents {
         let (owned, code) = (id.to_owned(), code.cloned());
         let returned = (self.store)
             .write(move |tx| {
-                let kind = starting_kind(tx, &owned)?;
+                let kind = starting_kind(&tx.state(), &owned);
                 let after = kind.map(|kind| after_failure(kind, code.as_ref()));
                 if after != Some(AfterFailure::AwaitHub) {
                     return Ok(false);
                 }
-                super::store::return_start(tx, &owned)?;
+                super::store::return_start(tx, &owned);
                 Ok(true)
             })
             .await?;
@@ -73,14 +73,9 @@ impl Agents {
 }
 
 /// The kind of the entry `id` while it starts.
-fn starting_kind(db: &Connection, id: &QueueEntryId) -> Result<Option<QueueKind>> {
-    Ok(db
-        .query_row(
-            "SELECT kind FROM agent_queue WHERE id=?1 AND state=?2",
-            rusqlite::params![id, QueueState::Starting],
-            |row| row.get(0),
-        )
-        .optional()?)
+fn starting_kind(state: &State, id: &QueueEntryId) -> Option<QueueKind> {
+    let entry = shoal_store::agent_queue::get(state, id)?;
+    (entry.state == shoal_store::agent_queue::EntryState::Starting).then(|| entry.kind())
 }
 
 #[cfg(test)]

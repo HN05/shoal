@@ -1,3 +1,4 @@
+use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
@@ -8,7 +9,7 @@ fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
     seeds::chat(db, &chat).unwrap();
     let entry = crate::queue::store::seeds::QueueEntry {
         space: Some(chat.id.clone()),
-        ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
+        ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, EntryState::Queued)
     };
     crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
     chat.id
@@ -20,7 +21,7 @@ fn kept_by_record(db: &Write<'_>, space: &SpaceId) -> Option<KeptLaunch> {
 }
 
 fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {
-    crate::queue::store::seeds::entry(db, id, |row| row.get("state")).ok()
+    crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.state()).ok()
 }
 
 /// A move recorded after the pass read the queue keeps the launch it
@@ -28,7 +29,7 @@ fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {
 #[test]
 fn a_launch_whose_space_a_move_took_since_the_pass_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
     let moving = std::collections::HashSet::from([chat]);
 
@@ -41,7 +42,7 @@ fn a_launch_whose_space_a_move_took_since_the_pass_keeps_waiting() {
 #[test]
 fn a_waiting_launch_that_never_starts_leaves_the_queue_as_failed() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
 
     let (failed, _) =
@@ -57,9 +58,9 @@ fn a_waiting_launch_that_never_starts_leaves_the_queue_as_failed() {
 #[test]
 fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db.read())
+    let carried = crate::queue::store::carried_launches(&db.state())
         .unwrap()
         .remove(&chat);
     assert!(carried.is_some());
@@ -75,7 +76,7 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
 #[test]
 fn a_launch_that_failed_is_kept_with_its_error() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
 
     let (_, _wakes) =
@@ -89,9 +90,9 @@ fn a_launch_that_failed_is_kept_with_its_error() {
 #[test]
 fn a_kept_failed_launch_stays_failed() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let start = crate::queue::store::carried_launches(&db.read())
+    let start = crate::queue::store::carried_launches(&db.state())
         .unwrap()
         .remove(&chat)
         .unwrap();
@@ -111,9 +112,9 @@ fn a_kept_failed_launch_stays_failed() {
 #[test]
 fn a_carried_launch_waiting_for_its_resume_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db.read())
+    let carried = crate::queue::store::carried_launches(&db.state())
         .unwrap()
         .remove(&chat)
         .unwrap();

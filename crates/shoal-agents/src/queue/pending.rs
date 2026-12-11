@@ -33,7 +33,7 @@ impl Agents {
 /// starts from an entry the pass may find gone.
 fn stored_work(db: &Read<'_>, records: &dyn crate::daemon::Records) -> Result<bool> {
     let renewals = crate::restarts::record::renewals(db.state())?;
-    Ok(shoal_store::exists(db, "SELECT 1 FROM agent_queue", [])?
+    Ok(!shoal_store::agent_queue::all(db.state()).is_empty()
         || super::stopped::restore_requested(db, records)?
         || renewals.iter().any(|renewal| renewal.entry.is_some()))
 }

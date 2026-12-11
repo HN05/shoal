@@ -1,12 +1,10 @@
 //! Attaching a launch to the chat its start records.
 use anyhow::{Result, ensure};
-use rusqlite::params;
 
 use super::{blockers, store};
 use crate::Agents;
 use crate::follow_ups::FollowUps;
 use crate::state::QueueKind;
-use crate::state::QueueState;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 impl Agents {
@@ -28,21 +26,15 @@ impl Agents {
             .store
             .write(move |tx| {
                 ensure!(
-                    !store::queues_launch_in(tx, &chat)?,
+                    !store::queues_launch_in(&tx.state(), &chat),
                     "chat {chat} has an agent waiting in the agent queue"
                 );
-                let attached = tx.execute(
-                    "UPDATE agent_queue SET space_id=?2 WHERE id=?1 AND kind=?3
-                     AND state IN (?4,?5) AND space_id IS NULL",
-                    params![
-                        id,
-                        chat,
-                        QueueKind::Launch,
-                        QueueState::Queued,
-                        QueueState::Starting
-                    ],
-                )?;
-                if attached == 1 {
+                let attached =
+                    shoal_store::agent_queue::get(&tx.state(), &id).is_some_and(|entry| {
+                        entry.kind() == QueueKind::Launch && entry.space_id.is_none()
+                    });
+                if attached {
+                    store::record::update_row(tx, &id, |entry| entry.space_id = Some(chat.clone()));
                     blockers::replace_launch(tx, &id, &chat);
                     super::failures::replace(tx, &chat);
                 }
@@ -50,7 +42,7 @@ impl Agents {
             })
             .await?;
         ensure!(
-            attached == 1,
+            attached,
             "queue entry no longer starts or waits, or starts its agent in another space"
         );
         Ok(())

@@ -1,9 +1,9 @@
 //! The waiting entries as ranking sees them: the queue's waiting rows and
 //! the one-shot runs waiting for admission, in the order they arrived.
+use shoal_store::State;
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
 
 use crate::{
     forge::ci::runner::{JobRun, Trigger},
@@ -11,8 +11,8 @@ use crate::{
     queue::state::{MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
 };
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{priority::Priority, rank::Tier};
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::rank::Tier;
 use shoal_schedule::{
     run_order::RunPlace,
     snapshot::{Entry, PINNED, Work},
@@ -25,12 +25,12 @@ pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
 /// The waiting entries, the queue's and `oneshots`, numbered in the order
 /// they arrived; `jobs` holds the spaces each waiting job serves now.
 pub fn waiting(
-    db: &Connection,
+    state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     conflicting: Conflicting<'_>,
     oneshots: &[WaitingOneShot],
 ) -> Result<Vec<Entry>> {
-    let mut arrived = queued(db, jobs, conflicting)?;
+    let mut arrived = queued(state, jobs, conflicting)?;
     arrived.extend(oneshots.iter().map(oneshot));
     // A one-shot run arrived after the entry it was queued after; the stable
     // sort keeps the order within each kind.
@@ -48,33 +48,26 @@ type Arrived = (i64, bool);
 
 /// The queue's waiting entries in arrival order, each with when it arrived.
 fn queued(
-    db: &Connection,
+    state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     conflicting: Conflicting<'_>,
 ) -> Result<Vec<(Arrived, Entry)>> {
-    let rows = db
-        .prepare(
-            "SELECT q.seq,q.id,q.kind,e.record,q.space_id,q.job,q.repository_id,q.handle
-             FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
-             WHERE q.state=?1 ORDER BY q.seq",
-        )?
-        .query_map([QueueState::Queued], |row| {
-            let queued = crate::queue::store::record::queued(row)?;
-            let priority: Option<Priority> = queued.priority();
-            let record = queued.into_entry();
-            Ok((
-                row.get::<_, i64>("seq")?,
-                row.get::<_, QueueEntryId>("id")?,
-                row.get::<_, QueueKind>("kind")?,
-                record.name.to_string(),
-                record.created_at,
-                row.get::<_, Option<SpaceId>>("space_id")?,
-                shoal_store::jobs::queued_job(row)?,
-                priority,
-                row.get::<_, Option<RepositoryId>>("repository_id")?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let waiting = (crate::queue::store::record::entries(state).into_iter())
+        .filter(|entry| entry.state() == QueueState::Queued);
+    let rows = waiting.map(|entry| {
+        let record = entry.queued.entry();
+        (
+            entry.core.number,
+            entry.core.id.clone(),
+            entry.kind(),
+            record.name.to_string(),
+            record.created_at,
+            entry.core.space_id.clone(),
+            entry.core.queued_job(),
+            entry.queued.priority(),
+            entry.core.repository_id.clone(),
+        )
+    });
     let mut entries = Vec::new();
     for (seq, id, kind, name, queued_at, space, job, priority, repository) in rows {
         let work = work(kind, space, job, jobs.get(&id), conflicting)?;

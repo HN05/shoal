@@ -1,10 +1,10 @@
 //! The CI jobs this machine's pooled claims hold room for, apart from the
 //! jobs its runner starts or runs: a bid's, and a won job's until its entry
 //! leaves the queue here, as `docs/design/queue.md#pooled-starts` says.
+use shoal_store::State;
 use std::{collections::HashSet, time::Duration};
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 
 use super::pooled::{ClaimStep, ClaimedWork, PoolClaim};
@@ -12,7 +12,7 @@ use crate::{
     Agents,
     capacity::{Activity, JobCost},
     daemon::Daemon,
-    state::{QueueKind, QueueState},
+    state::QueueKind,
 };
 
 /// A CI job a pooled claim holds room for.
@@ -63,17 +63,12 @@ pub fn held_jobs(claims: &[PoolClaim], waiting: &HashSet<SpaceId>) -> Vec<HeldJo
 }
 
 /// The spaces whose job entry waits in the queue.
-fn waiting_job_spaces(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
-    let spaces = db
-        .prepare(
-            "SELECT space_id FROM agent_queue
-             WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
-        )?
-        .query_map(params![QueueKind::Job, QueueState::Queued], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(spaces)
+fn waiting_job_spaces(state: &State) -> HashSet<SpaceId> {
+    (shoal_store::agent_queue::all(state).into_iter())
+        .filter(|entry| entry.kind() == QueueKind::Job)
+        .filter(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
+        .filter_map(|entry| entry.space_id.clone())
+        .collect()
 }
 
 impl Agents {
@@ -83,7 +78,7 @@ impl Agents {
         (self.store)
             .read(move |db| {
                 let claims = records.pool().pool_claims(db.state());
-                Ok(held_jobs(&claims, &waiting_job_spaces(db)?))
+                Ok(held_jobs(&claims, &waiting_job_spaces(db.state())))
             })
             .await
     }

@@ -277,7 +277,7 @@ fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// that agent's launch still waits to open the workspace: a stop since its
 /// gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
-    let launch_waits = records.queue().launch_waits_to_open(&db.read(), id)?;
+    let launch_waits = records.queue().launch_waits_to_open(&db.state(), id)?;
     let Some(waiting) = records::of(&db.state(), id) else {
         return Ok(None);
     };

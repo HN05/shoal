@@ -54,7 +54,7 @@ impl Agents {
     async fn heavy_waiting(&self, daemon: &dyn Daemon, light: &Light) -> Result<u32> {
         let records = self.records.clone();
         let queued = (self.store)
-            .read(move |db| queued_rows(db, &*records))
+            .read(move |db| Ok(queued_rows(db.state(), &*records)))
             .await?;
         let heavy = self.waiting_heavy(daemon, &queued, light).await?.len();
         Ok(heavy.try_into().unwrap_or(u32::MAX))

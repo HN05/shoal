@@ -1,7 +1,6 @@
 //! What waits on what, from the waiting work to the work it waits on, for
 //! the queue's ranking.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_store::{Read, State};
 use std::collections::BTreeSet;
 
@@ -21,7 +20,7 @@ use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 /// Every edge, with the spaces queued for `leases`.
 pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
-    let blocking = Blocking::read(db)?;
+    let blocking = Blocking::read(db.state());
     let mut edges = queue_blockers(db, &blocking)?;
     edges.extend(progress_blockers(db, &blocking)?);
     edges.extend(children(db)?);
@@ -40,12 +39,12 @@ struct Blocking {
 }
 
 impl Blocking {
-    fn read(db: &Connection) -> Result<Self> {
-        let waiting = jobs::in_state(db, QueueState::Queued, None)?;
+    fn read(state: &State) -> Self {
+        let waiting = jobs::in_state(state, QueueState::Queued, None);
         let jobs = (waiting.into_iter()).map(|entry| (entry.id, entry.job));
-        Ok(Self {
+        Self {
             jobs: jobs.collect(),
-        })
+        }
     }
 
     /// The nodes the blocker `target` of `kind` stands for.
@@ -126,7 +125,7 @@ fn pr_spaces(state: &State, url: &str) -> Result<Vec<SpaceId>> {
 /// one.
 fn queue_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
-    for blocker in agent_queue::blockers::waiting_on(db)? {
+    for blocker in agent_queue::blockers::waiting_on(db.state()) {
         let waiting = blocker
             .space
             .map_or(Node::Entry(blocker.entry), Node::Space);

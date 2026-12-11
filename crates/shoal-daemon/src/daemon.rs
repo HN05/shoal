@@ -569,7 +569,7 @@ async fn start(
     let tasks = async {
         let queued = manager
             .store
-            .read(|db| agent_queue::jobs::spaces(db))
+            .read(|db| Ok(agent_queue::jobs::spaces(db.state())))
             .await?;
         manager.spaces.remove_leftover_tasks(queued).await
     };
