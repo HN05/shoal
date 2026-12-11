@@ -1,7 +1,7 @@
 //! When an absence that a machine announced no end of counts as going
 //! dark: a planned restart whose window ended, or proven refusals that
 //! stopped coming.
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -15,12 +15,49 @@ use crate::{
     time::UnixTime,
 };
 
+/// How long between two of the hub's looks for silent machines shows that
+/// it heard none meanwhile, as while its machine slept or its daemon stood
+/// still: it looks every minute while it runs.
+const DEAF_GAP: Duration = Duration::from_secs(2 * 60);
+
 /// When the hub reads the machines' silence: `now`, and since when it has
-/// been the hub, since it hears no machine while it is not.
+/// listened for them without a gap, since it hears no machine while it is
+/// not the hub or does not run.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Moment {
     pub now: UnixTime,
-    pub hub_since: UnixTime,
+    pub listening_since: UnixTime,
+}
+
+/// Since when the hub has listened for its machines without a gap, and
+/// when it last looked for silent ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Listening {
+    since: UnixTime,
+    looked_at: UnixTime,
+}
+
+impl Listening {
+    /// The listening as of a look at `now` after the one `before`, none
+    /// while this daemon was not the hub: it goes on from a look less than
+    /// [`DEAF_GAP`] before, and starts anew at `now` after a longer gap.
+    pub(super) fn looks(before: Option<Self>, now: UnixTime) -> Self {
+        let since = (before)
+            .filter(|before| now < before.looked_at + DEAF_GAP)
+            .map_or(now, |before| before.since);
+        Self {
+            since,
+            looked_at: now,
+        }
+    }
+
+    /// The moment of its last look.
+    pub(super) fn moment(self) -> Moment {
+        Moment {
+            now: self.looked_at,
+            listening_since: self.since,
+        }
+    }
 }
 
 /// How a silent member goes dark: from when, and what the packages of its

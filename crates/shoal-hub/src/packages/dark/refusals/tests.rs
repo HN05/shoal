@@ -11,8 +11,11 @@ fn refusals(at_risk: bool) -> ProvenRefusals {
     }
 }
 
-fn moment(now: UnixTime, hub_since: UnixTime) -> Moment {
-    Moment { now, hub_since }
+fn moment(now: UnixTime, listening_since: UnixTime) -> Moment {
+    Moment {
+        now,
+        listening_since,
+    }
 }
 
 #[test]
@@ -25,7 +28,7 @@ fn refusals_at_risk_go_dark_from_the_last_once_silent_long_enough() {
 }
 
 #[test]
-fn silence_counts_from_the_hub_s_start_when_it_came_after_the_last_refusal() {
+fn silence_counts_from_when_the_hub_began_listening_if_after_the_last_refusal() {
     let started = at(5_000);
     let silent = started + SILENCE;
     let before = silent - Duration::from_secs(1);

@@ -54,10 +54,11 @@ impl ProvenRefusals {
     }
 
     /// When the member went dark as of `moment`: from the last refusal the
-    /// hub heard, or from its start as the hub when that came later, once
-    /// [`SILENCE`] passed since then while it was at risk; none otherwise.
+    /// hub heard, or from when it began listening without a gap if that
+    /// came later, once [`SILENCE`] passed since then while it was at risk;
+    /// none otherwise.
     pub(super) fn dark_at(self, moment: Moment) -> Option<UnixTime> {
-        let heard = self.last_at.max(moment.hub_since);
+        let heard = self.last_at.max(moment.listening_since);
         (self.at_risk && moment.now >= heard + SILENCE).then_some(heard)
     }
 }

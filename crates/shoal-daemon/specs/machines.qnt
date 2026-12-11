@@ -105,10 +105,12 @@ module machines {
     keptState: P::KeptState,
     uploads: Set[Upload],
     // The machines its store records as gone dark, each machine's planned
-    // restart, and its proven refusals.
+    // restart, its proven refusals, and the machines whose refusals it
+    // listened for, without a gap, for the whole wait since the last.
     dark: Set[str],
     restart: str -> Restart,
     refusals: str -> Refusals,
+    listened: Set[str],
   }
 
   var mc: str -> Machine
@@ -140,6 +142,7 @@ module machines {
       dark: Set(),
       restart: MACHINES.mapBy(_ => NoRestart),
       refusals: MACHINES.mapBy(_ => NotRefused),
+      listened: Set(),
     },
     ended' = false,
   }
@@ -886,7 +889,7 @@ module machines {
     becomes(mc.set(m, { ...at(m), link: true, leaving: false, retireDue: true }),
       { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))),
         dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart),
-        refusals: hub.refusals.set(m, NotRefused) }),
+        refusals: hub.refusals.set(m, NotRefused), listened: hub.listened.exclude(Set(m)) }),
   }
 
   // Whether the hub knows machine `m` to be at risk as it hears a proven
@@ -911,19 +914,31 @@ module machines {
     not(at(m).link),
     becomes(mc, if (M::hearsBack(proves, false))
         { ...hub, dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart),
-          refusals: hub.refusals.set(m, Refusing(knownAtRisk(m))) }
+          refusals: hub.refusals.set(m, Refusing(knownAtRisk(m))),
+          listened: hub.listened.exclude(Set(m)) }
       else hub),
   }
 
-  // A machine back only through proven refusals sends none for longer
-  // than its link's retries wait, which counts as a link that dropped: one
-  // the hub knew at risk goes dark (`darken_silent_machines`).
+  // The hub listens, without a gap between its looks for silent machines
+  // (`Listening`), for longer than a refused machine's link waits between
+  // its tries, and hears no proof of it.
+  action hubHearsSilence(m: str): bool = all {
+    not(at(m).link),
+    refusing(hub.refusals.get(m)),
+    becomes(mc, { ...hub, listened: hub.listened.union(Set(m)) }),
+  }
+
+  // A machine back only through proven refusals sent none while the hub
+  // listened, which counts as a link that dropped: one the hub knew at risk
+  // goes dark (`darken_silent_machines`).
   action refusalsFallSilent(m: str): bool = all {
     not(at(m).link),
     refusing(hub.refusals.get(m)),
+    hub.listened.contains(m),
     becomes(mc, { ...hub,
       dark: if (refusingAtRisk(hub.refusals.get(m))) hub.dark.union(Set(m)) else hub.dark,
       refusals: hub.refusals.set(m, NotRefused),
+      listened: hub.listened.exclude(Set(m)),
     }),
   }
 
@@ -945,11 +960,12 @@ module machines {
 
   // The hub restarts: every link ends with its run before the hub hears of
   // it, and the reports it kept in memory go. What its store recorded
-  // stays.
+  // stays. It heard nothing while it was down, as while its machine
+  // slept, so it listens for refusals anew.
   action hubRestarts: bool = all {
     becomes(MACHINES.mapBy(m => { ...at(m),
       link: false, atRisk: false, sending: false, word: false, streaming: false,
-    }), { ...hub, uploads: Set() }),
+    }), { ...hub, uploads: Set(), listened: Set() }),
   }
 
   // ---- Every event
@@ -1023,6 +1039,7 @@ module machines {
     linkDrops(m),
     linkOpens(m),
     refused(m, flag),
+    hubHearsSilence(m),
     refusalsFallSilent(m),
     restarts(m),
     hubStopsLinks,
@@ -1851,6 +1868,7 @@ module machines {
       .then(refused("laptop", true))
       .then(linkOpens("desk"))
       .then(retires("desk"))
+      .then(hubHearsSilence("laptop"))
       .then(refusalsFallSilent("laptop"))
       .expect(hub.dark == Set("laptop") and invariants)
       .then(hubTakesOver("desk"))
@@ -1864,8 +1882,22 @@ module machines {
       .then(uploadArrives(LAPTOPS_PACKAGE))
       .then(restarts("laptop"))
       .then(refused("laptop", true))
+      .then(hubHearsSilence("laptop"))
       .then(refusalsFallSilent("laptop"))
       .expect(hub.dark == Set() and hub.refusals.get("laptop") == NotRefused and invariants)
       .then(hubTakesOver("desk"))
+      .fail()
+
+  // #5169: a hub that restarts, or whose machine sleeps, after a laptop's
+  // proven refusal heard no silence of it, so the laptop stays back until
+  // the hub listens for a whole wait anew.
+  run aHubThatWasDownHearsNoSilenceTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(linkDrops("laptop"))
+      .then(refused("laptop", true))
+      .then(hubHearsSilence("laptop"))
+      .then(hubRestarts)
+      .then(refusalsFallSilent("laptop"))
       .fail()
 }

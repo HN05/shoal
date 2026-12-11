@@ -15,7 +15,7 @@ fn at(seconds: i64) -> UnixTime {
 fn moment(now: UnixTime) -> Moment {
     Moment {
         now,
-        hub_since: UnixTime::EPOCH,
+        listening_since: UnixTime::EPOCH,
     }
 }
 

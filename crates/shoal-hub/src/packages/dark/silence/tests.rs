@@ -16,7 +16,7 @@ fn at(seconds: i64) -> UnixTime {
 fn moment(now: UnixTime) -> Moment {
     Moment {
         now,
-        hub_since: UnixTime::EPOCH,
+        listening_since: UnixTime::EPOCH,
     }
 }
 
@@ -62,6 +62,20 @@ fn a_silent_member_goes_dark_once_from_the_start_of_its_silence() {
     assert_eq!(dark_since(&dark, late), None);
     let quiet = StoredMember::new("laptop", at(1));
     assert_eq!(dark_since(&quiet, late), None);
+}
+
+#[test]
+fn the_hub_listens_anew_after_a_gap_between_its_looks() {
+    let first = Listening::looks(None, at(1_000));
+    assert_eq!(first.moment().listening_since, at(1_000));
+    let next = Listening::looks(Some(first), at(1_060));
+    assert_eq!(
+        (next.moment().now, next.moment().listening_since),
+        (at(1_060), at(1_000))
+    );
+    let woke = at(1_060) + DEAF_GAP;
+    let after_sleep = Listening::looks(Some(next), woke);
+    assert_eq!(after_sleep.moment().listening_since, woke);
 }
 
 fn lag(space: &str, since: Option<i64>) -> Lagging {
