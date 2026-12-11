@@ -79,6 +79,8 @@ impl Agents {
             }
             None => None,
         };
+        let elsewhere =
+            (self.spaces_elsewhere(daemon, repository.as_ref(), &request.blockers)).await?;
         let id = QueueEntryId::generate();
         let state = if now {
             EntryState::Starting
@@ -95,6 +97,7 @@ impl Agents {
             repository,
             request: LaunchRequest {
                 priority,
+                elsewhere,
                 ..request.into()
             },
             state,

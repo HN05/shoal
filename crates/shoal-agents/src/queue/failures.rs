@@ -422,6 +422,7 @@ fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
         blockers: (failed.failure.blockers.iter().cloned())
             .map(Blocker::from)
             .collect(),
+        elsewhere: Default::default(),
         priority: failed.priority,
     };
     Ok(Launch {

@@ -189,6 +189,18 @@ impl Hub {
         }
     }
 
+    /// The spaces of the other joined machines and of the hub's pool, as
+    /// the hub's directory lists them; none on a machine in no hub.
+    pub async fn spaces_away(&self, daemon: &dyn Daemon) -> Result<Option<Vec<Listed>>> {
+        let Some((own, directory)) = self.hub_directory(daemon).await? else {
+            return Ok(None);
+        };
+        let listed = directory.spaces.into_iter().chain(directory.pooled);
+        Ok(Some(
+            listed.filter(|listed| listed.away_from(&own)).collect(),
+        ))
+    }
+
     pub async fn keeper_of(
         &self,
         daemon: &dyn Daemon,

@@ -1,9 +1,11 @@
 //! The other machines' spaces: those a test names have a space below them
 //! that reports to them through another machine, or spaces here below them
-//! through one. The machine reaches the others unless a test puts the hub
-//! out of reach.
+//! through one, and those a test lists in the hub's directory. The machine
+//! reaches the others unless a test puts the hub out of reach.
+use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::directory::Listed;
 
 use super::Recorded;
 use crate::daemon::Elsewhere;
@@ -24,5 +26,13 @@ impl Elsewhere for Recorded {
         !self
             .hub_out_of_reach
             .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn spaces_elsewhere(&self) -> BoxFuture<'_, Result<Option<Vec<Listed>>>> {
+        let listed = match self.reaches_other_machines() {
+            true => Ok(self.listed_elsewhere.lock().unwrap().clone()),
+            false => Err(anyhow!("the hub cannot be reached")),
+        };
+        Box::pin(async move { listed })
     }
 }

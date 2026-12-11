@@ -82,7 +82,10 @@ async fn blockers_name_existing_work_other_than_the_launch() {
     let repository = Some(own.repository_id());
     let check = async |name| {
         let blockers = vec![space(&fixture, name).await];
-        fixture.agents.check_blockers(repository, blockers).await
+        fixture
+            .agents
+            .check_blockers(daemon, repository, blockers)
+            .await
     };
     check("missing").await.unwrap_err();
     workspace("present").await;
@@ -147,11 +150,69 @@ async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
     let waiting = admission.unwrap().entry.unwrap();
     assert_eq!(waiting.blockers, ["blocking"]);
     let missing = vec![space(&fixture, "missing").await];
-    (fixture.agents.check_blockers(None, missing))
-        .await
-        .unwrap_err();
+    (fixture
+        .agents
+        .check_blockers(&*fixture.daemon, None, missing))
+    .await
+    .unwrap_err();
 
     fixture.remove(&blocking.id).await;
     dispatch(&fixture).await;
     assert!(started(&waiting.id));
+}
+
+/// List `listed` in the hub's directory, as the spaces of other machines
+/// and of the hub's pool.
+fn list_elsewhere(fixture: &Fixture, listed: Vec<shoal_protocol::hub::directory::Listed>) {
+    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(listed);
+}
+
+#[tokio::test]
+async fn a_launch_waits_for_a_space_of_another_machine_until_the_directory_lists_it_done() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    let working = crate::queue::blockers::elsewhere::tests::listed("desk work", false, false);
+    let id = working.space.id.clone();
+    let mut done = working.clone();
+    done.space.space_state = crate::queue::blockers::elsewhere::tests::listed("", false, true)
+        .space
+        .space_state;
+    list_elsewhere(&fixture, vec![working]);
+    let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(id.to_string())]).await;
+    assert_eq!(blocked.blockers, ["desk work"]);
+
+    // While the hub cannot be asked, the space still blocks.
+    (fixture.recorded.hub_out_of_reach).store(true, std::sync::atomic::Ordering::SeqCst);
+    list_elsewhere(&fixture, vec![done]);
+    dispatch(&fixture).await;
+    assert!(!started(&blocked.id));
+    (fixture.recorded.hub_out_of_reach).store(false, std::sync::atomic::Ordering::SeqCst);
+    dispatch(&fixture).await;
+    assert!(started(&blocked.id));
+}
+
+#[tokio::test]
+async fn a_launch_takes_a_space_another_machine_runs_by_its_number() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    let working = crate::queue::blockers::elsewhere::tests::listed("desk work", false, false);
+    let number = shoal_selectors::Selector::from(working.space.number).to_string();
+    list_elsewhere(&fixture, vec![working]);
+    let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(number)]).await;
+    // Once the directory lists it nowhere, it was removed.
+    list_elsewhere(&fixture, Vec::new());
+    dispatch(&fixture).await;
+    assert!(started(&blocked.id));
+}
+
+#[tokio::test]
+async fn a_space_neither_here_nor_in_the_directory_blocks_nothing() {
+    let fixture = Fixture::new().await;
+    list_elsewhere(&fixture, Vec::new());
+    let missing = vec![Blocker::Space(SpaceId::generate().to_string())];
+    (fixture
+        .agents
+        .check_blockers(&*fixture.daemon, None, missing))
+    .await
+    .unwrap_err();
 }
