@@ -18,9 +18,7 @@ use shoal_protocol::progress::RecordedBlocker;
 shoal_store::stored_record! {
     /// A space's progress, which goes with the space.
     pub(crate) ProgressKind(StoredProgress) kind space_progress {
-        const REFERENCES: &'static [Reference<StoredProgress>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredProgress>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |progress| Some(Key::new(progress.space_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -108,10 +108,7 @@ async fn issued_scopes_are_persistent_independent_and_untracked() {
     let id = workspace.id.clone();
     restored
         .store
-        .write(move |db| {
-            db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::forget_space(db, &id))
         .await
         .unwrap();
     assert!(

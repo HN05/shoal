@@ -8,15 +8,11 @@ shoal_store::stored_record! {
     /// The space a move left here below another, which goes with either.
     pub(crate) MovedKind(MovedParent) kind moved_parents {
         const REFERENCES: &'static [Reference<MovedParent>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |moved| Some(Key::new(moved.space_id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::table(
-                "parent",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("parent",
                 |moved| Some(Key::new(moved.parent_id.as_str())),
                 OnRemove::Cascade,
             ),

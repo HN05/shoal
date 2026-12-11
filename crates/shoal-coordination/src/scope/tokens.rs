@@ -51,9 +51,7 @@ shoal_store::stored_record! {
     /// A scope token, which acts for the space that issued it until
     /// revoked, and goes with the space.
     pub(crate) ScopeKind(StoredScope) kind space_scopes {
-        const REFERENCES: &'static [Reference<StoredScope>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredScope>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |scope| Some(Key::new(scope.space_id.as_str())),
             OnRemove::Cascade,
         )];

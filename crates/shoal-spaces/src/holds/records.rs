@@ -12,9 +12,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A hold on a space, which goes with the space.
     pub(crate) HoldKind(StoredHold) kind space_holds {
-        const REFERENCES: &'static [Reference<StoredHold>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredHold>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |hold| Some(Key::new(hold.space_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -42,9 +42,8 @@ crate::stored_record! {
 }
 
 /// An execution goes with its space.
-const SPACE: Reference<RecordedExecution> = Reference::table(
+const SPACE: Reference<RecordedExecution> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
-    ("spaces", "id"),
     |execution| Some(Key::new(execution.space_id.as_str())),
     OnRemove::Cascade,
 );

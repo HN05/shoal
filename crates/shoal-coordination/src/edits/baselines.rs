@@ -13,9 +13,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// The snapshot a space's next edit is diffed against.
     pub(crate) BaseKind(StoredBase) kind space_change_bases {
-        const REFERENCES: &'static [Reference<StoredBase>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredBase>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |base| Some(Key::new(base.space_id.as_str())),
             OnRemove::Cascade,
         )];
@@ -46,9 +44,7 @@ pub(crate) struct StoredBase {
 shoal_store::stored_record! {
     /// When a command an agent runs started.
     pub(crate) CommandKind(StoredCommand) kind space_change_commands {
-        const REFERENCES: &'static [Reference<StoredCommand>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredCommand>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |command| Some(Key::new(command.space_id.as_str())),
             OnRemove::Cascade,
         )];
@@ -88,9 +84,7 @@ pub(crate) struct StoredCommand {
 shoal_store::stored_record! {
     /// When an editor last reported the user edited a file.
     pub(crate) EditReportKind(StoredEditReport) kind space_edit_reports {
-        const REFERENCES: &'static [Reference<StoredEditReport>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredEditReport>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |report| Some(Key::new(report.space_id.as_str())),
             OnRemove::Cascade,
         )];

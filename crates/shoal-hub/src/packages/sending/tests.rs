@@ -159,7 +159,7 @@ async fn a_send_ends_only_on_the_sends_it_began() {
     // The space left and came back while the send ran.
     let (id, kept) = (plan.clone(), "a");
     let came_back = move |tx: &Write<'_>| {
-        tx.execute("DELETE FROM spaces WHERE id=?1", [&id])?;
+        shoal_store::test_support::seeds::forget_space(tx, &id)?;
         shoal_store::test_support::seeds::bare_space(tx, &id)?;
         states::end(tx, &id, began, Event::Kept { state: kept })
     };

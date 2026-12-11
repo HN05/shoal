@@ -39,9 +39,8 @@ crate::stored_record! {
 }
 
 /// The retry goes with its space.
-const SPACE: Reference<StoredTurnRetry> = Reference::table(
+const SPACE: Reference<StoredTurnRetry> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
-    ("spaces", "id"),
     |retry| Some(Key::new(retry.space_id.as_str())),
     OnRemove::Cascade,
 );

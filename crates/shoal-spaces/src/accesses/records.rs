@@ -18,15 +18,11 @@ shoal_store::stored_record! {
     /// A space's access to a worktree, which goes with either.
     pub(crate) AccessKind(StoredAccess) kind worktree_accesses {
         const REFERENCES: &'static [Reference<StoredAccess>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |access| Some(Key::new(access.space_id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::table(
-                "worktree",
-                ("workspaces", "id"),
+            Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("worktree",
                 |access| Some(Key::new(access.worktree_id.as_str())),
                 OnRemove::Cascade,
             ),

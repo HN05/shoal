@@ -15,9 +15,7 @@ use crate::protocol::operations::{Preparation, QueuedLaunch};
 shoal_store::stored_record! {
     /// A workspace's preparation that waits, which goes with the workspace.
     pub(crate) WaitingKind(StoredPreparation) kind waiting_preparations {
-        const REFERENCES: &'static [Reference<StoredPreparation>] = &[Reference::table(
-            "workspace",
-            ("workspaces", "id"),
+        const REFERENCES: &'static [Reference<StoredPreparation>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
             |waiting| Some(Key::new(waiting.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

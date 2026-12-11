@@ -27,7 +27,7 @@ shoal_store::operations_kind! {
     /// space.
     pub(crate) MemberOperations(SpaceId, MemberOperationKind, MemberOperation)
         kind hub_member_operations;
-    subjects = table("spaces", "id");
+    subjects = kind(shoal_store::space_records::SpaceKind);
     schema = crate::SCHEMA;
     writer = MemberOperationWriter;
     samples = tests::member_operations();

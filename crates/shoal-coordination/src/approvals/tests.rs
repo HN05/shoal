@@ -667,7 +667,7 @@ async fn a_chat_owns_its_requests_until_it_goes() -> Result<()> {
     );
     let id = chat.id.clone();
     (fixture.store())
-        .write(move |tx| Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [&id])?))
+        .write(move |tx| shoal_store::test_support::seeds::forget_space(tx, &id))
         .await?;
     assert!(fixture.store().read(current).await?.is_none());
     Ok(())

@@ -20,9 +20,7 @@ shoal_store::stored_record! {
     /// what runs it and what it used.
     pub(crate) ClaimKind(StoredClaim) kind ci_job_claims {
         const REFERENCES: &'static [Reference<StoredClaim>] = &[
-            Reference::table(
-                "workspace",
-                ("workspaces", "id"),
+            Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
                 |claim| Some(Key::new(claim.workspace_id.as_str())),
                 OnRemove::Cascade,
             ),

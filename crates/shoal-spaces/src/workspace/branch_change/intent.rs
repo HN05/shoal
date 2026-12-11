@@ -30,9 +30,7 @@ shoal_store::stored_record! {
     /// A workspace's unfinished branch change, which goes with the
     /// workspace.
     pub(crate) IntentKind(StoredIntent) kind workspace_renames {
-        const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::table(
-            "workspace",
-            ("workspaces", "id"),
+        const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
             |intent| Some(Key::new(intent.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -15,9 +15,7 @@ shoal_store::stored_record! {
     /// A space's completion, which goes with the space. Its writer
     /// journals the completion, and its removal that the space is undone.
     pub(crate) CompletionKind(StoredRow) kind space_completion {
-        const REFERENCES: &'static [Reference<StoredRow>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredRow>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |stored| Some(Key::new(stored.space_id.as_str())),
             OnRemove::Cascade,
         )];

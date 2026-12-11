@@ -31,9 +31,7 @@ shoal_store::stored_record! {
     /// A space's lookup of the default branch's runs for one merge, which
     /// goes with the space.
     pub(crate) LookupKind(StoredLookup) kind merge_runs {
-        const REFERENCES: &'static [Reference<StoredLookup>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredLookup>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |lookup| Some(Key::new(lookup.space_id.as_str())),
             OnRemove::Cascade,
         )];

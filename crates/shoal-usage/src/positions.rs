@@ -14,9 +14,8 @@ use shoal_store::{
 
 shoal_store::stored_record! {
     pub(crate) PositionKind(Position) kind usage_positions {
-        const REFERENCES: &'static [Reference<Position>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Position>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>(
             "space",
-            ("spaces", "id"),
             space_key,
             OnRemove::Cascade,
         )];

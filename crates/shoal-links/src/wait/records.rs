@@ -13,9 +13,7 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 shoal_store::stored_record! {
     /// What a space's watch saw of an item, as its cursor keeps it.
     pub(crate) CursorKind(StoredCursor) kind pr_activity {
-        const REFERENCES: &'static [Reference<StoredCursor>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredCursor>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |cursor| Some(Key::new(cursor.space_id.as_str())),
             OnRemove::Cascade,
         )];
@@ -37,9 +35,7 @@ shoal_store::stored_record! {
     /// The updates a space's watch delivered from an item that wait for
     /// their acknowledgement.
     pub(crate) PendingKind(StoredPending) kind pending_updates {
-        const REFERENCES: &'static [Reference<StoredPending>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredPending>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |pending| Some(Key::new(pending.space_id.as_str())),
             OnRemove::Cascade,
         )];
@@ -61,9 +57,7 @@ shoal_store::stored_record! {
 shoal_store::stored_record! {
     /// What the background poll last saw of an item a space follows.
     pub(crate) ObservedKind(StoredObserved) kind space_item_activity {
-        const REFERENCES: &'static [Reference<StoredObserved>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredObserved>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |observed| Some(Key::new(observed.space_id.as_str())),
             OnRemove::Cascade,
         )];

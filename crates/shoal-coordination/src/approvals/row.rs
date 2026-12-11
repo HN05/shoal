@@ -23,9 +23,7 @@ shoal_store::stored_record! {
     /// repository owns, a proposed issue, goes with the repository.
     pub(crate) RequestKind(StoredRequest) kind access_requests {
         const REFERENCES: &'static [Reference<StoredRequest>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |request| request.space_id.as_ref().map(|id| Key::new(id.as_str())),
                 OnRemove::Cascade,
             ),

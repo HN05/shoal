@@ -40,7 +40,10 @@ fn chat() -> Result<Connection> {
     db.execute_batch(
         "INSERT INTO spaces(id,record) VALUES ('chat','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');",
     )?;
-    crate::test_support::seeded(&mut db, |tx| running(tx, "codex-run", "codex"))?;
+    crate::test_support::seeded(&mut db, |tx| {
+        crate::test_support::seeds::rows_recorded(tx)?;
+        running(tx, "codex-run", "codex")
+    })?;
     Ok(db)
 }
 

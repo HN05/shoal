@@ -188,7 +188,7 @@ async fn removing_the_workspace_deletes_its_reviews() {
             };
             let submitted = submit_with(tx, &records, second, (0, vec![reopened]))?;
             assert_eq!(submitted, Transition::Moved);
-            tx.execute("DELETE FROM spaces WHERE id='work'", [])?;
+            shoal_store::test_support::seeds::forget_space(tx, &"work".into())?;
             Ok(())
         })
         .await

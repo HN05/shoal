@@ -32,9 +32,8 @@ crate::stored_record! {
     samples = tests::links();
 }
 
-const SPACE: Reference<ParentLink> = Reference::table(
+const SPACE: Reference<ParentLink> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
-    ("spaces", "id"),
     |link| Some(Key::new(link.space_id.as_str())),
     OnRemove::Cascade,
 );

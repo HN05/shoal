@@ -13,9 +13,7 @@ use shoal_store::{Key, State};
 shoal_store::stored_record! {
     /// A space's PR registration, which goes with the space.
     pub(crate) RegistrationsKind(StoredRegistration) kind pr_cleanup {
-        const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |stored| Some(Key::new(stored.space_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -14,9 +14,7 @@ shoal_store::stored_record! {
     /// the move ends, which goes with the space and with the move.
     pub(crate) TakenKind(Taken) kind moving_spaces {
         const REFERENCES: &'static [Reference<Taken>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |taken| Some(Key::new(taken.space_id.as_str())),
                 OnRemove::Cascade,
             ),

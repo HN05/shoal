@@ -11,9 +11,7 @@ use shoal_store::{Key, State, Write};
 shoal_store::stored_record! {
     /// An assigned PR's title, which goes with its space.
     pub(crate) TitleKind(StoredTitle) kind space_pr_titles {
-        const REFERENCES: &'static [Reference<StoredTitle>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredTitle>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |title| Some(Key::new(title.space_id.as_str())),
             OnRemove::Cascade,
         )];

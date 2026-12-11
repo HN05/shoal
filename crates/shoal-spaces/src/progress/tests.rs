@@ -624,7 +624,7 @@ async fn a_chats_progress_is_its_own_and_goes_with_it() {
 
     let id = chat.id.clone();
     let removed =
-        move |db: &shoal_store::Write<'_>| Ok(db.execute("DELETE FROM spaces WHERE id=?1", [&id])?);
+        move |db: &shoal_store::Write<'_>| shoal_store::test_support::seeds::forget_space(db, &id);
     manager.store.write(removed).await.unwrap();
     assert_eq!(current(&manager.store.state(), &chat.id), None);
 }

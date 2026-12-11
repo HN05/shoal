@@ -17,9 +17,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// An alert, by its number, which goes with the space it is for.
     pub(crate) KeptKind(Kept) kind alerts {
-        const REFERENCES: &'static [Reference<Kept>] = &[Reference::table(
-            "recipient",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<Kept>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("recipient",
             |kept| Some(Key::new(kept.recipient_id.as_str())),
             OnRemove::Cascade,
         )];

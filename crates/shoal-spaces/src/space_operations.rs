@@ -15,7 +15,7 @@ shoal_store::operations_kind! {
     /// [`docs/design/daemon.md`](../../../../docs/design/daemon.md#operations-recorded-in-the-store)
     /// says when a workflow keeps one.
     pub SpaceOperations(SpaceId, SpaceOperationKind, SpaceOperation) kind space_operations;
-    subjects = table("spaces", "id");
+    subjects = kind(shoal_store::space_records::SpaceKind);
     schema = crate::SCHEMA;
     writer = SpaceOperationWriter;
     samples = tests::operations();

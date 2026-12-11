@@ -13,9 +13,7 @@ shoal_store::stored_record! {
     /// An item a space records as opened or related, which goes with the
     /// space.
     pub(crate) RecordedKind(StoredItem) kind space_items {
-        const REFERENCES: &'static [Reference<StoredItem>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredItem>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |item| Some(Key::new(item.space_id.as_str())),
             OnRemove::Cascade,
         )];

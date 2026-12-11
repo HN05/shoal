@@ -124,10 +124,13 @@ async fn the_sweep_keeps_only_files_pending_proposals_attach() {
     manager
         .store
         .write(|db| {
-            Ok(db.execute(
-                "DELETE FROM spaces WHERE id IN (SELECT id FROM workspaces)",
-                [],
-            )?)
+            let workspaces: Vec<_> = (shoal_store::spaces::workspace_rows(&db.state()))
+                .map(|workspace| workspace.id.clone())
+                .collect();
+            for id in &workspaces {
+                shoal_store::test_support::seeds::forget_space(db, id)?;
+            }
+            Ok(())
         })
         .await
         .unwrap();

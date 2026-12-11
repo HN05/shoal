@@ -15,9 +15,7 @@ shoal_store::stored_record! {
     /// the thread.
     pub(crate) SwitchKind(StoredSwitch) kind space_current_thread {
         const REFERENCES: &'static [Reference<StoredSwitch>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |switch| Some(Key::new(switch.space_id.as_str())),
                 OnRemove::Cascade,
             ),

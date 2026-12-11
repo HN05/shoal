@@ -16,7 +16,11 @@ pub(crate) trait OfExecution {
 
 /// The reference of a record to its space.
 pub(crate) const fn space<R: OfSpace>() -> Reference<R> {
-    Reference::table("space", ("spaces", "id"), space_key::<R>, OnRemove::Cascade)
+    Reference::kind::<shoal_store::space_records::SpaceKind>(
+        "space",
+        space_key::<R>,
+        OnRemove::Cascade,
+    )
 }
 
 /// The reference of a record to its execution.

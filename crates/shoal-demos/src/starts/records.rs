@@ -18,9 +18,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A demo start, by its launch, which goes with its workspace.
     pub(crate) StartKind(StoredStart) kind demo_starts {
-        const REFERENCES: &'static [Reference<StoredStart>] = &[Reference::table(
-            "workspace",
-            ("workspaces", "id"),
+        const REFERENCES: &'static [Reference<StoredStart>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
             |start| Some(Key::new(start.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

@@ -45,9 +45,8 @@ crate::stored_record! {
 }
 
 /// The state goes with its space.
-const SPACE: Reference<StoredAgentState> = Reference::table(
+const SPACE: Reference<StoredAgentState> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
-    ("spaces", "id"),
     |reported| Some(Key::new(reported.space_id.as_str())),
     OnRemove::Cascade,
 );

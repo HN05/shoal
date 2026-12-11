@@ -13,9 +13,7 @@ shoal_store::stored_record! {
     /// An issue a space links as assigned, with its details, which goes
     /// with the space.
     pub(crate) IssueKind(StoredIssue) kind space_issue {
-        const REFERENCES: &'static [Reference<StoredIssue>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredIssue>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |issue| Some(Key::new(issue.space_id.as_str())),
             OnRemove::Cascade,
         )];

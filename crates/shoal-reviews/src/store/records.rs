@@ -14,9 +14,7 @@ shoal_store::stored_record! {
     /// A review of a workspace's work, which goes with the workspace: who
     /// writes it, what it is of, where it stands and what it found.
     pub(crate) ReviewKind(StoredReview) kind reviews {
-        const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::table(
-            "workspace",
-            ("workspaces", "id"),
+        const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
             |review| Some(Key::new(review.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

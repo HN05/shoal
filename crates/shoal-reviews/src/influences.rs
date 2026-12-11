@@ -17,9 +17,7 @@ shoal_store::stored_record! {
     /// What parties other than the user did to a reviewer, which goes with
     /// the reviewer's space.
     pub(crate) InfluencesKind(StoredInfluences) kind reviewer_influences {
-        const REFERENCES: &'static [Reference<StoredInfluences>] = &[Reference::table(
-            "reviewer",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredInfluences>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("reviewer",
             |influences| Some(Key::new(influences.reviewer.as_str())),
             OnRemove::Cascade,
         )];

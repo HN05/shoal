@@ -19,7 +19,7 @@ shoal_states::states! {
 shoal_store::operations_kind! {
     /// The operations on spaces' agents, each of which goes with its space.
     pub AgentOperations(SpaceId, AgentOperationKind, AgentOperation) kind agent_operations;
-    subjects = table("spaces", "id");
+    subjects = kind(shoal_store::space_records::SpaceKind);
     schema = crate::SCHEMA;
     writer = AgentOperationWriter;
     samples = crate::restarts::record::tests::operations();

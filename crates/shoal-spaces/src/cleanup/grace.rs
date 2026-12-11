@@ -16,9 +16,7 @@ shoal_store::stored_record! {
     /// The grace period of a space's unattended removal, which goes with
     /// the space.
     pub(crate) GraceKind(Grace) kind cleanup_grace {
-        const REFERENCES: &'static [Reference<Grace>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<Grace>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |grace| Some(Key::new(grace.space_id.as_str())),
             OnRemove::Cascade,
         )];

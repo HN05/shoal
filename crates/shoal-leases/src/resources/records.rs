@@ -34,9 +34,7 @@ shoal_store::stored_record! {
     /// A resource lease a workspace holds, which goes with the workspace.
     pub(crate) LeaseKind(StoredLease) kind resource_leases {
         const REFERENCES: &'static [Reference<StoredLease>] = &[
-            Reference::table(
-                "workspace",
-                ("workspaces", "id"),
+            Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
                 |lease| Some(Key::new(lease.workspace_id.as_str())),
                 OnRemove::Cascade,
             ),

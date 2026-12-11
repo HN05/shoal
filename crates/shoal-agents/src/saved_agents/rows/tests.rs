@@ -308,7 +308,7 @@ fn a_removed_space_takes_what_it_saved_with_it() -> Result<()> {
         at(1),
     )?;
 
-    tx.execute("DELETE FROM spaces WHERE id=?1", [&space])?;
+    shoal_store::test_support::seeds::forget_space(&tx, &space)?;
     tx.commit()?;
 
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
@@ -422,7 +422,7 @@ fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
     // The space goes with its records, then a restore of it saves the agent
     // again under its execution.
-    tx.execute("DELETE FROM spaces WHERE id=?1", [&space])?;
+    shoal_store::test_support::seeds::forget_space(&tx, &space)?;
     tx.commit()?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
     seeds::bare_space(&tx, &space)?;

@@ -1,5 +1,6 @@
 use rusqlite::Connection;
 use shoal_protocol::state::WorkspaceState;
+use std::path::Path;
 
 use super::*;
 use crate::log::Sequence;
@@ -7,26 +8,26 @@ use crate::log::Sequence;
 /// Seed a workspace in each state and an execution, as a daemon that
 /// stopped mid-operation leaves them.
 fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
-    db.execute_batch(
-        "INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');",
-    )?;
-    for state in WorkspaceState::ALL {
-        db.execute(
-            "INSERT INTO spaces(id,repository_id,record) VALUES (?1,'repo',?2)",
-            rusqlite::params![
-                state,
-                crate::test_support::seeds::space_record(state.as_str())
-            ],
-        )?;
-        db.execute(
-            r#"INSERT INTO workspaces(id,path,branch,state,record,base_commit,git_dir)
-                VALUES (?1,?1,?1,?1,'{"error":"original error"}','abc','/admin')"#,
-            [state],
-        )?;
-    }
     let preparing = WorkspaceState::Preparing.as_str().into();
     let running = shoal_protocol::state::ExecutionState::Running;
     crate::test_support::seeded(db, |tx| {
+        let repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
+        crate::test_support::seeds::repository(tx, &repository)?;
+        for state in WorkspaceState::ALL {
+            tx.execute(
+                "INSERT INTO spaces(id,repository_id,record) VALUES (?1,'repo',?2)",
+                rusqlite::params![
+                    state,
+                    crate::test_support::seeds::space_record(state.as_str())
+                ],
+            )?;
+            tx.execute(
+                r#"INSERT INTO workspaces(id,path,branch,state,record,base_commit,git_dir)
+                    VALUES (?1,?1,?1,?1,'{"error":"original error"}','abc','/admin')"#,
+                [state],
+            )?;
+        }
+        crate::test_support::seeds::rows_recorded(tx)?;
         crate::test_support::seeds::bare_execution(tx, "execution", &preparing, running)
     })
 }

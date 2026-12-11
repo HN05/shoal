@@ -285,9 +285,7 @@ shoal_store::stored_record! {
     /// the space and the thread.
     pub(crate) LinkKind(StoredLink) kind thread_links {
         const REFERENCES: &'static [Reference<StoredLink>] = &[
-            Reference::table(
-                "space",
-                ("spaces", "id"),
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |link| Some(Key::new(link.space_id.as_str())),
                 OnRemove::Cascade,
             ),

@@ -14,9 +14,7 @@ shoal_store::stored_record! {
     /// A workspace's last check against its default conflict target, which
     /// goes with the workspace.
     pub(crate) CheckKind(StoredCheck) kind changed_on_both_sides {
-        const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::table(
-            "workspace",
-            ("workspaces", "id"),
+        const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
             |check| Some(Key::new(check.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

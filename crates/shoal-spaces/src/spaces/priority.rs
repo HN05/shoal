@@ -20,9 +20,7 @@ use shoal_protocol::{
 shoal_store::stored_record! {
     /// The priority set on a space, which goes with it.
     pub(crate) PriorityKind(StoredPriority) kind space_priority {
-        const REFERENCES: &'static [Reference<StoredPriority>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredPriority>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |set| Some(Key::new(set.space_id.as_str())),
             OnRemove::Cascade,
         )];

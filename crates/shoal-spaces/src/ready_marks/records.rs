@@ -15,9 +15,7 @@ shoal_store::stored_record! {
     /// A space's mark that it, or an item it links, is ready for review,
     /// which goes with the space. Its changes reach the space's journal.
     pub(crate) ReviewKind(StoredMark) kind space_review {
-        const REFERENCES: &'static [Reference<StoredMark>] = &[Reference::table(
-            "space",
-            ("spaces", "id"),
+        const REFERENCES: &'static [Reference<StoredMark>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |mark| Some(Key::new(mark.space_id.as_str())),
             OnRemove::Cascade,
         )];
