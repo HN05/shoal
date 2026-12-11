@@ -138,7 +138,7 @@ end
             table = Path(root) / "targets.txt"
             table.write_text("custom-target custom-platform linux arm\n")
             with patch.object(release_metadata, "TARGETS_FILE", table):
-                manifest = "c" * 64 + "  shoal-v0.2.0-custom-platform"
+                manifest = self.manifest("0.2.0")
                 result = updater.update_formula(self.formula, "0.2.0", "a" * 40, manifest)
                 self.assertIn('  on_linux do\n    on_arm do\n', result)
                 self.assertIn('/shoal-v0.2.0-custom-platform"', result)

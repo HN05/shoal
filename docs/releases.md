@@ -11,15 +11,16 @@ and stops unless both passed. It then updates both Cargo versions, creates and
 merges a version PR, and publishes its immutable tag and Forgejo release.
 [Distribution](design/distribution.md#releases) says which checks it runs and
 what the notes hold. Dependent jobs then work from that exact tag. The bare
-binary `shoal-vX.Y.Z-<os>-<arch>` is built for `linux` (static musl) and
-`macos` on `x86_64` and `arm64`, each on its own platform, as
+binaries `shoal-vX.Y.Z-<os>-<arch>` and `quay-vX.Y.Z-<os>-<arch>`, Quay's
+terminal client, are built for `linux` (static musl) and `macos` on `x86_64`
+and `arm64`, each on its own platform, as
 [CI](ci.md#where-each-platform-builds) says.
 `shoal-vX.Y.Z-macos-<arch>-app.tar.gz` holds only the signed binary as a signed
 `Shoal.app`. Each platform's job attaches its files to the Forgejo release, and
 a `SHA256SUMS` file follows once all of them are there. The same release with
 the same files is created on GitHub once the push mirror carries the tag. Both Homebrew
-taps then use their host's published checksums to install the binary on Linux
-and the `Shoal.app` archive on macOS.
+taps then use their host's published checksums to install the `shoal` binary
+on Linux and the `Shoal.app` archive on macOS. They do not install `quay`.
 Push mirrors
 copy branches and tags only, never releases, which is why GitHub needs its own
 token. There is no separate Homebrew or GitHub workflow to run.

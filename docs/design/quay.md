@@ -281,4 +281,6 @@ types its records carry.
   feature. The Apple and Linux apps ship as app bundles. `quay` ships with
   Shoal's version and tag, as its own Homebrew formula in the same tap.
 
-The gateway, the binary and the clients are decided and not yet built.
+The terminal client and the `quay` binary that runs it are built, and
+releases attach the binary. The gateway, `quay serve`, the Homebrew formula
+and the other clients are decided and not yet built.

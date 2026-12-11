@@ -210,7 +210,9 @@ jobs:
           while read -r target platform os _arch <&3; do
             [ "$os" = linux ] || continue
             ../build-release.sh "$target" 3<&-
-            cp "$CARGO_TARGET_DIR/$target/release/shoal" "dist/shoal-$RELEASE_TAG-$platform"
+            for binary in shoal quay; do
+              cp "$CARGO_TARGET_DIR/$target/release/$binary" "dist/$binary-$RELEASE_TAG-$platform"
+            done
           done 3< ../release-targets.txt
       - name: Attach to the Forgejo release
         env:
@@ -281,6 +283,9 @@ jobs:
             ../sign-macos.sh "$pem" "$release/shoal" "${RELEASE_TAG#v}" "$release/app/Shoal.app" 3<&-
             ../archive-app.py "$release/app/Shoal.app" "dist/shoal-$RELEASE_TAG-$platform-app.tar.gz" "$epoch" 3<&-
             cp "$release/shoal" "dist/shoal-$RELEASE_TAG-$platform"
+            # Quay asks macOS for no privacy grant, so it goes without
+            # Shoal's signature.
+            cp "$release/quay" "dist/quay-$RELEASE_TAG-$platform"
           done 3< ../release-targets.txt
       - name: Attach to the Forgejo release
         env:

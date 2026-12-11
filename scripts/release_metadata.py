@@ -97,9 +97,14 @@ def release_targets():
     return [tuple(line.split()) for line in TARGETS_FILE.read_text().splitlines()]
 
 
-def binary_asset(version, platform):
-    """The bare binary, which `shoal update` of a downloaded binary reads."""
-    return f"shoal-v{version}-{platform}"
+# The binaries a release builds for each target and attaches bare.
+BINARIES = ("shoal", "quay")
+
+
+def binary_asset(version, platform, binary="shoal"):
+    """A bare binary of a platform. `shoal update` of a downloaded binary
+    reads shoal's."""
+    return f"{binary}-v{version}-{platform}"
 
 
 def app_archive(version, platform):
@@ -109,7 +114,8 @@ def app_archive(version, platform):
 
 def release_assets(version):
     """Every asset a release publishes besides its checksums."""
-    binaries = {binary_asset(version, platform) for _, platform, _, _ in release_targets()}
+    binaries = {binary_asset(version, platform, binary)
+                for binary in BINARIES for _, platform, _, _ in release_targets()}
     apps = {app_archive(version, platform)
             for _, platform, platform_os, _ in release_targets() if platform_os == "macos"}
     return binaries | apps

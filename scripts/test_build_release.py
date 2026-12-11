@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 
+from release_metadata import BINARIES
+
 SCRIPTS = Path(__file__).resolve().parents[1] / ".forgejo" / "scripts"
 WORKFLOWS = SCRIPTS.parent / "workflows"
 
@@ -80,17 +82,19 @@ class BuildLoopTests(unittest.TestCase):
                         continue
                     release = f"{root}/target/{target}/release"
                     # The cp stub writes its source into the asset, the archive stub its arguments.
-                    expected[f"shoal-v0.2.0-{platform}"] = f"{release}/shoal\n"
+                    for binary in BINARIES:
+                        expected[f"{binary}-v0.2.0-{platform}"] = f"{release}/{binary}\n"
                     if target_os == "macos":
                         expected[f"shoal-v0.2.0-{platform}-app.tar.gz"] = f"{release}/app/Shoal.app at 0\n"
                 self.assertEqual(dist, expected)
 
 
 class BuildReleaseTests(unittest.TestCase):
-    def build(self, target, system, table=None, rustflags=None, symbols=300):
+    def build(self, target, system, table=None, rustflags=None, symbols=300, unstripped=()):
         """Run build-release.sh under a stand-in `uname`, `cargo` and `nm`; return its result.
 
-        `nm` lists *symbols* symbols for the target's built binary and fails for any other file.
+        `nm` lists *symbols* symbols for each of the target's built binaries that is
+        *unstripped*, 300 for its others, and fails for any other file.
         """
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
@@ -100,8 +104,10 @@ class BuildReleaseTests(unittest.TestCase):
                 table or (SCRIPTS / "release-targets.txt").read_text())
             executable(root / "uname", f"echo {system}")
             executable(root / "cargo", 'printf "%s|%s\\n" "$*" "$RUSTFLAGS"')
-            binary = root / "target" / target / "release" / "shoal"
-            executable(root / "nm", f'[ "$1" = "{binary}" ] || exit 1\nseq {symbols}')
+            release = root / "target" / target / "release"
+            cases = "".join(f'  "{release / binary}") seq {symbols if binary in unstripped else 300};;\n'
+                            for binary in BINARIES)
+            executable(root / "nm", f'case "$1" in\n{cases}  *) exit 1;;\nesac')
             env = {key: value for key, value in os.environ.items() if key != "RUSTFLAGS"}
             env["CARGO_TARGET_DIR"] = str(root / "target")
             env["PATH"] = f"{root}{os.pathsep}{env['PATH']}"
@@ -137,17 +143,19 @@ class BuildReleaseTests(unittest.TestCase):
                         f"build --locked --release --target {target}|{flags}",
                     ])
 
-    def test_a_stripped_binary_passes(self):
-        result = self.build("aarch64-apple-darwin", "Darwin", symbols=10000)
+    def test_stripped_binaries_pass(self):
+        result = self.build("aarch64-apple-darwin", "Darwin", symbols=10000, unstripped=BINARIES)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_an_unstripped_binary_fails_the_build(self):
         for target, _, target_os, _ in release_targets():
             system = "Darwin" if target_os == "macos" else "Linux"
-            with self.subTest(target=target):
-                result = self.build(target, system, symbols=10001)
-                self.assertEqual(result.returncode, 1)
-                self.assertIn("found 10001 symbols", result.stderr, result.stderr)
+            for binary in BINARIES:
+                with self.subTest(target=target, binary=binary):
+                    result = self.build(target, system, symbols=10001, unstripped=(binary,))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"release/{binary}, found 10001 symbols", result.stderr,
+                                  result.stderr)
 
     def test_a_target_builds_only_on_its_own_platform(self):
         for target, _, target_os, _ in release_targets():

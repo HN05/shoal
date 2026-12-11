@@ -7,9 +7,11 @@ and [releases](../releases.md) how to make a release.
 
 ## Packages
 
-Each release holds prebuilt binaries for Linux and macOS, on x86_64 and arm64.
-It publishes each platform's binary bare, since a single file needs no archive.
-On macOS, a signed `Shoal.app` bundle also holds the binary. A bundle is a
+Each release holds prebuilt binaries for Linux and macOS, on x86_64 and arm64:
+`shoal`, and `quay`, [Quay](quay.md)'s terminal client, which speaks only its
+own release's protocol and so shares Shoal's version and tag. It publishes
+each platform's binaries bare, since a single file needs no archive. On macOS,
+a signed `Shoal.app` bundle also holds the `shoal` binary. A bundle is a
 directory, so it travels as an archive.
 
 One table of release targets drives the builds, the asset names and the
