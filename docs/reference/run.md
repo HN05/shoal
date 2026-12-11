@@ -67,10 +67,10 @@ A configured command's runs share one estimate under its name, whatever
 arguments follow it, so `shoal run test -- -p foo` counts at what
 `shoal run test` used. Define a second entry to keep them apart. The estimate of
 `shoal run -- <command>` goes by its exact arguments. An estimate is a central
-prediction plus a margin for how far the command's predictions missed, as for
-a [CI job](ci.md#job-admission). Arguments that have never run predict the
-median of their family's runs, the runs of the same program and words before
-the first option, such as every `cargo nextest run -E …`. A command without
+prediction plus a margin in bytes for how far the command's predictions
+missed, as for a [CI job](ci.md#job-admission). Arguments that have never
+run predict the median of their family's runs, the runs of the same program
+and words before the first option, such as every `cargo nextest run -E …`. A command without
 such runs predicts the median of the repository's commands. The margin reads
 the command's own errors once it has 10, else its family's, else its
 repository's. A command without an estimate counts at what a starting agent

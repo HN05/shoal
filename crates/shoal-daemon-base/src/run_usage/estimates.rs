@@ -89,7 +89,7 @@ fn calibrated<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Opt
         (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
     };
     let errors = errors(runs, key, &own, measure)?;
-    calibration::part(central, source, &errors)
+    calibration::part(measure, central, source, &errors)
 }
 
 /// The prediction errors that set the margin of `key`'s `measure`, whose
@@ -101,7 +101,7 @@ fn errors<R: Runs + ?Sized>(
     own: &History,
     measure: Measure,
 ) -> Option<Errors> {
-    let errors = own.errors();
+    let errors = own.errors(measure);
     if errors.len() >= ENOUGH_ERRORS {
         return Some(Errors {
             errors,
@@ -109,7 +109,7 @@ fn errors<R: Runs + ?Sized>(
         });
     }
     if let Some(family) = key.family() {
-        let errors = pooled_errors(&runs.observed(Scope::Family(family), measure));
+        let errors = pooled_errors(&runs.observed(Scope::Family(family), measure), measure);
         if errors.len() >= ENOUGH_ERRORS {
             return Some(Errors {
                 errors,
@@ -117,7 +117,7 @@ fn errors<R: Runs + ?Sized>(
             });
         }
     }
-    let errors = pooled_errors(&runs.observed(Scope::Repository, measure));
+    let errors = pooled_errors(&runs.observed(Scope::Repository, measure), measure);
     (!errors.is_empty()).then_some(Errors {
         errors,
         source: EstimateSource::Repository,
@@ -145,8 +145,10 @@ pub(super) fn histories(runs: &[Observed]) -> Vec<History> {
         .collect()
 }
 
-/// The prediction errors of every key of `runs`, each against its own
-/// earlier runs.
-fn pooled_errors(runs: &[Observed]) -> Vec<f64> {
-    (histories(runs).iter()).flat_map(History::errors).collect()
+/// The prediction errors of `measure` of every key of `runs`, each
+/// against its own earlier runs.
+fn pooled_errors(runs: &[Observed], measure: Measure) -> Vec<f64> {
+    (histories(runs).iter())
+        .flat_map(|history| history.errors(measure))
+        .collect()
 }

@@ -1,5 +1,6 @@
 use super::*;
 
+const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
 
 /// Whole runs that reached `peaks` GiB, the earliest first.
@@ -12,14 +13,24 @@ fn whole(peaks: &[u64]) -> History {
     )
 }
 
+/// The memory errors of `history`, as its own.
+fn own_errors(history: &History) -> Errors {
+    Errors {
+        errors: history.errors(Measure::Memory),
+        source: EstimateSource::Own,
+    }
+}
+
+/// The estimate of a run predicted at `central` bytes, with the margin
+/// `errors` set.
+fn memory_estimate(central: f64, errors: &Errors) -> Option<Estimate> {
+    let memory = part(Measure::Memory, central, EstimateSource::Own, errors)?;
+    Some(estimate(memory, None))
+}
+
 /// The estimate of `history` from its own runs and errors.
 fn own_estimate(history: &History) -> Option<Estimate> {
-    let errors = Errors {
-        errors: history.errors(),
-        source: EstimateSource::Own,
-    };
-    let memory = part(history.central()?, EstimateSource::Own, &errors)?;
-    Some(estimate(memory, None))
+    memory_estimate(history.central()?, &own_errors(history))
 }
 
 fn margin(estimate: Option<Estimate>) -> u64 {
@@ -59,11 +70,12 @@ fn a_stop_sets_the_floor_and_the_errors_the_margin_above_it() {
     let mut history = whole(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 12]);
     history.0.push(Observation::AtLeast(12 * GIB));
 
-    // The errors are eight of nothing and two of half the prediction, of
-    // which the 90th percentile is 0.5: 12 GiB and half again.
-    assert_eq!(margin_share(&history.errors()), Some(0.5));
+    // The errors are eight of nothing and two of 4 GiB, of which the 90th
+    // percentile is 4 GiB: 12 GiB and 4 GiB more.
+    let covered = covered_miss(&history.errors(Measure::Memory));
+    assert_eq!(covered, Some((4 * GIB) as f64));
     let raised = own_estimate(&history).map(|estimate| estimate.memory);
-    assert_eq!(raised, Some(18 * GIB));
+    assert_eq!(raised, Some(16 * GIB));
 }
 
 #[test]
@@ -83,7 +95,8 @@ fn a_whole_run_after_a_stop_ends_its_floor_but_not_its_error() {
     history.0.push(Observation::Exact(8 * GIB));
 
     assert_eq!(history.central(), Some((8 * GIB) as f64));
-    assert_eq!(history.errors(), [0.0, 0.0, 1.0, 0.0]);
+    let errors = history.errors(Measure::Memory);
+    assert_eq!(errors, [0.0, 0.0, (8 * GIB) as f64, 0.0]);
 }
 
 #[test]
@@ -91,7 +104,7 @@ fn a_stop_below_its_prediction_tells_no_error() {
     let mut history = whole(&[8, 8]);
     history.0.push(Observation::AtLeast(4 * GIB));
 
-    assert_eq!(history.errors(), [0.0]);
+    assert_eq!(history.errors(Measure::Memory), [0.0]);
     assert_eq!(history.central(), Some((8 * GIB) as f64));
 }
 
@@ -103,7 +116,7 @@ fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
     ]);
 
     assert_eq!(history.central(), Some((5 * GIB) as f64));
-    assert_eq!(history.errors(), Vec::<f64>::new());
+    assert_eq!(history.errors(Measure::Memory), Vec::<f64>::new());
 }
 
 /// A run that reached 5 bytes, admitted at `estimate`.
@@ -144,6 +157,65 @@ fn a_stop_within_the_estimate_tells_nothing_and_one_without_an_estimate_overran(
     assert_eq!(
         Observation::of(&ran(None, false, false)),
         Some(Observation::AtLeast(5))
+    );
+}
+
+#[test]
+fn a_family_s_misses_add_their_bytes_to_a_command_that_predicts_more() {
+    // Runs predicted at 2.0 GiB, of which two reached 6 GiB: nine misses of
+    // nothing and two of 4 GiB, whose 90th percentile is 4 GiB.
+    let mut peaks = vec![2; 10];
+    peaks.extend([6, 6]);
+    let family = own_errors(&whole(&peaks));
+    let central = 16_282 * MIB;
+
+    let estimate = memory_estimate(central as f64, &family);
+
+    assert_eq!(margin(estimate), 4 * GIB);
+    assert_eq!(
+        estimate.map(|estimate| estimate.memory),
+        Some(central + 4 * GIB)
+    );
+}
+
+#[test]
+fn a_whole_run_far_under_its_prediction_raises_no_estimate() {
+    let mut history = whole(&[16; 11]);
+    history.0.push(Observation::Exact(2 * GIB));
+
+    let estimate = own_estimate(&history);
+
+    assert_eq!(margin(estimate), 0);
+    assert_eq!(estimate.map(|estimate| estimate.memory), Some(16 * GIB));
+}
+
+#[test]
+fn a_duration_s_margin_is_a_share_of_its_prediction() {
+    let history = History(
+        [60, 60, 90, 60]
+            .into_iter()
+            .map(Observation::Exact)
+            .collect(),
+    );
+    let errors = Errors {
+        errors: history.errors(Measure::Duration),
+        source: EstimateSource::Own,
+    };
+    assert_eq!(errors.errors, [0.0, 0.5, 0.0]);
+
+    let margin_of = |central| {
+        part(Measure::Duration, central, EstimateSource::Own, &errors).map(|part| part.margin)
+    };
+
+    // The 90th percentile of the shares is 0.4.
+    let (short, long) = (margin_of(60.0), margin_of(600.0));
+    assert!(
+        short.is_some_and(|short| (short - 24.0).abs() < 1e-9),
+        "{short:?}"
+    );
+    assert!(
+        long.is_some_and(|long| (long - 240.0).abs() < 1e-9),
+        "{long:?}"
     );
 }
 
@@ -189,7 +261,8 @@ fn a_key_without_errors_is_unknown() {
         errors: Vec::new(),
         source: EstimateSource::Repository,
     };
-    assert_eq!(part(GIB as f64, EstimateSource::Own, &errors), None);
+    let part = part(Measure::Memory, GIB as f64, EstimateSource::Own, &errors);
+    assert_eq!(part, None);
 }
 
 /// Histories of a few runs, whole or stopped, of up to 32 GiB.
@@ -226,12 +299,45 @@ proptest::proptest! {
     /// error in ten, rounded up, lies past it.
     #[test]
     fn a_margin_leaves_about_one_error_in_ten_past_it(history in histories()) {
-        let errors = history.errors();
-        let Some(share) = margin_share(&errors) else {
+        let errors = history.errors(Measure::Memory);
+        let Some(covered) = covered_miss(&errors) else {
             return Ok(());
         };
-        let past = errors.iter().filter(|error| **error > share).count();
-        proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {share}");
+        let past = errors.iter().filter(|error| **error > covered).count();
+        proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {covered}");
+    }
+
+    /// A memory margin is a size: the same errors add the same bytes to
+    /// any prediction.
+    #[test]
+    fn a_memory_margin_never_depends_on_its_prediction(
+        history in histories(),
+        central in 0..64 * GIB,
+        other in 0..64 * GIB,
+    ) {
+        let errors = own_errors(&history);
+        let margin_of = |central: u64| {
+            part(Measure::Memory, central as f64, EstimateSource::Own, &errors)
+                .map(|part| part.margin)
+        };
+        proptest::prop_assert_eq!(margin_of(central), margin_of(other));
+    }
+
+    /// Runs that miss by the same bytes at any size get the same margin.
+    #[test]
+    fn misses_alike_in_bytes_get_one_margin_at_any_size(
+        history in histories(),
+        size in 0..32 * GIB,
+        other in 0..32 * GIB,
+    ) {
+        let at = |size: u64| {
+            let runs = history.0.iter().map(|run| match *run {
+                Observation::Exact(peak) => Observation::Exact(peak + size),
+                Observation::AtLeast(peak) => Observation::AtLeast(peak + size),
+            });
+            margin(own_estimate(&History(runs.collect())))
+        };
+        proptest::prop_assert_eq!(at(size), at(other));
     }
 
     /// A run past the estimate it was admitted at, however it ended
@@ -268,9 +374,6 @@ fn errors_read_only_the_latest_observed_runs() {
     let history = History::latest(runs);
 
     assert_eq!(history.0.len(), OBSERVED_RUNS);
-    assert!(
-        history.errors().iter().all(|error| *error == 0.0),
-        "{:?}",
-        history.errors()
-    );
+    let errors = history.errors(Measure::Memory);
+    assert!(errors.iter().all(|error| *error == 0.0), "{errors:?}");
 }

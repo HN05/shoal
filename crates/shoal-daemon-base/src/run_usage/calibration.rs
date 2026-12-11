@@ -93,29 +93,21 @@ impl History {
     }
 
     /// How far each run missed the median of the whole runs before it, as
-    /// a share of that median. A run that needed more than it reached
-    /// counts only where it reached past the prediction, since it says
-    /// nothing of how far below it the run would have ended. Runs without
-    /// a prediction above nothing count none.
-    pub(super) fn errors(&self) -> Vec<f64> {
-        let mut errors = Vec::new();
-        for (index, run) in self.0.iter().enumerate() {
-            let Some(predicted) = median_of_latest(&self.0[..index]) else {
-                continue;
-            };
-            if predicted <= 0.0 {
-                continue;
-            }
-            let error = match *run {
-                Observation::Exact(peak) => peak as f64 / predicted - 1.0,
-                Observation::AtLeast(peak) if peak as f64 > predicted => {
-                    peak as f64 / predicted - 1.0
-                }
-                Observation::AtLeast(_) => continue,
-            };
-            errors.push(error);
-        }
-        errors
+    /// `measure` [misses](Measure::miss). A run that needed more than it
+    /// reached counts only where it reached past the prediction, since it
+    /// says nothing of how far below it the run would have ended.
+    pub(super) fn errors(&self, measure: Measure) -> Vec<f64> {
+        (self.0.iter().enumerate())
+            .filter_map(|(index, run)| {
+                let predicted = median_of_latest(&self.0[..index])?;
+                let reached = match *run {
+                    Observation::Exact(reached) => reached as f64,
+                    Observation::AtLeast(reached) if reached as f64 > predicted => reached as f64,
+                    Observation::AtLeast(_) => return None,
+                };
+                measure.miss(reached, predicted)
+            })
+            .collect()
     }
 }
 
@@ -165,6 +157,27 @@ impl Measure {
             Self::Duration => Observation::of_duration(ran.active?, ran.whole, ran.oom_killed),
         }
     }
+
+    /// How far a run that `reached` missed its prediction of `predicted`:
+    /// memory in bytes, since its misses are alike at any size, and
+    /// duration as a share of the prediction, since it scales with the
+    /// work. None for a duration predicted at nothing, which no share
+    /// measures.
+    fn miss(self, reached: f64, predicted: f64) -> Option<f64> {
+        match self {
+            Self::Memory => Some(reached - predicted),
+            Self::Duration => (predicted > 0.0).then(|| reached / predicted - 1.0),
+        }
+    }
+
+    /// The margin a covered miss of `covered` adds to a prediction of
+    /// `central`, as [`Measure::miss`] measures it.
+    fn margin(self, central: f64, covered: f64) -> f64 {
+        match self {
+            Self::Memory => covered,
+            Self::Duration => central * covered,
+        }
+    }
 }
 
 /// One measure of an estimate: its central prediction from `source`'s runs
@@ -177,14 +190,20 @@ pub(super) struct Part {
     pub(super) errors: EstimateSource,
 }
 
-/// The part of a run predicted at `central` from `source`'s runs, with the
-/// margin `errors` set; none without errors, which leave it unknown.
-pub(super) fn part(central: f64, source: EstimateSource, errors: &Errors) -> Option<Part> {
-    let share = margin_share(&errors.errors)?;
+/// The `measure` of a run predicted at `central` from `source`'s runs,
+/// with the margin `errors` set; none without errors, which leave it
+/// unknown.
+pub(super) fn part(
+    measure: Measure,
+    central: f64,
+    source: EstimateSource,
+    errors: &Errors,
+) -> Option<Part> {
+    let covered = covered_miss(&errors.errors)?;
     Some(Part {
         central,
         source,
-        margin: central * share,
+        margin: measure.margin(central, covered),
         errors: errors.source,
     })
 }
@@ -212,10 +231,10 @@ pub(super) fn estimate(memory: Part, duration: Option<Part>) -> Estimate {
     }
 }
 
-/// The share of the central prediction its margin adds: the error that
-/// [`COVERED`] of `errors` reach no higher than, none below nothing. None
-/// without errors, when the estimate is unknown.
-fn margin_share(errors: &[f64]) -> Option<f64> {
+/// The miss a margin covers: the error that [`COVERED`] of `errors` reach
+/// no higher than, never below nothing. None without errors, when the
+/// estimate is unknown.
+fn covered_miss(errors: &[f64]) -> Option<f64> {
     (!errors.is_empty()).then(|| quantile(errors.to_vec(), COVERED).max(0.0))
 }
 

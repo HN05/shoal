@@ -483,15 +483,19 @@ median stays put when one run peaks far above the rest, or when a few build
 nothing.
 
 Each run that has whole runs before it gives a prediction error: how far its
-peak missed the median of those runs, as a share of that median. The margin is
-the error that nine in ten of the job's errors reach no higher than, as a share
-of the central prediction, and never below nothing. A steady job thus gets a
-small margin and a noisy one a large one, and about one run in ten overruns its
-estimate. The errors come from the kept runs, each against the runs before it,
-so a change to the rule needs no recorded history. A share rather than a
-number of bytes lets a job borrow the errors of work of another size. A job
-with fewer than 10 errors of its own borrows its repository's: those of every
-key of the repository, each against its own earlier runs.
+peak missed the median of those runs, in bytes. The margin is the error that
+nine in ten of the job's errors reach no higher than, and never below nothing.
+A steady job thus gets a small margin and a noisy one a large one, and about
+one run in ten overruns its estimate. The errors come from the kept runs, each
+against the runs before it, so a change to the rule needs no recorded history.
+A job with fewer than 10 errors of its own borrows its repository's: those of
+every key of the repository, each against its own earlier runs.
+
+The margin is a number of bytes rather than a share of the prediction, since
+misses measure a few gigabytes whatever the prediction. A share learned from
+work that predicted little and used much multiplies onto work that already
+predicts its peak, and reserves several times what the work needs. It leaves
+small work, whose misses are large beside its prediction, overrunning often.
 
 A key without errors of its own or borrowed counts as unknown, as does one
 that has not run. It counts at what an agent's start counts at, the size of
@@ -548,7 +552,9 @@ demand.
 A run's expected duration follows the rule of its expected memory: the median
 of its key's latest whole runs, plus the error that nine in ten of its
 prediction errors reach no higher than, borrowed from its family or its
-repository while it has fewer than 10. A run's duration leaves out its pauses,
+repository while it has fewer than 10. Its errors and margin are shares of the
+prediction rather than seconds, since a duration scales with the work. A run's
+duration leaves out its pauses,
 and only a whole run that the OOM killer did not hit says how long its key
 takes. A key without errors has no expected duration.
 

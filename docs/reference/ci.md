@@ -430,14 +430,13 @@ workflow and job name:
 
 - The central prediction is the median peak of its latest 20 whole runs.
 - Each run with whole runs before it records how far it missed their median,
-  as a share of it. The margin covers nine in ten of the job's latest such
-  errors, and at least nothing. A job with fewer than 10 errors borrows those
-  of every job and command of its repository.
+  in bytes. The margin covers nine in ten of the job's latest such errors, and
+  at least nothing. A job with fewer than 10 errors borrows those of every job
+  and command of its repository.
 - A run stopped or killed by the kernel's OOM killer after its peak passed the
   estimate it started at needed more than it reached, whatever stopped it,
   such as load protection, `shoal stop`, a sleep or a shutdown. Until a whole
-  run follows, the central prediction is at least its peak, and the margin at
-  least the share by which it passed its prediction. Its error stays among the
+  run follows, the central prediction is at least its peak. Its miss joins the
   job's errors. A stopped job thus waits for more than it reached before it
   starts again.
 - A run stopped within its estimate counts for nothing.
