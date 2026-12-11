@@ -4,6 +4,7 @@ pub mod check;
 pub mod daemon_log;
 pub mod forges;
 pub mod gate;
+pub mod gateway;
 pub mod git_profiles;
 pub mod hooks;
 pub mod machine;
@@ -310,6 +311,7 @@ impl Config {
         machine.git_profiles.validate()?;
         machine.forges.validate()?;
         machine.app_store.validate()?;
+        machine.gateway.validate()?;
         sources::enabled(&machine.sources, &paths.home)?;
         machine.skills.validate(&machine.sources)?;
         let profiles = layers.map(|layer| [&layer.git_profile, &layer.agent.git_profile]);

@@ -234,6 +234,8 @@ macro_rules! secret {
     };
 }
 
+pub(crate) use secret;
+
 secret!(
     /// What a device presents, through the gateway, with each request. It
     /// lasts [`ACCESS_LIFETIME`].

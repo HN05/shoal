@@ -31,6 +31,7 @@ pub mod env;
 pub mod events;
 pub mod executions;
 pub mod files;
+pub mod gateway;
 pub mod hub;
 pub mod integrations;
 pub mod item_numbers;

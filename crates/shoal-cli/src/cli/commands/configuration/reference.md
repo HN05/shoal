@@ -465,6 +465,42 @@ it needs its machine, as
   `balanced` when no app is registered, or the app does not answer within two
   seconds.
 
+### Gateway
+
+```toml
+[machine.gateway]
+enabled = true                               # This machine runs a gateway
+listen = "127.0.0.1:7475"                    # The default
+url = "https://shoal-api.example.ts.net"     # Default: http:// and the listen address
+accounts = ["HN05"]                          # The provider's usernames that may sign in
+
+[machine.gateway.provider]
+issuer = "https://git.example.com"           # Default: the registered repositories' forge host
+client_id = "…"
+client_secret = { cmd = ["pass", "shoal/gateway-oidc"] }
+```
+
+These options configure the [gateway](../../../../../../docs/design/gateway.md),
+through which apps without a daemon, such as a web app or a phone's, reach
+Shoal.
+
+- `enabled` has the daemon run the gateway and restart it when it exits.
+- `listen` is the address the gateway serves HTTP and WebSocket on. Shoal
+  handles no TLS. On loopback, the default, nothing reaches the gateway until
+  a tunnel or reverse proxy is in front of it.
+- `url` is the address apps and the provider reach the gateway at. Register
+  `<url>/callback` as the redirect URI of the gateway's client with the
+  provider.
+- `accounts` lists the provider's usernames, its `preferred_username`, that
+  may sign in. An empty list refuses everyone.
+- `provider` names the OpenID Connect provider, such as Forgejo, that the
+  gateway signs people in with. `issuer` defaults to `https://` and the forge
+  host of the registered repositories, when they share one. `client_id` and
+  `client_secret`, which takes the [value forms](#values) of a secret, are
+  those of the gateway's OAuth application there.
+
+`shoal config reload` applies a change by restarting the gateway.
+
 ### App store
 
 ```toml
