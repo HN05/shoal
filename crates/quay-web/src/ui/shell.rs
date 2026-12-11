@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use leptos::prelude::*;
 use quay_core::{
     Msg,
+    effects::ShellEffect,
     views::{Action, Role, Screen},
 };
 
@@ -38,7 +39,24 @@ impl Shell {
     }
 
     pub fn send(self, msg: Msg) {
-        let effects = self.client.try_update_value(|client| client.send(msg));
+        self.update(|client| client.send(msg));
+    }
+
+    /// Send `msg`, which leads to another view, and take the sidebar's
+    /// sheet off that view.
+    pub fn go(self, msg: Msg) {
+        self.send(msg);
+        self.nav_sheet.set(false);
+    }
+
+    /// Go where the palette item of `action` leads.
+    pub fn run_palette_item(self, action: Msg) {
+        self.update(|client| client.run_palette_item(action));
+        self.nav_sheet.set(false);
+    }
+
+    fn update(self, update: impl FnOnce(&mut Client) -> Vec<ShellEffect>) {
+        let effects = self.client.try_update_value(update);
         if let Some(screen) = self.client.try_with_value(Client::screen) {
             self.screen.set(screen);
         }

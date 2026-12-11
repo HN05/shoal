@@ -53,15 +53,15 @@ fn Open() -> impl IntoView {
         }
     });
     let on_key = move |event: web_sys::KeyboardEvent| {
-        let msg = match event.key().as_str() {
-            "ArrowDown" => Msg::MovePalette(1),
-            "ArrowUp" => Msg::MovePalette(-1),
-            "Enter" => Msg::RunPalette,
-            "Escape" => Msg::ClosePalette,
+        let act: fn(Shell) = match event.key().as_str() {
+            "ArrowDown" => |shell| shell.send(Msg::MovePalette(1)),
+            "ArrowUp" => |shell| shell.send(Msg::MovePalette(-1)),
+            "Enter" => |shell| shell.go(Msg::RunPalette),
+            "Escape" => |shell| shell.send(Msg::ClosePalette),
             _ => return,
         };
         event.prevent_default();
-        shell.send(msg);
+        act(shell);
     };
     view! {
         <div class="overlay" on:click=move |_| shell.send(Msg::ClosePalette)>
@@ -103,8 +103,10 @@ fn group(group: PaletteGroup) -> impl IntoView {
 
 fn item(item: PaletteItem) -> impl IntoView {
     let shell = Shell::expect();
+    let action = item.action.msg;
+    let run = move |_| shell.run_palette_item(action.clone());
     view! {
-        <button class="palette-item" class:selected=item.selected on:click=shell.on(&item.action)>
+        <button class="palette-item" class:selected=item.selected on:click=run>
             <span class="palette-item-title">{item.title}</span>
             <span class="palette-item-subtitle">{item.subtitle}</span>
         </button>

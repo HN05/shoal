@@ -1,6 +1,6 @@
 use quay_core::{
     Msg,
-    views::{Main, thread::Content},
+    views::{Main, palette::Group, thread::Content},
 };
 
 use super::*;
@@ -36,4 +36,36 @@ fn a_refused_write_returns_as_a_notice_or_the_composers_text() {
         panic!("expected a thread, got {:?}", screen.main);
     };
     assert_eq!(thread.composer.text, "Ship it");
+}
+
+#[test]
+fn a_palette_item_the_user_points_at_runs_and_closes_the_palette() {
+    let mut client = client();
+    client.send(Msg::OpenPalette);
+    let palette = client.screen().palette.expect("an open palette");
+    let shown = shown_thread(&client);
+    let other = (palette.groups.iter())
+        .flat_map(|group| &group.items)
+        .find(|item| item.group == Group::Threads && !item.title.contains(&shown))
+        .expect("a thread besides the one that shows")
+        .clone();
+
+    client.run_palette_item(other.action.msg);
+
+    let screen = client.screen();
+    assert!(screen.palette.is_none(), "{:?}", screen.palette);
+    assert!(
+        other.title.contains(&shown_thread(&client)),
+        "{} does not show: {:?}",
+        other.title,
+        screen.main
+    );
+}
+
+/// The title of the thread the client shows.
+fn shown_thread(client: &Client) -> String {
+    match client.screen().main {
+        Main::Thread(thread) => thread.header.title,
+        main => panic!("expected a thread, got {main:?}"),
+    }
 }

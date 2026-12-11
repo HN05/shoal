@@ -38,6 +38,14 @@ impl Client {
         self.run(effects)
     }
 
+    /// Run the palette item of `action`, which the user points at. The
+    /// palette closes first, as it does for `Msg::RunPalette`.
+    pub fn run_palette_item(&mut self, action: Msg) -> Vec<ShellEffect> {
+        let mut shell = self.send(Msg::ClosePalette);
+        shell.extend(self.send(action));
+        shell
+    }
+
     fn run(&mut self, effects: Vec<Effect>) -> Vec<ShellEffect> {
         let mut shell = Vec::new();
         let mut waiting: VecDeque<Effect> = effects.into();

@@ -43,7 +43,7 @@ pub fn Sidebar() -> impl IntoView {
                 <button
                     class="icon-button"
                     title="Commands"
-                    on:click=move |_| shell.send(Msg::OpenPalette)
+                    on:click=move |_| shell.go(Msg::OpenPalette)
                 >
                     {icons::list()}
                 </button>
@@ -93,8 +93,8 @@ fn project(project: Project) -> impl IntoView {
                         view! {
                             <button
                                 class="icon-button"
-                                title=action.label.clone()
-                                on:click=shell.on(&action)
+                                title=action.label
+                                on:click=move |_| shell.go(action.msg.clone())
                             >
                                 {icons::list()}
                             </button>
@@ -105,8 +105,8 @@ fn project(project: Project) -> impl IntoView {
                         view! {
                             <button
                                 class="icon-button"
-                                title=action.label.clone()
-                                on:click=shell.on(&action)
+                                title=action.label
+                                on:click=move |_| shell.go(action.msg.clone())
                             >
                                 {icons::compose()}
                             </button>
@@ -140,8 +140,7 @@ fn thread_row(row: ThreadRow) -> impl IntoView {
     let open = row.open.as_ref().map(|action| action.msg.clone());
     let select = move |_| {
         if let Some(msg) = open.clone() {
-            shell.send(msg);
-            shell.nav_sheet.set(false);
+            shell.go(msg);
         }
     };
     view! {
