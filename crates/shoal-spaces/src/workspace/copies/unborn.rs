@@ -71,12 +71,17 @@ impl Spaces {
 
     /// Records the base of the copy `workspace`, which its source had yet
     /// to read as the copy was recorded: the source's base, or else its
-    /// HEAD.
+    /// HEAD, and the workspace its source builds on.
     pub(super) async fn record_unborn_copy_base(
         &self,
         workspace: &Workspace,
         source: &Source,
     ) -> Result<()> {
+        // Stack first: a retry takes a recorded base as one that stacked.
+        if let Some(branch) = &source.base_branch {
+            let repository = workspace.repository_id();
+            (self.stack_on_branch_owner(repository, &workspace.id, branch)).await?;
+        }
         let base = (source.base.clone()).unwrap_or_else(|| Base {
             commit: source.head.clone(),
             reference: None,
