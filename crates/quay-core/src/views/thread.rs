@@ -3,6 +3,7 @@
 mod plan;
 mod requests;
 mod timeline;
+mod work;
 
 pub use plan::{PlanCard, PlanStep, StepState};
 pub(crate) use requests::without_space;
