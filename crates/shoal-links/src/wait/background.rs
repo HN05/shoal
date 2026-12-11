@@ -51,6 +51,7 @@ impl Links {
         let present = daemon.spaces().present_spaces().await?;
         // A space busy for a while, such as one updating, keeps its guard.
         self.observed.keep_spaces(&present);
+        self.watch_starts().keep_spaces(&present);
         let mut polls = stream::iter(polled(present)?)
             .map(|space| async move {
                 let polled = self.poll_space_item_activity(daemon, &space).await;

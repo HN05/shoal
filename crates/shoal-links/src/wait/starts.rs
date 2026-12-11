@@ -9,6 +9,7 @@ use std::{
 };
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::Space;
 use shoal_protocol::time::UnixTime;
 
 use crate::Links;
@@ -115,6 +116,12 @@ impl WatchStarts {
         })
         .cloned()
         .collect()
+    }
+
+    /// Forget the reads of the spaces other than `spaces`.
+    pub fn keep_spaces(&self, spaces: &[Space]) {
+        let kept = |id: &SpaceId| spaces.iter().any(|space| space.id == *id);
+        self.lock().retain(|(id, _), _| kept(id));
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), Latest>> {

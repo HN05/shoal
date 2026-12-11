@@ -95,3 +95,23 @@ fn a_poll_is_stale_for_a_taken_read_that_began_in_its_second_or_later() {
     took(&starts, &id, CursorRead::Taken(at(10)));
     assert!(stale(&starts, &id, poll, &[]));
 }
+
+#[test]
+fn a_space_that_is_gone_forgets_its_reads() {
+    let starts = WatchStarts::default();
+    let workspace = shoal_protocol::test_support::workspace("busy", "repo", "fix", "/r".as_ref());
+    let space = Space::from(workspace);
+    let earlier = PollStart {
+        at: at(10),
+        read: starts.begin(),
+    };
+    let later = PollStart {
+        at: at(10),
+        read: starts.begin(),
+    };
+    took(&starts, &space.id, CursorRead::Own(later));
+    starts.keep_spaces(std::slice::from_ref(&space));
+    assert!(stale(&starts, &space.id, earlier, &[]));
+    starts.keep_spaces(&[]);
+    assert!(!stale(&starts, &space.id, earlier, &[]));
+}
