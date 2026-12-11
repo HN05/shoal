@@ -156,6 +156,7 @@ impl SessionFiles {
         }
         self.parser = self.store.parser();
         self.reading = Reading::new(self.main.clone());
+        self.pending = Pending::new(self.main.clone());
         self.read_to.clear();
         self.unplaced.clear();
         Ok(())

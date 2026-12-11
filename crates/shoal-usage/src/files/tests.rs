@@ -281,6 +281,29 @@ fn a_file_written_anew_is_read_from_its_first_prompt() -> Result<()> {
 }
 
 #[test]
+fn a_file_written_anew_forgets_what_its_earlier_records_gained() -> Result<()> {
+    let directory = Directory::new();
+    directory.append(&(prompt() + &block(Some("m1"), 1) + &block(Some("m2"), 1)));
+    let mut counted = Counted::default();
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Read, &mut counted)?;
+    let reply = json!({
+        "type": "assistant",
+        "message": {"id": "m3", "content": [{"type": "text", "text": "working"}]},
+    });
+    std::fs::write(directory.0.path().join(MAIN), prompt() + &line(&reply))?;
+    let reading = first.reading.expect("a read reading is kept");
+    let again = reading.advance(Step::Settle { ended: LATER }, &mut counted)?;
+    let gained = again.gained.expect("a turn's end judges the session");
+    assert_eq!(
+        crate::drift::judge(gained, false),
+        crate::drift::Judged::Unmetered { alert: true }
+    );
+    Ok(())
+}
+
+#[test]
 fn a_file_written_anew_counts_its_reports_without_an_id() -> Result<()> {
     let directory = Directory::new();
     let earlier = prompt() + &block(None, 1) + &block(None, 2) + &prompt();
