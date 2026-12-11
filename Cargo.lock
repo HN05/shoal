@@ -3031,6 +3031,7 @@ dependencies = [
 name = "quay-core"
 version = "0.1.0"
 dependencies = [
+ "agent-sessions",
  "serde",
  "serde_json",
  "shoal-ids",
