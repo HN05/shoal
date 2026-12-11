@@ -180,13 +180,17 @@ async fn each_project_adds_up_the_samples_of_its_own_containers() {
             ("c".into(), Ok(ContainerUsage::default())),
         ]
     );
-    // On Linux each sample also inspects its container, for its cgroup.
+    // On Linux a sample without swap also inspects its container, for its
+    // cgroup; b1 has no sample.
     let mut asked = vec!["/_ping".to_owned(), LISTING.to_owned()];
     for id in ["a1", "a2", "b1"] {
         asked.push(format!("/containers/{id}/stats?stream=false"));
-        if cfg!(target_os = "linux") {
-            asked.push(format!("/containers/{id}/json"));
-        }
+    }
+    if cfg!(target_os = "linux") {
+        asked.extend([
+            "/containers/a1/json".to_owned(),
+            "/containers/a2/json".to_owned(),
+        ]);
     }
     asked.sort();
     assert_eq!(engine.asked(), asked);
