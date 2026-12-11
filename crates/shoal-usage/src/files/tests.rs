@@ -396,3 +396,29 @@ fn a_file_written_anew_shorter_after_a_restart_counts_its_reports() -> Result<()
     assert_eq!(told(&again.responses), [(None, Some(1), 41)]);
     Ok(())
 }
+
+#[test]
+fn a_file_written_anew_below_a_partial_line_counts_its_reports_without_an_id() -> Result<()> {
+    let directory = Directory::new();
+    let whole = prompt() + &block(None, 1) + &block(None, 2);
+    directory.append(&(whole.clone() + &"x".repeat(200)));
+    let mut counted = Counted::default();
+    let settle = Step::Settle { ended: LATER };
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(settle, &mut counted)?;
+    assert_eq!(told(&first.responses).len(), 2);
+    let anew = prompt() + &block(None, 3) + &block(None, 4);
+    assert!(
+        anew.len() >= whole.len(),
+        "the new file outlasts the old whole records"
+    );
+    std::fs::write(directory.0.path().join(MAIN), anew)?;
+    let reading = first.reading.expect("a settled reading is kept");
+    let again = reading.advance(settle, &mut counted)?;
+    assert_eq!(
+        told(&again.responses),
+        [(None, Some(1), 31), (None, Some(1), 41)]
+    );
+    Ok(())
+}

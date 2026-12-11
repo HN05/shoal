@@ -153,7 +153,7 @@ impl SessionFiles {
                 continue;
             };
             match std::fs::metadata(&path) {
-                Ok(metadata) if metadata.len() < read => rewritten.push((file, metadata.len())),
+                Ok(metadata) if metadata.len() < read => rewritten.push(file),
                 Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) => {
@@ -164,8 +164,8 @@ impl SessionFiles {
         if rewritten.is_empty() {
             return Ok(());
         }
-        for (file, size) in rewritten {
-            self.forget_rewritten(&file, size);
+        for file in rewritten {
+            self.recorded.remove(&file);
         }
         self.parser = self.store.parser();
         self.reading = Reading::new(self.main.clone());
