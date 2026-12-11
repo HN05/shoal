@@ -58,7 +58,6 @@ async fn a_run_past_its_timeout_is_stopped() {
     let timeout = Duration::from_millis(300);
     let ended = run_tracked(&runs, root.path(), &slow, timeout, &mut cancelled).await;
     assert_eq!(ended.unwrap(), Ended::TimedOut);
-    // What it left is proven stopped, so it is no longer tracked.
     assert!(runs.unfinished.lock().unwrap().is_empty());
 }
 
@@ -156,7 +155,6 @@ async fn a_descendant_that_left_the_group_is_stopped_with_the_run() {
         .trim()
         .parse()
         .unwrap();
-    // Stopped, though not in the run's group.
     assert!(stopped(pid), "the escaped child {pid} runs on");
 }
 
@@ -186,7 +184,6 @@ async fn stopping_every_unfinished_run_stops_what_an_aborted_one_left() {
     assert!(stopped(pid), "the escaped child {pid} runs on");
 }
 
-/// Whether process `pid` has stopped, waiting a while for it to be reaped.
 fn stopped(pid: u32) -> bool {
     let gone = || {
         crate::process::identity::capture(pid)
@@ -204,7 +201,6 @@ fn stopped(pid: u32) -> bool {
 /// writes its PID.
 const ESCAPE_OWNER: &str = "ONESHOT_TEST_ESCAPE_OWNER";
 const ESCAPE_PID_FILE: &str = "ONESHOT_TEST_ESCAPE_PID_FILE";
-/// Set in the escaped child.
 const ESCAPED: &str = "ONESHOT_TEST_ESCAPED";
 
 /// Starts a child in a process group of its own, as a run's command whose

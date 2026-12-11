@@ -1,4 +1,3 @@
-//! An agent queue that admits every run at once and never stops one.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
@@ -23,7 +22,6 @@ impl Queue for Recorded {
     fn hold_admission(&self, _repository: &RepositoryId) {}
 }
 
-/// An admission granted at once.
 struct Admitted;
 
 impl Admission for Admitted {

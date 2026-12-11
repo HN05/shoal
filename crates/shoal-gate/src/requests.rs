@@ -12,33 +12,25 @@ use tokio::task::{Id, JoinError, JoinSet};
 
 use crate::{Gate, context, daemon::Daemon, log, store, subject};
 
-/// The denials of one action after which it is refused without asking the
-/// gate again, until the action changes.
 pub(crate) const DENIALS: u32 = 3;
 
-/// The gate's runs.
 #[derive(Default)]
 pub(crate) struct Gatekeeper {
-    /// Wakes the scheduler when a request goes to the gate.
     queued: tokio::sync::Notify,
     /// One lock per space and subject, so the requests of a session run one
     /// after another.
     sessions: Mutex<HashMap<(SpaceId, String), SessionLock>>,
 }
 
-/// Held while one request of a session runs.
 type SessionLock = Arc<tokio::sync::Mutex<()>>;
 
 impl Gatekeeper {
-    /// The lock of the session of `space` for `subject`.
     fn session(&self, space: &SpaceId, subject: &str) -> SessionLock {
         let mut sessions = self.sessions.lock().unwrap();
         let key = (space.clone(), subject.to_owned());
         sessions.entry(key).or_default().clone()
     }
 
-    /// Forget the lock of the session of `space` for `subject` once no
-    /// request holds or waits for it.
     fn release(&self, space: &SpaceId, subject: &str) {
         let mut sessions = self.sessions.lock().unwrap();
         let key = (space.clone(), subject.to_owned());
@@ -51,9 +43,6 @@ impl Gatekeeper {
     }
 }
 
-/// Run the gate on every request it is deciding, now and whenever one goes
-/// to it, as after a restart, which first carries out the allows it cut
-/// short.
 pub async fn run(gate: Arc<Gate>, daemon: Arc<dyn Daemon>) {
     gate.carry_out_stranded_allows(&*daemon).await;
     let mut runs = Runs::default();
@@ -76,16 +65,13 @@ pub async fn run(gate: Arc<Gate>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// The gate's runs in progress, one for each request it decides.
 #[derive(Default)]
 struct Runs {
     running: JoinSet<()>,
-    /// The request each run decides, by its task.
     requests: HashMap<Id, ApprovalRequest>,
 }
 
 impl Runs {
-    /// Start a run for each of `requests` that has none.
     fn start(
         &mut self,
         gate: &Arc<Gate>,
@@ -103,15 +89,14 @@ impl Runs {
         }
     }
 
-    /// Run `run`, which decides `request`.
     fn spawn(&mut self, request: ApprovalRequest, run: impl Future<Output = ()> + Send + 'static) {
         let task = self.running.spawn(run);
         self.requests.insert(task.id(), request);
     }
 
-    /// Forget the run that `ended`; one that panicked denies its request as
-    /// a failed run does, which would otherwise wait for the gate, out of
-    /// the inbox, until a restart asked it again.
+    /// A run that panicked denies its request as a failed run does, which
+    /// would otherwise wait for the gate, out of the inbox, until a restart
+    /// asked it again.
     async fn end(&mut self, gate: &Gate, daemon: &dyn Daemon, ended: Result<(Id, ()), JoinError>) {
         let id = match &ended {
             Ok((id, ())) => *id,
@@ -134,10 +119,6 @@ impl Runs {
 }
 
 impl Gate {
-    /// Give the gate `request`, pending and not yet routed, when the
-    /// requesting space's permissions for what governs it narrow to `gate`;
-    /// false leaves it to the normal route. A request the gate has is the
-    /// gate's until it decides or passes it on.
     pub async fn give_gate(&self, daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool> {
         match &request.gate {
             Some(GateStep::Deciding) => return Ok(true),
@@ -158,8 +139,6 @@ impl Gate {
         Ok(given)
     }
 
-    /// Carry out the requests the gate allowed whose approval a stopped
-    /// daemon never started.
     pub async fn carry_out_stranded_allows(&self, daemon: &dyn Daemon) {
         let requests = self.requests.clone();
         let stranded = self.store.read(move |tx| requests.stranded(tx)).await;
@@ -173,9 +152,6 @@ impl Gate {
         }
     }
 
-    /// Refuse `request` without asking the gate when the gate decides it and
-    /// has denied the same action as often as [`DENIALS`]: until the action
-    /// changes, asking again would not change the answer.
     pub async fn ensure_gate_hears(
         &self,
         daemon: &dyn Daemon,
@@ -199,8 +175,6 @@ impl Gate {
         Ok(())
     }
 
-    /// Have the gate decide `request`, after the requests of its session
-    /// that came first, unless it was decided or withdrawn meanwhile.
     async fn decide_by_gate(&self, daemon: &dyn Daemon, request: ApprovalRequest) {
         let Ok(space) = daemon.spaces().space(&request.space_id).await else {
             return self.pass_on_unjudged(daemon, &request).await;
@@ -219,10 +193,6 @@ impl Gate {
         self.keeper.release(&request.space_id, &subject);
     }
 
-    /// Have the gate decide `request` while its session is held: read its
-    /// case, ask the gate and carry out the verdict, or deny it when the
-    /// case cannot be read; one whose space is gone, before or after the
-    /// gate ran, takes the normal route.
     async fn decide_in_session(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         // The space may have gone while the session's earlier requests ran.
         if daemon.spaces().space(&request.space_id).await.is_err() {
@@ -240,9 +210,6 @@ impl Gate {
         }
     }
 
-    /// Deny `request`, whose case could not be read for `error`, telling the
-    /// user when the configuration names no agent the gate can run, before
-    /// the denial reaches the space's agent.
     async fn deny_unreadable(
         &self,
         daemon: &dyn Daemon,
@@ -260,9 +227,8 @@ impl Gate {
         (self.conclude_gate_failure(daemon, request, None, failure)).await;
     }
 
-    /// Give `request`, whose space is gone, as an issue proposal outlives it,
-    /// to the normal route: the gate judges a space's work, and nobody is
-    /// left to tell about a denial.
+    /// The gate judges a space's work, and nobody is left to tell about a
+    /// denial.
     async fn pass_on_unjudged(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         let unjudged = self
@@ -275,9 +241,6 @@ impl Gate {
         }
     }
 
-    /// Whether `request` is still pending with the gate, neither decided,
-    /// withdrawn nor taken off the gate by a push another party's approval
-    /// started while its session's earlier requests ran.
     async fn gate_still_decides(&self, request: &ApprovalRequest) -> bool {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         match self.store.read(move |db| requests.request(db, &key)).await {
@@ -291,8 +254,6 @@ impl Gate {
     }
 }
 
-/// Whether the narrowest of the requesting space's permissions that govern
-/// `request` is `gate`, in the repository of its action.
 async fn is_gated(daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool> {
     let governing = request.governing();
     if governing.is_empty() {
@@ -307,9 +268,6 @@ async fn is_gated(daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool
     Ok(permissions.gated(&governing))
 }
 
-/// Tell the user that the gate could not be set up for `request`, a problem
-/// of the configuration only the user fixes; a run that fails is the
-/// agent's to report.
 async fn report_unavailable_gate(
     daemon: &dyn Daemon,
     request: &ApprovalRequest,

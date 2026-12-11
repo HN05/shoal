@@ -41,21 +41,13 @@ pub use requests::run;
 
 pub struct Gate {
     store: Store,
-    /// The slow units of work the daemon keeps, which the gate's units
-    /// join.
     slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
     requests: Arc<dyn Requests>,
-    /// The daemon's paths: the home directory an agent's launch
-    /// environment is laid over, and the state directory a run's `shoal`
-    /// commands reach the daemon through.
     paths: Paths,
-    /// The environment the daemon inherited, whose Shoal variables and
-    /// secrets one-shot runs leave out.
     inherited: env::Environment,
-    /// One-shot agent runs whose processes may still be running.
     runs: oneshot::Runs,
     keeper: Gatekeeper,
 }
@@ -90,14 +82,10 @@ impl Gate {
         }
     }
 
-    /// Stop what every one-shot run that has not ended cleanly left, as the
-    /// daemon does after aborting them.
     pub async fn stop_runs(&self) {
         self.runs.stop_all().await;
     }
 
-    /// The run directories of one-shot agent runs whose processes may still
-    /// run, as their marker names them.
     pub fn unfinished_runs(&self) -> std::collections::HashSet<String> {
         self.runs.unfinished()
     }

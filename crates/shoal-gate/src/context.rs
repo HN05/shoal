@@ -1,4 +1,3 @@
-//! What the gate is told of a request.
 use anyhow::{Context, Result};
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_refs::CommitId;
@@ -19,8 +18,6 @@ use shoal_forge::conventions;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::{ApprovalRequest, Specification};
 
-/// The configuration gives the gate no agent it can run, which only the
-/// user fixes.
 #[derive(Debug)]
 pub(super) struct Unavailable;
 
@@ -30,14 +27,10 @@ impl std::fmt::Display for Unavailable {
     }
 }
 
-/// The most commits the gate is shown of one request.
 const COMMIT_LIMIT: usize = 50;
 
-/// Everything the gate's run of one request needs.
 pub(super) struct Case {
-    /// The requesting space, which the run's scope reaches.
     pub space: SpaceId,
-    /// The registered checkout it runs in, whose config it reads.
     pub repository: Repository,
     pub settings: Effective,
     pub agent: Agent,
@@ -45,20 +38,14 @@ pub(super) struct Case {
     pub rules: GateRules,
     pub subject: Subject,
     pub action: String,
-    /// The opening a new session of the space starts with.
     pub opening: String,
-    /// The space's linked issues and PRs as they are now, which a resumed
-    /// session is given again.
     pub items: Vec<String>,
-    /// The requesting workspace, where the request's commits are read.
     pub worktree: Option<std::path::PathBuf>,
-    /// The commit the request binds, and the one its change builds on.
     pub head: Option<CommitId>,
     pub base: Option<CommitId>,
     pub warnings: Vec<String>,
 }
 
-/// The case of `request` for the gate.
 pub(super) async fn case(
     daemon: &dyn Daemon,
     forges: &ForgeAccess,
@@ -113,8 +100,6 @@ pub(super) async fn case(
     })
 }
 
-/// The space's linked issues and PRs as the opening lists them; a failed
-/// lookup leaves them out.
 async fn items(daemon: &dyn Daemon, space: &Space) -> Vec<String> {
     let viewed = match daemon.links().view_items(&space.id).await {
         Ok(viewed) => viewed,
@@ -139,9 +124,6 @@ async fn items(daemon: &dyn Daemon, space: &Space) -> Vec<String> {
         .collect()
 }
 
-/// What an issue or PR proposal leaves out of its repository's
-/// conventions; none for another request, an issue in another repository,
-/// or a forge that cannot be read.
 async fn warnings(
     forges: &ForgeAccess,
     request: &ApprovalRequest,
@@ -178,9 +160,8 @@ async fn warnings(
     }
 }
 
-/// The request's commits for the gate: those neither its change's base nor
-/// `seen`, the commit the session's last verdict saw, has, so a rebase onto
-/// newer base commits brings none of them.
+/// Leaves out the commits of the change's base and of `seen`, so a rebase
+/// onto newer base commits brings none of them.
 pub(super) async fn commits(case: &Case, seen: Option<&str>) -> Option<String> {
     let (worktree, head) = (case.worktree.as_ref()?, case.head.as_ref()?);
     let base = case.base.as_ref().map(CommitId::as_str);
@@ -195,8 +176,6 @@ pub(super) async fn commits(case: &Case, seen: Option<&str>) -> Option<String> {
     }
 }
 
-/// The agent that decides, `[gate] agent` else `agent.default`, and the
-/// one that decides once more after it fails.
 fn gate_agents(settings: &Effective) -> Result<(Agent, Option<Agent>)> {
     let agent = (settings.gate.agent.clone())
         .or_else(|| settings.agent.default.clone())
@@ -207,8 +186,6 @@ fn gate_agents(settings: &Effective) -> Result<(Agent, Option<Agent>)> {
     Ok((agent, fallback))
 }
 
-/// The commit `request` binds: what it pushes, opens a PR at, merges or
-/// unmerges.
 fn bound_commit(request: &ApprovalRequest) -> Option<CommitId> {
     match &request.specification {
         Specification::Push(push) => push.commit.clone(),

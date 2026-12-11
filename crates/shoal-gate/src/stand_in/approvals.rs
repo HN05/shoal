@@ -1,4 +1,3 @@
-//! Approving a request records it as approved, unless approvals fail.
 use std::sync::atomic::Ordering;
 
 use anyhow::{Result, bail};

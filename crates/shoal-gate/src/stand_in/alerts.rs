@@ -1,5 +1,3 @@
-//! The alerts to the workspace's agents, which the fixture records, and to
-//! its coordinator.
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;

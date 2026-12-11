@@ -6,48 +6,31 @@ use std::fmt::Write as _;
 use crate::config::gate::GateRules;
 use shoal_ids::space_ids::SpaceNumber;
 
-/// What the gate is told before anything else.
 const INSTRUCTIONS: &str = include_str!("instructions.md");
 
-/// The most of one item's description the gate reads.
 const BODY_LIMIT: usize = 4000;
 
-/// The most of the commit log the gate reads.
 const LOG_LIMIT: usize = 16_000;
 
-/// The space a request comes from, as the gate's opening describes it.
 pub struct Space<'a> {
-    /// The number its `shoal` commands select it by.
     pub number: SpaceNumber,
     pub name: &'a str,
     pub kind: &'a str,
     pub mode: Option<&'a str>,
     pub branch: Option<&'a str>,
-    /// Its linked issues and PRs, each as [`item`] renders it.
     pub items: &'a [String],
 }
 
-/// The request, as the gate is asked to decide it.
 pub struct Request<'a> {
-    /// Its number and what approving it does.
     pub title: &'a str,
     pub target: &'a str,
     pub reason: &'a str,
-    /// Its specification as JSON.
     pub specification: &'a str,
-    /// `git log --stat` of the commits it brings, or those since the
-    /// session's last verdict.
     pub commits: Option<&'a str>,
-    /// What Shoal finds the action leaves out of the repository's
-    /// conventions.
     pub warnings: &'a [String],
-    /// The space's issues and PRs as they are now, for a session whose
-    /// opening listed them as they were then.
     pub items: Option<&'a [String]>,
 }
 
-/// The opening of a session: the built-in instructions, the user's rules
-/// and the space.
 pub fn opening(rules: &GateRules, space: &Space) -> String {
     let mut text = INSTRUCTIONS.trim_end().to_owned();
     text.push_str("\n\n## The repository's rules\n\n");
@@ -89,7 +72,6 @@ pub fn opening(rules: &GateRules, space: &Space) -> String {
     text
 }
 
-/// The request to decide, after the opening or in a resumed session.
 pub fn request(request: &Request) -> String {
     let mut text = format!(
         "## Request {}\n\nTarget: {}\nThe agent's reason: {}\n\n```json\n{}\n```\n",
@@ -125,7 +107,6 @@ pub fn request(request: &Request) -> String {
     text
 }
 
-/// What a gate whose escalation quoted `quoted`, no listed case, is told.
 pub fn misquoted(quoted: &str) -> String {
     format!(
         "Your escalation quoted {quoted:?}, which is not one of the cases listed for passing a \
@@ -133,8 +114,6 @@ pub fn misquoted(quoted: &str) -> String {
     )
 }
 
-/// An issue or PR as the opening lists it: its selector, title, state and
-/// labels, its CI and review state for a PR, and its description.
 pub fn item(
     relation: &str,
     details: &crate::forge::activity::view::Details,

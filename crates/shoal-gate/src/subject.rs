@@ -1,27 +1,16 @@
-//! What a gated request is about: the subject whose gate session it
-//! continues, and the action its denials count against.
 use shoal_refs::BranchName;
 
 use crate::{git, model::Space};
 use shoal_protocol::approvals::{ApprovalRequest, Specification};
 
-/// What one of a space's gate sessions covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Subject {
-    /// The space's change: pushes of its own branch, its PR, its merge and
-    /// unmerge.
     Change,
-    /// Its issue proposals for one repository: by its URL, or none for the
-    /// space's own.
     Issues(Option<String>),
-    /// Its pushes to another ref, named as its request is.
     Ref(String),
 }
 
 impl Subject {
-    /// The subject of `request` from `space`, whose change pushes where its
-    /// branch pushes; a branch Git cannot read that of pushes under its own
-    /// name.
     pub async fn in_space(request: &ApprovalRequest, space: &Space) -> Self {
         let branch = space
             .worktree()
@@ -36,7 +25,6 @@ impl Subject {
         Self::of(request, pushed.as_ref())
     }
 
-    /// The subject of `request` from a space whose branch pushes to `branch`.
     pub fn of(request: &ApprovalRequest, branch: Option<&BranchName>) -> Self {
         match &request.specification {
             Specification::Issue(issue) => Self::Issues(issue.repository.clone()),
@@ -49,7 +37,6 @@ impl Subject {
         }
     }
 
-    /// How the store names it.
     pub fn key(&self) -> String {
         match self {
             Self::Change => "change".to_owned(),
@@ -59,17 +46,11 @@ impl Subject {
         }
     }
 
-    /// Whether the session follows commits, so a resumed one is given those
-    /// since its last verdict.
     pub fn follows_commits(&self) -> bool {
         !matches!(self, Self::Issues(_))
     }
 }
 
-/// The action `request` asks for, which a retry asks for again: the same
-/// target bound to the same commit or ref, a PR proposal with the same
-/// title, description and labels at the same commit, and an issue proposal
-/// by its repository and title.
 pub fn action(request: &ApprovalRequest) -> String {
     let bound = match &request.specification {
         Specification::Issue(issue) => serde_json::json!([issue.repository, issue.issue.title]),

@@ -38,7 +38,6 @@ fn an_escalation_must_quote_a_listed_case_and_a_denial_give_a_reason() {
         read(unsure.clone(), &escalate()),
         Err(Invalid::Misquoted("unsure".into()))
     );
-    // With no cases written down, nothing escalates.
     assert!(matches!(read(unsure, &[]), Err(Invalid::Misquoted(_))));
     for malformed in [
         json!({"verdict": "deny", "reason": " ", "rule": ""}),

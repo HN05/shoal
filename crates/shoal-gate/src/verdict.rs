@@ -1,4 +1,3 @@
-//! What the gate returns. An escalation must quote a case the user wrote.
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -15,20 +14,11 @@ pub const SCHEMA: &str = r#"{
   }
 }"#;
 
-/// The gate's decision on a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Allow {
-        reason: String,
-    },
-    Deny {
-        reason: String,
-    },
-    /// Pass it on for `rule`, one of the cases the user wrote down.
-    Escalate {
-        reason: String,
-        rule: String,
-    },
+    Allow { reason: String },
+    Deny { reason: String },
+    Escalate { reason: String, rule: String },
 }
 
 impl Verdict {
@@ -41,13 +31,9 @@ impl Verdict {
     }
 }
 
-/// Why a result is no verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Invalid {
-    /// It does not match the schema, or a denial or escalation gives no
-    /// reason.
     Malformed,
-    /// An escalation quotes no case of `escalate` word for word.
     Misquoted(String),
 }
 
@@ -59,8 +45,6 @@ struct Output {
     rule: String,
 }
 
-/// The verdict in `value`, an escalation of which must quote one of
-/// `escalate` exactly.
 pub fn read(value: Value, escalate: &[String]) -> Result<Verdict, Invalid> {
     let output: Output = serde_json::from_value(value).map_err(|_| Invalid::Malformed)?;
     let reason = output.reason.trim().to_owned();

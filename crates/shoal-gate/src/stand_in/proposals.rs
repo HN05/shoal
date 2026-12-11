@@ -1,4 +1,3 @@
-//! Proposals that attach no file.
 use futures_util::future::BoxFuture;
 use shoal_protocol::approvals::ApprovalRequest;
 

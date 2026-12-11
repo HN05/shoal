@@ -48,7 +48,6 @@ fn a_request_gives_its_commits_and_warnings_when_it_has_them() {
     assert!(with.contains("Fix it") && with.contains("type/"), "{with}");
     let without = super::request(&request(None));
     assert!(!without.contains("### Its commits"), "{without}");
-    // A long log is cut at a character boundary.
     let long = "é".repeat(LOG_LIMIT);
     assert!(super::request(&request(Some(&long))).len() < 2 * LOG_LIMIT);
 }

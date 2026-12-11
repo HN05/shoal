@@ -1,5 +1,3 @@
-//! What gate runs leave in a repository's directory. A run there holds back
-//! the repository's move and removal.
 use anyhow::Result;
 
 use crate::run::remove_run;
@@ -12,8 +10,7 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryId;
 
 impl Gate {
-    /// Refuse while a gate run is in the repository `id`'s directory, as one
-    /// whose agent may still work in its checkout, which a move or removal
+    /// A run's agent may still work in its checkout, which a move or removal
     /// would take from under it.
     pub async fn ensure_no_gate_runs_in(
         &self,
@@ -39,8 +36,6 @@ impl Gate {
         Ok(())
     }
 
-    /// Stop and remove the gate runs a stopped daemon left in each
-    /// repository's directory; the requests they decided run again.
     pub async fn recover_gate_runs(&self, daemon: &dyn Daemon) -> Result<()> {
         for repository in daemon.repositories().repositories().await? {
             let dir = ShoalDir::of(&repository, Contents::GateRuns);

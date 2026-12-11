@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the tests
-//! of the gate build, with one workspace in a worktree of a real
-//! repository.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
 use shoal_store::{Read, Write};
@@ -41,16 +38,12 @@ mod settings;
 mod spaces;
 mod worktrees;
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 pub(crate) const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
-/// The service over the stand-ins of the fixture's records, with one
-/// workspace.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) gate: Arc<Gate>,
     pub(crate) daemon: Arc<Recorded>,
-    /// What the stand-ins record of the rest of the daemon.
     pub(crate) recorded: Recorded,
     pub(crate) requests: Arc<StandInRequests>,
     pub(crate) workspace: Workspace,
@@ -66,8 +59,6 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    /// A workspace on the branch `fix-login` in `root` under the global
-    /// `config`.
     pub(crate) async fn new(root: tempfile::TempDir, config: &str) -> Self {
         let path = test_support::repository(root.path(), "repo");
         let workspaces_dir = root.path().join("workspaces");
@@ -136,14 +127,12 @@ impl Fixture {
         }
     }
 
-    /// Run the gate on the requests it decides in the background.
     pub(crate) fn run_gate(&self) {
         let daemon: Arc<dyn Daemon> = self.daemon.clone();
         tokio::spawn(crate::run(self.gate.clone(), daemon));
     }
 }
 
-/// The registered repository at `path`, whose directory is `workspaces_dir`.
 fn repository(path: PathBuf, workspaces_dir: PathBuf) -> Repository {
     Repository {
         id: "repo".into(),
@@ -158,7 +147,6 @@ fn repository(path: PathBuf, workspaces_dir: PathBuf) -> Repository {
     }
 }
 
-/// A ready workspace on `fix-login` with its worktree at `path`.
 fn workspace(path: PathBuf) -> Workspace {
     serde_json::from_value(serde_json::json!({
         "id": "workspace",
@@ -181,8 +169,6 @@ fn workspace(path: PathBuf) -> Workspace {
     .unwrap()
 }
 
-/// A migrated store at `path` with the workspace `id` of the repository
-/// `repo` recorded, which the gate's records belong to.
 pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
     let store = shoal_store::test_support::unsynced_store_with(path, TESTED)
         .await
@@ -201,25 +187,16 @@ pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
     store
 }
 
-/// What the fixture records of the rest of the daemon, as its workspace
-/// sees it, which its own stand-ins read.
 pub(crate) struct State {
     requests: Arc<StandInRequests>,
-    /// What the user was told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
-    /// The keys of the requests announced to whoever decides them.
     pub(crate) announced: Mutex<Vec<String>>,
-    /// Whether approving a request fails, as when what it does cannot run.
     pub(crate) approve_fails: AtomicBool,
-    /// Whether the workspace is gone, as a request that outlives it finds.
     pub(crate) space_gone: AtomicBool,
     config: Mutex<Config>,
     repository: Repository,
     workspace: Workspace,
-    /// What takes back each admission a run holds, kept for as long as the
-    /// fixture lives.
     stops: Mutex<Vec<Box<dyn FnOnce() + Send + Sync>>>,
-    /// What the gate told the workspace's agents.
     pub(crate) messages: Mutex<Vec<String>>,
 }
 
@@ -230,8 +207,6 @@ impl State {
     }
 }
 
-/// What the fixture records of the rest of the daemon, which stands in for
-/// every interface the gate takes.
 #[derive(Clone)]
 pub(crate) struct Recorded(Arc<State>);
 
@@ -289,10 +264,8 @@ impl Daemon for Recorded {
     }
 }
 
-/// Approval requests in memory, in the order they were made.
 pub(crate) struct StandInRequests {
     requests: Mutex<Vec<ApprovalRequest>>,
-    /// Counts what changed a request or told someone of one.
     changes: watch::Sender<u64>,
 }
 
@@ -306,8 +279,6 @@ impl Default for StandInRequests {
 }
 
 impl StandInRequests {
-    /// Wait for the next change of a request, or a message or notice of
-    /// one, after subscribing.
     pub(crate) fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()
     }
@@ -316,7 +287,6 @@ impl StandInRequests {
         self.changes.send_modify(|changes| *changes += 1);
     }
 
-    /// Record `request` under a key and number of its own.
     pub(crate) fn add(&self, request: ApprovalRequest) -> ApprovalRequest {
         let mut requests = self.requests.lock().unwrap();
         let item = requests.len() as u32 + 1;
@@ -332,13 +302,11 @@ impl StandInRequests {
         request
     }
 
-    /// The request stored under `key`.
     pub(crate) fn get(&self, key: &str) -> Option<ApprovalRequest> {
         let requests = self.requests.lock().unwrap();
         requests.iter().find(|request| request.key == key).cloned()
     }
 
-    /// Apply `change` to the request stored under `key`.
     fn change(
         &self,
         key: &str,
@@ -354,8 +322,6 @@ impl StandInRequests {
         Ok(changed)
     }
 
-    /// Apply `change` to the request stored under `key` while the gate
-    /// still decides it.
     fn with_gate(
         &self,
         key: &str,

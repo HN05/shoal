@@ -30,13 +30,10 @@ while [ -e "$dir/hold" ]; do sleep 0.1; done
 cat "$dir/verdict.json"
 "#;
 
-/// A workspace whose pushes the gate decides, by the fake [`AGENT`], with
-/// `a push to a tag` as the one case it passes on.
 async fn fixture() -> Fixture {
     fixture_deciding_by("fake").await
 }
 
-/// [`fixture`] with `gate` as `[gate] agent`.
 async fn fixture_deciding_by(gate: &str) -> Fixture {
     let root = tempfile::tempdir().unwrap();
     let script = root.path().join("gate.sh");
@@ -57,19 +54,16 @@ async fn fixture_deciding_by(gate: &str) -> Fixture {
 }
 
 impl Fixture {
-    /// Have the gate return `verdict` from now on.
     fn verdict(&self, verdict: &str, reason: &str, rule: &str) {
         let output = serde_json::json!({"verdict": verdict, "reason": reason, "rule": rule});
         std::fs::write(self.root.path().join("verdict.json"), output.to_string()).unwrap();
     }
 
-    /// The gate's runs so far, as the agent recorded them.
     fn runs(&self) -> Vec<String> {
         let runs = std::fs::read_to_string(self.root.path().join("runs")).unwrap_or_default();
         runs.lines().map(ToOwned::to_owned).collect()
     }
 
-    /// Create or remove the file `name` the agent reads.
     fn mark(&self, name: &str, present: bool) {
         let path = self.root.path().join(name);
         match present {
@@ -78,14 +72,11 @@ impl Fixture {
         }
     }
 
-    /// Commit a change to the workspace's branch.
     fn change(&self, text: &str) {
         std::fs::write(self.workspace.path.join("tracked"), text).unwrap();
         git(&self.workspace.path, &["commit", "-qam", "tracked"]);
     }
 
-    /// The agent's push of HEAD to `destination`, handed to the gate as
-    /// approval routing does, unless the gate stopped hearing it.
     async fn push(&self, destination: &str) -> Result<ApprovalRequest> {
         let head = git(&self.workspace.path, &["rev-parse", "HEAD"]);
         let push = PushSpecification {
@@ -112,12 +103,10 @@ impl Fixture {
         Ok(request)
     }
 
-    /// The push of the workspace's own branch.
     async fn push_branch(&self) -> ApprovalRequest {
         self.push("refs/heads/fix-login").await.unwrap()
     }
 
-    /// The request stored under `key` once `done` holds of it.
     async fn request_when(
         &self,
         key: &str,
@@ -132,7 +121,6 @@ impl Fixture {
         }
     }
 
-    /// The next message the workspace's agents receive.
     async fn message(&self) -> String {
         let mut changed = self.requests.changes();
         loop {
@@ -147,8 +135,6 @@ impl Fixture {
         }
     }
 
-    /// The keys of the requests announced to whoever decides them, once
-    /// there is one.
     async fn announced(&self) -> Vec<String> {
         let mut changed = self.requests.changes();
         loop {
@@ -160,7 +146,6 @@ impl Fixture {
         }
     }
 
-    /// What the user was told that the gate could not be set up.
     fn unavailable(&self) -> usize {
         let notified = self.recorded.notified.lock().unwrap();
         (notified.iter())
@@ -168,7 +153,6 @@ impl Fixture {
             .count()
     }
 
-    /// The verdicts the workspace's log holds.
     async fn logged_verdicts(&self) -> Vec<String> {
         let id = self.workspace.id.clone();
         self.gate
@@ -202,8 +186,6 @@ async fn an_allowed_request_is_approved_without_the_user() {
     assert!(fixture.recorded.announced.lock().unwrap().is_empty());
 }
 
-/// A run's `shoal` commands reach the daemon with a read-only scope of the
-/// requesting space, which ends with the run.
 #[tokio::test]
 async fn a_run_holds_a_read_only_scope_of_the_space_until_it_ends() {
     let fixture = fixture().await;
@@ -272,8 +254,6 @@ async fn a_gate_that_cannot_be_set_up_denies_and_tells_the_user() {
     assert!(fixture.runs().is_empty());
 }
 
-/// A tool that only reviews has no template to run the gate with, which
-/// only the config fixes.
 #[tokio::test]
 async fn a_tool_without_a_gate_template_cannot_be_the_gate() {
     let fixture = fixture_deciding_by("reviewer").await;
@@ -328,7 +308,6 @@ async fn a_session_that_cannot_be_resumed_gives_way_to_a_new_one() {
     fixture.change("tested again\n");
     fixture.push_branch().await;
     fixture.message().await;
-    // The new session replaced the one that could not be resumed.
     assert_eq!(fixture.runs(), ["new", "resume s1", "new", "resume s3"]);
 }
 
@@ -394,7 +373,6 @@ async fn an_escalation_quoting_no_case_is_asked_again_then_denied() {
     fixture.push_branch().await;
     let denied = fixture.message().await;
     assert!(denied.contains("could not decide"), "{denied}");
-    // The second run continued the first's session, told why.
     assert_eq!(fixture.runs(), ["new", "resume s1"]);
     assert!(fixture.recorded.announced.lock().unwrap().is_empty());
 }
@@ -411,7 +389,6 @@ async fn a_subject_resumes_its_session_and_another_subject_starts_one() {
     fixture.push("refs/heads/other").await.unwrap();
     fixture.message().await;
     assert_eq!(fixture.runs(), ["new", "resume s1", "new"]);
-    // A resumed session is given the space's issues and PRs as they are now.
     let resumed = std::fs::read_to_string(fixture.root.path().join("resumed")).unwrap();
     assert!(resumed.contains("issues and PRs now"), "{resumed}");
 }

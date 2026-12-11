@@ -1,4 +1,3 @@
-//! The fixture's one registered repository.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;

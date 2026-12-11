@@ -1,4 +1,3 @@
-//! The permissions the global config gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;

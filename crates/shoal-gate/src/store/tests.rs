@@ -43,8 +43,6 @@ fn session_of(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option<
     session(db, space, subject)
 }
 
-/// Sessions as their rows keep them, with rules that take every part of
-/// their shape.
 pub(super) fn sessions() -> Vec<StoredSession> {
     let sessions = serde_json::json!([
         {
@@ -62,7 +60,6 @@ pub(super) fn sessions() -> Vec<StoredSession> {
     serde_json::from_value(sessions).unwrap()
 }
 
-/// Verdicts' reasons as their rows keep them.
 pub(super) fn verdicts() -> Vec<StoredVerdict> {
     vec![StoredVerdict {
         reason: "A force push needs the user".into(),

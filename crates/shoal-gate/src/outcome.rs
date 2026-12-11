@@ -1,5 +1,3 @@
-//! Carrying out the gate's verdict. An allowed request is approved through
-//! the path every approval takes.
 use crate::{Gate, agent::Agent, daemon::Daemon, log, requests::DENIALS};
 use crate::{
     context::Case,
@@ -17,7 +15,6 @@ use shoal_protocol::{
 };
 use shoal_store::Write;
 
-/// A verdict as the gate's records keep it.
 struct Recorded<'a> {
     kind: GateVerdict,
     reason: &'a str,
@@ -27,7 +24,6 @@ struct Recorded<'a> {
 }
 
 impl Gate {
-    /// Carry out what the gate made of `request`.
     pub(super) async fn conclude_gate(
         &self,
         daemon: &dyn Daemon,
@@ -76,8 +72,7 @@ impl Gate {
         }
     }
 
-    /// Deny `request`, which the gate could not decide because of `failure`;
-    /// such a denial does not count toward the ones that stop asking.
+    /// Such a denial does not count toward the ones that stop asking.
     pub(super) async fn conclude_gate_failure(
         &self,
         daemon: &dyn Daemon,
@@ -99,8 +94,6 @@ impl Gate {
         self.gate_denies(daemon, request, &action, recorded).await
     }
 
-    /// Keep `session` as the one the request's subject resumes, having seen
-    /// the commit the request binds.
     async fn keep_gate_session(
         &self,
         request: &ApprovalRequest,
@@ -129,10 +122,9 @@ impl Gate {
         }
     }
 
-    /// Record the gate's verdict on `request` with `write`, under the claim
-    /// on its space's items that an approval holds from starting a push
-    /// until the request names it, so no verdict lands on a request whose
-    /// push runs.
+    /// Writes under the claim on the space's items that an approval holds
+    /// from starting a push until the request names it, so no verdict lands
+    /// on a request whose push runs.
     async fn write_verdict<T: Send + 'static>(
         &self,
         request: &ApprovalRequest,
@@ -142,8 +134,6 @@ impl Gate {
         self.store.write(write).await
     }
 
-    /// Approve `request`, which the gate allowed, as the user's approval
-    /// would.
     async fn gate_allows(
         &self,
         daemon: &dyn Daemon,
@@ -169,8 +159,6 @@ impl Gate {
         }
     }
 
-    /// Approve `allowed`, which the gate allowed, as the user's approval
-    /// would; false when that failed, which hands it to the normal route.
     pub(super) async fn carry_out_allow(
         &self,
         daemon: &dyn Daemon,
@@ -185,9 +173,6 @@ impl Gate {
         }
     }
 
-    /// Give an allowed request whose approval could not be carried out, and
-    /// that is still pending, to the normal route, telling its agent why; one
-    /// the failure outdated was answered already.
     async fn pass_on_unapplied(
         &self,
         daemon: &dyn Daemon,
@@ -217,9 +202,6 @@ impl Gate {
         daemon.approvals().announce(&pending).await;
     }
 
-    /// End `request` as the gate denied it, or as its failure did, and tell
-    /// the agent why and that it may ask again once it changed what the
-    /// reason names.
     async fn gate_denies(
         &self,
         daemon: &dyn Daemon,
@@ -253,8 +235,6 @@ impl Gate {
             .await;
     }
 
-    /// Pass `request` on for the case `recorded` quotes: it takes the
-    /// normal route, to the nearest space above with an agent or the user.
     async fn gate_escalates(
         &self,
         daemon: &dyn Daemon,
@@ -288,8 +268,6 @@ impl Gate {
         .await;
     }
 
-    /// Tell the coordinator of the request's space, in one line, that the
-    /// gate `did` the request for `reason`.
     async fn tell_gate_coordinator(
         &self,
         daemon: &dyn Daemon,
@@ -313,8 +291,6 @@ impl Gate {
     }
 }
 
-/// What the agent is told of `denied`, which the gate denied, or which its
-/// failure denied, with the reason `recorded` gives.
 fn denial_message(denied: &ApprovalRequest, recorded: &Recorded) -> String {
     let (number, subject, reason) = (denied.number, denied.subject(), recorded.reason);
     match recorded.kind {
@@ -333,8 +309,6 @@ fn denial_message(denied: &ApprovalRequest, recorded: &Recorded) -> String {
     }
 }
 
-/// What the gate did to a request it denied, or failed to decide, in the
-/// coordinator's line.
 fn denial_verb(kind: GateVerdict) -> &'static str {
     match kind {
         GateVerdict::Failed => "could not decide, so denied,",
@@ -342,8 +316,6 @@ fn denial_verb(kind: GateVerdict) -> &'static str {
     }
 }
 
-/// What the agent is told of `escalated`, which the gate passed on for
-/// `reason`.
 fn escalation_message(escalated: &ApprovalRequest, reason: &str) -> String {
     format!(
         "The gate passed approval {} to {} on for a decision: {reason}. Wait for it.",
@@ -352,8 +324,6 @@ fn escalation_message(escalated: &ApprovalRequest, reason: &str) -> String {
     )
 }
 
-/// What the agent is told of `pending`, which the gate allowed but whose
-/// approval failed with `error`.
 fn unapplied_message(pending: &ApprovalRequest, error: &anyhow::Error) -> String {
     format!(
         "The gate allowed approval {} to {}, but carrying it out failed: {error:#}. It waits \
@@ -363,7 +333,6 @@ fn unapplied_message(pending: &ApprovalRequest, error: &anyhow::Error) -> String
     )
 }
 
-/// The log entry of the gate's verdict on `request`.
 fn gate_event(request: &ApprovalRequest, recorded: &Recorded) -> GateEvent {
     GateEvent {
         number: request.number,
@@ -376,8 +345,6 @@ fn gate_event(request: &ApprovalRequest, recorded: &Recorded) -> GateEvent {
     }
 }
 
-/// Record the verdict `gate`, of `kind`, on `request`, the action `action`,
-/// in its space's verdicts and log.
 fn record(
     tx: &Write<'_>,
     request: &ApprovalRequest,

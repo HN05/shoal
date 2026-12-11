@@ -67,7 +67,6 @@ fn an_action_is_its_target_bound_to_its_commit_or_its_issues_title() {
     let pushed = action(&push("refs/heads/topic", "a1"));
     assert_eq!(pushed, action(&push("refs/heads/topic", "a1")));
     assert_ne!(pushed, action(&push("refs/heads/topic", "b2")));
-    // An issue proposal is the same action whatever its description says.
     assert_eq!(
         action(&issue(None, "Bug", "one")),
         action(&issue(None, "Bug", "two"))

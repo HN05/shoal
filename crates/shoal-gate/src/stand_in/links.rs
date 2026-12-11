@@ -1,4 +1,3 @@
-//! The issues and PRs linked to the workspace.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

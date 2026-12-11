@@ -1,4 +1,3 @@
-//! Running the gate on one request.
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -34,14 +33,12 @@ use shoal_protocol::approvals::ApprovalRequest;
 /// has stopped making progress.
 const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
-/// The most of a run's result that is read.
 const RESULT_LIMIT: u64 = 1024 * 1024;
 
 /// The most of each diagnostic stream that is read, from its end, and of
 /// standard error from its start, where a tool names its session.
 const DIAGNOSTIC_LIMIT: u64 = 64 * 1024;
 
-/// What the gate made of a request.
 pub(super) enum Consulted {
     Decided {
         verdict: Verdict,
@@ -50,31 +47,20 @@ pub(super) enum Consulted {
         /// reported; a fallback's is not kept.
         session: Option<AgentSessionId>,
     },
-    /// Neither agent returned a verdict, for this reason.
     Failed(String),
 }
 
-/// What one run returned.
 struct Returned {
     result: Value,
     session: Option<AgentSessionId>,
 }
 
-/// The prompts of one request: what a resumed session is asked, the whole
-/// text a new session is given, and the session to resume.
 struct Prompts {
-    /// The whole text a new session is given, with every commit of the
-    /// change.
     full: String,
-    /// The subject's session to resume, and what it is asked: only the
-    /// request, the commits since its last verdict and the space's issues
-    /// and PRs as they are now.
     resumed: Option<(AgentSessionId, String)>,
 }
 
 impl Gate {
-    /// Ask the gate about `request`, as its case describes it: its own
-    /// agent, then its fallback once when that fails.
     pub(super) async fn consult_gate(
         &self,
         daemon: &dyn Daemon,
@@ -94,8 +80,6 @@ impl Gate {
         }
     }
 
-    /// The prompts of `request`: a new session's, and its subject's
-    /// resumable session's when it has one.
     async fn gate_prompts(&self, request: &ApprovalRequest, case: &Case) -> Prompts {
         let commits = context::commits(case, None).await;
         let opening = request_prompt(request, case, commits.as_deref(), None);
@@ -113,10 +97,6 @@ impl Gate {
         }
     }
 
-    /// The case's own agent's verdict, resuming the subject's session when
-    /// there is one, and in a new session when there is none or resuming it
-    /// failed for a reason other than running too long; or why it returned
-    /// none.
     async fn ask_gate_agent(
         &self,
         daemon: &dyn Daemon,
@@ -153,8 +133,6 @@ impl Gate {
         (self.read_verdict(daemon, request, case, returned, None, &prompts.full)).await
     }
 
-    /// The verdict of `fallback`, in a new run of the `full` prompt, after
-    /// the case's agent failed for `failure`.
     async fn ask_fallback(
         &self,
         daemon: &dyn Daemon,
@@ -191,9 +169,6 @@ impl Gate {
         }
     }
 
-    /// The verdict `returned` holds; one whose escalation quotes no listed
-    /// case asks the gate once more, told why, in the session it reported
-    /// or `resumed`, else in a new run of the `full` prompt.
     async fn read_verdict(
         &self,
         daemon: &dyn Daemon,
@@ -236,8 +211,6 @@ impl Gate {
         })
     }
 
-    /// The subject's saved session, when the case's agent opened it with the
-    /// same rules and can resume it.
     async fn resumable_gate_session(
         &self,
         request: &ApprovalRequest,
@@ -267,9 +240,6 @@ impl Gate {
         }
     }
 
-    /// One run of `agent` with `prompt`, resuming `session` when given, once
-    /// the agent queue admits it; protection that stops it runs it again
-    /// once load recovers.
     async fn ask_gate(
         &self,
         daemon: &dyn Daemon,
@@ -309,9 +279,6 @@ impl Gate {
         }
     }
 
-    /// The agent queue's admission of a gate run for `request`, ranked with
-    /// the work of its space, with the signal by which protection stops it;
-    /// a run it stopped asks again `after_stop`.
     async fn admit_gate<'a>(
         &self,
         daemon: &'a dyn Daemon,
@@ -333,8 +300,6 @@ impl Gate {
         Ok((admission, cancelled))
     }
 
-    /// Run `agent` once in the checkout, writing to `files`, under a
-    /// read-only scope of the requesting space that ends with the run.
     async fn run_gate_once(
         &self,
         case: &Case,
@@ -374,18 +339,12 @@ impl Gate {
     }
 }
 
-/// A gate run's command, with where and how its result comes back.
 struct GateCommand {
     command: oneshot::AgentCommand,
-    /// The file it writes its result to: its output file, or its standard
-    /// output.
     result: PathBuf,
     format: &'static output::ResultFormat,
 }
 
-/// The command that runs `agent` once with `prompt` and `environment` in a
-/// run writing to `files`, resuming `session` when given, after writing the
-/// output schema there.
 fn gate_command(
     case: &Case,
     agent: &Agent,
@@ -427,17 +386,12 @@ fn gate_command(
     })
 }
 
-/// How one run went.
 enum Ran {
     Ended(Result<Returned, FailureReason>),
-    /// Protection stopped it.
     Stopped,
-    /// What it started could not be proven stopped, so it stays tracked.
     LeftRunning,
 }
 
-/// What a run in `files` that exited with `success` returned in `format`,
-/// its result read from `source`.
 fn read_run(
     format: &'static output::ResultFormat,
     files: &std::path::Path,
@@ -460,9 +414,8 @@ fn read_run(
     }))
 }
 
-/// A new run directory of `request`, in its repository's gate runs, one
-/// per run, so a run whose processes outlived it never shares its files or
-/// its processes' marker with the next.
+/// One per run, so a run whose processes outlived it never shares its files
+/// or its processes' marker with the next.
 fn run_files(case: &Case, request: &ApprovalRequest) -> Result<PathBuf> {
     let runs = ShoalDir::of(&case.repository, Contents::GateRuns);
     runs.create()?;
@@ -470,7 +423,6 @@ fn run_files(case: &Case, request: &ApprovalRequest) -> Result<PathBuf> {
     Ok(runs.root().join(run))
 }
 
-/// Remove a run's files, which only logs when it fails.
 pub(super) fn remove_run(files: &std::path::Path) {
     match std::fs::remove_dir_all(files) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -480,8 +432,6 @@ pub(super) fn remove_run(files: &std::path::Path) {
     }
 }
 
-/// The request part of the gate's prompt, with `commits`, and with `items`
-/// for a resumed session, whose opening listed them as they were.
 fn request_prompt(
     request: &ApprovalRequest,
     case: &Case,
@@ -500,7 +450,6 @@ fn request_prompt(
     })
 }
 
-/// What `reason` says of a gate agent's failed run.
 fn described(reason: FailureReason) -> String {
     let text = match reason {
         FailureReason::UsageLimit => "its usage limit was reached",
@@ -519,7 +468,6 @@ fn described(reason: FailureReason) -> String {
     text.to_owned()
 }
 
-/// A run that could not be prepared or read, which fails it.
 fn failed(request: &ApprovalRequest, error: anyhow::Error) -> FailureReason {
     log!(
         "approval {}: the gate: {error:#}",
