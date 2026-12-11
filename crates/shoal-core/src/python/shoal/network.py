@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Optional, Union
 from ._runtime import Text
 from . import _runtime
-from .types import Left, Membership, Overview2, Paired, Renamed, Revoked
+from .types import Left, Membership, NetworkListing, NetworkRevoked, Paired, Renamed
 
 
 def join(
@@ -26,8 +26,8 @@ def leave(*, stdin: Optional[Union[str, bytes]] = None) -> Left:
     return _runtime.call("network leave", [], stdin=stdin)
 
 
-def ls(*, stdin: Optional[Union[str, bytes]] = None) -> Overview2:
-    return _runtime.call("network ls", [], stdin=stdin)
+def ls(*, devices: bool = False, stdin: Optional[Union[str, bytes]] = None) -> NetworkListing:
+    return _runtime.call("network ls", [_runtime.switch("--devices", devices)], stdin=stdin)
 
 
 def pair(*, stdin: Optional[Union[str, bytes]] = None) -> Paired:
@@ -38,5 +38,16 @@ def rename(member: Text, name: Text, *, stdin: Optional[Union[str, bytes]] = Non
     return _runtime.call("network rename", [], [member, name], stdin=stdin)
 
 
-def revoke(member: Text, *, stdin: Optional[Union[str, bytes]] = None) -> Revoked:
-    return _runtime.call("network revoke", [], [member], stdin=stdin)
+def revoke(
+    target: Optional[Text] = None,
+    *,
+    devices: bool = False,
+    all: bool = False,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> NetworkRevoked:
+    return _runtime.call(
+        "network revoke",
+        [_runtime.switch("--devices", devices), _runtime.switch("--all", all)],
+        [target],
+        stdin=stdin,
+    )

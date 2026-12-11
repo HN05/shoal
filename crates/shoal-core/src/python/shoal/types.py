@@ -976,6 +976,19 @@ class Cleared:
 
 
 @dataclass(frozen=True)
+class Client:
+    id: ClientId
+    approved_by: str
+    approved_at: UnixTime
+
+
+@dataclass(frozen=True)
+class ClientDevices:
+    client: Client
+    devices: List[Device]
+
+
+@dataclass(frozen=True)
 class CodeAt:
     path: str
     lines: Optional[Lines] = _runtime.field(absent=None)
@@ -1442,6 +1455,17 @@ class DetachedRun:
     log: str
     happy_session_id: Optional[str] = _runtime.field(absent=None)
     happy_daemon_recorded: Optional[bool] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Device:
+    id: DeviceId
+    client: ClientId
+    account: str
+    grant: DeviceGrant
+    name: DeviceName
+    signed_in_at: UnixTime
+    last_used: UnixTime
 
 
 @dataclass(frozen=True)
@@ -4446,7 +4470,6 @@ class MarkedRecipientsUser:
 class Member:
     id: MemberId
     number: MemberNumber
-    kind: MemberKind
     name: str
     version: Optional[str]
     joined_at: UnixTime
@@ -4569,6 +4592,16 @@ class NeedStatus:
 @dataclass(frozen=True)
 class NeedThread:
     thread: Thread
+
+
+@dataclass(frozen=True)
+class NetworkRevokedDevices:
+    devices: RevokedDevices
+
+
+@dataclass(frozen=True)
+class NetworkRevokedMachine:
+    machine: Revoked
 
 
 @dataclass(frozen=True)
@@ -5759,10 +5792,15 @@ class Revoked:
 
 
 @dataclass(frozen=True)
+class RevokedDevices:
+    client: Optional[Client] = _runtime.field(absent=None)
+    devices: List[Device]
+
+
+@dataclass(frozen=True)
 class RevokedMember:
     id: MemberId
     number: MemberNumber
-    kind: MemberKind
     name: str
     version: Optional[str]
     joined_at: UnixTime
@@ -7530,6 +7568,7 @@ CleanupReason = Union[
     CleanupReasonInspectionFailed,
     CleanupReasonIdle,
 ]
+ClientId = str
 CloseCause = Literal["completion", "removal"]
 CodeState = Literal["unchanged", "changed", "outdated"]
 CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
@@ -7570,6 +7609,9 @@ DecisionStatus = Literal["pending", "approved", "denied", "outdated", "withdrawn
 Delivered = Union[Sent2, ChatMarked, Thread]
 DemoStart = Union[Running2, NotAcquired]
 Dependency = Literal["blocked", "parent", "thread", "stacked", "lease", "serves"]
+DeviceGrant = Literal["user"]
+DeviceId = str
+DeviceName = str
 Done2 = Union[Withdrawn, Completion]
 Dumped = Union[Entry2, Record2, StateAt]
 EditAuthor = Literal["agent", "mixed", "others"]
@@ -7889,7 +7931,6 @@ MarkedRecipients = Union[
     MarkedRecipientsAll,
 ]
 MemberId = str
-MemberKind = Literal["machine", "device"]
 MemberNumber = int
 MemoryLimitSource = Literal["load", "config"]
 MergeMethod = Literal["merge", "rebase", "squash"]
@@ -7899,6 +7940,8 @@ Move = Union[MoveReport, DeferredMove]
 MovePhase = Literal["waiting", "packing", "delivering", "settling", "delivered"]
 MoveTicket = str
 Need = Union[NeedThread, NeedApproval, NeedStatus]
+NetworkListing = Union[Overview2, List[ClientDevices]]
+NetworkRevoked = Union[NetworkRevokedMachine, NetworkRevokedDevices]
 Opening = Literal["deny", "propose", "gate", "direct"]
 OperationKind = Literal["prepare", "open_pull", "merge", "unmerge", "push", "move", "finish_move"]
 OtherRepositories = Literal["deny", "propose", "gate", "direct"]
