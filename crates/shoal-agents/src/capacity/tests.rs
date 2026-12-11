@@ -438,13 +438,22 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
     };
     let warning = u64::from(settings.warning.memory_used_percent);
     assert_eq!(
-        reading_room(&reading(None), &settings, 0),
+        reading_room(&reading(None), &settings, Reserve::default()),
         gib(100) * warning / 100 - gib(10)
     );
     assert_eq!(
-        reading_room(&reading(None), &settings, gib(3)),
+        reading_room(&reading(None), &settings, covered(gib(3))),
         gib(100) * warning / 100 - gib(10) + gib(3),
         "swap on disk that holds the reserve leaves its bytes in RAM"
+    );
+    let outside = Reserve {
+        outside: gib(5),
+        ..covered(gib(3))
+    };
+    assert_eq!(
+        reading_room(&reading(None), &settings, outside),
+        gib(100) * warning / 100 - gib(10) + gib(3) - gib(5),
+        "the margin of memory outside Shoal stays free in RAM"
     );
     let work = load::Memory {
         total: gib(10),
@@ -457,7 +466,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
                 stall: None,
             })),
             &settings,
-            gib(3),
+            outside,
         ),
         gib(10) * warning / 100 - gib(6),
         "the work's limit counts its swap, so the reserve's swap leaves it nothing"
@@ -521,7 +530,7 @@ fn unread_work_admits_nothing() {
         native: None,
     };
     assert_eq!(
-        reading_memory(&reading, &Overload::default(), 0),
+        reading_memory(&reading, &Overload::default(), Reserve::default()),
         (MemoryState::Unavailable(MissingReading::WorkMemory), None)
     );
 }
@@ -643,4 +652,12 @@ fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
         "{:?}",
         room(&beside_a_job)
     );
+}
+
+/// A reserve whose `bytes` swap on disk holds.
+fn covered(bytes: u64) -> Reserve {
+    Reserve {
+        covered: bytes,
+        outside: 0,
+    }
 }
