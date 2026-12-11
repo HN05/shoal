@@ -216,6 +216,17 @@ impl Fixture {
         });
     }
 
+    /// Record that the agent of the space `space` runs in the execution
+    /// `execution`, which registered and has yet to start it.
+    pub(crate) async fn agent_registers(&self, space: &SpaceId, execution: &str) {
+        let mut run = shoal_protocol::test_support::execution(execution, space.as_str());
+        run.agent = Some(Agent::from("claude"));
+        (self.agents.store)
+            .write(move |tx| seeds::execution(tx, &run))
+            .await
+            .unwrap();
+    }
+
     /// Record a chat `name`, without a repository, whose agent runs in an
     /// execution of the same name.
     pub(crate) async fn chat(&self, name: &str) -> SpaceId {

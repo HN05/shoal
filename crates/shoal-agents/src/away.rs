@@ -9,8 +9,9 @@ use std::{
 
 use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_protocol::state::ExecutionState;
 use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
-use shoal_store::State;
+use shoal_store::{Read, State, agent_states};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
@@ -199,53 +200,15 @@ impl Agents {
     }
 
     /// The spaces a hand-over once the user walked away takes: those with
-    /// something to do.
+    /// something to do, as [`spaces_with_work`] reads them.
     pub(crate) async fn spaces_to_hand_over(
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
-        // An agent's work goes from a waiting launch to a starting one to a
-        // working turn to a restore request to a queued restore, each
-        // written before the one before goes. Read in that order, work that
-        // moves meanwhile is in a later read. A hand-over holds the queue
-        // first, so no waiting launch starts meanwhile.
-        let (launching, held) = self.store.read(launches_here).await?;
-        let mut spaces = self.working_spaces().await?;
         let present = daemon.spaces().present_spaces().await?;
-        spaces.extend(launches_to_hand_over(&present, &launching));
-        spaces.extend(self.restores_pending(&present).await?);
-        // A space whose waiting launch no package carries stays here with it.
-        spaces.retain(|space| !held.contains(space));
-        Ok(spaces)
-    }
-
-    /// Those of `spaces` whose agent's work waits to be restored: requested,
-    /// then queued or starting, read in that order.
-    pub(crate) async fn restores_pending(&self, spaces: &[Space]) -> Result<HashSet<SpaceId>> {
-        let mut saved: HashSet<SpaceId> =
-            self.restores_requested(spaces).await?.into_iter().collect();
-        saved.extend(self.queued_restores().await?);
-        Ok(saved)
-    }
-
-    /// Those of `spaces` whose agent's restore a wrapper requested and the
-    /// queue has yet to take, as once a stop saved it. A done space's
-    /// requests wait for `shoal resume`, so it has nothing to do.
-    pub(crate) async fn restores_requested(&self, spaces: &[Space]) -> Result<Vec<SpaceId>> {
-        let state = self.store.state();
-        Ok((spaces.iter())
-            .filter(|space| !space.done())
-            .filter(|space| !saved_agents::rows::restore_requests(&state, &space.id).is_empty())
-            .map(|space| space.id.clone())
-            .collect())
-    }
-
-    /// The spaces whose agent works on a turn.
-    async fn working_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let working = (turn_state::all(&self.store.state()).into_iter())
-            .filter(|(_, state)| *state == AgentState::Working)
-            .map(|(id, _)| id);
-        Ok(working.collect())
+        (self.store)
+            .read(move |db| spaces_with_work(db, &present))
+            .await
     }
 
     /// Those of `spaces` with a restore, requested, queued or starting, of an
@@ -278,23 +241,73 @@ impl Agents {
             })
             .await
     }
+}
 
-    /// The spaces whose agent waits in the queue to be restored, or whose
-    /// restore starts and has yet to report a turn. A queued launch, whose
-    /// agent never ran, has nothing a package carries, so it waits here.
-    async fn queued_restores(&self) -> Result<Vec<SpaceId>> {
-        let restoring = self.store.read(|db| restoring(db)).await?;
-        Ok(restoring.into_iter().map(|(id, _)| id).collect())
-    }
+/// The spaces with something to do among the `present` ones, in one read
+/// of the store, so work that moves from one stage to the next meanwhile
+/// shows in one of them: an agent that works on a turn or starts, a launch
+/// that waits in the queue as another machine could queue it, and an
+/// agent's restore that a wrapper requested, or that waits in the queue or
+/// starts. A space whose launch no package carries stays here with it. A
+/// hand-over holds the queue first, so nothing starts meanwhile.
+fn spaces_with_work(db: &Read<'_>, present: &[Space]) -> Result<HashSet<SpaceId>> {
+    let state = db.state();
+    let starting = starting_agents(state);
+    let (launching, held) = launches_here(db, &starting)?;
+    let mut spaces = working_spaces(state);
+    spaces.extend(starting);
+    spaces.extend(launches_to_hand_over(present, &launching));
+    spaces.extend(restores_requested(state, present));
+    spaces.extend(restoring(db)?.into_iter().map(|(id, _)| id));
+    spaces.retain(|space| !held.contains(space));
+    Ok(spaces)
+}
+
+/// The spaces whose agent works on a turn.
+fn working_spaces(state: &State) -> HashSet<SpaceId> {
+    (turn_state::all(state).into_iter())
+        .filter(|(_, state)| *state == AgentState::Working)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// The spaces whose agent registered and has yet to start or report its
+/// state, as once a launch or a restore the queue admitted registered,
+/// whose queue entry is gone by then. An agent whose tool reports no state
+/// counts only until it starts.
+fn starting_agents(state: &State) -> HashSet<SpaceId> {
+    (shoal_store::executions::all(state).into_iter())
+        .filter(|execution| execution.details.agent.is_some())
+        .filter(|execution| execution.state == ExecutionState::Running)
+        .filter(|execution| execution.details.child.is_none())
+        .filter(|execution| agent_states::of_execution(state, &execution.id).is_none())
+        .map(|execution| execution.space_id.clone())
+        .collect()
+}
+
+/// Those of `spaces` whose agent's restore a wrapper requested and the
+/// queue has yet to take, as once a stop saved it. A done space's
+/// requests wait for `shoal resume`, so it has nothing to do.
+fn restores_requested(state: &State, spaces: &[Space]) -> Vec<SpaceId> {
+    (spaces.iter())
+        .filter(|space| !space.done())
+        .filter(|space| !saved_agents::rows::restore_requests(state, &space.id).is_empty())
+        .map(|space| space.id.clone())
+        .collect()
 }
 
 /// The spaces whose agent's launch waits in the queue as another machine
 /// could queue it, and those whose launch no package carries: one that
-/// waits otherwise, or one the queue admitted, whose agent registers here.
-fn launches_here(db: &shoal_store::Read<'_>) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
+/// waits otherwise, or one the queue admitted whose agent has yet to
+/// register here, unlike those of the `starting` agents.
+fn launches_here(
+    db: &Read<'_>,
+    starting: &HashSet<SpaceId>,
+) -> Result<(HashSet<SpaceId>, HashSet<SpaceId>)> {
     let launching: HashSet<SpaceId> = carried_launches(db)?.into_keys().collect();
     let mut held = uncarried_launches(db)?;
-    held.extend(starting_launches(db)?);
+    let admitted = starting_launches(db)?.into_iter();
+    held.extend(admitted.filter(|space| !starting.contains(space)));
     Ok((launching, held))
 }
 

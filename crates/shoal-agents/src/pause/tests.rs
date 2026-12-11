@@ -64,6 +64,23 @@ async fn a_pause_hands_over_the_spaces_with_work_and_ends_ci_jobs() {
     assert_eq!(*fixture.recorded.job_stops.lock().unwrap(), [pause]);
 }
 
+/// A restore the queue admitted before the pause held it, whose agent
+/// registered as the pause read its spaces, goes with the others.
+#[tokio::test]
+async fn a_pause_hands_over_a_space_whose_restore_registers_during_the_selection() {
+    let fixture = Fixture::new().await;
+    let restored = fixture.workspace("restored").await;
+    fixture.agent_registers(&restored.id, "restored").await;
+    let (_, stop) = fixture.agents.pause().await.unwrap();
+    (fixture.agents)
+        .stop_for_pause(&*fixture.daemon, stop.unwrap())
+        .await;
+    assert_eq!(
+        *fixture.recorded.handings.lock().unwrap(),
+        [Handing([restored.id].into())]
+    );
+}
+
 #[tokio::test]
 async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
     let fixture = std::sync::Arc::new(Fixture::new().await);

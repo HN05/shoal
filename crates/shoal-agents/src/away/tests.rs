@@ -364,13 +364,14 @@ async fn a_done_space_s_restore_request_waits_for_resume() {
     .await
     .unwrap();
     let open = Space::from(finished.clone());
+    let state = fixture.agents.store.state();
     assert_eq!(
-        fixture.agents.restores_requested(&[open]).await.unwrap(),
+        super::restores_requested(&state, &[open]),
         [finished.id.clone()]
     );
     shoal_protocol::test_support::finish(&mut finished);
     let done = Space::from(finished);
-    let requested = fixture.agents.restores_requested(&[done]).await.unwrap();
+    let requested = super::restores_requested(&state, &[done]);
     assert!(requested.is_empty(), "{requested:?}");
 }
 
@@ -422,4 +423,93 @@ async fn a_space_whose_launch_starts_here_stays() {
         .await
         .unwrap();
     assert_eq!(spaces, [working.id].into());
+}
+
+/// A restore the queue admitted before the hand-over held it, whose agent
+/// registered as the selection read the spaces: its queue entry is gone and
+/// its agent has yet to report its state.
+async fn restore_registers(fixture: &Fixture) -> Workspace {
+    let restored = fixture.workspace("restored").await;
+    fixture.agent_registers(&restored.id, "restored").await;
+    restored
+}
+
+#[tokio::test]
+async fn walking_away_hands_over_a_space_whose_restore_registers_during_the_selection() {
+    let (fixture, working, _) = handing_over().await;
+    let restored = restore_registers(&fixture).await;
+    fixture.agents.user_away(&*fixture.daemon, true).await;
+    assert_eq!(
+        handings(&fixture),
+        [Handing([working.id, restored.id].into())]
+    );
+}
+
+#[tokio::test]
+async fn a_space_whose_agent_reported_its_state_is_no_longer_starting() {
+    let (fixture, working, _) = handing_over().await;
+    let restored = restore_registers(&fixture).await;
+    let space = SpaceSelector::id(&restored.id);
+    let execution = Some("restored".into());
+    (fixture.agents)
+        .set_agent_state(&*fixture.daemon, &space, AgentState::Idle, execution, None)
+        .await
+        .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id].into());
+}
+
+/// An agent whose tool reports no state, such as a configured command,
+/// has nothing to do once it started.
+#[tokio::test]
+async fn a_started_agent_that_reports_no_state_is_not_starting() {
+    let (fixture, working, _) = handing_over().await;
+    let quiet = fixture.workspace("quiet").await;
+    let id = quiet.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            let mut run = shoal_protocol::test_support::execution("quiet", id.as_str());
+            run.agent = Some("pi".into());
+            run.child = Some(shoal_protocol::processes::Identity {
+                pid: 7,
+                birth: "birth".into(),
+                unique: None,
+            });
+            shoal_store::test_support::seeds::execution(db, &run)
+        })
+        .await
+        .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id].into());
+}
+
+/// A launch whose agent registered is no longer held here: the stop saves
+/// its agent, which the package carries.
+#[tokio::test]
+async fn a_space_whose_launch_registered_is_handed_over() {
+    let (fixture, working, _) = handing_over().await;
+    let starting = fixture.workspace("starting").await;
+    let id = starting.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            let launch = seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(id.clone()),
+                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Starting)
+            };
+            let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
+            let record = serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}});
+            seeds::queue_entry_with(db, &launch, record)
+        })
+        .await
+        .unwrap();
+    fixture.agent_registers(&starting.id, "launched").await;
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id, starting.id].into());
 }
