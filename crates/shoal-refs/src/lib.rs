@@ -1,7 +1,5 @@
 //! Commit and branch name types, so a commit passed where a branch belongs
-//! does not compile, and the syntax of a branch name. Neither type validates
-//! the text it holds. A revision expression, such as `HEAD` or
-//! `origin/main`, is neither and stays text.
+//! does not compile, and the syntax of a branch name.
 
 macro_rules! text_ref {
     ($(#[$meta:meta])* $name:ident) => {
@@ -45,7 +43,6 @@ macro_rules! text_ref {
             }
         }
 
-        /// The text, padded to the width a format asks for.
         impl std::fmt::Display for $name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.pad(&self.0)
@@ -132,30 +129,24 @@ macro_rules! text_ref {
     };
 }
 
-text_ref!(
-    /// A commit's full object name, as Git or the forge reported it.
-    CommitId
-);
+text_ref!(CommitId);
 
 impl CommitId {
-    /// The first 12 characters, as a reader sees the commit.
     pub fn short(&self) -> &str {
         self.abbreviated(12)
     }
 
-    /// The first `len` characters, or the whole name when it is shorter.
     pub fn abbreviated(&self, len: usize) -> &str {
         self.0.get(..len).unwrap_or(&self.0)
     }
 }
 
 text_ref!(
-    /// A branch's short name, such as `main`: never `refs/heads/main` or a
-    /// remote-tracking name such as `origin/main`.
+    /// A short name, such as `main`: never `refs/heads/main` or
+    /// `origin/main`. It holds whatever text it is given.
     BranchName
 );
 
-/// A name [`check_branch_name`] refuses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidBranchName(pub String);
 
@@ -171,11 +162,9 @@ impl std::fmt::Display for InvalidBranchName {
 
 impl std::error::Error for InvalidBranchName {}
 
-/// Refuse `name` unless it is a literal Git branch name, as `git
-/// check-ref-format --branch` checks one, without starting Git. Revision
-/// syntax such as `@{-1}` is refused rather than expanded, and the reserved
-/// `HEAD` is accepted, since a new branch takes its `HEAD-2` conflict
-/// spelling.
+/// Refuses `name` unless `git check-ref-format --branch` accepts it as a
+/// literal branch name. It accepts the reserved `HEAD`, since a new branch
+/// takes its `HEAD-2` conflict spelling.
 pub fn check_branch_name(name: &str) -> Result<(), InvalidBranchName> {
     match name == "HEAD" || is_branch_name(name) {
         true => Ok(()),
@@ -183,8 +172,6 @@ pub fn check_branch_name(name: &str) -> Result<(), InvalidBranchName> {
     }
 }
 
-/// Whether `refs/heads/<name>` is a ref name Git accepts and `name` does not
-/// read as an option.
 fn is_branch_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
