@@ -633,7 +633,7 @@ class ChildAt:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -680,7 +680,7 @@ class ChildBranch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -1040,7 +1040,7 @@ class CommandRanEvent:
 
 @dataclass(frozen=True)
 class Comment:
-    id: CommentId
+    id: int
     author: str
     created_at: str
     body: str
@@ -1181,7 +1181,7 @@ class ConvertedAt:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -1229,7 +1229,7 @@ class ConvertedBranch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -1772,6 +1772,51 @@ class EndCauseWalkedAway:
 @dataclass(frozen=True)
 class EndCauseWorkDone:
     kind: Literal["work_done"]
+
+
+@dataclass(frozen=True)
+class EntityAlert:
+    kind: Literal["alert"]
+    number: int
+
+
+@dataclass(frozen=True)
+class EntityApproval:
+    kind: Literal["approval"]
+    number: ItemNumber
+
+
+@dataclass(frozen=True)
+class EntityItem:
+    kind: Literal["item"]
+    url: ItemRef
+
+
+@dataclass(frozen=True)
+class EntityMachine:
+    kind: Literal["machine"]
+    id: MemberId
+    name: str
+
+
+@dataclass(frozen=True)
+class EntityRepository:
+    kind: Literal["repository"]
+    id: RepositoryId
+    name: str
+
+
+@dataclass(frozen=True)
+class EntitySpace:
+    kind: Literal["space"]
+    id: SpaceId
+    name: SpaceName
+
+
+@dataclass(frozen=True)
+class EntityThread:
+    kind: Literal["thread"]
+    number: ItemNumber
 
 
 @dataclass(frozen=True)
@@ -3273,7 +3318,7 @@ class KeptLease:
 class KeptWorktreeAt:
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     at: StartingCommit
 
@@ -3282,7 +3327,7 @@ class KeptWorktreeAt:
 class KeptWorktreeBranch:
     checkpoint: Checkpoint
     base: Optional[Base] = _runtime.field(absent=None)
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     setup_skipped: Optional[bool] = _runtime.field(absent=None)
     branch: BranchName
 
@@ -3334,6 +3379,7 @@ class LaunchSourceManual:
 class LaunchSourceTrigger:
     kind: Literal["trigger"]
     name: str
+    firing: FiringId
 
 
 @dataclass(frozen=True)
@@ -3430,7 +3476,7 @@ class ListedBranch:
     protected: bool
     default: bool
     merged: Optional[bool]
-    open_prs: List[PullNumber]
+    open_prs: List[int]
     space: Optional[BranchSpace] = _runtime.field(absent=None)
 
 
@@ -3476,7 +3522,7 @@ class ListedSpaceAt:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -3525,7 +3571,7 @@ class ListedSpaceBranch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -4405,7 +4451,7 @@ class MachineStage:
 
 @dataclass(frozen=True)
 class MadeForPr:
-    pr: PullNumber
+    pr: int
 
 
 @dataclass(frozen=True)
@@ -4482,6 +4528,14 @@ class Member:
     speeds: Optional[Dict[str, int]] = _runtime.field(absent=None)
     exclusive: Optional[Exclusive] = _runtime.field(absent=None)
     unreported: Optional[Unreported] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class Members:
+    members: List[Resolved]
+    total: int
+    next: Optional[Selector] = _runtime.field(absent=None)
+    partial: Optional[List[str]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -4947,6 +5001,7 @@ class PrSummary:
     head: BranchName
     base: BranchName
     draft: bool
+    head_commit: Optional[CommitId] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5564,6 +5619,12 @@ class ResolutionWontFix:
 
 
 @dataclass(frozen=True)
+class Resolved:
+    selector: Selector
+    entity: Entity
+
+
+@dataclass(frozen=True)
 class ResourceConfig:
     requires_approval: bool
     approval_lifetime: Lifetime
@@ -5730,8 +5791,8 @@ class Review2:
 
 @dataclass(frozen=True)
 class ReviewComment:
-    id: CommentId
-    thread: CommentId
+    id: int
+    thread: int
     author: str
     created_at: str
     path: str
@@ -5841,7 +5902,7 @@ class Run:
     branch: Optional[str] = _runtime.field(absent=None)
     workflow: Optional[str] = _runtime.field(absent=None)
     commit: Optional[CommitId] = _runtime.field(absent=None)
-    pull: Optional[PullNumber] = _runtime.field(absent=None)
+    pull: Optional[int] = _runtime.field(absent=None)
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
 
@@ -5855,7 +5916,7 @@ class RunActed:
 
 @dataclass(frozen=True)
 class RunJob:
-    id: JobId
+    id: int
     name: str
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
@@ -5868,7 +5929,7 @@ class RunView:
     branch: Optional[str] = _runtime.field(absent=None)
     workflow: Optional[str] = _runtime.field(absent=None)
     commit: Optional[CommitId] = _runtime.field(absent=None)
-    pull: Optional[PullNumber] = _runtime.field(absent=None)
+    pull: Optional[int] = _runtime.field(absent=None)
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
     jobs: List[RunJob]
@@ -6127,7 +6188,7 @@ class ShownRunState:
     branch: Optional[str] = _runtime.field(absent=None)
     workflow: Optional[str] = _runtime.field(absent=None)
     commit: Optional[CommitId] = _runtime.field(absent=None)
-    pull: Optional[PullNumber] = _runtime.field(absent=None)
+    pull: Optional[int] = _runtime.field(absent=None)
     state: JobState
     result: Optional[CheckState] = _runtime.field(absent=None)
     jobs: List[RunJob]
@@ -6353,7 +6414,7 @@ class Space2At:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -6401,7 +6462,7 @@ class Space2Branch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -6480,7 +6541,7 @@ class SpaceAt:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -6527,7 +6588,7 @@ class SpaceBranch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -6927,7 +6988,7 @@ class TriggerPull:
 
 @dataclass(frozen=True)
 class TriggerPullPull:
-    number: PullNumber
+    number: int
 
 
 @dataclass(frozen=True)
@@ -7089,8 +7150,8 @@ class Viewer:
 @dataclass(frozen=True)
 class WaitingJob:
     handle: str
-    id: JobId
-    run: RunId
+    id: int
+    run: int
     name: str
     labels: List[str]
 
@@ -7115,7 +7176,7 @@ class WithWorktreeAt:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -7136,7 +7197,7 @@ class WithWorktreeBranch:
     setup_skipped: bool
     preparation_waits: Optional[PreparationWait] = _runtime.field(absent=None)
     base_workspace: Optional[WorkspaceRef]
-    builds_on: Optional[PullNumber] = _runtime.field(absent=None)
+    builds_on: Optional[int] = _runtime.field(absent=None)
     stacked_workspaces: Optional[List[WorkspaceRef]] = _runtime.field(absent=None)
     usage: Optional[WorkspaceUsage] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
@@ -7427,6 +7488,7 @@ AlertKind = Literal[
     "shared_file_kept",
     "shared_repository_failed",
     "rollout",
+    "revert_ended",
 ]
 AlertListing = Union[List[Alert], Alert]
 Allowed = Literal["deny", "direct"]
@@ -7572,7 +7634,6 @@ ClientId = str
 CloseCause = Literal["completion", "removal"]
 CodeState = Literal["unchanged", "changed", "outdated"]
 CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
-CommentId = int
 CommitId = str
 ConfigEdit = Union[Edited, LocalConfigEdit]
 ConfigLayer = Literal[
@@ -7656,6 +7717,15 @@ EndCause = Union[
     EndCauseUnknown,
 ]
 EndingSignal = Literal["SIGHUP", "SIGTERM", "SIGKILL"]
+Entity = Union[
+    EntitySpace,
+    EntityMachine,
+    EntityRepository,
+    EntityAlert,
+    EntityItem,
+    EntityThread,
+    EntityApproval,
+]
 EntryClass = Literal["state", "journal", "edit", "usage"]
 EstimateSource = Literal["own", "family", "repository"]
 EventCause = Literal[
@@ -7689,6 +7759,7 @@ FileEventKind = Literal["file_added", "file_removed"]
 FileLayer = Literal["shared_config", "global_config", "worktree_file", "local_config"]
 FileSource = Literal["message", "added", "result", "alert", "thread", "handoff"]
 Fired = Union[FiredRan, FiredDropped]
+FiringId = str
 GateStep = Union[
     GateStepDeciding,
     GateStepAllowed,
@@ -7778,7 +7849,6 @@ ItemOpened = Union[Opened, Proposed]
 ItemRef = str
 ItemRole = Literal["assigned", "opened"]
 ItemState = Literal["open", "closed", "merged"]
-JobId = int
 JobState = Literal["failed", "waiting", "running", "finished", "cancelled"]
 JournaledSpaceEvent = Union[
     JournaledSpaceEventCreated,
@@ -7943,7 +8013,16 @@ Need = Union[NeedThread, NeedApproval, NeedStatus]
 NetworkListing = Union[Overview2, List[ClientDevices]]
 NetworkRevoked = Union[NetworkRevokedMachine, NetworkRevokedDevices]
 Opening = Literal["deny", "propose", "gate", "direct"]
-OperationKind = Literal["prepare", "open_pull", "merge", "unmerge", "push", "move", "finish_move"]
+OperationKind = Literal[
+    "prepare",
+    "open_pull",
+    "merge",
+    "unmerge",
+    "push",
+    "move",
+    "finish_move",
+    "revert",
+]
 OtherRepositories = Literal["deny", "propose", "gate", "direct"]
 Outcome = Union[OutcomeValid, OutcomeInvalid, OutcomeUnchecked]
 OutcomeKind = Literal[
@@ -8002,7 +8081,6 @@ Presence = Union[
 Preset = Literal["server", "web", "simulator"]
 Priority = int
 Priority2 = Union[Prioritized, PrioritizedSpaces]
-PullNumber = int
 Pushes = Literal["deny", "propose", "gate", "direct"]
 Queue = Union[Queues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
@@ -8034,12 +8112,20 @@ ReviewState = Literal["pending", "finished", "cancelled"]
 ReviewState2 = Literal["none", "commented", "approved", "changes_requested"]
 ReviewTarget = Union[ReviewTargetWorkspace, ReviewTargetPr]
 Route = Union[RouteUrl, RouteCommand]
-RunId = int
 RunOrigin = Literal["source", "manual"]
-RunOutcome = Literal["started", "continued", "queued", "skipped", "duplicate", "failed"]
+RunOutcome = Literal[
+    "started",
+    "continued",
+    "queued",
+    "launching",
+    "skipped",
+    "duplicate",
+    "failed",
+]
 Scheme = Literal["http", "https"]
 Scope = str
 SecretAcquired = Union[SecretGrant, NotAcquired]
+Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]
 ServiceLimit = Literal["rate_limited", "exhausted"]
@@ -8129,7 +8215,7 @@ Start = Union[Started, Queued, StoppedCommands, Resumable]
 Started2 = Union[Started2Preparing, Started2Worker, Started2Queued, Started2Detached]
 Started3 = Union[QueueEntry, Granted]
 StatusView = Union[StatusViewWorkspace, StatusViewChat]
-Statuses = Union[StatusView, List[FoundSpace], ReportedStatus, Status]
+Statuses = Union[StatusView, List[FoundSpace], Members, ReportedStatus, Status]
 StepNumber = int
 Stop2 = Union[StoppedSpaces, StoppedProcesses, Interrupted, SpaceStopped, QueueEntry]
 Surface = Any
@@ -8137,18 +8223,14 @@ Target = str
 ThreadKind = Literal["question", "request", "review"]
 ThreadListing = Union[Listing2, Thread]
 Tier = Literal["conflicting", "new", "started", "finishing", "checking"]
-Trigger = Union[TriggerPull, TriggerBranch, Literal["other"]]
+Trigger = Union[Literal["other"], TriggerPull, TriggerBranch]
 TurnFailure = Literal["rate_limited", "overloaded", "server_error", "other"]
 Unanswered = Literal["no_placer", "late", "failed"]
 UnitKind = Literal["request", "answer", "refresh", "pass"]
 UnixTime = int
 Unrecordable = Union[
-    Literal["forge"],
-    Literal["other_forge"],
+    Literal["forge", "other_forge", "disabled", "plan", "cross_repository"],
     UnrecordableVariant1,
-    Literal["disabled"],
-    Literal["plan"],
-    Literal["cross_repository"],
 ]
 Unreportable = Literal["measure", "report"]
 Update = Union[UpdateThisMachine, UpdateHub]
