@@ -6,10 +6,8 @@ use proc_macro2::TokenStream as Tokens;
 use quote::quote;
 use syn::{Error, FnArg, ItemTrait, Pat, PatWild, Result, Signature, TraitItem, parse_macro_input};
 
-/// `#[interface]` on a trait implements it, under `cfg(test)` or the
-/// crate's `test-support` feature, for `shoal_daemon_base::Absent`. Each
-/// method without a default body panics, naming the trait and the method,
-/// so a test that reaches an interface it did not supply fails there.
+/// `#[interface]` on a trait implements it for `shoal_daemon_base::Absent`,
+/// under `cfg(test)` or the `test-support` feature, with methods that panic.
 #[proc_macro_attribute]
 pub fn interface(attribute: TokenStream, item: TokenStream) -> TokenStream {
     if !attribute.is_empty() {
@@ -46,7 +44,6 @@ fn absent(definition: &ItemTrait) -> Result<Tokens> {
     })
 }
 
-/// `signature` with a body that panics, its arguments unbound.
 fn panicking(name: &syn::Ident, signature: &Signature) -> Tokens {
     let mut signature = signature.clone();
     for input in &mut signature.inputs {
