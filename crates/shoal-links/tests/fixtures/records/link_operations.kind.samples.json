@@ -34,6 +34,7 @@
         "from": "work",
         "git": {
           "base": "main",
+          "id": "revert-4",
           "merged": {
             "commits": [
               "2222222222222222222222222222222222222222"
@@ -78,6 +79,7 @@
         "from": "work",
         "git": {
           "base": "main",
+          "id": "revert-4",
           "merged": {
             "commits": [
               "2222222222222222222222222222222222222222"
@@ -123,6 +125,7 @@
         "from": "work",
         "git": {
           "base": "main",
+          "id": "revert-4",
           "merged": {
             "commits": [
               "2222222222222222222222222222222222222222"

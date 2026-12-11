@@ -187,6 +187,7 @@ fn git_revert(
     let options = revert_options(&merged.item, options);
     let title = options.title.as_deref().unwrap_or_default();
     let git = GitRevert {
+        id: SpaceId::generate(),
         name: branch.to_string(),
         base: summary.base.clone(),
         message: format!("{title}\n\nThis reverts {pr}."),

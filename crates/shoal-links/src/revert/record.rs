@@ -82,12 +82,14 @@ pub struct RevertRecord {
     pub resumed: bool,
 }
 
-/// What a revert with Git takes: the workspace's name, the branch it starts
-/// from, the revert commit's message and what the merge left, read when
-/// the revert began so a repeated revert step reads nothing that could
-/// fail after the commit.
+/// What a revert with Git takes: the workspace's ID and name, the branch it
+/// starts from, the revert commit's message and what the merge left. The
+/// ID is chosen when the revert begins, so a restart finds the workspace a
+/// cut-off creation made, and the merge is read then, so a repeated revert
+/// step reads nothing that could fail after the commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GitRevert {
+    pub id: SpaceId,
     pub name: String,
     pub base: BranchName,
     pub message: String,

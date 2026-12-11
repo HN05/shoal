@@ -30,6 +30,9 @@
         "base": {
           "$ref": "#/$defs/BranchName"
         },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
         "merged": {
           "$ref": "#/$defs/MergeFacts"
         },
@@ -41,6 +44,7 @@
         }
       },
       "required": [
+        "id",
         "name",
         "base",
         "message",

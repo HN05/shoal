@@ -299,6 +299,7 @@ pub fn action(
         RevertState::Creating => {
             let git = git()?;
             RevertAction::Create {
+                id: git.id.clone(),
                 parent: record.from.clone(),
                 repository: repository.clone(),
                 name: git.name.clone(),

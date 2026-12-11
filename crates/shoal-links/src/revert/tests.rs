@@ -72,6 +72,7 @@ pub(crate) fn git_revert() -> RevertRecord {
             ..PullOptions::default()
         },
         git: Some(GitRevert {
+            id: SpaceId::from("revert-4"),
             name: "revert-4".to_owned(),
             base: "main".into(),
             message: "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4."

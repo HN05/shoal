@@ -67,13 +67,14 @@ impl<'a> Worker<'a> {
         match action {
             RevertAction::Ask { space, pr, options } => self.ask(space, pr.into(), options).await,
             RevertAction::Create {
+                id,
                 parent,
                 repository,
                 name,
                 base,
             } => {
-                self.create(revert_workspace(parent, repository, name, &base))
-                    .await
+                let new = revert_workspace((id, parent), repository, name, &base);
+                self.create(new).await
             }
             RevertAction::Prepare { workspace } => self.prepare(&workspace).await,
             RevertAction::Revert {
@@ -213,15 +214,16 @@ impl<'a> Worker<'a> {
     }
 }
 
-/// The revert's workspace: `name`, on the branch of that name exactly,
-/// below `parent`, from `base` as `origin` has it.
+/// The revert's workspace `id`: `name`, on the branch of that name
+/// exactly, below `parent`, from `base` as `origin` has it.
 fn revert_workspace(
-    parent: SpaceId,
+    (id, parent): (SpaceId, SpaceId),
     repository: RepositoryId,
     name: String,
     base: &BranchName,
 ) -> NewWorkspace {
     NewWorkspace {
+        id: Some(id),
         base: Some(format!("origin/{base}")),
         parent: Some(SpaceSelector::Id(parent)),
         ..NewWorkspace::new(Selector::Id(repository), WorkspaceStart::Typed(name))

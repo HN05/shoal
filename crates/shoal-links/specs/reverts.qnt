@@ -138,8 +138,7 @@ module reverts {
     }),
   }
 
-  // The creation takes the branch the revert chose when it began, which
-  // no other workspace took.
+  // The creation takes the ID the revert recorded when it began.
   action workspaceCreated = all {
     mayTakeStep,
     recorded == Creating,
