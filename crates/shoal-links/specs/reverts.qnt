@@ -1,0 +1,442 @@
+// A revert of a merged PR, as its operation records it and its decisions in
+// `revert/decide.rs` carry it on, across its worker's reports, cancels and
+// daemon restarts. docs/design/forge.md (Reverts) describes the revert.
+module reverts {
+  // ---- What the store records
+
+  type Recorded =
+    | NoRevert
+    | Asking
+    | Creating
+    | Preparing
+    | Reverting
+    | Opening
+    | Finishing
+    | Removing
+
+  type Ending = NotEnded | Opened | Failed | Unopened | Cancelled
+
+  var recorded: Recorded
+  // The record names the workspace.
+  var knowsWorkspace: bool
+  var cancelled: bool
+  // A step before the revert commit failed, so the workspace goes.
+  var failure: bool
+  // A restarted daemon carries the revert on.
+  var resumed: bool
+  var ending: Ending
+
+  // ---- What the worker holds
+
+  // What the worker did and has yet to report.
+  type Report = NoReport | Did | StepFailed
+
+  // A worker carries the revert out. A restart ends it.
+  var working: bool
+  var report: Report
+  // The state whose step the report is about.
+  var reportedAt: Recorded
+
+  // ---- What is on disk and on the forge
+
+  // The revert reverts with Git, not through the forge.
+  var git: bool
+  // The workspaces on the revert's branch.
+  var workspaces: int
+  var committed: bool
+  var prs: int
+  var done: bool
+  // The times Shoal asked the forge to revert.
+  var asked: int
+
+  action init = all {
+    recorded' = NoRevert,
+    knowsWorkspace' = false,
+    cancelled' = false,
+    failure' = false,
+    resumed' = false,
+    ending' = NotEnded,
+    working' = false,
+    report' = NoReport,
+    reportedAt' = NoRevert,
+    git' = false,
+    workspaces' = 0,
+    committed' = false,
+    prs' = 0,
+    done' = false,
+    asked' = 0,
+  }
+
+  action unchangedRecord = all {
+    recorded' = recorded,
+    knowsWorkspace' = knowsWorkspace,
+    cancelled' = cancelled,
+    failure' = failure,
+    resumed' = resumed,
+    ending' = ending,
+  }
+
+  action unchangedWorld = all {
+    workspaces' = workspaces,
+    committed' = committed,
+    prs' = prs,
+    done' = done,
+    asked' = asked,
+  }
+
+  // ---- The revert's start
+
+  // `start_revert`: the revert is recorded before its worker starts. Once
+  // one ends, the next is of another PR, on a branch of its own.
+  action beginWith(withGit: bool): bool = all {
+    recorded == NoRevert,
+    git' = withGit,
+    recorded' = if (withGit) Creating else Asking,
+    working' = true,
+    report' = NoReport,
+    reportedAt' = NoRevert,
+    knowsWorkspace' = false,
+    cancelled' = false,
+    failure' = false,
+    resumed' = false,
+    ending' = NotEnded,
+    workspaces' = 0,
+    committed' = false,
+    prs' = 0,
+    done' = false,
+    asked' = 0,
+  }
+
+  action begin = {
+    nondet withGit = oneOf(Set(true, false))
+    beginWith(withGit)
+  }
+
+  // ---- The worker's steps
+
+  // The worker takes the step the revert waits for, and holds its report.
+  val mayTakeStep = working and report == NoReport and recorded != NoRevert
+
+  action took(world: bool): bool = all {
+    report' = Did,
+    reportedAt' = recorded,
+    unchangedRecord,
+    working' = working,
+    git' = git,
+    world,
+  }
+
+  action forgeReverts = all {
+    mayTakeStep,
+    recorded == Asking,
+    took(all {
+      asked' = asked + 1,
+      prs' = prs + 1,
+      workspaces' = workspaces,
+      committed' = committed,
+      done' = done,
+    }),
+  }
+
+  // The creation takes the branch the revert chose when it began, which
+  // no other workspace took.
+  action workspaceCreated = all {
+    mayTakeStep,
+    recorded == Creating,
+    took(all {
+      workspaces' = workspaces + 1,
+      committed' = committed,
+      prs' = prs,
+      done' = done,
+      asked' = asked,
+    }),
+  }
+
+  action workspacePrepared = all {
+    mayTakeStep,
+    recorded == Preparing,
+    took(unchangedWorld),
+  }
+
+  // `shoal_git::revert::revert` commits once: a repeat finds HEAD already
+  // the revert commit on the start commit.
+  action mergeReverted = all {
+    mayTakeStep,
+    recorded == Reverting,
+    took(all {
+      committed' = true,
+      workspaces' = workspaces,
+      prs' = prs,
+      done' = done,
+      asked' = asked,
+    }),
+  }
+
+  // `push_and_open` finds the workspace's open PR before it opens one.
+  action prOpened = all {
+    mayTakeStep,
+    recorded == Opening,
+    took(all {
+      prs' = if (prs == 0) 1 else prs,
+      workspaces' = workspaces,
+      committed' = committed,
+      done' = done,
+      asked' = asked,
+    }),
+  }
+
+  action workspaceFinished = all {
+    mayTakeStep,
+    recorded == Finishing,
+    took(all {
+      done' = true,
+      workspaces' = workspaces,
+      committed' = committed,
+      prs' = prs,
+      asked' = asked,
+    }),
+  }
+
+  action workspaceRemoved = all {
+    mayTakeStep,
+    recorded == Removing,
+    took(all {
+      workspaces' = 0,
+      committed' = false,
+      prs' = prs,
+      done' = done,
+      asked' = asked,
+    }),
+  }
+
+  // A step fails before its effect. A failed removal, which ends the
+  // revert with its workspace left, is the decisions' tests' to cover.
+  action stepFails = all {
+    mayTakeStep,
+    recorded != Removing,
+    report' = StepFailed,
+    reportedAt' = recorded,
+    unchangedRecord,
+    working' = working,
+    git' = git,
+    unchangedWorld,
+  }
+
+  // ---- The decisions
+
+  // What the report of the step of `at` that `did` or failed moves the
+  // revert to, as `decide::reported` decides it.
+  pure def nextAfter(at: Recorded, did: bool, isCancelled: bool, hasFailed: bool): (Recorded, Ending) =
+    if (not(did)) {
+      if (at == Asking or at == Creating) (NoRevert, if (isCancelled) Cancelled else Failed)
+      else if (at == Preparing or at == Reverting) (Removing, NotEnded)
+      else if (at == Opening) (NoRevert, Unopened)
+      // Finishing: the PR opened, and only marking the workspace done
+      // failed.
+      else (NoRevert, Opened)
+    }
+    else if (at == Asking) (NoRevert, Opened)
+    else if (at == Creating) (if (isCancelled) Removing else Preparing, NotEnded)
+    else if (at == Preparing) (Reverting, NotEnded)
+    else if (at == Reverting) (Opening, NotEnded)
+    else if (at == Opening) (Finishing, NotEnded)
+    else if (at == Finishing) (NoRevert, Opened)
+    else (NoRevert, if (hasFailed) Failed else Cancelled)
+
+  // `step_revert`: the daemon records what the worker reported about the
+  // step the revert waits for, and the worker ends with the revert.
+  action reportDecided = all {
+    reportedAt == recorded,
+    recorded' = nextAfter(recorded, report == Did, cancelled, failure)._1,
+    ending' = nextAfter(recorded, report == Did, cancelled, failure)._2,
+    knowsWorkspace' = (knowsWorkspace or (report == Did and recorded == Creating)),
+    failure' = (failure or (report == StepFailed and (recorded == Preparing or recorded == Reverting))),
+    working' = (nextAfter(recorded, report == Did, cancelled, failure)._1 != NoRevert),
+  }
+
+  // A report of a step the revert no longer waits for, as after a cancel,
+  // changes nothing.
+  action reportIgnored = all {
+    reportedAt != recorded,
+    recorded == Removing,
+    unchangedRecordState,
+    working' = working,
+  }
+
+  action reportArrives = all {
+    working,
+    report != NoReport,
+    any { reportDecided, reportIgnored },
+    report' = NoReport,
+    reportedAt' = NoRevert,
+    cancelled' = cancelled,
+    resumed' = resumed,
+    git' = git,
+    unchangedWorld,
+  }
+
+  action unchangedRecordState = all {
+    recorded' = recorded,
+    ending' = ending,
+    knowsWorkspace' = knowsWorkspace,
+    failure' = failure,
+  }
+
+  // `cancel_revert`: before the PR starts to open, the revert undoes
+  // itself once it knows its workspace; from then on, it finishes.
+  action cancel = all {
+    recorded != NoRevert,
+    if (recorded == Preparing or recorded == Reverting) all {
+      recorded' = Removing,
+      cancelled' = true,
+    } else if (recorded == Creating) all {
+      recorded' = recorded,
+      cancelled' = true,
+    } else all {
+      recorded' = recorded,
+      cancelled' = cancelled,
+    },
+    knowsWorkspace' = knowsWorkspace,
+    failure' = failure,
+    resumed' = resumed,
+    ending' = ending,
+    working' = working,
+    report' = report,
+    reportedAt' = reportedAt,
+    git' = git,
+    unchangedWorld,
+  }
+
+  // The daemon restarts, which ends the worker and what it held.
+  // `decide::restarted` resumes the revert with a new worker, takes on a
+  // workspace a cut-off creation made, and ends the forge's revert failed,
+  // since asking again could open a second PR.
+  action daemonRestarts = all {
+    recorded != NoRevert,
+    if (recorded == Asking) all {
+      recorded' = NoRevert,
+      ending' = Failed,
+      knowsWorkspace' = knowsWorkspace,
+      working' = false,
+    } else if (recorded == Creating and workspaces > 0) all {
+      recorded' = if (cancelled) Removing else Preparing,
+      ending' = ending,
+      knowsWorkspace' = true,
+      working' = true,
+    } else all {
+      recorded' = recorded,
+      ending' = ending,
+      knowsWorkspace' = knowsWorkspace,
+      working' = true,
+    },
+    resumed' = true,
+    report' = NoReport,
+    reportedAt' = NoRevert,
+    cancelled' = cancelled,
+    failure' = failure,
+    git' = git,
+    unchangedWorld,
+  }
+
+  action step = any {
+    begin,
+    forgeReverts,
+    workspaceCreated,
+    workspacePrepared,
+    mergeReverted,
+    prOpened,
+    workspaceFinished,
+    workspaceRemoved,
+    stepFails,
+    reportArrives,
+    cancel,
+    daemonRestarts,
+  }
+
+  // ---- Invariants
+
+  val ended = recorded == NoRevert and ending != NotEnded
+
+  // The revert makes one workspace, however often its creation runs.
+  val oneWorkspace = workspaces <= 1
+
+  // It opens one PR, however often its opening runs.
+  val onePr = prs <= 1
+
+  // It asks the forge once: a restart while the forge answers ends it.
+  val asksOnce = asked <= 1
+
+  // A revert that failed or was cancelled leaves no workspace behind.
+  val undoneLeavesNothing =
+    (ended and (ending == Failed or ending == Cancelled)) implies workspaces == 0
+
+  // The workspace of an opened PR stays.
+  val anOpenedPrKeepsItsWorkspace = (git and prs > 0) implies workspaces == 1
+
+  // A PR that failed to open leaves the workspace with its commit.
+  val unopenedKeepsTheCommit =
+    (ended and ending == Unopened) implies (workspaces == 1 and committed)
+
+  val anEndedRevertHasNoWorker = recorded == NoRevert implies not(working)
+
+  // Past its creation, the revert's record names its workspace.
+  val theRecordKnowsItsWorkspace =
+    (recorded != NoRevert and recorded != Asking and recorded != Creating)
+      implies knowsWorkspace
+
+  val invariants = and {
+    oneWorkspace,
+    onePr,
+    asksOnce,
+    undoneLeavesNothing,
+    anOpenedPrKeepsItsWorkspace,
+    unopenedKeepsTheCommit,
+    anEndedRevertHasNoWorker,
+    theRecordKnowsItsWorkspace,
+  }
+
+  // ---- Scenarios
+
+  // A restart after the creation made the workspace, before the worker
+  // reported it, takes that workspace on instead of making a second one.
+  run aCutOffCreationKeepsItsWorkspaceTest =
+    init
+      .then(beginWith(true))
+      .then(workspaceCreated)
+      .then(daemonRestarts)
+      .expect(recorded == Preparing and knowsWorkspace and workspaces == 1)
+      .then(workspacePrepared)
+      .then(reportArrives)
+      .then(mergeReverted)
+      .then(reportArrives)
+      .then(prOpened)
+      .then(reportArrives)
+      .then(workspaceFinished)
+      .then(reportArrives)
+      .expect(ending == Opened and workspaces == 1 and prs == 1 and done and invariants)
+
+  // A cancel after the commit, before the PR starts to open, removes the
+  // workspace with its commit.
+  run aCancelBeforeTheOpeningRemovesTheCommitTest =
+    init
+      .then(beginWith(true))
+      .then(workspaceCreated)
+      .then(reportArrives)
+      .then(workspacePrepared)
+      .then(reportArrives)
+      .then(mergeReverted)
+      .then(cancel)
+      .then(reportArrives)
+      .expect(recorded == Removing and committed)
+      .then(workspaceRemoved)
+      .then(reportArrives)
+      .expect(ending == Cancelled and workspaces == 0 and prs == 0 and invariants)
+
+  // A restart while the forge reverts ends the revert without asking again.
+  run aRestartWhileTheForgeRevertsEndsItTest =
+    init
+      .then(beginWith(false))
+      .then(forgeReverts)
+      .then(daemonRestarts)
+      .expect(ending == Failed and asked == 1 and not(working) and invariants)
+}

@@ -364,6 +364,12 @@ keeps the workspace and names the `shoal pr open` that opens its PR. A cancel
 removes the workspace, with any commit, until the PR starts to open, since
 nothing has left the machine yet. From then on, the revert finishes.
 
+`crates/shoal-links/specs/reverts.qnt` models a revert: its steps, the
+worker's reports, failures, cancels and daemon restarts. Its invariants keep
+a revert to one workspace, one PR and one ask of the forge, and leave no
+workspace behind a revert that failed or was cancelled. They also keep the
+workspace of an opened PR, and the commit of one that failed to open.
+
 The daemon runs the Git revert under the workspace's lifecycle reservation
 and the repository's Git gate, after it verifies the worktree and its branch.
 Its commit takes the workspace's `[env]` and `agent.git_profile`, as a

@@ -29,6 +29,8 @@ mod revert;
 mod run_approval;
 pub mod runs;
 pub mod space;
+#[cfg(test)]
+mod specs;
 pub mod stack;
 #[cfg(test)]
 mod stand_in;

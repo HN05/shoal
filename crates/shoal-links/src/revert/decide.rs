@@ -211,7 +211,7 @@ fn reported_step(state: RevertState, event: &RevertEvent) -> Option<RevertStep> 
 }
 
 /// The step the worker takes while the revert stands at `state`.
-fn step_of(state: RevertState) -> RevertStep {
+pub fn step_of(state: RevertState) -> RevertStep {
     match state {
         RevertState::Asking => RevertStep::Ask,
         RevertState::Creating => RevertStep::Create,

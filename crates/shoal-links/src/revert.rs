@@ -2,10 +2,10 @@
 //! whether or not the forge reverts PRs: the daemon records each step
 //! before its worker takes it, so the revert resumes after a restart.
 //! `docs/design/forge.md` (Reverts) describes it.
-mod decide;
+pub(crate) mod decide;
 mod forge;
 mod operation;
-mod record;
+pub(crate) mod record;
 mod resume;
 mod start;
 mod step;
