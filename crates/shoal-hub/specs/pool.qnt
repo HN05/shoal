@@ -21,11 +21,15 @@ module pool {
 
   type Report = NoReport | HeldRead(Written) | Sent(Written)
 
+  // Models `PooledTask::follows`.
+  type Source = NoSource | SourcePooled | SourceOn(str) | SourceGone
+
   type State = {
     row: Row,
     blocked: bool,
     // Models `pooled_readiness`.
     clearedOn: Set[str],
+    source: Source,
     receipts: Set[str],
     // Models `keep_number_for_claim`.
     keptFor: str,
@@ -64,10 +68,11 @@ module pool {
 
   var st: State
 
-  def entering(blocked: bool): State = {
+  def entering(blocked: bool, source: Source): State = {
     row: Waiting,
     blocked: blocked,
     clearedOn: Set(),
+    source: source,
     receipts: Set(CALLER),
     keptFor: NONE,
     claimFor: NONE,
@@ -101,12 +106,13 @@ module pool {
 
   action init = {
     nondet blocked = Set(true, false).oneOf()
-    st' = entering(blocked)
+    nondet source = Set(NoSource, SourcePooled, SourceOn("m1")).oneOf()
+    st' = entering(blocked, source)
   }
 
-  action initWith(blocked: bool): bool = st' = entering(blocked)
+  action initWith(blocked: bool, source: Source): bool = st' = entering(blocked, source)
 
-  action initFree = initWith(false)
+  action initFree = initWith(false, NoSource)
 
   def grantedTo(m: str): bool = st.row == Granted(m)
 
@@ -180,14 +186,36 @@ module pool {
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
 
+  // Models `decide::offers`, `decide::following_machine`.
+  def copiesOn(s: State, m: str): bool = match s.source {
+    | NoSource => true
+    | SourcePooled => false
+    | SourceOn(o) => o == m
+    | SourceGone => true
+  }
+
   // Models `hold_back_blocked`.
-  def mayBid(s: State, m: str): bool = not(s.blocked) or s.clearedOn.contains(m)
+  def mayBid(s: State, m: str): bool = and {
+    copiesOn(s, m),
+    not(s.blocked) or s.clearedOn.contains(m),
+  }
 
   // Models `pooled_readiness`.
   action clearBlockers(m: str): bool = all {
     st.blocked,
     not(st.clearedOn.contains(m)),
     st' = { ...st, clearedOn: st.clearedOn.union(Set(m)) },
+  }
+
+  action sourceClaimed(m: str): bool = all {
+    st.source == SourcePooled,
+    st' = { ...st, source: SourceOn(m) },
+  }
+
+  action sourceGone = all {
+    st.source != NoSource,
+    st.source != SourceGone,
+    st' = { ...st, source: SourceGone },
   }
 
   def inPool(s: State): bool = s.row == Waiting or s.row == Stopped
@@ -228,6 +256,7 @@ module pool {
   // Models `start_pooled_now`.
   action startNow(m: str): bool = all {
     st.row == Waiting,
+    copiesOn(st, m),
     st' = { ...granted(st, m), startedNow: true },
   }
 
@@ -514,10 +543,12 @@ module pool {
     stop,
     resumeStopped,
     callerSent,
+    sourceGone,
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
       clearBlockers(m),
+      sourceClaimed(m),
       bid(m),
       grant(m),
       startNow(m),
@@ -609,8 +640,11 @@ module pool {
 
   val bidsHeld = MACHINES.forall(m => st.step.get(m) == Bidding implies mayBid(st, m))
 
+  val copyFollows = MACHINES.forall(m => st.launch.get(m) == Admitted implies copiesOn(st, m))
+
   val invariants = and {
     bidsHeld,
+    copyFollows,
     slotKept,
     lostBidPausedNothing,
     numberKept,
@@ -631,9 +665,18 @@ module pool {
 
 
   run aBlockedStartGoesWhereItsBlockersClearedTest =
-    initWith(true)
+    initWith(true, NoSource)
       .expect(MACHINES.forall(m => not(mayBid(st, m))))
       .then(clearBlockers("m2"))
+      .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(st.row == Granted("m2"))
+
+  run aCopyFollowsItsWorkspaceOutOfThePoolTest =
+    initWith(false, SourcePooled)
+      .expect(MACHINES.forall(m => not(mayBid(st, m))))
+      .then(sourceClaimed("m2"))
       .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
       .then(bid("m2"))
       .then(grant("m2"))
