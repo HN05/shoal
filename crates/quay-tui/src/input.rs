@@ -2,6 +2,7 @@ mod draft;
 pub mod editing;
 mod items;
 mod panel;
+mod settings;
 mod sidebar;
 mod thread;
 mod typing;
