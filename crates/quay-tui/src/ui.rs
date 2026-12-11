@@ -1,4 +1,5 @@
 mod field;
+mod footer;
 mod markdown;
 pub mod sidebar;
 mod text;
