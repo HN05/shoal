@@ -175,6 +175,25 @@ fn an_engaged_user_gets_twice_their_reply_time_from_their_last_interaction() {
     assert_eq!(wait(None), 1100 + 1800, "without a reply time");
 }
 
+#[test]
+fn only_an_engaged_user_keeps_an_agent_waiting_until_their_wait_ends() {
+    let engaged = Engagement {
+        interacted_at: Some(at(1100)),
+        turn_ended_at: Some(at(1000)),
+        previous_turn_ended_at: Some(at(500)),
+    };
+    let away = Engagement {
+        interacted_at: Some(at(400)),
+        ..engaged
+    };
+    let reply = Some(Duration::from_secs(60));
+    let waits =
+        |engagement: Engagement, now| engagement.waits_for_user(at(1000), reply, MAX_WAIT, at(now));
+    assert!(waits(engaged, 1219), "before twice the reply time");
+    assert!(!waits(engaged, 1220), "once twice the reply time passed");
+    assert!(!waits(away, 1001), "the user is not engaged");
+}
+
 #[tokio::test]
 async fn a_space_without_reply_times_takes_the_users_capped_average() {
     let fixture = Fixture::new().await;

@@ -166,6 +166,11 @@ module spaces {
     // stop's agent while its space is still blocked (`blocked_restore`).
     // Activity on the agent's own items is no alert.
     wakingAlert: str -> bool,
+    // Whether the user is engaged with the space's agent and their wait for
+    // it still runs, which holds back a blocked stop
+    // (`BlockedStop::WaitsForUser`). Asking for the agent, as `shoal resume`
+    // or Enter on its sleep screen does, engages them.
+    userWaits: str -> bool,
     // Whether the space's queued restore waits for its machine to reach the
     // hub, since its start found the hub out of reach (`end_failed_start`,
     // `hub_waits`). The daemon keeps it in memory.
@@ -343,6 +348,7 @@ module spaces {
     recoveryRestore: SPACES.mapBy(s => false),
     blockedRestore: SPACES.mapBy(s => false),
     wakingAlert: SPACES.mapBy(s => false),
+    userWaits: SPACES.mapBy(s => false),
     hubWait: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
@@ -935,6 +941,21 @@ module spaces {
     st' = { ...st, wakingAlert: st.wakingAlert.set(s, true) },
   }
 
+  // The user interacts with the space's agent, such as by typing to it,
+  // which engages them with it.
+  action userEngages(s: str): bool = all {
+    not(gone(s)),
+    st' = { ...st, userWaits: st.userWaits.set(s, true) },
+  }
+
+  // The user's wait for the idle agent passes without them, which ends
+  // their engagement.
+  action userWaitPasses(s: str): bool = all {
+    agentOf(s) == Idle,
+    st.userWaits.get(s),
+    st' = { ...st, userWaits: st.userWaits.set(s, false) },
+  }
+
   action turnEnds(s: str): bool = all {
     agentOf(s) == Working,
     st' = { ...st, agent: setAgent(s, Idle) },
@@ -952,11 +973,13 @@ module spaces {
 
   // An idle agent sleeps for its blocked space only once no alert that
   // wakes it is unread (`BlockedStop`): one that is starts its next turn,
-  // as the first prompt of an agent an alert restored delivers it.
+  // as the first prompt of an agent an alert restored delivers it. Nor does
+  // it sleep while a user engaged with it waits for it.
   def maySleepBlocked(s: str): bool = and {
     agentOf(s) == Idle,
     st.blocked.get(s),
     not(st.wakingAlert.get(s)),
+    not(st.userWaits.get(s)),
   }
 
   // Shoal stops an idle agent between turns: for being idle, to make room,
@@ -1149,8 +1172,9 @@ module spaces {
 
   action userResumes(s: str): bool = all {
     mayResume(s),
-    if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
-    else st' = queueSaved(s, resumedIn(s)),
+    val resumed = if (agentOf(s) == LaunchFailed) { ...st, agent: setAgent(s, LaunchQueued) }
+      else queueSaved(s, resumedIn(s))
+    st' = { ...resumed, userWaits: st.userWaits.set(s, true) },
   }
 
   // `decide`: `StopAsked` while `Running` sends the restart's stop.
@@ -1587,6 +1611,8 @@ module spaces {
       blockerAdded(s),
       blockersClear(s),
       alertArrives(s),
+      userEngages(s),
+      userWaitPasses(s),
       done(s, flag),
       undoDone(s),
       hold(s),
@@ -2706,6 +2732,23 @@ module spaces {
       .then(turnEnds("solo"))
       .then(sleeps("solo", SleptBlocked))
       .expect(agentOf("solo") == Asleep(SleptBlocked) and not(mayWake("solo")))
+
+  // The user's resume engages them, so the blocked agent it restores stays
+  // up for them after its turn, and sleeps blocked again once their wait
+  // passes.
+  run anEngagedUserHoldsBackABlockedStopTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(turnStarts("solo"))
+      .then(turnEnds("solo"))
+      .expect(st.blocked.get("solo") and not(maySleepBlocked("solo")))
+      .then(userWaitPasses("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .expect(agentOf("solo") == Asleep(SleptBlocked))
 
   // An alert that arrives after a blocked stop's restore was queued lets
   // admission start it while the space is still blocked.

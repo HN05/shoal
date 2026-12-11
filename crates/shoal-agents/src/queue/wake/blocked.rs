@@ -48,16 +48,22 @@ pub enum BlockedStop {
     /// the first prompt delivers its alerts, and stopping it then would
     /// only restore it again.
     Answers,
+    /// Its space is blocked, but the user is engaged with it, such as by
+    /// waking it to read it, and their wait has not passed: it keeps
+    /// running for them.
+    WaitsForUser,
 }
 
 impl BlockedStop {
     /// What an idle agent in a space that is `blocked` does, while a
-    /// `waking_alert` is unread for it or not, Shoal's notices included.
-    pub fn decide(blocked: bool, waking_alert: bool) -> Self {
-        match (blocked, waking_alert) {
-            (false, _) => Self::Unblocked,
-            (true, false) => Self::Stops,
-            (true, true) => Self::Answers,
+    /// `waking_alert` is unread for it or not, Shoal's notices included,
+    /// and while the wait of a user engaged with it runs or not.
+    pub fn decide(blocked: bool, waking_alert: bool, user_waits: bool) -> Self {
+        match (blocked, waking_alert, user_waits) {
+            (false, _, _) => Self::Unblocked,
+            (true, true, _) => Self::Answers,
+            (true, false, true) => Self::WaitsForUser,
+            (true, false, false) => Self::Stops,
         }
     }
 }
