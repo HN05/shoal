@@ -17,6 +17,7 @@ mod validation;
 
 pub use actions::{Input, InputKind, SurfaceAction};
 pub use dates::{DateForm, Dates};
+pub use functions::pattern_matches;
 
 pub const VERSION: &str = "1.0";
 pub const CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";

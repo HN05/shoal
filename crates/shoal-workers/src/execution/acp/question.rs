@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use shoal_acp::{ElicitationAnswer, Field, Form, Input};
 use shoal_protocol::{
-    surfaces::{CATALOG_ID, Surface, VERSION},
+    surfaces::{CATALOG_ID, Surface, VERSION, pattern_matches},
     threads::{Answer, NewPost, Thread},
 };
 
@@ -16,6 +16,18 @@ const DECLINE: &str = "decline";
 
 /// The most characters of the agent's message that a thread's name shows.
 const NAME_CHARS: usize = 80;
+
+/// Whether Shoal can check every pattern of `form`'s fields, which a form
+/// it asks needs.
+pub(super) fn askable(form: &Form) -> bool {
+    form.fields.iter().all(|field| match &field.input {
+        Input::Text {
+            pattern: Some(pattern),
+            ..
+        } => pattern_matches(pattern, "").is_some(),
+        _ => true,
+    })
+}
 
 /// The thread's name and first post that ask for `form`, which the agent
 /// asks for with `message`: one button per option where the form is a
@@ -263,11 +275,15 @@ fn value(input: &Input, entered: &Value) -> Option<shoal_acp::Value> {
         Input::Text {
             min_length,
             max_length,
+            pattern,
             ..
         } => {
             let text = entered.as_str()?;
             let length = u32::try_from(text.chars().count()).ok()?;
-            within(length, *min_length, *max_length).then(|| Given::Text(text.to_owned()))
+            let matches = (pattern.as_deref())
+                .is_none_or(|pattern| pattern_matches(pattern, text) == Some(true));
+            let valid = matches && within(length, *min_length, *max_length);
+            valid.then(|| Given::Text(text.to_owned()))
         }
         Input::Number {
             minimum, maximum, ..

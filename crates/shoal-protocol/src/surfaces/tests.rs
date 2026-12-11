@@ -1461,3 +1461,11 @@ fn a_date_answer_may_be_unset() {
         .unwrap();
     assert_eq!(unset["day"], json!(""));
 }
+
+#[test]
+fn a_pattern_shoal_cannot_run_leaves_its_match_unknown() {
+    assert_eq!(pattern_matches("^[a-z]+$", "abc"), Some(true));
+    assert_eq!(pattern_matches("^[a-z]+$", "ABC"), Some(false));
+    let long = format!("^{}$", "a".repeat(256));
+    assert_eq!(pattern_matches(&long, "b"), None);
+}

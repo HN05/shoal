@@ -268,3 +268,24 @@ fn an_optional_text_left_empty_is_left_out() {
     let reply = answer_to(&note, answers.iter(), false, 4);
     assert_eq!(reply, Some(ElicitationAnswer::Accept(BTreeMap::new())));
 }
+
+fn patterned(pattern: String) -> Form {
+    let input = Input::Text {
+        min_length: None,
+        max_length: None,
+        pattern: Some(pattern),
+        email: false,
+        default: None,
+    };
+    form(vec![field("code", true, input)])
+}
+
+#[test]
+fn a_form_whose_pattern_shoal_cannot_run_is_not_asked() {
+    let long = patterned(format!("^{}$", "a".repeat(256)));
+    assert!(!askable(&long));
+    assert!(askable(&patterned("^[a-z]+$".into())));
+    let answers = [answer(4, SUBMIT, json!({"code": "b"}))];
+    let reply = answer_to(&long, answers.iter(), false, 4);
+    assert_eq!(reply, Some(ElicitationAnswer::Decline));
+}

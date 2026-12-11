@@ -170,6 +170,13 @@ fn email(text: &str) -> bool {
         && domain.split('.').all(|label| !label.is_empty())
 }
 
+/// Whether `text` matches `pattern`, a regular expression of the A2UI
+/// dialect, as a `regex` check runs it; none where Shoal cannot run the
+/// pattern, which leaves such a check to a renderer.
+pub fn pattern_matches(pattern: &str, text: &str) -> Option<bool> {
+    regex(pattern)?.is_match(text).ok()
+}
+
 /// `pattern` as a regular expression of the A2UI dialect, lookahead
 /// included, none where it is longer than the dialect allows or Shoal
 /// cannot compile it. A match that backtracks past [`MAX_BACKTRACKS`]

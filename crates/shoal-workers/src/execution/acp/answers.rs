@@ -240,7 +240,7 @@ pub(super) async fn elicitation(
     request: Elicitation,
     interrupted: impl Future<Output = Interrupt>,
 ) -> ElicitationAnswer {
-    let Some(form) = request.form else {
+    let Some(form) = request.form.filter(question::askable) else {
         return ElicitationAnswer::Decline;
     };
     let (name, post) = question::question(&request.message, &form);
