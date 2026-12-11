@@ -49,7 +49,7 @@ pub fn name_if_any(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<Space
 }
 
 /// The record of the space `id`; none for no space.
-pub fn of(db: &Connection, id: &SpaceId) -> Result<Option<StoredSpace>> {
+pub fn of(db: &crate::Read<'_>, id: &SpaceId) -> Result<Option<StoredSpace>> {
     Ok(db
         .query_row("SELECT record FROM spaces WHERE id=?1", [id], |row| {
             stored(row, "record")
@@ -58,7 +58,7 @@ pub fn of(db: &Connection, id: &SpaceId) -> Result<Option<StoredSpace>> {
 }
 
 /// The name of the space `id`; none for no space.
-pub fn name_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+pub fn name_of(db: &crate::Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
     Ok(of(db, id)?.map(|stored| stored.name))
 }
 

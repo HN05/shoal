@@ -10,11 +10,11 @@ use shoal_store::Read;
 use crate::daemon::Records;
 use crate::model::Space;
 
-pub fn space_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+pub fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
     shoal_store::space_records::name_of(db, id)
 }
 
-pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<SpaceId>> {
+pub fn space_ids(db: &Read<'_>) -> Result<std::collections::HashSet<SpaceId>> {
     Ok(db
         .prepare("SELECT id FROM spaces")?
         .query_map([], |row| row.get(0))?
@@ -69,10 +69,7 @@ pub fn load_states<P: RepositoryPart>(
 }
 
 /// Of every workspace when `repository` is `None`.
-pub fn workspace_ids(
-    db: &rusqlite::Connection,
-    repository: Option<&RepositoryId>,
-) -> Result<Vec<SpaceId>> {
+pub fn workspace_ids(db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>> {
     Ok(db
         .prepare(
             "SELECT id FROM spaces JOIN workspaces USING(id)

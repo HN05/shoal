@@ -246,7 +246,7 @@ fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<()> {
 }
 
 /// The name of the space `id`, none for one that is gone.
-fn space_name(db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
     shoal_store::space_records::name_of(db, id)
 }
 
@@ -471,7 +471,7 @@ pub fn keep_removed(
     space_id: &SpaceId,
     expires_at: crate::time::UnixTime,
 ) -> Result<()> {
-    if let Some(name) = space_name(tx, space_id)? {
+    if let Some(name) = space_name(&tx.read(), space_id)? {
         rename(tx, space_id, &name)?;
     }
     reparent(tx, space_id)?;
@@ -498,7 +498,7 @@ pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
 /// Under the space's name and parent now, in the transaction that records
 /// the restore.
 pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if let Some(name) = space_name(tx, id)? {
+    if let Some(name) = space_name(&tx.read(), id)? {
         rename(tx, id, &name)?;
     }
     tx.execute(

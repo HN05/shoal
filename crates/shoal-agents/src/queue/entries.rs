@@ -1,6 +1,7 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
+use shoal_store::Read;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -651,10 +652,7 @@ fn all_entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
 /// The entries of the `shoal run` commands and seed builds among
 /// `oneshots`, each named after its space: a command's the space it runs
 /// in, a seed build's its task space.
-fn waiting_commands(
-    db: &rusqlite::Connection,
-    oneshots: Vec<WaitingOneShot>,
-) -> Result<Vec<QueueEntry>> {
+fn waiting_commands(db: &Read<'_>, oneshots: Vec<WaitingOneShot>) -> Result<Vec<QueueEntry>> {
     let mut entries = Vec::new();
     for oneshot in oneshots {
         let OneShotWork::Measured(measured) = oneshot.work else {

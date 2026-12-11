@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::{Absent, gates::Gates};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
@@ -394,7 +393,7 @@ impl SpaceRecords for StandInRecords {
 
     fn workspaces(
         &self,
-        _db: &Connection,
+        _db: &Read<'_>,
         repository: Option<&RepositoryId>,
     ) -> Result<Vec<SpaceId>> {
         let listed = repository.is_none_or(|repository| repository.as_str() == "repo");

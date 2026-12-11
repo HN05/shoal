@@ -1,13 +1,13 @@
 //! The store side of a conversion: giving a space a worktree's row or
 //! taking it away.
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{State, Write};
+use shoal_store::{Read, State, Write};
 use std::path::PathBuf;
 
 use crate::daemon::Records;
@@ -89,7 +89,7 @@ pub fn replace_chat(
         .filter(|_| chat)
         .or_else(|| (chat && switches).then(ExecutionId::generate))
         .context("the chat was stopped meanwhile; it stays a chat")?;
-    let row = chat_row(tx, &tx.state(), id)?;
+    let row = chat_row(&tx.read(), &tx.state(), id)?;
     forget_completion(tx, id)?;
     spaces::convert(tx, id, None, mode, narrowing)?;
     Ok((row, execution))
@@ -206,7 +206,7 @@ fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-fn chat_row(db: &Connection, state: &State, id: &SpaceId) -> Result<ChatRow> {
+fn chat_row(db: &Read<'_>, state: &State, id: &SpaceId) -> Result<ChatRow> {
     Ok(ChatRow {
         scope_token: tokens::agent_token(state, id),
         space_completion: kept_completion(state, id),
@@ -215,7 +215,7 @@ fn chat_row(db: &Connection, state: &State, id: &SpaceId) -> Result<ChatRow> {
 }
 
 /// The chat's columns, by name.
-fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
+fn chat_columns(db: &Read<'_>, id: &SpaceId) -> Result<ChatColumns> {
     db.query_row(
         "SELECT id,root_dir,record,narrowing FROM spaces WHERE id=?1",
         [id],

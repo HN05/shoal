@@ -313,11 +313,7 @@ impl SpaceRecords for ReviewRecords {
         super::threads::thread_space(db, id)
     }
 
-    fn workspaces(
-        &self,
-        db: &rusqlite::Connection,
-        repository: Option<&RepositoryId>,
-    ) -> Result<Vec<SpaceId>> {
+    fn workspaces(&self, db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>> {
         super::spaces::workspace_ids(db, repository)
     }
 }

@@ -7,7 +7,7 @@
 //! release left.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use rusqlite::Connection;
+use shoal_store::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -196,7 +196,7 @@ impl Spaces {
     }
 }
 
-fn recorded_bases(tx: &Connection, repository: &RepositoryId) -> Result<Vec<CommitId>> {
+fn recorded_bases(tx: &Read<'_>, repository: &RepositoryId) -> Result<Vec<CommitId>> {
     let mut bases = tx.prepare(
         "SELECT base_commit FROM spaces JOIN workspaces USING(id)
          WHERE repository_id=?1 AND base_commit IS NOT NULL",

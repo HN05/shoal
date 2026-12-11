@@ -24,7 +24,7 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
 fn read_back(
     column: Option<Json<PendingPlanRecord>>,
 ) -> Result<(Option<PendingWorktree>, Option<String>)> {
-    let db = Connection::open_in_memory()?;
+    let db = rusqlite::Connection::open_in_memory()?;
     Ok(db.query_row("SELECT ?1 AS pending_plan", [column], |row| {
         Ok((plan(row)?, row.get("pending_plan")?))
     })?)

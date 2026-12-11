@@ -15,13 +15,13 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::Read;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use std::path::PathBuf;
@@ -455,7 +455,7 @@ impl Spaces {
         let (id, name) = (workspace.id.clone(), workspace.name.clone());
         self.store
             .write(move |tx| {
-                let Some(plan) = rows::read(tx, &id)? else {
+                let Some(plan) = rows::read(&tx.read(), &id)? else {
                     bail!("{name} already has its worktree");
                 };
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
@@ -478,7 +478,7 @@ impl Spaces {
 
 /// Whether the workspace `id` waits for a worktree that starts from its
 /// repository's seed.
-pub fn awaits_seeded_worktree(db: &Connection, id: &SpaceId) -> Result<bool> {
+pub fn awaits_seeded_worktree(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     Ok(rows::read_if_any(db, id)?.is_some_and(|plan| plan.source.takes_seed()))
 }
 
@@ -498,7 +498,7 @@ impl PendingSource {
 }
 
 /// As their plans name them.
-pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<Vec<String>> {
+pub fn pending_revisions(tx: &Read<'_>, repository: &RepositoryId) -> Result<Vec<String>> {
     let mut plans = tx.prepare(&format!(
         "SELECT {} FROM spaces JOIN workspaces USING(id)
          WHERE repository_id=?1 AND pending_plan IS NOT NULL",
@@ -556,7 +556,7 @@ pub(in crate::workspace) fn start_on_space_branch(
     space: &SpaceId,
     branch: &BranchName,
 ) -> Result<()> {
-    let Some(mut pending) = rows::read_if_any(tx, id)? else {
+    let Some(mut pending) = rows::read_if_any(&tx.read(), id)? else {
         return Ok(());
     };
     let (PendingSource::New { base, .. } | PendingSource::Existing { base, .. }) =
@@ -598,7 +598,7 @@ pub(super) mod rows;
 /// The removal checkpoint a pending restore of the workspace `id` creates
 /// its worktree from; none for any other workspace.
 pub(in crate::workspace) fn restored_checkpoint(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
 ) -> Result<Option<CheckpointNumber>> {
     let plan = rows::read_if_any(db, id)?;

@@ -1023,7 +1023,7 @@ fn mark_requested(
     moving: &HashSet<SpaceId>,
 ) -> Result<Option<Start>> {
     if let Some(space) = space {
-        crate::moving::ensure_not_moving(tx, moving, space)?;
+        crate::moving::ensure_not_moving(&tx.read(), moving, space)?;
     }
     mark_entry_starting(tx, id, now, None, moving)
 }

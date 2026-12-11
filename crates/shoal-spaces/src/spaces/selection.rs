@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Read;
 
@@ -196,7 +196,7 @@ fn removed(removal: &EventDetails) -> String {
 /// The ID of the space `selector` names, while it exists. It never names
 /// a built-in space, and refuses a task's space, which only a request that
 /// reads it takes, through [`selected_with_task`].
-pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+pub fn selected(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     match found(db, selector)? {
         Some(Found {
             number,
@@ -208,7 +208,7 @@ pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<Spac
 }
 
 /// The ID of the space `selector` names, a task's included.
-pub fn selected_with_task(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+pub fn selected_with_task(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     Ok(found(db, selector)?.map(|found| found.id))
 }
 
@@ -219,7 +219,7 @@ pub(crate) struct Found {
     pub task: Option<SpaceTask>,
 }
 
-pub(crate) fn found(db: &Connection, selector: &SpaceSelector) -> Result<Option<Found>> {
+pub(crate) fn found(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<Found>> {
     let (id, number) = match selector {
         SpaceSelector::Number(number) => (None, Some(*number)),
         SpaceSelector::Id(id) => (Some(id), None),

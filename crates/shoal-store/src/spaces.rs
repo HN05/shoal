@@ -211,12 +211,12 @@ pub fn holds_number(db: &Read<'_>, number: SpaceNumber) -> Result<bool> {
 
 /// What text for people selects the space `id`: its number while it
 /// exists, else its ID, as [`SpaceSelector::shown`] says.
-pub fn shown(db: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
+pub fn shown(db: &Read<'_>, id: &SpaceId) -> Result<SpaceSelector> {
     Ok(SpaceSelector::shown(id, number(db, id)?))
 }
 
 /// The number of the space `id`, while it exists and has one.
-pub fn number(db: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+pub fn number(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     let number = db
         .query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
             row.get(0)

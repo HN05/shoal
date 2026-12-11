@@ -278,7 +278,7 @@ fn write(
 /// Tells the space's coordinator, or the user without one, what blocks the
 /// space.
 fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<Option<FollowUp>> {
-    let Some(name) = shoal_store::space_records::name_of(tx, id)? else {
+    let Some(name) = shoal_store::space_records::name_of(&tx.read(), id)? else {
         return Ok(None);
     };
     let blockers: Vec<String> = (progress.all_blockers())
@@ -286,7 +286,7 @@ fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<O
         .collect();
     let message = format!(
         "Space {} ({name}) is blocked by {}",
-        shoal_store::spaces::shown(tx, id)?,
+        shoal_store::spaces::shown(&tx.read(), id)?,
         blockers.join("; ")
     );
     Ok(Some(FollowUp::Notify(Notice {

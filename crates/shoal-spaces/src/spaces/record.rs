@@ -14,7 +14,7 @@ pub(crate) fn update(
     id: &SpaceId,
     change: impl FnOnce(&mut StoredSpace),
 ) -> Result<StoredSpace> {
-    let before = of(tx, id)?.with_context(|| format!("no space {id}"))?;
+    let before = of(&tx.read(), id)?.with_context(|| format!("no space {id}"))?;
     let mut after = before.clone();
     change(&mut after);
     if after != before {

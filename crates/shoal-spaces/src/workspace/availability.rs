@@ -1,5 +1,6 @@
 //! Whether what a new workspace takes is free: its branch, the name of its
 //! directory, and its path apart from where a repository directory moves.
+use shoal_store::Read;
 use std::{
     collections::HashSet,
     ffi::OsStr,
@@ -7,7 +8,7 @@ use std::{
 };
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
@@ -18,7 +19,7 @@ use crate::refusal::{Reason, Refusal};
 
 /// Unique across every repository's workspaces, each cut to the longest
 /// name allowed.
-pub fn free_directory(db: &Connection, base: &str) -> Result<String> {
+pub fn free_directory(db: &Read<'_>, base: &str) -> Result<String> {
     let recorded = workspace_paths(db)?;
     let taken: HashSet<&OsStr> = (recorded.iter())
         .filter_map(|path| Path::new(path).file_name())
@@ -32,7 +33,7 @@ pub fn free_directory(db: &Connection, base: &str) -> Result<String> {
 /// Refuses a directory Shoal named for a new workspace when another
 /// workspace's directory took its name since, as a start in another
 /// repository may have done.
-pub fn ensure_directory_free(db: &Connection, path: &Path) -> Result<()> {
+pub fn ensure_directory_free(db: &Read<'_>, path: &Path) -> Result<()> {
     let name = path.file_name().unwrap_or_default();
     let taken = workspace_paths(db)?
         .iter()
@@ -45,7 +46,7 @@ pub fn ensure_directory_free(db: &Connection, path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn workspace_paths(db: &Connection) -> Result<Vec<String>> {
+fn workspace_paths(db: &Read<'_>) -> Result<Vec<String>> {
     Ok(db
         .prepare("SELECT path FROM workspaces")?
         .query_map([], |row| row.get::<_, String>(0))?
@@ -67,7 +68,7 @@ pub fn ensure_path_outside_moves(destinations: &[PathBuf], path: &Path) -> Resul
 /// Checked in a transaction, before inserting a workspace or reserving a
 /// rename.
 pub fn ensure_branch_available(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: &RepositoryId,
     branch: Option<&str>,
     except_id: Option<&SpaceId>,

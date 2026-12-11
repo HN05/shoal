@@ -36,8 +36,6 @@ mod row;
 
 use row::{COLUMNS, Columns, removed_space};
 
-/// True when no space has the record's ID.
-
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
     /// caller took before deleting any of the worktree's files, so an

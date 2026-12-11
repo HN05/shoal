@@ -10,11 +10,11 @@ fn a_space_shows_as_its_number_and_a_removed_one_as_its_id() -> Result<()> {
     let db = crate::test_support::write(&mut db)?;
     let live = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
     assert_eq!(
-        shown(&db, &live.id)?.to_string(),
+        shown(&db.read(), &live.id)?.to_string(),
         Selector::from(live.number).to_string()
     );
     let removed = SpaceId::from("removed");
-    assert_eq!(shown(&db, &removed)?.to_string(), "removed");
+    assert_eq!(shown(&db.read(), &removed)?.to_string(), "removed");
     Ok(())
 }
 

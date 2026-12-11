@@ -318,7 +318,8 @@ fn assign(
         .filter(|parent| !removing.reserved(&parent.id) || current.as_ref() == Some(&parent.id))
     {
         Some(parent)
-            if parent.elsewhere.is_some() || spaces::space_name(tx, &parent.id)?.is_some() =>
+            if parent.elsewhere.is_some()
+                || spaces::space_name(&tx.read(), &parent.id)?.is_some() =>
         {
             Some(parent)
         }

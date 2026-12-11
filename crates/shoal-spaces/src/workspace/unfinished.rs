@@ -1,10 +1,10 @@
 //! The branches of this machine's workspaces whose work is not done, which
 //! [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
 //! checks against each other.
+use shoal_store::Read;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{hub::directory::UnfinishedBranch, state::WorkspaceState, time::UnixTime};
@@ -24,7 +24,7 @@ impl Spaces {
     /// completion, with that branch as other machines read it.
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
-        let started = self.store.read(|db| started_at(db)).await?;
+        let started = self.store.read(started_at).await?;
         let bases = Bases::of(&workspaces);
         Ok((workspaces.into_iter())
             .filter(|workspace| {
@@ -39,7 +39,7 @@ impl Spaces {
 }
 
 /// When each workspace was created.
-fn started_at(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
+fn started_at(db: &Read<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
     let mut statement =
         db.prepare("SELECT spaces.id, spaces.record FROM spaces JOIN workspaces USING(id)")?;
     let rows = statement.query_map([], |row| {

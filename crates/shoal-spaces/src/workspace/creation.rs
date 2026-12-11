@@ -442,14 +442,14 @@ impl Spaces {
                     Placement::Below(_) | Placement::TakingTask => None,
                 };
                 availability::ensure_branch_available(
-                    tx,
+                    &tx.read(),
                     record.repository_id(),
                     record.branch().map(BranchName::as_str),
                     replaced,
                 )?;
                 store::ensure_path_unrecorded(tx, &record.path)?;
                 if chosen {
-                    availability::ensure_directory_free(tx, &record.path)?;
+                    availability::ensure_directory_free(&tx.read(), &record.path)?;
                 }
                 let destinations = records.repositories().move_destinations(&tx.state())?;
                 availability::ensure_path_outside_moves(&destinations, &record.path)?;

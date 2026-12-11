@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::refusal::{Reason, Refusal};
 use crate::space_operations::SpaceOperations;
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::SpaceOperationKind;
@@ -101,7 +101,7 @@ fn change_base(
 ) -> Result<()> {
     if let Some(base) = base {
         ensure_base(&tx.read(), repository_id, base, base.as_str())?;
-        ensure_acyclic(tx, id, base)?;
+        ensure_acyclic(&tx.read(), id, base)?;
     }
     let changed = tx.execute(
         "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1 AND base_workspace_id IS NOT ?2",
@@ -115,7 +115,7 @@ fn change_base(
     Ok(())
 }
 
-fn ensure_acyclic(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<()> {
+fn ensure_acyclic(db: &Read<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
     ensure!(
         !builds_on(db, base, id)?,
         "a workspace cannot build on itself or a workspace stacked on it"
@@ -124,7 +124,7 @@ fn ensure_acyclic(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<()> {
 }
 
 /// Directly or through the workspaces stacked between.
-pub fn builds_on(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<bool> {
+pub fn builds_on(db: &Read<'_>, id: &SpaceId, base: &SpaceId) -> Result<bool> {
     store::exists(
         db,
         "WITH RECURSIVE chain(id) AS (
@@ -138,7 +138,7 @@ pub fn builds_on(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<bool> 
 /// Refuses a base that would make the workspace build on itself. The
 /// caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
-    ensure_acyclic(tx, id, base)?;
+    ensure_acyclic(&tx.read(), id, base)?;
     tx.execute(
         "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
         params![id, base],
@@ -159,7 +159,7 @@ pub fn stack_unless_stacked(
         "SELECT 1 FROM workspaces WHERE id=?1 AND base_workspace_id IS NOT NULL",
         [id],
     )?;
-    if stacked || builds_on(tx, base, id)? {
+    if stacked || builds_on(&tx.read(), base, id)? {
         return Ok(());
     }
     stack_on(tx, id, base, cause)
@@ -258,7 +258,7 @@ fn ensure_base(
     Ok(())
 }
 
-pub(super) fn load(db: &Connection, workspace: &mut Workspace) -> Result<()> {
+pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
     workspace.base_workspace = db
         .prepare_cached(
             "SELECT base.id,space.record AS space_record,base.branch FROM workspaces stacked

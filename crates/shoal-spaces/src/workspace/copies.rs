@@ -10,7 +10,7 @@ use shoal_store::workspace_records::StoredCopy;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use shoal_refs::{BranchName, CommitId};
 
 use super::super::workspace::{
@@ -757,7 +757,7 @@ pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
 }
 
 /// The workspace `id` as a copy names its source; none once it is gone.
-fn source(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
+fn source(db: &Read<'_>, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
     Ok(db
         .query_row(
             "SELECT source.id, source_space.record, source.branch FROM workspaces source

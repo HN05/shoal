@@ -7,7 +7,6 @@ use shoal_store::Read;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{ClaimRecords, CompletedAncestor, SpaceSnapshot, SpaceState};
 use shoal_protocol::transfer::MovePhase;
@@ -110,7 +109,7 @@ fn around(ids: &[SpaceId], ancestors: &HashMap<SpaceId, Vec<SpaceRef>>) -> Among
 }
 
 /// The worktree state of each workspace `among` covers.
-fn worktree_states(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, WorkspaceState>> {
+fn worktree_states(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, WorkspaceState>> {
     let sql = format!(
         "SELECT id,state FROM workspaces WHERE {}",
         Among::condition("id")

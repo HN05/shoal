@@ -8,7 +8,6 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::{Read, State, Write};
@@ -91,7 +90,7 @@ impl SpaceRecords for AgentRecords {
     }
 }
 
-fn space_name(db: &Connection, id: &SpaceId) -> Result<Option<String>> {
+fn space_name(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
     let name = shoal_store::space_records::name_of(db, id)?;
     Ok(name.map(|name| name.to_string()))
 }

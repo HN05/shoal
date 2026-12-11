@@ -1,5 +1,4 @@
 use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
@@ -219,7 +218,7 @@ pub fn end_reads_of_held(tx: &Write<'_>, owner: &SpaceId) -> Result<FollowUps> {
 /// `worktree` goes from this machine with `owner`, which ends every read
 /// access to it. Returns what tells each space that had one.
 fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<FollowUps> {
-    let shown = crate::store::spaces::shown(tx, owner)?;
+    let shown = crate::store::spaces::shown(&tx.read(), owner)?;
     let readers = space_ids(&tx.state(), worktree, Access::Read);
     for reader in &readers {
         end(tx, reader, worktree);
@@ -239,7 +238,7 @@ fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<F
 }
 
 /// The worktrees `among` names that exist here.
-fn worktrees(db: &Connection, among: &Among<WorktreeId>) -> Result<Vec<WorktreeRef>> {
+fn worktrees(db: &Read<'_>, among: &Among<WorktreeId>) -> Result<Vec<WorktreeRef>> {
     let sql = format!(
         "SELECT id,worktree_number,path,branch FROM workspaces WHERE {}",
         Among::condition("id")
@@ -257,7 +256,7 @@ fn worktrees(db: &Connection, among: &Among<WorktreeId>) -> Result<Vec<WorktreeR
 }
 
 /// The spaces `among` names, by number, as writers of a worktree.
-fn writers(db: &Connection, among: &Among) -> Result<Vec<Writer>> {
+fn writers(db: &Read<'_>, among: &Among) -> Result<Vec<Writer>> {
     let sql = format!(
         "SELECT id,number,record FROM spaces WHERE {} ORDER BY number",
         Among::condition("id")
@@ -273,7 +272,7 @@ fn writers(db: &Connection, among: &Among) -> Result<Vec<Writer>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn space_refs(db: &Connection, among: &Among) -> Result<Vec<SpaceRef>> {
+fn space_refs(db: &Read<'_>, among: &Among) -> Result<Vec<SpaceRef>> {
     let sql = format!(
         "SELECT {} FROM spaces LEFT JOIN workspaces USING(id) WHERE {}",
         shoal_store::tree::SPACE_REF_COLUMNS,

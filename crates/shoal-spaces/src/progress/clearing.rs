@@ -4,7 +4,6 @@
 //! decides for a launch. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use rusqlite::Connection;
 use shoal_store::among::Among;
 use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
@@ -176,7 +175,7 @@ pub(super) fn blocked_plans(db: &Read<'_>) -> Result<Vec<Blocked>> {
         .collect())
 }
 
-fn repositories(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Option<RepositoryId>>> {
+fn repositories(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Option<RepositoryId>>> {
     let sql = format!(
         "SELECT id,repository_id FROM spaces WHERE {}",
         Among::condition("id")

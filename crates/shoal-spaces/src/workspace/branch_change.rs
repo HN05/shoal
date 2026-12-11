@@ -119,7 +119,7 @@ impl Spaces {
                     "workspace has other active or unknown executions; stop them before changing its branch"
                 );
                 super::availability::ensure_branch_available(
-                    tx,
+                    &tx.read(),
                     workspace.repository_id(),
                     Some(intent.branch.as_str()),
                     Some(&workspace.id),

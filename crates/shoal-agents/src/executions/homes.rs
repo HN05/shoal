@@ -194,7 +194,7 @@ impl Home {
     ) -> Result<()> {
         if agent {
             let moving = records.spaces().moving_spaces(&tx.state());
-            crate::moving::ensure_not_moving(tx, &moving, self.id())?;
+            crate::moving::ensure_not_moving(&tx.read(), &moving, self.id())?;
         }
         match self {
             Self::Workspace { workspace, .. } => {

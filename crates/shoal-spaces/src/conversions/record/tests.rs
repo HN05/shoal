@@ -87,7 +87,7 @@ async fn a_chat_s_row_kept_by_a_conversion_gives_back_where_it_ran() {
                 })
             };
             let before = read(tx)?;
-            let kept = super::chat_row(tx, &tx.state(), &id)?;
+            let kept = super::chat_row(&tx.read(), &tx.state(), &id)?;
             tx.execute("UPDATE spaces SET root_dir=NULL WHERE id='c'", [])?;
             super::give_back_chat_row(tx, &id, &kept)?;
             Ok((serde_json::to_value(&kept)?, before, read(tx)?))

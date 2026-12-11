@@ -7,7 +7,6 @@ use shoal_store::{Read, Write};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_daemon_base::notifications::About;
 use shoal_forge::transport::account::Account;
 use shoal_ids::repository_ids::RepositoryId;
@@ -283,11 +282,7 @@ pub trait SpaceRecords: Send + Sync {
     fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace>;
 
     /// The workspaces of `repository`, or every workspace without one.
-    fn workspaces(
-        &self,
-        db: &Connection,
-        repository: Option<&RepositoryId>,
-    ) -> Result<Vec<SpaceId>>;
+    fn workspaces(&self, db: &Read<'_>, repository: Option<&RepositoryId>) -> Result<Vec<SpaceId>>;
 }
 
 /// The records of the threads of reviews' findings.

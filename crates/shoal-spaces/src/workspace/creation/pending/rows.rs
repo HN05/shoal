@@ -1,11 +1,12 @@
 //! The column of `workspaces` that keeps a pending worktree's plan as its
 //! record.
 use anyhow::{Context as _, Result, bail};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_refs::CommitId;
+use shoal_store::Read;
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::path::PathBuf;
@@ -74,7 +75,7 @@ pub(super) fn plan(row: &Row<'_>) -> rusqlite::Result<Option<PendingWorktree>> {
 }
 
 /// None for a workspace whose worktree exists.
-pub(super) fn read(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktree>> {
+pub(super) fn read(db: &Read<'_>, id: &SpaceId) -> Result<Option<PendingWorktree>> {
     Ok(db.query_row(
         &format!("SELECT {COLUMNS} FROM workspaces WHERE id=?1"),
         [id],
@@ -83,7 +84,7 @@ pub(super) fn read(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktr
 }
 
 /// None for a workspace whose worktree exists, and for one that is gone.
-pub(super) fn read_if_any(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktree>> {
+pub(super) fn read_if_any(db: &Read<'_>, id: &SpaceId) -> Result<Option<PendingWorktree>> {
     Ok(db
         .query_row(
             &format!("SELECT {COLUMNS} FROM workspaces WHERE id=?1"),

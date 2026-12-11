@@ -1,16 +1,16 @@
 //! The spaces a recorded move takes, whose agents stay stopped here until
 //! the move ends, so they never run on two machines.
+use shoal_store::Read;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::refusal::{Reason, Refusal};
 
 /// Refuse an agent in the space `id` while it is among the `moving` spaces.
 pub(crate) fn ensure_not_moving(
-    db: &Connection,
+    db: &Read<'_>,
     moving: &HashSet<SpaceId>,
     id: &SpaceId,
 ) -> Result<()> {
@@ -26,7 +26,7 @@ pub(crate) fn ensure_not_moving(
 /// Refuse a wait for the space `id` while it is among the `moving` spaces:
 /// the move would end it here and so clear the wait.
 pub(crate) fn ensure_waitable(
-    db: &Connection,
+    db: &Read<'_>,
     moving: &HashSet<SpaceId>,
     id: &SpaceId,
 ) -> Result<()> {
