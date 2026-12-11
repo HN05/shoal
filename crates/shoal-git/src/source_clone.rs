@@ -152,24 +152,31 @@ fn rejected(porcelain: &str) -> bool {
     (porcelain.lines()).any(|line| line.starts_with('!') && line.contains("[rejected]"))
 }
 
-/// Fetch `branch` and replay the edit at `worktree` onto it, unless the
-/// remote changed `path` since `base`, the commit the edit was checked
-/// against: a change there needs the edit planned and approved again.
-pub async fn rebase_onto_remote(
+/// Fetch `branch` from `origin` into the worktree's clone; the commit it
+/// names now. A planning request or the background fetch can move the
+/// shared `origin/<branch>` ref at any time, so the caller reads this
+/// commit, not the ref, from here on.
+pub async fn fetch_followed(worktree: &Path, branch: &BranchName) -> Result<CommitId> {
+    run_isolated(worktree, &[super::FETCH_SAFE_ARGS, &["origin"]].concat()).await?;
+    resolve_commit(worktree, &format!("origin/{branch}"), run_isolated).await
+}
+
+/// Replay the edit at `worktree` onto `onto`, unless `onto` changed `path`
+/// since `base`, the commit the edit was checked against: a change there
+/// needs the edit planned and approved again.
+pub async fn rebase_unless_changed(
     worktree: &Path,
-    branch: &BranchName,
+    onto: &CommitId,
     base: &CommitId,
     path: &str,
 ) -> Result<()> {
-    run_isolated(worktree, &[super::FETCH_SAFE_ARGS, &["origin"]].concat()).await?;
-    let onto = format!("origin/{branch}");
     let mut diff = isolated_command(worktree);
-    diff.args(["diff", "--quiet", base.as_str(), &onto, "--", path]);
+    diff.args(["diff", "--quiet", base.as_str(), onto.as_str(), "--", path]);
     // `git diff --quiet` exits 1 when the path changed.
     if super::output_unless(diff, 1).await?.is_none() {
-        bail!("{path} changed on {branch} since this change was planned; run the command again");
+        bail!("{path} changed on the remote since this change was planned; run the command again");
     }
-    if let Err(error) = run_isolated(worktree, &["rebase", "--quiet", &onto]).await {
+    if let Err(error) = run_isolated(worktree, &["rebase", "--quiet", onto.as_str()]).await {
         // Leave no rebase in progress for the worktree's removal to trip on.
         let _ = run_isolated(worktree, &["rebase", "--abort"]).await;
         return Err(error.context(format!("rebase the edit onto {onto}")));

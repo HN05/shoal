@@ -130,7 +130,8 @@ async fn a_push_behind_the_remote_is_rejected_until_rebased() {
     assert_eq!(edit(&clone, &worktree, "b", "b").await, Pushed::Rejected);
     let branch = followed_branch(&clone).await.unwrap();
     let base = head(&clone).await.unwrap();
-    rebase_onto_remote(&worktree, &branch, &base, "b")
+    let onto = fetch_followed(&worktree, &branch).await.unwrap();
+    rebase_unless_changed(&worktree, &onto, &base, "b")
         .await
         .unwrap();
     assert!(matches!(
@@ -179,11 +180,42 @@ async fn a_remote_change_to_the_edited_path_refuses_the_rebase() {
     );
     let branch = followed_branch(&clone).await.unwrap();
     let base = head(&clone).await.unwrap();
-    let refusal = rebase_onto_remote(&worktree, &branch, &base, "notes")
+    let onto = fetch_followed(&worktree, &branch).await.unwrap();
+    let refusal = rebase_unless_changed(&worktree, &onto, &base, "notes")
         .await
         .unwrap_err();
     assert!(
         format!("{refusal:#}").contains("since this change was planned"),
         "{refusal:#}"
     );
+}
+
+#[tokio::test]
+async fn a_fetch_between_the_check_and_the_rebase_moves_neither() {
+    let root = tempfile::tempdir().unwrap();
+    let (remote, clone) = bare_remote_and_clone(root.path()).await;
+    let other = identified_clone(&remote, &root.path().join("other")).await;
+    let theirs = edit(&other, &root.path().join("theirs"), "a", "a").await;
+    assert!(matches!(theirs, Pushed::Done(_)), "{theirs:?}");
+    let worktree = root.path().join("ours");
+    assert_eq!(
+        edit(&clone, &worktree, "notes", "ours").await,
+        Pushed::Rejected
+    );
+    let branch = followed_branch(&clone).await.unwrap();
+    let base = head(&clone).await.unwrap();
+    let onto = fetch_followed(&worktree, &branch).await.unwrap();
+
+    let fetched = fetch(&other).await.unwrap().expect("their edit landed");
+    check_out(&other, &fetched).await.unwrap();
+    let theirs = edit(&other, &root.path().join("again"), "notes", "theirs").await;
+    assert!(matches!(theirs, Pushed::Done(_)), "{theirs:?}");
+    fetch(&clone).await.unwrap().expect("the shared ref moved");
+
+    rebase_unless_changed(&worktree, &onto, &base, "notes")
+        .await
+        .unwrap();
+    let parent = git(&worktree, &["rev-parse", "HEAD~1"]);
+    assert_eq!(parent.trim(), onto.as_str());
+    assert_eq!(push(&worktree, &branch).await.unwrap(), Pushed::Rejected);
 }

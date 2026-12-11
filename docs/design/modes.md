@@ -340,7 +340,8 @@ every machine that reads it, and no machine keeps a copy that drifts.
 A change to a Git source is a commit the daemon pushes to the source's
 branch. The daemon makes it in a worktree of its clone at what it last
 fetched, so a pass never reads an edit that has not landed. A push the remote
-refuses because the branch moved on is rebased once and pushed again. Any
+refuses because the branch moved on is rebased once and pushed again, onto
+the commit the daemon fetched and checked the skill's folder at. Any
 other failure leaves the source as its remote has it, and the clone takes
 the change only through its next fetch. This machine then fetches and
 installs at once.

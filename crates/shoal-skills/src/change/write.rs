@@ -203,7 +203,8 @@ async fn commit_and_push(
     if let Pushed::Done(pushed) = source_clone::push(worktree, &branch).await? {
         return Ok(Some(pushed));
     }
-    source_clone::rebase_onto_remote(worktree, &branch, commit.base, commit.relative).await?;
+    let onto = source_clone::fetch_followed(worktree, &branch).await?;
+    source_clone::rebase_unless_changed(worktree, &onto, commit.base, commit.relative).await?;
     match source_clone::push(worktree, &branch).await? {
         Pushed::Done(pushed) => Ok(Some(pushed)),
         Pushed::Rejected => {
