@@ -74,6 +74,48 @@ impl Runner {
         self.finish_containers(daemon, &recorded).await
     }
 
+    /// Record what the containers of each running container job hold, as
+    /// their removal would delete it, logging each failure. forgejo-runner
+    /// deletes a job's containers before their volumes and networks, so a
+    /// runner killed between the two leaves only the record naming them.
+    /// A pass records a job's containers once it has run as long as a pass.
+    pub(super) async fn record_running_job_containers(&self, daemon: &dyn Daemon) {
+        let state = self.store.state();
+        let claimed: HashSet<SpaceId> = super::claimed::records::workspaces(&state)
+            .cloned()
+            .collect();
+        let running = (records::all(&state).into_iter()).filter(|job| claimed.contains(&job.space));
+        for job in running {
+            if let Err(error) = self.record_job_containers(daemon, &job.space).await {
+                log!(
+                    "runner: the containers of the CI job in {}: {error:#}",
+                    job.space
+                );
+            }
+        }
+    }
+
+    /// Add what the runtime lists of the containers of the job in `space`
+    /// to what its record names, under the claim its removals take.
+    async fn record_job_containers(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        let _recording = self.claim_removal(space).await?;
+        let Some(recorded) = records::get(&self.store.state(), space) else {
+            return Ok(());
+        };
+        let containers = daemon.job_containers();
+        let listed = (containers.job_container_removal(&recorded.docker_host, space)).await?;
+        let known = recorded.removal.clone().unwrap_or_default();
+        let named = known.clone().merged(listed);
+        if named == known {
+            return Ok(());
+        }
+        let named = ContainerJob {
+            removal: Some(named),
+            ..recorded
+        };
+        self.put_container_job(named).await
+    }
+
     /// Remove the containers of every job no claim holds, logging each
     /// failure, which the next pass retries: those a recorded removal left,
     /// and those a runtime lists for a job no record names.

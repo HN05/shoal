@@ -119,3 +119,31 @@ async fn a_removal_cut_short_finishes_from_its_record_once_the_containers_are_go
     assert_eq!(removed, [Runtime::removal(&ended)]);
     assert_eq!(records::get(&runner.store.state(), &ended), None);
 }
+
+#[tokio::test]
+async fn a_running_job_s_volumes_are_recorded_before_its_runner_can_delete_its_container() {
+    let runtime = Runtime::default();
+    let fixture = fixture(&runtime).await;
+    let runner = &fixture.runner;
+    let job = fixture
+        .record_claim("claimed", &docker_job(), None, None)
+        .await;
+    let space = job.workspace_id.clone();
+    runner.record_container_job(&space, DOCKER).await.unwrap();
+    *runtime.spaces.lock().unwrap() = vec![space.clone()];
+
+    runner.record_running_job_containers(&*fixture.daemon).await;
+    let recorded = records::get(&runner.store.state(), &space).unwrap();
+    assert_eq!(recorded.removal, Some(Runtime::removal(&space)));
+
+    // forgejo-runner deleted the container, then was killed before the
+    // volume: the job's end still finds the volume by its record.
+    runtime.spaces.lock().unwrap().clear();
+    runner
+        .finish_job_containers(&*fixture.daemon, &job)
+        .await
+        .unwrap();
+    let removed = runtime.removed.lock().unwrap().clone();
+    assert_eq!(removed, [Runtime::removal(&space)]);
+    assert_eq!(records::get(&runner.store.state(), &space), None);
+}

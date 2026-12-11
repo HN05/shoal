@@ -3,16 +3,19 @@
 // containers, a removal records what it deletes before it deletes anything,
 // and the sweep lists the containers before it reads the claims and
 // records. Each action names the code it models: `record_container_job`,
-// `finish_job_containers`, `sweep_job_containers`, `unclaimed_container_jobs`
-// and `remove_containers` in `crates/shoal-runner/src/jobs/containers.rs`,
+// `record_running_job_containers`, `finish_job_containers`,
+// `sweep_job_containers`, `unclaimed_container_jobs` and
+// `remove_containers` in `crates/shoal-runner/src/jobs/containers.rs`,
 // and `job_container_removal` and `remove_job_containers` in
 // `crates/shoal-leases/src/containers/jobs.rs`.
 //
 // One job, with one container that mounts one volume, on the runtime API the
 // job's record names. The store keeps what a crash leaves; a pass's step is
 // lost. The API may stop answering at any time, or a request outlast its
-// limit, and forgejo-runner's own cleanup at the job's end deletes the
-// container and its volume in one step. The runner's removals of a job's
+// limit. forgejo-runner's own cleanup at the job's end deletes the container,
+// then its volume, and may be killed between the two. It deletes the
+// container only once a pass recorded what the job's containers hold: the
+// spec assumes a job runs as long as one pass. The runner's removals of a job's
 // containers run one at a time under a stored claim, each from the record as
 // it stands then, so one pass stands for them all.
 module job_containers {
@@ -92,14 +95,32 @@ module job_containers {
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // forgejo-runner removes its container and volume as the job ends.
-  action runnerCleans = all {
-    container, not(ended), up,
+  // `record_running_job_containers`: a pass records what the running
+  // job's container holds, the volume it mounts included.
+  action note = all {
+    pass == Idle, claimed, not(ended), recorded, container, up,
+    planned' = true,
+    claimed' = claimed, ended' = ended, launched' = launched,
+    recorded' = recorded, container' = container, volume' = volume,
+    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
+  }
+
+  // forgejo-runner's own cleanup as the job ends deletes its container,
+  // once a pass recorded it, then its volume.
+  action runnerDeletesContainer = all {
+    container, planned, not(ended), up,
     container' = false,
+    claimed' = claimed, ended' = ended, launched' = launched,
+    recorded' = recorded, planned' = planned, volume' = volume, up' = up,
+    pass' = pass, listed' = listed, cutLive' = cutLive,
+  }
+
+  action runnerDeletesVolume = all {
+    not(container), volume, not(ended), up,
     volume' = false,
     claimed' = claimed, ended' = ended, launched' = launched,
-    recorded' = recorded, planned' = planned, up' = up, pass' = pass,
-    listed' = listed, cutLive' = cutLive,
+    recorded' = recorded, planned' = planned, container' = container,
+    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
   // The ended job's workspace goes, and its claim with it, whatever its
@@ -214,7 +235,9 @@ module job_containers {
     record,
     launch,
     end,
-    runnerCleans,
+    note,
+    runnerDeletesContainer,
+    runnerDeletesVolume,
     unclaim,
     toggle,
     finish,
@@ -297,4 +320,18 @@ module job_containers {
       .then(launch)
       .then(sweepLeave)
       .expect(container and recorded and not(cutLive))
+
+  run aRunnerKilledInItsOwnCleanupLeavesItsVolumeToTheRecordTest =
+    init
+      .then(claim)
+      .then(record)
+      .then(launch)
+      .then(note)
+      .then(runnerDeletesContainer)
+      .then(end)
+      .expect(volume and not(container) and planned and invariants)
+      .then(finish)
+      .then(deleteVolume)
+      .then(forget)
+      .expect(not(volume) and not(recorded))
 }

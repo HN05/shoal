@@ -460,7 +460,12 @@ containers, the runner records the job with the `DOCKER_HOST` of the API it
 starts them on. Each removal lists the containers there, so a job keeps its
 API when the machine's runtime or Docker context changes. A removal records
 what it deletes before it deletes anything, since the volumes and networks
-carry no label and only the containers name them. The record goes once the
+carry no label and only the containers name them. Each pass of the runner
+also records what a running job's containers hold, since forgejo-runner's own
+cleanup deletes the containers before their volumes and networks, and a
+runner killed between the two leaves only the record naming them. A job that
+ends within a pass of its start, and whose runner is killed in that cleanup,
+can leave volumes no record names. The record goes once the
 job has ended and its containers are gone. A removal fails while the API
 does not answer, or once a request outlasts a generous limit, and the record
 keeps the job's containers for a later pass. A job's removals run one at a

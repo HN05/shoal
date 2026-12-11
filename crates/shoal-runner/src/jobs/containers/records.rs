@@ -41,7 +41,8 @@ pub struct ContainerJob {
     pub space: SpaceId,
     /// The `DOCKER_HOST` of the API it started its containers on.
     pub docker_host: String,
-    /// What removing its containers deletes, once a removal started: once
+    /// What removing its containers deletes, as far as Shoal has seen them,
+    /// recorded while they run and before a removal deletes anything: once
     /// the containers go, nothing else names their volumes and networks.
     pub removal: Option<JobContainerRemoval>,
 }

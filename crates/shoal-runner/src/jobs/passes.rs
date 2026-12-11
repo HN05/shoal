@@ -57,6 +57,7 @@ async fn reconcile_and_pass(
 
 async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
     runner.sample_job_usage(&**daemon).await?;
+    runner.record_running_job_containers(&**daemon).await;
     runner.finish_ended_jobs(&**daemon).await?;
     runner.rerun_stopped_jobs().await?;
     runner.follow_taken_jobs(&**daemon).await?;
