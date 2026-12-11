@@ -110,6 +110,13 @@ impl Mode {
         matches!(self, Self::Detached { job: true, .. })
     }
 
+    /// Whether its own admission counts the `shoal run` commands inside it,
+    /// which would otherwise wait for the memory it holds: a `shoal run`
+    /// command's, or a CI job's, which the daemon admitted.
+    pub(super) fn counts_inner_runs(&self) -> bool {
+        self.admission().is_some() || self.runs_job()
+    }
+
     /// When its launch without an agent holds the child's pushes to the
     /// workspace's own `push` permission.
     pub(super) fn own_push_gate(&self) -> OwnPushGate {

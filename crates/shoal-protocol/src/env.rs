@@ -53,8 +53,8 @@ pub const SPACE: &str = "SHOAL_SPACE";
 pub const SCOPE_TOKEN: &str = "SHOAL_SCOPE_TOKEN";
 pub const EXECUTION_ID: &str = "SHOAL_EXECUTION_ID";
 /// Set for the processes of a `shoal run` command that holds an admission,
-/// whose own `shoal run` commands take none: its reads count what they
-/// hold, and waiting for memory it holds itself would never end.
+/// or of a CI job, whose own `shoal run` commands take none: its reads count
+/// what they hold, and waiting for memory it holds itself would never end.
 pub const ADMITTED_RUN: &str = "SHOAL_ADMITTED_RUN";
 pub const WORKSPACE_NAME: &str = "SHOAL_WORKSPACE";
 /// Colon-separated names of the port variables exported to the command.

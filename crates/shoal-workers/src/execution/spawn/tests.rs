@@ -332,17 +332,15 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
     }
 }
 
-#[tokio::test]
-async fn a_command_runs_through_the_launcher_it_is_given() {
-    let directory = tempfile::tempdir().unwrap();
-    let paths = Paths::for_test(directory.path().join("state"));
-    let plan = ExecutionPlan {
+/// A plan for a command of the workspace at `directory`.
+fn workspace_plan(directory: &Path) -> ExecutionPlan {
+    ExecutionPlan {
         id: "execution".into(),
         space: crate::model::ExecutionSpace {
             id: "workspace".into(),
             number: Default::default(),
             worktree: Some(crate::model::RefWorktree { branch: None }),
-            path: directory.path().to_owned(),
+            path: directory.to_owned(),
         },
         scope_token: shoal_protocol::scope_tokens::ScopeToken::from("token"),
         setup_cmd: None,
@@ -353,7 +351,14 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
         unmerge: None,
         reports_signals: false,
         tier: shoal_protocol::executions::Tier::Work,
-    };
+    }
+}
+
+#[tokio::test]
+async fn a_command_runs_through_the_launcher_it_is_given() {
+    let directory = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(directory.path().join("state"));
+    let plan = workspace_plan(directory.path());
     // A launcher that marks what it starts, then runs it in its place.
     let launcher = ["env".into(), "LAUNCHED_THROUGH=launcher".into()];
     let command = [
@@ -375,6 +380,50 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
     assert!(child.wait().await.unwrap().success());
     let launched = std::fs::read_to_string(directory.path().join("launched")).unwrap();
     assert_eq!(launched, "launcher");
+}
+
+/// What a detached command, a CI job's when `job`, finds in
+/// `SHOAL_ADMITTED_RUN`, which its space's environment sets to `outer`, as
+/// an enclosing admitted command's would.
+async fn detached_admitted_run(job: bool) -> String {
+    let directory = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(directory.path().join("state"));
+    let log = directory.path().join("log");
+    let mode = Mode::Detached {
+        log: log.clone(),
+        job,
+        restores: Vec::new(),
+        acp: None,
+    };
+    let command = [
+        "sh".into(),
+        "-c".into(),
+        format!(r#"printf %s "${{{}}}""#, env::ADMITTED_RUN).into(),
+    ];
+    let mut plan = workspace_plan(directory.path());
+    (plan.environment).insert(env::ADMITTED_RUN.to_owned(), "outer".into());
+    let inherited = Default::default();
+    let mut child = spawn(
+        (&paths, &inherited),
+        &plan,
+        &command,
+        &mode,
+        None,
+        None,
+        &[],
+    )
+    .unwrap();
+    assert!(child.wait().await.unwrap().success());
+    std::fs::read_to_string(log).unwrap()
+}
+
+/// The daemon starts a job's wrapper without the variable, so the wrapper
+/// starts the job in its tier's scope; the job's own `shoal run` commands
+/// then stay in that scope, which counts them.
+#[tokio::test]
+async fn a_ci_jobs_command_counts_the_runs_inside_it() {
+    assert_eq!(detached_admitted_run(true).await, "1");
+    assert_eq!(detached_admitted_run(false).await, "outer");
 }
 
 #[tokio::test]

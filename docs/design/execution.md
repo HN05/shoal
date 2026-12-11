@@ -108,10 +108,11 @@ own. Who starts the process decides the slice the scope sits in.
 ### Processes the daemon starts
 
 Every process the daemon starts in a session of its own, such as a worker, a
-place or a CI job, runs in a scope in the service's slice. The managed daemon
-finds the launcher for these scopes at startup. systemd's stop of the service,
-after the daemon exited or failed to start, then leaves agents, places and CI
-jobs running for the next daemon. A live daemon's SIGTERM still stops agents.
+place or a CI job's wrapper, runs in a scope in the service's slice. The
+managed daemon finds the launcher for these scopes at startup. systemd's stop
+of the service, after the daemon exited or failed to start, then leaves
+agents, places and CI jobs running for the next daemon. A live daemon's
+SIGTERM still stops agents.
 
 The service does not set `KillMode=process` instead. That would leave these
 processes in the stopped service's control group. The next start would report
@@ -126,11 +127,11 @@ directly, since `systemd-run`'s exit status cannot be told from the worker's.
 A wrapper starts the command it runs for work in a scope of its own in its
 [tier](protection.md#tiers)'s slice of `shoal-work.slice`, through
 `systemd-run --scope`, wherever the wrapper runs: an agent in
-`shoal-work-agent.slice`, and other work in `shoal-work-task.slice`. An agent
-in a terminal host's place thus keeps that terminal but leaves the host's
-control group for one Shoal controls. The slice holds Shoal's work, and only
-that, for the [memory limit](protection.md#memory-limit) and the kernel's
-accounting.
+`shoal-work-agent.slice`, and other work, such as a CI job, in
+`shoal-work-task.slice`. An agent in a terminal host's place thus keeps that
+terminal but leaves the host's control group for one Shoal controls. The slice
+holds Shoal's work, and only that, for the
+[memory limit](protection.md#memory-limit) and the kernel's accounting.
 
 The wrapper also starts the command at its tier's nice value and I/O priority,
 on every platform.
