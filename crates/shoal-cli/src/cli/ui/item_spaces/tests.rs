@@ -261,3 +261,22 @@ fn a_set_is_judged_with_the_targets_beside_it_before_any_confirmation() {
     let kept: Vec<&SpaceId> = set.members.iter().map(|member| &member.id).collect();
     assert_eq!(kept, [&id(60)]);
 }
+
+#[test]
+fn a_space_named_by_id_beside_a_set_is_judged_before_any_confirmation() {
+    let refused = Offer::Refused {
+        reason: "outside your control".into(),
+    };
+    let judged = HashMap::from([(id(52), Offer::Accepted), (id(42), refused)]);
+    let targets = vec![set_of(&[52]), Target::Named(SpaceSelector::Id(id(42)))];
+    let error = judge(targets, &Offers::new(judged, None), false).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("space-42") && message.contains("outside your control"),
+        "{message}"
+    );
+    // One no daemon judged, such as a removed space's, is left to the command.
+    let targets = vec![set_of(&[52]), Target::Named(SpaceSelector::Id(id(70)))];
+    let judged = HashMap::from([(id(52), Offer::Accepted)]);
+    assert!(judge(targets, &Offers::new(judged, None), false).is_ok());
+}

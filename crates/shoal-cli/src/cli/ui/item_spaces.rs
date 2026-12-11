@@ -189,6 +189,12 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                 Ok(Target::Numbered(number, id))
             }
             Target::Set(set) => Ok(Target::Set(judged_set(set, offers, here)?)),
+            // An ID no daemon judged, such as a removed space's or a queued
+            // launch's, is left to the command, as `taken` offers it.
+            Target::Named(SpaceSelector::Id(id)) => {
+                taken(&id, offers, here).map_err(|why| anyhow!("space {id} is {why}"))?;
+                Ok(Target::Named(SpaceSelector::Id(id)))
+            }
             target => Ok(target),
         })
         .collect()
