@@ -432,11 +432,13 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |db| {
+                let before = crate::spaces::records::base_ref(db, &id);
                 db.execute(
                     "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
                     rusqlite::params![id, reference],
                 )?;
-                crate::spaces::records::put_records(db, &id)
+                crate::spaces::records::put_records(db, &id)?;
+                crate::spaces::records::journal_base_ref(db, &id, before)
             })
             .await
     }

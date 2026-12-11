@@ -644,11 +644,13 @@ impl Spaces {
         let (id, recorded_commit) = (workspace.id.clone(), commit.clone());
         self.store
             .write(move |db| {
+                let before = crate::spaces::records::base_ref(db, &id);
                 db.execute(
                     "UPDATE workspaces SET base_commit=?2,base_ref=?3 WHERE id=?1",
                     params![id, recorded_commit, reference],
                 )?;
-                crate::spaces::records::put_records(db, &id)
+                crate::spaces::records::put_records(db, &id)?;
+                crate::spaces::records::journal_base_ref(db, &id, before)
             })
             .await?;
         Ok(commit)

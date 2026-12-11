@@ -11,6 +11,7 @@ use shoal_store::transitions::Transition;
 use shoal_store::workspace_records::{StoredWorkspace, WorkspaceRecord};
 
 use crate::state::WorkspaceState;
+use shoal_protocol::events::SpaceEvent;
 
 shoal_store::lifecycle! {
     /// Where a workspace's lifecycle stands. An operation that holds it in a
@@ -58,8 +59,7 @@ pub fn move_keeping_error(
 }
 
 /// Move the workspace `id` to `to` while it holds one of `from`, with its
-/// record as `change` leaves it. The record goes in the move's own
-/// statement, since the triggers that journal a move read its error there.
+/// record as `change` leaves it, and journal the move.
 fn transition(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -71,10 +71,29 @@ fn transition(
         return Ok(Transition::Gone);
     };
     let stored = shoal_store::workspace_records::stored(&tx.state(), id).unwrap_or_default();
-    let record = Json::<WorkspaceRecord>::new(moved(stored, state, to, change));
+    let stored = moved(stored, state, to, change);
+    let error = stored.error.clone();
+    let record = Json::<WorkspaceRecord>::new(stored);
     let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])?;
     crate::spaces::records::put_records(tx, id)?;
+    if moved == Transition::Moved
+        && let Some(event) = journaled(state, to, error.as_deref())
+    {
+        shoal_store::journal::append_caused(tx, id, event, None, error.as_deref())?;
+    }
     Ok(moved)
+}
+
+/// The event a move from `from` to `to` journals, which ends with `error`:
+/// a workspace that became ready without an error, or one whose setup
+/// failed.
+fn journaled(from: WorkspaceState, to: WorkspaceState, error: Option<&str>) -> Option<SpaceEvent> {
+    use WorkspaceState::{Failed, Preparing, Ready, Reconciling};
+    match (from, to) {
+        (Preparing | Failed | Reconciling, Ready) if error.is_none() => Some(SpaceEvent::Ready),
+        (Preparing, Failed) => Some(SpaceEvent::SetupFailed),
+        _ => None,
+    }
 }
 
 /// The record of a workspace in `state` that moves to `to`, as `change`

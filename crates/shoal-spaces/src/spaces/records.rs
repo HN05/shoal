@@ -211,6 +211,22 @@ fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     Ok(deleted)
 }
 
+/// The ref the base of the workspace `id` came from, while it records one.
+pub(crate) fn base_ref(tx: &Write<'_>, id: &SpaceId) -> Option<String> {
+    let state = tx.state();
+    let workspace = shoal_store::spaces::workspace_row(&state, id)?;
+    workspace.base()?.reference.clone()
+}
+
+/// Give the journaled creation of the workspace `id` the ref its base came
+/// from, once it records one where it recorded none, `before`.
+pub(crate) fn journal_base_ref(tx: &Write<'_>, id: &SpaceId, before: Option<String>) -> Result<()> {
+    match (before, base_ref(tx, id)) {
+        (None, Some(reference)) => shoal_store::journal::amend_created_base(tx, id, &reference),
+        _ => Ok(()),
+    }
+}
+
 /// Put the records of the space `id` and its workspace as their rows now
 /// hold them, and remove those whose rows went. Each write of the rows
 /// does so until the records alone keep the spaces.

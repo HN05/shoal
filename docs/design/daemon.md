@@ -913,13 +913,14 @@ The code that makes a change records its event. A chat's events take the same
 recording path and shape as a workspace's, and name the space by its ID and
 kind. No event kind belongs to one kind of space for what both record.
 
-Store triggers detect the changes that rows record, such as a branch's
-rename, a workspace's readiness or a file's deletion, so that no write path or cascade
-is missed. A change that one writer makes to a record, such as a space's
-name or a completion, is journaled by that writer, since a trigger cannot
-tell which field of a record changed. A space's creation, its removal and
-its move below another parent are journaled by their writers too, since
-their events read the tree. A
+Store triggers detect the changes that rows record, such as a file's
+deletion, so that no write path or cascade is missed. A change that one
+writer makes to a record, such as a space's name or a completion, is
+journaled by that writer, since a trigger cannot tell which field of a record
+changed. A space's creation, its removal and its move below another parent
+are journaled by their writers too, since their events read the tree. So are
+a workspace's readiness, its failed setup, its branch's rename and the base
+its creation records, since they read the workspace's record. A
 migration's writes journal nothing:
 it rewrites what the store holds and changes no space, and the journal reads
 the tables in the current shapes, which an earlier version lacks. Once a

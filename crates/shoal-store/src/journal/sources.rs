@@ -36,7 +36,11 @@ pub(super) fn event(
     source: &str,
 ) -> Result<Option<Triggered>> {
     let build = match kind {
-        EventKind::Undone | EventKind::Renamed => built::<Empty>,
+        EventKind::Undone => built::<Empty>,
+        // The workspace triggers that core's migrations make until 475
+        // drops them; the workspaces' writers journal these events
+        // themselves.
+        EventKind::Renamed => built::<Empty>,
         EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
         EventKind::ReviewReady | EventKind::ReviewCleared => built::<Review>,

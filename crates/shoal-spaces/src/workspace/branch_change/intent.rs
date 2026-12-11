@@ -119,11 +119,13 @@ impl Spaces {
         let old_base = git::local_ref(workspace.require_branch("renaming a branch")?);
         self.store
             .write(move |tx| {
+                let before = branch(tx, &id);
                 tx.execute(
                     "UPDATE workspaces SET branch=?2 WHERE id=?1",
                     params![id, intent.branch],
                 )?;
                 crate::spaces::records::put_records(tx, &id)?;
+                journal_renamed(tx, &id, before)?;
                 let rebased = tx
                     .prepare(
                         "UPDATE workspaces SET base_ref=?3
@@ -168,12 +170,14 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
+                let before = branch(tx, &id);
                 tx.execute(
                     "UPDATE workspaces SET branch=?2,start_commit=NULL,made_for=NULL,builds_on=?3
                      WHERE id=?1",
                     params![id, intent.branch, builds_on],
                 )?;
                 crate::spaces::records::put_records(tx, &id)?;
+                journal_renamed(tx, &id, before)?;
                 if relates {
                     records.links().relate_assigned_prs(tx, &id)?;
                 }
@@ -208,6 +212,20 @@ impl Spaces {
 
 fn release(tx: &Write<'_>, workspace_id: &SpaceId) {
     tx.remove(&IntentWriter::new(), &Key::new(workspace_id.as_str()));
+}
+
+/// The branch the workspace `id` records, while it has one.
+fn branch(tx: &Write<'_>, id: &SpaceId) -> Option<BranchName> {
+    let state = tx.state();
+    shoal_store::spaces::workspace_row(&state, id).and_then(|workspace| workspace.branch().cloned())
+}
+
+/// Journal that the workspace `id` is on another branch than `before`.
+fn journal_renamed(tx: &Write<'_>, id: &SpaceId, before: Option<BranchName>) -> Result<()> {
+    if branch(tx, id) == before {
+        return Ok(());
+    }
+    shoal_store::journal::append(tx, id, shoal_protocol::events::SpaceEvent::Renamed)
 }
 
 #[cfg(test)]

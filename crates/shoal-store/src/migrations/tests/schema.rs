@@ -7,6 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 
 #[test]
 fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
+    use shoal_protocol::events::SpaceEvent;
     let mut db = Connection::open_in_memory()?;
     migrate(&mut db)?;
     seeded(&mut db, |tx| seeds::repository(tx, &repository()))?;
@@ -19,21 +20,19 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         seeds::rows_recorded(tx)?;
         crate::journal::created(tx, &SpaceId::from("w"))
     };
+    let w = SpaceId::from("w");
     let tx = crate::test_support::write(&mut db)?;
     created(&tx)?;
-    tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
+    crate::journal::append(&tx, &w, SpaceEvent::Ready)?;
     drop(tx);
     assert_eq!(journal_records(&db)?.len(), 0);
 
-    seeded(&mut db, created)?;
-    db.execute(
-        r#"UPDATE workspaces SET state='failed',record='{"error":"setup error"}' WHERE id='w'"#,
-        [],
-    )?;
-    db.execute(
-        "UPDATE workspaces SET state='ready',record='{}' WHERE id='w'",
-        [],
-    )?;
+    seeded(&mut db, |tx| {
+        created(tx)?;
+        let failed = SpaceEvent::SetupFailed;
+        crate::journal::append_caused(tx, &w, failed, None, Some("setup error"))?;
+        crate::journal::append(tx, &w, SpaceEvent::Ready)
+    })?;
     db.execute("DELETE FROM spaces WHERE id='w'", [])?;
     let records = journal_records(&db)?;
     let kinds: Vec<_> = records
@@ -102,6 +101,7 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
          UPDATE workspaces SET branch='fix/login' WHERE id='child';",
     )?;
     seeds::rows_recorded(&tx)?;
+    crate::journal::append(&tx, &SpaceId::from("child"), SpaceEvent::Renamed)?;
     for id in ["chat", "child"] {
         crate::journal::leaving(&tx, &SpaceId::from(id))?;
         tx.execute("DELETE FROM spaces WHERE id=?1", [id])?;
@@ -159,10 +159,7 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
         )?;
         crate::journal::created(tx, &SpaceId::from("w"))
     })?;
-    db.execute_batch(
-        "UPDATE workspaces SET base_commit='abc',base_ref='refs/heads/main' WHERE id='w';
-         UPDATE workspaces SET base_ref='refs/heads/other' WHERE id='w';",
-    )?;
+    crate::journal::amend_created_base(&db, &SpaceId::from("w"), "refs/heads/main")?;
     let created: Vec<_> = journal(&db)?
         .into_iter()
         .filter_map(|event| match event.event {

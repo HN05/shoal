@@ -24,3 +24,28 @@ shoal_store::stored_record! {
 struct Record {
     branch: BranchName,
 }
+
+/// The kinds of the journal's events of the space `id`.
+fn journaled(db: &rusqlite::Connection, id: &SpaceId) -> Vec<String> {
+    (shoal_store::test_support::journal::entries(db)
+        .unwrap()
+        .into_iter())
+    .filter(|entry| entry.space.as_ref() == Some(id))
+    .map(|entry| entry.kind)
+    .collect()
+}
+
+#[test]
+fn only_a_workspace_on_another_branch_journals_its_rename() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let id = shoal_store::test_support::seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let before = journaled(&tx, &id);
+    journal_renamed(&tx, &id, Some("fix".into())).unwrap();
+    assert_eq!(journaled(&tx, &id), before);
+    journal_renamed(&tx, &id, Some("old".into())).unwrap();
+    let after = journaled(&tx, &id);
+    assert_eq!(after[before.len()..], ["renamed"]);
+}

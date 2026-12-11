@@ -99,3 +99,35 @@ fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
     let left = crate::spaces::export::staying::left_below(&tx.state(), &"top".into());
     assert_eq!(left, Vec::<SpaceId>::new());
 }
+
+/// The base ref the newest journaled creation of the space `id` names.
+fn created_base(db: &rusqlite::Connection, id: &SpaceId) -> Option<String> {
+    let entries = shoal_store::test_support::journal::entries(db).unwrap();
+    let created = (entries.iter().rev())
+        .filter(|entry| entry.space.as_ref() == Some(id))
+        .find_map(|entry| match &entry.space_event()?.event {
+            shoal_protocol::events::SpaceEvent::Created { base_ref, .. } => Some(base_ref.clone()),
+            _ => None,
+        });
+    created.expect("a journaled creation")
+}
+
+#[test]
+fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let created = shoal_protocol::events::SpaceEvent::Created {
+        base_ref: None,
+        base_workspace: None,
+        parent: None,
+    };
+    shoal_store::journal::append(&tx, &id, created).unwrap();
+    seeds::base_ref(&tx, &id, "refs/heads/main").unwrap();
+    journal_base_ref(&tx, &id, Some("refs/heads/old".into())).unwrap();
+    assert_eq!(created_base(&tx, &id), None);
+    journal_base_ref(&tx, &id, None).unwrap();
+    assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
+}

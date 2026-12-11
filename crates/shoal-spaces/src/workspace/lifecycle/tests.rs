@@ -120,3 +120,26 @@ fn the_workspace_record_moves_as_the_state_column_does() {
     let record = lifecycle.moves.iter().copied().collect();
     assert_eq!(column, record);
 }
+
+#[test]
+fn a_move_to_ready_without_an_error_journals_that_the_workspace_is_ready() {
+    for from in [Preparing, Failed, WorkspaceState::Reconciling] {
+        let journaled = journaled(from, Ready, None);
+        assert!(
+            matches!(journaled, Some(SpaceEvent::Ready)),
+            "{from}: {journaled:?}"
+        );
+    }
+    assert!(journaled(Failed, Ready, Some("kept")).is_none());
+    assert!(journaled(Stopping, Ready, None).is_none());
+}
+
+#[test]
+fn only_a_preparing_workspace_that_fails_journals_its_setup_failed() {
+    let failed = journaled(Preparing, Failed, Some("exit 1"));
+    assert!(
+        matches!(failed, Some(SpaceEvent::SetupFailed)),
+        "{failed:?}"
+    );
+    assert!(journaled(Stopping, Failed, Some("stop failed")).is_none());
+}
