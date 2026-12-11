@@ -111,7 +111,7 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
         }
     };
     if let Some(claim) =
-        claims::records::holder(tx, ClaimKind::OperationStep, record.space.as_str())?
+        claims::records::holder(&tx.state(), ClaimKind::OperationStep, record.space.as_str())
     {
         SpaceOperations::claim(tx, id, claim.into())?;
     }

@@ -148,7 +148,11 @@ async fn an_unclaimed_write_waits_for_a_conflicting_claim() {
     let (_dir, claims) = claims().await;
     let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
     let writing = claims.write_unclaimed(items(&["a"]), |tx| {
-        super::records::held(tx, ClaimKind::SpaceItems, "a")
+        Ok(super::records::held(
+            &tx.state(),
+            ClaimKind::SpaceItems,
+            "a",
+        ))
     });
     tokio::pin!(writing);
 
@@ -218,12 +222,12 @@ async fn a_recorded_take_claims_only_when_its_record_does() {
     assert!(claims.try_take(items(&["a"])).await.unwrap().is_none());
 }
 
-/// Refuse every release of a claim, as a full disk refuses the store's
+/// Refuse every change to a claim, as a full disk refuses the store's
 /// writes, or stop refusing them.
 async fn refuse_releases(claims: &Claims, refusing: bool) {
     let sql = match refusing {
         true => {
-            "CREATE TEMP TRIGGER full BEFORE DELETE ON claims
+            "CREATE TEMP TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='claims'
                 BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;"
         }
         false => "DROP TRIGGER temp.full",
@@ -258,9 +262,13 @@ async fn the_holder_of_a_subject_is_the_claim_of_its_kind() {
     let step = Wanted::exclusive(ClaimKind::OperationStep, ["a"]);
     let step = claims.try_take(step).await.unwrap().unwrap();
     let holder = |subject: &'static str| {
-        claims
-            .store
-            .read(move |db| super::records::holder(db, ClaimKind::OperationStep, subject))
+        claims.store.read(move |db| {
+            Ok(super::records::holder(
+                db.state(),
+                ClaimKind::OperationStep,
+                subject,
+            ))
+        })
     };
 
     assert_eq!(holder("a").await.unwrap(), Some(step.id()));

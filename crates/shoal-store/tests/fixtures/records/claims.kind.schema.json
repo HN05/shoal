@@ -1,5 +1,9 @@
 {
   "$defs": {
+    "ClaimId": {
+      "format": "int64",
+      "type": "integer"
+    },
     "ClaimKind": {
       "enum": [
         "space_items",
@@ -33,6 +37,13 @@
         "saved_work"
       ],
       "type": "string"
+    },
+    "ClaimMode": {
+      "enum": [
+        "shared",
+        "exclusive"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -40,14 +51,29 @@
     "daemon_run": {
       "type": "string"
     },
+    "id": {
+      "$ref": "#/$defs/ClaimId"
+    },
     "kind": {
       "$ref": "#/$defs/ClaimKind"
+    },
+    "mode": {
+      "$ref": "#/$defs/ClaimMode"
+    },
+    "subjects": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [
+    "id",
     "kind",
+    "mode",
+    "subjects",
     "daemon_run"
   ],
-  "title": "StoredState",
+  "title": "StoredClaim",
   "type": "object"
 }

@@ -37,6 +37,7 @@ pub static CORE: Schema = Schema {
         AgentStateKind::INFO,
         TurnRetryKind::INFO,
         RecordedExecutionKind::INFO,
+        crate::claims::ClaimsKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };

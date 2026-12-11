@@ -301,9 +301,8 @@ macro_rules! operations_kind {
             {
                 const REFERENCES: &'static [$crate::kinds::Reference<Self::Record>] = &[
                     $crate::__operation_subjects!($target($($subjects)*)),
-                    $crate::kinds::Reference::table_cleared(
+                    $crate::kinds::Reference::kind_cleared::<$crate::claims::ClaimsKind>(
                         "claim",
-                        ("claims", "id"),
                         $crate::operation_kinds::StoredOperation::claim_key,
                         $crate::operation_kinds::StoredOperation::unclaimed,
                     ),

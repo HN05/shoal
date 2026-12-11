@@ -1,14 +1,14 @@
 //! Starting a space's watches from a read made now, so that they report
 //! only what changes after it.
 use anyhow::Result;
-use rusqlite::Connection;
+
 use shoal_daemon_base::claims::{self, ClaimKind};
 use shoal_daemon_base::{log, signals::Wake};
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{items::reference::ItemRef, updates::UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use tokio::sync::watch;
 
 use super::{
@@ -171,7 +171,7 @@ fn start_followed(
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
         }
-        if shoal_changing(tx, &url)? {
+        if shoal_changing(&tx.state(), &url) {
             record.own_change_running(starting.read_at);
         }
         let replayed = (record.pending.iter()).any(|update| update.kind == UpdateKind::Merged);
@@ -199,13 +199,13 @@ struct Started {
 /// sections of the item `url` on its own, as the poll or read recording it
 /// commits: a change that claims it later comes after the read, and one
 /// that released it was recorded first.
-pub(super) fn shoal_changing(db: &Connection, url: &str) -> Result<bool> {
+pub(super) fn shoal_changing(state: &State, url: &str) -> bool {
     // Dependency and section changes claim the item by its identity, which
     // every URL of it shares.
     let identity = (url.parse::<ItemRef>()).map_or_else(|_| url.to_owned(), |item| item.identity());
-    Ok(claims::records::held(db, ClaimKind::IssueAssignees, url)?
-        || claims::records::held(db, ClaimKind::IssueDependencies, &identity)?
-        || claims::records::held(db, ClaimKind::BlockerSections, &identity)?)
+    claims::records::held(state, ClaimKind::IssueAssignees, url)
+        || claims::records::held(state, ClaimKind::IssueDependencies, &identity)
+        || claims::records::held(state, ClaimKind::BlockerSections, &identity)
 }
 
 #[cfg(test)]

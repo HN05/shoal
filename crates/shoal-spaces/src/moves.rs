@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Connection;
+
 use shoal_daemon_base::claims::{self, Claim, ClaimId, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -14,7 +14,7 @@ use crate::protocol::operations::{Ended, OperationSpec, Outcome};
 use crate::refusal::{Reason, Refusal};
 use crate::transfer::{Carrying, DeferredMove, MoveDestination, MoveOrder, MoveRecord, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 mod steps;
 mod waits;
@@ -38,12 +38,13 @@ pub(crate) fn refuse_parted_waits(
 
 /// The spaces the claim of a move's step on `space` holds, which its order
 /// names; none without such a claim.
-fn ordered_with(db: &Connection, space: &SpaceId) -> Result<Vec<SpaceId>> {
-    let Some(claim) = claims::records::holder(db, ClaimKind::OperationStep, space.as_str())? else {
-        return Ok(Vec::new());
+fn ordered_with(state: &State, space: &SpaceId) -> Vec<SpaceId> {
+    let Some(claim) = claims::records::holder(state, ClaimKind::OperationStep, space.as_str())
+    else {
+        return Vec::new();
     };
-    let subjects = claims::records::subjects(db, claim)?;
-    Ok(subjects.into_iter().map(SpaceId::from).collect())
+    let subjects = claims::records::subjects(state, claim);
+    subjects.into_iter().map(SpaceId::from).collect()
 }
 
 /// Runs at startup and then every [`INTERRUPTED_MOVES_INTERVAL`].
@@ -300,7 +301,7 @@ impl Spaces {
     ) -> Result<HashSet<SpaceId>> {
         let space = record.space.clone();
         let ordered = (self.store)
-            .read(move |db| ordered_with(db, &space))
+            .read(move |db| Ok(ordered_with(db.state(), &space)))
             .await?;
         let mut moved = self
             .moved_spaces(daemon, &ordered, &record.carrying)

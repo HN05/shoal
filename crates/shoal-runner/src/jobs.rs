@@ -9,12 +9,12 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use tokio::{sync::Notify, time::Instant};
 
 use anyhow::Result;
-use rusqlite::Connection;
 
 use crate::{Runner, log};
 use shoal_core::config::repo::runner_labels;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_daemon_base::jobs::JobStop;
+use shoal_store::State;
 
 mod cancels;
 pub(crate) mod claimed;
@@ -321,6 +321,6 @@ fn host_labels(configured: &[String]) -> Vec<String> {
 
 /// Whether the job `entry` is being claimed, read in its reader's
 /// transaction.
-fn claiming(db: &Connection, entry: &QueueEntryId) -> Result<bool> {
-    records::held(db, ClaimKind::JobClaim, entry.as_str())
+fn claiming(state: &State, entry: &QueueEntryId) -> bool {
+    records::held(state, ClaimKind::JobClaim, entry.as_str())
 }

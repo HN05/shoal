@@ -14,6 +14,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::PermissionsConfig;
 use shoal_protocol::executions::{Restorer, Stage};
 use shoal_store::among::Among;
+use shoal_store::claims::ClaimsKind;
 use shoal_store::kinds::{Index, Lifecycle, Reference};
 use shoal_store::{Key, Read, State, Write, exists};
 
@@ -67,9 +68,8 @@ shoal_store::stored_record! {
 }
 
 /// The release of the claim that restores what was saved clears it.
-const CLAIM: Reference<StoredSaved> = Reference::table_cleared(
+const CLAIM: Reference<StoredSaved> = Reference::kind_cleared::<ClaimsKind>(
     "claim",
-    ("claims", "id"),
     |saved| {
         saved
             .claim

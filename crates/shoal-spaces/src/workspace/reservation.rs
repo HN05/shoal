@@ -145,7 +145,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                require_resources_free(db, &id)?;
+                require_resources_free(db.state(), &id)?;
                 let from = reservable_from(db, &id, None, RemovalRules::default())?;
                 match lifecycle(db, &id)? {
                     Some(Lifecycle { state, .. }) if from.contains(&state) => Ok(()),
@@ -175,7 +175,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 // A permit hook excludes lifecycle transitions while it runs.
-                require_resources_free(tx, &id)?;
+                require_resources_free(&tx.state(), &id)?;
                 hold(tx, &id, state, rules, abandon)
             })
             .await

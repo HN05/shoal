@@ -241,7 +241,7 @@ fn record_observations(
         let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.observed_at);
         let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
         // Recorded as the spaces' own once changed.
-        if super::start::shoal_changing(tx, &url)? {
+        if super::start::shoal_changing(&tx.state(), &url) {
             record.own_change_running(observed_at);
         }
         // Updates still pending are observed again, not anew.

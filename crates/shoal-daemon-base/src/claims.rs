@@ -9,7 +9,7 @@ use anyhow::Result;
 use backon::ExponentialBuilder;
 use shoal_protocol::profile::{self, Kind, Source};
 use shoal_retry::Delays;
-use shoal_store::{Store, Write};
+use shoal_store::{State, Store, Write};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::{Duration, Instant};
@@ -24,113 +24,7 @@ pub mod records;
 #[cfg(test)]
 mod tests;
 
-shoal_states::states! {
-    /// What a claim orders, which says what its subjects name.
-    ClaimKind: Variants {
-        /// A space's linked items, links, completion and polls against its
-        /// cleanup, by space ID.
-        SpaceItems => "space_items",
-        /// A space's lifecycle against its permit hooks: a hook claims it
-        /// exclusively, an operation shared, by space ID.
-        SpaceResources => "space_resources",
-        /// Announcing an approval request against withdrawing it, by the
-        /// request's key.
-        Announcement => "announcement",
-        /// Changing an issue's assignees on its forge, by the issue's URL.
-        IssueAssignees => "issue_assignees",
-        /// Changing the dependencies that record blockers on an issue's
-        /// forge, with what Shoal records of them, by the issue's URL.
-        IssueDependencies => "issue_dependencies",
-        /// Changing the sections that list blockers in an issue's or PR's
-        /// body, with what Shoal records of them, by the item's identity.
-        BlockerSections => "blocker_sections",
-        /// Rewriting an issue's or PR's body, from its read to its write, so
-        /// no rewrite loses another's, by the item's identity.
-        ItemBody => "item_body",
-        /// Reopening a removed space's record here against moving it to
-        /// another machine, by space ID.
-        RemovalRecord => "removal_record",
-        /// Creating a workspace's worktree from its seed, which removal and
-        /// setup wait for, by space ID.
-        Creation => "creation",
-        /// Registering, moving and removing repositories against what
-        /// relies on the registered ones, under one subject.
-        Registry => "registry",
-        /// Firing triggers and the triggers' passes, so a trigger never
-        /// fires twice for one time, under one subject.
-        TriggerFiring => "trigger_firing",
-        /// Rerunning the CI jobs Shoal ended and handing those cut off to
-        /// the hub, so no job reruns twice, under one subject.
-        JobReruns => "job_reruns",
-        /// Claiming an admitted CI job, from its workspace's creation to
-        /// its runner's launch, by queue entry ID.
-        JobClaim => "job_claim",
-        /// A pause's stop of this machine's work and hand-over of its
-        /// spaces, which refuses an unpause, under one subject.
-        PauseStop => "pause_stop",
-        /// Pausing or unpausing this machine against the other, so an
-        /// unpause never resumes admission under a new pause, under one
-        /// subject.
-        PauseChange => "pause_change",
-        /// Recording a space's agent state report, with what it changes,
-        /// against its other reports, by space ID.
-        ReportOrder => "report_order",
-        /// Closing a terminal place against moving its ownership to
-        /// another space, by the place's host, server and ID.
-        Place => "place",
-        /// Admitting an agent to a space, until it is tracked, against
-        /// recording the space's conversion, by space ID.
-        AgentAdmission => "agent_admission",
-        /// The agent queue's admission against what changes its entries,
-        /// under one subject.
-        QueueAdmission => "queue_admission",
-        /// A review request's handoff to its reviewer, from the plan read
-        /// to the reviewer's message, against another request of the same
-        /// work, by the reviewed workspace's ID or the PR's URL.
-        ReviewRequest => "review_request",
-        /// Deciding on a space's restart, by a request or the daemon, by
-        /// space ID.
-        RestartDecision => "restart_decision",
-        /// Carrying out the restart recorded for a space, until it ends,
-        /// by space ID.
-        RestartAction => "restart_action",
-        /// Joining a hub against leaving it, under one subject.
-        Membership => "membership",
-        /// Renaming a member of the hub against telling the member its
-        /// name, until it answers, by member ID.
-        MemberName => "member_name",
-        /// Delivering what the hub holds for a member, so a call a delivery
-        /// finds sent was sent by an earlier daemon run, by member ID.
-        HubDelivery => "hub_delivery",
-        /// A machine's round of a kind of shared item, which compares its
-        /// items with the hub's copies and takes them, by the kind's name.
-        SharedRound => "shared_round",
-        /// Uploading a package of a space to the hub, so a package built
-        /// later arrives later, by space ID.
-        PackageUpload => "package_upload",
-        /// Carrying out a step of an operation its subsystem records, whose
-        /// row names the claim, by the operation's subject.
-        OperationStep => "operation_step",
-        /// Restoring what an execution saved for `shoal resume`, from the
-        /// restore's claim until its agent starts, by execution ID.
-        SavedWork => "saved_work",
-    }
-}
-
-shoal_states::states! {
-    /// Whether a claim shares its subjects with other shared claims.
-    ClaimMode {
-        Shared => "shared",
-        Exclusive => "exclusive",
-    }
-}
-
-impl ClaimMode {
-    /// Whether a claim of this mode conflicts with one held in `held`.
-    pub fn conflicts_with(self, held: ClaimMode) -> bool {
-        self == ClaimMode::Exclusive || held == ClaimMode::Exclusive
-    }
-}
+pub use shoal_store::claims::{ClaimId, ClaimKind, ClaimMode};
 
 /// The one subject of a registry claim.
 pub const REGISTRY: &str = "registry";
@@ -153,52 +47,6 @@ impl DaemonRun {
 impl Default for DaemonRun {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// A recorded claim's ID, which a record that the claim's release clears
-/// keeps as its number.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
-)]
-#[serde(transparent)]
-pub struct ClaimId(i64);
-
-#[cfg(any(test, feature = "test-support"))]
-impl ClaimId {
-    /// The claim `id`, which a test names without recording it.
-    pub fn for_test(id: i64) -> Self {
-        Self(id)
-    }
-}
-
-/// The claim's ID as its row keeps it, which an operation's record names.
-impl From<ClaimId> for i64 {
-    fn from(claim: ClaimId) -> Self {
-        claim.0
-    }
-}
-
-impl rusqlite::ToSql for ClaimId {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
-        self.0.to_sql()
-    }
-}
-
-/// A column that references a claim, which its row reads back to release it.
-impl rusqlite::types::FromSql for ClaimId {
-    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
-        i64::column_result(value).map(Self)
     }
 }
 
@@ -295,7 +143,7 @@ impl Claims {
         // request whose client hung up, drops what it took, which releases
         // it, instead of leaving it claimed.
         let taken = tokio::spawn(async move {
-            let taken = store.write_unannounced(move |tx| records::take(tx, &run, &wanted));
+            let taken = store.write_unannounced(move |tx| Ok(records::take(tx, &run, &wanted)));
             anyhow::Ok(taken.await?.map(|id| Claim {
                 id,
                 kind,
@@ -329,12 +177,15 @@ impl Claims {
         // In a task of its own, as `try_take` is.
         let taken = tokio::spawn(async move {
             let taken = store.write(move |tx| {
-                let Some(id) = records::take(tx, &run, &wanted)? else {
+                let Some(id) = records::take(tx, &run, &wanted) else {
                     return Ok(None);
                 };
                 match record(tx, id)? {
                     Some(recorded) => Ok(Some((id, recorded))),
-                    None => records::release(tx, id).map(|_| None),
+                    None => {
+                        let _ = records::release(tx, id);
+                        Ok(None)
+                    }
                 }
             });
             anyhow::Ok(taken.await?.map(|(id, recorded)| {
@@ -368,10 +219,12 @@ impl Claims {
             released.borrow_and_update();
             let unclaimed = wanted.clone();
             let written = (self.store)
-                .write(move |tx| match records::conflicts(tx, &unclaimed)? {
-                    true => Ok(Err(operation)),
-                    false => operation(tx).map(Ok),
-                })
+                .write(
+                    move |tx| match records::conflicts(&tx.state(), &unclaimed) {
+                        true => Ok(Err(operation)),
+                        false => operation(tx).map(Ok),
+                    },
+                )
                 .await?;
             match written {
                 Ok(written) => {
@@ -463,7 +316,7 @@ impl Claims {
     pub async fn conflicts(&self, wanted: &Wanted) -> Result<bool> {
         let wanted = wanted.clone();
         (self.store)
-            .read(move |db| records::conflicts(db, &wanted))
+            .read(move |db| Ok(records::conflicts(db.state(), &wanted)))
             .await
     }
 
@@ -471,7 +324,7 @@ impl Claims {
     pub async fn is_claimed(&self, kind: ClaimKind, subject: &str) -> Result<bool> {
         let subject = subject.to_owned();
         (self.store)
-            .read(move |db| records::held(db, kind, &subject))
+            .read(move |db| Ok(records::held(db.state(), kind, &subject)))
             .await
     }
 
@@ -510,7 +363,7 @@ impl Claims {
     pub async fn release_earlier_runs(&self) -> Result<()> {
         let run = self.run.clone();
         let wakes = (self.store)
-            .write_unannounced(move |tx| records::release_other_runs(tx, &run))
+            .write_unannounced(move |tx| Ok(records::release_other_runs(tx, &run)))
             .await?;
         self.signals.wake(wakes);
         Ok(())
@@ -534,8 +387,8 @@ fn count_wait(kind: ClaimKind, waited: Duration) {
 /// Refuse, with [`ResourcesBusy`], a lifecycle transition of the space `id`
 /// that its own transaction makes while a permit hook there claims its
 /// resources.
-pub fn require_resources_free(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
-    match records::held_exclusively(db, ClaimKind::SpaceResources, id.as_str())? {
+pub fn require_resources_free(state: &State, id: &SpaceId) -> Result<()> {
+    match records::held_exclusively(state, ClaimKind::SpaceResources, id.as_str()) {
         true => Err(ResourcesBusy.into()),
         false => Ok(()),
     }
@@ -586,7 +439,8 @@ impl Release {
     /// for the task leaves it to finish. None without a runtime, whose wait
     /// nothing needs to wake.
     fn detach(self, id: ClaimId) -> Option<JoinHandle<Result<()>>> {
-        let queued = (self.store).try_queue_write_unannounced(move |tx| records::release(tx, id));
+        let queued =
+            (self.store).try_queue_write_unannounced(move |tx| Ok(records::release(tx, id)));
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             if queued.is_none() {
                 log!("claim {id:?} left for the next daemon run to release");
@@ -630,7 +484,7 @@ impl Release {
 
     async fn release(&self, id: ClaimId) -> Result<crate::signals::Wakes> {
         (self.store)
-            .write_unannounced(move |tx| records::release(tx, id))
+            .write_unannounced(move |tx| Ok(records::release(tx, id)))
             .await
     }
 }

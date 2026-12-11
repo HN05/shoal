@@ -39,6 +39,18 @@ pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
     Ok(())
 }
 
+/// Record `claim` as a daemon run holds it, for a test of a record that
+/// refers to it.
+pub fn claim(tx: &Write<'_>, claim: crate::claims::StoredClaim) {
+    tx.put(&crate::claims::ClaimsWriter::new(), claim);
+}
+
+/// Release the claim `id`, as its daemon run does, for a test of what its
+/// release clears.
+pub fn release_claim(tx: &Write<'_>, id: crate::claims::ClaimId) {
+    tx.remove(&crate::claims::ClaimsWriter::new(), &crate::claims::key(id));
+}
+
 /// Record that the agent of the space `id`, which Shoal did not launch,
 /// reports `state`.
 pub fn agent_state(tx: &Write<'_>, id: &SpaceId, state: shoal_protocol::state::AgentState) {

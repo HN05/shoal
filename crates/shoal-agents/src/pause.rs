@@ -127,7 +127,7 @@ fn record_pause(tx: &Write<'_>, now: UnixTime) -> Result<UnixTime> {
 /// Forget this machine's pause, refused while its stop still claims this
 /// machine's work; since when it was paused.
 fn clear_stopped_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
-    if records::conflicts(tx, &Wanted::sole(ClaimKind::PauseStop))? {
+    if records::conflicts(&tx.state(), &Wanted::sole(ClaimKind::PauseStop)) {
         return Err(Refusal::new(
             Reason::NotReady,
             "this machine's pause still stops its work and hands its spaces over; shoal unpause works once the handed_over alert says where they went",

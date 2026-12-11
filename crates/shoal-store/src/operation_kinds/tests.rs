@@ -7,13 +7,10 @@ use super::*;
 use crate::test_kinds::{HostOperations, QueuedHosts, SCHEMAS};
 use crate::test_support::{migrated_with, write_with};
 
-/// A database with the tests' kinds, two hosts and a claim.
+/// A database with the tests' kinds and two hosts.
 fn database() -> Result<Connection> {
     let db = migrated_with(SCHEMAS)?;
-    db.execute_batch(
-        "INSERT INTO hosts VALUES ('a'), ('b');
-         INSERT INTO claims(id) VALUES (7);",
-    )?;
+    db.execute_batch("INSERT INTO hosts VALUES ('a'), ('b');")?;
     Ok(db)
 }
 
@@ -75,11 +72,22 @@ fn a_released_claim_leaves_the_operation_unclaimed() -> Result<()> {
     let mut db = database()?;
     let tx = write_with(&mut db, SCHEMAS)?;
     let id = started(&tx, "a", QueueState::Queued);
+    let claim = crate::claims::ClaimId::new(7);
+    crate::test_support::seeds::claim(
+        &tx,
+        crate::claims::StoredClaim {
+            id: claim,
+            kind: crate::claims::ClaimKind::OperationStep,
+            mode: crate::claims::ClaimMode::Exclusive,
+            subjects: vec!["a".into()],
+            daemon_run: "run".into(),
+        },
+    );
     HostOperations::claim(&tx, id, 7)?;
     tx.commit()?;
     let tx = write_with(&mut db, SCHEMAS)?;
     assert!(get::<HostOperations>(&tx.state(), id).unwrap().claimed());
-    tx.execute("DELETE FROM claims WHERE id=7", [])?;
+    crate::test_support::seeds::release_claim(&tx, claim);
     tx.commit()?;
     let tx = write_with(&mut db, SCHEMAS)?;
     assert!(!get::<HostOperations>(&tx.state(), id).unwrap().claimed());

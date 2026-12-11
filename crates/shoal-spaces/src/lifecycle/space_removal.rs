@@ -165,7 +165,7 @@ impl Spaces {
         // space's resources, so the removal is refused while a hook runs.
         let hooked = id.to_owned();
         (self.store)
-            .read(move |db| claims::require_resources_free(db, &hooked))
+            .read(move |db| claims::require_resources_free(db.state(), &hooked))
             .await?;
         ensure!(
             !removal.refuses_holds() || !self.user_holds(id),

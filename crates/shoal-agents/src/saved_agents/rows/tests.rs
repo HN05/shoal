@@ -233,7 +233,7 @@ fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<
 
     // Releasing the claim clears it from the record as its write commits.
     let held = claim_of(&tx.state(), &execution).expect("the claim the restore took");
-    let _ = shoal_daemon_base::claims::records::release(&tx, held)?;
+    let _ = shoal_daemon_base::claims::records::release(&tx, held);
     tx.commit()?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
     assert!(claim(&tx, &run, &execution).is_ok());
@@ -259,7 +259,9 @@ fn forgetting_a_claimed_agent_releases_its_claim() -> Result<()> {
     let _ = forget(&tx, &space, std::slice::from_ref(&execution))?;
 
     assert!(of_space(&tx.state(), &space).is_empty());
-    assert!(!shoal_store::exists(&tx, "SELECT 1 FROM claims", [])?);
+    let state = tx.state();
+    let mut claims = state.all::<shoal_store::claims::ClaimsKind>();
+    assert!(claims.next().is_none());
     Ok(())
 }
 

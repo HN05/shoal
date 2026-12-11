@@ -344,14 +344,16 @@ async fn telling_a_name_is_tried_again_while_its_claim_cannot_be_recorded() {
     let registration = hub.links.register(&laptop.id, "laptop").unwrap();
     registration.serve_calls(link.opener.clone());
     // As when the store fails to write.
-    let moved = |from: &'static str, to: &'static str| {
-        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
-        (hub.store).write(move |tx| Ok(tx.execute_batch(&sql)?))
-    };
-    moved("claims", "claims_away").await.unwrap();
+    let refusing = |sql: &'static str| (hub.store).write(move |tx| Ok(tx.execute_batch(sql)?));
+    refusing(
+        "CREATE TEMP TRIGGER full BEFORE INSERT ON log WHEN NEW.kind='claims'
+            BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+    )
+    .await
+    .unwrap();
 
     let failed = hub.told_recorded_name(&laptop.id).await;
-    moved("claims_away", "claims").await.unwrap();
+    refusing("DROP TRIGGER temp.full").await.unwrap();
     let recovered = hub.told_recorded_name(&laptop.id).await;
 
     assert_eq!((failed, recovered), (false, true));

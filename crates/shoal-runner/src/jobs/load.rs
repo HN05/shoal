@@ -62,7 +62,7 @@ impl Runner {
                 let executions = records.executions().recorded_executions(tx.state());
                 let mut claimed = Vec::new();
                 for job in super::claimed::claims(tx.state()) {
-                    let claiming = super::claiming(tx, &job.id)?;
+                    let claiming = super::claiming(tx.state(), &job.id);
                     claimed.push((job, claiming));
                 }
                 Ok((admitted, claimed, executions))

@@ -1,0 +1,264 @@
+[
+  {
+    "daemon_run": "run",
+    "id": 1,
+    "kind": "space_items",
+    "mode": "exclusive",
+    "subjects": [
+      "one",
+      "two"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 2,
+    "kind": "space_resources",
+    "mode": "shared",
+    "subjects": [
+      "space_resources"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 3,
+    "kind": "announcement",
+    "mode": "shared",
+    "subjects": [
+      "announcement"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 4,
+    "kind": "issue_assignees",
+    "mode": "shared",
+    "subjects": [
+      "issue_assignees"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 5,
+    "kind": "issue_dependencies",
+    "mode": "shared",
+    "subjects": [
+      "issue_dependencies"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 6,
+    "kind": "blocker_sections",
+    "mode": "shared",
+    "subjects": [
+      "blocker_sections"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 7,
+    "kind": "item_body",
+    "mode": "shared",
+    "subjects": [
+      "item_body"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 8,
+    "kind": "removal_record",
+    "mode": "shared",
+    "subjects": [
+      "removal_record"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 9,
+    "kind": "creation",
+    "mode": "shared",
+    "subjects": [
+      "creation"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 10,
+    "kind": "registry",
+    "mode": "shared",
+    "subjects": [
+      "registry"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 11,
+    "kind": "trigger_firing",
+    "mode": "shared",
+    "subjects": [
+      "trigger_firing"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 12,
+    "kind": "job_reruns",
+    "mode": "shared",
+    "subjects": [
+      "job_reruns"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 13,
+    "kind": "job_claim",
+    "mode": "shared",
+    "subjects": [
+      "job_claim"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 14,
+    "kind": "pause_stop",
+    "mode": "shared",
+    "subjects": [
+      "pause_stop"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 15,
+    "kind": "pause_change",
+    "mode": "shared",
+    "subjects": [
+      "pause_change"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 16,
+    "kind": "report_order",
+    "mode": "shared",
+    "subjects": [
+      "report_order"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 17,
+    "kind": "place",
+    "mode": "shared",
+    "subjects": [
+      "place"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 18,
+    "kind": "agent_admission",
+    "mode": "shared",
+    "subjects": [
+      "agent_admission"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 19,
+    "kind": "queue_admission",
+    "mode": "shared",
+    "subjects": [
+      "queue_admission"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 20,
+    "kind": "review_request",
+    "mode": "shared",
+    "subjects": [
+      "review_request"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 21,
+    "kind": "restart_decision",
+    "mode": "shared",
+    "subjects": [
+      "restart_decision"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 22,
+    "kind": "restart_action",
+    "mode": "shared",
+    "subjects": [
+      "restart_action"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 23,
+    "kind": "membership",
+    "mode": "shared",
+    "subjects": [
+      "membership"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 24,
+    "kind": "member_name",
+    "mode": "shared",
+    "subjects": [
+      "member_name"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 25,
+    "kind": "hub_delivery",
+    "mode": "shared",
+    "subjects": [
+      "hub_delivery"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 26,
+    "kind": "shared_round",
+    "mode": "shared",
+    "subjects": [
+      "shared_round"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 27,
+    "kind": "package_upload",
+    "mode": "shared",
+    "subjects": [
+      "package_upload"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 28,
+    "kind": "operation_step",
+    "mode": "shared",
+    "subjects": [
+      "operation_step"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 29,
+    "kind": "saved_work",
+    "mode": "shared",
+    "subjects": [
+      "saved_work"
+    ]
+  }
+]

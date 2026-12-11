@@ -411,6 +411,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-refs",
     "shoal-selectors",
+    "shoal-states",
 ]
 dev-dependencies = ["shoal-core"]
 

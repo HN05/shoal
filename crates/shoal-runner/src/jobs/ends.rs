@@ -154,7 +154,7 @@ impl Runner {
         self.store
             .read(move |db| {
                 let recorded = super::claimed::records::get(db.state(), &id).is_some();
-                Ok(recorded || super::claiming(db, &id)?)
+                Ok(recorded || super::claiming(db.state(), &id))
             })
             .await
     }

@@ -19,7 +19,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 12,
+    version: 13,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[8],
@@ -84,6 +84,11 @@ const MIGRATIONS: &[Migration] = &[
         12,
         include_str!("migrations/0012_alerts_in_records.sql"),
         Some(Step::Before(records::move_alerts)),
+    ),
+    (
+        13,
+        include_str!("migrations/0013_claims_in_records.sql"),
+        Some(Step::Before(records::move_claims)),
     ),
 ];
 

@@ -407,6 +407,10 @@ covers subjects of one kind, such as spaces or issues, and takes them all at
 once, so claims over overlapping sets cannot deadlock. A shared claim admits
 other shared ones; an exclusive one admits none.
 
+Claims are records of a core kind that only `shoal-daemon-base` writes, so
+a record of any schema can refer to the claim that carries out its step,
+such as an operation's. A claim's release clears each such reference.
+
 A claim names the daemon run that made it. Startup releases the claims of
 earlier runs before it serves requests, so a crash never leaves anything
 claimed. A wait for a claim subscribes to `Signals` before each attempt, and
