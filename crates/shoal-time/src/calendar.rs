@@ -1,9 +1,7 @@
-//! A time broken down into calendar fields.
 use jiff::{Timestamp, tz::TimeZone};
 
 use crate::UnixTime;
 
-/// A date and time of day, with months and days counted from 1.
 pub(crate) struct Calendar {
     pub(crate) year: i64,
     pub(crate) month: i64,
@@ -14,19 +12,14 @@ pub(crate) struct Calendar {
 }
 
 impl Calendar {
-    /// The time in UTC, or `None` past the years a calendar holds.
     pub(crate) fn utc(time: UnixTime) -> Option<Self> {
         in_zone(time, TimeZone::UTC)
     }
 
-    /// The time in the local time zone, or `None` where the system names
-    /// none, such as wasm32 in a browser, or past the years a calendar holds.
     pub(crate) fn local(time: UnixTime) -> Option<Self> {
         in_zone(time, TimeZone::try_system().ok()?)
     }
 
-    /// Days from 1970-01-01 to this date, so two dates subtract to the
-    /// number of midnights between them whatever the UTC offset.
     pub(crate) fn civil_day(&self) -> i64 {
         // Howard Hinnant's days_from_civil, with years starting in March.
         let year = self.year - i64::from(self.month <= 2);
@@ -39,7 +32,6 @@ impl Calendar {
     }
 }
 
-/// The fields of `time` in `zone`, or `None` past the range a calendar holds.
 fn in_zone(time: UnixTime, zone: TimeZone) -> Option<Calendar> {
     let date = zone.to_datetime(Timestamp::from_second(time.seconds()).ok()?);
     Some(Calendar {

@@ -113,7 +113,6 @@ fn times_are_json_numbers_and_sqlite_integers() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// About noon today in the local time zone.
 fn noon_today() -> UnixTime {
     let now = UnixTime::now();
     let Some(local) = Calendar::local(now) else {

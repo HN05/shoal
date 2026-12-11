@@ -13,8 +13,6 @@ use std::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// A wall-clock time in whole Unix seconds, a JSON number and an SQLite
-/// INTEGER on the wire and on disk.
 #[derive(
     Debug,
     Clone,
@@ -34,10 +32,8 @@ pub struct UnixTime(i64);
 
 impl UnixTime {
     pub const EPOCH: Self = Self(0);
-    /// The latest representable time, for a deadline that never comes.
     pub const MAX: Self = Self(i64::MAX);
 
-    /// The current time, or the epoch when the clock is before it.
     pub fn now() -> Self {
         Self::from_system_time(SystemTime::now())
     }
@@ -46,17 +42,14 @@ impl UnixTime {
         Self(seconds)
     }
 
-    /// The whole Unix seconds, for arithmetic in other units of time.
     pub const fn seconds(self) -> i64 {
         self.0
     }
 
-    /// The whole seconds of `time`, or the epoch for a time before it.
     pub fn from_system_time(time: SystemTime) -> Self {
         Self::EPOCH + time.duration_since(UNIX_EPOCH).unwrap_or_default()
     }
 
-    /// This time on the system clock, as file times take it.
     pub fn system_time(self) -> SystemTime {
         let seconds = Duration::from_secs(self.0.unsigned_abs());
         if self.0 < 0 {
@@ -66,29 +59,22 @@ impl UnixTime {
         }
     }
 
-    /// How long after `earlier` this is, or zero when it is not later.
     pub fn duration_since(self, earlier: Self) -> Duration {
         Duration::from_secs(self.0.saturating_sub(earlier.0).try_into().unwrap_or(0))
     }
 
-    /// How far apart this and `other` are, whichever is later.
     pub fn abs_diff(self, other: Self) -> Duration {
         Duration::from_secs(self.0.abs_diff(other.0))
     }
 
-    /// `YYYY-MM-DD HH:MM` in the local time zone.
     pub fn local_minutes(self) -> String {
         self.local(false)
     }
 
-    /// `YYYY-MM-DD HH:MM:SS` in the local time zone.
     pub fn local_seconds(self) -> String {
         self.local(true)
     }
 
-    /// When this happened, read at `now`: `HH:MM` on the same local day,
-    /// otherwise the whole days, weeks, months or years since that day, such
-    /// as `1 day ago` or `3 weeks ago`. A time after `now` shows its time.
     pub fn local_ago(self, now: Self) -> String {
         let (Some(then), Some(today)) = (Calendar::local(self), Calendar::local(now)) else {
             return self.to_string();
@@ -99,9 +85,6 @@ impl UnixTime {
         }
     }
 
-    /// `YYYY-MM-DDTHH:MM:SSZ`, RFC 3339 in UTC, as protocols that read a
-    /// timestamp as text take it, or `None` past the years a calendar
-    /// holds.
     pub fn utc_rfc3339(self) -> Option<String> {
         let utc = Calendar::utc(self)?;
         Some(format!(
@@ -110,8 +93,6 @@ impl UnixTime {
         ))
     }
 
-    /// The time an RFC 3339 timestamp names, in whole seconds, as agent
-    /// tools write it; `None` for other text.
     pub fn from_rfc3339(text: &str) -> Option<Self> {
         let timestamp: jiff::Timestamp = text.parse().ok()?;
         Some(Self(timestamp.as_second()))
@@ -133,7 +114,6 @@ impl UnixTime {
     }
 }
 
-/// Whole seconds later, saturating at [`UnixTime::MAX`].
 impl Add<Duration> for UnixTime {
     type Output = Self;
 
@@ -142,7 +122,6 @@ impl Add<Duration> for UnixTime {
     }
 }
 
-/// Whole seconds earlier, saturating at the earliest representable time.
 impl Sub<Duration> for UnixTime {
     type Output = Self;
 
@@ -151,15 +130,12 @@ impl Sub<Duration> for UnixTime {
     }
 }
 
-/// The seconds as a number, as a fallback where no local time can be shown.
 impl fmt::Display for UnixTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
     }
 }
 
-/// The seconds as [`Display`](fmt::Display) writes them, such as in a
-/// picker's row.
 impl FromStr for UnixTime {
     type Err = std::num::ParseIntError;
 
@@ -186,7 +162,6 @@ fn whole_seconds(duration: Duration) -> i64 {
     i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
 }
 
-/// A positive number of calendar days in the largest whole unit.
 fn days_ago(days: i64) -> String {
     let (count, unit) = match days {
         ..7 => (days, "day"),
