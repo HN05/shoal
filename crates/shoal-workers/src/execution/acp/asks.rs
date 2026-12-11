@@ -12,7 +12,9 @@ use shoal_protocol::{
 
 use crate::client::connection::CommandPaths;
 
-/// Where the agent's requests are decided.
+/// Where the agent's requests are decided. Each approval request and
+/// thread it names is one the agent's space made, which it reaches by its
+/// number within that space, as a hub may renumber the space.
 pub(super) trait Asks: Send + Sync {
     /// The verdict on `call`, which asking again for a pending one reads.
     fn tool_call(&self, call: ToolCall) -> BoxFuture<'_, Result<ToolCallVerdict>>;
@@ -51,15 +53,16 @@ impl Asks for FromDaemon {
 
     fn approval(&self, number: ItemNumber) -> BoxFuture<'_, Result<ApprovalRequest>> {
         Box::pin(async move {
-            let shown = crate::client::approvals::show(&self.paths, ApprovalNumber::Full(number));
+            let own = ApprovalNumber::Own(number.item);
+            let shown = crate::client::approvals::show(&self.paths, own);
             Ok(*shown.await?)
         })
     }
 
     fn withdraw(&self, number: ItemNumber) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
-            let number = ApprovalNumber::Full(number);
-            crate::client::approvals::withdraw(&self.paths, self.space.clone(), number).await?;
+            let own = ApprovalNumber::Own(number.item);
+            crate::client::approvals::withdraw(&self.paths, self.space.clone(), own).await?;
             Ok(())
         })
     }
@@ -74,7 +77,7 @@ impl Asks for FromDaemon {
     }
 
     fn post(&self, thread: &Thread, post: NewPost) -> BoxFuture<'_, Result<Thread>> {
-        let number = ThreadNumber::Full(thread.number);
+        let number = ThreadNumber::Own(thread.number.item);
         Box::pin(async move {
             let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
             crate::client::threads::post(&self.paths, number, post, files, code, edits, None).await
@@ -90,7 +93,7 @@ impl Asks for FromDaemon {
     }
 
     fn resolve(&self, thread: &Thread, outcome: OutcomeKind) -> BoxFuture<'_, Result<()>> {
-        let number = ThreadNumber::Full(thread.number);
+        let number = ThreadNumber::Own(thread.number.item);
         let resolving = Resolving {
             outcome: Some(outcome),
             ..Resolving::default()
