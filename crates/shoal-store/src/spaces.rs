@@ -123,6 +123,20 @@ pub fn base_workspace(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(base.flatten())
 }
 
+/// Whether the workspace `workspace` is `on` or builds on it, through each
+/// base in turn. A line of bases that leads back into itself ends the walk.
+pub fn builds_on(db: &Read<'_>, workspace: &SpaceId, on: &SpaceId) -> Result<bool> {
+    let mut line = vec![workspace.clone()];
+    while line.last() != Some(on) {
+        let at = line.last().expect("the line starts at the workspace");
+        match base_workspace(db, at)? {
+            Some(next) if !line.contains(&next) => line.push(next),
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
 /// Each workspace that builds on another, with that base workspace.
 pub fn bases(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     Ok(db

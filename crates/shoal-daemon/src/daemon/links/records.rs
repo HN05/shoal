@@ -78,15 +78,7 @@ impl ReadyMarkRecords for LinkRecords {
 
 impl BaseRecords for LinkRecords {
     fn builds_on(&self, db: &Read<'_>, base: &SpaceId, id: &SpaceId) -> Result<bool> {
-        let mut seen = vec![base.clone()];
-        while seen.last() != Some(id) {
-            let at = seen.last().expect("the walk starts at the base");
-            match shoal_store::spaces::base_workspace(db, at)? {
-                Some(next) if !seen.contains(&next) => seen.push(next),
-                _ => return Ok(false),
-            }
-        }
-        Ok(true)
+        shoal_store::spaces::builds_on(db, base, id)
     }
 
     fn change_base(
