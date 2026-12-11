@@ -149,13 +149,13 @@ fn histories(runs: Vec<RecordedRun>) -> HashMap<RepositoryId, RunHistory> {
 }
 
 /// What `origins` tell of memory outside Shoal's work in a replay from
-/// `first`: those before it start its margin, and those from it on how far
-/// it grew past its first reading from then, which the memory the replay
-/// is given counts.
+/// `first`: those that ended by then start its margin, as the daemon knew
+/// them, and the others how far it grew past the first of their readings,
+/// which the memory the replay is given counts.
 fn outside(mut origins: Vec<Origin>, first: Option<UnixTime>) -> Outside {
     origins.sort_by_key(|origin| origin.at);
-    let (before, during): (Vec<_>, Vec<_>) =
-        (origins.into_iter()).partition(|origin| first.is_none_or(|first| origin.at < first));
+    let (before, during): (Vec<_>, Vec<_>) = (origins.into_iter())
+        .partition(|origin| first.is_none_or(|first| origin.ended_at() <= first));
     let baseline = during.first().map_or(0, |origin| origin.outside);
     let growth = (during.iter())
         .map(|origin| (origin.at, origin.outside.saturating_sub(baseline)))

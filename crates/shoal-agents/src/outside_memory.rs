@@ -48,6 +48,11 @@ pub struct Origin {
 }
 
 impl Origin {
+    /// When its horizon passed, and the most it read became known.
+    pub(crate) fn ended_at(&self) -> UnixTime {
+        self.at + HORIZON
+    }
+
     /// How far memory outside Shoal grew past its reading at the origin.
     fn growth(&self) -> u64 {
         self.highest.saturating_sub(self.outside)
