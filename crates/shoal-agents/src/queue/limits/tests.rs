@@ -1879,3 +1879,22 @@ fn the_first_build_above_the_machine_starts_whatever_is_left() {
 
     assert_eq!(pass.admitted, ["huge"]);
 }
+
+#[test]
+fn a_won_job_above_the_machine_claims_what_its_work_may_use() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let givers = vec![
+        command_giver("large", new, 16 * GIB),
+        command_giver("small", new, 4 * GIB),
+    ];
+    let limits = Limits {
+        won: vec![won_job("won", urgent, 100 * GIB)],
+        cap: MachineCap::at(16 * GIB),
+        ..jobs_beside(givers, (1, None))
+    };
+
+    let pass = super::admit(&[], &[], &limits, false);
+
+    assert_eq!(displaced(&pass), [Giving::Run("large".into())]);
+}

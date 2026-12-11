@@ -77,6 +77,17 @@ pub struct Won {
     pub job: Option<capacity::JobCost>,
 }
 
+impl Won {
+    /// `self` as admission counts it under `cap`: a job at no more than the
+    /// machine's work may use, as its offer was.
+    fn capped(&self, cap: MachineCap) -> Self {
+        Self {
+            job: self.job.map(|cost| cap.cost(cost)),
+            ..self.clone()
+        }
+    }
+}
+
 /// The machine's limits on CI jobs, which agents' limits do not count.
 #[derive(Debug, Default)]
 pub struct JobLimits {
@@ -418,7 +429,7 @@ impl<'a> AdmissionPass<'a> {
         let mut admission = Admission::default();
         let mut won_held = HashMap::new();
         for won in &limits.won {
-            if let Err(held) = target.claim_won(won) {
+            if let Err(held) = target.claim_won(&won.capped(limits.cap)) {
                 won_held.insert(won.id.clone(), held);
             }
             admission.won.push(won.id.clone());
