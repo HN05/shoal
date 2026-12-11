@@ -211,8 +211,7 @@ fn job_command(repo: &ForgeRepo, launch: &JobLaunch<'_>) -> Result<JobCommand> {
     }
     let config = runner_config(launch.work_dir, &launch.backend)?;
     Ok(JobCommand {
-        argv,
-        env: backend_env(&launch.backend),
+        argv: backend_argv(argv, &launch.backend),
         files: vec![(token_file, runner.token.clone()), (config_file, config)],
         ..JobCommand::default()
     })
@@ -231,16 +230,23 @@ fn backend_labels(labels: &[String], backend: &JobBackend<'_>) -> Vec<String> {
         .collect()
 }
 
-/// The variables the runner itself runs with: for containers, the
-/// runtime's API it starts them through.
-fn backend_env(backend: &JobBackend<'_>) -> Vec<(String, String)> {
+/// `argv` on `backend`. A container job's runner gets the API of the
+/// runtime Shoal recorded for it through `env`, which sets `DOCKER_HOST`
+/// last: the worker applies the workspace's configured variables after a
+/// command's own, and one of them must not move the job to another API.
+fn backend_argv(argv: Vec<OsString>, backend: &JobBackend<'_>) -> Vec<OsString> {
     match backend {
-        JobBackend::Host { .. } => Vec::new(),
+        JobBackend::Host { .. } => argv,
         JobBackend::Container(containers) => {
-            vec![("DOCKER_HOST".into(), containers.docker_host.clone())]
+            let docker_host = format!("DOCKER_HOST={}", containers.docker_host);
+            let prefix = [ENV_PROGRAM.into(), docker_host.into()];
+            prefix.into_iter().chain(argv).collect()
         }
     }
 }
+
+/// The `env` every Unix Shoal runs on keeps at this path.
+const ENV_PROGRAM: &str = "/usr/bin/env";
 
 /// The runner's configuration: its files in `work`, and what `backend`
 /// gives the job. A host job's steps and `env` context get its variables

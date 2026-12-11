@@ -244,10 +244,19 @@ fn a_container_job_runs_every_label_in_the_image_without_shoal_s_variables_or_th
             "linux:docker://node:lts"
         ]
     );
+    // `env` sets the recorded API last, over what the worker configures.
+    let start: Vec<_> = (command.argv.iter().take(3))
+        .map(|arg| arg.to_str().unwrap())
+        .collect();
     assert_eq!(
-        command.env,
-        [("DOCKER_HOST".into(), "unix:///run/docker.sock".into())]
+        start,
+        [
+            "/usr/bin/env",
+            "DOCKER_HOST=unix:///run/docker.sock",
+            "/bin/forgejo-runner"
+        ]
     );
+    assert!(command.env.is_empty(), "{:?}", command.env);
     let config = &command.files[1].1;
     assert!(config.contains("  envs:\nhost:"), "{config}");
     assert!(
