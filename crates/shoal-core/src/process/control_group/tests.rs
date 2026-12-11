@@ -26,6 +26,13 @@ fn a_group_counts_its_active_cache_and_leaves_out_its_inactive_cache() {
 }
 
 #[test]
+fn a_group_without_its_cache_leaves_out_all_of_it() {
+    let current = "158588928\n";
+    assert_eq!(uncached_from(current, STAT).unwrap(), 158588928 - 15990784);
+    assert!(uncached_from(current, "anon 133021696\n").is_err());
+}
+
+#[test]
 fn what_outlasts_a_group_s_processes_is_its_swap_and_active_cache() {
     let group = tempfile::tempdir().unwrap();
     std::fs::write(group.path().join("memory.stat"), STAT).unwrap();

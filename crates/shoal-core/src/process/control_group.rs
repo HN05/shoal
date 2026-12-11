@@ -22,6 +22,18 @@ pub fn working_set(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, swap.as_deref()).map(Some)
 }
 
+/// What `group` holds in memory besides page cache, all of which the
+/// machine's available memory counts.
+pub fn uncached(group: &Path) -> Result<Option<u64>> {
+    let Some(current) = read(group, "memory.current")? else {
+        return Ok(None);
+    };
+    let Some(stat) = read(group, "memory.stat")? else {
+        return Ok(None);
+    };
+    uncached_from(&current, &stat).map(Some)
+}
+
 pub fn resident(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
@@ -138,6 +150,10 @@ fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64
     Ok(number(current)?
         .saturating_sub(inactive)
         .saturating_add(swapped))
+}
+
+fn uncached_from(current: &str, stat: &str) -> Result<u64> {
+    Ok(number(current)?.saturating_sub(field(stat, "file")?))
 }
 
 fn field(text: &str, name: &str) -> Result<u64> {

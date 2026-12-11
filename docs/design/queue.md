@@ -162,11 +162,13 @@ it grows. Admission therefore predicts it: what it reads now, plus a margin for
 its growth.
 
 The overload monitor reads it each sample, as the machine's RAM in use less
-what the work holds in RAM, which it reads only under a memory limit. The
-work's own reading counts what the work swapped out, which leaves RAM, so it
-stays out. On macOS, whose process samples count a footprint that includes
-swapped pages, Shoal cannot tell what the work holds in RAM, so outside
-memory counts at what it reads there.
+the work's, which it reads only under a memory limit. Both count RAM as the
+kernel's `MemAvailable` does. The work's own reading counts what the work
+swapped out and its active page cache, which `MemAvailable` counts free, so
+neither counts here: otherwise a build's cache, freed after it ends, would read
+as outside growth. On macOS, whose process samples count a footprint that
+includes swapped pages, Shoal cannot tell the work's RAM, so outside memory
+counts at what it reads there.
 
 Every five minutes a reading starts an origin. Once a build's typical length, fifteen minutes, has
 passed, the origin records how far the readings since grew past it. A gap in

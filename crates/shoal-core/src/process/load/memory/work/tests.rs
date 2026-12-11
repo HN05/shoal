@@ -21,18 +21,18 @@ fn work_outside_the_slice_counts_beside_it() {
             outside_slice: 300,
         }),
     };
-    // The slice swapped 200 of its 600 out.
+    // Of the slice's 600, 400 is neither swap nor page cache.
     let slice = Slice {
         used: 600,
-        resident: 400,
+        uncached: 400,
         stall: None,
         throttled_above: u64::MAX,
     };
     let used = work.used(Some(slice)).unwrap().0;
     let resident = |memory| crate::process::usage::RESIDENT.then_some(memory);
-    assert_eq!((used.working_set, used.resident), (900, resident(700)));
+    assert_eq!((used.working_set, used.in_use), (900, resident(700)));
     let used = work.used(None).unwrap().0;
-    assert_eq!((used.working_set, used.resident), (700, resident(700)));
+    assert_eq!((used.working_set, used.in_use), (700, resident(700)));
     let unsampled = WorkLimit {
         sampled: None,
         ..work
@@ -49,7 +49,7 @@ fn work_reads_against_the_slices_throttle_where_it_is_lower() {
     };
     let slice = |throttled_above| Slice {
         used: 0,
-        resident: 0,
+        uncached: 0,
         stall: None,
         throttled_above,
     };
