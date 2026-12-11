@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use http_body_util::{BodyExt as _, Limited};
 use hyper::{
-    Method, Request, StatusCode,
+    HeaderMap, Method, Request, StatusCode,
     body::Incoming,
     header::{self, HeaderValue},
 };
@@ -82,24 +82,44 @@ async fn upgrade(
     if let Err(refused) = gateway.origin(request.headers()).await {
         return refused;
     }
-    let key = request.headers().get(header::SEC_WEBSOCKET_KEY).cloned();
-    let upgrades = (request.headers().get(header::UPGRADE))
-        .is_some_and(|upgrade| upgrade.as_bytes().eq_ignore_ascii_case(b"websocket"));
-    let (Some(key), true) = (key, upgrades) else {
+    let Some(key) = websocket_key(request.headers()) else {
         return responses::status(StatusCode::BAD_REQUEST);
     };
-    tokio::spawn(async move {
-        match hyper::upgrade::on(request).await {
-            Ok(upgraded) => {
-                let io = TokioIo::new(upgraded);
-                let socket =
-                    WebSocketStream::from_raw_socket(io, Role::Server, Some(relay::limits())).await;
-                gateway.relay(socket).await;
-            }
-            Err(error) => crate::log(&format!("a WebSocket upgrade failed: {error}")),
+    tokio::spawn(relay_upgraded(gateway, request, permit));
+    switching_protocols(&key)
+}
+
+/// The key of a WebSocket upgrade, none for a request that asks for none.
+fn websocket_key(headers: &HeaderMap) -> Option<HeaderValue> {
+    let upgrades = (headers.get(header::UPGRADE))
+        .is_some_and(|upgrade| upgrade.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    upgrades
+        .then(|| headers.get(header::SEC_WEBSOCKET_KEY).cloned())
+        .flatten()
+}
+
+/// Relay the connection `request`'s upgrade carries, holding `permit`
+/// until it ends.
+async fn relay_upgraded(
+    gateway: Arc<Gateway>,
+    request: Request<Incoming>,
+    permit: Arc<OwnedSemaphorePermit>,
+) {
+    match hyper::upgrade::on(request).await {
+        Ok(upgraded) => {
+            let io = TokioIo::new(upgraded);
+            let socket =
+                WebSocketStream::from_raw_socket(io, Role::Server, Some(relay::limits())).await;
+            gateway.relay(socket).await;
         }
-        drop(permit);
-    });
+        Err(error) => crate::log(&format!("a WebSocket upgrade failed: {error}")),
+    }
+    drop(permit);
+}
+
+/// The answer that switches the connection whose upgrade has `key` to a
+/// WebSocket.
+fn switching_protocols(key: &HeaderValue) -> Answer {
     let mut response = responses::status(StatusCode::SWITCHING_PROTOCOLS);
     let headers = response.headers_mut();
     headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
