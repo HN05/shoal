@@ -24,6 +24,17 @@ class CopyStoreTests(unittest.TestCase):
             self.assertEqual(kept, (1,))
 
 
+    def test_refuses_to_copy_a_store_onto_itself_and_leaves_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Path(directory) / "state.db"
+            sqlite3.connect(store).close()
+
+            with self.assertRaises(ValueError):
+                run_curves.copy_store(store, store)
+
+            self.assertTrue(store.exists())
+
+
 class CurvesCommandTests(unittest.TestCase):
     def key(self, *argv):
         options = run_curves.parse(["state.db", "--repository", "shoal", *argv])

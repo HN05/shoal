@@ -32,7 +32,10 @@ COPY = ROOT / "target" / "curves" / "state.db"
 
 def copy_store(store, copy):
     """Copy the SQLite database *store* into *copy*, consistently even while
-    a daemon writes it, without changing it."""
+    a daemon writes it, without changing it. *store* must be another file
+    than *copy*, which the copy replaces."""
+    if Path(store).resolve() == Path(copy).resolve():
+        raise ValueError(f"{store} is the copy itself; pass the store it copied")
     copy.parent.mkdir(parents=True, exist_ok=True)
     copy.unlink(missing_ok=True)
     source = sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)
@@ -79,7 +82,11 @@ def parse(argv):
 
 def main(argv):
     options = parse(argv)
-    copy_store(options.store, COPY)
+    try:
+        copy_store(options.store, COPY)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     output = open(options.output, "w", encoding="utf-8") if options.output else None
     try:
         command = curves_command(COPY, options)
