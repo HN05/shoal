@@ -60,7 +60,7 @@ impl Installation {
         let embedded = files::FILES.iter().chain([&RELEASE]);
         let mut write = Vec::new();
         for (file, text) in embedded {
-            if crate::fsutil::read_optional(&package.join(file))?.as_deref() != Some(*text) {
+            if installed(&package.join(file))?.as_deref() != Some(text.as_bytes()) {
                 write.push((*file, *text));
             }
         }
@@ -97,6 +97,16 @@ impl Installation {
             }
         }
         Ok(())
+    }
+}
+
+/// The bytes of an installed file, compared as bytes so that a file broken
+/// into another encoding is replaced rather than refused.
+fn installed(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

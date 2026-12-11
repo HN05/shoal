@@ -25,6 +25,8 @@ fn installing_replaces_a_changed_file_and_removes_another_releases_module() {
     let package = package(state.path());
     let (changed, text) = FILES[0];
     fs::write(package.join(changed), "changed").expect("change a file");
+    let (broken, broken_text) = FILES[1];
+    fs::write(package.join(broken), [0xff, 0xfe]).expect("break a file's encoding");
     fs::write(package.join("gone.py"), "").expect("another release's module");
     let cache = package.join("__pycache__/gone.cpython-39.pyc");
     fs::create_dir_all(cache.parent().expect("a cache directory")).expect("a cache");
@@ -33,6 +35,10 @@ fn installing_replaces_a_changed_file_and_removes_another_releases_module() {
     assert_eq!(
         fs::read_to_string(package.join(changed)).expect("the file"),
         text
+    );
+    assert_eq!(
+        fs::read_to_string(package.join(broken)).expect("the repaired file"),
+        broken_text
     );
     assert!(
         !package.join("gone.py").exists(),
