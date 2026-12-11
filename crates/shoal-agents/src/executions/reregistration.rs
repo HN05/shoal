@@ -49,7 +49,10 @@ impl Agents {
         let Provisions { ports, directories } = provisions;
         let environment = home.environment(&ports, &directories);
         let skills = match self.agent_name(id).await {
-            Some(agent) => (self.install_skills_in(daemon, &agent, &home, &environment)).await,
+            Some(agent) => {
+                self.install_python().await;
+                (self.install_skills_in(daemon, &agent, &home, &environment)).await
+            }
             None => None,
         };
         let plan = ExecutionPlan {

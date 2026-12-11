@@ -4,6 +4,7 @@ pub mod completion;
 pub mod decide;
 pub mod homes;
 pub mod lifecycle;
+mod python;
 pub mod records;
 pub mod reregistration;
 mod skills;

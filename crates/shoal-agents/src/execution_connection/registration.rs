@@ -12,7 +12,6 @@ use crate::daemon::Daemon;
 use crate::executions::ExecutionKind;
 use crate::executions::ExecutionRequest;
 use crate::executions::StartedExecution;
-use crate::fsutil::off_runtime;
 use crate::log;
 use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
@@ -49,16 +48,6 @@ async fn install_skills(
             log!("skills for {}: {error:#}", agent.name);
             None
         }
-    }
-}
-
-/// Install the Python package the agent imports, as this release embeds it,
-/// whatever removed or changed it since the daemon started.
-async fn install_python(agents: &Agents) {
-    let state = agents.paths.state.clone();
-    let installed = off_runtime::run_io(move || shoal_core::python::install(&state));
-    if let Err(error) = installed.await {
-        log!("Python package: {error:#}");
     }
 }
 
@@ -160,7 +149,7 @@ pub async fn register(
     };
     let skills = match agent.as_ref().filter(|_| tracks_agent) {
         Some(agent) => {
-            install_python(agents).await;
+            agents.install_python().await;
             install_skills(daemon, agent, &space, &plan).await
         }
         None => None,
