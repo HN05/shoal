@@ -2217,8 +2217,14 @@ class HeldByPermits:
 
 
 @dataclass(frozen=True)
+class HeldByPressure:
+    reason: Literal["pressure"]
+
+
+@dataclass(frozen=True)
 class HeldByReading:
     reason: Literal["reading"]
+    reading: MissingReading
 
 
 @dataclass(frozen=True)
@@ -2287,6 +2293,7 @@ class HeldSim:
 @dataclass(frozen=True)
 class HoldCauseDisk:
     cause: Literal["disk"]
+    path: str
     free: int
     opens: int
 
@@ -2310,6 +2317,7 @@ class HoldCauseNativeMemory:
 @dataclass(frozen=True)
 class HoldCauseReading:
     cause: Literal["reading"]
+    reading: MissingReading
 
 
 @dataclass(frozen=True)
@@ -7913,6 +7921,7 @@ HeldBy = Union[
     HeldByRepositoryLimit,
     HeldByPermits,
     HeldByReading,
+    HeldByPressure,
     HeldByCpu,
     HeldByMoving,
     HeldByHub,
@@ -8141,6 +8150,7 @@ MemoryLimitSource = Literal["load", "config"]
 MergeMethod = Literal["merge", "rebase", "squash"]
 Merged = Union[Item2, MergedBranch]
 MilestoneChange = Union[Literal["clear"], MilestoneChangeVariant1]
+MissingReading = Union[Literal["memory"], Literal["work_memory"], Literal["cpu"]]
 Move = Union[MoveReport, DeferredMove]
 MovePhase = Literal["waiting", "packing", "delivering", "settling", "delivered"]
 MoveTicket = str

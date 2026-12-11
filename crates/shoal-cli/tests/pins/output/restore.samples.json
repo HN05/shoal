@@ -279,6 +279,62 @@
               }
             },
             {
+              "agent": "agent 6",
+              "created_at": 1795900360,
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+              "issue_title": "issue_title 6",
+              "kind": "restore",
+              "name": "fix-login",
+              "position": 9,
+              "repository_id": null,
+              "space_id": null,
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "pressure"
+                },
+                "state": "held"
+              }
+            },
+            {
+              "agent": "agent 6",
+              "created_at": 1795900360,
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+              "issue_title": "issue_title 6",
+              "kind": "restore",
+              "name": "fix-login",
+              "position": 9,
+              "repository_id": null,
+              "space_id": null,
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reading": "work_memory",
+                  "reason": "reading"
+                },
+                "state": "held"
+              }
+            },
+            {
+              "agent": "agent 6",
+              "created_at": 1795900360,
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+              "issue_title": "issue_title 6",
+              "kind": "restore",
+              "name": "fix-login",
+              "position": 9,
+              "repository_id": null,
+              "space_id": null,
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reading": "cpu",
+                  "reason": "reading"
+                },
+                "state": "held"
+              }
+            },
+            {
               "agent": "agent 7",
               "created_at": 1795900420,
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
@@ -8268,7 +8324,8 @@
       "machine": {
         "cause": "disk",
         "free": 3221225472,
-        "opens": 10737418240
+        "opens": 10737418240,
+        "path": "/workspaces"
       },
       "state": "held"
     }
@@ -8286,10 +8343,12 @@
     "state": "queued",
     "wait": {
       "held_by": {
+        "reading": "memory",
         "reason": "reading"
       },
       "machine": {
-        "cause": "reading"
+        "cause": "reading",
+        "reading": "memory"
       },
       "state": "held"
     }

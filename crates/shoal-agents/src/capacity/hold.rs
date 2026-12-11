@@ -1,28 +1,32 @@
-use super::{Disk, HostSample, MemoryRead, MemoryState, disk};
+use super::{HostSample, MemoryRead, MemoryState, disk_low};
 use crate::config::overload::Overload;
-use crate::model::{HoldCause, MemoryLevel, OpenLevels};
+use crate::model::{HoldCause, MemoryLevel, MissingReading, OpenLevels};
 use crate::process::load;
 
 /// What holds every heavy start on the machine whose memory and disk
 /// `sample` reads, from the `memory` it read under `settings`: memory that
-/// reads anything but healthy, low disk, or a reading that is missing.
+/// reads anything but healthy, low disk, or a memory reading that is
+/// missing.
 pub fn machine_hold(
-    sample: HostSample,
+    sample: &HostSample,
     memory: &MemoryRead,
     settings: &Overload,
 ) -> Option<HoldCause> {
-    let Some(free) = sample.disk_free else {
-        return Some(HoldCause::Reading);
-    };
-    if disk(Some(free), settings) != Disk::Healthy {
+    if let Some(disk) = (sample.disk.as_ref()).filter(|disk| disk_low(Some(disk), settings)) {
         let opens = (settings.warning.disk_free_bytes()).max(settings.disk.stop_free_bytes());
-        return Some(HoldCause::Disk { free, opens });
+        return Some(HoldCause::Disk {
+            path: disk.path.clone(),
+            free: disk.free,
+            opens,
+        });
     }
     match (sample.memory, memory) {
         (MemoryState::Healthy, _) => None,
-        (MemoryState::Unavailable, _) => Some(HoldCause::Reading),
+        (MemoryState::Unavailable(reading), _) => Some(HoldCause::Reading { reading }),
         (_, MemoryRead::Read(reading)) => Some(memory_cause(reading, settings)),
-        (_, MemoryRead::Off | MemoryRead::Failed) => Some(HoldCause::Reading),
+        (_, MemoryRead::Off | MemoryRead::Failed) => Some(HoldCause::Reading {
+            reading: MissingReading::Memory,
+        }),
     }
 }
 

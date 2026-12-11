@@ -502,11 +502,11 @@ impl Machine {
                 false => MemoryState::Unhealthy,
             },
             memory_room: Some(self.memory.work.saturating_sub(used)),
-            disk_free: Some(u64::MAX),
+            disk: None,
         };
         let overload = Overload::default();
         let counted = || capacity::Agents::count(activities.iter().copied());
-        let room = capacity::room(sample, counted(), &overload);
+        let room = capacity::room(&sample, counted(), &overload);
         let running = |kind: fn(&Work) -> bool| {
             (self.work.iter())
                 .filter(|work| kind(work) && work.running_for(self.now).is_some())
@@ -519,7 +519,7 @@ impl Machine {
             },
             givers: self.givers(stops),
             cap,
-            budget: capacity::budget(sample, counted(), &overload),
+            budget: capacity::budget(&sample, counted(), &overload),
             timeline: Timeline {
                 now: self.now,
                 running: (self.work.iter())
@@ -527,7 +527,7 @@ impl Machine {
                     .collect(),
                 swap: 0,
             },
-            ..Limits::new(room, capacity::measured_room(sample, counted(), &overload))
+            ..Limits::new(room, capacity::measured_room(&sample, counted(), &overload))
         }
     }
 

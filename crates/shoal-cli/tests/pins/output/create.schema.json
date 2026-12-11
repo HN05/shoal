@@ -2037,8 +2037,24 @@
         },
         {
           "properties": {
+            "reading": {
+              "$ref": "#/$defs/MissingReading"
+            },
             "reason": {
               "const": "reading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "reading"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pressure",
               "type": "string"
             }
           },
@@ -2259,10 +2275,14 @@
               "format": "uint64",
               "minimum": 0,
               "type": "integer"
+            },
+            "path": {
+              "type": "string"
             }
           },
           "required": [
             "cause",
+            "path",
             "free",
             "opens"
           ],
@@ -2273,10 +2293,14 @@
             "cause": {
               "const": "reading",
               "type": "string"
+            },
+            "reading": {
+              "$ref": "#/$defs/MissingReading"
             }
           },
           "required": [
-            "cause"
+            "cause",
+            "reading"
           ],
           "type": "object"
         }
@@ -2565,6 +2589,22 @@
         "stall_percent"
       ],
       "type": "object"
+    },
+    "MissingReading": {
+      "oneOf": [
+        {
+          "const": "memory",
+          "type": "string"
+        },
+        {
+          "const": "work_memory",
+          "type": "string"
+        },
+        {
+          "const": "cpu",
+          "type": "string"
+        }
+      ]
     },
     "MovePhase": {
       "enum": [

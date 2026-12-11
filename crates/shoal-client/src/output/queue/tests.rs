@@ -33,6 +33,22 @@ fn a_command_waiting_for_memory_names_its_estimate() {
 }
 
 #[test]
+fn a_reading_hold_names_the_missing_reading() {
+    let held = |reading| HeldBy::Reading { reading };
+    assert_eq!(
+        held_by_label(&held(MissingReading::Cpu)),
+        "no reading of the CPU"
+    );
+    let machine = HoldCause::Reading {
+        reading: MissingReading::WorkMemory,
+    };
+    assert_eq!(
+        machine_hold_label(&machine, 1),
+        "admission held: no reading of the work's memory, 1 entry waiting"
+    );
+}
+
+#[test]
 fn a_build_counted_at_the_whole_machine_says_so_beside_its_estimate() {
     let margin = Margin {
         memory: 108 << 30,
@@ -265,14 +281,15 @@ fn a_memory_hold_names_every_tasks_stall_past_its_level() {
 }
 
 #[test]
-fn a_disk_hold_names_what_is_free_and_where_it_opens() {
+fn a_disk_hold_names_the_filesystem_what_is_free_and_where_it_opens() {
     let disk = HoldCause::Disk {
+        path: "/home/user/workspaces".into(),
         free: 3 << 30,
         opens: 10 << 30,
     };
     assert_eq!(
         machine_hold_label(&disk, 2),
-        "admission held: 3.0 GiB disk free (opens at 10.0 GiB), 2 entries waiting"
+        "admission held: 3.0 GiB disk free at /home/user/workspaces (opens at 10.0 GiB), 2 entries waiting"
     );
 }
 
@@ -280,7 +297,11 @@ fn a_disk_hold_names_what_is_free_and_where_it_opens() {
 fn an_entry_the_shown_hold_holds_says_only_held() {
     let wait = EntryWait::Held {
         held_by: HeldBy::Disk,
-        machine: Some(HoldCause::Reading),
+        machine: Some(HoldCause::Disk {
+            path: "/workspaces".into(),
+            free: 1 << 30,
+            opens: 10 << 30,
+        }),
     };
     assert_eq!(wait_label(&wait, true).as_deref(), Some("held"));
     assert_eq!(

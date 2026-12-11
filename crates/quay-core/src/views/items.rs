@@ -142,7 +142,7 @@ fn hold_text(held: &HeldBy) -> String {
         | HeldBy::BehindUnestimated
         | HeldBy::BehindBooking { .. }
         | HeldBy::BehindBuild => "held behind other work".to_owned(),
-        HeldBy::Reading | HeldBy::Cpu { .. } | HeldBy::Recovery => {
+        HeldBy::Reading { .. } | HeldBy::Pressure | HeldBy::Cpu { .. } | HeldBy::Recovery => {
             "held for the machine's load".to_owned()
         }
         HeldBy::Moving => "held while its space moves".to_owned(),

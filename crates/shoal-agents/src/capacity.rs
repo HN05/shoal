@@ -1,11 +1,14 @@
 //! Memory admission from the daemon's memory, disk and CPU readings.
 //! `docs/design/queue.md` says what each reading admits and why.
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use crate::config::overload::Overload;
 use crate::daemon::Memory;
 use crate::fsutil;
-use crate::model::HeldBy;
+use crate::model::{HeldBy, MissingReading};
 use crate::process::load;
 pub use shoal_protocol::executions::STAGGER;
 
@@ -19,13 +22,22 @@ const ASSUMED_AGENT_MEMORY: u64 = 2 << 30;
 /// The least memory a starting agent counts at.
 const MIN_AGENT_MEMORY: u64 = 1 << 30;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HostSample {
     pub memory: MemoryState,
     /// The bytes new work may use before memory reaches its warning
     /// threshold; `None` without a reading.
     pub memory_room: Option<u64>,
-    pub disk_free: Option<u64>,
+    /// The filesystem with the least free space, none with disk protection
+    /// off or where no filesystem could be read.
+    pub disk: Option<DiskFree>,
+}
+
+/// The free space of the filesystem that holds `path`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiskFree {
+    pub path: PathBuf,
+    pub free: u64,
 }
 
 pub use shoal_daemon_base::jobs::JobCost;
@@ -42,7 +54,8 @@ pub enum MemoryState {
     /// Past a stop level, or stall past its own before it has held: nothing
     /// starts.
     Critical,
-    Unavailable,
+    /// The reading failed: nothing starts.
+    Unavailable(MissingReading),
 }
 
 /// The agents and CI jobs holding slots, by how far their memory shows in
@@ -141,11 +154,8 @@ pub struct Budget {
 /// The target set's budget beside `agents`, whatever an idle machine or
 /// the stagger lets start: none where readings or disk hold every start,
 /// or past a memory warning, which no displacement may get around.
-pub fn budget(sample: HostSample, agents: Agents, settings: &Overload) -> Option<Budget> {
-    if blocked(sample, settings) || sample.memory != MemoryState::Healthy {
-        return None;
-    }
-    if disk(sample.disk_free, settings) != Disk::Healthy {
+pub fn budget(sample: &HostSample, agents: Agents, settings: &Overload) -> Option<Budget> {
+    if sample.memory != MemoryState::Healthy || disk_low(sample.disk.as_ref(), settings) {
         return None;
     }
     let free = sample.memory_room?;
@@ -164,7 +174,7 @@ pub fn budget(sample: HostSample, agents: Agents, settings: &Overload) -> Option
 pub enum Room {
     /// Nothing starts until the last start is [`STAGGER`] old.
     Staggered,
-    /// Nothing starts: a reading is critical or missing, or disk is past its
+    /// Nothing starts: memory is critical or unread, or disk is past its
     /// warning.
     Held(HeldBy),
     /// Nothing runs or starts, so one starts whatever memory is in use.
@@ -193,7 +203,9 @@ impl Cpu {
             return Ok(());
         }
         match self.busy {
-            None => Err(HeldBy::Reading),
+            None => Err(HeldBy::Reading {
+                reading: MissingReading::Cpu,
+            }),
             Some(busy) if busy >= f64::from(self.level) => Err(HeldBy::Cpu {
                 busy: busy as u8,
                 level: self.level,
@@ -439,10 +451,8 @@ impl MemoryRead {
     }
 }
 
-/// Sample the memory `memory` read and the disk sources overload protection
-/// reads. The first path is daemon state; later paths are workspaces
-/// awaiting cleanup. A failed probe never authorizes more work; deleted
-/// workspaces are skipped. Free swap on disk holds `covered` bytes of the
+/// Sample the memory `memory` read and the free space of the filesystems
+/// that hold `paths`. Free swap on disk holds `covered` bytes of the
 /// reserve for mispredictions, which the machine's RAM then leaves for new
 /// work.
 pub fn sample(
@@ -453,13 +463,13 @@ pub fn sample(
 ) -> HostSample {
     let (memory, memory_room) = match memory {
         MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
-        MemoryRead::Failed => (MemoryState::Unavailable, None),
+        MemoryRead::Failed => (MemoryState::Unavailable(MissingReading::Memory), None),
         MemoryRead::Read(reading) => reading_memory(reading, settings, covered),
     };
     HostSample {
         memory,
         memory_room,
-        disk_free: free_space.least(paths, settings),
+        disk: free_space.least(paths, settings),
     }
 }
 
@@ -496,7 +506,7 @@ fn reading_memory(
 ) -> (MemoryState, Option<u64>) {
     // Work that could not be read admits nothing, as a failed probe.
     if reading.work == Some(load::WorkMemory::Unread) {
-        return (MemoryState::Unavailable, None);
+        return (MemoryState::Unavailable(MissingReading::WorkMemory), None);
     }
     (
         memory_state(reading.pressure),
@@ -562,9 +572,13 @@ impl FreeSpace {
         self.fixed.get_or_init(|| free);
     }
 
-    /// The least free space across `paths`, as [`sample`] probes it.
-    pub fn least(&self, paths: &[&Path], settings: &Overload) -> Option<u64> {
-        sample_disk(paths, settings.disk.enabled, |path| self.available(path))
+    /// The filesystem with the least free space among those that hold
+    /// `paths`, none with disk protection off.
+    pub fn least(&self, paths: &[&Path], settings: &Overload) -> Option<DiskFree> {
+        match settings.disk.enabled {
+            true => least_free(paths, |path| self.available(path)),
+            false => None,
+        }
     }
 
     fn available(&self, path: &Path) -> std::io::Result<u64> {
@@ -576,27 +590,22 @@ impl FreeSpace {
     }
 }
 
-fn sample_disk(
+/// The filesystem with the least free space among those that hold `paths`.
+/// A path whose read fails, such as a removed workspace's, holds nothing, as
+/// `docs/design/queue.md` says.
+fn least_free(
     paths: &[&Path],
-    enabled: bool,
     available: impl Fn(&Path) -> std::io::Result<u64>,
-) -> Option<u64> {
-    if !enabled {
-        return Some(u64::MAX);
-    }
-    paths
-        .iter()
-        .enumerate()
-        .try_fold(None::<u64>, |minimum, (index, path)| {
-            match available(path) {
-                Ok(free) => Some(Some(minimum.map_or(free, |current| current.min(free)))),
-                Err(error) if index > 0 && error.kind() == std::io::ErrorKind::NotFound => {
-                    Some(minimum)
-                }
-                Err(_) => None,
-            }
+) -> Option<DiskFree> {
+    (paths.iter())
+        .filter_map(|path| {
+            let free = available(path).ok()?;
+            Some(DiskFree {
+                path: path.to_path_buf(),
+                free,
+            })
         })
-        .flatten()
+        .min_by_key(|disk| disk.free)
 }
 
 /// What measured memory and disk leave for one more start beside `agents`. A
@@ -607,15 +616,15 @@ fn sample_disk(
 /// nothing runs or starts, starts one while memory is healthy. With memory
 /// protection off, the stagger does not apply, and that exception only lets
 /// the first start through low disk.
-pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
-    if blocked(sample, settings) {
-        return Room::Held(HeldBy::Reading);
+pub fn room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
+    if let Some(held) = held_whatever_runs(sample, settings) {
+        return Room::Held(held);
     }
     let idle = agents.warming + agents.settled + agents.jobs + agents.commands == 0;
     if !settings.memory.enabled {
         // Low disk holds a start only beside running work, so an idle
         // machine still starts one.
-        return match idle && disk_low(sample.disk_free, settings) {
+        return match idle && disk_low(sample.disk.as_ref(), settings) {
             true => Room::Idle,
             false => free_room(sample, agents, settings),
         };
@@ -638,11 +647,11 @@ pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
 /// this machine runs nothing yet, so it leaves that exception to itself, as
 /// its bid took it. Low disk holds back every one, the first too. With memory
 /// protection off, that exception does not apply.
-pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
-    if blocked(sample, settings) {
-        return Room::Held(HeldBy::Reading);
+pub fn measured_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
+    if let Some(held) = held_whatever_runs(sample, settings) {
+        return Room::Held(held);
     }
-    if disk(sample.disk_free, settings) != Disk::Healthy {
+    if disk_low(sample.disk.as_ref(), settings) {
         return Room::Held(HeldBy::Disk);
     }
     if !settings.memory.enabled {
@@ -658,12 +667,14 @@ pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) ->
 /// What measured memory and disk leave once every warming agent, job,
 /// command and seed build uses what it is expected to, or nothing past the
 /// disk's warning.
-fn free_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
-    if disk(sample.disk_free, settings) != Disk::Healthy {
+fn free_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
+    if disk_low(sample.disk.as_ref(), settings) {
         return Room::Held(HeldBy::Disk);
     }
     let Some(free) = sample.memory_room else {
-        return Room::Held(HeldBy::Reading);
+        return Room::Held(HeldBy::Reading {
+            reading: MissingReading::Memory,
+        });
     };
     // Unhealthy memory leaves nothing, whatever the percentage says.
     let free = match sample.memory {
@@ -677,38 +688,41 @@ fn free_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     }
 }
 
-/// Whether `free` disk space holds back new starts: below the warning
-/// threshold, or unread.
-pub fn disk_low(free: Option<u64>, settings: &Overload) -> bool {
-    disk(free, settings) != Disk::Healthy
+/// Whether the free space of `disk` holds back new starts: below the
+/// warning threshold.
+pub fn disk_low(disk: Option<&DiskFree>, settings: &Overload) -> bool {
+    disk_state(disk, settings) != Disk::Healthy
 }
 
 /// Free disk space against the overload thresholds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Disk {
     Healthy,
+    /// Below the warning threshold: work waits beside running work.
     Low,
+    /// Below the stop threshold: every start waits.
     Critical,
 }
 
-fn disk(free: Option<u64>, settings: &Overload) -> Disk {
-    match free {
-        Some(free) if free >= settings.disk.stop_free_bytes() => {
-            if free >= settings.warning.disk_free_bytes() {
-                Disk::Healthy
-            } else {
-                Disk::Low
-            }
-        }
-        _ => Disk::Critical,
+/// Where the free space of `disk` stands against the thresholds; an unread
+/// disk holds nothing.
+fn disk_state(disk: Option<&DiskFree>, settings: &Overload) -> Disk {
+    match disk {
+        Some(disk) if disk.free < settings.disk.stop_free_bytes() => Disk::Critical,
+        Some(disk) if disk.free < settings.warning.disk_free_bytes() => Disk::Low,
+        Some(_) | None => Disk::Healthy,
     }
 }
 
-fn blocked(sample: HostSample, settings: &Overload) -> bool {
-    matches!(
-        sample.memory,
-        MemoryState::Critical | MemoryState::Unavailable
-    ) || disk(sample.disk_free, settings) == Disk::Critical
+/// What holds every start, an idle machine's and light agents' too: memory
+/// that is critical or unread, or disk below its stop threshold.
+fn held_whatever_runs(sample: &HostSample, settings: &Overload) -> Option<HeldBy> {
+    match (sample.memory, disk_state(sample.disk.as_ref(), settings)) {
+        (MemoryState::Critical, _) => Some(HeldBy::Pressure),
+        (MemoryState::Unavailable(reading), _) => Some(HeldBy::Reading { reading }),
+        (_, Disk::Critical) => Some(HeldBy::Disk),
+        (MemoryState::Healthy | MemoryState::Unhealthy, Disk::Healthy | Disk::Low) => None,
+    }
 }
 
 mod cap;

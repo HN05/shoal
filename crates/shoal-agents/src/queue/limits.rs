@@ -1221,7 +1221,7 @@ impl Agents {
         let (measured, cap, activities) = self.measure(daemon, overload, activities).await?;
         let sample = measured.sample;
         let counted = || capacity::Agents::count(activities.iter().copied());
-        let room = capacity::room(sample, counted(), overload);
+        let room = capacity::room(&sample, counted(), overload);
         let max_jobs = config.machine.max_jobs;
         let mut limits = Limits {
             global: config.machine.max_heavy_agents.fixed(),
@@ -1230,11 +1230,11 @@ impl Agents {
                 fixed: max_jobs.fixed(),
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
-            budget: capacity::budget(sample, counted(), overload),
+            budget: capacity::budget(&sample, counted(), overload),
             paced: overload.memory.enabled,
             cap,
-            held_machine: capacity::machine_hold(sample, &measured.memory, overload),
-            ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
+            held_machine: capacity::machine_hold(&sample, &measured.memory, overload),
+            ..Limits::new(room, capacity::measured_room(&sample, counted(), overload))
         };
         for id in repositories {
             if limits.repositories.contains_key(&id) {
@@ -1335,15 +1335,15 @@ impl Agents {
     }
 
     /// Whether free disk space holds back new starts, as it holds back an
-    /// agent's beside running work: below the warning threshold, or unread,
-    /// with disk protection on.
+    /// agent's beside running work: below the warning threshold, with disk
+    /// protection on.
     pub async fn disk_holds_back_starts(&self, daemon: &dyn Daemon) -> Result<bool> {
         let config = self.config.current();
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         let overload = &config.machine.overload;
         Ok(capacity::disk_low(
-            self.free_space.least(&paths, overload),
+            self.free_space.least(&paths, overload).as_ref(),
             overload,
         ))
     }

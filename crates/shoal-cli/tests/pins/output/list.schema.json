@@ -2288,8 +2288,24 @@
         },
         {
           "properties": {
+            "reading": {
+              "$ref": "#/$defs/MissingReading"
+            },
             "reason": {
               "const": "reading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "reading"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pressure",
               "type": "string"
             }
           },
@@ -3114,6 +3130,22 @@
             "set"
           ],
           "type": "object"
+        }
+      ]
+    },
+    "MissingReading": {
+      "oneOf": [
+        {
+          "const": "memory",
+          "type": "string"
+        },
+        {
+          "const": "work_memory",
+          "type": "string"
+        },
+        {
+          "const": "cpu",
+          "type": "string"
         }
       ]
     },

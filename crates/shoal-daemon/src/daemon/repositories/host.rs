@@ -33,7 +33,7 @@ impl Host for Manager {
             0
         };
         sample.memory == MemoryState::Healthy
-            && sample.disk_free.is_some_and(|free| free >= disk_floor)
+            && (sample.disk).is_none_or(|disk| disk.free >= disk_floor)
     }
 }
 

@@ -180,6 +180,10 @@
           "type": "string"
         },
         {
+          "const": "pressure",
+          "type": "string"
+        },
+        {
           "const": "booking",
           "type": "string"
         },

@@ -1334,6 +1334,7 @@
         "load": "memory"
       },
       "held_by": {
+        "reading": "memory",
         "reason": "reading"
       },
       "oom_kills": {
@@ -5023,6 +5024,92 @@
   {
     "agent": "agent 19",
     "created_at": 1795901140,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "pressure"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reading": "work_memory",
+        "reason": "reading"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reading": "cpu",
+        "reason": "reading"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
     "estimate": {
       "margin": {
         "errors": "family",
@@ -5741,7 +5828,8 @@
       "machine": {
         "cause": "disk",
         "free": 3221225472,
-        "opens": 10737418240
+        "opens": 10737418240,
+        "path": "/workspaces"
       },
       "state": "held"
     }
@@ -5791,10 +5879,12 @@
     "state": "queued",
     "wait": {
       "held_by": {
+        "reading": "memory",
         "reason": "reading"
       },
       "machine": {
-        "cause": "reading"
+        "cause": "reading",
+        "reading": "memory"
       },
       "state": "held"
     }

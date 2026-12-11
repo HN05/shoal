@@ -6,7 +6,7 @@ fn sample(memory_room: u64) -> HostSample {
     HostSample {
         memory: MemoryState::Healthy,
         memory_room: Some(memory_room),
-        disk_free: Some(u64::MAX),
+        disk: None,
     }
 }
 
@@ -26,42 +26,72 @@ fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
 
 const MINUTE: Duration = Duration::from_secs(60);
 
+/// A sample whose fullest filesystem has `free` bytes.
+fn on_disk(free: u64, memory_room: u64) -> HostSample {
+    HostSample {
+        disk: Some(DiskFree {
+            path: PathBuf::from("/workspaces"),
+            free,
+        }),
+        ..sample(memory_room)
+    }
+}
+
 #[test]
-fn disk_pressure_includes_workspaces_and_requires_complete_readings() {
+fn the_fullest_filesystem_holds_and_a_failed_read_holds_nothing() {
     let state = Path::new("/state");
     let workspace = Path::new("/external/workspace");
     let paths = [state, workspace];
+    let read = |path: &Path, free| {
+        Some(DiskFree {
+            path: path.to_path_buf(),
+            free,
+        })
+    };
     assert_eq!(
-        sample_disk(&paths, true, |path| Ok(if path == state { 100 } else { 1 })),
-        Some(1),
+        least_free(&paths, |path| Ok(if path == state { 100 } else { 1 })),
+        read(workspace, 1),
     );
+    for error in [
+        std::io::ErrorKind::PermissionDenied,
+        std::io::ErrorKind::NotFound,
+    ] {
+        let failing = |path: &Path| match path == state {
+            true => Ok(100),
+            false => Err(error.into()),
+        };
+        assert_eq!(least_free(&paths, failing), read(state, 100));
+    }
     assert_eq!(
-        sample_disk(&paths, true, |path| {
-            if path == state {
-                Ok(100)
-            } else {
-                Err(std::io::ErrorKind::PermissionDenied.into())
-            }
-        }),
+        least_free(&paths, |_| Err(std::io::ErrorKind::Other.into())),
         None,
     );
-    assert_eq!(
-        sample_disk(&paths, false, |_| panic!("disabled disk probe")),
-        Some(u64::MAX),
+    let mut settings = Overload::default();
+    settings.disk.enabled = false;
+    assert_eq!(FreeSpace::default().least(&paths, &settings), None);
+}
+
+#[test]
+fn low_disk_holds_a_command_and_critical_disk_an_idle_machine_but_an_unread_one_nothing() {
+    let settings = Overload::default();
+    let (warning, stop) = (
+        settings.warning.disk_free_bytes(),
+        settings.disk.stop_free_bytes(),
     );
+    let one = Agents::count([running(WARM_UP, Some(GIB))]);
     assert_eq!(
-        sample_disk(&paths, true, |path| {
-            if path == state {
-                Ok(100)
-            } else {
-                Err(std::io::ErrorKind::NotFound.into())
-            }
-        }),
-        Some(100),
+        measured_room(&on_disk(warning - 1, 20 * GIB), one, &settings),
+        Room::Held(HeldBy::Disk)
     );
+    // Below the stop level, disk holds even an idle machine.
     assert_eq!(
-        sample_disk(&paths, true, |_| Err(std::io::ErrorKind::NotFound.into())),
-        None,
+        room(&on_disk(stop - 1, 20 * GIB), Agents::default(), &settings),
+        Room::Held(HeldBy::Disk)
+    );
+    // Without a reading, disk holds nothing.
+    assert_eq!(
+        measured_room(&sample(20 * GIB), one, &settings).fits_measured(Some(GIB)),
+        Ok(())
     );
 }
 
@@ -110,7 +140,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
     let settings = Overload::default();
     let room = |activities: &[Activity]| {
         room(
-            sample(20 * GIB),
+            &sample(20 * GIB),
             Agents::count(activities.iter().copied()),
             &settings,
         )
@@ -165,7 +195,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     // Long past its start, a job using 2 GiB of its 6 reserves the other 4,
     // which holds a job that would fit without them.
     assert_eq!(
-        room(sample(9 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
+        room(&sample(9 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
         Err(Some(HeldBy::Memory {
             needed: 6 * GIB,
             left: 5 * GIB,
@@ -173,12 +203,12 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
         }))
     );
     assert_eq!(
-        room(sample(11 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
+        room(&sample(11 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
         Ok(())
     );
     // Before its first usage sample it reserves the whole of it.
     assert_eq!(
-        room(sample(12 * GIB), agents(None), &settings).fits_job(cost),
+        room(&sample(12 * GIB), agents(None), &settings).fits_job(cost),
         Err(Some(HeldBy::Memory {
             needed: 6 * GIB,
             left: 6 * GIB,
@@ -188,7 +218,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     // Using its expected peak or more, it reserves nothing.
     for used in [6 * GIB, 7 * GIB] {
         assert_eq!(
-            room(sample(7 * GIB), agents(Some(used)), &settings).fits_job(cost),
+            room(&sample(7 * GIB), agents(Some(used)), &settings).fits_job(cost),
             Ok(())
         );
     }
@@ -203,7 +233,7 @@ fn a_job_without_runs_reserves_an_agents_start_less_its_use() {
         job(WARM_UP * 5, None, Some(GIB)),
     ]);
     assert_eq!(
-        room(sample(20 * GIB), agents, &settings),
+        room(&sample(20 * GIB), agents, &settings),
         Room::Free {
             memory: 17 * GIB,
             agent: 4 * GIB,
@@ -227,21 +257,26 @@ fn a_job_beside_running_ones_waits_for_a_busy_cpu_and_the_first_never_does() {
             })
         );
     }
-    assert_eq!(cpu(None).fits_job(1), Err(HeldBy::Reading));
+    assert_eq!(
+        cpu(None).fits_job(1),
+        Err(HeldBy::Reading {
+            reading: MissingReading::Cpu,
+        })
+    );
 }
 
 #[test]
 fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_first() {
     let settings = Overload::default();
     let one = Agents::count([running(WARM_UP, Some(GIB))]);
-    assert_eq!(room(sample(2 * GIB), one, &settings).fits_agent(), Ok(()));
+    assert_eq!(room(&sample(2 * GIB), one, &settings).fits_agent(), Ok(()));
     // Unhealthy memory leaves no room, whatever is left below its warning.
     let unhealthy = HostSample {
         memory: MemoryState::Unhealthy,
         ..sample(20 * GIB)
     };
     assert_eq!(
-        room(unhealthy, one, &settings).fits_agent(),
+        room(&unhealthy, one, &settings).fits_agent(),
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,
@@ -250,26 +285,29 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
     );
     // So does low disk, a missing memory reading and, without a reason to
     // report, a start just now.
-    let low_disk = HostSample {
-        disk_free: Some(settings.warning.disk_free_bytes() - 1),
-        ..sample(20 * GIB)
-    };
-    assert_eq!(room(low_disk, one, &settings), Room::Held(HeldBy::Disk));
+    let warning = settings.warning.disk_free_bytes();
+    let low_disk = on_disk(warning - 1, 20 * GIB);
+    assert_eq!(room(&low_disk, one, &settings), Room::Held(HeldBy::Disk));
     let unread = HostSample {
         memory_room: None,
         ..sample(0)
     };
-    assert_eq!(room(unread, one, &settings), Room::Held(HeldBy::Reading));
+    assert_eq!(
+        room(&unread, one, &settings),
+        Room::Held(HeldBy::Reading {
+            reading: MissingReading::Memory,
+        })
+    );
     let recent = Agents::count([job(Duration::from_secs(1), None, None)]);
-    assert_eq!(room(sample(20 * GIB), recent, &settings), Room::Staggered);
+    assert_eq!(room(&sample(20 * GIB), recent, &settings), Room::Staggered);
     assert_eq!(Room::Staggered.fits_agent(), Err(None));
     // An idle machine starts one whatever healthy memory and disk leave, and
     // stopped agents run nothing. Unhealthy memory starts none there either.
     for idle in [Agents::default(), Agents::count([Activity::Stopped])] {
-        assert_eq!(room(low_disk, idle, &settings), Room::Idle);
-        assert_eq!(room(sample(0), idle, &settings), Room::Idle);
+        assert_eq!(room(&low_disk, idle, &settings), Room::Idle);
+        assert_eq!(room(&sample(0), idle, &settings), Room::Idle);
         assert_eq!(
-            room(unhealthy, idle, &settings).fits_agent(),
+            room(&unhealthy, idle, &settings).fits_agent(),
             Err(Some(HeldBy::Memory {
                 needed: 2 * GIB,
                 left: 0,
@@ -277,27 +315,29 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
             }))
         );
     }
-    for blocked in [
-        HostSample {
-            memory: MemoryState::Critical,
-            ..sample(0)
-        },
-        HostSample {
-            memory: MemoryState::Unavailable,
-            ..sample(0)
-        },
-        HostSample {
-            disk_free: None,
-            ..sample(0)
-        },
-        HostSample {
-            disk_free: Some(settings.disk.stop_free_bytes() - 1),
-            ..sample(0)
-        },
+    let stop = settings.disk.stop_free_bytes();
+    for (blocked, held) in [
+        (
+            HostSample {
+                memory: MemoryState::Critical,
+                ..sample(0)
+            },
+            HeldBy::Pressure,
+        ),
+        (
+            HostSample {
+                memory: MemoryState::Unavailable(MissingReading::WorkMemory),
+                ..sample(0)
+            },
+            HeldBy::Reading {
+                reading: MissingReading::WorkMemory,
+            },
+        ),
+        (on_disk(stop - 1, 0), HeldBy::Disk),
     ] {
         assert_eq!(
-            room(blocked, Agents::default(), &settings),
-            Room::Held(HeldBy::Reading)
+            room(&blocked, Agents::default(), &settings),
+            Room::Held(held)
         );
     }
 }
@@ -323,8 +363,8 @@ fn memory_stall_holds_starts_as_memory_in_use_does() {
         ..sample(u64::MAX)
     };
     assert_eq!(
-        room(idle, Agents::default(), &settings),
-        Room::Held(HeldBy::Reading)
+        room(&idle, Agents::default(), &settings),
+        Room::Held(HeldBy::Pressure)
     );
     let warning = load::MemoryPressure {
         warning: true,
@@ -344,7 +384,7 @@ fn admission_stays_held_after_a_warning_until_memory_is_safe() {
             memory: memory_state(pressure),
             ..sample(20 * GIB)
         };
-        room(sample, one, &settings).fits_agent().is_ok()
+        room(&sample, one, &settings).fits_agent().is_ok()
     };
     let calm = load::MemoryPressure {
         critical: false,
@@ -482,7 +522,7 @@ fn unread_work_admits_nothing() {
     };
     assert_eq!(
         reading_memory(&reading, &Overload::default(), 0),
-        (MemoryState::Unavailable, None)
+        (MemoryState::Unavailable(MissingReading::WorkMemory), None)
     );
 }
 
@@ -492,24 +532,25 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
     settings.memory.enabled = false;
     let recent = Agents::count([Activity::Starting(Duration::from_secs(1))]);
     assert!(
-        matches!(room(sample(20 * GIB), recent, &settings), Room::Free { .. }),
+        matches!(
+            room(&sample(20 * GIB), recent, &settings),
+            Room::Free { .. }
+        ),
         "a recent start staggers nothing"
     );
     // No idle exception either, whose first start would hold the rest of the
     // pass.
     for room in [
-        super::room(sample(20 * GIB), Agents::default(), &settings),
-        measured_room(sample(20 * GIB), recent, &settings),
+        super::room(&sample(20 * GIB), Agents::default(), &settings),
+        measured_room(&sample(20 * GIB), recent, &settings),
     ] {
         assert!(matches!(room, Room::Free { .. }), "{room:?}");
     }
     // Disk still holds a start beside running work, but not the first.
-    let low_disk = HostSample {
-        disk_free: Some(settings.warning.disk_free_bytes() - 1),
-        ..sample(20 * GIB)
-    };
-    assert_eq!(room(low_disk, recent, &settings), Room::Held(HeldBy::Disk));
-    assert_eq!(room(low_disk, Agents::default(), &settings), Room::Idle);
+    let warning = settings.warning.disk_free_bytes();
+    let low_disk = on_disk(warning - 1, 20 * GIB);
+    assert_eq!(room(&low_disk, recent, &settings), Room::Held(HeldBy::Disk));
+    assert_eq!(room(&low_disk, Agents::default(), &settings), Room::Idle);
 }
 
 #[test]
@@ -517,7 +558,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     let settings = Overload::default();
     let room = |activities: &[Activity]| {
         measured_room(
-            sample(20 * GIB),
+            &sample(20 * GIB),
             Agents::count(activities.iter().copied()),
             &settings,
         )
@@ -531,7 +572,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         ..sample(20 * GIB)
     };
     assert_eq!(
-        measured_room(unhealthy, Agents::count(agents), &settings).fits_measured(Some(GIB)),
+        measured_room(&unhealthy, Agents::count(agents), &settings).fits_measured(Some(GIB)),
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,
@@ -539,12 +580,10 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         }))
     );
     // Low disk holds it back all the same.
-    let low_disk = HostSample {
-        disk_free: Some(settings.warning.disk_free_bytes() - 1),
-        ..sample(20 * GIB)
-    };
+    let warning = settings.warning.disk_free_bytes();
+    let low_disk = on_disk(warning - 1, 20 * GIB);
     assert_eq!(
-        measured_room(low_disk, Agents::count(agents), &settings),
+        measured_room(&low_disk, Agents::count(agents), &settings),
         Room::Held(HeldBy::Disk)
     );
     let building = Activity::Measured {
@@ -566,8 +605,8 @@ fn a_granted_start_holds_back_starts_but_leaves_its_memory_to_the_target_set() {
     let settings = Overload::default();
     let starting = Agents::count([Activity::Starting(Duration::ZERO)]);
     let granted = Agents::count([Activity::Granted]);
-    assert_eq!(room(sample(20 * GIB), granted, &settings), Room::Staggered);
-    let free = |agents| budget(sample(20 * GIB), agents, &settings).unwrap().free;
+    assert_eq!(room(&sample(20 * GIB), granted, &settings), Room::Staggered);
+    let free = |agents| budget(&sample(20 * GIB), agents, &settings).unwrap().free;
     let agent = granted.agent_memory();
     assert_eq!(free(starting), 20 * GIB - agent);
     assert_eq!(free(granted), 20 * GIB, "admission claims its start itself");
@@ -592,7 +631,7 @@ fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
     let settings = Overload::default();
     let room = |activities: &[Activity]| {
         measured_room(
-            sample(GIB),
+            &sample(GIB),
             Agents::count(activities.iter().copied()),
             &settings,
         )

@@ -84,14 +84,14 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
     let stalled = HostSample {
         memory: MemoryState::Unhealthy,
         memory_room: Some(32 << 30),
-        disk_free: Some(u64::MAX),
+        disk: None,
     };
     let running = Activity::Running {
         age: Duration::from_secs(3600),
         memory: Some(4 << 30),
     };
     let agents = crate::capacity::Agents::count([running]);
-    let room = crate::capacity::room(stalled, agents, &Default::default());
+    let room = crate::capacity::room(&stalled, agents, &Default::default());
     let dynamic = Limits::new(room.clone(), room);
     assert_eq!(free(stalled.memory, &[None], &dynamic), (0, false));
     // A count with slots to spare starts one heavy agent a pass, where

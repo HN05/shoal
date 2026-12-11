@@ -1,13 +1,19 @@
+use std::path::PathBuf;
+
 use super::*;
+use crate::capacity::DiskFree;
 use crate::model::NativePressure;
 
 const GIB: u64 = 1 << 30;
 
-fn sample(memory: MemoryState, disk_free: Option<u64>) -> HostSample {
+fn sample(memory: MemoryState, free: Option<u64>) -> HostSample {
     HostSample {
         memory,
         memory_room: Some(0),
-        disk_free,
+        disk: free.map(|free| DiskFree {
+            path: PathBuf::from("/workspaces"),
+            free,
+        }),
     }
 }
 
@@ -44,7 +50,7 @@ fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
 fn healthy_memory_and_disk_hold_nothing() {
     let settings = Overload::default();
     let held = machine_hold(
-        sample(MemoryState::Healthy, Some(u64::MAX)),
+        &sample(MemoryState::Healthy, Some(u64::MAX)),
         &reading(10, None),
         &settings,
     );
@@ -55,7 +61,7 @@ fn healthy_memory_and_disk_hold_nothing() {
 fn unhealthy_memory_names_its_reading_and_levels() {
     let settings = Overload::default();
     let held = machine_hold(
-        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &sample(MemoryState::Unhealthy, Some(u64::MAX)),
         &reading(95, stall(12.5, 3.0)),
         &settings,
     );
@@ -82,7 +88,7 @@ fn unhealthy_memory_names_its_reading_and_levels() {
 fn a_ten_second_stall_names_its_reading_and_its_level() {
     let settings = Overload::default();
     let held = machine_hold(
-        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &sample(MemoryState::Unhealthy, Some(u64::MAX)),
         &reading(40, stall(0.8, 4.0)),
         &settings,
     );
@@ -107,7 +113,7 @@ fn admission_opens_below_the_lower_of_the_recovery_and_warning_use() {
     let mut settings = Overload::default();
     settings.warning.memory_used_percent = settings.recovery.memory_used_percent - 5;
     let held = machine_hold(
-        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &sample(MemoryState::Unhealthy, Some(u64::MAX)),
         &reading(95, None),
         &settings,
     );
@@ -131,7 +137,7 @@ fn the_work_under_its_limit_counts_where_it_uses_more() {
         stall: None,
     });
     let held = machine_hold(
-        sample(MemoryState::Critical, Some(u64::MAX)),
+        &sample(MemoryState::Critical, Some(u64::MAX)),
         &MemoryRead::Read(read),
         &settings,
     );
@@ -152,12 +158,13 @@ fn low_disk_names_what_is_free_before_memory() {
     let settings = Overload::default();
     let free = settings.warning.disk_free_bytes() - 1;
     let held = machine_hold(
-        sample(MemoryState::Unhealthy, Some(free)),
+        &sample(MemoryState::Unhealthy, Some(free)),
         &reading(95, None),
         &settings,
     );
     let opens = settings.warning.disk_free_bytes();
-    assert_eq!(held, Some(HoldCause::Disk { free, opens }));
+    let path = PathBuf::from("/workspaces");
+    assert_eq!(held, Some(HoldCause::Disk { path, free, opens }));
 }
 
 /// Disk reads healthy only at or above the stop space too, which a
@@ -168,12 +175,13 @@ fn a_disk_hold_opens_at_the_higher_of_the_warning_and_stop_space() {
     settings.disk.stop_free_gib = (settings.warning.disk_free_bytes() >> 30) + 2;
     let free = settings.warning.disk_free_bytes() + GIB;
     let held = machine_hold(
-        sample(MemoryState::Healthy, Some(free)),
+        &sample(MemoryState::Healthy, Some(free)),
         &reading(10, None),
         &settings,
     );
     let opens = settings.disk.stop_free_bytes();
-    assert_eq!(held, Some(HoldCause::Disk { free, opens }));
+    let path = PathBuf::from("/workspaces");
+    assert_eq!(held, Some(HoldCause::Disk { path, free, opens }));
 }
 
 /// macOS's own level decides its memory, whatever Shoal's levels read.
@@ -185,7 +193,7 @@ fn macos_pressure_holds_by_its_level() {
     };
     read.native = Some(NativePressure::Warning);
     let held = machine_hold(
-        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &sample(MemoryState::Unhealthy, Some(u64::MAX)),
         &MemoryRead::Read(read),
         &settings,
     );
@@ -193,19 +201,25 @@ fn macos_pressure_holds_by_its_level() {
     assert_eq!(held, Some(HoldCause::NativeMemory { pressure }));
 }
 
+/// An unread disk holds nothing, as a failed read of a removed
+/// workspace's path must not hold the machine.
 #[test]
-fn a_missing_reading_holds_as_a_reading() {
+fn a_missing_reading_names_it_and_an_unread_disk_holds_nothing() {
     let settings = Overload::default();
-    let missing_disk = machine_hold(
-        sample(MemoryState::Healthy, None),
+    let unread_disk = machine_hold(
+        &sample(MemoryState::Healthy, None),
         &reading(10, None),
         &settings,
     );
     let missing_memory = machine_hold(
-        sample(MemoryState::Unavailable, Some(u64::MAX)),
-        &MemoryRead::Failed,
+        &sample(
+            MemoryState::Unavailable(MissingReading::WorkMemory),
+            Some(u64::MAX),
+        ),
+        &reading(10, None),
         &settings,
     );
-    assert_eq!(missing_disk, Some(HoldCause::Reading));
-    assert_eq!(missing_memory, Some(HoldCause::Reading));
+    assert_eq!(unread_disk, None);
+    let reading = MissingReading::WorkMemory;
+    assert_eq!(missing_memory, Some(HoldCause::Reading { reading }));
 }

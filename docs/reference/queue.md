@@ -594,17 +594,18 @@ machine, and:
 The listing groups the entries by their state: starting, next, held,
 waiting for an update, blocked and failed, each in rank order.
 
-When memory, disk or a missing reading holds every heavy start on a machine,
-the listing names that hold once, above the entries, with its reading and
-the entries it holds, such as `admission held: memory 95% in use (opens below
-80%, stops work at 98%), 18 entries waiting`. A memory hold names the share
-of memory in use, of the machine or of Shoal's work under its limit, whichever
-is higher. It also names each stall on memory that keeps admission closed,
-with the level admission opens below: how often some task stalled over the
-last minute, and how often every task stalled over the last 10 seconds. On
+When memory, disk or a missing memory reading holds every heavy start on a
+machine, the listing names that hold once, above the entries, with its reading
+and the entries it holds, such as `admission held: memory 95% in use (opens
+below 80%, stops work at 98%), 18 entries waiting`. A memory hold names the
+share of memory in use, of the machine or of Shoal's work under its limit,
+whichever is higher. It also names each stall on memory that keeps admission
+closed, with the level admission opens below: how often some task stalled over
+the last minute, and how often every task stalled over the last 10 seconds. On
 macOS, whose own pressure level decides, a memory hold names that level
-instead. A disk hold names the least free space and the space at which
-admission opens again. The entries it holds then say only `held`.
+instead. A disk hold names the filesystem with the least free space, that
+space, and the space at which admission opens again. The entries it holds then
+say only `held`.
 
 ### Why an entry waits
 
@@ -638,7 +639,8 @@ What holds an entry back is one of:
 - low disk space,
 - `machine.max_heavy_agents`, `machine.max_jobs` or `agent.max_heavy_running`,
 - a full `runner.permit` pool,
-- a critical or missing reading,
+- critical memory pressure,
+- a missing reading of the machine's memory, the work's memory or the CPU,
 - a busy CPU, with its percentage and the level a job waits at,
 - a move of its space, whose agents start where the move ends,
 - the recovery interval's healthy readings, for an agent or a run that load
@@ -702,8 +704,10 @@ Each `entry` gives:
     end; each absent while unknown,
   - `behind_build`, for a heavy agent ranked at or below a build that waits
     for memory,
-  - `disk`, `max_heavy_agents`, `max_jobs`, `repository_limit`, `permits` or
-    `reading`,
+  - `reading`, with the `reading` admission could not take: `memory`,
+    `work_memory` or `cpu`,
+  - `pressure`, while memory is past its stop level or stalls past it,
+  - `disk`, `max_heavy_agents`, `max_jobs`, `repository_limit` or `permits`,
   - `cpu`, with the `busy` and `level` percentages,
   - `upstream_limit`, with the `limit`, `rate_limited` or `exhausted`, the
     Unix-seconds `until`, the `model` and `upstream` it was met on when
@@ -725,9 +729,10 @@ Each `entry` gives:
     stops,
   - `native_memory`, with the `pressure` macOS reports, `warning` or
     `critical`, where that level decides,
-  - `disk`, with the `free` bytes of the filesystem with the least, and the
-    `opens` bytes at which admission opens again,
-  - `reading`, while a memory or disk reading is missing;
+  - `disk`, with the `path` and `free` bytes of the filesystem with the
+    least, and the `opens` bytes at which admission opens again,
+  - `reading`, with the memory `reading` admission could not take, `memory`
+    or `work_memory`;
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,

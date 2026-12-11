@@ -1,6 +1,6 @@
 use shoal_protocol::{
     executions::ServiceLimit,
-    model::{EntryWait, HeldBy, HoldCause, NativePressure, QueueEntry, Queues},
+    model::{EntryWait, HeldBy, HoldCause, MissingReading, NativePressure, QueueEntry, Queues},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
     time::UnixTime,
@@ -75,12 +75,13 @@ fn hold_cause_label(cause: &HoldCause) -> String {
                 native_label(*pressure)
             )
         }
-        HoldCause::Disk { free, opens } => format!(
-            "{} disk free (opens at {})",
+        HoldCause::Disk { path, free, opens } => format!(
+            "{} disk free at {} (opens at {})",
             size_label(*free),
+            path.display(),
             size_label(*opens)
         ),
-        HoldCause::Reading => "a memory or disk reading is missing".into(),
+        HoldCause::Reading { reading } => format!("no reading of {}", reading_label(*reading)),
     }
 }
 
@@ -149,7 +150,8 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::MaxJobs => "machine.max_jobs".into(),
         HeldBy::RepositoryLimit => "agent.max_heavy_running".into(),
         HeldBy::Permits => "runner.permit pool".into(),
-        HeldBy::Reading => "critical or missing reading".into(),
+        HeldBy::Reading { reading } => format!("no reading of {}", reading_label(reading)),
+        HeldBy::Pressure => "critical memory pressure".into(),
         HeldBy::Cpu { busy, level } => format!("CPU: {busy}% busy, {level}% level"),
         HeldBy::Moving => "its space is moving".into(),
         HeldBy::Hub => "the hub is out of reach".into(),
@@ -183,6 +185,14 @@ pub fn held_by_label(held: &HeldBy) -> String {
                 probe.unwrap_or_default()
             )
         }
+    }
+}
+
+fn reading_label(reading: MissingReading) -> &'static str {
+    match reading {
+        MissingReading::Memory => "the machine's memory",
+        MissingReading::WorkMemory => "the work's memory",
+        MissingReading::Cpu => "the CPU",
     }
 }
 

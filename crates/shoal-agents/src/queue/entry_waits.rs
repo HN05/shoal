@@ -45,10 +45,10 @@ fn seen_wait(
 }
 
 /// Whether the machine's hold `cause` is what `held` an entry back: memory
-/// holds what waits for memory or for builds that do, disk what waits for
-/// disk, a missing reading all of those, and each what waits for healthy
-/// readings after a stop. Critical memory or disk holds each entry as a
-/// missing reading does, so either explains that hold too.
+/// holds what waits for memory, for memory pressure or for builds that wait
+/// for memory, disk what waits for disk, a missing memory reading what waits
+/// for memory or for that reading, and each what waits for healthy readings
+/// after a stop.
 fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
     let memory = matches!(
         held,
@@ -61,13 +61,13 @@ fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
     );
     match cause {
         HoldCause::Memory { .. } | HoldCause::NativeMemory { .. } => {
-            memory || matches!(held, HeldBy::Reading | HeldBy::Recovery)
+            memory || matches!(held, HeldBy::Pressure | HeldBy::Recovery)
         }
-        HoldCause::Disk { .. } => {
-            matches!(held, HeldBy::Disk | HeldBy::Reading | HeldBy::Recovery)
-        }
-        HoldCause::Reading => {
-            memory || matches!(held, HeldBy::Disk | HeldBy::Reading | HeldBy::Recovery)
+        HoldCause::Disk { .. } => matches!(held, HeldBy::Disk | HeldBy::Recovery),
+        HoldCause::Reading { reading } => {
+            memory
+                || matches!(held, HeldBy::Reading { reading: missing } if missing == reading)
+                || matches!(held, HeldBy::Recovery)
         }
     }
 }

@@ -40,7 +40,7 @@ impl Agents {
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),
             heavy_free,
             light_free,
-            memory_free: memory_free(sample, &limits.room),
+            memory_free: memory_free(&sample, &limits.room),
             heavy_waiting: self.heavy_waiting(daemon, &light).await?,
             away: self.agent_queue.held_away(),
             paused: self.agent_queue.paused_since(),
@@ -165,10 +165,10 @@ fn probe(index: u32, light: bool) -> Waiting {
 }
 
 /// The bytes of memory new work may use under `room`, read from `sample`:
-/// none where a reading is critical or missing or disk holds new work back,
+/// none where memory is critical or unread or disk holds new work back,
 /// all the reading leaves while nothing runs, and unknown while a start is
 /// too recent to count.
-fn memory_free(sample: HostSample, room: &Room) -> Option<u64> {
+fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
     match *room {
         Room::Free { memory, .. } => Some(memory),
         Room::Held(_) => Some(0),
@@ -176,7 +176,7 @@ fn memory_free(sample: HostSample, room: &Room) -> Option<u64> {
         Room::Idle => match sample.memory {
             MemoryState::Healthy => sample.memory_room,
             MemoryState::Unhealthy | MemoryState::Critical => Some(0),
-            MemoryState::Unavailable => None,
+            MemoryState::Unavailable(_) => None,
         },
     }
 }

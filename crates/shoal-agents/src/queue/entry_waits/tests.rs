@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::MissingReading;
 
 fn held(held_by: HeldBy) -> EntryWait {
     EntryWait::Held {
@@ -178,27 +179,48 @@ fn a_machine_hold_marks_the_entries_it_explains() {
     assert_eq!(held_for_memory(waits.values()), 2);
 }
 
-#[test]
-fn a_disk_hold_explains_no_wait_for_memory() {
-    let disk = HoldCause::Disk { free: 1, opens: 2 };
-    assert!(explains(&disk, &HeldBy::Disk));
-    assert!(!explains(&disk, &HeldBy::BehindBuild));
-    assert!(explains(&HoldCause::Reading, &HeldBy::BehindBuild));
-    assert!(!explains(&HoldCause::Reading, &HeldBy::MaxHeavyAgents));
+fn disk_hold() -> HoldCause {
+    let path = std::path::PathBuf::from("/workspaces");
+    HoldCause::Disk {
+        path,
+        free: 1,
+        opens: 2,
+    }
 }
 
-/// Critical memory or disk holds each entry as a missing reading does.
 #[test]
-fn a_critical_reading_is_explained_by_its_machine_hold() {
+fn a_disk_hold_explains_no_wait_for_memory() {
+    let disk = disk_hold();
+    assert!(explains(&disk, &HeldBy::Disk));
+    assert!(!explains(&disk, &HeldBy::BehindBuild));
+    assert!(!explains(&disk, &HeldBy::Pressure));
+}
+
+/// A missing reading explains what waits for memory and the hold that names
+/// that reading, never one that names another.
+#[test]
+fn a_missing_reading_explains_the_hold_that_names_it() {
+    let reading = MissingReading::WorkMemory;
+    let missing = HoldCause::Reading { reading };
+    assert!(explains(&missing, &HeldBy::BehindBuild));
+    assert!(explains(&missing, &HeldBy::Reading { reading }));
+    let cpu = MissingReading::Cpu;
+    assert!(!explains(&missing, &HeldBy::Reading { reading: cpu }));
+    assert!(!explains(&missing, &HeldBy::Disk));
+    assert!(!explains(&missing, &HeldBy::MaxHeavyAgents));
+}
+
+/// Critical memory holds each entry as pressure, which its machine hold
+/// explains.
+#[test]
+fn memory_pressure_is_explained_by_its_machine_hold() {
     let memory = memory_hold(99);
-    let reasons = HashMap::from([(id("agent"), WaitReason::Memory)]);
-    let named = HashMap::from([(id("agent"), HeldBy::Reading)]);
+    let reasons = HashMap::from([(id("agent"), WaitReason::Pressure)]);
+    let named = HashMap::from([(id("agent"), HeldBy::Pressure)]);
     let waits = seen_waits(&reasons, &named, Some(&memory));
     let wait = EntryWait::Held {
-        held_by: HeldBy::Reading,
+        held_by: HeldBy::Pressure,
         machine: Some(memory),
     };
     assert_eq!(waits[&id("agent")], wait);
-    let disk = HoldCause::Disk { free: 1, opens: 2 };
-    assert!(explains(&disk, &HeldBy::Reading));
 }

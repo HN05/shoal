@@ -5,6 +5,13 @@ use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 const GIB: u64 = 1 << 30;
 
+/// No reading of the machine's memory.
+fn unread() -> HeldBy {
+    HeldBy::Reading {
+        reading: crate::model::MissingReading::Memory,
+    }
+}
+
 /// Room for `memory` bytes beside the warming starts, where an agent counts
 /// at 2 GiB.
 fn free(memory: u64) -> capacity::Room {
@@ -465,10 +472,10 @@ fn each_entry_passed_over_names_what_holds_it() {
     );
     // An entry behind the pass's one start is held by nothing to report.
     assert!(held(&[], &queue, &dynamic(free(10 * GIB))).is_empty());
-    let reading = capacity::Room::Held(HeldBy::Reading);
+    let reading = capacity::Room::Held(unread());
     assert_eq!(
         held(&[], &queue, &dynamic(reading)),
-        held_by(&[("a1", HeldBy::Reading), ("j1", HeldBy::Reading)])
+        held_by(&[("a1", unread()), ("j1", unread())])
     );
     // Beside a running job, a busy CPU or none read holds a job, but no
     // agent; with none running, a job starts whatever the CPU reads.
@@ -491,7 +498,12 @@ fn each_entry_passed_over_names_what_holds_it() {
     );
     assert_eq!(
         held(&[], &queue, &cpu(1, None)),
-        held_by(&[("j1", HeldBy::Reading)])
+        held_by(&[(
+            "j1",
+            HeldBy::Reading {
+                reading: crate::model::MissingReading::Cpu,
+            }
+        )])
     );
     assert_eq!(admit(&[], &queue, &cpu(1, Some(90.0)), false), ["j1"]);
     assert_eq!(admit(&[], &queue, &cpu(0, Some(100.0)), false), ["j1"]);
@@ -524,20 +536,20 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
         let sample = capacity::HostSample {
             memory,
             memory_room: Some(20 * GIB),
-            disk_free: Some(u64::MAX),
+            disk: None,
         };
         let agents = capacity::Agents::count([capacity::Activity::Running {
             age: capacity::WARM_UP,
             memory: Some(GIB),
         }]);
-        room(capacity::room(sample, agents, &Default::default()))
+        room(capacity::room(&sample, agents, &Default::default()))
     };
     let heavy = waiting(&[("a1", "a")]);
     let unhealthy = measured(capacity::MemoryState::Unhealthy);
     assert!(admitted(&unhealthy));
     assert!(admit(&["a".into()], &heavy, &unhealthy, false).is_empty());
     assert!(!admitted(&measured(capacity::MemoryState::Critical)));
-    for held in [HeldBy::Reading, HeldBy::Disk] {
+    for held in [unread(), HeldBy::Pressure, HeldBy::Disk] {
         assert!(
             !admitted(&room(capacity::Room::Held(held.clone()))),
             "{held:?}"
@@ -1076,11 +1088,11 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
     let sample = |memory| capacity::HostSample {
         memory,
         memory_room: Some(20 * GIB),
-        disk_free: Some(u64::MAX),
+        disk: None,
     };
     let measured = |memory| Limits {
         room: capacity::room(
-            sample(memory),
+            &sample(memory),
             capacity::Agents::count([]),
             &Default::default(),
         ),
@@ -1172,11 +1184,11 @@ fn a_pooled_start_bids_for_memory_only_its_win_frees() {
     assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
     // A critical reading and the stagger hold the bid back all the same.
     let held = Limits {
-        room: capacity::Room::Held(HeldBy::Reading),
+        room: capacity::Room::Held(unread()),
         ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
     let pass = super::admit(&[], &queue, &held, false);
-    assert_eq!(pass.held.get("pooled"), Some(&HeldBy::Reading));
+    assert_eq!(pass.held.get("pooled"), Some(&unread()));
     let staggered = Limits {
         room: capacity::Room::Staggered,
         ..limits
@@ -1526,11 +1538,11 @@ fn a_pooled_job_bids_for_memory_only_its_win_frees() {
     assert!(!pass.displaced.is_empty(), "the claim displaces the build");
     // A critical reading holds the bid back all the same.
     let held = Limits {
-        measured: capacity::Room::Held(HeldBy::Reading),
+        measured: capacity::Room::Held(unread()),
         ..limits
     };
     let pass = super::admit(&[], &[urgent(pooled_job("pooled", 4 * GIB))], &held, false);
-    assert_eq!(pass.held.get("pooled"), Some(&HeldBy::Reading));
+    assert_eq!(pass.held.get("pooled"), Some(&unread()));
 }
 
 #[test]

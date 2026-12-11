@@ -34,8 +34,10 @@ pub enum WaitReason {
     MaxJobs,
     RepositoryLimit,
     Permits,
-    /// A memory or disk reading was critical or missing.
+    /// A reading admission needs was missing.
     Reading,
+    /// Memory was past its stop level, or stalled past it.
+    Pressure,
     Cpu,
     Moving,
     Hub,
@@ -68,7 +70,8 @@ impl WaitReason {
             HeldBy::MaxJobs => Self::MaxJobs,
             HeldBy::RepositoryLimit => Self::RepositoryLimit,
             HeldBy::Permits => Self::Permits,
-            HeldBy::Reading => Self::Reading,
+            HeldBy::Reading { .. } => Self::Reading,
+            HeldBy::Pressure => Self::Pressure,
             HeldBy::Cpu { .. } => Self::Cpu,
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,

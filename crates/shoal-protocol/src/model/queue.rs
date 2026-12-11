@@ -98,11 +98,15 @@ pub enum HoldCause {
     /// macOS reports memory `pressure` past normal, which alone decides
     /// there; admission opens once it reads normal.
     NativeMemory { pressure: NativePressure },
-    /// The filesystem with the least space has `free` bytes, below the
-    /// `opens` bytes at which admission opens again.
-    Disk { free: u64, opens: u64 },
-    /// A memory or disk reading is missing.
-    Reading,
+    /// The filesystem that holds `path`, the one with the least space, has
+    /// `free` bytes, below the `opens` bytes at which admission opens again.
+    Disk {
+        path: std::path::PathBuf,
+        free: u64,
+        opens: u64,
+    },
+    /// Admission could not read `reading`.
+    Reading { reading: MissingReading },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -171,7 +175,13 @@ pub enum HeldBy {
     MaxJobs,
     RepositoryLimit,
     Permits,
-    Reading,
+    /// Admission could not read `reading`.
+    Reading {
+        reading: MissingReading,
+    },
+    /// Memory is past its stop level, or every task stalls on memory past
+    /// its stop level before that stall has held long enough to stop work.
+    Pressure,
     /// The machine's CPU, niced time included, was `busy` percent busy, at
     /// or above the `level` percent a job beside running ones waits at.
     Cpu {
@@ -239,6 +249,19 @@ impl RunnerLabels {
         labels.iter().all(|label| self.names.contains(label))
             && (self.workspace_containers || !in_workspace_containers(labels))
     }
+}
+
+/// A reading admission needs and could not take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MissingReading {
+    /// The machine's memory.
+    Memory,
+    /// The memory of the machine's work under its limit.
+    WorkMemory,
+    /// The machine's busy CPU over the CPU warning's window, which a job
+    /// beside running ones waits for.
+    Cpu,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

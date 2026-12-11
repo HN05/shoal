@@ -3,7 +3,7 @@ use crate::queue::waits::{Hold, WaitKind, WaitRank, WaitReason};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_protocol::{priority::Priority, rank::Tier, runs::CommandKey};
 
-const REASONS: [WaitReason; 18] = [
+const REASONS: [WaitReason; 19] = [
     WaitReason::Memory,
     WaitReason::Disk,
     WaitReason::MaxHeavyAgents,
@@ -22,6 +22,7 @@ const REASONS: [WaitReason; 18] = [
     WaitReason::Unestimated,
     WaitReason::Booking,
     WaitReason::Build,
+    WaitReason::Pressure,
 ];
 
 fn at(seconds: i64) -> UnixTime {

@@ -49,8 +49,9 @@ machine, such as a plan run in a workspace, is thus not held up while heavy
 work fills it. The built-in modes that start chats are light, and they stay
 light in a workspace.
 
-Some conditions hold every start, light ones too: a critical or missing
-reading, low disk, and an upstream limit of the key the agent would send.
+Some conditions hold every start, light ones too: critical memory, a missing
+memory reading, low disk, and an upstream limit of the key the agent would
+send.
 
 A chat without a repository resolves its mode, and so its weight, in the global
 config. Its slot counts toward `machine.max_heavy_agents` alone.
@@ -665,6 +666,16 @@ names the whole machine beside the estimate.
 Low disk holds back every job, command and seed build, the first too. A build
 writes much of what it uses to disk.
 
+Admission reads the free space of each filesystem that holds daemon state, a
+workspace or a repository's directory of workspaces. The fullest one decides,
+and the machine's hold names it, with its free space. A path whose read fails,
+such as a removed workspace's, holds nothing, so a failed read never holds
+every start on a machine with room.
+
+A missing reading holds work only for memory, and for the CPU a job beside
+running ones, and the hold names which. Critical memory holds as pressure,
+not as a missing reading.
+
 ### Waiting commands
 
 A waiting command is a queue entry ranked with its workspace. One that does
@@ -1035,11 +1046,11 @@ it keeps a hold the pass named, since a message wakes it past them. An entry
 that arrived since that pass is next, unless it is the restore of an agent
 that stopped idle.
 
-Memory past a level, low disk or a missing reading holds every heavy start
-at once. Each entry's own reason then only repeats the machine's, and hides
-the entries held for something else among them. The pass therefore records
-the machine's hold, with its reading and the levels it waits for, and marks
-the entries it holds. The listing names the hold once, and so does the
+Memory past a level, low disk or a missing memory reading holds every heavy
+start at once. Each entry's own reason then only repeats the machine's, and
+hides the entries held for something else among them. The pass therefore
+records the machine's hold, with its reading and the levels it waits for, and
+marks the entries it holds. The listing names the hold once, and so does the
 memory warning running agents get, with how many entries it holds: an agent
 told that memory holds 18 entries knows its own work is what keeps them
 waiting.

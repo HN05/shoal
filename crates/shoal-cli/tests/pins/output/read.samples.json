@@ -1464,6 +1464,7 @@
           "kind": "restart"
         },
         "held_by": {
+          "reading": "memory",
           "reason": "reading"
         }
       },
@@ -3615,6 +3616,146 @@
         },
         "held_by": {
           "reason": "unestimated"
+        }
+      },
+      "disposable": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 16,
+      "parent": null,
+      "repository_id": null,
+      "space_state": {
+        "agent": {
+          "start": "launch",
+          "state": "queued"
+        },
+        "presence": {
+          "state": "preparing"
+        },
+        "retention": [
+          {
+            "claim": "queued_agent"
+          }
+        ],
+        "work": {
+          "blocked": true
+        }
+      },
+      "started_at": 1795900780,
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-13/path"
+      }
+    }
+  },
+  {
+    "reader": {
+      "asleep": {
+        "cause": {
+          "kind": "removal"
+        },
+        "held_by": {
+          "reason": "pressure"
+        }
+      },
+      "disposable": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 16,
+      "parent": null,
+      "repository_id": null,
+      "space_state": {
+        "agent": {
+          "start": "launch",
+          "state": "queued"
+        },
+        "presence": {
+          "state": "preparing"
+        },
+        "retention": [
+          {
+            "claim": "queued_agent"
+          }
+        ],
+        "work": {
+          "blocked": true
+        }
+      },
+      "started_at": 1795900780,
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-13/path"
+      }
+    }
+  },
+  {
+    "reader": {
+      "asleep": {
+        "cause": {
+          "kind": "removal"
+        },
+        "held_by": {
+          "reading": "work_memory",
+          "reason": "reading"
+        }
+      },
+      "disposable": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 16,
+      "parent": null,
+      "repository_id": null,
+      "space_state": {
+        "agent": {
+          "start": "launch",
+          "state": "queued"
+        },
+        "presence": {
+          "state": "preparing"
+        },
+        "retention": [
+          {
+            "claim": "queued_agent"
+          }
+        ],
+        "work": {
+          "blocked": true
+        }
+      },
+      "started_at": 1795900780,
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-13/path"
+      }
+    }
+  },
+  {
+    "reader": {
+      "asleep": {
+        "cause": {
+          "kind": "removal"
+        },
+        "held_by": {
+          "reading": "cpu",
+          "reason": "reading"
         }
       },
       "disposable": false,

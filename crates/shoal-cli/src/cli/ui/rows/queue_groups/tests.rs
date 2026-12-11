@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::HeldBy;
+use crate::model::{HeldBy, MissingReading};
 
 fn listed(name: &str, state: &str, wait: Option<EntryWait>, machine: Option<&str>) -> MachineEntry {
     let mut entry: QueueEntry = serde_json::from_value(serde_json::json!({
@@ -24,10 +24,13 @@ fn held(held_by: HeldBy, machine: Option<HoldCause>) -> Option<EntryWait> {
     Some(EntryWait::Held { held_by, machine })
 }
 
-const DISK: HoldCause = HoldCause::Disk {
-    free: 1 << 30,
-    opens: 2 << 30,
-};
+fn disk() -> HoldCause {
+    HoldCause::Disk {
+        path: "/workspaces".into(),
+        free: 1 << 30,
+        opens: 2 << 30,
+    }
+}
 
 #[test]
 fn the_listing_groups_entries_by_state_keeping_their_order() {
@@ -78,8 +81,8 @@ fn the_listing_groups_entries_by_state_keeping_their_order() {
 fn a_machine_wide_hold_heads_the_listing_once_with_the_entries_it_holds() {
     let queues = Queues {
         entries: vec![
-            listed("a", "queued", held(HeldBy::Disk, Some(DISK)), None),
-            listed("b", "queued", held(HeldBy::Recovery, Some(DISK)), None),
+            listed("a", "queued", held(HeldBy::Disk, Some(disk())), None),
+            listed("b", "queued", held(HeldBy::Recovery, Some(disk())), None),
             listed("c", "queued", held(HeldBy::MaxJobs, None), None),
         ],
         ..Queues::default()
@@ -89,7 +92,7 @@ fn a_machine_wide_hold_heads_the_listing_once_with_the_entries_it_holds() {
     assert_eq!(
         lines[..2],
         [
-            "admission held: 1.0 GiB disk free (opens at 2.0 GiB), 2 entries waiting",
+            "admission held: 1.0 GiB disk free at /workspaces (opens at 2.0 GiB), 2 entries waiting",
             "Held"
         ]
     );
@@ -97,18 +100,22 @@ fn a_machine_wide_hold_heads_the_listing_once_with_the_entries_it_holds() {
 
 #[test]
 fn each_machines_hold_names_its_machine_where_several_are_listed() {
+    let reading = MissingReading::Memory;
     let queues = Queues {
         entries: vec![
             listed(
                 "a",
                 "queued",
-                held(HeldBy::Disk, Some(DISK)),
+                held(HeldBy::Disk, Some(disk())),
                 Some("laptop"),
             ),
             listed(
                 "b",
                 "queued",
-                held(HeldBy::Reading, Some(HoldCause::Reading)),
+                held(
+                    HeldBy::Reading { reading },
+                    Some(HoldCause::Reading { reading }),
+                ),
                 Some("fedora"),
             ),
         ],
@@ -121,6 +128,6 @@ fn each_machines_hold_names_its_machine_where_several_are_listed() {
     );
     assert_eq!(
         lines[1],
-        "fedora: admission held: a memory or disk reading is missing, 1 entry waiting"
+        "fedora: admission held: no reading of the machine's memory, 1 entry waiting"
     );
 }
