@@ -5,7 +5,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::{
-        events::{EventItem, EventKind},
         scope::{self, Caller},
         test_support::{manager, repository},
     },
@@ -103,59 +102,4 @@ async fn scoped_callers_set_only_their_own_progress_read_below_and_unblock_below
     assert!(allowed(&mut unblock(&child)).await);
     assert!(!allowed(&mut unblock(&other)).await);
     assert!(!allowed(&mut { block }).await);
-}
-
-#[tokio::test]
-async fn a_chats_progress_is_its_own_and_goes_with_it() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat(
-            repo.id.clone().into(),
-            "planning".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let selector = SpaceSelector::id(&chat.id);
-    manager
-        .spaces
-        .set_progress(
-            &*manager,
-            &selector,
-            ProgressChange::Status(Some("Drafting".into())),
-        )
-        .await
-        .unwrap();
-    let listed = manager.spaces.chats().await.unwrap();
-    let progress = listed[0].progress.as_ref().unwrap();
-    assert_eq!(progress.status.as_deref(), Some("Drafting"));
-    let events: Vec<_> = (manager.space_events(None, 100).await.unwrap())
-        .into_iter()
-        .filter_map(|item| match item {
-            EventItem::Event(event) if event.details.kind() == EventKind::ProgressChanged => {
-                Some(event.details)
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].space_id, chat.id);
-    assert_eq!(events[0].worktree, None);
-    assert_eq!(events[0].repository_id.as_ref(), Some(&repo.id));
-
-    let id = chat.id.clone();
-    manager
-        .store
-        .write(move |db| Ok(db.execute("DELETE FROM spaces WHERE id=?1", [&id])?))
-        .await
-        .unwrap();
-    let left = crate::daemon::progress::current(&manager.store.state(), &chat.id);
-    assert_eq!(left, None);
 }

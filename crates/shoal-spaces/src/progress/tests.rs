@@ -591,3 +591,40 @@ async fn a_status_line_publishes_the_progress_only_when_it_changes() {
     let unchanged = || (false, FollowUps::default());
     assert_eq!(recorded, [unchanged(), (true, published), unchanged()]);
 }
+
+#[tokio::test]
+async fn a_chats_progress_is_its_own_and_goes_with_it() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let chat = manager.chat("planning", "chat", Some(&repo), None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let drafting = ProgressChange::Status(Some("Drafting".into()));
+    manager
+        .spaces
+        .set_progress(&*manager, &selector, drafting)
+        .await
+        .unwrap();
+    let listed = manager.spaces.chats().await.unwrap();
+    let progress = listed[0].progress.as_ref().unwrap();
+    assert_eq!(progress.status.as_deref(), Some("Drafting"));
+    let events: Vec<_> = (manager.space_events(None, 100).await.unwrap().into_iter())
+        .filter_map(|item| match item {
+            EventItem::Event(event) if event.details.kind() == EventKind::ProgressChanged => {
+                Some(event.details)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].space_id, chat.id);
+    assert_eq!(events[0].worktree, None);
+    assert_eq!(events[0].repository_id.as_ref(), Some(&repo.id));
+
+    let id = chat.id.clone();
+    let removed =
+        move |db: &shoal_store::Write<'_>| Ok(db.execute("DELETE FROM spaces WHERE id=?1", [&id])?);
+    manager.store.write(removed).await.unwrap();
+    assert_eq!(current(&manager.store.state(), &chat.id), None);
+}
