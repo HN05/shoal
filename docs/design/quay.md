@@ -134,6 +134,55 @@ space without the demo stops its forward, and so does the runtime's end. The
 web client cannot listen on a port, so its previews of other machines' demos
 have no link.
 
+### The terminal client
+
+The terminal client draws a thread as a transcript, as terminal agent tools
+do: the timeline, then the thread's status with the plan's current step,
+then the pane the user types in. A request that waits for the user, an
+approval, takes that pane's place until the user decides it or chooses to
+write to the agent instead. The sidebar lists the threads beside it on a
+wide terminal and over it on a narrow one.
+
+A space's Shoal threads show apart from its agent's session, each in a tab
+of its own under the title, so a long session never buries a question. A tab
+marks a thread that waits for the user, and the pane answers in the thread
+whose tab shows.
+
+A thread opens at the end of its agent's session. Scrolling up from the
+top of what the timeline holds reads the page before.
+
+The keys work as in vi. A thread opens in normal mode, where they scroll,
+switch tabs and decide an approval, and a key enters insert mode, where
+they type into the pane. The footer names the mode and the keys that act
+in it.
+
+The client asks the terminal for its background colour and makes its fills
+from it: a block behind what the user writes, a panel behind the sidebar.
+It sets no background of its own, so it keeps the terminal's theme. A
+terminal that does not tell its colour shows no fills.
+
+The right panel shows in the thread's place, under the same title: the
+diff with each line's number, the files, the previews and the PRs, which
+open from the cursor.
+
+A project's open issues and PRs show in the main view, from the project's
+row. A row goes to the thread that works the item, or opens it on the forge.
+
+The settings show over the view. The client keeps them for its run only:
+it has nowhere to store them yet. The newest of the user's unread alerts
+shows on a line above the view, with how many more wait.
+
+A request that outlives its space has no thread to show in. A line above
+the view tells of it, and it is decided over the view.
+
+The client has no drawer. It lends its terminal to the one the user opens,
+the agent's through `shoal attach`, and takes it back when the user detaches
+or it ends. It hands a URL to the desktop's opener.
+
+What only this client holds, such as which pane has the keys, its mode, how
+far a timeline is scrolled and where a cursor stands, lives in the client
+and never reaches the core.
+
 ## Toolkits
 
 | Client | Toolkit | Terminal |

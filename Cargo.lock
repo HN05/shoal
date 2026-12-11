@@ -3224,6 +3224,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quay"
+version = "0.27.4"
+dependencies = [
+ "quay-tui",
+ "shoal-protocol",
+]
+
+[[package]]
 name = "quay-core"
 version = "0.1.0"
 dependencies = [

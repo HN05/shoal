@@ -1,0 +1,15 @@
+[package]
+name = "quay"
+version.workspace = true
+description = "Quay, Shoal's client, in the terminal"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+quay-tui.workspace = true
+shoal-protocol.workspace = true
