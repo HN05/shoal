@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeSet, path::Path};
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
+use shoal_store::Read;
 
 use crate::{
     log,
@@ -155,10 +155,7 @@ pub async fn remove(layout: Layout, ids: Vec<SpaceId>) -> Result<Removed> {
 }
 
 /// The chats without a repository when `repository_id` is `None`.
-fn recorded_ids(
-    db: &Connection,
-    repository_id: Option<&RepositoryId>,
-) -> Result<BTreeSet<SpaceId>> {
+fn recorded_ids(db: &Read<'_>, repository_id: Option<&RepositoryId>) -> Result<BTreeSet<SpaceId>> {
     Ok(db
         .prepare("SELECT id FROM spaces WHERE repository_id IS ?1")?
         .query_map([repository_id], |row| row.get(0))?

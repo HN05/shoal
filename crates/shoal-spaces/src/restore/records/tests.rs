@@ -116,7 +116,10 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
     let chat = removed("chat", serde_json::json!({"mode": "chat"}));
     for record in [&workspace, &chat] {
         super::record(db, record)?;
-        assert_eq!(super::find(db, &record.space_id)?.as_ref(), Some(record));
+        assert_eq!(
+            super::find(&db.read(), &record.space_id)?.as_ref(),
+            Some(record)
+        );
     }
     let mut records = db.prepare("SELECT record FROM removed_spaces ORDER BY space_id")?;
     let records = records

@@ -7,7 +7,8 @@ use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
+use std::collections::HashSet;
 
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension};
@@ -36,7 +37,6 @@ mod row;
 use row::{COLUMNS, Columns, removed_space};
 
 /// True when no space has the record's ID.
-const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
@@ -220,13 +220,17 @@ impl Spaces {
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {
         self.store
             .read(|db| {
-                Ok(db
+                let present = present(db)?;
+                let removed: Vec<RemovedSpace> = db
                     .prepare(&format!(
                         "SELECT {COLUMNS} FROM removed_spaces WHERE expires_at > unixepoch()
-                            AND {GONE} ORDER BY rowid DESC"
+                            ORDER BY rowid DESC"
                     ))?
                     .query_map([], removed_space)?
-                    .collect::<rusqlite::Result<_>>()?)
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok((removed.into_iter())
+                    .filter(|removed| !present.contains(&removed.space_id))
+                    .collect())
             })
             .await
     }
@@ -259,14 +263,21 @@ impl Spaces {
 }
 
 /// Leaves out expired records.
-pub fn kept_record_ids(db: &Connection) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
+pub fn kept_record_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
+    let present = present(db)?;
+    let ids: Vec<SpaceId> = db
+        .prepare(
             "SELECT space_id FROM removed_spaces WHERE expires_at > unixepoch()
-                AND {GONE} ORDER BY space_id"
-        ))?
+                ORDER BY space_id",
+        )?
         .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
+}
+
+/// The spaces this machine has, whose removal records no restore offers.
+fn present(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
+    Ok(shoal_store::spaces::ids(db)?.into_iter().collect())
 }
 
 /// The conversion makes a chat that keeps the ID, so the record and its
@@ -305,7 +316,7 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
 /// its record again, what it kept of the space: its threads, changes and
 /// handoffs.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if delete(db, id)? && !crate::spaces::records::exists(db, id)? {
+    if delete(db, id)? && !crate::spaces::records::exists(&db.read(), id)? {
         forget_kept(db, id)?;
     }
     Ok(())
@@ -377,7 +388,7 @@ fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
 /// As a root move that took its files there says, when it has a removal
 /// record.
 pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::Path) -> Result<()> {
-    let Some(mut removed) = find(db, id)? else {
+    let Some(mut removed) = find(&db.read(), id)? else {
         return Ok(());
     };
     if removed.repository_id.is_none() {
@@ -393,7 +404,7 @@ pub const RESTORE_CLAIM: std::time::Duration = std::time::Duration::from_secs(36
 /// Keeps it, its checkpoints and its attached files for at least
 /// [`RESTORE_CLAIM`].
 fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
-    let Some(mut removed) = find(tx, id)? else {
+    let Some(mut removed) = find(&tx.read(), id)? else {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
@@ -418,12 +429,15 @@ pub fn stored(db: &Connection, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         .optional()?)
 }
 
-fn find(db: &Connection, id: &SpaceId) -> Result<Option<RemovedSpace>> {
+fn find(db: &Read<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
+    if shoal_store::spaces::exists(db, id)? {
+        return Ok(None);
+    }
     Ok(db
         .query_row(
             &format!(
                 "SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1
-                    AND expires_at > unixepoch() AND {GONE}"
+                    AND expires_at > unixepoch()"
             ),
             [id],
             removed_space,

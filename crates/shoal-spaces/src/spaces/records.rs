@@ -6,13 +6,13 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::daemon::{NumberRecords, Records};
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Write;
 use shoal_store::records::Json;
 use shoal_store::space_records::{SpaceRecord, StoredSpace};
+use shoal_store::{Read, Write};
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
@@ -101,11 +101,7 @@ pub fn convert(
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
-    let repository: Option<RepositoryId> = tx.query_row(
-        "SELECT repository_id FROM spaces WHERE id=?1",
-        [id],
-        |row| row.get(0),
-    )?;
+    let repository = shoal_store::spaces::repository_of(&tx.read(), id)?;
     ensure_worktree_has_repository(tx, id, repository.as_ref())?;
     super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
     tx.execute(
@@ -212,8 +208,8 @@ fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 }
 
 /// Whether the space `id` has its record here.
-pub fn exists(db: &Connection, id: &SpaceId) -> Result<bool> {
-    store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])
+pub fn exists(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    shoal_store::spaces::exists(db, id)
 }
 
 #[cfg(test)]

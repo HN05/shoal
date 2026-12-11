@@ -84,7 +84,7 @@ pub fn replace_chat(
 ) -> Result<(ChatRow, ExecutionId)> {
     // A chat's executions run its agent and nothing else. Its worktree's
     // row is recorded already.
-    let chat = crate::store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])?;
+    let chat = shoal_store::spaces::exists(&tx.read(), id)?;
     let execution = (crate::executions::newest_execution(&tx.state(), id))
         .filter(|_| chat)
         .or_else(|| (chat && switches).then(ExecutionId::generate))

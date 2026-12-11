@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::open_items::Following;
@@ -669,7 +668,7 @@ impl SpaceRecords for HubRecords {
             .collect())
     }
 
-    fn kept_removed(&self, db: &Connection) -> Result<KeptRemoved> {
+    fn kept_removed(&self, db: &Read<'_>) -> Result<KeptRemoved> {
         Ok(KeptRemoved {
             records: shoal_spaces::restore::kept_record_ids(db)?,
             files: workspace_files::kept_ids(db)?,

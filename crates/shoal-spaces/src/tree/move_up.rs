@@ -4,8 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::OptionalExtension as _;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use crate::daemon::Restack;
@@ -49,14 +48,7 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         !super::reserved_by_removal(held, involved.into_iter().flatten()),
         "a removal holds the space or the spaces above it; try again once it ends"
     );
-    let repository: Option<RepositoryId> = tx
-        .query_row(
-            "SELECT repository_id FROM spaces WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
+    let repository = shoal_store::spaces::repository_of(&tx.read(), id)?;
     let read = tx.read();
     let takes =
         |above: &&SpaceId| super::ensure_parent(&read, repository.as_ref(), id, above).is_ok();

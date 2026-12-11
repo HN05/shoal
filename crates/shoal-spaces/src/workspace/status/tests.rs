@@ -90,7 +90,8 @@ fn setup_finished_reads_the_workspace_s_record() -> Result<()> {
         "UPDATE workspaces SET setup_finished=1 WHERE id='finished'",
         [],
     )?;
-    assert!(setup_finished(&db, &"finished".into())?);
-    assert!(!setup_finished(&db, &"pending".into())?);
+    let read = shoal_store::test_support::read_with(&db, crate::migrations::TESTED)?;
+    assert!(setup_finished(&read, &"finished".into())?);
+    assert!(!setup_finished(&read, &"pending".into())?);
     Ok(())
 }

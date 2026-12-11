@@ -6,7 +6,6 @@ mod report;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::{Read, Write};
 
@@ -98,7 +97,9 @@ fn reparent(
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
         match wanted {
-            Some(parent) => super::place_below(tx, repository_of(tx, id)?.as_ref(), id, parent)?,
+            Some(parent) => {
+                super::place_below(tx, repository_of(&tx.read(), id)?.as_ref(), id, parent)?
+            }
             None => super::set_parent(tx, id, None)?,
         }
     }
@@ -150,15 +151,8 @@ fn placement(
     })
 }
 
-fn repository_of(db: &Connection, id: &SpaceId) -> Result<Option<RepositoryId>> {
-    Ok(db
-        .query_row(
-            "SELECT repository_id FROM spaces WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
+fn repository_of(db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
+    shoal_store::spaces::repository_of(db, id)
 }
 
 /// A parent this machine knows nothing more of than its ID.

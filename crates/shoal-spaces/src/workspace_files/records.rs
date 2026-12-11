@@ -4,6 +4,7 @@
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Read, State, Write};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -37,8 +38,6 @@ const COLUMNS: &str = "id,record,path,attached_by,
     (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id)
         AS expires_at,
     space_id,session";
-
-const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
     let StoredSpaceFile {
@@ -341,15 +340,20 @@ pub(super) fn idle(db: &Read<'_>, home: &HomeKey) -> Result<Vec<AttachedFile>> {
     let running = crate::executions::spaces_with_executions(db.state());
     let files: Vec<AttachedFile> = db
         .prepare(&format!(
-            "SELECT {COLUMNS} FROM space_files WHERE {IN_HOME}
-                AND space_id NOT IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
-                ORDER BY id"
+            "SELECT {COLUMNS} FROM space_files WHERE {IN_HOME} ORDER BY id"
         ))?
         .query_map(params![home.repository_id(), home.root_dir()], row)?
         .collect::<rusqlite::Result<_>>()?;
+    let mut chats = HashSet::new();
+    for file in &files {
+        let space = &file.space.id;
+        if !chats.contains(space) && shoal_store::spaces::is_chat(db, space)? {
+            chats.insert(space.clone());
+        }
+    }
     Ok(files
         .into_iter()
-        .filter(|file| !running.contains(&file.space.id))
+        .filter(|file| !chats.contains(&file.space.id) && !running.contains(&file.space.id))
         .collect())
 }
 
@@ -367,12 +371,14 @@ pub fn roots(db: &Connection) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-pub(super) fn gone_space(db: &Connection, id: &SpaceId) -> Result<Option<Space>> {
+pub(super) fn gone_space(db: &Read<'_>, id: &SpaceId) -> Result<Option<Space>> {
+    if shoal_store::spaces::exists(db, id)? {
+        return Ok(None);
+    }
     Ok(db
         .query_row(
             &format!(
-                "SELECT {SPACE_COLUMNS} FROM space_files
-                    WHERE space_id=?1 AND {GONE}
+                "SELECT {SPACE_COLUMNS} FROM space_files WHERE space_id=?1
                     ORDER BY id DESC LIMIT 1"
             ),
             [id],
@@ -382,39 +388,49 @@ pub(super) fn gone_space(db: &Connection, id: &SpaceId) -> Result<Option<Space>>
 }
 
 /// Those that attached them first come first.
-pub(super) fn kept(db: &Connection) -> Result<Vec<Space>> {
-    Ok(db
+pub(super) fn kept(db: &Read<'_>) -> Result<Vec<Space>> {
+    let present = present(db)?;
+    let spaces: Vec<Space> = db
         .prepare(&format!(
-            "SELECT {SPACE_COLUMNS} FROM space_files
-                WHERE {GONE} GROUP BY space_id ORDER BY MIN(id)"
+            "SELECT {SPACE_COLUMNS} FROM space_files GROUP BY space_id ORDER BY MIN(id)"
         ))?
         .query_map([], space)?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok((spaces.into_iter())
+        .filter(|space| !present.contains(&space.id))
+        .collect())
 }
 
-pub fn kept_ids(db: &Connection) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT DISTINCT space_id FROM space_files WHERE {GONE} ORDER BY space_id"
-        ))?
+pub fn kept_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
+    let present = present(db)?;
+    let ids: Vec<SpaceId> = db
+        .prepare("SELECT DISTINCT space_id FROM space_files ORDER BY space_id")?
         .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
 }
 
 /// Includes spaces that never had an expiry. The record stays until the
 /// files are deleted, so a failed deletion still lists them as the
 /// space's.
-pub(super) fn expired(db: &Connection, home: &HomeKey) -> Result<Vec<SpaceId>> {
-    Ok(db
+pub(super) fn expired(db: &Read<'_>, home: &HomeKey) -> Result<Vec<SpaceId>> {
+    let present = present(db)?;
+    let ids: Vec<SpaceId> = db
         .prepare(&format!(
-            "SELECT DISTINCT space_id FROM space_files WHERE {IN_HOME} AND {GONE}
+            "SELECT DISTINCT space_id FROM space_files WHERE {IN_HOME}
                 AND space_id NOT IN (SELECT space_id FROM removed_space_files
                     WHERE expires_at > unixepoch())"
         ))?
         .query_map(params![home.repository_id(), home.root_dir()], |row| {
             row.get(0)
         })?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
+}
+
+/// The spaces this machine has, whose files no removal keeps.
+fn present(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
+    Ok(shoal_store::spaces::ids(db)?.into_iter().collect())
 }
 
 pub(super) fn any_in(db: &Connection, directories: &[PathBuf]) -> Result<bool> {
@@ -459,12 +475,13 @@ pub fn keep_removed(
         rename(tx, space_id, &name)?;
     }
     reparent(tx, space_id)?;
-    tx.execute(
-        "INSERT OR REPLACE INTO removed_space_files(space_id,expires_at)
-            SELECT id,?2 FROM spaces WHERE id=?1
-                AND EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
-        params![space_id, expires_at],
-    )?;
+    if shoal_store::spaces::exists(&tx.read(), space_id)? {
+        tx.execute(
+            "INSERT OR REPLACE INTO removed_space_files(space_id,expires_at)
+                SELECT ?1,?2 WHERE EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
+            params![space_id, expires_at],
+        )?;
+    }
     Ok(())
 }
 

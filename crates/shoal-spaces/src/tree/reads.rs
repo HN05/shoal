@@ -9,8 +9,7 @@ use shoal_store::State;
 use shoal_store::among::Among;
 use shoal_store::parent_records::{self, links};
 use shoal_store::tree::{
-    OwnAgents, TrackedAgents, above, below, has_agent, has_own_agent, runs_agent, space_ref_of,
-    space_refs,
+    OwnAgents, TrackedAgents, above, below, has_own_agent, runs_agent, space_ref_of, space_refs,
 };
 
 use crate::model::SpaceRef;
@@ -82,25 +81,13 @@ pub fn delegated_elsewhere(
 /// As [`has_agent`] counts one.
 pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<SpaceId>> {
     let agents = agents.with_reporting(db.state());
-    Ok(db
-        .prepare(&format!(
-            "SELECT id FROM spaces WHERE {}",
-            has_agent("spaces.id")
-        ))?
-        .query_map(params![Option::<String>::None, agents.parameter()], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// A query of `columns` from the workspaces among those bound as `?1`, or
-/// from every workspace when it is NULL.
-pub fn workspaces_among_query(columns: &str) -> String {
-    format!(
-        "SELECT {columns} FROM spaces JOIN workspaces USING(id)
-            WHERE ?1 IS NULL OR {}",
-        Among::condition("id")
-    )
+    let mut with = HashSet::new();
+    for id in shoal_store::spaces::ids(db)? {
+        if agents.has(db, &id)? {
+            with.insert(id);
+        }
+    }
+    Ok(with)
 }
 
 /// By name.

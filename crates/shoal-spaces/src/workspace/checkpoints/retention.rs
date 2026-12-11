@@ -2,7 +2,6 @@
 //! starting checkpoint, which lasts as long as the workspace, and the
 //! removal checkpoint a restore still creates the worktree from.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -103,13 +102,9 @@ fn by_workspace(checkpoints: Vec<Checkpoint>) -> BTreeMap<SpaceId, Vec<Checkpoin
 }
 
 /// Whether a workspace or a removal record owns the checkpoints of `id`.
-pub(super) fn owned(db: &Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM workspaces WHERE id=?1
-         UNION ALL SELECT 1 FROM removed_spaces WHERE space_id=?1",
-        [id],
-    )
+pub(super) fn owned(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    Ok(shoal_store::spaces::is_workspace(db, id)?
+        || shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?)
 }
 
 /// Whether cleanup forgets `checkpoint`: one nothing owns, or one its

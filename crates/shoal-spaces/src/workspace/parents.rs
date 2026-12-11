@@ -5,7 +5,6 @@ use crate::daemon::Daemon;
 use crate::tree::Parent;
 use anyhow::{Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -328,12 +327,8 @@ fn assign(
     if parent.map(|parent| &parent.id) != current.as_ref() {
         match parent {
             Some(parent) => {
-                let repository: RepositoryId = tx.query_row(
-                    "SELECT repository_id FROM spaces WHERE id=?1",
-                    [workspace],
-                    |row| row.get(0),
-                )?;
-                crate::tree::place_below(tx, Some(&repository), workspace, parent)?;
+                let repository = shoal_store::spaces::repository_of(&tx.read(), workspace)?;
+                crate::tree::place_below(tx, repository.as_ref(), workspace, parent)?;
             }
             None => crate::tree::set_parent(tx, workspace, None)?,
         }

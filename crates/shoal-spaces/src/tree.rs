@@ -21,7 +21,7 @@ use crate::{
 };
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
-    parent_id, parent_ids, receiving_paths, removal_depth, with_agents, workspaces_among_query,
+    parent_id, parent_ids, receiving_paths, removal_depth, with_agents,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::space_refs;
@@ -294,7 +294,7 @@ fn ensure_not_machine_work(db: &Read<'_>, parent: &SpaceId, name: &str) -> Resul
 
 /// Refuses a workspace that is not ready.
 pub fn ready_parent(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: Option<&RepositoryId>,
     parent: &SpaceId,
 ) -> Result<String> {
@@ -311,7 +311,7 @@ pub fn ready_parent(
 /// A chat without a repository takes children in any repository, and a
 /// task's space takes none.
 pub fn parent_in_repository(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: Option<&RepositoryId>,
     parent: &SpaceId,
 ) -> Result<(String, Option<WorkspaceState>)> {
@@ -374,7 +374,7 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> R
     let before = parent_id(&db.state(), space);
     match parent {
         Some(parent) => {
-            let elsewhere = match crate::spaces::records::exists(db, &parent.id)? {
+            let elsewhere = match crate::spaces::records::exists(&db.read(), &parent.id)? {
                 true => None,
                 false => parent.elsewhere.clone(),
             };
@@ -414,7 +414,7 @@ pub fn place_below(
     space: &SpaceId,
     parent: &Parent,
 ) -> Result<()> {
-    let here = crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&parent.id])?;
+    let here = shoal_store::spaces::exists(&db.read(), &parent.id)?;
     if here {
         ensure_parent(&db.read(), repository_id, space, &parent.id)?;
     }

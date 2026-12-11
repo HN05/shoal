@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use shoal_store::Read;
 
 use crate::{
     model::{RemovedSpace, Repository, Space},
@@ -302,9 +302,14 @@ impl Layout {
     }
 }
 
-fn session_owners(db: &Connection) -> Result<HashSet<String>> {
-    db.prepare("SELECT id FROM spaces UNION SELECT space_id FROM removed_spaces")?
-        .query_map([], |row| row.get(0))?
-        .map(|id| Ok(id?))
-        .collect()
+fn session_owners(db: &Read<'_>) -> Result<HashSet<String>> {
+    let mut owners: HashSet<String> = (shoal_store::spaces::ids(db)?.into_iter())
+        .map(|id| id.to_string())
+        .collect();
+    let removed = db
+        .prepare("SELECT space_id FROM removed_spaces")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    owners.extend(removed);
+    Ok(owners)
 }

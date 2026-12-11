@@ -102,9 +102,7 @@ fn working_coordinator(
     own: &OwnAgents,
     agents: &TrackedAgents,
 ) -> Result<Working> {
-    if !shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])?
-        || tree::has_own(db, id, own)?
-    {
+    if !shoal_store::spaces::exists(db, id)? || tree::has_own(db, id, own)? {
         return Ok(Working::Own);
     }
     Ok(match tree::receiver_above(db, id, agents)? {

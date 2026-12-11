@@ -179,10 +179,8 @@ impl Spaces {
                     .is_empty(),
                     "workspace has other active or unknown executions; stop them before changing its branch"
                 );
-                let state: WorkspaceState =
-                    tx.query_row("SELECT state FROM workspaces WHERE id=?1", [&id], |row| {
-                        row.get(0)
-                    })?;
+                let state = shoal_store::spaces::workspace_state(&tx.read(), &id)?
+                    .ok_or_else(|| anyhow::anyhow!("no workspace {id}"))?;
                 target_checks::settled(&workspace, state).require()?;
                 let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
                 let reconciling = WorkspaceState::Reconciling;

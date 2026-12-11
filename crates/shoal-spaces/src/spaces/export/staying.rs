@@ -6,8 +6,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::OptionalExtension;
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State, Write, operation_kinds};
 
 use crate::space_operations::SpaceOperations;
@@ -99,14 +97,7 @@ fn move_up(
     held: &[Removing; 2],
 ) -> Result<()> {
     for (space, _) in staying(&tx.read(), leaving, above, held)? {
-        let repository: Option<RepositoryId> = tx
-            .query_row(
-                "SELECT repository_id FROM spaces WHERE id=?1",
-                [&space.id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten();
+        let repository = shoal_store::spaces::repository_of(&tx.read(), &space.id)?;
         let takes = |above: &&SpaceId| {
             crate::tree::ensure_parent(&tx.read(), repository.as_ref(), &space.id, above).is_ok()
         };

@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::NewAlert, callers::Caller, notifications::Coordinators, open_items::Following,
 };
@@ -649,7 +648,7 @@ pub trait SpaceRecords: Send + Sync {
 
     /// The removed spaces whose removal records or attached files this
     /// machine keeps.
-    fn kept_removed(&self, db: &Connection) -> Result<KeptRemoved>;
+    fn kept_removed(&self, db: &Read<'_>) -> Result<KeptRemoved>;
 
     /// The spaces this machine has.
     fn space_ids(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>>;

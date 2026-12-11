@@ -465,7 +465,7 @@ fn record_import(
 ) -> Result<()> {
     let id = &removed.space_id;
     ensure!(
-        !crate::store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])?,
+        !shoal_store::spaces::exists(&tx.read(), id)?,
         "a space with the ID {id} is already here"
     );
     if let Some(repository) = &removed.repository_id {

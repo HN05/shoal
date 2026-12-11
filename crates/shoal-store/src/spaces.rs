@@ -14,6 +14,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::time::UnixTime;
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
+use crate::among::Among;
 use crate::{Read, WORKSPACE_COLUMNS};
 
 /// What a space records of its worktree and workspace lifecycle.
@@ -198,6 +199,11 @@ pub fn named(db: &Read<'_>, id: &SpaceId) -> Result<Option<Named>> {
         .optional()?)
 }
 
+/// The repository of the space `id`, while it exists and has one.
+pub fn repository_of(db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
+    Ok(named(db, id)?.and_then(|named| named.repository))
+}
+
 /// Whether a space here holds the number `number`.
 pub fn holds_number(db: &Read<'_>, number: SpaceNumber) -> Result<bool> {
     crate::exists(db, "SELECT 1 FROM spaces WHERE number=?1", [number])
@@ -269,6 +275,20 @@ pub fn workspace_state(db: &Read<'_>, id: &SpaceId) -> Result<Option<WorkspaceSt
             row.get(0)
         })
         .optional()?)
+}
+
+/// The workspaces among those `among` covers, or every workspace without
+/// it.
+pub fn workspaces_among(db: &Read<'_>, among: Option<&Among>) -> Result<Vec<Workspace>> {
+    let sql = format!(
+        "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
+            WHERE ?1 IS NULL OR {}",
+        Among::condition("id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], crate::workspace)?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn is_workspace(db: &Read<'_>, id: &SpaceId) -> Result<bool> {

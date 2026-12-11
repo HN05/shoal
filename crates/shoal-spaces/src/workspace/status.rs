@@ -2,9 +2,9 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::Space;
 use anyhow::{Context, Result};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::status::{DiffSummary, Inspection, WorktreeStatus};
+use shoal_store::Read;
 
 use crate::{
     forge::{
@@ -191,7 +191,7 @@ pub fn parse_numstat(output: &str) -> Result<DiffSummary> {
     Ok(summary)
 }
 
-pub fn setup_finished(db: &Connection, workspace_id: &SpaceId) -> Result<bool> {
+pub fn setup_finished(db: &Read<'_>, workspace_id: &SpaceId) -> Result<bool> {
     Ok(db.query_row(
         "SELECT setup_finished FROM workspaces WHERE id=?1",
         [workspace_id],

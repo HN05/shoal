@@ -2,7 +2,6 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{hub::directory::KeptRemoved, space_names::SpaceName};
@@ -34,7 +33,7 @@ impl SpaceRecords for NoSpaceRecords {
         Ok(Vec::new())
     }
 
-    fn kept_removed(&self, _: &Connection) -> Result<KeptRemoved> {
+    fn kept_removed(&self, _: &Read<'_>) -> Result<KeptRemoved> {
         Ok(KeptRemoved::default())
     }
 

@@ -199,12 +199,7 @@ pub fn workspaces_within(
         .map(|root| super::tree::subtree(db, root))
         .transpose()?;
     let among = below.map(|ids| Among::new(&ids));
-    let mut workspaces = db
-        .prepare_cached(&super::tree::workspaces_among_query(
-            store::WORKSPACE_COLUMNS,
-        ))?
-        .query_map([among], store::workspace)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut workspaces = shoal_store::spaces::workspaces_among(db, among.as_ref())?;
     workspaces.sort_by(|a, b| a.name.cmp(&b.name));
     let repositories = store::repositories(db.state());
     for workspace in &mut workspaces {

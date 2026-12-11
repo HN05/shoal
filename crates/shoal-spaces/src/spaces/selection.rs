@@ -153,7 +153,7 @@ impl Spaces {
     pub async fn space_exists(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .read(move |db| crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id]))
+            .read(move |db| shoal_store::spaces::exists(db, &id))
             .await
     }
 
