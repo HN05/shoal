@@ -11,7 +11,8 @@ use crate::{
     Msg,
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     fixtures::{
-        NOW, REPOSITORY, approval, at, changed, chat, message, model_with, post, space, thread,
+        NOW, REPOSITORY, SESSION_FILE, approval, at, changed, chat, followed_session, message,
+        model_with, post, replied, session_end, session_events, session_page, space, thread,
         workspace,
     },
     messages::PanelTab,
@@ -277,11 +278,9 @@ fn the_right_panel_reads_what_its_tab_shows_of_the_selected_space() {
     assert!(model.update(Msg::OpenPanel(PanelTab::Pr)).is_empty());
     model.update(Msg::OpenPanel(PanelTab::Diff));
     // A chat has no diff to read.
-    assert!(
-        model
-            .update(Msg::SelectSpace(talk.space.id.clone()))
-            .is_empty()
-    );
+    let effects = daemon(&model.update(Msg::SelectSpace(talk.space.id.clone())));
+    let reads = |effect: &DaemonEffect| matches!(effect, DaemonEffect::LoadDiff { .. });
+    assert!(!effects.iter().any(reads), "{effects:?}");
 }
 
 #[test]
@@ -376,7 +375,11 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
     };
     assert!(!reads_diff(&daemon(&effects)), "{effects:?}");
     let effects = daemon(&model.update(changed(space(workspace("w9", 9, "fix-login", NOW)))));
-    assert!(reads_diff(&effects) && effects.len() == 1, "{effects:?}");
+    let follows = effects.contains(&DaemonEffect::FollowSession { space: "w9".into() });
+    assert!(
+        reads_diff(&effects) && follows && effects.len() == 2,
+        "{effects:?}"
+    );
     assert!(
         model
             .update(changed(space(workspace("w9", 9, "fix-login", NOW))))
@@ -554,4 +557,138 @@ fn a_lost_subscription_to_open_items_adds_no_notice_of_its_own() {
         reason: "the daemon closed the connection".into(),
     });
     assert!(notices(&model).is_empty());
+}
+
+#[test]
+fn the_client_follows_the_session_of_the_thread_it_shows_and_no_other() {
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        space(workspace("w2", 2, "other", 0)),
+    ]);
+    let follow = |space: &str| DaemonEffect::FollowSession {
+        space: space.into(),
+    };
+    assert_eq!(
+        daemon(&model.update(Msg::SelectSpace("w1".into()))),
+        [follow("w1")]
+    );
+    assert_eq!(
+        daemon(&model.update(Msg::SelectSpace("w2".into()))),
+        [DaemonEffect::StopSession, follow("w2")]
+    );
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_events(vec![replied("late")]),
+    });
+    assert!(model.sessions.transcript_of(&"w1".into()).is_none());
+    assert_eq!(
+        model
+            .sessions
+            .transcript_of(&"w2".into())
+            .unwrap()
+            .entries()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_space_that_goes_on_in_another_session_shows_only_that_one() {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(Msg::SelectSpace("w1".into()));
+    let events = |text: &str| Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_events(vec![replied(text)]),
+    };
+    model.update(followed_session("w1", "one"));
+    model.update(events("first"));
+    model.update(followed_session("w1", "one"));
+    assert_eq!(
+        model
+            .sessions
+            .transcript_of(&"w1".into())
+            .unwrap()
+            .entries()
+            .count(),
+        1
+    );
+    model.update(followed_session("w1", "two"));
+    assert_eq!(
+        model
+            .sessions
+            .transcript_of(&"w1".into())
+            .unwrap()
+            .entries()
+            .count(),
+        0
+    );
+}
+
+/// A model that shows the thread of a space whose session it holds from
+/// its second page on.
+fn holding_the_end_of_a_session() -> Model {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model.update(followed_session("w1", "one"));
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_end(vec![replied("end")]),
+    });
+    model
+}
+
+/// Whether the client reads more of the start of the session of `w1`,
+/// and why its last read failed; none once it holds the session's start.
+fn earlier_session(model: &Model) -> Option<(bool, Option<&str>)> {
+    let earlier = model.sessions.earlier(&"w1".into())?;
+    Some((earlier.reading, earlier.failure))
+}
+
+#[test]
+fn the_client_reads_the_page_before_what_it_holds_of_a_session_once() {
+    let mut model = holding_the_end_of_a_session();
+    assert_eq!(earlier_session(&model), Some((false, None)));
+    let read = daemon(&model.update(Msg::ReadEarlierSession("w1".into())));
+    let [DaemonEffect::ReadSessionPage { space, read }] = &read[..] else {
+        panic!("expected one read: {read:?}");
+    };
+    assert_eq!(
+        (space.as_str(), read.session.as_str(), read.page),
+        ("w1", "one", agent_sessions::Page(0))
+    );
+    assert_eq!(earlier_session(&model), Some((true, None)));
+    assert_eq!(
+        daemon(&model.update(Msg::ReadEarlierSession("w1".into()))),
+        []
+    );
+    model.update(Msg::SessionPageRead {
+        space: "w1".into(),
+        file: SESSION_FILE.into(),
+        result: Ok(Box::new(session_page(
+            SESSION_FILE,
+            0,
+            vec![replied("start")],
+        ))),
+    });
+    let transcript = model.sessions.transcript_of(&"w1".into()).unwrap();
+    assert_eq!(transcript.entries().count(), 2);
+    assert_eq!(earlier_session(&model), None);
+}
+
+#[test]
+fn a_failed_read_of_an_earlier_page_shows_and_is_offered_again() {
+    let mut model = holding_the_end_of_a_session();
+    model.update(Msg::ReadEarlierSession("w1".into()));
+    model.update(Msg::SessionPageRead {
+        space: "w1".into(),
+        file: SESSION_FILE.into(),
+        result: Err("the daemon closed the connection".into()),
+    });
+    assert_eq!(
+        earlier_session(&model),
+        Some((false, Some("the daemon closed the connection")))
+    );
+    let read = daemon(&model.update(Msg::ReadEarlierSession("w1".into())));
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert_eq!(earlier_session(&model), Some((true, None)));
 }

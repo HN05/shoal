@@ -5,6 +5,7 @@
 mod app;
 mod forwarding;
 mod reading;
+mod sessions;
 mod subscribing;
 mod writing;
 
@@ -35,6 +36,8 @@ pub struct Runtime {
     forwards: BTreeMap<(SpaceId, String), AbortHandle>,
     /// The running subscription to each repository's open items.
     open_items: BTreeMap<RepositoryId, AbortHandle>,
+    /// The running follow of a space's session, which a new one replaces.
+    session: Option<AbortHandle>,
 }
 
 impl Runtime {
@@ -57,6 +60,7 @@ impl Runtime {
             writer: writer.abort_handle(),
             forwards: BTreeMap::new(),
             open_items: BTreeMap::new(),
+            session: None,
         };
         (runtime, received)
     }
@@ -141,6 +145,28 @@ impl Runtime {
                     forward.abort();
                 }
             }
+            DaemonEffect::FollowSession { space } => {
+                let task = tokio::spawn(sessions::follow(connector, space, messages));
+                if let Some(previous) = self.session.replace(task.abort_handle()) {
+                    previous.abort();
+                }
+            }
+            DaemonEffect::StopSession => {
+                if let Some(follow) = self.session.take() {
+                    follow.abort();
+                }
+            }
+            DaemonEffect::ReadSessionPage { space, read } => {
+                tokio::spawn(async move {
+                    let file = read.file.clone();
+                    let result = sessions::page(&connector, &space, read).await;
+                    let _ = messages.send(Msg::SessionPageRead {
+                        space,
+                        file,
+                        result,
+                    });
+                });
+            }
         }
     }
 }
@@ -156,6 +182,9 @@ impl Drop for Runtime {
         }
         for following in self.open_items.values() {
             following.abort();
+        }
+        if let Some(follow) = self.session.take() {
+            follow.abort();
         }
     }
 }

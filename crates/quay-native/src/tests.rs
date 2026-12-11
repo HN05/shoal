@@ -100,3 +100,23 @@ async fn writes_are_answered_in_the_order_they_were_made() {
     }
     assert_eq!(answered, sent);
 }
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_session_that_cannot_be_followed_is_reported_lost_and_followed_again() {
+    let state = tempfile::tempdir().unwrap();
+    let (messages, mut reported) = tokio::sync::mpsc::unbounded_channel();
+    let follow = crate::sessions::follow(absent_daemon(&state), "w1".into(), messages);
+    let following = tokio::spawn(follow);
+    for _ in 0..2 {
+        let Some(Msg::SessionLost { space, reason }) = reported.recv().await else {
+            panic!("expected the loss of the follow");
+        };
+        assert_eq!(space, "w1");
+        assert!(reason.contains("connect to"), "{reason}");
+    }
+    drop(reported);
+    tokio::time::timeout(HANG_GUARD, following)
+        .await
+        .unwrap()
+        .unwrap();
+}

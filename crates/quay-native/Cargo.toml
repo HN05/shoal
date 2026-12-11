@@ -21,4 +21,4 @@ tokio = { workspace = true, features = ["rt", "sync", "time"] }
 [dev-dependencies]
 shoal-ids = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }

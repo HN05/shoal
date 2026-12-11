@@ -4,6 +4,7 @@ mod composing;
 mod forwards;
 mod items;
 mod panels;
+mod sessions;
 mod syncing;
 mod ui;
 
@@ -18,6 +19,7 @@ use crate::{
 };
 pub(crate) use composing::start_of;
 pub(crate) use forwards::{Forward, Forwards};
+pub(crate) use sessions::Sessions;
 pub(crate) use ui::{Draft, Load, Selection, Ui};
 
 /// How a client runs the core.
@@ -40,6 +42,8 @@ pub struct Model {
     pub(crate) ui: Ui,
     /// The forwards of other machines' demos, which the runtime runs.
     pub(crate) forwards: Forwards,
+    /// The session of the agent whose thread the main view shows.
+    pub(crate) sessions: Sessions,
 }
 
 impl Model {
@@ -58,6 +62,7 @@ impl Model {
             settings: Settings::default(),
             ui: Ui::default(),
             forwards: Forwards::default(),
+            sessions: Sessions::default(),
         };
         let subscribe = DaemonEffect::Subscribe {
             topics: Topic::ALL.to_vec(),
@@ -68,6 +73,7 @@ impl Model {
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
         let mut effects = self.apply(msg);
         effects.extend(self.follow_shown_items());
+        effects.extend(self.follow_shown_session());
         effects
     }
 
@@ -107,6 +113,27 @@ impl Model {
                 name,
                 result,
             } => self.demo_forwarded(space, name, result),
+            Msg::SessionFollowed { space, session } => {
+                self.session_followed(&space, *session);
+                Vec::new()
+            }
+            Msg::SessionEvents { space, events } => {
+                self.session_events(&space, events);
+                Vec::new()
+            }
+            Msg::ReadEarlierSession(space) => self.read_earlier_session(space),
+            Msg::SessionPageRead {
+                space,
+                file,
+                result,
+            } => {
+                self.session_page_read(&space, &file, result);
+                Vec::new()
+            }
+            Msg::SessionLost { space, reason } => {
+                self.session_lost(&space, reason);
+                Vec::new()
+            }
             Msg::SettingsLoaded(settings) => self.load_settings(settings),
             Msg::SelectSpace(space) => self.select_space(space),
             Msg::ToggleProject(project) => {

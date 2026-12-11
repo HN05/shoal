@@ -347,3 +347,16 @@ pub fn answered(id: &str, output: &str, is_error: bool) -> Value {
     json!({"type": "tool_result", "id": id, "is_error": is_error,
         "output": {"body": "inline", "value": output}})
 }
+
+/// The follow's report that it reads the events of `session` of `space`.
+pub fn followed_session(space: &str, session: &str) -> Msg {
+    let session = serde_json::from_value(json!({
+        "agent": "claude", "session": session, "current": true,
+        "integration": "claude", "space": space,
+    }))
+    .unwrap();
+    Msg::SessionFollowed {
+        space: space.into(),
+        session: Box::new(session),
+    }
+}
