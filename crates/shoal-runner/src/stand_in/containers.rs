@@ -25,8 +25,8 @@ impl JobContainers for NoRuntime {
         Box::pin(async move { bail!("the container API at {docker_host} does not answer") })
     }
 
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
+        Box::pin(async { Vec::new() })
     }
 
     fn remove_job_containers<'a>(
@@ -82,12 +82,12 @@ impl JobContainers for Runtime {
         })
     }
 
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>> {
+    fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
         let spaces = self.spaces.lock().unwrap().clone();
         let listed = (spaces.into_iter())
             .map(|space| (DOCKER_HOST.to_owned(), space))
             .collect();
-        Box::pin(async move { Ok(listed) })
+        Box::pin(async move { listed })
     }
 
     fn remove_job_containers<'a>(

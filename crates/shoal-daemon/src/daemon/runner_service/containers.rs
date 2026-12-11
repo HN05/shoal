@@ -26,7 +26,7 @@ impl JobContainers for Manager {
         })
     }
 
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>> {
+    fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
         Box::pin(async move {
             let owner = self.container_owner();
             self.leases.job_container_spaces(&owner).await

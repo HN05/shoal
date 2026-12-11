@@ -355,8 +355,9 @@ pub trait JobContainers: Send + Sync {
     ) -> BoxFuture<'a, Result<JobContainerRemoval>>;
 
     /// The spaces of the CI jobs whose containers a runtime lists, with the
-    /// `DOCKER_HOST` of its API.
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>>;
+    /// `DOCKER_HOST` of its API; a runtime that cannot list them is left
+    /// out.
+    fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>>;
 
     /// Delete what `removal` names on the API at `docker_host`.
     fn remove_job_containers<'a>(

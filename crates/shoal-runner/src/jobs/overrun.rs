@@ -9,7 +9,7 @@ use shoal_forge::ci::{run_view::RunViewRequests, runner::took_job};
 use shoal_protocol::events::{JobEndedEvent, StoppedProcess};
 
 use super::ClaimedJob;
-use crate::{Runner, daemon::Daemon, log};
+use crate::{Runner, daemon::Daemon};
 use shoal_daemon_base::jobs::JobStop;
 
 /// How long a runner may run after the forge finished its job's run, as it
@@ -27,15 +27,12 @@ impl Runner {
         let Some(run) = self.outlived_run(job).await? else {
             return Ok(false);
         };
-        // Its record keeps what is left for the job's end to remove.
-        if let Err(error) = self.remove_job_containers(daemon, job).await {
-            log!("runner: the containers of {}: {error:#}", job.job.job.name);
-        }
         let stopped = daemon.stops().stop_job_processes(&job.workspace_id).await?;
         daemon
             .stops()
             .stop_job_runner(&job.workspace_id, EndCause::JobRunFinished)
             .await?;
+        self.remove_stopped_job_containers(daemon, job).await;
         self.log_job_stop(job, JobStop::Overrun, "its run had finished");
         let reason = "its runner outlived its finished run".into();
         let ended = ended_job(job.job.job.name.clone(), run, reason, stopped);

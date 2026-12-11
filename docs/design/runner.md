@@ -423,9 +423,9 @@ its run, since that would end the run's other jobs too.
 Before it signals anything, Shoal reports that job alone cancelled through the
 forge's runner protocol, as the runner it registered there. Only the daemon
 keeps the forge's login, so a signalled wrapper asks the daemon to do it.
-Shoal then removes the job's containers with their volumes and networks,
-then stops the job's processes and its runner, so the containers' memory goes
-with the stop. The runner's report of the
+Shoal then stops the job's processes and its runner, then removes the job's
+containers with their volumes and networks. The containers' memory thus goes
+with the stop, and no step starts a container after the removal. The runner's report of the
 stopped step changes nothing, since the forge keeps a finished job's result.
 On GitHub, whose runner protocol Shoal does not speak, the forge fails the job
 once the runner reports the stopped step.

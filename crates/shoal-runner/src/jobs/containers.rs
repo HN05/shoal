@@ -30,13 +30,20 @@ impl Runner {
         self.put_container_job(job).await
     }
 
-    /// Remove the containers of `job`, which may still run, with their
-    /// volumes and networks. Its record stays for its end.
-    pub(super) async fn remove_job_containers(
+    /// Remove the containers of `job`, whose runner a stop just ended, with
+    /// their volumes and networks, logging a failure. Its record stays for
+    /// its end, which tries again.
+    pub(super) async fn remove_stopped_job_containers(
         &self,
         daemon: &dyn Daemon,
         job: &ClaimedJob,
-    ) -> Result<()> {
+    ) {
+        if let Err(error) = self.remove_job_containers(daemon, job).await {
+            log!("runner: the containers of {}: {error:#}", job.job.job.name);
+        }
+    }
+
+    async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
             return Ok(());
         };
@@ -65,11 +72,7 @@ impl Runner {
     /// failure, which the next pass retries: those a recorded removal left,
     /// and those a runtime lists for a job no record names.
     pub(super) async fn sweep_job_containers(&self, daemon: &dyn Daemon) {
-        let swept = match self.unclaimed_container_jobs(daemon).await {
-            Ok(swept) => swept,
-            Err(error) => return log!("runner: the containers of ended CI jobs: {error:#}"),
-        };
-        for job in swept {
+        for job in self.unclaimed_container_jobs(daemon).await {
             log!(
                 "runner: removing the containers the ended CI job in {} left",
                 job.space
@@ -84,16 +87,16 @@ impl Runner {
     }
 
     /// The container jobs no claim holds.
-    async fn unclaimed_container_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<ContainerJob>> {
+    async fn unclaimed_container_jobs(&self, daemon: &dyn Daemon) -> Vec<ContainerJob> {
         // List before reading the claims and records: a job's claim and
         // record come before its containers start, so a job listed here
         // that neither holds after has ended.
-        let listed = daemon.job_containers().job_container_spaces().await?;
+        let listed = daemon.job_containers().job_container_spaces().await;
         let state = self.store.state();
         let claimed = super::claimed::records::workspaces(&state)
             .cloned()
             .collect();
-        Ok(unclaimed(records::all(&state), listed, &claimed))
+        unclaimed(records::all(&state), listed, &claimed)
     }
 
     async fn finish_containers(&self, daemon: &dyn Daemon, job: &ContainerJob) -> Result<()> {

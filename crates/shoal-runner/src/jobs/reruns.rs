@@ -84,6 +84,7 @@ impl Runner {
         };
         let reason = end.to_string();
         (daemon.stops().stop_job_runner(&job.workspace_id, end)).await?;
+        self.remove_stopped_job_containers(daemon, &job).await;
         let (name, run) = match &taken {
             Ok(taken) => (taken.name.clone(), taken.run.to_string()),
             Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
@@ -232,10 +233,6 @@ impl Runner {
             if let Some(taken) = taken {
                 self.record_job_rerun(job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;
-            }
-            // The job's end tries again what fails here.
-            if let Err(error) = self.remove_job_containers(daemon, job).await {
-                log!("runner: the containers of {}: {error:#}", job.job.job.name);
             }
             Ok(())
         };

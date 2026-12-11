@@ -132,7 +132,8 @@ module job_containers {
   }
 
   // `finish_job_containers`: the end of a claimed job removes its
-  // containers.
+  // containers, as `remove_stopped_job_containers` does once a stop or a
+  // cut-off has ended its runner.
   action finish = all {
     pass == Idle, claimed, ended, recorded,
     plan,

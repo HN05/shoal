@@ -12,7 +12,7 @@ use shoal_daemon_base::containers::{
 use shoal_ids::space_ids::SpaceId;
 
 use super::engine::Engine;
-use crate::Leases;
+use crate::{Leases, log};
 use shoal_protocol::containers::ContainerRuntime;
 
 /// The networks every runtime has, which no job removes.
@@ -63,24 +63,23 @@ impl Leases {
 
     /// The spaces of the CI jobs that `owner` ran whose containers a
     /// runtime that serves its API here lists, running or not, with the
-    /// `DOCKER_HOST` of that API.
-    pub async fn job_container_spaces(
-        &self,
-        owner: &ContainerOwner,
-    ) -> Result<Vec<(String, SpaceId)>> {
-        bounded(async {
-            let mut spaces = Vec::new();
-            for runtime in ContainerRuntime::ALL {
-                let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await else {
-                    continue;
-                };
-                let listed = list(&engine).await?;
-                let jobs = job_containers(&listed, owner).into_keys();
-                spaces.extend(jobs.map(|space| (engine.docker_host(), space)));
+    /// `DOCKER_HOST` of that API. A runtime that cannot list them is logged
+    /// and left out, so the others' still count.
+    pub async fn job_container_spaces(&self, owner: &ContainerOwner) -> Vec<(String, SpaceId)> {
+        let mut spaces = Vec::new();
+        for runtime in ContainerRuntime::ALL {
+            let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await else {
+                continue;
+            };
+            match bounded(list(&engine)).await {
+                Ok(listed) => {
+                    let jobs = job_containers(&listed, owner).into_keys();
+                    spaces.extend(jobs.map(|space| (engine.docker_host(), space)));
+                }
+                Err(error) => log!("runner: the containers {runtime} lists: {error:#}"),
             }
-            Ok(spaces)
-        })
-        .await
+        }
+        spaces
     }
 
     /// Delete the containers of `removal` on the API at `docker_host`, then

@@ -547,8 +547,8 @@ shows, and in what admission learns the job uses. Load protection counts them
 when it picks the work to stop.
 
 Once the job ends, however it ends, Shoal removes its containers with their
-volumes and networks. A stop or a cut-off removes them before it stops the
-runner. The runner's next pass removes what a crash left: the containers of
+volumes and networks. A stop or a cut-off removes them once it has stopped
+the runner. The runner's next pass removes what a crash left: the containers of
 this daemon's jobs that no claim holds. Shoal removes a job's containers through
 the API that started them, also after `machine.containers.runtime` or the
 Docker context changes, and retries a removal while that API does not
