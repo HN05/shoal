@@ -314,12 +314,30 @@ pub fn tree_processes(root: u32) -> Result<Vec<Identity>> {
         .collect())
 }
 
-pub(crate) fn tree(root: u32) -> Result<HashSet<u32>> {
+/// `root` and the processes below it, each before the processes below it,
+/// none once `root` ended. A reading of the tree in this order counts a
+/// child that its parent reaps meanwhile once: in the parent's reaped time
+/// only when the child itself is gone.
+pub(crate) fn tree(root: u32) -> Result<Vec<u32>> {
     let rows = list_same_user()?;
     if !rows.iter().any(|(pid, _, _)| *pid == root) {
-        return Ok(HashSet::new());
+        return Ok(Vec::new());
     }
-    Ok(descendants(HashSet::from([root]), &rows))
+    Ok(top_down(root, &rows))
+}
+
+/// `root` and the processes `rows` puts below it, each after its parent.
+fn top_down(root: u32, rows: &[(u32, u32, u32)]) -> Vec<u32> {
+    let mut order = vec![root];
+    let mut next = 0;
+    while let Some(&parent) = order.get(next) {
+        let children = (rows.iter())
+            .filter(|(pid, _, of)| *of == parent && *pid != parent)
+            .map(|(pid, _, _)| *pid);
+        order.extend(children);
+        next += 1;
+    }
+    order
 }
 
 pub(crate) fn works_in(identity: &Identity, directory: &std::path::Path) -> Result<bool> {

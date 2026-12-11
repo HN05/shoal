@@ -992,3 +992,15 @@ fn nul_separated_entries_are_those_a_split_at_each_nul_gives() {
         assert_eq!(nul_separated(record).collect::<Vec<_>>(), split);
     }
 }
+
+#[test]
+fn a_tree_lists_each_process_after_its_parent() {
+    // Rows as `(pid, group, parent)`, children listed before their parents.
+    let rows = [(7, 1, 5), (5, 1, 3), (6, 1, 3), (3, 1, 1), (9, 9, 2)];
+    let order = top_down(3, &rows);
+    assert_eq!(order.len(), 4, "{order:?}");
+    let at = |pid| order.iter().position(|&listed| listed == pid);
+    assert_eq!(at(3), Some(0), "{order:?}");
+    assert!(at(5) < at(7) && at(6).is_some(), "{order:?}");
+    assert_eq!(at(9), None, "{order:?}");
+}
