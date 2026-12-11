@@ -50,17 +50,10 @@ impl Spaces {
         if self.space_removals.reserved(id) {
             return Ok(false);
         }
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                crate::store::exists(
-                    db,
-                    "SELECT 1 FROM spaces LEFT JOIN workspaces USING (id)
-                     WHERE spaces.id=?1 AND (workspaces.id IS NULL OR workspaces.state=?2)",
-                    rusqlite::params![id, WorkspaceState::Ready],
-                )
-            })
-            .await
+        let state = self.store.state();
+        Ok(shoal_store::spaces::exists(&state, id)
+            && (shoal_store::spaces::workspace_state(&state, id))
+                .is_none_or(|state| state == WorkspaceState::Ready))
     }
 
     /// Resolved where the agent of `space` works.

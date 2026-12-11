@@ -5747,6 +5747,7 @@ dependencies = [
  "shoal-refs",
  "shoal-retry",
  "shoal-selectors",
+ "shoal-store",
  "shoal-text",
  "tempfile",
  "tokio",

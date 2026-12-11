@@ -477,4 +477,4 @@ dependencies = [
     "shoal-selectors",
     "shoal-text",
 ]
-dev-dependencies = ["shoal-daemon"]
+dev-dependencies = ["shoal-daemon", "shoal-store"]

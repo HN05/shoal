@@ -4,9 +4,8 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 use crate::{
     model::{Space, Workspace},
@@ -194,7 +193,7 @@ fn removed(removal: &EventDetails) -> String {
 /// a built-in space, and refuses a task's space, which only a request that
 /// reads it takes, through [`selected_with_task`].
 pub fn selected(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-    match found(db, selector)? {
+    match found(db.state(), selector) {
         Some(Found {
             number,
             task: Some(task),
@@ -206,7 +205,7 @@ pub fn selected(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceI
 
 /// The ID of the space `selector` names, a task's included.
 pub fn selected_with_task(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
-    Ok(found(db, selector)?.map(|found| found.id))
+    Ok(found(db.state(), selector).map(|found| found.id))
 }
 
 /// A space a selector names, with its task.
@@ -216,28 +215,18 @@ pub(crate) struct Found {
     pub task: Option<SpaceTask>,
 }
 
-pub(crate) fn found(db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<Found>> {
-    let (id, number) = match selector {
-        SpaceSelector::Number(number) => (None, Some(*number)),
-        SpaceSelector::Id(id) => (Some(id), None),
-        SpaceSelector::Previous => (None, None),
+pub(crate) fn found(state: &State, selector: &SpaceSelector) -> Option<Found> {
+    let space = match selector {
+        SpaceSelector::Number(number) => shoal_store::spaces::with_number(state, *number),
+        SpaceSelector::Id(id) => shoal_store::spaces::space(state, id),
+        SpaceSelector::Previous => None,
     };
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT id,number,task FROM spaces WHERE (id=?1 OR number=?2) AND NOT {} LIMIT 1",
-                shoal_store::spaces::built_in("id")
-            ),
-            params![id, number],
-            |row| {
-                Ok(Found {
-                    id: row.get(0)?,
-                    number: row.get(1)?,
-                    task: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
+    let space = space.filter(|space| !space.id.is_built_in())?;
+    Some(Found {
+        id: space.id.clone(),
+        number: space.number?,
+        task: space.task,
+    })
 }
 
 /// Another machine's space `listed`, which `machine` runs, unless it is a

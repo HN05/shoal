@@ -39,15 +39,13 @@ pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) ->
 fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
     let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();
-    let held = tx
-        .prepare("SELECT id,state FROM workspaces")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(SpaceId, WorkspaceState)>>>()?;
     let state = tx.state();
-    let held = (held.iter())
-        .filter(|(id, _)| !crate::starts::waiting::records::waiting(&state, id))
-        .filter(|(_, state)| transient.contains(state));
-    for (id, state) in held {
+    let held: Vec<(SpaceId, WorkspaceState)> = (shoal_store::spaces::workspace_rows(&state))
+        .filter(|workspace| transient.contains(&workspace.state))
+        .filter(|workspace| !crate::starts::waiting::records::waiting(&state, &workspace.id))
+        .map(|workspace| (workspace.id.clone(), workspace.state))
+        .collect();
+    for (id, state) in &held {
         let failed = WorkspaceState::Failed;
         match crate::workspace::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
             // Nothing else runs before the daemon serves.

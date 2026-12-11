@@ -45,5 +45,6 @@ shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
+shoal-store = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 toml.workspace = true

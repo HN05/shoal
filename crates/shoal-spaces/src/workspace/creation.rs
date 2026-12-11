@@ -442,24 +442,18 @@ impl Spaces {
                     Placement::Below(_) | Placement::TakingTask => None,
                 };
                 availability::ensure_branch_available(
-                    &tx.read(),
+                    &tx.state(),
                     record.repository_id(),
                     record.branch().map(BranchName::as_str),
                     replaced,
                 )?;
                 store::ensure_path_unrecorded(&tx.state(), &record.path)?;
                 if chosen {
-                    availability::ensure_directory_free(&tx.read(), &record.path)?;
+                    availability::ensure_directory_free(&tx.state(), &record.path)?;
                 }
                 let destinations = records.repositories().move_destinations(&tx.state())?;
                 availability::ensure_path_outside_moves(&destinations, &record.path)?;
-                let workspaces = tx
-                    .prepare(&format!(
-                        "SELECT {} FROM spaces JOIN workspaces USING(id)",
-                        store::WORKSPACE_COLUMNS
-                    ))?
-                    .query_map([], store::workspace)?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let workspaces = shoal_store::spaces::workspaces_among(&tx.state(), None)?;
                 for workspace in workspaces {
                     let claimed = record.checkout.git_dir().is_some_and(|git_dir| {
                         claims_git_dir(&workspace, git_dir, marker.as_deref())
@@ -471,7 +465,7 @@ impl Spaces {
                     );
                 }
                 let base_workspace = match &base_branch {
-                    Some(branch) => stack::owner(&tx.read(), record.repository_id(), branch)?,
+                    Some(branch) => stack::owner(&tx.state(), record.repository_id(), branch),
                     None => None,
                 };
                 // Recorded first, so the workspace's creation names it.

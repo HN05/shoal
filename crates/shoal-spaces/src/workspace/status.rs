@@ -4,7 +4,7 @@ use crate::model::Space;
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::status::{DiffSummary, Inspection, WorktreeStatus};
-use shoal_store::Read;
+use shoal_store::State;
 
 use crate::{
     forge::{
@@ -41,11 +41,7 @@ impl Spaces {
             Err(error) => (None, Some(format!("{error:#}"))),
         };
         let cleanup_error = self.workspace_cleanup_problem(&workspace.id);
-        let workspace_id = workspace.id.clone();
-        let setup_finished = self
-            .store
-            .read(move |db| setup_finished(db, &workspace_id))
-            .await?;
+        let setup_finished = setup_finished(&self.store.state(), &workspace.id)?;
         workspace.usage = self.workspace_usage(&workspace.id);
         workspace.job = daemon.runner().workspace_job(&workspace.id).await?;
         simulators.retain(|simulator| simulator.workspace_id.as_ref() == Some(&workspace.id));
@@ -191,12 +187,10 @@ pub fn parse_numstat(output: &str) -> Result<DiffSummary> {
     Ok(summary)
 }
 
-pub fn setup_finished(db: &Read<'_>, workspace_id: &SpaceId) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT setup_finished FROM workspaces WHERE id=?1",
-        [workspace_id],
-        |row| row.get(0),
-    )?)
+pub fn setup_finished(state: &State, workspace_id: &SpaceId) -> Result<bool> {
+    let workspace = shoal_store::spaces::workspace_row(state, workspace_id);
+    let workspace = workspace.with_context(|| format!("no workspace {workspace_id}"))?;
+    Ok(workspace.setup_finished)
 }
 
 #[cfg(test)]

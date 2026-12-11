@@ -234,13 +234,7 @@ async fn a_selection_leaves_the_other_spaces_below_one_level_up() {
     // workspace's branch.
     let unlinked = stacked.id.clone();
     (manager.store)
-        .write(move |db| {
-            db.execute(
-                "UPDATE workspaces SET base_workspace_id=NULL WHERE id=?1",
-                [unlinked],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::unstack(db, &unlinked))
         .await
         .unwrap();
     let reason = Some("review it".to_owned());

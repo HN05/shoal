@@ -1,13 +1,12 @@
 //! The store side of a conversion: giving a space a worktree's row or
 //! taking it away.
 use anyhow::{Context as _, Result};
-use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 use std::path::PathBuf;
 
 use crate::daemon::Records;
@@ -89,7 +88,7 @@ pub fn replace_chat(
         .filter(|_| chat)
         .or_else(|| (chat && switches).then(ExecutionId::generate))
         .context("the chat was stopped meanwhile; it stays a chat")?;
-    let row = chat_row(&tx.read(), &tx.state(), id)?;
+    let row = chat_row(&tx.state(), id)?;
     forget_completion(tx, id)?;
     spaces::convert(tx, id, None, mode, narrowing)?;
     Ok((row, execution))
@@ -207,39 +206,24 @@ fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-fn chat_row(db: &Read<'_>, state: &State, id: &SpaceId) -> Result<ChatRow> {
+fn chat_row(state: &State, id: &SpaceId) -> Result<ChatRow> {
     Ok(ChatRow {
         scope_token: tokens::agent_token(state, id),
         space_completion: kept_completion(state, id),
-        columns: chat_columns(db, id)?,
+        columns: chat_columns(state, id)?,
     })
 }
 
 /// The chat's columns, by name.
-fn chat_columns(db: &Read<'_>, id: &SpaceId) -> Result<ChatColumns> {
-    db.query_row(
-        "SELECT id,root_dir,record,narrowing FROM spaces WHERE id=?1",
-        [id],
-        |row| {
-            let mode = shoal_store::space_records::stored(row, "record")?.mode;
-            let mode = mode.ok_or_else(|| {
-                let error = anyhow::anyhow!("chat {id} has no mode");
-                rusqlite::Error::FromSqlConversionFailure(
-                    3,
-                    rusqlite::types::Type::Text,
-                    error.into(),
-                )
-            })?;
-            Ok(ChatColumns {
-                id: row.get("id")?,
-                root_dir: (row.get::<_, Option<String>>("root_dir")?).map(PathBuf::from),
-                mode,
-                narrowing: shoal_store::narrowing(row, "narrowing")?,
-            })
-        },
-    )
-    .optional()?
-    .with_context(|| format!("no chat {id}"))
+fn chat_columns(state: &State, id: &SpaceId) -> Result<ChatColumns> {
+    let space = shoal_store::spaces::space(state, id).with_context(|| format!("no chat {id}"))?;
+    let mode = (space.record.mode.clone()).with_context(|| format!("chat {id} has no mode"))?;
+    Ok(ChatColumns {
+        id: space.id.clone(),
+        root_dir: space.root_dir.clone(),
+        mode,
+        narrowing: shoal_store::narrowings::assigned(space.narrowing.clone())?,
+    })
 }
 
 fn kept_completion(state: &State, id: &SpaceId) -> Option<KeptCompletion> {

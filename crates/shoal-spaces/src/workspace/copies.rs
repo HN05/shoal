@@ -10,7 +10,7 @@ use shoal_store::workspace_records::StoredCopy;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use shoal_refs::{BranchName, CommitId};
 
 use super::super::workspace::{
@@ -22,7 +22,7 @@ use crate::{
     git,
     model::{
         Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, StartingCommit,
-        Workspace, WorkspaceRef,
+        Workspace,
     },
     protocol::{CopyOrigin, CopySource},
     state::WorkspaceState,
@@ -746,7 +746,7 @@ pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
         return Ok(());
     };
     workspace.copied_from = Some(CopiedFrom {
-        workspace: source(db, &copy.from)?,
+        workspace: super::stack::workspace_ref(db.state(), &copy.from),
         checkpoint: copy.checkpoint,
         starting_checkpoint: copy.starting_checkpoint,
         head: start.head,
@@ -754,25 +754,6 @@ pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
         index: copy.index,
     });
     Ok(())
-}
-
-/// The workspace `id` as a copy names its source; none once it is gone.
-fn source(db: &Read<'_>, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
-    Ok(db
-        .query_row(
-            "SELECT source.id, source_space.record, source.branch FROM workspaces source
-                JOIN spaces source_space ON source_space.id=source.id
-                WHERE source.id=?1",
-            [id],
-            |row| {
-                Ok(WorkspaceRef {
-                    id: row.get(0)?,
-                    name: shoal_store::space_records::name(row, "record")?,
-                    branch: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
 }
 
 #[cfg(test)]

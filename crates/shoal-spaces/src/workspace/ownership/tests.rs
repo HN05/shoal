@@ -55,9 +55,9 @@ async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
             db.execute(
                 r#"UPDATE workspaces SET git_dir=NULL,
                     pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [id],
+                [&id],
             )?;
-            Ok(())
+            crate::spaces::records::put_records(db, &id)
         })
         .await?;
     let workspace = manager.spaces.workspace_by_id(&workspace.id).await?;

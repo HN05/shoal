@@ -393,6 +393,42 @@ pub fn stack(db: &Write<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
     put_row_records(db, id)
 }
 
+/// Record that the workspace `id` builds on no workspace.
+pub fn unstack(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET base_workspace_id=NULL WHERE id=?1",
+        [id],
+    )?;
+    put_row_records(db, id)
+}
+
+/// Record the worktree of the workspace `id` at `path`.
+pub fn worktree_path(db: &Write<'_>, id: &SpaceId, path: &Path) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET path=?2 WHERE id=?1",
+        params![id, path.to_string_lossy()],
+    )?;
+    put_row_records(db, id)
+}
+
+/// Record whether the setup of the workspace `id` finished.
+pub fn setup_finished(db: &Write<'_>, id: &SpaceId, finished: bool) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET setup_finished=?2 WHERE id=?1",
+        params![id, finished],
+    )?;
+    put_row_records(db, id)
+}
+
+/// Record `reference` as the ref the workspace `id` took its base from.
+pub fn base_ref(db: &Write<'_>, id: &SpaceId, reference: &str) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
+        params![id, reference],
+    )?;
+    put_row_records(db, id)
+}
+
 /// Put the records of every row of `spaces` and `workspaces`, for a test
 /// that writes the rows in SQL, as the journal's triggers need until they
 /// move to the writers.

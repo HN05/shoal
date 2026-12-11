@@ -392,17 +392,8 @@ impl Spaces {
                 .await
             }
             false => {
-                let id = parent.id.clone();
-                (self.store)
-                    .read(move |tx| {
-                        Ok(super::tree::ensure_parent(
-                            tx,
-                            repository.as_ref(),
-                            &space,
-                            &id,
-                        ))
-                    })
-                    .await?
+                let state = self.store.state();
+                super::tree::ensure_parent(&state, repository.as_ref(), &space, &parent.id)
             }
         };
         match taken {

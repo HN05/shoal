@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeSet, path::Path};
 
 use anyhow::{Result, ensure};
-use shoal_store::Read;
+use shoal_store::State;
 
 use crate::{
     log,
@@ -111,10 +111,7 @@ impl Spaces {
         &self,
         repository_id: Option<&RepositoryId>,
     ) -> Result<BTreeSet<SpaceId>> {
-        let repository_id = repository_id.cloned();
-        self.store
-            .read(move |db| recorded_ids(db, repository_id.as_ref()))
-            .await
+        Ok(recorded_ids(&self.store.state(), repository_id))
     }
 }
 
@@ -155,11 +152,10 @@ pub async fn remove(layout: Layout, ids: Vec<SpaceId>) -> Result<Removed> {
 }
 
 /// The chats without a repository when `repository_id` is `None`.
-fn recorded_ids(db: &Read<'_>, repository_id: Option<&RepositoryId>) -> Result<BTreeSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT id FROM spaces WHERE repository_id IS ?1")?
-        .query_map([repository_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn recorded_ids(state: &State, repository_id: Option<&RepositoryId>) -> BTreeSet<SpaceId> {
+    (shoal_store::spaces::ids(state).into_iter())
+        .filter(|id| shoal_store::spaces::repository_of(state, id).as_ref() == repository_id)
+        .collect()
 }
 
 #[cfg(test)]

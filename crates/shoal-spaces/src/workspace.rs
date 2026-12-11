@@ -47,7 +47,6 @@ use crate::{
     {spaces::status::SpaceRecords, store},
 };
 use anyhow::Result;
-use rusqlite::OptionalExtension;
 use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -219,15 +218,7 @@ pub(crate) fn recorded_workspace(
     records: &dyn Records,
     id: &SpaceId,
 ) -> Result<Option<Workspace>> {
-    let query = format!(
-        "SELECT {} FROM spaces JOIN workspaces USING(id) WHERE id=?1",
-        store::WORKSPACE_COLUMNS
-    );
-    let workspace = db
-        .prepare_cached(&query)?
-        .query_row([id], store::workspace)
-        .optional()?;
-    let Some(mut workspace) = workspace else {
+    let Some(mut workspace) = shoal_store::spaces::find_workspace(db.state(), id)? else {
         return Ok(None);
     };
     load_details(
@@ -249,7 +240,7 @@ fn load_details(
 ) -> Result<()> {
     super::spaces::load_shared(db, workspace)?;
     workspace.tmp_dir = tmp_dir(repositories, workspace);
-    stack::load(db, workspace)?;
+    stack::load(db.state(), workspace);
     copies::load(db, workspace)?;
     workspace.completion = crate::spaces::done::rows::read(db.state(), &workspace.id);
     workspace.preparation_waits = preparation_waits(db.state(), &workspace.id);

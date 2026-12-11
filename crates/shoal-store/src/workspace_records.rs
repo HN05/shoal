@@ -135,6 +135,33 @@ pub struct WorkspaceRow {
     pub record: StoredWorkspace,
 }
 
+impl WorkspaceRow {
+    /// Its branch, while it has one.
+    pub fn branch(&self) -> Option<&BranchName> {
+        match &self.head {
+            StoredHead::Branch(branch) => Some(branch),
+            StoredHead::Commit { .. } => None,
+        }
+    }
+
+    /// Its worktree's admin directory in the repository's Git directory,
+    /// once known.
+    pub fn git_dir(&self) -> Option<&PathBuf> {
+        match &self.checkout {
+            StoredCheckout::Pending { git_dir, .. } => git_dir.as_ref(),
+            StoredCheckout::Created { git_dir, .. } => Some(git_dir),
+        }
+    }
+
+    /// Its base, once known.
+    pub fn base(&self) -> Option<&StoredBase> {
+        match &self.checkout {
+            StoredCheckout::Pending { base, .. } => base.as_ref(),
+            StoredCheckout::Created { base, .. } => Some(base),
+        }
+    }
+}
+
 /// A workspace's branch, or the commit it started at without one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
@@ -14,7 +14,7 @@ use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
 };
 use shoal_store::among::Among;
-use shoal_store::{Read, Store, Write};
+use shoal_store::{State, Store, Write};
 
 use crate::{Spaces, daemon::Records, log, model::SpaceTask, spaces::records, store};
 
@@ -62,7 +62,7 @@ impl Spaces {
     pub async fn remove_leftover_tasks(&self, queued: HashSet<SpaceId>) -> Result<()> {
         self.store
             .write(move |tx| {
-                for id in decide::leftovers(tasks(&tx.read())?, &queued) {
+                for id in decide::leftovers(tasks(&tx.state()), &queued) {
                     remove(tx, &id)?;
                 }
                 Ok(())
@@ -72,9 +72,7 @@ impl Spaces {
 
     /// The task of the space `id`, while it is a task's.
     pub async fn task(&self, id: &SpaceId) -> Result<Option<SpaceTask>> {
-        let id = id.clone();
-        let recorded = self.store.read(move |db| task(db, &id)).await?;
-        Ok(recorded.flatten())
+        Ok(task(&self.store.state(), id).flatten())
     }
 
     /// The task of the space `selector` names, with its number, while it is
@@ -83,13 +81,8 @@ impl Spaces {
         &self,
         selector: &SpaceSelector,
     ) -> Result<Option<(SpaceNumber, SpaceTask)>> {
-        let selector = selector.clone();
-        self.store
-            .read(move |db| {
-                let found = crate::spaces::selection::found(db, &selector)?;
-                Ok(found.and_then(|found| Some((found.number, found.task?))))
-            })
-            .await
+        let found = crate::spaces::selection::found(&self.store.state(), selector);
+        Ok(found.and_then(|found| Some((found.number, found.task?))))
     }
 }
 
@@ -134,7 +127,7 @@ async fn remove_task(store: &Store, id: &SpaceId) -> Result<()> {
     let id = id.clone();
     store
         .write(
-            move |tx| match decide::removal(task(&tx.read(), &id)?, &id)? {
+            move |tx| match decide::removal(task(&tx.state(), &id), &id)? {
                 decide::Removal::Remove => remove(tx, &id),
                 decide::Removal::Gone => Ok(()),
             },
@@ -190,7 +183,7 @@ pub fn record_pooled_job_space(
 /// its number. A space that is gone, or that a claim took for the job's
 /// workspace, stays as it is.
 pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    match decide::job_removal(task(&tx.read(), id)?) {
+    match decide::job_removal(task(&tx.state(), id)) {
         decide::Removal::Remove => remove(tx, id),
         decide::Removal::Gone => Ok(()),
     }
@@ -200,7 +193,7 @@ pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// transaction records under its ID. The space keeps its number, name and
 /// parent, and shows as the workspace it now is. Returns its number.
 pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNumber> {
-    decide::taking(task(&tx.read(), id)?, id)?;
+    decide::taking(task(&tx.state(), id), id)?;
     tx.execute("UPDATE spaces SET task=NULL WHERE id=?1", [id])?;
     crate::spaces::records::put_records(tx, id)?;
     crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
@@ -257,32 +250,23 @@ fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
 
 /// The task of the space `id`: none for a space that is gone, and an
 /// empty one for a space of no task.
-pub(crate) fn task(db: &Read<'_>, id: &SpaceId) -> Result<Option<Option<SpaceTask>>> {
-    Ok(db
-        .query_row("SELECT task FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+pub(crate) fn task(state: &State, id: &SpaceId) -> Option<Option<SpaceTask>> {
+    shoal_store::spaces::space(state, id).map(|space| space.task)
 }
 
 /// The spaces `among` covers that are a task's.
-pub(crate) fn with_task_among(db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT id FROM spaces WHERE task IS NOT NULL AND {}",
-        Among::condition("id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub(crate) fn with_task_among(state: &State, among: &Among) -> HashSet<SpaceId> {
+    (among.ids().iter())
+        .filter(|id| task(state, id).flatten().is_some())
+        .cloned()
+        .collect()
 }
 
 /// Every space with the task it has, if any.
-fn tasks(db: &Read<'_>) -> Result<Vec<(SpaceId, Option<SpaceTask>)>> {
-    Ok(db
-        .prepare("SELECT id,task FROM spaces")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+fn tasks(state: &State) -> Vec<(SpaceId, Option<SpaceTask>)> {
+    (shoal_store::spaces::space_rows(state))
+        .map(|space| (space.id.clone(), space.task))
+        .collect()
 }
 
 /// Deletes the space with what the tables of spaces hold for it. It has no

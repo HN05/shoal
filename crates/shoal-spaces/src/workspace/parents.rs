@@ -209,12 +209,8 @@ impl Spaces {
                 .ensure_parent_elsewhere(None, repository, &parent)
                 .await;
         }
-        self.store
-            .read(move |db| {
-                crate::tree::ready_parent(db, repository.as_ref(), &parent)?;
-                Ok(())
-            })
-            .await
+        crate::tree::ready_parent(&self.store.state(), repository.as_ref(), &parent)?;
+        Ok(())
     }
 
     /// The parent a new space's record names: one here, else one another

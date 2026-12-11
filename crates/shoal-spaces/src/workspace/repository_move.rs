@@ -1,7 +1,7 @@
 //! What a move of a repository's directory changes of its workspaces: the
 //! reconciling state that holds them while it moves, the state each returns
 //! to, and the paths they record.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use rusqlite::params;
@@ -15,11 +15,7 @@ use crate::state::WorkspaceState::{self, Failed, Ready, Reconciling};
 /// Hold each workspace of the repository `id`, whose directory moves, as
 /// reconciling, refusing one another operation holds.
 pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-    let workspaces = tx
-        .prepare("SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1")?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
-    for workspace in workspaces {
+    for workspace in workspace_ids(tx, id) {
         // A failed workspace keeps its error, which the restore returns it with.
         match move_keeping_error(tx, &workspace, &[Ready, Failed], Reconciling)? {
             Transition::Moved | Transition::Gone => {}
@@ -29,6 +25,13 @@ pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The workspaces of the repository `id`.
+fn workspace_ids(tx: &Write<'_>, id: &RepositoryId) -> Vec<SpaceId> {
+    (shoal_store::spaces::workspace_rows_of(&tx.state(), id).into_iter())
+        .map(|workspace| workspace.id.clone())
+        .collect()
 }
 
 /// Return the workspace `id`, whose repository's directory moved, to
@@ -66,19 +69,21 @@ fn rebase_worktrees(
     source: &Path,
     destination: &Path,
 ) -> Result<()> {
-    let recorded = tx
-        .prepare(
-            "SELECT id,path,git_dir FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1",
-        )?
-        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<Vec<(SpaceId, String, Option<String>)>>>()?;
+    let state = tx.state();
+    let recorded: Vec<(SpaceId, PathBuf, Option<PathBuf>)> =
+        (shoal_store::spaces::workspace_rows_of(&state, id).into_iter())
+            .map(|workspace| {
+                let git_dir = workspace.git_dir().cloned();
+                (workspace.id.clone(), workspace.path.clone(), git_dir)
+            })
+            .collect();
     for (workspace, path, git_dir) in recorded {
         tx.execute(
             "UPDATE workspaces SET path=?2,git_dir=?3 WHERE id=?1",
             params![
                 workspace,
-                rebased(&path, source, destination),
-                git_dir.map(|git_dir| rebased(&git_dir, source, destination)),
+                rebased(&path.to_string_lossy(), source, destination),
+                git_dir.map(|git_dir| rebased(&git_dir.to_string_lossy(), source, destination)),
             ],
         )?;
         crate::spaces::records::put_records(tx, &workspace)?;

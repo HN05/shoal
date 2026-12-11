@@ -101,7 +101,7 @@ pub fn record(
     attacher: &Attacher,
     copies: &[Copy],
 ) -> Result<()> {
-    let Some(home) = home(&tx.read(), space_id)? else {
+    let Some(home) = home(&tx.state(), space_id) else {
         return Ok(());
     };
     let attached = Attached {
@@ -172,23 +172,14 @@ struct Home {
     root_dir: Option<String>,
 }
 
-fn home(db: &Read<'_>, id: &SpaceId) -> Result<Option<Home>> {
-    let parent_id = parent_or_root(db.state(), id);
-    Ok(db
-        .query_row(
-            "SELECT spaces.record,spaces.repository_id,spaces.root_dir
-                FROM spaces WHERE spaces.id=?1",
-            [id],
-            |row| {
-                Ok(Home {
-                    name: shoal_store::space_records::name(row, "record")?,
-                    parent_id,
-                    repository_id: row.get("repository_id")?,
-                    root_dir: row.get("root_dir")?,
-                })
-            },
-        )
-        .optional()?)
+fn home(state: &State, id: &SpaceId) -> Option<Home> {
+    let space = shoal_store::spaces::space(state, id)?;
+    Some(Home {
+        name: space.record.name.clone(),
+        parent_id: parent_or_root(state, id),
+        repository_id: space.repository_id.clone(),
+        root_dir: (space.root_dir.as_ref()).map(|root| root.to_string_lossy().into_owned()),
+    })
 }
 
 /// The parent of the space `id`, which a file records: space 0 for a

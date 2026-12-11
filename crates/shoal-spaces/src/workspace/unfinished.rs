@@ -1,7 +1,7 @@
 //! The branches of this machine's workspaces whose work is not done, which
 //! [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
 //! checks against each other.
-use shoal_store::Read;
+use shoal_store::State;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -24,7 +24,7 @@ impl Spaces {
     /// completion, with that branch as other machines read it.
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
-        let started = self.store.read(started_at).await?;
+        let started = started_at(&self.store.state());
         let bases = Bases::of(&workspaces);
         Ok((workspaces.into_iter())
             .filter(|workspace| {
@@ -39,14 +39,13 @@ impl Spaces {
 }
 
 /// When each workspace was created.
-fn started_at(db: &Read<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
-    let mut statement =
-        db.prepare("SELECT spaces.id, spaces.record FROM spaces JOIN workspaces USING(id)")?;
-    let rows = statement.query_map([], |row| {
-        let created_at = shoal_store::space_records::stored(row, "record")?.created_at;
-        Ok((row.get(0)?, created_at))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn started_at(state: &State) -> HashMap<SpaceId, UnixTime> {
+    (shoal_store::spaces::workspace_rows(state))
+        .filter_map(|workspace| {
+            let space = shoal_store::spaces::space(state, &workspace.id)?;
+            Some((workspace.id.clone(), space.record.created_at))
+        })
+        .collect()
 }
 
 /// The base each of this machine's workspaces records, done or not.

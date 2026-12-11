@@ -1669,13 +1669,7 @@ async fn failed_restore_expansion_does_not_block_launch_or_manual_recovery_recor
     let id = workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE workspaces SET base_ref='refs/heads/missing' WHERE id=?1",
-                [id],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::base_ref(db, &id, "refs/heads/missing"))
         .await
         .unwrap();
     fs::write(

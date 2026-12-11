@@ -489,10 +489,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
         .store
         .write(move |db| {
             owners(db)?;
-            db.execute(
-                "UPDATE workspaces SET path=?1 WHERE id='owner'",
-                [path.to_str().unwrap()],
-            )?;
+            shoal_store::test_support::seeds::worktree_path(db, &"owner".into(), &path)?;
             for (id, scope, status) in [
                 ("global", Scope::Global, DecisionStatus::Denied),
                 ("repo", Scope::Repo("repo".into()), DecisionStatus::Approved),

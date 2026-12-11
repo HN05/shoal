@@ -3,19 +3,18 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::collections::HashMap;
 
 use crate::removing::Removing;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::OptionalExtension;
-use shoal_store::Read;
+use shoal_store::State;
 use shoal_store::parent_records::{ListedParent, ParentLink, ParentWriter};
 
 use crate::{
-    model::{RepositoryPart, Space, SpaceRef, SpaceTask},
+    model::{RepositoryPart, Space, SpaceRef},
     state::WorkspaceState,
 };
 pub use reads::{
@@ -258,15 +257,15 @@ impl Parent {
 /// reserves the parent first and rechecks its children afterwards, so a
 /// child either precedes that recheck or is refused here.
 pub fn ensure_parent(
-    db: &Read<'_>,
+    state: &State,
     repository_id: Option<&RepositoryId>,
     space: &SpaceId,
     parent: &SpaceId,
 ) -> Result<()> {
-    let name = ready_parent(db, repository_id, parent)?;
-    ensure_not_machine_work(db, parent, &name)?;
+    let name = ready_parent(state, repository_id, parent)?;
+    ensure_not_machine_work(state, parent, &name)?;
     ensure!(
-        !subtree(db.state(), space).contains(parent),
+        !subtree(state, space).contains(parent),
         "{name} is below or in the space it would take as a child"
     );
     Ok(())
@@ -275,8 +274,8 @@ pub fn ensure_parent(
 /// Refuses the space `parent`, named `name`, when it lies below the system
 /// space: the machine's own work starts no spaces of its own, so none
 /// escapes its restrictions, here or on another machine.
-fn ensure_not_machine_work(db: &Read<'_>, parent: &SpaceId, name: &str) -> Result<()> {
-    let above = shoal_store::tree::ancestors(db.state(), parent);
+fn ensure_not_machine_work(state: &State, parent: &SpaceId, name: &str) -> Result<()> {
+    let above = shoal_store::tree::ancestors(state, parent);
     ensure!(
         !above.iter().any(|space| space.id.is_system()),
         "{name} is the machine's own work, below the system space, which starts no spaces"
@@ -286,11 +285,11 @@ fn ensure_not_machine_work(db: &Read<'_>, parent: &SpaceId, name: &str) -> Resul
 
 /// Refuses a workspace that is not ready.
 pub fn ready_parent(
-    db: &Read<'_>,
+    state: &State,
     repository_id: Option<&RepositoryId>,
     parent: &SpaceId,
 ) -> Result<String> {
-    let (name, state) = parent_in_repository(db, repository_id, parent)?;
+    let (name, state) = parent_in_repository(state, repository_id, parent)?;
     if let Some(state) = state {
         ensure!(
             state == WorkspaceState::Ready,
@@ -303,60 +302,25 @@ pub fn ready_parent(
 /// A chat without a repository takes children in any repository, and a
 /// task's space takes none.
 pub fn parent_in_repository(
-    db: &Read<'_>,
+    state: &State,
     repository_id: Option<&RepositoryId>,
     parent: &SpaceId,
 ) -> Result<(String, Option<WorkspaceState>)> {
-    let Some(recorded) = db
-        .query_row(
-            "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.state,
-                    spaces.number,spaces.task
-                FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
-            [parent],
-            ParentRow::read,
-        )
-        .optional()?
-    else {
+    let Some(space) = shoal_store::spaces::space(state, parent) else {
         bail!("parent space {parent} no longer exists");
     };
-    let ParentRow {
-        repository,
-        name,
-        state,
-        number,
-        task,
-    } = recorded;
-    if let Some(task) = task {
-        return Err(task.refusal(number.unwrap_or_default()));
+    if let Some(task) = space.task {
+        // None for the system space, which has no number.
+        return Err(task.refusal(space.number.unwrap_or_default()));
     }
+    let name = space.record.name.to_string();
+    let repository = space.repository_id.as_ref();
     ensure!(
-        repository.is_none() || repository.as_ref() == repository_id,
+        repository.is_none() || repository == repository_id,
         "{name} is in another repository, and only a chat without a repository takes \
          children in other repositories"
     );
-    Ok((name, state))
-}
-
-/// What [`parent_in_repository`] reads of a parent.
-struct ParentRow {
-    repository: Option<RepositoryId>,
-    name: String,
-    state: Option<WorkspaceState>,
-    /// None for the system space, which has no number.
-    number: Option<SpaceNumber>,
-    task: Option<SpaceTask>,
-}
-
-impl ParentRow {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            repository: row.get(0)?,
-            name: shoal_store::space_records::name(row, "space_record")?.to_string(),
-            state: row.get(2)?,
-            number: row.get(3)?,
-            task: row.get(4)?,
-        })
-    }
+    Ok((name, shoal_store::spaces::workspace_state(state, parent)))
 }
 
 /// Makes the space top-level, below space 0, when `parent` is `None`. The
@@ -408,7 +372,7 @@ pub fn place_below(
 ) -> Result<()> {
     let here = shoal_store::spaces::exists(&db.state(), &parent.id);
     if here {
-        ensure_parent(&db.read(), repository_id, space, &parent.id)?;
+        ensure_parent(&db.state(), repository_id, space, &parent.id)?;
     }
     set_parent(db, space, Some(parent))
 }

@@ -48,10 +48,10 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         !super::reserved_by_removal(held, involved.into_iter().flatten()),
         "a removal holds the space or the spaces above it; try again once it ends"
     );
-    let repository = shoal_store::spaces::repository_of(&tx.state(), id);
-    let read = tx.read();
+    let state = tx.state();
+    let repository = shoal_store::spaces::repository_of(&state, id);
     let takes =
-        |above: &&SpaceId| super::ensure_parent(&read, repository.as_ref(), id, above).is_ok();
+        |above: &&SpaceId| super::ensure_parent(&state, repository.as_ref(), id, above).is_ok();
     let above = above
         .as_ref()
         .filter(takes)

@@ -99,7 +99,7 @@ fn move_up(
     for (space, _) in staying(&tx.read(), leaving, above, held)? {
         let repository = shoal_store::spaces::repository_of(&tx.state(), &space.id);
         let takes = |above: &&SpaceId| {
-            crate::tree::ensure_parent(&tx.read(), repository.as_ref(), &space.id, above).is_ok()
+            crate::tree::ensure_parent(&tx.state(), repository.as_ref(), &space.id, above).is_ok()
         };
         let above = above.filter(takes).cloned().map(Parent::by_id);
         crate::tree::set_parent(tx, &space.id, above.as_ref())?;

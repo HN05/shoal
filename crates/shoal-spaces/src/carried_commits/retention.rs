@@ -7,7 +7,7 @@
 //! release left.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_store::Read;
+use shoal_store::State;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -185,7 +185,7 @@ impl Spaces {
         let (pending, bases) = (self.store)
             .read(move |tx| {
                 let pending = crate::workspace::pending_revisions(tx, &id)?;
-                Ok((pending, recorded_bases(tx, &id)?))
+                Ok((pending, recorded_bases(tx.state(), &id)))
             })
             .await?;
         Ok(Needs {
@@ -196,13 +196,10 @@ impl Spaces {
     }
 }
 
-fn recorded_bases(tx: &Read<'_>, repository: &RepositoryId) -> Result<Vec<CommitId>> {
-    let mut bases = tx.prepare(
-        "SELECT base_commit FROM spaces JOIN workspaces USING(id)
-         WHERE repository_id=?1 AND base_commit IS NOT NULL",
-    )?;
-    let bases = bases.query_map([repository], |row| row.get(0))?;
-    Ok(bases.collect::<rusqlite::Result<_>>()?)
+fn recorded_bases(state: &State, repository: &RepositoryId) -> Vec<CommitId> {
+    (shoal_store::spaces::workspace_rows_of(state, repository).into_iter())
+        .filter_map(|workspace| Some(workspace.base()?.commit.clone()))
+        .collect()
 }
 
 #[cfg(test)]

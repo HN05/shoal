@@ -4,8 +4,7 @@
 //! decides for a launch. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_store::among::Among;
-use shoal_store::{Read, Write};
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -36,7 +35,7 @@ pub(super) struct Blocked {
 
 impl Spaces {
     pub async fn progress_forge_blockers(&self) -> Result<HashSet<Target>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = blocked_plans(&self.store.state());
         Ok((blocked.iter())
             .flat_map(|blocked| blocked.plan.targets())
             .filter(|(kind, _)| {
@@ -62,7 +61,7 @@ impl Spaces {
     /// The items of `kinds` that spaces' blockers name, each with those
     /// spaces.
     async fn blocking(&self, kinds: &[BlockerKind]) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = blocked_plans(&self.store.state());
         let mut items: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
         for blocked in blocked {
             let targets = (blocked.plan.targets()).filter(|(kind, _)| kinds.contains(kind));
@@ -86,7 +85,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         lookups: &Lookups,
     ) -> Result<Vec<Cleared>> {
-        let blocked = self.store.read(blocked_plans).await?;
+        let blocked = blocked_plans(&self.store.state());
         let lines = lines::all(&self.store.state());
         // The claim keeps Shoal from writing the sections read until their
         // lines are forgotten, so none reads as deleted by mistake.
@@ -160,29 +159,15 @@ impl Spaces {
     }
 }
 
-pub(super) fn blocked_plans(db: &Read<'_>) -> Result<Vec<Blocked>> {
-    let plans: Vec<(SpaceId, Plan)> = (rows::every(db.state()).into_iter())
+pub(super) fn blocked_plans(state: &State) -> Vec<Blocked> {
+    (rows::every(state).into_iter())
         .filter(|(_, (plan, _))| !plan.blockers.is_empty())
-        .map(|(space, (plan, _))| (space, plan))
-        .collect();
-    let mut repositories = repositories(db, &Among::new(plans.iter().map(|(space, _)| space)))?;
-    Ok((plans.into_iter())
-        .map(|(space, plan)| Blocked {
-            repository: repositories.remove(&space).flatten(),
+        .map(|(space, (plan, _))| Blocked {
+            repository: shoal_store::spaces::repository_of(state, &space),
             space,
             plan,
         })
-        .collect())
-}
-
-fn repositories(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Option<RepositoryId>>> {
-    let sql = format!(
-        "SELECT id,repository_id FROM spaces WHERE {}",
-        Among::condition("id")
-    );
-    let mut statement = db.prepare(&sql)?;
-    let rows = statement.query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
 /// Journals each. None unless any cleared, with what follows.

@@ -30,7 +30,12 @@ async fn a_task_space_takes_no_children() {
     let parent = task.id().clone();
     let ensured = (manager.spaces.store)
         .write(move |db| {
-            crate::tree::ensure_parent(&db.read(), Some(&repo.id), &SpaceId::from("child"), &parent)
+            crate::tree::ensure_parent(
+                &db.state(),
+                Some(&repo.id),
+                &SpaceId::from("child"),
+                &parent,
+            )
         })
         .await;
     let refusal = format!("{:#}", ensured.unwrap_err());
@@ -158,12 +163,9 @@ async fn a_job_that_leaves_unclaimed_frees_its_space_but_not_one_a_claim_took() 
         .await
         .unwrap();
 
-    let found = |id: SpaceId| {
-        let store = manager.spaces.store.clone();
-        async move { store.read(move |db| super::task(db, &id)).await.unwrap() }
-    };
-    assert_eq!(found(waiting).await, None);
-    assert_eq!(found(claimed).await, Some(None));
+    let state = manager.spaces.store.state();
+    assert_eq!(super::task(&state, &waiting), None);
+    assert_eq!(super::task(&state, &claimed), Some(None));
 }
 
 #[tokio::test]

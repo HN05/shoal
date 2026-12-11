@@ -70,9 +70,10 @@ impl Spaces {
 
     async fn free_directory(&self, from: &str) -> Result<String> {
         let base = shoal_protocol::space_names::directory_name(from);
-        self.store
-            .read(move |db| super::availability::free_directory(db, &base))
-            .await
+        Ok(super::availability::free_directory(
+            &self.store.state(),
+            &base,
+        ))
     }
 
     pub async fn workspace_location(

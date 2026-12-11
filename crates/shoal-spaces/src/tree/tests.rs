@@ -346,7 +346,7 @@ async fn a_parent_must_be_a_space_of_the_same_repository() {
         .store
         .write(move |db| {
             crate::tree::ensure_parent(
-                &db.read(),
+                &db.state(),
                 Some(&repos[0].id),
                 &SpaceId::from("new"),
                 &foreign.id,
@@ -373,7 +373,7 @@ async fn the_machine_s_own_work_takes_no_children() {
         .store
         .write(move |db| {
             shoal_store::test_support::seeds::parent(db, &job, &SpaceId::system())?;
-            crate::tree::ensure_parent(&db.read(), Some(&repo), &SpaceId::from("new"), &job)
+            crate::tree::ensure_parent(&db.state(), Some(&repo), &SpaceId::from("new"), &job)
         })
         .await
         .unwrap_err()

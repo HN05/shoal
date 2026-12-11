@@ -16,7 +16,7 @@ use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
 use crate::records::Json;
 use crate::space_records::{BY_NUMBER, BY_REPOSITORY, SpaceKind, SpaceRow};
-use crate::workspace_records::{BY_PATH, WorkspaceKind, WorkspaceRow};
+use crate::workspace_records::{BY_BASE, BY_PATH, WorkspaceKind, WorkspaceRow};
 use crate::{Key, Read, State};
 
 /// What a space records of its worktree and workspace lifecycle.
@@ -160,6 +160,33 @@ pub fn exists(state: &State, id: &SpaceId) -> bool {
 }
 
 /// Every space this machine has.
+pub fn space_rows(state: &State) -> impl Iterator<Item = &SpaceRow> {
+    state.all::<SpaceKind>()
+}
+
+/// Every workspace this machine has.
+pub fn workspace_rows(state: &State) -> impl Iterator<Item = &WorkspaceRow> {
+    state.all::<WorkspaceKind>()
+}
+
+/// The workspaces of the repository `repository`, in the order of their
+/// creation.
+pub fn workspace_rows_of<'a>(state: &'a State, repository: &RepositoryId) -> Vec<&'a WorkspaceRow> {
+    let key = Key::new(repository.as_str());
+    let mut spaces: Vec<&SpaceRow> = state.find::<SpaceKind>(&BY_REPOSITORY, &key).collect();
+    spaces.sort_by_key(|space| (space.record.created_at, space.number));
+    (spaces.into_iter())
+        .filter_map(|space| workspace_row(state, &space.id))
+        .collect()
+}
+
+/// The workspaces that build on the workspace `base`.
+pub fn stacked_on<'a>(state: &'a State, base: &SpaceId) -> Vec<&'a WorkspaceRow> {
+    let key = Key::new(base.as_str());
+    state.find::<WorkspaceKind>(&BY_BASE, &key).collect()
+}
+
+/// Every space this machine has.
 pub fn ids(state: &State) -> Vec<SpaceId> {
     (state.all::<SpaceKind>())
         .map(|space| space.id.clone())
@@ -191,10 +218,15 @@ pub fn repository_of(state: &State, id: &SpaceId) -> Option<RepositoryId> {
     space(state, id)?.repository_id.clone()
 }
 
+/// The space here that holds the number `number`, while one does.
+pub fn with_number(state: &State, number: SpaceNumber) -> Option<&SpaceRow> {
+    let key = Key::new(number.get().to_string());
+    state.find::<SpaceKind>(&BY_NUMBER, &key).next()
+}
+
 /// Whether a space here holds the number `number`.
 pub fn holds_number(state: &State, number: SpaceNumber) -> bool {
-    let key = Key::new(number.get().to_string());
-    state.find::<SpaceKind>(&BY_NUMBER, &key).next().is_some()
+    with_number(state, number).is_some()
 }
 
 /// What text for people selects the space `id`: its number while it

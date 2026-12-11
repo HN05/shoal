@@ -69,6 +69,7 @@ fn worktree(db: &Write<'_>, repository: &str, id: &str, path: &str) {
     seeds::ready_workspace(db, repository, id, id).unwrap();
     let paths = "UPDATE workspaces SET path=?2,git_dir=?2||'/.git' WHERE id=?1";
     db.execute(paths, (id, path)).unwrap();
+    crate::spaces::records::put_records(db, &id.into()).unwrap();
 }
 
 #[test]

@@ -50,12 +50,8 @@ pub(super) async fn bounded<T>(future: impl Future<Output = T>) -> T {
 }
 
 async fn setup_finished(manager: &Manager, workspace: &Workspace) -> bool {
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| crate::daemon::workspace::status::setup_finished(&db.read(), &id))
-        .await
-        .unwrap()
+    let state = manager.store.state();
+    crate::daemon::workspace::status::setup_finished(&state, &workspace.id).unwrap()
 }
 
 #[tokio::test]

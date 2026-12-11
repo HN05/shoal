@@ -35,7 +35,7 @@ impl Claims {
     pub(super) fn read(db: &Read<'_>, records: &dyn Records, among: &Among) -> Result<Self> {
         let links = records.links();
         Ok(Self {
-            task: crate::tasks::with_task_among(db, among)?,
+            task: crate::tasks::with_task_among(db.state(), among),
             held: crate::holds::held_among(db.state(), among),
             waiting_thread: shoal_coordination::threads::waiting_openers(db, among)?,
             pr_proposal: proposals::pull_pending_among(db, among)?,

@@ -7,7 +7,6 @@
 use crate::Spaces;
 use crate::model::EventCause;
 use shoal_retry::Delays;
-use shoal_selectors::Selector;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
 use shoal_store::transitions::Transition;
@@ -15,7 +14,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use backon::ExponentialBuilder;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 
 use crate::{
     state::WorkspaceState,
@@ -25,7 +24,7 @@ use crate::{
         store::Store,
     },
 };
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceId;
 
 /// How the error of a workspace begins that a stopped removal left failed.
 /// A later removal looks for it to tell that what the worktree misses is
@@ -173,10 +172,10 @@ impl Spaces {
 /// Runs in the transaction that quarantines the other interrupted
 /// operations at startup.
 pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
-    let ids = tx
-        .prepare("SELECT id FROM workspaces WHERE state=?1")?
-        .query_map([WorkspaceState::Removing], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
+    let ids: Vec<SpaceId> = (shoal_store::spaces::workspace_rows(&tx.state()))
+        .filter(|workspace| workspace.state == WorkspaceState::Removing)
+        .map(|workspace| workspace.id.clone())
+        .collect();
     for id in ids {
         fail_stopped_removal(tx, &id, "the daemon stopped")?;
     }
@@ -185,20 +184,11 @@ pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
 
 /// Records that the workspace stays, for that removal's cause.
 fn fail_stopped_removal(tx: &Write<'_>, id: &SpaceId, why: &str) -> Result<()> {
-    let number: Option<Option<SpaceNumber>> = tx
-        .query_row(
-            "SELECT number FROM spaces JOIN workspaces USING(id) WHERE id=?1 AND state=?2",
-            params![id, WorkspaceState::Removing],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(number) = number else {
+    let state = tx.state();
+    if shoal_store::spaces::workspace_state(&state, id) != Some(WorkspaceState::Removing) {
         return Ok(());
-    };
-    let space = number.map_or_else(
-        || id.to_string(),
-        |number| Selector::from(number).to_string(),
-    );
+    }
+    let space = shoal_store::spaces::shown(&state, id);
     let error = format!("{STOPPED_REMOVAL} when {why}; shoal rm {space} finishes it");
     let cause = started_cause(tx, id)?;
     super::retained::retain(tx, id, cause, &error)
