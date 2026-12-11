@@ -1,10 +1,13 @@
 //! Building a run's curve from what it reads while it runs.
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::curve::{Curve, MAX_STEPS, Programs, Step};
+use crate::{
+    curve::{Curve, MAX_STEPS, Step},
+    programs::{self, Programs},
+};
 
 /// The step of a run read every second, as the wrapper reads a command and
 /// the daemon a seed build.
@@ -34,7 +37,8 @@ struct Gathered {
     counted_ms: u64,
     /// The highest concurrency a reading found.
     concurrency: Option<u32>,
-    /// The most processes of each program a reading found.
+    /// The most processes of each program a reading found, as a step keeps
+    /// them.
     programs: Programs,
 }
 
@@ -86,7 +90,7 @@ impl Recording {
             cpu_ms: reading.cpu.map_or(0, |cpu| cpu_ms(cpu, counted_ms)),
             counted_ms: reading.cpu.map_or(0, |_| counted_ms),
             concurrency: reading.concurrency,
-            programs: reading.programs,
+            programs: programs::kept(reading.programs),
         };
         let index = self.index_at(at);
         if self.steps.len() <= index {
@@ -106,9 +110,12 @@ impl Recording {
         self.read_ms = self.read_ms.max(millis(at));
     }
 
-    /// The curve the readings so far make.
+    /// The curve the readings so far make, naming the programs
+    /// [`programs::named`] keeps.
     pub fn curve(&self) -> Curve {
-        let steps = (self.steps.iter()).map(|step| step.as_ref().map(Gathered::step));
+        let gathered = self.steps.iter().flatten();
+        let named = programs::named(gathered.map(|step| &step.programs));
+        let steps = (self.steps.iter()).map(|step| step.as_ref().map(|step| step.step(&named)));
         Curve::new(self.step_seconds, steps.collect())
     }
 
@@ -138,22 +145,19 @@ impl Gathered {
     /// What `self` and `other`, the readings of two steps or of one, found
     /// together: the higher memory, concurrency and count of each program,
     /// and the CPU over both.
-    fn and(mut self, other: Self) -> Self {
-        for (program, count) in other.programs {
-            let most = self.programs.entry(program).or_default();
-            *most = (*most).max(count);
-        }
+    fn and(self, other: Self) -> Self {
         Self {
             memory: self.memory.max(other.memory),
             cpu_ms: self.cpu_ms.saturating_add(other.cpu_ms),
             counted_ms: self.counted_ms.saturating_add(other.counted_ms),
             concurrency: self.concurrency.max(other.concurrency),
-            programs: self.programs,
+            programs: programs::merged(self.programs, other.programs),
         }
     }
 
-    /// The step a curve keeps of what the readings found.
-    fn step(&self) -> Step {
+    /// The step a curve that names the programs `named` keeps of what the
+    /// readings found.
+    fn step(&self, named: &BTreeSet<String>) -> Step {
         let millicores = (self.counted_ms > 0).then(|| {
             let mean = u128::from(self.cpu_ms) * 1000 / u128::from(self.counted_ms);
             u32::try_from(mean).unwrap_or(u32::MAX)
@@ -162,7 +166,10 @@ impl Gathered {
             memory: self.memory,
             millicores,
             concurrency: self.concurrency,
-            programs: self.programs.clone(),
+            programs: (self.programs.iter())
+                .filter(|(name, _)| named.contains(*name))
+                .map(|(name, count)| (name.clone(), *count))
+                .collect(),
         }
     }
 }

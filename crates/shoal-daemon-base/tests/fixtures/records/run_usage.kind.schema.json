@@ -33,6 +33,12 @@
     },
     "Curve": {
       "properties": {
+        "programs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "step_seconds": {
           "format": "uint64",
           "minimum": 0,
@@ -42,7 +48,7 @@
           "items": {
             "anyOf": [
               {
-                "$ref": "#/$defs/Step"
+                "$ref": "#/$defs/StoredStep"
               },
               {
                 "type": "null"
@@ -54,6 +60,7 @@
       },
       "required": [
         "step_seconds",
+        "programs",
         "steps"
       ],
       "type": "object"
@@ -94,42 +101,6 @@
         "seed"
       ],
       "type": "string"
-    },
-    "Step": {
-      "maxItems": 4,
-      "minItems": 4,
-      "prefixItems": [
-        {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        {
-          "additionalProperties": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": "object"
-        }
-      ],
-      "type": "array"
     },
     "StoredKey": {
       "anyOf": [
@@ -220,6 +191,54 @@
         "curve"
       ],
       "type": "object"
+    },
+    "StoredStep": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        }
+      ],
+      "type": "array"
     },
     "UnixTime": {
       "format": "int64",

@@ -1,20 +1,20 @@
 //! A run's curve: what it used in each step of equal length from its start.
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeSet, time::Duration};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::programs::Programs;
+
 /// The most steps a curve holds, whatever its run's length.
 pub const MAX_STEPS: usize = 720;
-
-/// The programs running in a run's processes, by executable name alone,
-/// with how many processes run each.
-pub type Programs = BTreeMap<String, u32>;
 
 /// A run's memory, CPU, concurrency and programs over time, in steps of
 /// equal length from its start. A run recorded before Shoal kept curves has
 /// an empty one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "StoredCurve", into = "StoredCurve")]
+#[schemars(with = "StoredCurve")]
 pub struct Curve {
     /// How many seconds each step lasts, none in a curve without a step.
     step_seconds: u64,
@@ -42,12 +42,8 @@ impl Curve {
     }
 }
 
-/// What a run used in one step. It is stored as the array
-/// `[memory, millicores, concurrency, programs]`, since a long run's curve
-/// holds hundreds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(from = "StoredStep", into = "StoredStep")]
-#[schemars(with = "StoredStep")]
+/// What a run used in one step.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     /// The most memory the run held in the step, in bytes, counted as its
     /// peak is.
@@ -58,33 +54,81 @@ pub struct Step {
     /// The most jobs Shoal let the run run at once in the step; `None`
     /// where Shoal gave it no concurrency.
     pub concurrency: Option<u32>,
-    /// The most processes of each program a reading found in the step.
+    /// The most processes of each program a reading found in the step, as
+    /// [`Programs`] bounds them.
     pub programs: Programs,
 }
 
-/// A [`Step`] as JSON holds it.
+/// A [`Curve`] as it is stored and sent. It names each program once, and
+/// each step is the array `[memory, millicores, concurrency, programs]`,
+/// its programs as pairs of a name's index and a count, since a long run's
+/// curve holds hundreds of steps.
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredStep(u64, Option<u32>, Option<u32>, Programs);
+struct StoredCurve {
+    step_seconds: u64,
+    programs: Vec<String>,
+    steps: Vec<Option<StoredStep>>,
+}
 
-impl From<StoredStep> for Step {
-    fn from(StoredStep(memory, millicores, concurrency, programs): StoredStep) -> Self {
-        Self {
-            memory,
-            millicores,
-            concurrency,
-            programs,
-        }
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredStep(u64, Option<u32>, Option<u32>, Vec<(u32, u32)>);
+
+impl TryFrom<StoredCurve> for Curve {
+    type Error = String;
+
+    fn try_from(stored: StoredCurve) -> Result<Self, String> {
+        let named = |index: u32| {
+            let name = usize::try_from(index)
+                .ok()
+                .and_then(|i| stored.programs.get(i));
+            name.cloned()
+                .ok_or_else(|| format!("a curve names no program {index}"))
+        };
+        let step = |StoredStep(memory, millicores, concurrency, programs)| {
+            let programs = (programs.into_iter())
+                .map(|(index, count)| Ok((named(index)?, count)))
+                .collect::<Result<_, String>>()?;
+            Ok::<_, String>(Step {
+                memory,
+                millicores,
+                concurrency,
+                programs,
+            })
+        };
+        let steps = (stored.steps.into_iter())
+            .map(|stored| stored.map(step).transpose())
+            .collect::<Result<_, _>>()?;
+        Ok(Self::new(stored.step_seconds, steps))
     }
 }
 
-impl From<Step> for StoredStep {
-    fn from(step: Step) -> Self {
-        Self(
-            step.memory,
-            step.millicores,
-            step.concurrency,
-            step.programs,
-        )
+impl From<Curve> for StoredCurve {
+    fn from(curve: Curve) -> Self {
+        let names: BTreeSet<&String> = (curve.steps.iter().flatten())
+            .flat_map(|step| step.programs.keys())
+            .collect();
+        let programs: Vec<String> = names.into_iter().cloned().collect();
+        let index = |name: &String| {
+            let found = programs.binary_search(name).expect("each name is listed");
+            u32::try_from(found).expect("a curve names few programs")
+        };
+        let step = |step: &Step| {
+            let named = (step.programs.iter()).map(|(name, count)| (index(name), *count));
+            StoredStep(
+                step.memory,
+                step.millicores,
+                step.concurrency,
+                named.collect(),
+            )
+        };
+        let steps = (curve.steps.iter())
+            .map(|kept| kept.as_ref().map(step))
+            .collect();
+        Self {
+            step_seconds: curve.step_seconds,
+            programs,
+            steps,
+        }
     }
 }
 

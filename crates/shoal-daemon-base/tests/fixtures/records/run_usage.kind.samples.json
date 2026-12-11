@@ -9,6 +9,7 @@
     "runs": [
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -23,6 +24,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -46,6 +48,7 @@
     "runs": [
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -63,6 +66,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -80,6 +84,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -97,6 +102,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -114,6 +120,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -131,6 +138,7 @@
       },
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -165,6 +173,7 @@
     "runs": [
       {
         "curve": {
+          "programs": [],
           "step_seconds": 0,
           "steps": []
         },
@@ -186,15 +195,21 @@
     "runs": [
       {
         "curve": {
+          "programs": [
+            "rustc"
+          ],
           "step_seconds": 5,
           "steps": [
             [
               100,
               1500,
               4,
-              {
-                "rustc": 2
-              }
+              [
+                [
+                  0,
+                  2
+                ]
+              ]
             ],
             null
           ]

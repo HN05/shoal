@@ -162,7 +162,7 @@ fn recorded(step: u64, mut readings: Vec<(u64, u64, Option<f64>)>) -> Recording 
 /// Readings of a run of up to a few days, each `(seconds, concurrency,
 /// programs)`.
 fn runnings() -> impl Strategy<Value = Vec<(u64, Option<u32>, Programs)>> {
-    let programs = proptest::collection::btree_map("[a-c]", 1..5u32, 0..3);
+    let programs = proptest::collection::btree_map("[a-j]", 1..5u32, 0..8);
     let reading = (0..300_000u64, proptest::option::of(1..64u32), programs);
     proptest::collection::vec(reading, 0..200)
 }
@@ -171,7 +171,7 @@ proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
     #[test]
-    fn each_reading_s_step_holds_at_least_its_concurrency_and_programs(
+    fn a_step_keeps_the_highest_concurrency_and_most_numerous_programs_of_its_reads(
         step in 1..20u64,
         mut readings in runnings(),
     ) {
@@ -181,14 +181,23 @@ proptest! {
             recording.record(Reading { concurrency, programs, ..read(at, 0, None) });
         }
         let curve = recording.curve();
-        for (at, concurrency, programs) in readings {
-            let index = (at / curve.step().as_secs()) as usize;
-            let held = curve.steps()[index].as_ref().unwrap();
-            prop_assert!(held.concurrency >= concurrency, "{held:?} at {at}s");
-            for (program, count) in programs {
-                let kept = held.programs.get(&program).copied().unwrap_or(0);
-                prop_assert!(kept >= count, "{held:?} at {at}s runs {count} {program}");
+        let seconds = curve.step().as_secs();
+        for (index, kept) in curve.steps().iter().enumerate() {
+            let read: Vec<_> = (readings.iter())
+                .filter(|(at, ..)| *at / seconds == index as u64)
+                .collect();
+            let Some(kept) = kept else {
+                prop_assert!(read.is_empty(), "step {index} lost {read:?}");
+                continue;
+            };
+            let concurrency = read.iter().filter_map(|(_, concurrency, _)| *concurrency).max();
+            prop_assert_eq!(kept.concurrency, concurrency);
+            let mut found = Programs::new();
+            for (name, count) in read.iter().flat_map(|(_, _, programs)| programs) {
+                let most = found.entry(name.clone()).or_default();
+                *most = (*most).max(*count);
             }
+            prop_assert_eq!(&kept.programs, &crate::programs::kept(found));
         }
     }
 

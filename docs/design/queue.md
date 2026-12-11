@@ -1068,6 +1068,11 @@ run, and the programs its processes ran, by executable name alone, with the
 most processes of each that a reading found. Shoal gives no run concurrency
 yet, so a step holds none.
 
+A step keeps only the few programs with the most processes, each name cut to
+a bounded length, and a curve names a bounded number of programs. A curve
+thus stays small enough for the one frame in which the wrapper sends a
+command's end, whatever the command starts.
+
 A command's and a seed build's step is 5 seconds, from the reads each second
 that the wrapper and the daemon make for the peak. A command's CPU and
 programs are its scope's where it runs in a scope of its own, and its process

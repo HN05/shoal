@@ -24,6 +24,7 @@ pub(super) fn add_empty_curves(record: &mut Value) -> Result<()> {
         }
         let curve = vec![
             (Value::from("step_seconds"), Value::from(0)),
+            (Value::from("programs"), Value::Array(Vec::new())),
             (Value::from("steps"), Value::Array(Vec::new())),
         ];
         run.push((Value::from("curve"), Value::Map(curve)));

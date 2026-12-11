@@ -27,3 +27,41 @@ fn a_command_s_family_is_its_words_before_the_first_option() {
     assert_eq!(family(&["cargo", "build"]).as_deref(), Some("cargo build"));
     assert_eq!(CommandKey::Named("test".into()).family(), None);
 }
+
+#[test]
+fn a_run_s_end_with_the_largest_curve_fits_a_frame() {
+    use shoal_curves::{
+        Cpu, MAX_PROGRAM_NAME, MAX_PROGRAMS, MAX_STEP_PROGRAMS, MAX_STEPS, READ_STEP, Reading,
+        Recording,
+    };
+    let mut recording = Recording::new(READ_STEP);
+    for step in 0..MAX_STEPS as u32 {
+        // More programs than a step keeps, each with a name longer than it
+        // keeps, from more programs than a curve names.
+        let programs = (0..MAX_STEP_PROGRAMS + 2).map(|n| {
+            let program = (step as usize + n) % (MAX_PROGRAMS + 1);
+            let name = format!("{program:03}-{}", "x".repeat(MAX_PROGRAM_NAME));
+            (name, u32::MAX)
+        });
+        recording.record(Reading {
+            at: READ_STEP * step,
+            memory: u64::MAX,
+            cpu: Some(Cpu::Cores(1e12)),
+            concurrency: Some(u32::MAX),
+            programs: programs.collect(),
+        });
+    }
+    let curve = recording.curve();
+    assert_eq!(curve.steps().len(), MAX_STEPS);
+    let ran = RunReport::Ran {
+        report: shoal_ids::report_ids::ReportId::generate(),
+        peak: ByteCount(u64::MAX),
+        duration_ms: u64::MAX,
+        end: RunEnd::Stopped,
+        succeeded: false,
+        oom_killed: true,
+        curve,
+    };
+    let framed = crate::protocol::frame(&ran);
+    assert!(framed.is_ok(), "{:?}", framed.err());
+}
