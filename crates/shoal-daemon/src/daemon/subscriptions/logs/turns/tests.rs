@@ -10,14 +10,23 @@ use shoal_protocol::{
 use super::*;
 
 fn event(id: i64, space: &str, event: SpaceEvent) -> LogEntry {
+    named_event(id, (space, space), event)
+}
+
+/// The event `id` of `space`, which the space's name then named.
+fn named_event(id: i64, (space, name): (&str, &str), event: SpaceEvent) -> LogEntry {
     LogEntry::Event(Box::new(JournaledSpaceEvent {
         id: EventCursor::new(id),
         created_at: UnixTime::from_seconds(id),
-        details: test_support::workspace_event(space, space, Path::new("/w"), event),
+        details: test_support::workspace_event(space, name, Path::new("/w"), event),
     }))
 }
 
 fn started(id: i64, space: &str, execution: Option<&str>) -> LogEntry {
+    started_as(id, (space, space), execution)
+}
+
+fn started_as(id: i64, space: (&str, &str), execution: Option<&str>) -> LogEntry {
     let agent = AgentEvent {
         name: "claude".into(),
         execution_id: execution.map(ExecutionId::from),
@@ -28,7 +37,7 @@ fn started(id: i64, space: &str, execution: Option<&str>) -> LogEntry {
         cause: None,
     };
     let agent = Box::new(agent);
-    event(id, space, SpaceEvent::AgentStarted { agent })
+    named_event(id, space, SpaceEvent::AgentStarted { agent })
 }
 
 fn turn(id: i64) -> LogEntry {
@@ -60,13 +69,34 @@ fn a_log_names_each_spaces_started_agents_by_the_entry_of_their_start() {
     ];
     let shown: Vec<_> = (starts(&entries).into_iter())
         .map(|(space, started)| {
-            let agents: Vec<_> = (started.agents.iter())
+            let agents: Vec<_> = (started.starts.iter())
                 .map(|(execution, sequence)| format!("{execution}@{sequence}"))
                 .collect();
             format!("{space}: {}", agents.join(" "))
         })
         .collect();
     assert_eq!(shown, ["a: e1@1 e3@5", "b: e2@3"]);
+}
+
+#[test]
+fn each_start_keeps_the_name_the_space_had_then() {
+    let entries = [
+        started_as(1, ("a", "plan"), Some("e1")),
+        named_event(2, ("a", "fix"), SpaceEvent::Renamed),
+        started_as(3, ("a", "fix"), Some("e2")),
+    ];
+    let starts = starts(&entries);
+    let names = starts
+        .get(&SpaceId::from("a"))
+        .map(|started| &started.names);
+    let name = |execution: &str| {
+        let name = names?.get(&ExecutionId::from(execution))?;
+        Some(name.to_string())
+    };
+    assert_eq!(
+        (name("e1"), name("e2")),
+        (Some("plan".to_owned()), Some("fix".to_owned()))
+    );
 }
 
 #[test]

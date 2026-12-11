@@ -1,6 +1,6 @@
 //! The first turn after each agent start that a log shows, derived from
 //! the usage of the turn's responses.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 use shoal_daemon_base::events::Shown;
@@ -24,21 +24,23 @@ impl Manager {
     pub(super) async fn with_first_turns(&self, shown: Shown, limit: u32) -> Result<Vec<LogEntry>> {
         let Shown { entries, through } = shown;
         let mut turns = Vec::new();
-        for (space, started) in starts(&entries) {
-            let firsts = (self.usage)
-                .first_turns(&space, started.agents, through)
-                .await?;
-            turns.extend((firsts.into_values()).map(|first| entry(&space, &started.name, first)));
+        for (space, Started { starts, names }) in starts(&entries) {
+            let firsts = (self.usage).first_turns(&space, starts, through).await?;
+            turns.extend((firsts.into_iter()).filter_map(|(execution, first)| {
+                let name = names.get(&execution)?;
+                Some(entry(&space, name, first))
+            }));
         }
         Ok(newest(entries, turns, limit))
     }
 }
 
-/// The agents a space's log shows the starts of, by their execution with
-/// the entry of their start.
+/// The agents a space's log shows the starts of, by their execution: the
+/// entry of each start, and the space's name it recorded.
+#[derive(Default)]
 struct Started {
-    name: SpaceName,
-    agents: Vec<(ExecutionId, Sequence)>,
+    starts: Vec<(ExecutionId, Sequence)>,
+    names: HashMap<ExecutionId, SpaceName>,
 }
 
 /// The agents whose starts `entries` show, by their space.
@@ -55,11 +57,9 @@ fn starts(entries: &[LogEntry]) -> BTreeMap<SpaceId, Started> {
         let Some(execution) = agent.execution_id.clone() else {
             continue;
         };
-        let started = (starts.entry(details.space_id.clone())).or_insert_with(|| Started {
-            name: details.name.clone(),
-            agents: Vec::new(),
-        });
-        (started.agents).push((execution, Sequence::new(event.id.id())));
+        let started = starts.entry(details.space_id.clone()).or_default();
+        (started.names).insert(execution.clone(), details.name.clone());
+        (started.starts).push((execution, Sequence::new(event.id.id())));
     }
     starts
 }
