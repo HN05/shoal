@@ -62,7 +62,7 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
                 total: 500,
                 available: 100,
             },
-            resident: 400,
+            resident: Some(400),
             stall: None,
         }),
         pressure: STALLED,

@@ -25,15 +25,15 @@ pub struct SampledWork {
 /// stall where the kernel reports it.
 pub(super) struct Read {
     pub(super) memory: Memory,
-    pub(super) resident: u64,
+    pub(super) resident: Option<u64>,
     pub(super) stall: Option<Stall>,
 }
 
 /// What the work uses: its working set, which its limit counts, and what
-/// of that RAM holds.
+/// of that RAM holds, where its reading tells.
 struct Used {
     working_set: u64,
-    resident: u64,
+    resident: Option<u64>,
 }
 
 impl WorkLimit {
@@ -72,14 +72,15 @@ impl WorkLimit {
             Some(slice) => (
                 Used {
                     working_set: slice.used.saturating_add(sampled.outside_slice),
-                    resident: slice.resident.saturating_add(sampled.outside_slice),
+                    resident: resident(sampled.outside_slice)
+                        .map(|outside| slice.resident.saturating_add(outside)),
                 },
                 slice.stall,
             ),
             None => (
                 Used {
                     working_set: sampled.all,
-                    resident: sampled.all,
+                    resident: resident(sampled.all),
                 },
                 None,
             ),
@@ -92,6 +93,12 @@ impl WorkLimit {
             available: self.limit.saturating_sub(used),
         }
     }
+}
+
+/// What the usage samples count as `memory` of RAM, where they count RAM
+/// alone.
+fn resident(memory: u64) -> Option<u64> {
+    crate::process::usage::RESIDENT.then_some(memory)
 }
 
 /// What the work slice holds, and of that in RAM, how long its tasks

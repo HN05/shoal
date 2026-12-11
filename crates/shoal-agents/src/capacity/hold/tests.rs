@@ -136,7 +136,7 @@ fn the_work_under_its_limit_counts_where_it_uses_more() {
             total: 10 * GIB,
             available: GIB,
         },
-        resident: 9 * GIB,
+        resident: Some(9 * GIB),
         stall: None,
     });
     let held = machine_hold(

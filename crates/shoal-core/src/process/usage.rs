@@ -18,6 +18,10 @@ pub struct Reading {
     pub memory: u64,
 }
 
+/// Whether a reading's memory is what it holds in RAM alone, as a resident
+/// size is; a physical footprint also counts what it swapped out.
+pub const RESIDENT: bool = cfg!(target_os = "linux");
+
 impl Reading {
     pub fn total(&self) -> u64 {
         self.cpu.saturating_add(self.reaped)
