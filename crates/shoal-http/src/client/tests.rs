@@ -8,8 +8,6 @@ use futures_util::future::BoxFuture;
 
 use super::*;
 
-/// A lookup that records each host it looks up and answers with loopback,
-/// or fails.
 struct Recorded {
     hosts: Mutex<Vec<String>>,
     answers: bool,
@@ -46,14 +44,11 @@ fn client(answers: bool) -> (Arc<Recorded>, Client) {
     client_through(&Proxies::default(), answers)
 }
 
-/// A loopback port nothing listens on.
 fn closed_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
 }
 
-/// A proxy on a loopback port that answers one request with an empty 200,
-/// and the port. Joining the thread gives the request line it received.
 fn proxy() -> (u16, std::thread::JoinHandle<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

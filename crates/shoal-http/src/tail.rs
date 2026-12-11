@@ -1,7 +1,5 @@
 use std::collections::VecDeque;
 
-/// The last bytes of a body read chunk by chunk, within a bound, with how
-/// many bytes before them it left out.
 #[derive(Debug)]
 pub struct Tail {
     bound: usize,
@@ -18,7 +16,6 @@ impl Tail {
         }
     }
 
-    /// Add `chunk` to the end, leaving out what falls beyond the bound.
     pub fn push(&mut self, chunk: &[u8]) {
         let chunk = match chunk.len().checked_sub(self.bound) {
             Some(skipped) => {
@@ -37,7 +34,6 @@ impl Tail {
         self.omitted += bytes as u64;
     }
 
-    /// The bytes kept, and how many bytes came before them.
     pub fn into_parts(self) -> (Vec<u8>, u64) {
         (self.kept.into(), self.omitted)
     }

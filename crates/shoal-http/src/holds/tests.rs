@@ -7,16 +7,12 @@ fn secs(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
 }
 
-/// Whether a request at `now` gets through, and whether as the check after
-/// a hold.
 fn admitted(holds: &Holds, now: Instant) -> Option<bool> {
     let admission = holds.admit(HOST, now, BOUND).ok()?;
     let probe = admission.probe.is_some();
-    // An admission dropped without an outcome frees the check for the next.
     Some(probe)
 }
 
-/// Fail a request let through at `at`, which must get through.
 fn unreached(holds: &Holds, at: Instant) {
     holds.admit(HOST, at, BOUND).unwrap().unreached(at);
 }

@@ -1,8 +1,6 @@
-//! The HTTP client a process sends every request to a host through: one
-//! connection pool per host, a resolver that keeps each host's addresses,
-//! and a hold that stops requests to a host the network cannot reach. It
-//! knows nothing of what the requests are for.
-//! [`docs/design/forge.md`](../../../docs/design/forge.md) says why.
+//! The HTTP client a process sends every request through, with a connection
+//! pool, kept addresses and holds per host, as
+//! [`docs/design/forge.md`](../../../docs/design/forge.md) explains.
 mod client;
 mod diversion;
 mod holds;

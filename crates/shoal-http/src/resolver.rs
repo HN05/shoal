@@ -1,6 +1,3 @@
-//! A resolver that keeps each host's addresses for a while, whatever TTL
-//! the system's resolver gives them, and the last answer while new lookups
-//! fail.
 use std::{
     collections::HashMap,
     io,
@@ -13,18 +10,13 @@ use futures_util::future::BoxFuture;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::time::Instant;
 
-/// How long an answer stands before the next new connection looks the host
-/// up again.
 const FRESH: Duration = Duration::from_secs(5 * 60);
-/// How long after it was fetched an answer stands in for lookups that fail.
 const STALE: Duration = Duration::from_secs(60 * 60);
 
-/// Looks a host up, such as through the system's resolver.
 pub trait Lookup: Send + Sync + 'static {
     fn lookup(&self, host: String) -> BoxFuture<'static, io::Result<Vec<IpAddr>>>;
 }
 
-/// The system's resolver, as `getaddrinfo` reaches it.
 pub struct SystemLookup;
 
 impl Lookup for SystemLookup {
@@ -36,13 +28,11 @@ impl Lookup for SystemLookup {
     }
 }
 
-/// The addresses of each host looked up, shared by every connection.
 pub(crate) struct Resolver {
     lookup: Arc<dyn Lookup>,
     hosts: Mutex<HashMap<String, Arc<Slot>>>,
 }
 
-/// One host's answer, and the turn its lookups take one at a time.
 #[derive(Default)]
 struct Slot {
     turn: tokio::sync::Mutex<()>,
@@ -52,13 +42,10 @@ struct Slot {
 #[derive(Default)]
 struct Entry {
     answer: Option<Answer>,
-    /// A connection to the answer's addresses failed, so the next one
-    /// looks the host up again.
     expired: bool,
     /// Counts the lookups made, so a caller that waited its turn takes
     /// the outcome of one made meanwhile instead of making another.
     lookups: u64,
-    /// Why the last lookup failed, when it did.
     failure: Option<String>,
 }
 
@@ -67,7 +54,6 @@ struct Answer {
     fetched: Instant,
 }
 
-/// A lookup that failed with no earlier answer recent enough to stand in.
 #[derive(Debug)]
 pub(crate) struct LookupFailed {
     host: String,
@@ -90,8 +76,6 @@ impl Resolver {
         }
     }
 
-    /// The addresses of `host`: the kept answer while it is fresh, else a
-    /// new lookup's, else the kept answer while it may stand in.
     pub(crate) async fn resolve(&self, host: &str) -> Result<Vec<IpAddr>, LookupFailed> {
         let slot = self.slot(host);
         let started = {
@@ -115,8 +99,6 @@ impl Resolver {
         slot.entry().record(host, looked_up, Instant::now())
     }
 
-    /// Look `host` up again for its next new connection, since connecting
-    /// to the addresses kept failed.
     pub(crate) fn expire(&self, host: &str) {
         let slot = self.hosts().get(&host.to_ascii_lowercase()).cloned();
         if let Some(slot) = slot {
@@ -141,15 +123,12 @@ impl Slot {
 }
 
 impl Entry {
-    /// The answer, while it stands without a new lookup at `now`.
     fn fresh(&self, now: Instant) -> Option<Vec<IpAddr>> {
         let answer = self.answer.as_ref()?;
         (!self.expired && now.duration_since(answer.fetched) < FRESH)
             .then(|| answer.addresses.clone())
     }
 
-    /// The answer the last lookup leaves at `now`: the kept one, fresh or
-    /// standing in for a failed lookup, or the failure.
     fn standing(&self, host: &str, now: Instant) -> Result<Vec<IpAddr>, LookupFailed> {
         match &self.answer {
             Some(answer) if now.duration_since(answer.fetched) < STALE => {
@@ -162,8 +141,6 @@ impl Entry {
         }
     }
 
-    /// Keep what a lookup of `host` at `now` found, and return the answer
-    /// it leaves.
     fn record(
         &mut self,
         host: &str,
@@ -187,7 +164,6 @@ impl Entry {
     }
 }
 
-/// The resolver as the client's connections reach it.
 pub(crate) struct Shared(pub Arc<Resolver>);
 
 impl Resolve for Shared {

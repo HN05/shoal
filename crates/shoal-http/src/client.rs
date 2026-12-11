@@ -1,5 +1,3 @@
-//! The client every request goes out through, and what became of a request
-//! that got no response.
 use std::{error::Error as _, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
@@ -18,37 +16,24 @@ use crate::{
 /// Bounds connecting and the TLS handshake, so a host that drops
 /// connections goes on hold well before a request's own timeout.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long a request without a timeout of its own may hold a host's check
-/// after a hold.
 const DEFAULT_BOUND: Duration = Duration::from_secs(60);
 
-/// One connection pool per host for every request a process sends; clones
-/// share it, with the resolver and the holds.
 #[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     resolver: Arc<Resolver>,
     holds: Holds,
-    /// The hosts of the proxies the client sends through.
     proxies: Arc<[String]>,
     broken: Broken,
     diversion: Option<Diversion>,
 }
 
-/// Why a request got no response.
 #[derive(Debug)]
 pub enum Failure {
-    /// The host is on hold, and nothing was sent.
     Unreachable(Unreachable),
-    /// Resolving the host, connecting or the TLS handshake failed, before
-    /// the request was sent.
     Unsent(String),
-    /// A timeout, or a connection that broke after the request may have
-    /// arrived.
     Interrupted(String),
-    /// The response body is longer than the bound, in bytes, its reader set.
     TooLarge(usize),
-    /// Anything else, such as a request that could not be built.
     Other(String),
 }
 
@@ -67,13 +52,10 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 impl Client {
-    /// A client that resolves through the system's resolver and sends
-    /// through `proxies`. A request an unreadable proxy would carry fails.
     pub fn new(proxies: &Proxies) -> Result<Self> {
         Self::resolving(proxies, Arc::new(SystemLookup))
     }
 
-    /// A client that looks hosts up through `lookup`.
     pub fn resolving(proxies: &Proxies, lookup: Arc<dyn Lookup>) -> Result<Self> {
         let resolver = Arc::new(Resolver::new(lookup));
         let builder = reqwest::Client::builder()
@@ -95,8 +77,6 @@ impl Client {
         })
     }
 
-    /// This client, sending every request to a host other than loopback to
-    /// `server` instead, which a test runs to stand in for every forge.
     pub fn diverting(self, server: Url) -> Self {
         Self {
             diversion: Some(Diversion::to(server)),
@@ -104,14 +84,10 @@ impl Client {
         }
     }
 
-    /// A request to build and pass to [`Self::send`].
     pub fn request(&self, method: Method, url: &str) -> RequestBuilder {
         self.http.request(method, url)
     }
 
-    /// The response to `request`, refused at once while its host is on
-    /// hold or its proxy cannot be read. A failure to reach the host puts
-    /// it on hold and has the next connection look it up again.
     pub async fn send(&self, mut request: Request) -> Result<Response, Failure> {
         let host = (request.url().host_str())
             .ok_or_else(|| Failure::Other(format!("{} names no host", request.url())))?
@@ -136,9 +112,6 @@ impl Client {
         }
     }
 
-    /// The failure `error` reports, which the request `admission` let
-    /// through to `host` ended with, after recording what it says of the
-    /// host.
     fn failed(&self, host: &str, admission: Admission, error: &reqwest::Error) -> Failure {
         let message = described(error);
         match Ending::of(error) {
@@ -161,13 +134,9 @@ impl Client {
     }
 }
 
-/// How a request that got no response ended.
 enum Ending {
-    /// No address, kept or new, was there to connect to.
     LookupFailed,
-    /// Connecting, or the TLS handshake, failed.
     ConnectFailed,
-    /// It timed out, or its connection broke after it may have arrived.
     Interrupted,
     Other,
 }
@@ -186,7 +155,6 @@ impl Ending {
     }
 }
 
-/// The body of `response`, refused once it is longer than `bound` bytes.
 pub async fn read_body(mut response: Response, bound: usize) -> Result<Vec<u8>, Failure> {
     if response
         .content_length()
@@ -206,8 +174,6 @@ pub async fn read_body(mut response: Response, bound: usize) -> Result<Vec<u8>, 
     Ok(body)
 }
 
-/// The last `bound` bytes of the body of `response`, and how many bytes
-/// before them it left out.
 pub async fn read_body_tail(
     mut response: Response,
     bound: usize,
@@ -220,8 +186,6 @@ pub async fn read_body_tail(
     Ok(tail.into_parts())
 }
 
-/// TLS that checks certificates against the operating system's trust
-/// store, as curl does, offering HTTP/2 and HTTP/1.1.
 fn tls() -> Result<rustls::ClientConfig> {
     #[expect(
         deprecated,
@@ -238,8 +202,6 @@ fn tls() -> Result<rustls::ClientConfig> {
     Ok(tls)
 }
 
-/// Whether `error` comes from a lookup that failed with no answer to
-/// stand in.
 fn looked_up_in_vain(error: &reqwest::Error) -> bool {
     let mut source = error.source();
     while let Some(cause) = source {

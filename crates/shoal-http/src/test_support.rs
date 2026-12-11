@@ -1,17 +1,11 @@
-//! Test fixtures: an HTTP server on a loopback port.
-
-/// A request a [`Server`] received.
 #[derive(Debug, Clone)]
 pub struct Received {
-    /// `METHOD path`, the path with its query.
     pub line: String,
-    /// Each header line as sent.
     pub headers: Vec<String>,
     pub body: String,
 }
 
 impl Received {
-    /// The value of header `name`, matched in any letter case.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find_map(|header| {
             let (key, value) = header.split_once(':')?;
@@ -20,14 +14,9 @@ impl Received {
     }
 }
 
-/// A reply: status, extra header lines and body.
 pub type Reply = (u16, Vec<String>, Vec<u8>);
 
-/// An HTTP server on a loopback port that answers each request with what
-/// `reply` returns for it, each connection on its own thread and kept open for the
-/// next request, and keeps every request it received.
 pub struct Server {
-    /// `127.0.0.1:<port>`.
     pub host: String,
     received: std::sync::Arc<std::sync::Mutex<Vec<Received>>>,
     connections: std::sync::Arc<std::sync::atomic::AtomicUsize>,
@@ -56,19 +45,15 @@ impl Server {
         }
     }
 
-    /// Every request received so far.
     pub fn received(&self) -> Vec<Received> {
         self.received.lock().unwrap().clone()
     }
 
-    /// How many connections the server accepted so far.
     pub fn connections(&self) -> usize {
         self.connections.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
-/// Answer each request on `stream` with what `reply` returns, logging it,
-/// until the client closes the connection.
 fn answer(
     stream: std::net::TcpStream,
     reply: &(impl Fn(&Received) -> Reply + ?Sized),
@@ -87,7 +72,6 @@ fn answer(
     }
 }
 
-/// Write `reply` as a response that keeps the connection open.
 fn write_reply(writer: &mut impl std::io::Write, reply: Reply) -> std::io::Result<()> {
     let (status, headers, body) = reply;
     let mut head = format!(

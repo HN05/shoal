@@ -4,8 +4,6 @@ use super::*;
 
 const ADDRESS: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 7));
 
-/// A lookup that counts its calls, takes a second to answer, and answers
-/// with [`ADDRESS`] until it is told to fail.
 #[derive(Default)]
 struct Counted {
     calls: AtomicUsize,

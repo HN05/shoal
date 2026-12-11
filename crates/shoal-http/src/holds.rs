@@ -1,6 +1,3 @@
-//! Holding requests back from a host the network did not reach: for a
-//! while after a failure to resolve, connect or complete TLS, longer after
-//! each further one, until one request gets through again.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
@@ -11,7 +8,6 @@ use backon::ExponentialBuilder;
 use shoal_time::UnixTime;
 use tokio::time::Instant;
 
-/// How long a host is held after `failures` in a row.
 fn hold_length(failures: u32) -> Duration {
     shoal_retry::delay_before(hold_lengths(), failures)
 }
@@ -30,20 +26,16 @@ pub(crate) struct Holds(Arc<Mutex<State>>);
 #[derive(Default)]
 struct State {
     hosts: HashMap<String, Hold>,
-    /// Counts the probes let through, which number them.
     probes: u64,
 }
 
 struct Hold {
     until: Instant,
-    /// The failures in a row that put the host on hold.
     failures: u32,
-    /// The request that checks the host after the hold, while one does.
     probe: Option<Probe>,
 }
 
 impl Hold {
-    /// The hold that `failures` in a row, the last at `now`, start.
     fn after(failures: u32, now: Instant) -> Self {
         Self {
             until: now + hold_length(failures),
@@ -55,12 +47,9 @@ impl Hold {
 
 struct Probe {
     number: u64,
-    /// Until when it may run before the next request checks the host
-    /// instead.
     deadline: Instant,
 }
 
-/// A request to a host on hold, refused without touching the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unreachable {
     pub host: String,
@@ -85,14 +74,10 @@ impl std::error::Error for Unreachable {}
 pub(crate) struct Admission {
     holds: Holds,
     host: String,
-    /// The number of the probe it is, if it checks the host after a hold.
     probe: Option<u64>,
 }
 
 impl Holds {
-    /// Let a request to `host`, which may take until `bound` to answer,
-    /// through at `now`, or refuse it while the host is on hold or another
-    /// request checks it.
     pub(crate) fn admit(
         &self,
         host: &str,
@@ -137,14 +122,12 @@ impl Holds {
 }
 
 impl Admission {
-    /// The host answered: its hold ends and its backoff starts over.
     pub(crate) fn answered(self) {
         self.holds.lock().hosts.remove(&self.host);
     }
 
-    /// The network did not reach the host at `now`. A request that no
-    /// longer checks the host, such as one let through before the hold
-    /// that started meanwhile, leaves the hold as it is.
+    /// A request that no longer checks the host, such as one let through
+    /// before the hold that started meanwhile, leaves the hold as it is.
     pub(crate) fn unreached(self, now: Instant) {
         let mut state = self.holds.lock();
         let holds = &mut state.hosts;
@@ -159,7 +142,6 @@ impl Admission {
 }
 
 impl Admission {
-    /// Whether it is the probe that checks the host after `hold`.
     fn checks(&self, hold: &Hold) -> bool {
         (self.probe).is_some_and(|number| {
             hold.probe

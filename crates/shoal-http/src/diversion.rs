@@ -1,14 +1,10 @@
-//! Sending every request to one server instead of its own host, such as a
-//! scripted forge a test runs on a loopback port.
 use reqwest::{
     Request, Url,
     header::{HeaderName, HeaderValue},
 };
 
-/// The header that names the URL a diverted request was for.
 pub const DIVERTED_FROM: HeaderName = HeaderName::from_static("x-diverted-from");
 
-/// Where requests go instead of their own hosts.
 #[derive(Debug, Clone)]
 pub(crate) struct Diversion(Url);
 
@@ -17,9 +13,8 @@ impl Diversion {
         Self(server)
     }
 
-    /// Send `request` to the server instead, naming its own URL in
-    /// [`DIVERTED_FROM`]. A request to a loopback host stays as it is, since
-    /// a server there already stands in for a remote one.
+    /// A request to a loopback host stays as it is, since a server there
+    /// already stands in for a remote one.
     pub(crate) fn apply(&self, request: &mut Request) {
         if loopback(request.url()) {
             return;
@@ -37,7 +32,6 @@ impl Diversion {
     }
 }
 
-/// Whether `url` names this machine.
 fn loopback(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Ipv4(address)) => address.is_loopback(),
