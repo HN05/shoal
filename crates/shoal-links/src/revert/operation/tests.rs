@@ -87,7 +87,7 @@ fn a_restart_leaves_the_revert_for_any_new_worker() {
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = begun(&tx);
     let revert = recorded(&tx.state(), id).unwrap().unwrap();
-    let (decision, _) = change(&tx, &revert, &Event::Restarted).unwrap();
+    let (decision, _) = change(&tx, &revert, &Event::Restarted { created: None }).unwrap();
     assert_eq!(decision.next, Next::Stay);
     let revert = recorded(&tx.state(), id).unwrap().unwrap();
     assert!(revert.record.resumed && revert.record.worker.is_none());

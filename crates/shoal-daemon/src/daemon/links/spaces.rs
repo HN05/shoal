@@ -74,6 +74,17 @@ impl Spaces for Manager {
         Box::pin(self.spaces.branch_owner_in(id, branch))
     }
 
+    fn available_branch<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<BranchName>> {
+        Box::pin(async move {
+            let repository = self.repositories.repository(id).await?;
+            self.spaces.available_branch(&repository, name).await
+        })
+    }
+
     fn pull_workspace<'a>(
         &'a self,
         id: &'a RepositoryId,

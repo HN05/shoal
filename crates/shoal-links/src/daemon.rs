@@ -114,6 +114,14 @@ pub trait Spaces: Send + Sync {
         branch: &'a BranchName,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
+    /// `name`, or the name derived from it that no branch or workspace of
+    /// the repository `id` takes yet.
+    fn available_branch<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<BranchName>>;
+
     /// The workspace of the repository `id` at a commit made for, or
     /// linked to, the fork's PR `url` numbered `number`.
     fn pull_workspace<'a>(

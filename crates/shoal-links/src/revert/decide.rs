@@ -2,7 +2,7 @@
 //! keeps the commit. A cancel removes the workspace until the PR starts to
 //! open; from then on, the revert finishes.
 use anyhow::{Context, Result, bail};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::links::revert::{RevertAction, RevertEnd, RevertEvent, RevertStep};
 use shoal_selectors::Selector;
@@ -15,7 +15,11 @@ pub enum Event<'a> {
     Worker(&'a RevertEvent),
     Cancel,
     /// The daemon restarted, and a new worker resumes the revert.
-    Restarted,
+    /// `created` is the workspace on the revert's branch, which a creation
+    /// the restart cut off made.
+    Restarted {
+        created: Option<&'a SpaceId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,28 +92,45 @@ pub fn first(record: &RevertRecord) -> RevertState {
 /// How `event` changes the revert of `record` that stands at `state`.
 pub fn decide(state: RevertState, record: &RevertRecord, event: &Event<'_>) -> Result<Decision> {
     match event {
-        Event::Restarted => Ok(restarted(state, record)),
+        Event::Restarted { created } => Ok(restarted(state, record, *created)),
         Event::Cancel => Ok(cancelled(state, record)),
         Event::Worker(event) => reported(state, record, event),
     }
 }
 
 /// A new worker resumes each step but the forge's, which may have made the
-/// revert without saying so: asking again could open a second one.
-fn restarted(state: RevertState, record: &RevertRecord) -> Decision {
+/// revert without saying so: asking again could open a second one. A
+/// workspace that a cut-off creation made counts as created.
+fn restarted(state: RevertState, record: &RevertRecord, created: Option<&SpaceId>) -> Decision {
     let record = RevertRecord {
         resumed: true,
         worker: None,
         ..record.clone()
     };
-    if state == RevertState::Asking {
-        let message = format!(
-            "the daemon restarted while the forge reverted {}; check the forge for a revert it opened before you run shoal pr revert again",
-            record.pr
-        );
-        return Decision::end(Ending::Failed { message }).with(record);
+    match (state, created) {
+        (RevertState::Asking, _) => {
+            let message = format!(
+                "the daemon restarted while the forge reverted {}; check the forge for a revert it opened before you run shoal pr revert again",
+                record.pr
+            );
+            Decision::end(Ending::Failed { message }).with(record)
+        }
+        (RevertState::Creating, Some(workspace)) => with_workspace(&record, workspace),
+        _ => Decision::stay().with(record),
     }
-    Decision::stay().with(record)
+}
+
+/// The revert of `record` once `workspace` exists: prepared next, or
+/// removed where a cancel came first.
+fn with_workspace(record: &RevertRecord, workspace: &SpaceId) -> Decision {
+    let next = match record.cancelled {
+        true => RevertState::Removing,
+        false => RevertState::Preparing,
+    };
+    Decision::to(Next::Move(next)).with(RevertRecord {
+        workspace: Some(workspace.clone()),
+        ..record.clone()
+    })
 }
 
 /// Before the PR opens, a cancel undoes the revert, once its workspace is
@@ -153,16 +174,7 @@ fn reported(state: RevertState, record: &RevertRecord, event: &RevertEvent) -> R
     Ok(match (state, event) {
         (_, RevertEvent::Failed { message, .. }) => failed(state, record, message),
         (Asking, RevertEvent::Opened { .. }) => Decision::end(Ending::Opened { warning: None }),
-        (Creating, RevertEvent::Created { workspace }) => {
-            let next = match record.cancelled {
-                true => Removing,
-                false => Preparing,
-            };
-            Decision::to(Next::Move(next)).with(RevertRecord {
-                workspace: Some(workspace.clone()),
-                ..record.clone()
-            })
-        }
+        (Creating, RevertEvent::Created { workspace }) => with_workspace(record, workspace),
         (Preparing, RevertEvent::Prepared { start }) => {
             Decision::to(Next::Move(Reverting)).with(RevertRecord {
                 start: Some(start.clone()),

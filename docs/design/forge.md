@@ -351,10 +351,13 @@ tells the caller how the revert ended. The forge's revert is one step; a
 restart during it ends the revert failed and asks the caller to check the
 forge, since Shoal cannot tell whether it opened a PR. A Git revert creates
 its workspace below the space it is opened from, prepares it, reverts, opens
-the PR and marks the workspace done. Each step is safe to repeat: the revert
-step aborts a half-made `git revert`, and makes none when HEAD is already the
-revert commit on the recorded start commit. The revert keeps its attachments
-in a directory of its own under the state directory until it ends.
+the PR and marks the workspace done. Each step is safe to repeat. The revert
+picks the workspace's branch when it begins, from the names no branch or
+workspace takes, and creates the workspace on exactly that branch, so a
+restart finds a workspace its creation made. The revert step aborts a
+half-made `git revert`, and makes none when HEAD is already the revert commit
+on the recorded start commit. The revert keeps its attachments in a directory
+of its own under the state directory until it ends.
 
 A failure before the revert commit removes the workspace. A failure after it
 keeps the workspace and names the `shoal pr open` that opens its PR. A cancel

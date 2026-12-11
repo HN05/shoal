@@ -12,9 +12,10 @@ use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::capability::Capability;
 use shoal_forge_types::items::{create::PullOptions, link::ItemKind, reference::ItemInput};
 use shoal_forge_types::items::{reference::ItemRef, revert::MergedPull};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::protocol::operations::OperationSpec;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_refs::BranchName;
 use shoal_store::operations::OperationId;
 
 use super::operation;
@@ -43,10 +44,12 @@ impl Links {
         daemon.spaces().verify_space(&space).await?;
         let forge = forges::of_space(&self.forges, &space).await?;
         let pr = (self.named_or_linked(input, Some(&space.id), &forge, ItemKind::Pr)).await?;
-        let (git, options) = self.git_revert_unless_forge(&forge, &pr, options).await?;
+        let repository = space.repository_id().clone();
+        let revert =
+            (self.git_revert_unless_forge(daemon, (&forge, &repository), &pr, options)).await?;
+        let (git, options) = revert;
         let kept = self.keep_revert_files(&space.id, options).await?;
         let record = begun(pr, (&space.id, &caller.space_id), kept, git);
-        let repository = space.repository_id().clone();
         let id = (self.store)
             .write(move |tx| Ok(operation::begin(tx, &repository, record)))
             .await?;
@@ -89,11 +92,14 @@ impl Links {
         Ok(worker)
     }
 
-    /// What a revert of `pr` with Git takes, with the options its PR opens
-    /// with, where `forge` does not revert PRs itself.
+    /// What a revert of `pr` with Git in `repository` takes, with the
+    /// options its PR opens with, where `forge` does not revert PRs itself.
+    /// The workspace's branch is chosen now, while no other takes it, so a
+    /// creation that runs again after a crash finds the workspace by it.
     async fn git_revert_unless_forge(
         &self,
-        forge: &ForgeRepo,
+        daemon: &dyn Daemon,
+        (forge, repository): (&ForgeRepo, &RepositoryId),
         pr: &ItemRef,
         options: PullOptions,
     ) -> Result<(Option<GitRevert>, PullOptions)> {
@@ -102,7 +108,9 @@ impl Links {
         }
         let account = self.forges.agent_account();
         let merged = forge.merged_pull(&account, pr.pull()?).await?;
-        let (git, options) = git_revert(&merged, pr, options)?;
+        let name = format!("revert-{}", merged.item.number);
+        let branch = daemon.spaces().available_branch(repository, &name).await?;
+        let (git, options) = git_revert(&merged, (pr, branch), options)?;
         Ok((Some(git), options))
     }
 
@@ -164,18 +172,18 @@ fn begun(
     }
 }
 
-/// What a revert of `merged`, the PR `pr`, with Git takes, with the
-/// options its PR opens with.
+/// What a revert of `merged`, the PR `pr`, with Git on `branch` takes,
+/// with the options its PR opens with.
 fn git_revert(
     merged: &MergedPull,
-    pr: &ItemRef,
+    (pr, branch): (&ItemRef, BranchName),
     options: PullOptions,
 ) -> Result<(GitRevert, PullOptions)> {
     let summary = (merged.item.pr.as_ref()).context("only PRs revert")?;
     let options = revert_options(&merged.item, options);
     let title = options.title.as_deref().unwrap_or_default();
     let git = GitRevert {
-        name: format!("revert-{}", merged.item.number),
+        name: branch.to_string(),
         base: summary.base.clone(),
         message: format!("{title}\n\nThis reverts {pr}."),
     };

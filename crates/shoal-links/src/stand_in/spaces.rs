@@ -77,6 +77,14 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(owner) })
     }
 
+    fn available_branch<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<BranchName>> {
+        Absent.available_branch(id, name)
+    }
+
     /// No recorded workspace is at a commit of a fork's PR.
     fn pull_workspace<'a>(
         &'a self,

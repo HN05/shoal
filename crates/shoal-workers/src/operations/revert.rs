@@ -216,8 +216,8 @@ impl<'a> Worker<'a> {
     }
 }
 
-/// The revert's workspace: `name`, below `parent`, on `base` as `origin`
-/// has it.
+/// The revert's workspace: `name`, on the branch of that name exactly,
+/// below `parent`, from `base` as `origin` has it.
 fn revert_workspace(
     parent: SpaceId,
     repository: RepositoryId,
@@ -227,7 +227,7 @@ fn revert_workspace(
     NewWorkspace {
         base: Some(format!("origin/{base}")),
         parent: Some(SpaceSelector::Id(parent)),
-        ..NewWorkspace::new(Selector::Id(repository), WorkspaceStart::Name(name))
+        ..NewWorkspace::new(Selector::Id(repository), WorkspaceStart::Typed(name))
     }
 }
 

@@ -243,17 +243,38 @@ fn a_restart_resumes_every_step_but_the_forges() {
             worker: Some("worker-1".to_owned()),
             ..at(state)
         };
-        let restarted = decide(state, &record, &Event::Restarted).unwrap();
+        let restarted = decide(state, &record, &Event::Restarted { created: None }).unwrap();
         assert_eq!(restarted.next, Next::Stay, "{state}");
         let record = restarted.record.unwrap();
         assert!(record.resumed && record.worker.is_none(), "{state}");
     }
-    let asking = decide(Asking, &forge_revert(), &Event::Restarted).unwrap();
+    let asking = decide(Asking, &forge_revert(), &Event::Restarted { created: None }).unwrap();
     let Next::End(Ending::Failed { message }) = asking.next else {
         panic!("a restart while the forge reverts ends the revert");
     };
     assert!(message.contains("check the forge"), "{message}");
     assert!(asking.record.is_some_and(|record| record.resumed));
+}
+
+#[test]
+fn a_restart_while_the_workspace_is_created_takes_the_workspace_on_its_branch() {
+    let created = workspace();
+    let restarted = Event::Restarted {
+        created: Some(&created),
+    };
+    let adopted = decide(Creating, &at(Creating), &restarted).unwrap();
+    assert_eq!(moved(&adopted), Some(Preparing));
+    let record = adopted.record.unwrap();
+    assert_eq!(record.workspace, Some(workspace()));
+    assert!(record.resumed);
+    let cancelled = RevertRecord {
+        cancelled: true,
+        ..at(Creating)
+    };
+    assert_eq!(
+        moved(&decide(Creating, &cancelled, &restarted).unwrap()),
+        Some(Removing)
+    );
 }
 
 #[test]

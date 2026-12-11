@@ -61,7 +61,8 @@ pub enum RevertAction {
         pr: ItemRef,
         options: PullOptions,
     },
-    /// Create the workspace `name` from `base` below `parent`.
+    /// Create the workspace `name`, on the branch of that name, from `base`
+    /// below `parent`.
     Create {
         parent: SpaceId,
         repository: RepositoryId,
