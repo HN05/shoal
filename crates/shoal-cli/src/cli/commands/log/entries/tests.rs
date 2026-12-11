@@ -238,3 +238,36 @@ fn a_command_s_run_names_the_estimate_it_was_admitted_at() {
         "cargo nextest run: peak 7.0 GiB in 3m 12s"
     );
 }
+
+#[test]
+fn a_first_turn_names_its_space_and_shows_its_tokens() {
+    let entry: LogEntry = serde_json::from_value(serde_json::json!({
+        "type": "turn",
+        "id": 9,
+        "created_at": 1,
+        "space_id": "w",
+        "name": "fix",
+        "turn": {
+            "execution": "e1",
+            "session": "s1",
+            "number": 0,
+            "model": "claude-opus-5-5",
+            "responses": 2,
+            "tokens": {"uncached": 5, "cache_read": 30_000, "cache_write_5m": 0,
+                "cache_write_1h": 1_200, "output": 300, "reasoning": 0},
+            "cache_hit": true,
+            "context": 31_500,
+        },
+    }))
+    .unwrap();
+    assert_eq!(space(&entry), "fix");
+    assert_eq!(
+        describe(&entry),
+        (
+            "First turn".to_owned(),
+            "claude-opus-5-5: 5 uncached, 30k cache reads, 1.2k cache writes, 300 output, \
+             cache hit on first request"
+                .to_owned()
+        )
+    );
+}

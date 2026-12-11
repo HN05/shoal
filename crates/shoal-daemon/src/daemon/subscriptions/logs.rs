@@ -25,17 +25,19 @@ const REMOVED_ANCESTORS: usize = 32;
 
 impl Manager {
     /// The newest `limit` events of the log of the space `space` names, or
-    /// of Shoal's without one, that `filter` shows, oldest first.
+    /// of Shoal's without one, that `filter` shows, with the first turn
+    /// after each agent start, oldest first.
     pub(crate) async fn log(
         &self,
         space: Option<&SpaceSelector>,
         filter: LogFilter,
         limit: u32,
     ) -> Result<Vec<LogEntry>> {
-        match space {
-            Some(space) => self.space_log(space, filter, limit).await,
-            None => shoal_log::read(&self.store, filter, limit).await,
-        }
+        let entries = match space {
+            Some(space) => self.space_log(space, filter, limit).await?,
+            None => shoal_log::read(&self.store, filter, limit).await?,
+        };
+        self.with_first_turns(entries, limit).await
     }
 
     /// The newest `limit` events of the log of the space `selector` names
@@ -186,6 +188,8 @@ impl Manager {
         Ok(items)
     }
 }
+
+mod turns;
 
 #[cfg(test)]
 mod tests;

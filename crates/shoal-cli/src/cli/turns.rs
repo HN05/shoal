@@ -1,6 +1,15 @@
 //! How `status` and `log` show the tokens of a turn.
 use shoal_protocol::usage::{Tokens, Turn};
 
+/// The model of `turn` and its tokens, on one line.
+pub(crate) fn line(turn: &Turn) -> String {
+    let tokens = tokens(&turn.tokens);
+    match &turn.model {
+        Some(model) => format!("{model}: {tokens}, {}", cache(turn)),
+        None => format!("{tokens}, {}", cache(turn)),
+    }
+}
+
 /// The parts of `tokens` a turn's cost turns on.
 pub(crate) fn tokens(tokens: &Tokens) -> String {
     format!(

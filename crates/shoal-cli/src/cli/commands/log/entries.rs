@@ -1,5 +1,6 @@
 use crate::model::EventCause;
 use crate::{
+    cli::turns,
     forge::{
         items::{change::ItemChange, link::LinkKind},
         updates::UpdateKind,
@@ -31,6 +32,7 @@ pub(super) fn describe(entry: &LogEntry) -> (String, String) {
             (label.to_owned(), event.details.file.name.clone())
         }
         LogEntry::Shoal(event) => shoal_line(&event.details),
+        LogEntry::Turn(entry) => ("First turn".to_owned(), turns::line(&entry.turn)),
     }
 }
 
@@ -39,6 +41,7 @@ pub(super) fn space(entry: &LogEntry) -> String {
         LogEntry::Event(event) => event.details.name.to_string(),
         LogEntry::File(event) => event.details.file.space.name.to_string(),
         LogEntry::Shoal(_) => "Shoal".to_owned(),
+        LogEntry::Turn(entry) => entry.name.to_string(),
     }
 }
 

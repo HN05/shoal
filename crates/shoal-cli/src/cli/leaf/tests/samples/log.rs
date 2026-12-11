@@ -10,13 +10,21 @@ const ISSUE: &str = "https://git.example.com/owner/repo/issues/12";
 const PR: &str = "https://git.example.com/owner/repo/pulls/14";
 const RUN: &str = "https://git.example.com/owner/repo/actions/runs/2765";
 
+/// The entries a log prints: the journal's, and the first turns it derives
+/// from usage.
 pub(in crate::cli::leaf::tests) fn entries() -> Result<Vec<LogEntry>> {
-    decoded(values())
+    let mut log = journal();
+    first_turns(&mut log);
+    decoded(log.entries)
 }
 
-/// The entries as the JSON a log prints, which `shoal internal events`
-/// streams too.
+/// The journal's entries as the JSON a log prints, which `shoal internal
+/// events` streams too.
 pub(in crate::cli::leaf::tests) fn values() -> Vec<Value> {
+    journal().entries
+}
+
+fn journal() -> Log {
     let mut log = Log::default();
     lifecycle(&mut log);
     turns(&mut log);
@@ -28,7 +36,7 @@ pub(in crate::cli::leaf::tests) fn values() -> Vec<Value> {
     work(&mut log);
     files(&mut log);
     shoal(&mut log);
-    log.entries
+    log
 }
 
 #[derive(Default)]
@@ -536,6 +544,24 @@ fn files(log: &mut Log) {
             }),
         );
     }
+}
+
+fn first_turns(log: &mut Log) {
+    let turn = json!({
+        "execution": EXECUTION,
+        "session": "0b7f2c4e-1d3a-4c5b-9e8f-7a6b5c4d3e2f",
+        "number": 3,
+        "model": "claude-opus-5-5",
+        "responses": 4,
+        "tokens": {"uncached": 12, "cache_read": 48000, "cache_write_5m": 300,
+            "cache_write_1h": 1200, "output": 1500, "reasoning": 200},
+        "cache_hit": true,
+        "context": 51200,
+    });
+    let space = json!({"space_id": SPACE, "name": "Fix login"});
+    log.entry("turn", with(space.clone(), json!({"turn": turn.clone()})));
+    let unnamed = without(turn, &["model"]);
+    log.entry("turn", with(space, json!({"turn": unnamed})));
 }
 
 fn shoal(log: &mut Log) {

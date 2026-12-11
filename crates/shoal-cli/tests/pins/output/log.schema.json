@@ -2844,6 +2844,124 @@
       ],
       "type": "object"
     },
+    "Tokens": {
+      "properties": {
+        "cache_read": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_5m": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uncached": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uncached",
+        "cache_read",
+        "cache_write_5m",
+        "cache_write_1h",
+        "output",
+        "reasoning"
+      ],
+      "type": "object"
+    },
+    "Turn": {
+      "properties": {
+        "cache_hit": {
+          "type": "boolean"
+        },
+        "context": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "responses": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "tokens": {
+          "$ref": "#/$defs/Tokens"
+        }
+      },
+      "required": [
+        "execution",
+        "session",
+        "number",
+        "responses",
+        "tokens",
+        "cache_hit",
+        "context"
+      ],
+      "type": "object"
+    },
+    "TurnEntry": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "turn": {
+          "$ref": "#/$defs/Turn"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "space_id",
+        "name",
+        "turn"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -2922,6 +3040,19 @@
       "properties": {
         "type": {
           "const": "shoal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "$ref": "#/$defs/TurnEntry",
+      "properties": {
+        "type": {
+          "const": "turn",
           "type": "string"
         }
       },

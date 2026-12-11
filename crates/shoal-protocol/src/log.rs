@@ -2,10 +2,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
+use shoal_ids::space_ids::SpaceId;
+
 use crate::{
     events::{EventCursor, EventKind, FileEvent, JournaledSpaceEvent, ShoalEvent, ShoalEventKind},
-    space_names::SpaceSelector,
+    space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
+    usage::Turn,
 };
 
 states!(
@@ -45,6 +48,19 @@ pub enum LogEntry {
     Event(Box<JournaledSpaceEvent>),
     File(Box<FileEvent>),
     Shoal(Box<ShoalEvent>),
+    Turn(Box<TurnEntry>),
+}
+
+/// The first turn of an agent after its start, which a log derives from
+/// the usage of the turn's responses.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct TurnEntry {
+    /// The change log entry of the turn's first usage record.
+    pub id: EventCursor,
+    pub created_at: UnixTime,
+    pub space_id: SpaceId,
+    pub name: SpaceName,
+    pub turn: Turn,
 }
 
 impl LogEntry {
@@ -59,6 +75,7 @@ impl LogEntry {
             Self::Event(event) => event.id,
             Self::File(event) => event.id,
             Self::Shoal(event) => event.id,
+            Self::Turn(entry) => entry.id,
         }
     }
 
@@ -67,12 +84,13 @@ impl LogEntry {
             Self::Event(event) => event.created_at,
             Self::File(event) => event.created_at,
             Self::Shoal(event) => event.created_at,
+            Self::Turn(entry) => entry.created_at,
         }
     }
 
     pub fn is_entry(&self) -> bool {
         let Self::Event(event) = self else {
-            return matches!(self, Self::Shoal(_));
+            return matches!(self, Self::Shoal(_) | Self::Turn(_));
         };
         let event = &event.details.event;
         match event.kind() {

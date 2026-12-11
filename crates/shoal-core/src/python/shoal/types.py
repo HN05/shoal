@@ -4433,6 +4433,16 @@ class LogEntryShoal:
 
 
 @dataclass(frozen=True)
+class LogEntryTurn:
+    type: Literal["turn"]
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    name: SpaceName
+    turn: Turn
+
+
+@dataclass(frozen=True)
 class Machine:
     id: MemberId
     name: str
@@ -7048,6 +7058,15 @@ class Turn:
 
 
 @dataclass(frozen=True)
+class TurnEntry:
+    id: int
+    created_at: UnixTime
+    space_id: SpaceId
+    name: SpaceName
+    turn: Turn
+
+
+@dataclass(frozen=True)
 class TurnRetry:
     failure: TurnFailure
     attempt: int
@@ -8026,6 +8045,7 @@ LogEntry = Union[
     LogEntryEventCiCancelled,
     LogEntryFile,
     LogEntryShoal,
+    LogEntryTurn,
 ]
 MadeFor = Union[MadeForRef, MadeForPr]
 MarkedRecipients = Union[

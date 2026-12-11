@@ -164,3 +164,14 @@ the subagents that answer it.
 
 `shoal status` shows the latest turn of the space: that of the newest
 record of a main agent, among the space's newest thousand records.
+
+`shoal log` shows the first turn of each agent whose start it shows, as
+an entry the log derives, which the journal never holds. Each start, as a
+restore, a fork or a move makes, runs an execution of its own, and its
+first turn is that of its execution's first record of a main agent. The
+entry takes the sequence number and time of the turn's first record, so
+it follows the start and lies among the events by when the reading
+recorded it. A log that follows the space shows it once the reading
+records the turn, since the records' write changes the store. A log reads
+the space's records from the oldest start it shows until each start's
+first turn is followed by another turn or the records end.
