@@ -9,18 +9,12 @@ use anyhow::{Context, Result};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reach {
-    /// Any directory: a release build, or a development build told to
-    /// change user files.
     Anywhere,
-    /// Only directories below this real path, a development build's
-    /// temporary home.
     Below(PathBuf),
-    /// No directory: a development build in the user's own home.
     Nowhere,
 }
 
 impl Reach {
-    /// Where this build may write skills for a daemon whose home is `home`.
     pub(crate) fn of(home: &Path) -> Self {
         if shoal_core::build::changes_user_files() {
             Self::Anywhere
@@ -32,12 +26,10 @@ impl Reach {
         }
     }
 
-    /// Whether a pass writes anything.
     pub(crate) fn writes(&self) -> bool {
         *self != Self::Nowhere
     }
 
-    /// Whether a pass may write the directory whose real path is `real`.
     pub(crate) fn allows(&self, real: &Path) -> bool {
         match self {
             Self::Anywhere => true,
@@ -47,8 +39,6 @@ impl Reach {
     }
 }
 
-/// The real path `path` has, or would have once created: its deepest
-/// existing ancestor resolved, links included, with the rest of it.
 pub(crate) fn resolved(path: &Path) -> Result<PathBuf> {
     let mut missing = Vec::new();
     let mut existing = path;

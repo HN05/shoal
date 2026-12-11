@@ -1,6 +1,3 @@
-//! The clones of the Git sources in the state directory, one per source,
-//! which a pass reads in place. Fetching runs beside agent launches; only
-//! putting what it fetched in place takes the pass lock, so a launch never
 //! waits on the network. Fetches of one source take turns, since a new
 //! clone is staged in one place per source.
 use std::{
@@ -27,14 +24,10 @@ pub(crate) struct Turn {
     _held: tokio::sync::OwnedMutexGuard<()>,
 }
 
-/// What a fetch brought, to put in place under the pass lock.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Fetched {
     Unchanged,
-    /// The branch moved to this commit.
     Moved(CommitId),
-    /// A new clone, made beside the place it takes, for a source without
-    /// one or whose clone was made for another URL or branch.
     Cloned(PathBuf),
 }
 
@@ -58,7 +51,6 @@ impl Clones {
         }
     }
 
-    /// Where the clone of the source `name` lives.
     pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.directory.join(name)
     }
@@ -116,7 +108,6 @@ impl Clones {
         }
     }
 
-    /// Which clones to remove: each whose source `sources` does not name,
     /// such as one removed from the config or turned off, with what a
     /// fetch of it staged. A source's fetch removes what an earlier one
     /// left staged in its turn. It removes nothing itself.
@@ -144,7 +135,6 @@ impl Clones {
         Ok(removals)
     }
 
-    /// Remove the clones `removals` names.
     pub(crate) fn remove(&self, removals: Removals) -> Result<()> {
         for clone in &removals.clones {
             remove(clone)?;
@@ -153,8 +143,6 @@ impl Clones {
     }
 }
 
-/// The clones [`Clones::removals`] found to remove, which only
-/// [`Clones::remove`] acts on.
 #[derive(Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub(crate) struct Removals {

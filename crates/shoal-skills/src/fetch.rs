@@ -1,5 +1,3 @@
-//! Fetching the Git sources as they fall due, and forgetting the sources the
-//! config no longer enables.
 use std::{collections::BTreeSet, time::Duration};
 
 use anyhow::{Context, Result};
@@ -11,7 +9,6 @@ use tokio::time::Instant;
 
 use crate::{Skills, alerts};
 
-/// One Git source to fetch, as the config names it.
 struct Fetch<'a> {
     name: &'a str,
     url: &'a str,
@@ -20,9 +17,6 @@ struct Fetch<'a> {
 }
 
 impl Skills {
-    /// Fetch each Git source that is due, or every one with `all`, and
-    /// forget the sources the config no longer enables; whether any
-    /// source's files changed.
     pub(crate) async fn fetch_sources(&self, all: bool) -> bool {
         let Some(sources) = self.enabled_sources().filter(|_| self.reach.writes()) else {
             return false;
@@ -59,8 +53,6 @@ impl Skills {
         changed
     }
 
-    /// Fetch `source` now, when it is a Git source, and install once its
-    /// files changed, so a change reads and writes what its remote has.
     pub(crate) async fn refresh(&self, source: &EnabledSource) -> Result<()> {
         let Location::Git {
             url,
@@ -82,8 +74,6 @@ impl Skills {
         Ok(())
     }
 
-    /// Fetch one source, record the outcome and when it is due again, and
-    /// alert of a new error; whether its files changed.
     async fn fetch_and_record(&self, fetch: Fetch<'_>) -> Result<bool> {
         let started = Instant::now();
         let fetched = self.fetch_source(fetch.name, fetch.url, fetch.branch).await;
@@ -103,7 +93,6 @@ impl Skills {
         fetched.with_context(|| format!("fetch skill source {}", fetch.name))
     }
 
-    /// Remove each clone whose source is no Git source of `sources`.
     async fn remove_other_clones(&self, sources: &[EnabledSource]) {
         let git = (sources.iter())
             .filter(|source| matches!(source.location, Location::Git { .. }))
@@ -130,7 +119,6 @@ impl Skills {
         self.clones.apply(&turn, fetched).await
     }
 
-    /// When the next Git source is due to be fetched.
     pub(crate) fn next_fetch(&self) -> Option<Instant> {
         self.lock_statuses().next_fetch()
     }

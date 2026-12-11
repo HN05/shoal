@@ -1,6 +1,3 @@
-//! What `shoal skill ls` lists: each enabled source with its state, each
-//! entry of the AI tools' skill directories with its origin, and the names a
-//! clash keeps out of them.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -17,8 +14,6 @@ use shoal_protocol::skills::{ContentKind, SkillListing, SkillOrigin, SkillStatus
 use crate::{Skills, reach, record::Record, select::Selection, status::Status};
 
 impl Skills {
-    /// This machine's sources and the skills in its tools' directories,
-    /// for `shoal skill ls`.
     pub async fn list(&self) -> Result<SkillListing> {
         let directories = self.directories()?;
         let gathered = self.gather().await;
@@ -49,8 +44,6 @@ fn source_status(source: &EnabledSource, status: Option<&Status>) -> SourceStatu
     }
 }
 
-/// The skills in `directories`, each tool's, whose origins `selection`
-/// gives, followed by its clashes.
 fn skill_rows(
     directories: BTreeMap<String, SkillDirectory>,
     selection: &Selection,
@@ -85,8 +78,6 @@ fn skill_rows(
     Ok(listed)
 }
 
-/// Each skill entry of `directory` with its origin: a managed one's from
-/// `selection`, every other one local.
 fn entries(directory: &Path, selection: &Selection) -> Result<Vec<(String, SkillOrigin)>> {
     let read = match fs::read_dir(directory) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),

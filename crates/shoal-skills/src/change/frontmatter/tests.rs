@@ -23,7 +23,6 @@ fn missing_empty_and_unclosed_frontmatter_read_nothing() {
     assert_eq!(fields("# Just a heading\n"), Fields::default());
     assert_eq!(fields("---\nname:\n---\n"), Fields::default());
     assert_eq!(fields("---\nname: open\n"), Fields::default());
-    // A key that only starts with the name is another key.
     assert_eq!(fields("---\nnamespace: x\n---\n"), Fields::default());
 }
 

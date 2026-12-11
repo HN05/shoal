@@ -1,6 +1,5 @@
-//! One skill directory: what a pass finds there and the changes its plan
-//! makes. Shoal writes each skill as a regular copy, since Codex skips a
-//! linked one.
+//! Shoal writes each skill as a regular copy, since Codex skips a linked
+//! one.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -17,9 +16,6 @@ use crate::{
     skill::{File, SKILL_FILE, Skill},
 };
 
-/// Bring `directory`, a real directory, up to date with `wanted`, which
-/// lists every skill to install there when `complete`; the wanted skills a
-/// local skill there came to take the place of.
 pub(crate) fn install<'a>(
     directory: &Path,
     wanted: &'a [Skill],
@@ -45,9 +41,8 @@ pub(crate) fn install<'a>(
     Ok(plan.shadowed)
 }
 
-/// Record the local skill `name` in `directory`, a real directory, as one
-/// Shoal manages, once a source supplies it, so the next pass replaces it
-/// with the source's copy instead of leaving it beside the source's.
+/// The next pass then replaces it with the source's copy instead of
+/// leaving it beside the source's.
 pub(crate) fn adopt(directory: &Path, name: &str) -> Result<()> {
     let mut record = Record::load(directory)?.unwrap_or_default();
     let managed = record.managed.insert(name.to_owned());
@@ -57,7 +52,6 @@ pub(crate) fn adopt(directory: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// What the entry of each wanted or managed skill in `directory` holds.
 fn observe(directory: &Path, record: &Record, wanted: &[Skill]) -> Result<BTreeMap<String, Found>> {
     let mut entries = BTreeMap::new();
     for skill in wanted {
@@ -74,8 +68,6 @@ fn observe(directory: &Path, record: &Record, wanted: &[Skill]) -> Result<BTreeM
     Ok(entries)
 }
 
-/// What the skill entry `entry` holds against `skill`, when it is wanted,
-/// whose earlier copy Shoal wrote `recorded` beside its `SKILL.md`.
 fn found(entry: &Path, skill: Option<&Skill>, recorded: &BTreeSet<String>) -> Result<Found> {
     let Some(metadata) = metadata(entry)? else {
         return Ok(Found::Missing);
@@ -93,8 +85,6 @@ fn found(entry: &Path, skill: Option<&Skill>, recorded: &BTreeSet<String>) -> Re
     })
 }
 
-/// Whether each of `files` is a regular file under `entry`, below real
-/// folders only, with its contents and mode.
 fn holds(entry: &Path, files: &BTreeMap<String, File>) -> Result<bool> {
     for (path, file) in files {
         let path = entry.join(path);
@@ -116,10 +106,8 @@ fn holds(entry: &Path, files: &BTreeMap<String, File>) -> Result<bool> {
     Ok(true)
 }
 
-/// Write `skill` as regular copies of its files, and remove those of
-/// `written`, what Shoal wrote there before, that it dropped. Its entry is
-/// Shoal's, so a link or a file there goes rather than lead the copy
-/// elsewhere.
+/// The entry is Shoal's, so a link or a file there goes rather than lead
+/// the copy elsewhere.
 fn write(directory: &Path, skill: &Skill, written: &BTreeSet<String>) -> Result<()> {
     let entry = directory.join(&skill.name);
     replace_with_directory(&entry)?;
@@ -149,8 +137,6 @@ fn write(directory: &Path, skill: &Skill, written: &BTreeSet<String>) -> Result<
     Ok(())
 }
 
-/// Remove the managed skill at `entry`: its `SKILL.md` and the files of
-/// `written`, and each folder once nothing else is left in it.
 fn retire(entry: &Path, written: &BTreeSet<String>) -> Result<()> {
     let Some(found) = metadata(entry)? else {
         return Ok(());
@@ -163,9 +149,8 @@ fn retire(entry: &Path, written: &BTreeSet<String>) -> Result<()> {
     remove_if_empty(entry)
 }
 
-/// Remove each file of `paths` under `entry`, and each folder between it
-/// and `entry` that it leaves empty. A file below a link, or below anything
-/// else that is no real folder, stays: it is not inside the entry.
+/// A file below a link, or below anything else that is no real folder,
+/// stays: it is not inside the entry.
 fn remove_files<'a>(entry: &Path, paths: impl Iterator<Item = &'a String>) -> Result<()> {
     for path in paths {
         let file = entry.join(path);
@@ -186,8 +171,6 @@ fn remove_files<'a>(entry: &Path, paths: impl Iterator<Item = &'a String>) -> Re
     Ok(())
 }
 
-/// Whether each folder between `entry` and `file` is a real directory, so
-/// `file` lies inside `entry`.
 fn inside_real_folders(entry: &Path, file: &Path) -> Result<bool> {
     let folders = file
         .ancestors()
@@ -215,7 +198,6 @@ fn remove_if_empty(folder: &Path) -> Result<()> {
     }
 }
 
-/// Make `path` a real directory, removing a link or a file in its place.
 fn replace_with_directory(path: &Path) -> Result<()> {
     if metadata(path)?.is_some_and(|metadata| !metadata.is_dir()) {
         fs::remove_file(path).with_context(|| format!("remove {}", path.display()))?;
@@ -223,8 +205,8 @@ fn replace_with_directory(path: &Path) -> Result<()> {
     fs::create_dir_all(path).with_context(|| format!("create {}", path.display()))
 }
 
-/// Create the folders from `entry` down to `folder`, each a real directory,
-/// so no link inside the entry leads a write out of it.
+/// Each folder is a real directory, so no link inside the entry leads a
+/// write out of it.
 fn create_directories(entry: &Path, folder: &Path) -> Result<()> {
     let Ok(relative) = folder.strip_prefix(entry) else {
         return Ok(());
@@ -237,8 +219,6 @@ fn create_directories(entry: &Path, folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `path`'s own metadata, never a link's target's; `None` when nothing is
-/// there.
 fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => Ok(Some(metadata)),

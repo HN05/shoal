@@ -1,4 +1,3 @@
-//! A skill as Shoal installs it: a folder of files under the skill's name.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Component, Path},
@@ -6,14 +5,11 @@ use std::{
 
 use anyhow::{Result, ensure};
 
-/// The file that makes a folder a skill.
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Skill {
     pub(crate) name: String,
-    /// Each file by its path in the folder, `/`-separated; `SKILL.md`
-    /// among them.
     pub(crate) files: BTreeMap<String, File>,
 }
 
@@ -35,8 +31,6 @@ impl Skill {
         }
     }
 
-    /// Its files besides `SKILL.md`, which the record lists so a later
-    /// pass can remove those the skill drops.
     pub(crate) fn extra_files(&self) -> BTreeSet<String> {
         (self.files.keys())
             .filter(|path| *path != SKILL_FILE)
@@ -45,8 +39,8 @@ impl Skill {
     }
 }
 
-/// Check that `path`, a file's path in a skill's folder, stays inside it:
-/// a pass writes and removes what it names.
+/// A pass writes and removes what `path` names, so it must stay inside the
+/// folder.
 pub(crate) fn check_file_path(path: &str) -> Result<()> {
     let components = Path::new(path).components();
     ensure!(

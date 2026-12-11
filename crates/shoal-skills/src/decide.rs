@@ -1,43 +1,28 @@
-//! What a pass makes of one skill directory, from what it found there.
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{record::Record, skill::Skill};
 
-/// What a skill's entry in the directory holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Found {
     Missing,
-    /// A real directory whose files are the wanted skill's, with no file
-    /// Shoal wrote before and the skill dropped.
     Current,
-    /// Anything else, such as another version, a changed copy or a link.
     Other,
 }
 
-/// The changes a pass makes to one skill directory.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Plan<'a> {
-    /// Wanted skills to write as regular copies.
     pub(crate) install: Vec<&'a Skill>,
-    /// Managed skills no longer wanted, to remove.
     pub(crate) retire: Vec<String>,
-    /// Wanted skills that a local skill came to take the place of, which
-    /// the user hears of once.
     pub(crate) shadowed: Vec<&'a str>,
-    /// The record while the changes run: every skill managed before or
-    /// after them, so a pass cut off midway plans them again instead of
-    /// taking a half-written skill for a local one.
+    /// Every skill managed before or after the changes, so a pass cut off
+    /// midway plans them again instead of taking a half-written skill for a
+    /// local one.
     pub(crate) claimed: Record,
-    /// The record once the changes are made.
     pub(crate) record: Record,
 }
 
-/// The plan for a directory whose `record` lists what Shoal manages there,
-/// where `found` says what each wanted or managed skill's entry holds; an
-/// entry it does not name is missing. Shoal replaces what it manages
-/// whatever that holds, takes a free name, and leaves every other entry,
-/// a local skill, alone. Unless `complete`, `wanted` may lack skills of a
-/// source that could not be read, so a managed skill it leaves out stays.
+/// Unless `complete`, `wanted` may lack skills of a source that could not
+/// be read, so a managed skill it leaves out stays.
 pub(crate) fn plan<'a>(
     record: &Record,
     wanted: &'a [Skill],

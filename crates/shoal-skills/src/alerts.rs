@@ -1,11 +1,8 @@
-//! The alerts that tell the user of a skill Shoal cannot install as asked,
-//! or a source it cannot fetch or read.
 use std::path::Path;
 
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_protocol::skills::SkillOrigin;
 
-/// Where every alert points the user for the whole picture.
 const LISTING: &str = "`shoal skill ls` shows every skill and source";
 
 pub(crate) fn shadowed(skill: &str, origin: Option<&SkillOrigin>, directory: &Path) -> NewAlert {

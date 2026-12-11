@@ -44,13 +44,9 @@ pub struct Skills {
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     home: PathBuf,
-    /// Where the daemon's own environment puts the AI tools' config, which
-    /// a launch inherits unless its space or tool sets it.
     environment: BTreeMap<String, OsString>,
-    /// Where this build may write skills.
     reach: Reach,
     clones: Clones,
-    /// Where an edit of a Git source is made and a change's diff drawn.
     edits_directory: PathBuf,
     statuses: Mutex<Statuses>,
     /// Keeps two passes from writing one directory at once, and a fetch
@@ -83,8 +79,6 @@ impl Skills {
         }
     }
 
-    /// Install the skills for every AI tool that receives them under the
-    /// global config.
     pub async fn install_everywhere(&self) {
         if !self.reach.writes() {
             return;
@@ -95,10 +89,7 @@ impl Skills {
         }
     }
 
-    /// Install the skills for `agent`'s AI tool before it launches
-    /// under `settings`, its space's, with `environment` over the daemon's,
-    /// so it never starts on an old copy; the skill directory the tool
-    /// reads there, if it receives skills.
+    /// Runs before the tool launches, so it never starts on an old copy.
     pub async fn install_for(
         &self,
         agent: &Agent,
@@ -120,8 +111,6 @@ impl Skills {
         Some(directory)
     }
 
-    /// Install the skills in `directory`, where `agent`'s AI tool
-    /// read them when it launched, before it starts again there.
     pub async fn install_in(&self, agent: &Agent, directory: SkillDirectory) {
         if self.reach.writes() {
             let tool = agent.name().to_owned();
@@ -129,8 +118,6 @@ impl Skills {
         }
     }
 
-    /// Install the built-in skills and the sources' in `directories`, and
-    /// tell the user of each problem that keeps one out.
     async fn install(&self, directories: BTreeMap<String, SkillDirectory>) {
         let _pass = self.passes.lock().await;
         let Some(Gathered { selection, reads }) = self.gather().await else {
@@ -150,7 +137,6 @@ impl Skills {
         }
     }
 
-    /// Alert of each clash the user has not heard of.
     async fn report_clashes(&self, clashes: &BTreeMap<String, SkillOrigin>) {
         let new = self.lock_statuses().new_clashes(clashes);
         for (name, clash) in new {
@@ -158,7 +144,6 @@ impl Skills {
         }
     }
 
-    /// Alert of each skill a local one came to take the place of.
     async fn report_shadowed(
         &self,
         shadowed: Vec<pass::Shadowed>,
@@ -171,8 +156,6 @@ impl Skills {
         }
     }
 
-    /// What the built-in skills and the enabled sources supply now; `None`
-    /// when the config's sources cannot be read.
     pub(crate) async fn gather(&self) -> Option<Gathered> {
         let sources = self.enabled_sources()?;
         let clones = self.clones.clone();
@@ -182,7 +165,6 @@ impl Skills {
         gathered.await.map_err(|error| log!("skills: {error}")).ok()
     }
 
-    /// Record each source's read outcome, alerting of a new error.
     async fn report_reads(&self, reads: Vec<(String, Option<String>)>) {
         for (source, error) in reads {
             let new = self
@@ -196,8 +178,6 @@ impl Skills {
         }
     }
 
-    /// The sources the global config enables; `None`, logged, when its
-    /// values do not check, which validation refuses on load.
     pub(crate) fn enabled_sources(&self) -> Option<Vec<EnabledSource>> {
         let config = self.config.current();
         shoal_core::config::sources::enabled(&config.machine.sources, &self.home)
@@ -215,17 +195,12 @@ impl Skills {
         self.notifications.notify_user(alert).await;
     }
 
-    /// The skill directory of each AI tool that receives skills under the
-    /// current global config.
     pub(crate) fn directories(&self) -> Result<BTreeMap<String, SkillDirectory>> {
         let settings = self.config.current().resolve(&ConfigLayers::default())?;
         shoal_core::skills::directories(&settings, &self.environment, &self.home)
     }
 }
 
-/// Fetch every source and install at startup, which an upgrade causes,
-/// and again after each config reload; between them, fetch each Git source
-/// as it falls due, and install once one's files change.
 pub async fn run(skills: Arc<Skills>) {
     let mut reloads = skills.config.watch();
     loop {

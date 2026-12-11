@@ -1,5 +1,3 @@
-//! Reading the skills a source supplies from its files: each
-//! `<skills path>/*/SKILL.md` is one skill, named by its folder.
 use std::{collections::BTreeMap, fs, io, os::unix::fs::PermissionsExt as _, path::Path};
 
 use anyhow::{Context, Result};
@@ -7,8 +5,6 @@ use shoal_core::config::sources::SkillsKind;
 
 use crate::skill::{File, SKILL_FILE, Skill, check_file_path};
 
-/// The skills of `kind` under `root`, the source's files, by name; a
-/// folder whose name is no valid skill name is left out and logged.
 pub(crate) fn skills(root: &Path, kind: &SkillsKind) -> Result<Vec<Skill>> {
     let folder = root.join(&kind.path);
     let entries = fs::read_dir(&folder).with_context(|| format!("read {}", folder.display()))?;
@@ -36,16 +32,15 @@ pub(crate) fn skills(root: &Path, kind: &SkillsKind) -> Result<Vec<Skill>> {
     Ok(skills)
 }
 
-/// Whether `path` is a real folder that holds a `SKILL.md` file.
 fn is_skill(path: &Path) -> Result<bool> {
     let real_folder = metadata(path)?.is_some_and(|metadata| metadata.is_dir());
     Ok(real_folder && metadata(&path.join(SKILL_FILE))?.is_some_and(|file| file.is_file()))
 }
 
-/// The regular files under `folder`, by `/`-separated path. Links and
-/// names that start with a dot stay out: a copy is regular files, and a
-/// link could lead outside the source. So does a path the record would
-/// refuse, logged, since a record it cannot read stops every later pass.
+/// Links and names that start with a dot stay out: a copy is regular
+/// files, and a link could lead outside the source. So does a path the
+/// record would refuse, logged, since a record it cannot read stops every
+/// later pass.
 pub(crate) fn files(folder: &Path) -> Result<BTreeMap<String, File>> {
     let mut files = BTreeMap::new();
     let mut pending = vec![(folder.to_owned(), String::new())];

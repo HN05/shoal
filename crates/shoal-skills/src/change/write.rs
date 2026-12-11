@@ -1,6 +1,5 @@
-//! Writing a skill's folder in a source's files: a directory source's in
-//! place, or a Git source's in an edit worktree of its clone, which is
-//! committed and pushed while the clone stays as the remote has it.
+//! A Git source's change is written in an edit worktree of its clone, then
+//! committed and pushed, while the clone stays as the remote has it.
 use std::{collections::BTreeMap, fs, io, path::Path};
 
 use anyhow::{Context, Result, bail};
@@ -11,12 +10,10 @@ use shoal_core::fsutil::atomic::{self, Permissions, ReplaceOptions};
 
 use crate::skill::{File, SKILL_FILE};
 
-/// A skill's files by their paths in its folder.
 type Files = BTreeMap<String, File>;
 
-/// Change the skill's folder at `folder` from `held`, the files Shoal read
-/// there and showed in the diff, to `files`. Only those files go, with the
-/// folders they leave empty, so a dotfile or a link that no diff showed
+/// Only the files Shoal read and showed in the diff go, with the folders
+/// they leave empty, so a dotfile or a link that no diff showed
 /// stays. Every destination is checked before anything changes, so a
 /// refusal leaves the folder as it was. Each file is replaced whole, and the
 /// files the change drops go only once every new one is written, so a
@@ -46,9 +43,6 @@ pub(crate) fn change_folder(
     Ok(())
 }
 
-/// Refuse the change from `held` to `files` at `folder` when it would write
-/// through a link, onto something that is no regular file, or over a file
-/// no diff showed, such as one in a folder Shoal read no `SKILL.md` from.
 fn check_destinations(folder: &Path, held: Option<&Files>, files: Option<&Files>) -> Result<()> {
     ensure_no_link(folder)?;
     let held = held.cloned().unwrap_or_default();
@@ -88,9 +82,6 @@ fn is_non_empty_dir(path: &Path) -> Result<bool> {
     }
 }
 
-/// Remove the file `path` of the folder at `folder`, unless a folder took
-/// its place, and each folder up to and including `folder` that it leaves
-/// empty.
 fn remove_file(folder: &Path, path: &str) -> Result<()> {
     let target = folder.join(path);
     match fs::symlink_metadata(&target) {
@@ -119,8 +110,6 @@ fn remove_file(folder: &Path, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Write `file` at `path` of the folder at `folder`, creating the real
-/// folders between them, in place of a file of `held` where one goes.
 fn write_file(folder: &Path, path: &str, file: &File, held: &Files) -> Result<()> {
     let target = folder.join(path);
     let parents: Vec<&Path> = (target.ancestors().skip(1))
@@ -148,7 +137,6 @@ fn write_file(folder: &Path, path: &str, file: &File, held: &Files) -> Result<()
     .with_context(|| format!("write {}", target.display()))
 }
 
-/// Refuse `path` when it is a link or a file where a folder goes.
 fn ensure_no_link(path: &Path) -> Result<()> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_dir() => {
@@ -158,10 +146,7 @@ fn ensure_no_link(path: &Path) -> Result<()> {
     }
 }
 
-/// One commit to a Git source: the folder `relative`, inside the clone,
-/// changed from `held` to `files`, as [`change_folder`] changes it.
 pub(crate) struct Commit<'a> {
-    /// The clone's commit whose files the change was checked against.
     pub(crate) base: &'a CommitId,
     pub(crate) relative: &'a str,
     pub(crate) held: Option<&'a Files>,
@@ -169,11 +154,7 @@ pub(crate) struct Commit<'a> {
     pub(crate) message: &'a str,
 }
 
-/// Make `commit` in a worktree at `worktree` of the clone at `clone`, at
-/// what it last fetched, and push it to the branch the clone follows,
-/// rebasing once onto a branch that moved on; the pushed commit, or `None`
-/// when the source held these files already. The worktree goes either
-/// way, so a failure leaves the source as the remote has it.
+/// The worktree goes either way, so a failure leaves the source as the remote has it.
 pub(crate) async fn push(
     clone: &Path,
     worktree: &Path,

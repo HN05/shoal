@@ -30,7 +30,6 @@ fn remove(name: &str) -> SkillChange {
     }
 }
 
-/// Plan and apply `change`, which must need no answer.
 async fn change(fixture: &Fixture, change: SkillChange) -> SkillChanged {
     match fixture.skills.plan_change(change).await.unwrap() {
         Planning::Write(planned) => fixture.skills.apply_change(*planned).await.unwrap(),
@@ -46,8 +45,6 @@ async fn answer(fixture: &Fixture, change: SkillChange) -> SkillChangeOutcome {
     }
 }
 
-/// A home with the directory sources `names` in it, which a test build
-/// may write, and the config that names them.
 fn home_with_sources(names: &[&str]) -> (tempfile::TempDir, String) {
     let home = tempfile::tempdir().unwrap();
     let mut config = String::new();
@@ -211,8 +208,6 @@ async fn the_action_binds_the_files_it_writes() {
     assert_ne!(actions[0], actions[1]);
 }
 
-/// A bare remote of skills, with the global config of a source that
-/// clones it.
 fn git_source(root: &Path) -> (std::path::PathBuf, String) {
     let work = repository(root, "work");
     let remote = root.join("skills.git");

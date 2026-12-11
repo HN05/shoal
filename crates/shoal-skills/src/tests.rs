@@ -15,13 +15,10 @@ pub(crate) struct Fixture {
     pub(crate) skills: Arc<Skills>,
 }
 
-/// The service under global config `text`, for a home where Claude Code's
-/// and Codex's config homes exist.
 pub(crate) async fn fixture(text: &str) -> Fixture {
     fixture_in(tempfile::tempdir().unwrap(), text).await
 }
 
-/// [`fixture`] for `home`, where a test made what the config names.
 pub(crate) async fn fixture_in(home: tempfile::TempDir, text: &str) -> Fixture {
     for config_home in [".claude", ".codex"] {
         fs::create_dir(home.path().join(config_home)).unwrap();
@@ -60,14 +57,12 @@ impl Fixture {
         fs::read_to_string(file).ok().as_deref() == Some(BUILT_IN[0].contents)
     }
 
-    /// Wait until the skill directory at `relative` holds Shoal's skill.
     async fn installed(&self, relative: &str) {
         let wait = async {
             while !self.holds_shoal_skill(relative) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
-        // A hang guard: the pass runs at once.
         tokio::time::timeout(Duration::from_secs(60), wait)
             .await
             .unwrap_or_else(|_| panic!("no skill installed in {relative}"));
@@ -256,7 +251,6 @@ async fn a_git_sources_skill_is_installed_once_fetched() {
     let fixture = fixture(&text).await;
     let running = tokio::spawn(run(fixture.skills.clone()));
     let file = fixture.home.path().join(".claude/skills/pdf/SKILL.md");
-    // A hang guard: the first fetch and pass run at once.
     tokio::time::timeout(Duration::from_secs(60), async {
         while !file.is_file() {
             tokio::time::sleep(Duration::from_millis(10)).await;

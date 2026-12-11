@@ -7,7 +7,6 @@ use super::*;
 
 use crate::skill::File;
 
-/// `shoal`, and `review` with a script beside its `SKILL.md`.
 static WANTED: LazyLock<Vec<Skill>> = LazyLock::new(|| {
     let file = |contents: &str| File {
         contents: contents.as_bytes().to_vec(),
@@ -29,8 +28,6 @@ fn names(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// The record of `managed` and `shadowed`, with the files Shoal writes for
-/// each managed skill of [`WANTED`].
 fn record(managed: &[&str], shadowed: &[&str]) -> Record {
     let files = (WANTED.iter())
         .filter(|skill| managed.contains(&skill.name.as_str()))
@@ -149,8 +146,6 @@ fn the_changes_run_under_every_skill_managed_before_or_after_them() {
     assert_eq!(plan.record, record(&["review"], &["shoal"]));
 }
 
-/// The names a directory's record and entries take: the wanted skills', a
-/// retired one and the user's.
 const NAMES: [&str; 4] = ["shoal", "review", "old", "notes"];
 
 fn names_from() -> impl Strategy<Value = BTreeSet<String>> {
@@ -179,7 +174,6 @@ fn observations() -> impl Strategy<Value = BTreeMap<String, Found>> {
     })
 }
 
-/// What the directory holds once `plan`'s changes are made.
 fn applied(found: &BTreeMap<String, Found>, plan: &Plan<'_>) -> BTreeMap<String, Found> {
     let mut found = found.clone();
     for skill in &plan.install {
@@ -194,8 +188,6 @@ fn applied(found: &BTreeMap<String, Found>, plan: &Plan<'_>) -> BTreeMap<String,
 proptest! {
     #![proptest_config(config())]
 
-    /// An entry the record does not list is the user's: no plan writes,
-    /// replaces or removes it.
     #[test]
     fn a_local_skill_is_never_changed(record in records(), found in observations()) {
         let plan = plan(&record, &WANTED, &found, true);
@@ -208,8 +200,6 @@ proptest! {
         }
     }
 
-    /// The record kept while the changes run lists every skill they touch,
-    /// and every skill managed before or after them.
     #[test]
     fn the_claim_covers_every_change(record in records(), found in observations()) {
         let plan = plan(&record, &WANTED, &found, true);
@@ -223,7 +213,6 @@ proptest! {
         prop_assert!(plan.claimed.managed.is_superset(&plan.record.managed), "{plan:?}");
     }
 
-    /// Each wanted skill ends either managed or shadowed by a local one.
     #[test]
     fn every_wanted_skill_is_managed_or_shadowed(
         record in records(),
@@ -237,8 +226,6 @@ proptest! {
         }
     }
 
-    /// A pass over what an earlier pass left changes nothing and reports
-    /// nothing new.
     #[test]
     fn a_second_pass_changes_nothing(record in records(), found in observations()) {
         let first = plan(&record, &WANTED, &found, true);

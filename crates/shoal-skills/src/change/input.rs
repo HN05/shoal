@@ -1,5 +1,3 @@
-//! The skill that `shoal skill add` reads from a path: a Markdown file,
-//! which becomes its `SKILL.md`, or a folder that holds one.
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -7,9 +5,6 @@ use anyhow::{Context, Result, bail, ensure};
 use super::frontmatter::{self, Fields};
 use crate::skill::{File, SKILL_FILE, Skill};
 
-/// The skill at `path`, named and described by its frontmatter, else by
-/// `name` and `description`, which Shoal then writes into it, with the
-/// files as read, before it wrote them.
 pub(crate) fn read(
     path: &Path,
     name: Option<&str>,
@@ -48,10 +43,6 @@ fn file_name(path: &Path) -> Result<&str> {
         .with_context(|| format!("{} has no name Shoal can read", path.display()))
 }
 
-/// The skill's name and its `SKILL.md` text, `text` with the fields its
-/// frontmatter lacks written in: the name from the frontmatter, else
-/// `name`, else `stem`, the file or folder name; the description from the
-/// frontmatter, else `description`.
 fn named(
     stem: &str,
     text: &str,

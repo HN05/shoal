@@ -15,17 +15,12 @@ use crate::{
     skill::Skill,
 };
 
-/// A wanted skill that a local skill came to take the place of.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Shadowed {
     pub(crate) skill: String,
     pub(crate) directory: PathBuf,
 }
 
-/// Install `wanted` in each tool's directory of `directories` that `reach`
-/// allows, as [`crate::directory::install`] does with `complete`; the
-/// skills local ones came to shadow. A directory that fails is logged, and
-/// the others go on.
 pub(crate) fn install(
     directories: BTreeMap<String, SkillDirectory>,
     wanted: &[Skill],
@@ -55,9 +50,8 @@ pub(crate) fn install(
     shadowed
 }
 
-/// The real path of `directory`, created when the tool is in use here and
-/// `reach` allows it; `None` otherwise. It resolves before it creates
-/// anything, so a link cannot lead the writes out of `reach`.
+/// It resolves before it creates anything, so a link cannot lead the
+/// writes out of `reach`.
 fn real_directory(directory: &SkillDirectory, reach: &Reach) -> Result<Option<PathBuf>> {
     let in_use = directory.homes.is_empty() || directory.homes.iter().any(|home| home.is_dir());
     let real = reach::resolved(&directory.path)?;

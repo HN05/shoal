@@ -1,9 +1,3 @@
-//! The `name` and `description` a `SKILL.md` states in its YAML
-//! frontmatter, which agents need to load the skill, and writing those it
-//! lacks.
-
-/// The fields of a frontmatter that Shoal reads; `None` for one that is
-/// missing or empty.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Fields {
     pub(crate) name: Option<String>,
@@ -12,8 +6,6 @@ pub(crate) struct Fields {
 
 const FENCE: &str = "---";
 
-/// The frontmatter's lines, between its fences, and the text after it;
-/// `None` when `text` opens with none.
 fn split(text: &str) -> Option<(Vec<&str>, &str)> {
     let mut lines = text.split_inclusive('\n');
     if lines.next()?.trim_end() != FENCE {
@@ -41,8 +33,6 @@ pub(crate) fn fields(text: &str) -> Fields {
     }
 }
 
-/// The value of the top-level `key`: a plain or quoted scalar on its line,
-/// or a block scalar's indented lines.
 fn value(lines: &[&str], key: &str) -> Option<String> {
     let at = lines.iter().position(|line| {
         line.strip_prefix(key)
@@ -119,8 +109,6 @@ fn unquoted(value: &str) -> String {
     unescaped
 }
 
-/// `text` with `missing` written into its frontmatter, or into a new one
-/// before it; the fields it has stay as they are.
 pub(crate) fn with_fields(text: &str, missing: &Fields) -> String {
     let mut added = String::new();
     let mut keys = Vec::new();
@@ -145,8 +133,6 @@ pub(crate) fn with_fields(text: &str, missing: &Fields) -> String {
     }
 }
 
-/// `lines` without each top-level key of `keys` and the indented lines of
-/// its value, such as an empty one that Shoal fills in.
 fn without_keys<'a>(lines: &[&'a str], keys: &[&str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
     let mut dropping = false;

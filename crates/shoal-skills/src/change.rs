@@ -1,7 +1,3 @@
-//! `shoal skill add` and `rm`: changing a skill source itself, the one
-//! source of truth, so the change reaches every machine that reads it, as
-//! `docs/design/modes.md` describes. A change is planned, which reads and
-//! writes nothing of the source, then applied once its caller may.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -23,35 +19,23 @@ mod write;
 
 use choose::Choice;
 
-/// What planning a change came to.
 pub enum Planning {
-    /// What the caller answers before the change, or a change that needs
-    /// no write.
     Answer(SkillChangeOutcome),
     Write(Box<Planned>),
 }
 
-/// A change to make to a source, which [`Skills::apply_change`] makes once
-/// its caller may.
 #[must_use]
 pub struct Planned {
     source: EnabledSource,
     name: String,
-    /// The skill's files to write, or `None` to remove it.
     files: Option<Files>,
-    /// What the source held under the skill's name when planned, which the
-    /// diff shows the change from.
     held: Option<Files>,
     change: SkillChangeKind,
     diff: String,
-    /// The local skill the added folder is, which Shoal manages once the
-    /// source supplies it.
     adopt: Adoption,
 }
 
 impl Planned {
-    /// The change as an approval binds it: its source, skill and kind, and
-    /// a digest of the files it writes, which [`Self::diff`] shows.
     pub fn action(&self) -> String {
         let (verb, preposition) = match self.change {
             SkillChangeKind::Removed => ("remove", "from"),
@@ -73,8 +57,6 @@ impl Planned {
     }
 }
 
-/// A digest of `files`, their paths, modes and contents, which another set
-/// of files does not share.
 fn digest(files: &Files) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
@@ -88,8 +70,6 @@ fn digest(files: &Files) -> String {
     hex::encode(&hasher.finalize()[..8])
 }
 
-/// Whether `replacing` lets a change replace a skill with the diff whose
-/// digest is `diff`.
 fn replaces(replacing: &Replacing, diff: &str) -> bool {
     match replacing {
         Replacing::Ask => false,
@@ -98,38 +78,27 @@ fn replaces(replacing: &Replacing, diff: &str) -> bool {
     }
 }
 
-/// A digest of `text`, such as a diff a caller accepts.
 fn text_digest(text: &str) -> String {
     use sha2::{Digest, Sha256};
     hex::encode(&Sha256::digest(text.as_bytes())[..8])
 }
 
-/// The added folder as a local skill in the tools' skill directories.
 #[derive(Default)]
 struct Adoption {
-    /// The real skill directories that hold it.
     directories: Vec<PathBuf>,
-    /// Its files when planned, which a folder edited since no longer holds.
     files: Files,
 }
 
-/// A skill's files by their paths in its folder.
 type Files = std::collections::BTreeMap<String, File>;
 
-/// What a change acts on, and the sources that could take it.
 struct Subject {
     name: String,
-    /// The files it adds; `None` for a removal.
     files: Option<Files>,
-    /// The files it adds as read, before Shoal wrote their frontmatter.
     read: Option<Files>,
     candidates: Vec<String>,
-    /// What the candidates are, which a refusal names.
     what: String,
 }
 
-/// The files of the skill folder at `folder`, or `None` without its
-/// `SKILL.md`.
 fn read_held(folder: &Path) -> Result<Option<Files>> {
     if !folder.join(crate::skill::SKILL_FILE).is_file() {
         return Ok(None);
@@ -137,8 +106,6 @@ fn read_held(folder: &Path) -> Result<Option<Files>> {
     Ok(Some(crate::read::files(folder)?))
 }
 
-/// A new directory in `edits` that holds each of `sides`, a folder by its
-/// path there with its files; an empty folder for a side without files.
 fn sides_in_scratch(
     edits: &Path,
     sides: [(String, Option<Files>); 2],
@@ -154,8 +121,6 @@ fn sides_in_scratch(
     Ok(scratch)
 }
 
-/// Those of `directories`, the tools' skill directories, whose entry `name`
-/// is the folder at `path` and holds a local skill, by their real paths.
 fn local_skill_directories(
     path: &Path,
     name: &str,
@@ -179,8 +144,6 @@ fn local_skill_directories(
     Ok(local)
 }
 
-/// Refuse to add a skill that `source`'s `skills` list leaves out, which no
-/// machine would install.
 fn ensure_listed(source: &EnabledSource, subject: &Subject) -> Result<()> {
     let only = source.skills.as_ref().and_then(|kind| kind.only.as_ref());
     let left_out = only.is_some_and(|only| !only.contains(&subject.name));
@@ -193,7 +156,6 @@ fn ensure_listed(source: &EnabledSource, subject: &Subject) -> Result<()> {
     Ok(())
 }
 
-/// The source of `sources` named `name`.
 fn named(sources: &[EnabledSource], name: &str) -> Result<EnabledSource> {
     (sources.iter())
         .find(|source| source.name == name)
@@ -201,9 +163,7 @@ fn named(sources: &[EnabledSource], name: &str) -> Result<EnabledSource> {
         .with_context(|| format!("source {name} is gone"))
 }
 
-/// Refuse to add the skill `name` to `source` while `supplying`, other
-/// sources, supply one of that name: the clash would install neither on
-/// any machine.
+/// The clash would install neither on any machine.
 fn ensure_unclaimed(source: &str, name: &str, supplying: &[String]) -> Result<()> {
     ensure!(
         supplying.is_empty(),
@@ -213,8 +173,6 @@ fn ensure_unclaimed(source: &str, name: &str, supplying: &[String]) -> Result<()
     Ok(())
 }
 
-/// What `subject` does to the source `source`, which holds `held` under
-/// its name.
 fn change_kind(source: &str, subject: &Subject, held: Option<&Files>) -> Result<SkillChangeKind> {
     Ok(match (&subject.files, held) {
         (Some(files), Some(held)) if files == held => SkillChangeKind::Unchanged,
@@ -226,9 +184,6 @@ fn change_kind(source: &str, subject: &Subject, held: Option<&Files>) -> Result<
 }
 
 impl Skills {
-    /// Plan `change`: choose its source, read the skill it adds and the
-    /// source's own after fetching it, and say what the caller must answer
-    /// first, such as a diff that replaces a skill.
     pub async fn plan_change(&self, change: SkillChange) -> Result<Planning> {
         ensure!(
             self.reach.writes(),
@@ -283,7 +238,6 @@ impl Skills {
         })))
     }
 
-    /// The enabled sources that supply skills.
     fn skill_sources(&self) -> Result<Vec<EnabledSource>> {
         let sources = (self.enabled_sources())
             .context("the config's sources do not check; `shoal config validate` says why")?;
@@ -292,9 +246,6 @@ impl Skills {
             .collect())
     }
 
-    /// What `edit` acts on, of `sources`: the skill it reads to add, which
-    /// any of them could take, or the name it removes from those that hold
-    /// it.
     async fn subject(&self, edit: &SkillEdit, sources: &[EnabledSource]) -> Result<Subject> {
         match edit {
             SkillEdit::Add {
@@ -329,8 +280,6 @@ impl Skills {
         }
     }
 
-    /// Make the change `planned` describes, then install on this machine
-    /// at once; every other machine installs at its next fetch.
     pub async fn apply_change(&self, planned: Planned) -> Result<SkillChanged> {
         let _edit = self.edits.lock().await;
         let base = self.ensure_still_held(&planned).await?;
@@ -346,9 +295,6 @@ impl Skills {
         })
     }
 
-    /// Record the local skill `name` as managed in each directory of
-    /// `adoption` that still holds the files it was planned with; those it
-    /// was recorded in.
     async fn adopt(&self, adoption: &Adoption, name: &str) -> Result<Vec<PathBuf>> {
         let _pass = self.passes.lock().await;
         let (directories, name) = (adoption.directories.clone(), name.to_owned());
@@ -368,8 +314,6 @@ impl Skills {
         .await?
     }
 
-    /// The source `change` names, the only one of `subject`'s candidates,
-    /// or the default; else the candidates for the caller to choose from.
     fn choose_source(&self, change: &SkillChange, subject: &Subject) -> Result<Choice> {
         let default = self.config.current().machine.skills.default_source.clone();
         choose::choose(
@@ -380,8 +324,6 @@ impl Skills {
         )
     }
 
-    /// The local skill that `edit` adds as `subject`, which Shoal manages
-    /// once the source supplies it.
     async fn adoptable(&self, edit: &SkillEdit, subject: &Subject) -> Result<Adoption> {
         let (SkillEdit::Add { path, .. }, Some(read)) = (edit, &subject.read) else {
             return Ok(Adoption::default());
@@ -393,9 +335,6 @@ impl Skills {
         Ok(Adoption { directories, files })
     }
 
-    /// Write `planned` to its source; the commit pushed to a Git source.
-    /// Write `planned` to its source; the commit pushed to a Git source,
-    /// whose edit starts from `base`, the clone's commit it was checked at.
     async fn write_change(
         &self,
         planned: &Planned,
@@ -416,11 +355,9 @@ impl Skills {
         }
     }
 
-    /// Fetch `planned`'s source, then adopt its local copies; the
-    /// directories adopted in. A pass before the clone supplies the skill
-    /// would retire an adopted copy as a managed skill no source has, so a
-    /// failed fetch adopts nothing: the change landed, and the next
-    /// scheduled fetch brings it.
+    /// A pass before the clone supplies the skill would retire an adopted
+    /// copy as a managed skill no source has, so a failed fetch adopts
+    /// nothing: the change landed, and the next scheduled fetch brings it.
     async fn adopt_once_supplied(&self, planned: &Planned) -> Result<Vec<PathBuf>> {
         match self.refresh(&planned.source).await {
             Ok(()) => self.adopt(&planned.adopt, &planned.name).await,
@@ -431,9 +368,8 @@ impl Skills {
         }
     }
 
-    /// Fetch each Git source of `sources`, so what another machine pushed
-    /// since the last fetch counts. A source that cannot be fetched counts
-    /// as its clone has it, logged, rather than stop a change to another.
+    /// A source that cannot be fetched counts as its clone has it, logged,
+    /// rather than stop a change to another.
     async fn refresh_all(&self, sources: &[EnabledSource]) {
         for source in sources {
             if let Err(error) = self.refresh(source).await {
@@ -442,9 +378,6 @@ impl Skills {
         }
     }
 
-    /// Refuse to add the skill `name` to `source`, when `adding`, while
-    /// another of `sources` supplies the name, as [`ensure_unclaimed`] says
-    /// why.
     async fn ensure_no_other_supplies(
         &self,
         sources: &[EnabledSource],
@@ -464,10 +397,8 @@ impl Skills {
         ensure_unclaimed(&source.name, name, &supplying)
     }
 
-    /// Refuse `planned` once its source no longer holds what the plan read,
-    /// so another change made meanwhile is never replaced unasked, or once
-    /// another source came to supply the name it adds.
-    /// The commit of a Git source's clone that it was checked at.
+    /// Refuses once the source no longer holds what the plan read, so
+    /// another change made meanwhile is never replaced unasked.
     async fn ensure_still_held(&self, planned: &Planned) -> Result<Option<CommitId>> {
         self.refresh(&planned.source).await?;
         let (held, base) = self.held_at(&planned.source, &planned.name).await?;
@@ -483,8 +414,6 @@ impl Skills {
         Ok(base)
     }
 
-    /// Write `planned` to `folder`, the skill's folder in a directory
-    /// source.
     async fn write_in_place(&self, planned: &Planned, folder: &Path) -> Result<()> {
         ensure!(
             self.reach.allows(&reach::resolved(folder)?),
@@ -496,7 +425,6 @@ impl Skills {
         tokio::task::spawn_blocking(changed).await?
     }
 
-    /// Commit and push `planned` to its Git source, in an edit worktree.
     async fn push_change(
         &self,
         planned: &Planned,
@@ -528,8 +456,6 @@ impl Skills {
             .with_context(|| format!("change skill source {}", planned.source.name))
     }
 
-    /// The names of `sources` that supply the skill `name` now: their files
-    /// hold it and their `skills` list does not leave it out.
     async fn sources_holding(&self, sources: &[EnabledSource], name: &str) -> Result<Vec<String>> {
         let mut holding = Vec::new();
         for source in sources {
@@ -546,16 +472,12 @@ impl Skills {
         Ok(holding)
     }
 
-    /// The files of the skill `name` in `source`'s files, read while no
-    /// fetch changes them.
     async fn held(&self, source: &EnabledSource, name: &str) -> Result<Option<Files>> {
         let folder = self.skill_folder(source, name)?;
         let _pass = self.passes.lock().await;
         tokio::task::spawn_blocking(move || read_held(&folder)).await?
     }
 
-    /// [`Self::held`], with the commit a Git source's clone has checked
-    /// out, read together while no fetch changes them.
     async fn held_at(
         &self,
         source: &EnabledSource,
@@ -573,13 +495,11 @@ impl Skills {
         Ok((held, base))
     }
 
-    /// Where `source`'s files hold the skill `name`.
     fn skill_folder(&self, source: &EnabledSource, name: &str) -> Result<PathBuf> {
         let kind = (source.skills.as_ref()).context("the source supplies no skills")?;
         Ok(self.source_root(source).join(&kind.path).join(name))
     }
 
-    /// Where `source`'s files are: a Git source's clone or a directory.
     fn source_root(&self, source: &EnabledSource) -> PathBuf {
         match &source.location {
             Location::Git { .. } => self.clones.path(&source.name),
@@ -587,8 +507,6 @@ impl Skills {
         }
     }
 
-    /// The diff from `held`, the files of the skill `name` a source holds,
-    /// to `files`, those a change leaves there.
     async fn diff(
         &self,
         name: &str,
@@ -603,8 +521,6 @@ impl Skills {
         shoal_git::diff::between_directories(scratch.path(), &old, &new).await
     }
 
-    /// The real skill directories of this machine's tools whose entry
-    /// `name` is the folder at `path`, a local skill there.
     async fn local_skill_directories(&self, path: &Path, name: &str) -> Result<Vec<PathBuf>> {
         let directories: Vec<PathBuf> = (self.directories()?.into_values())
             .map(|directory| directory.path)

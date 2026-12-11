@@ -1,5 +1,3 @@
-//! What the enabled sources supply now, read from their files: a Git
-//! source's clone or a directory source's directory.
 use shoal_core::config::sources::{EnabledSource, Location};
 
 use crate::{
@@ -11,12 +9,11 @@ use crate::{
 
 pub(crate) struct Gathered {
     pub(crate) selection: Selection,
-    /// Each source's read error, or `None` once it read; a Git source
-    /// not cloned yet has none, since its fetch reports why.
+    /// A Git source not cloned yet has no read error, since its fetch
+    /// reports why.
     pub(crate) reads: Vec<(String, Option<String>)>,
 }
 
-/// The selection over `built_in` and what each of `sources` supplies.
 pub(crate) fn gather(built_in: Vec<Skill>, sources: &[EnabledSource], clones: &Clones) -> Gathered {
     let mut supplied = Vec::new();
     let mut reads = Vec::new();

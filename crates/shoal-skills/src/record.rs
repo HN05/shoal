@@ -1,5 +1,3 @@
-//! The record in each skill directory of the skills Shoal manages there,
-//! which tells them from the user's local skills.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -18,20 +16,13 @@ const FILE: &str = ".shoal-skills.json";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Record {
-    /// The skills Shoal manages here, which it replaces whatever they hold.
     pub(crate) managed: BTreeSet<String>,
-    /// The files besides `SKILL.md` that Shoal wrote for each managed
-    /// skill, which it removes once the skill drops them or goes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) files: BTreeMap<String, BTreeSet<String>>,
-    /// Skills Shoal installs whose name a local skill here holds, which Shoal
-    /// alerted about once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) shadowed: BTreeSet<String>,
 }
 
-/// The record as this release reads it: its own shape, or the one releases
-/// before the daemon installed skills wrote.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
@@ -39,8 +30,6 @@ enum Stored {
     Previous(Previous),
 }
 
-/// What `shoal skill install` recorded: each skill it installed, or kept
-/// as the user changed it. Shoal manages every one of them now.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Previous {
@@ -48,7 +37,6 @@ struct Previous {
 }
 
 impl Record {
-    /// `None` when Shoal has recorded nothing in `directory`.
     pub(crate) fn load(directory: &Path) -> Result<Option<Self>> {
         let path = directory.join(FILE);
         let Some(text) =
