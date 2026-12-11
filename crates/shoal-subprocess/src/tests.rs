@@ -169,7 +169,6 @@ async fn deadline_kills_child_even_when_stdin_is_blocked() {
     let error = exchange.await.unwrap().unwrap_err();
     tokio::time::resume();
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    // The error names what hung and where.
     let message = error.to_string();
     assert!(message.starts_with("`/bin/sh -c echo"), "{message}");
     assert!(

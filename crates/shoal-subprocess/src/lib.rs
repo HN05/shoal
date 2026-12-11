@@ -11,23 +11,17 @@ use tokio::{
     process::{Child, Command},
 };
 
-/// Stderr kept in error messages; longer output would exceed a protocol frame.
+// Longer stderr in an error would exceed a protocol frame.
 pub const MAX_DIAGNOSTIC_CHARS: usize = 8192;
 
-/// Arguments longer than this are cut to their end in the command an
-/// observer receives.
 const OBSERVED_ARGUMENT_CHARS: usize = 48;
 
 static OBSERVER: OnceLock<fn(&str, Duration)> = OnceLock::new();
 
-/// Report every later run to `observer` with its shortened command line and
-/// duration, for profiling. The first observer set stays.
 pub fn observe(observer: fn(&str, Duration)) {
     let _ = OBSERVER.set(observer);
 }
 
-/// A captured subprocess whose deadline covers the whole exchange. The child
-/// is killed when the deadline passes or the caller drops the future.
 pub struct Run {
     command: Command,
     timeout: Option<Duration>,
@@ -57,20 +51,16 @@ impl Run {
         self
     }
 
-    /// Give the child `file` as its standard input, for input too large to
-    /// hold, in place of [`Self::input`].
     pub fn input_file(mut self, file: std::fs::File) -> Self {
         self.input_file = Some(file);
         self
     }
 
-    /// Stop and kill the child when either output pipe exceeds this byte limit.
     pub fn output_limit(mut self, bytes: usize) -> Self {
         self.output_limit = Some(bytes);
         self
     }
 
-    /// Capture bytes, leaving exit-status interpretation to the caller.
     pub async fn capture(self) -> io::Result<Output> {
         let Some(observer) = OBSERVER.get() else {
             return self.run().await;
@@ -127,7 +117,6 @@ impl Run {
         }
     }
 
-    /// Check success without requiring stdout to be text.
     pub async fn checked(self) -> Result<Output> {
         let program = self
             .command
@@ -143,8 +132,6 @@ impl Run {
     }
 }
 
-/// The whole command line, and the directory it runs in when it sets one, so
-/// an error names what hung and where.
 fn describe(command: &std::process::Command) -> String {
     let line = std::iter::once(command.get_program())
         .chain(command.get_args())
@@ -157,7 +144,6 @@ fn describe(command: &std::process::Command) -> String {
     }
 }
 
-/// The program and its arguments, long ones cut to their end.
 fn summary(command: &std::process::Command) -> String {
     std::iter::once(command.get_program())
         .chain(command.get_args())
@@ -211,19 +197,16 @@ async fn read_output(
     Ok(bytes)
 }
 
-/// Run to completion with no stdin and return stdout as UTF-8.
 pub async fn output(command: Command) -> Result<String> {
     Run::new(command).output().await
 }
 
-/// Apply the standard tool diagnostics to a captured process result.
 pub fn checked_output(program: &str, output: io::Result<Output>) -> Result<String> {
     String::from_utf8(check(program, output)?.stdout).context("tool output is not UTF-8")
 }
 
 fn check(program: &str, output: io::Result<Output>) -> Result<Output> {
     let output = match output {
-        // The error names the command; it was found and ran.
         Err(error) if error.kind() == io::ErrorKind::TimedOut => return Err(error.into()),
         output => output.with_context(|| {
             format!("run {program}; ensure it is installed and on the daemon's PATH")
@@ -239,8 +222,6 @@ fn check(program: &str, output: io::Result<Output>) -> Result<Output> {
     Ok(output)
 }
 
-/// What a failed command printed to `stderr`, saying so when it printed
-/// nothing, so an empty error is not mistaken for a lost one.
 fn printed(stderr: &[u8]) -> String {
     let diagnostic = diagnostic(stderr);
     match diagnostic.trim().is_empty() {
@@ -249,7 +230,6 @@ fn printed(stderr: &[u8]) -> String {
     }
 }
 
-/// Bound diagnostics even when callers interpret exit status themselves.
 pub fn diagnostic(stderr: &[u8]) -> String {
     String::from_utf8_lossy(stderr)
         .chars()
