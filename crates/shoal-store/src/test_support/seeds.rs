@@ -154,6 +154,7 @@ pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
             crate::spaces::free_number(db)?
         ],
     )?;
+    crate::journal::created(db, id)?;
     top_level(db, id)
 }
 
@@ -178,7 +179,8 @@ fn top_level(db: &Connection, id: &SpaceId) -> Result<()> {
 
 /// Run `record` in a savepoint of its own, which on a connection outside a
 /// transaction is one: a space's kind row goes in before its `spaces` row,
-/// which journals both, so the key between them holds only at its end.
+/// whose creation the journal records from both, so the key between them
+/// holds only at its end.
 fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Result<T> {
     db.execute_batch("SAVEPOINT seed")?;
     let recorded = record();
@@ -226,6 +228,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             number,
         ],
     )?;
+    crate::journal::created(db, &space.id)?;
     top_level(db, &space.id)?;
     Ok(number)
 }

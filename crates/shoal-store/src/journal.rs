@@ -20,12 +20,14 @@ use crate::workspace_records::WorkspaceRecord;
 use shoal_refs::BranchName;
 
 pub mod bound;
+mod family;
 mod files;
 mod functions;
 mod pruning;
 mod record;
 mod sources;
 
+pub use family::{created, leaving};
 pub use functions::register;
 pub(crate) use functions::register_quiet;
 pub use pruning::{BATCH, forget_shoal_before, forget_space, gone_spaces};

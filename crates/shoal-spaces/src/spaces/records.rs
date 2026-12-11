@@ -1,6 +1,6 @@
 //! The row each space has in `spaces`, which a `workspaces` row extends for
 //! a space with a worktree. That row goes in first, in the same
-//! transaction, so that what journals the space's creation reads both.
+//! transaction, so that the journal's record of the creation reads both.
 use std::path::Path;
 
 use anyhow::Result;
@@ -44,6 +44,7 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     let number = new_number(tx, records.numbers(), space)?;
     insert(tx, space, number)?;
+    shoal_store::journal::created(tx, space.id)?;
     below_root(tx, space.id)?;
     // A restored space's threads outlived its record.
     threads::number_space(tx, space.id, number)?;
@@ -222,6 +223,7 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 /// whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::workspace::stack::pass_on_base(tx, id)?;
+    shoal_store::journal::leaving(tx, id)?;
     Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }
 

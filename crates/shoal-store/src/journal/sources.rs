@@ -35,12 +35,10 @@ pub(super) fn event(
     source: &str,
 ) -> Result<Option<Triggered>> {
     let build = match kind {
-        EventKind::Created => built::<Created>,
         EventKind::Undone | EventKind::Renamed => built::<Empty>,
         EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
         EventKind::ParentChanged => built::<Parent>,
-        EventKind::ChildCreated | EventKind::ChildRemoved => built::<Child>,
         EventKind::ReviewReady | EventKind::ReviewCleared => built::<Review>,
         EventKind::AgentState => built::<State>,
         // The demo triggers that core's migrations make until 442 drops
@@ -85,26 +83,20 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
     Ok(Some(event.into()))
 }
 
-/// A space's creation, which reads its base and parent as they are
-/// recorded now.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Created {}
-
-impl Source for Created {
-    fn event(self, db: &Connection, _: EventKind, id: &SpaceId) -> Result<Option<Triggered>> {
-        let base_ref: Option<String> = db
-            .query_row("SELECT base_ref FROM workspaces WHERE id=?1", [id], |row| {
-                row.get(0)
-            })
-            .optional()?
-            .flatten();
-        recorded(SpaceEvent::Created {
-            base_ref,
-            base_workspace: super::base_of(db, id)?,
-            parent: crate::parent_records::named_parent(db, id)?,
+/// The creation of the space `id`, which names its base and parent as
+/// they are recorded now.
+pub(super) fn created(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
+    let base_ref: Option<String> = db
+        .query_row("SELECT base_ref FROM workspaces WHERE id=?1", [id], |row| {
+            row.get(0)
         })
-    }
+        .optional()?
+        .flatten();
+    Ok(SpaceEvent::Created {
+        base_ref,
+        base_workspace: super::base_of(db, id)?,
+        parent: crate::parent_records::named_parent(db, id)?,
+    })
 }
 
 /// A source with no columns, for a kind that records nothing of its own.
@@ -173,25 +165,6 @@ impl Source for Parent {
             _ => None,
         };
         recorded(SpaceEvent::ParentChanged { parent })
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Child {
-    id: SpaceId,
-}
-
-impl Source for Child {
-    fn event(self, db: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let Some(child) = crate::tree::space_ref_of(db, &self.id)? else {
-            return Ok(None);
-        };
-        recorded(match kind {
-            EventKind::ChildCreated => SpaceEvent::ChildCreated { child },
-            EventKind::ChildRemoved => SpaceEvent::ChildRemoved { child },
-            other => return unexpected(other),
-        })
     }
 }
 

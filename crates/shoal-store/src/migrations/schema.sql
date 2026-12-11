@@ -508,16 +508,3 @@ CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
 WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
     SELECT journal_append('setup_failed', NEW.id, json_object('record', json(NEW.record)));
 END;
-
-CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
-    SELECT journal_append('child_removed', parent_id, json_object('id', OLD.id))
-        FROM space_parents WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
-    SELECT journal_append('created', NEW.id, json_object());
-    SELECT journal_append('ready', NEW.id, json_object())
-        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
-    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
-        FROM space_parents WHERE space_id=NEW.id;
-END;

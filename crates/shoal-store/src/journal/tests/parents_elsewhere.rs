@@ -26,6 +26,7 @@ fn a_creation_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result
              VALUES ('next','repo','{{\"name\":\"next\",\"created_at\":0}}');
          COMMIT;"
     ))?;
+    created(&db, &SpaceId::from("next"))?;
     let away = json!({"id": "away", "name": "Plan the release"});
     assert_eq!(parents_of(&db, "created")?, [away]);
     Ok(())

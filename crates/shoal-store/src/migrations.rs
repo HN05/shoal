@@ -43,7 +43,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 468;
+pub const SCHEMA_VERSION: i64 = 469;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -189,6 +189,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0468_trigger_firings.sql"),
         Some(Step::Fields(TRIGGER_FIRING_FIELDS)),
     ),
+    (469, include_str!("migrations/0469_family_events.sql"), None),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from

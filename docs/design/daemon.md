@@ -915,7 +915,9 @@ Store triggers detect the changes that rows record, such as a branch's
 rename, a parent change or a file's deletion, so that no write path or cascade
 is missed. A change that one writer makes to a record, such as a space's
 name or a completion, is journaled by that writer, since a trigger cannot
-tell which field of a record changed. A migration's writes journal nothing:
+tell which field of a record changed. A space's creation and its removal
+are journaled by their writers too, which name the space to its parent. A
+migration's writes journal nothing:
 it rewrites what the store holds and changes no space, and the journal reads
 the tables in the current shapes, which an earlier version lacks. Once a
 table's records move into the log, their kind derives their events instead,

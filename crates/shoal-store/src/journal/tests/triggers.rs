@@ -130,13 +130,6 @@ fn cases() -> Vec<Case> {
     };
     vec![
         case(
-            "space_leaving",
-            "",
-            "DELETE FROM spaces WHERE id='work'",
-            vec![json!({"space_id": "chat", "kind": "child_removed",
-                "child": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}})],
-        ),
-        case(
             "space_parent_set",
             "",
             "INSERT INTO space_parents(space_id,parent_id) VALUES ('base','chat')",
@@ -155,26 +148,6 @@ fn cases() -> Vec<Case> {
             "",
             "DELETE FROM space_parents WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "parent_changed", "parent": null})],
-        ),
-        case(
-            "space_created",
-            "",
-            "BEGIN;
-             INSERT INTO space_parents(space_id,parent_id) VALUES ('next','work');
-             INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id,
-                 base_ref)
-                 VALUES ('next','/next','next','ready','abc','/admin','work','refs/heads/fix');
-             INSERT INTO spaces(id,repository_id,record)
-                 VALUES ('next','repo','{\"name\":\"next\",\"created_at\":0}');
-             COMMIT;",
-            vec![
-                json!({"space_id": "next", "kind": "created", "base_ref": "refs/heads/fix",
-                    "base_workspace": {"id": "work", "name": "fix", "branch": "fix"},
-                    "parent": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}}),
-                json!({"space_id": "next", "kind": "ready"}),
-                json!({"space_id": "work", "kind": "child_created",
-                    "child": {"id": "next", "name": "next", "worktree": {"branch": "next"}}}),
-            ],
         ),
         case(
             "workspace_base_recorded",
