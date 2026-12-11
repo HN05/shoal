@@ -3,6 +3,7 @@
 //! describes Quay.
 mod browser;
 pub mod client;
+mod markdown;
 pub mod sample;
 mod ui;
 

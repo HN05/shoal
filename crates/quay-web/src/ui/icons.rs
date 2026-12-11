@@ -29,6 +29,16 @@ pub fn chevron() -> impl IntoView {
     icon(r#"<path d="m9 6 6 6-6 6"/>"#)
 }
 
+pub fn terminal() -> impl IntoView {
+    icon(
+        r#"<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 14.5h4"/>"#,
+    )
+}
+
+pub fn diff() -> impl IntoView {
+    icon(r#"<path d="M6.5 3.5h7l4 4v13h-11Z"/><path d="M12 9v5M9.5 11.5h5M9.5 17h5"/>"#)
+}
+
 pub fn pull_request() -> impl IntoView {
     icon(
         r#"<circle cx="6.5" cy="6" r="2"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M6.5 8v8M17.5 16v-6a3 3 0 0 0-3-3H12"/><path d="m14 4.5-2.5 2.5 2.5 2.5"/>"#,
@@ -39,4 +49,8 @@ pub fn branch() -> impl IntoView {
     icon(
         r#"<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10a5 5 0 0 1-5 5H9"/>"#,
     )
+}
+
+pub fn close() -> impl IntoView {
+    icon(r#"<path d="m6 6 12 12M18 6 6 18"/>"#)
 }

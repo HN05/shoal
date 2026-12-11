@@ -3,8 +3,10 @@
 mod icons;
 mod shell;
 mod sidebar;
+mod thread;
 
 use leptos::prelude::*;
+use quay_core::views::Main;
 
 pub use shell::Shell;
 
@@ -38,11 +40,31 @@ fn Page(sample: Sample) -> impl IntoView {
     }
 }
 
+/// What tells the main view's subject apart from another, so a change of
+/// its content redraws only what changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Subject {
+    Empty,
+    Thread(String),
+}
+
+fn subject(main: &Main) -> Subject {
+    match main {
+        Main::Thread(view) => Subject::Thread(view.space.to_string()),
+        _ => Subject::Empty,
+    }
+}
+
 #[component]
 fn MainPane() -> impl IntoView {
+    let shell = Shell::expect();
+    let shown = shell.memo(|screen| subject(&screen.main));
     view! {
         <main class="main">
-            <Empty />
+            {move || match shown.get() {
+                Subject::Empty => view! { <Empty /> }.into_any(),
+                Subject::Thread(_) => view! { <thread::Thread /> }.into_any(),
+            }}
         </main>
     }
 }
