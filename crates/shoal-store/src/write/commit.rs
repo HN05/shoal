@@ -77,7 +77,7 @@ fn settle_removal(
     live.boundary
         .settle_referring_rows(tx, removed.info.name(), &removed.key)?;
     if let Some((space, event)) = removed.info.removal_event(&removed.record) {
-        crate::journal::record_caused(tx, &space, event, None, None)?;
+        crate::journal::record_in(tx, overlay.state(), &space, event)?;
     }
     Ok(())
 }
@@ -252,7 +252,7 @@ fn append(
                     continue;
                 }
                 if let Some((space, event)) = info.change_event(before, after) {
-                    crate::journal::record_caused(tx, &space, event, None, None)?;
+                    crate::journal::record_in(tx, state, &space, event)?;
                 }
                 log::Packed::Put(body)
             }

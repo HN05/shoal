@@ -47,11 +47,14 @@ pub fn append_caused(
     cause: Option<EventCause>,
     error: Option<&str>,
 ) -> Result<()> {
-    record_caused(db, id, event, cause, error)
+    let space = Space::of(&db.state(), id, &event);
+    record_of(db, id, space, (event, cause, error))
 }
 
 /// [`append_caused`] on the connection a trigger's function receives, which
-/// writes inside the statement that fired it.
+/// writes inside the statement that fired it. The triggers that earlier
+/// migrations make read the space's rows, as the version they ran at kept
+/// them.
 pub(crate) fn record_caused(
     db: &Connection,
     id: &SpaceId,
@@ -59,7 +62,31 @@ pub(crate) fn record_caused(
     cause: Option<EventCause>,
     error: Option<&str>,
 ) -> Result<()> {
-    let Some(space) = Space::read(db, id, &event)? else {
+    let space = Space::read(db, id, &event)?;
+    record_of(db, id, space, (event, cause, error))
+}
+
+/// Record `event` for the space `id` as `state`, which a commit leaves,
+/// holds it.
+pub(crate) fn record_in(
+    db: &Connection,
+    state: &crate::State,
+    id: &SpaceId,
+    event: SpaceEvent,
+) -> Result<()> {
+    let space = Space::of(state, id, &event);
+    record_of(db, id, space, (event, None, None))
+}
+
+/// Record `event`, with its cause and error, for the space `id`, which is
+/// `space` as it stands; nothing for a space that is gone.
+fn record_of(
+    db: &Connection,
+    id: &SpaceId,
+    space: Option<Space>,
+    (event, cause, error): (SpaceEvent, Option<EventCause>, Option<&str>),
+) -> Result<()> {
+    let Some(space) = space else {
         return Ok(());
     };
     if workspaces_only(&event) && space.worktree.is_none() {
@@ -193,8 +220,28 @@ struct Space {
 }
 
 impl Space {
-    /// The space `id` as it is now, as `event` records it: a branch change
-    /// names the branch the workspace observed. None once it is gone.
+    /// The space `id` as its records hold it, as `event` records it: a
+    /// branch change names the branch the workspace observed. None once it
+    /// is gone.
+    fn of(state: &crate::State, id: &SpaceId, event: &SpaceEvent) -> Option<Self> {
+        let space = crate::spaces::space(state, id)?;
+        let workspace = crate::spaces::workspace_row(state, id);
+        let worktree = workspace.map(|workspace| EventWorktree {
+            path: workspace.path.clone(),
+            branch: match event {
+                SpaceEvent::BranchChanged => workspace.record.observed_branch.clone(),
+                _ => workspace.branch().cloned(),
+            },
+        });
+        Some(Self {
+            worktree,
+            repository_id: space.repository_id.clone(),
+            name: space.record.name.clone(),
+        })
+    }
+
+    /// The space `id` as its rows hold it, which [`Self::of`] reads from
+    /// its records.
     fn read(db: &Connection, id: &SpaceId, event: &SpaceEvent) -> Result<Option<Self>> {
         let row = db
             .query_row(

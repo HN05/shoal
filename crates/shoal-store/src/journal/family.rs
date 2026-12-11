@@ -4,7 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{EventKind, SpaceEvent};
 use shoal_protocol::state::WorkspaceState;
 
-use super::record_caused;
+use super::append;
 use crate::Write;
 use crate::log::{self, EntryClass};
 use crate::parent_records::{named_parent, parent_id};
@@ -18,9 +18,9 @@ pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if id.is_built_in() || holds_creation(db, id)? {
         return Ok(());
     }
-    record_caused(db, id, super::sources::created(&db.state(), id), None, None)?;
+    append(db, id, super::sources::created(&db.state(), id))?;
     if starts_ready(&db.state(), id) {
-        record_caused(db, id, SpaceEvent::Ready, None, None)?;
+        append(db, id, SpaceEvent::Ready)?;
     }
     tell_parent(db, id, |child| SpaceEvent::ChildCreated { child })
 }
@@ -39,7 +39,7 @@ pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Resul
         return Ok(());
     }
     let parent = named_parent(&state, id);
-    record_caused(db, id, SpaceEvent::ParentChanged { parent }, None, None)
+    append(db, id, SpaceEvent::ParentChanged { parent })
 }
 
 /// Record for the parent of the space `id` the event `of` builds from the
@@ -58,7 +58,7 @@ fn tell_parent(
     let Some(child) = crate::tree::space_ref_of(&db.state(), id) else {
         return Ok(());
     };
-    record_caused(db, &parent, of(child), None, None)
+    append(db, &parent, of(child))
 }
 
 /// Whether the journal holds the creation of the space `id` since its last
