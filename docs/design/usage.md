@@ -85,7 +85,10 @@ session of the space that the space reports or that no reading finished.
 An execution that resumes a session records itself as the session's agent.
 A reading that finished the session for the earlier execution then records
 nothing, since it may have completed the resumed agent's responses too
-early, and the next reading reads the session again.
+early, and the next reading reads the session again. A reading of the
+earlier execution that keeps the session open leaves it to the later one.
+`crates/shoal-usage/specs/positions.qnt` models these steps, as
+[states](states.md#the-spec) says.
 
 A space's removal waits for a reading of the space once its agents have
 stopped, ahead of the readings asked for before, since the removal deletes

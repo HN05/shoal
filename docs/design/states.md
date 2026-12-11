@@ -176,6 +176,13 @@ Its invariants keep one request's reviews pending per reviewer, a request
 recorded as told told, a told reviewer at its request's commit, a series'
 reviews submitted in order, and each request delivered at most once.
 
+`crates/shoal-usage/specs/positions.qnt` models the record usage keeps of
+one agent session: the agents that start, report and end it, and the
+readings that decide at their start and record at their commit, with daemon
+restarts between them. Its invariants keep the session of a running agent
+that reported it open, and an ended or finished session naming no running
+agent. [Usage](usage.md#when-sessions-are-read) says what the record holds.
+
 `crates/shoal-core/specs/reruns.qnt` models the handoff of a zmx session
 from an agent that stops in its place to its restore's rerun, as
 [terminals](terminals.md#the-spec) says.

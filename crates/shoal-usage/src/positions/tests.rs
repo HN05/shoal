@@ -34,10 +34,13 @@ fn a_reading_that_finished_the_session_ends_it() {
 }
 
 #[test]
-fn an_end_of_an_earlier_execution_leaves_a_resumed_reading_alone() {
-    let ended = position("e1", Stage::Ended, 10);
-    let read = position("e2", Stage::Reading, 40);
-    assert_eq!(Position::after_reading(Some(&ended), read.clone()), read);
+fn an_execution_that_took_the_session_over_keeps_it() {
+    let resumed = position("e2", Stage::Reading, 10);
+    let read = position("e1", Stage::Reading, 40);
+    assert_eq!(
+        Position::after_reading(Some(&resumed), read),
+        position("e2", Stage::Reading, 40)
+    );
 }
 
 #[test]
@@ -77,6 +80,8 @@ fn a_finish_of_a_session_a_later_execution_resumed_comes_too_late() {
     let resumed = position("e2", Stage::Reading, 40);
     let finished = position("e1", Stage::Finished, 40);
     assert!(Position::superseded(Some(&resumed), &finished));
+    let resumed_and_ended = position("e2", Stage::Ended, 40);
+    assert!(Position::superseded(Some(&resumed_and_ended), &finished));
     let ended = position("e1", Stage::Ended, 40);
     assert!(!Position::superseded(Some(&ended), &finished));
     assert!(!Position::superseded(

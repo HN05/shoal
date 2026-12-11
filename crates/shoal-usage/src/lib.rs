@@ -14,6 +14,8 @@ mod record;
 mod service;
 mod source;
 #[cfg(test)]
+mod specs;
+#[cfg(test)]
 mod stand_in;
 
 pub use entries::{Made, append};

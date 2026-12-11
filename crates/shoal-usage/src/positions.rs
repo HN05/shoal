@@ -138,29 +138,35 @@ impl Recorded {
 
 impl Position {
     /// The position a reading leaves, which `read` says, over `previous`,
-    /// what the store holds now: an end recorded since the reading began
-    /// stays for the next reading to finish, unless this one finished the
-    /// session.
+    /// what the store holds now. Another execution that took the session
+    /// over since the reading began keeps it, with the files the reading
+    /// recorded. An end recorded meanwhile stays for the next reading to
+    /// finish, unless this one finished the session.
     pub fn after_reading(previous: Option<&Self>, read: Self) -> Self {
-        let ended = previous.is_some_and(|previous| {
-            previous.stage == Stage::Ended && previous.execution == read.execution
-        });
-        let stage = match read.stage {
-            Stage::Reading if ended => Stage::Ended,
-            stage => stage,
-        };
-        Self { stage, ..read }
+        match previous {
+            Some(previous) if previous.execution != read.execution => Self {
+                agent: previous.agent.clone(),
+                execution: previous.execution.clone(),
+                stage: previous.stage,
+                ..read
+            },
+            Some(previous) if previous.stage == Stage::Ended && read.stage == Stage::Reading => {
+                Self {
+                    stage: Stage::Ended,
+                    ..read
+                }
+            }
+            _ => read,
+        }
     }
 
     /// Whether `read`, a reading that finished the session, comes too late:
-    /// `previous`, what the store holds now, names a later execution that
-    /// resumed the session meanwhile, whose responses it may have
-    /// completed too early.
+    /// `previous`, what the store holds now, names another execution, which
+    /// resumed the session meanwhile, whatever became of it since, and
+    /// whose responses it may have completed too early.
     pub fn superseded(previous: Option<&Self>, read: &Self) -> bool {
         previous.is_some_and(|previous| {
-            read.stage == Stage::Finished
-                && previous.stage == Stage::Reading
-                && previous.execution != read.execution
+            read.stage == Stage::Finished && previous.execution != read.execution
         })
     }
 
