@@ -270,6 +270,25 @@ async fn a_git_sources_skill_is_installed_once_fetched() {
 }
 
 #[tokio::test]
+async fn a_request_and_the_background_fetch_clone_a_new_source_in_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = shoal_core::test_support::repository(root.path(), "skills");
+    let text = format!(
+        "[machine.sources.team]\nurl = '{}'\n[machine.sources.team.skills]\n",
+        remote.display()
+    );
+    let fixture = fixture(&text).await;
+    let source = fixture.skills.enabled_sources().unwrap().remove(0);
+    let (_, requested) = tokio::join!(
+        fixture.skills.fetch_sources(true),
+        fixture.skills.refresh(&source),
+    );
+    requested.unwrap();
+    let alerts = fixture.alerts().await;
+    assert!(alerts.is_empty(), "{alerts:?}");
+}
+
+#[tokio::test]
 async fn a_git_source_that_becomes_a_directory_is_no_longer_due() {
     let root = tempfile::tempdir().unwrap();
     let missing = root.path().join("missing");

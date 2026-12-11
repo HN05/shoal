@@ -116,17 +116,18 @@ impl Skills {
         }
     }
 
-    /// Fetch the Git source `name`, and put what came in place once no
-    /// pass reads its clone; whether its files changed.
+    /// Fetch the Git source `name` in its turn, and put what came in place
+    /// once no pass reads its clone; whether its files changed.
     async fn fetch_source(
         &self,
         name: &str,
         url: &str,
         branch: Option<&BranchName>,
     ) -> Result<bool> {
-        let fetched = self.clones.fetch(name, url, branch).await?;
+        let turn = self.clones.turn(name).await;
+        let fetched = self.clones.fetch(&turn, url, branch).await?;
         let _pass = self.passes.lock().await;
-        self.clones.apply(name, fetched).await
+        self.clones.apply(&turn, fetched).await
     }
 
     /// When the next Git source is due to be fetched.

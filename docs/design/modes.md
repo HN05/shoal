@@ -318,7 +318,8 @@ The daemon clones each Git source into its state directory and fetches it at
 startup, on config reload and every `fetch_minutes`. It installs after a fetch
 that moves the branch. A fetch runs beside agent launches. Only putting the
 fetched files in place waits for an install pass, so a launch never waits on
-the network.
+the network. Fetches of one source, by a request or on schedule, take turns,
+since each stages a new clone in one place.
 
 A clash installs none of its skills: two sources that supply one name would
 otherwise depend on the order Shoal reads them. A source's skill that has a
