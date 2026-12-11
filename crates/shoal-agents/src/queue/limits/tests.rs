@@ -538,6 +538,7 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
             memory_room: Some(20 * GIB),
             disk: None,
             outside_room: None,
+            reserve_short: 0,
         };
         let agents = capacity::Agents::count([capacity::Activity::Running {
             age: capacity::WARM_UP,
@@ -1128,6 +1129,7 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
         memory_room: Some(20 * GIB),
         disk: None,
         outside_room: None,
+        reserve_short: 0,
     };
     let measured = |memory| Limits {
         room: capacity::room(
