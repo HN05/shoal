@@ -47,6 +47,7 @@ shoal-core = { path = "crates/shoal-core" }
 shoal-daemon = { path = "crates/shoal-daemon" }
 shoal-daemon-base = { path = "crates/shoal-daemon-base" }
 shoal-demos = { path = "crates/shoal-demos" }
+shoal-devices = { path = "crates/shoal-devices" }
 shoal-forge = { path = "crates/shoal-forge" }
 shoal-forge-derive = { path = "crates/shoal-forge-derive" }
 shoal-forge-types = { path = "crates/shoal-forge-types" }

@@ -64,6 +64,7 @@ async fn a_scoped_chat_lists_items_as_the_agent_account() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     for caller in [&agent, Caller::root()] {
         manager

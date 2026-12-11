@@ -494,6 +494,7 @@ async fn an_agents_unmerge_waits_for_approval_of_the_merge_it_undoes() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let begin = async || {
         f.manager

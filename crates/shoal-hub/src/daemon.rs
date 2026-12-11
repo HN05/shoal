@@ -12,6 +12,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::NewAlert, callers::Caller, notifications::Coordinators, open_items::Following,
 };
+use shoal_ids::device_ids::DeviceId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -20,6 +21,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     approvals::ApprovalRequest,
     config::permissions::Permissions,
+    devices::{Keeping, Kept},
     files::{Attacher, SentFile},
     forge::items::reference::ItemRef,
     hub::{
@@ -70,6 +72,18 @@ pub trait Daemon: Send + Sync {
     fn cut_off_jobs(&self) -> &dyn CutOffJobs;
     fn pooled_jobs(&self) -> &dyn PooledJobs;
     fn coordinators(&self) -> &dyn Coordinators;
+    fn devices(&self) -> &dyn Devices;
+}
+
+/// The clients and devices this machine keeps as the hub, and the
+/// connections of devices here.
+#[interface]
+pub trait Devices: Send + Sync {
+    /// As the hub: answer a machine's request of the clients and devices.
+    fn keep(&self, keeping: Keeping) -> BoxFuture<'_, Result<Kept>>;
+
+    /// Close the connections here of `devices`, which the hub removed.
+    fn hear_revoked(&self, devices: Vec<DeviceId>);
 }
 
 /// The spaces of this machine the hub reads.
@@ -420,11 +434,13 @@ pub trait Dispatch: Send + Sync {
 /// The app store, as a member's request of it reaches the hub.
 #[interface]
 pub trait Apps: Send + Sync {
-    /// Answer a member's request `method` of the app store, with `data`
-    /// its upload, on `out`, in the background.
+    /// Answer a member's request `method` of the app store, for the device
+    /// `device` it vouches for, with `data` its upload, on `out`, in the
+    /// background.
     fn serve_app_request(
         self: Arc<Self>,
         method: AppMethod,
+        device: Option<DeviceId>,
         data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()>;

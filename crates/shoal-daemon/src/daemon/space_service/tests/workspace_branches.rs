@@ -128,6 +128,7 @@ async fn begin_merge_by_agent(
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let request = crate::daemon::executions::ExecutionRequest {
         merge: Some(options),
@@ -1429,6 +1430,7 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

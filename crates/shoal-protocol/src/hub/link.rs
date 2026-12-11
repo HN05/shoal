@@ -284,6 +284,14 @@ pub enum Call {
     /// Revoke the member `member` names by ID or name. Answered with
     /// [`Reply::Revoked`].
     Revoke { member: String },
+    /// A machine's request of the clients and devices the hub keeps, which
+    /// the machine checked its caller for. Answered with [`Reply::Devices`].
+    Devices { keeping: crate::devices::Keeping },
+    /// The hub's call to each connected machine: the devices that went,
+    /// whose connections there close. Answered with [`Reply::Delivered`].
+    DevicesRevoked {
+        devices: Vec<shoal_ids::device_ids::DeviceId>,
+    },
     /// Rename the member `member` names by ID or name to `name`. Answered
     /// with [`Reply::Renamed`].
     Rename { member: String, name: String },
@@ -700,6 +708,10 @@ pub enum Call {
     /// them is only checked. Answered with [`Reply::Streaming`].
     App {
         method: crate::protocol::AppMethod,
+        /// The device whose own entries it reads or changes, as the
+        /// machine that sends it vouches.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<shoal_ids::device_ids::DeviceId>,
         #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<Vec<u8>>")]
         data: Option<Vec<u8>>,
@@ -811,6 +823,8 @@ impl Call {
             | Self::Grants
             | Self::PoolEntries
             | Self::App { .. }
+            | Self::Devices { .. }
+            | Self::DevicesRevoked { .. }
             | Self::Share { .. }
             | Self::Shared { .. }
             | Self::Value { .. }
@@ -842,6 +856,7 @@ pub enum Reply {
     Pairing(Pairing),
     Members(Overview),
     Revoked(super::Revoked),
+    Devices(crate::devices::Kept),
     Renamed(super::Renamed),
     Left,
     Updated(super::HubUpdate),

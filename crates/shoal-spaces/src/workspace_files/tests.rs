@@ -594,6 +594,7 @@ async fn files_from_outside_any_agent_are_the_users() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     assert_eq!(
         manager.spaces.attacher(&*manager, &terminal).await,

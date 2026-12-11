@@ -401,6 +401,7 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let merge = |head| Action::AutoMerge {
         method: Some(crate::forge::items::action::MergeMethod::Merge),

@@ -9,6 +9,8 @@ shoal network join <code> [--name N]   # Join this machine with that code
 shoal network join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
 shoal network ls                       # The hub's listener, and every machine
 shoal network revoke <machine>         # By the number or name network ls shows
+shoal network revoke <device or client>   # By a device's ID, or a client's origin or app ID
+shoal network revoke --devices --all   # Every device
 shoal network rename <machine> <name>  # Selected as revoke selects it
 shoal network leave
 ```
@@ -115,7 +117,7 @@ overrides the route a machine joined by.
 
 The hub gives each machine an ID and a number at pairing. The
 number is the smallest one free, as a space's is. `shoal network ls` lists them
-with their number, name, kind, Shoal version, stage in the hub's
+with their number, name, Shoal version, stage in the hub's
 [rollout](#update-the-hub) and when each was last seen. For
 each machine, it shows its [availability](#availability). For a connected
 machine, it also shows what it last reported for [placement](#placement),
@@ -130,8 +132,10 @@ as `could not report its spaces: approval request s8/ap1 has an invalid
 record`, until a report with its capacity gets through. `--json` gives it as
 `unreported`: what `failed`, `measure` or `report`, and the `error`.
 
-`shoal network revoke` revokes a member by the number or name `network ls`
-shows, or by the ID `--json` gives.
+`shoal network revoke` revokes a machine by the number or name `network ls`
+shows, or by the ID `--json` gives. It also revokes a device or a client, as
+[Devices](#devices) says. Without a name, it picks among the machines on a
+terminal.
 `shoal network rename <machine> <name>` renames a machine, selected
 the same way: the hub's own machine or a joined one. It runs on the hub or any joined machine. A name is at most
 40 characters, takes a shape a join takes, and is neither a member's ID nor
@@ -156,6 +160,33 @@ number. `--machine` without a value names this machine, on a machine in no
 network too. Since the flag may then take the next word as its value, write it
 last or before another flag. Lists name each machine by its number and name. `shoal status` on a
 joined machine shows its own.
+
+## Devices
+
+An app on a machine without Shoal, such as one in a browser or on a phone,
+reaches Shoal through a gateway. Each install of it that signs in is a
+device, and the web origin or app ID it signs in through is its client. The
+first sign-in from a client asks you to approve the client. A device acts as
+you.
+
+The hub keeps the clients and devices, or this machine's daemon when it
+joined no network. So a device that signed in through any machine's gateway
+reaches every machine's spaces.
+
+`shoal network revoke` takes a device's ID, or a client's origin or app ID,
+such as `https://quay.example.com` or `com.example.quay`. A name that matches
+no device or client names a machine.
+
+- Revoking a device closes its connections at once and refuses its tokens.
+  Its app signs in again to come back, as a new device.
+- Revoking a client revokes its devices, and its next sign-in asks for
+  approval again.
+- `--devices` picks among the clients and devices instead of the machines,
+  and takes no name.
+  `--devices --all` revokes every device.
+
+A device that does not renew its tokens for 30 days is removed. Only you
+list and revoke clients and devices.
 
 ## Refused links
 

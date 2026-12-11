@@ -147,7 +147,8 @@ impl Operation {
             | Self::Trigger(_)
             | Self::Hub(_)
             | Self::App(_)
-            | Self::Machine(_) => {}
+            | Self::Machine(_)
+            | Self::Device(_) => {}
         }
     }
 
@@ -199,7 +200,8 @@ impl Operation {
             | Self::Trigger(_)
             | Self::Hub(_)
             | Self::App(_)
-            | Self::Machine(_) => false,
+            | Self::Machine(_)
+            | Self::Device(_) => false,
         }
     }
 
@@ -256,7 +258,8 @@ impl Operation {
             | Self::Trigger(_)
             | Self::Hub(_)
             | Self::App(_)
-            | Self::Machine(_) => {}
+            | Self::Machine(_)
+            | Self::Device(_) => {}
         }
     }
 
@@ -313,6 +316,7 @@ impl Operation {
             Self::Hub(method) => method.forwarding(),
             Self::App(method) => method.forwarding(),
             Self::Machine(method) => method.forwarding(),
+            Self::Device(method) => method.forwarding(),
         }
     }
 
@@ -371,6 +375,7 @@ impl Operation {
             Self::Hub(method) => method.target(),
             Self::App(method) => method.target(),
             Self::Machine(method) => method.target(),
+            Self::Device(method) => method.target(),
         }
     }
 
@@ -423,7 +428,8 @@ impl Operation {
                 | Self::Trigger(_)
                 | Self::Hub(_)
                 | Self::App(_)
-                | Self::Machine(_) => None,
+                | Self::Machine(_)
+                | Self::Device(_) => None,
             },
         }
     }

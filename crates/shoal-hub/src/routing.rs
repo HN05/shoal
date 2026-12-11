@@ -206,6 +206,10 @@ impl Hub {
                 self.hear_hub_restarting().await?;
                 Ok(Reply::Delivered)
             }
+            Call::DevicesRevoked { devices } => {
+                daemon.devices().hear_revoked(devices);
+                Ok(Reply::Delivered)
+            }
             Call::Stage { release } => {
                 self.hear_stage(release)?;
                 Ok(Reply::Delivered)
@@ -297,7 +301,7 @@ impl Hub {
 fn sender_space(caller: &Vouched) -> Option<SpaceId> {
     match caller {
         Vouched::Space(space) => Some(space.space.clone()),
-        Vouched::User => None,
+        Vouched::User | Vouched::Device(_) => None,
     }
 }
 

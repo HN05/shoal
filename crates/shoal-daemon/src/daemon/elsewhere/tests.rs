@@ -41,18 +41,25 @@ async fn a_token_this_daemon_does_not_know_vouches_for_no_one() {
     let manager = &daemon.manager;
     let workspace = daemon.workspace("here").await;
     let token = daemon.scope_token(&workspace).await;
-    let known = scoped_caller(manager, Some(&token)).await.unwrap();
+    let known = sent_by(manager, Some(&token), None).await.unwrap();
     assert_eq!(known.map(|caller| caller.space_id), Some(workspace.id));
     let unknown = ScopeToken::generate();
     assert!(
-        scoped_caller(manager, Some(&unknown))
+        sent_by(manager, Some(&unknown), None)
             .await
             .unwrap()
             .is_none()
     );
     // The user's request carries no token and goes as the user's.
-    let user = scoped_caller(manager, None).await.unwrap();
+    let user = sent_by(manager, None, None).await.unwrap();
     assert!(user.is_some_and(|caller| caller.space_id.is_root()));
+    // A device's request goes as the device the gateway vouched for.
+    let phone = VouchedDevice {
+        id: "phone".to_owned().into(),
+        grant: shoal_protocol::devices::DeviceGrant::User,
+    };
+    let device = sent_by(manager, None, Some(&phone)).await.unwrap();
+    assert_eq!(device.and_then(|caller| caller.device), Some(phone));
 }
 
 /// How many calls of each kind a stand-in for the hub answered.

@@ -271,6 +271,7 @@ fn opening(hello: &Hello) -> Result<Request> {
         id: 1,
         method: Method::HubLink(Opening::HubLink(hello)),
         scope: None,
+        gateway: None,
     })
 }
 

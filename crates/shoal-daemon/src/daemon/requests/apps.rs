@@ -4,9 +4,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_apps::{Holder, Watched, Writing};
 use shoal_protocol::{
-    apps::store::{AppScope, EntryPiece},
-    scope_tokens::ScopeToken,
-    space_names::SpaceSelector,
+    apps::store::EntryPiece, scope_tokens::ScopeToken, space_names::SpaceSelector,
 };
 
 use super::super::{
@@ -21,25 +19,29 @@ use crate::protocol::{AppMethod, Body, ConfigTarget};
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: AppMethod,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
+    let device = caller.device.as_ref().map(|device| &device.id);
     let keeper = match method.kept_in() {
-        Some(kept) => keeper(manager, kept).await?,
+        Some(kept) => keeper(manager, Holder::of(kept, device)).await?,
         None => Keeper::Here(Holder::Own),
     };
-    if keeper == Keeper::Hub && relayed_to_hub(&method) {
-        let (manager, scope) = (manager.clone(), scope.cloned());
+    if let Keeper::Hub { device } = &keeper
+        && relayed_to_hub(&method)
+    {
+        let (manager, scope, device) = (manager.clone(), scope.cloned(), device.clone());
         return Ok(Answer::connection(move |stream, id, startup| async move {
             let operation = holds_operation(&method).then_some(startup);
             let held = operation.is_some();
             manager
-                .relay_from_hub(stream, id, scope, method, held)
+                .relay_from_hub(stream, (id, scope), (method, device), held)
                 .await
         }));
     }
     let holder = match &keeper {
         Keeper::Here(holder) => holder.clone(),
-        Keeper::Hub => Holder::Shared,
+        Keeper::Hub { .. } => Holder::Shared,
     };
     Ok(Answer::Body(match method {
         AppMethod::ReadAppConfig { app, target } => {
@@ -123,12 +125,19 @@ fn holds_operation(method: &AppMethod) -> bool {
     }
 }
 
-/// Who keeps the entries in `kept` this daemon's callers reach: the hub
-/// the shared ones, once this machine joined one, and else this daemon.
-async fn keeper(manager: &Manager, kept: AppScope) -> Result<Keeper> {
-    Ok(match kept {
-        AppScope::Shared if manager.shares_through_hub().await? => Keeper::Hub,
-        kept @ (AppScope::Shared | AppScope::Device) => Keeper::Here(Holder::own(kept)),
+/// Who keeps `holder`'s entries: once this machine joined a hub, the hub
+/// the shared ones and devices', and else this daemon.
+async fn keeper(manager: &Manager, holder: Holder) -> Result<Keeper> {
+    let at_hub = match holder {
+        Holder::Own => false,
+        Holder::Shared | Holder::Device(_) => manager.shares_through_hub().await?,
+    };
+    Ok(match (holder, at_hub) {
+        (Holder::Shared, true) => Keeper::Hub { device: None },
+        (Holder::Device(device), true) => Keeper::Hub {
+            device: Some(device),
+        },
+        (holder, _) => Keeper::Here(holder),
     })
 }
 

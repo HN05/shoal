@@ -69,3 +69,15 @@ fn the_roots_own_acts_hold_for_the_root_alone() {
         assert!(!answer, "a scoped caller's request: {question}");
     }
 }
+
+#[test]
+fn a_device_acts_as_the_user() {
+    let device = Caller::device(shoal_protocol::devices::VouchedDevice {
+        id: "phone".to_owned().into(),
+        grant: shoal_protocol::devices::DeviceGrant::User,
+    });
+    assert_eq!(device.actor(), Actor::User);
+    assert!(device.manages_hub());
+    assert!(device.controls_every_space());
+    assert!(!device.takes_approvals());
+}

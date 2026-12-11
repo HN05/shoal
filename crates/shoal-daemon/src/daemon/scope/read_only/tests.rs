@@ -13,6 +13,7 @@ fn caller(space: &SpaceId, access: Access) -> Caller {
         granted: None,
         access,
         vouched: None,
+        device: None,
     }
 }
 

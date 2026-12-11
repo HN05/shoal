@@ -256,6 +256,7 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     assert_eq!(
         names(

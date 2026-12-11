@@ -380,6 +380,7 @@ async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     manager
         .agents

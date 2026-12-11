@@ -17,6 +17,7 @@ use shoal_hub::daemon::{
     Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
 };
 
+use shoal_ids::device_ids::DeviceId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::priority::Priority;
@@ -126,6 +127,10 @@ impl Daemon for Manager {
     }
 
     fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+
+    fn devices(&self) -> &dyn shoal_hub::daemon::Devices {
         self
     }
 
@@ -425,10 +430,11 @@ impl Apps for Manager {
     fn serve_app_request(
         self: Arc<Self>,
         method: AppMethod,
+        device: Option<DeviceId>,
         data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()> {
-        Manager::serve_app_request(&self, method, data, out)
+        Manager::serve_app_request(&self, method, device, data, out)
     }
 }
 

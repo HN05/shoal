@@ -1,10 +1,10 @@
 use anyhow::Result;
-use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked, RevokedMember};
+use shoal_protocol::hub::{HubRole, Listener, Member, Overview, RevokedMember};
 use shoal_selectors::Selector;
 
 use crate::{
     cli::{
-        args::network::{NetworkLsArgs, NetworkRevokeArgs},
+        args::network::NetworkLsArgs,
         context::CommandContext,
         leaf::LeafCommand,
         output::{Palette, Style},
@@ -16,11 +16,6 @@ use crate::{
 impl LeafCommand for NetworkLsArgs {
     const PATH: &'static [&'static str] = &["network", "ls"];
     type Output = Overview;
-}
-
-impl LeafCommand for NetworkRevokeArgs {
-    const PATH: &'static [&'static str] = &["network", "revoke"];
-    type Output = Revoked;
 }
 
 pub(super) async fn list(ctx: &CommandContext<NetworkLsArgs>) -> Result<i32> {
@@ -140,39 +135,6 @@ fn paused(member: &Member, now: UnixTime) -> String {
     since
         .map(|since| format!("paused {}", since.local_ago(now)))
         .unwrap_or_default()
-}
-
-/// The member may still hold the values it fetched of settings from other
-/// machines, so the report names them.
-pub(super) async fn revoke(ctx: &CommandContext<NetworkRevokeArgs>, member: String) -> Result<i32> {
-    let revoked = crate::client::hub::revoke(&ctx.paths, member).await?;
-    let message = revoked_message(&revoked, UnixTime::now());
-    ctx.emit_styled(Style::Success, &message, revoked)?;
-    Ok(0)
-}
-
-fn revoked_message(revoked: &Revoked, now: UnixTime) -> String {
-    let member = &revoked.member;
-    let mut message = format!(
-        "Revoked the credential of machine {} ({})",
-        member.label(),
-        member.id
-    );
-    if !revoked.fetched.is_empty() {
-        message.push_str(&format!(
-            "\n{} may still hold these values it fetched; rotate them:",
-            member.name
-        ));
-    }
-    for fetched in &revoked.fetched {
-        message.push_str(&format!(
-            "\n  {} from {}, last {}",
-            fetched.setting,
-            fetched.machine,
-            fetched.last_at.local_ago(now)
-        ));
-    }
-    message
 }
 
 pub(in crate::cli::commands) fn role_line(role: &HubRole) -> String {

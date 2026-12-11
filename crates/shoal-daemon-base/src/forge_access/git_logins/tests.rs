@@ -35,6 +35,7 @@ async fn only_scoped_callers_get_the_agent_token_of_a_host_with_one() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
 
     let scoped = access

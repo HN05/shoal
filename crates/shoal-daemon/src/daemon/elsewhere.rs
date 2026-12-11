@@ -5,6 +5,7 @@
 
 use anyhow::Result;
 use shoal_protocol::{
+    devices::VouchedDevice,
     protocol::{self, Body, Forwarding, Operation, Response, Target},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
@@ -55,7 +56,7 @@ pub(super) async fn route(
     if manager.spaces.holds_space(&space).await.unwrap_or(true) {
         return Routed::Here;
     }
-    let Ok(Some(caller)) = scoped_caller(manager, routing.scope).await else {
+    let Ok(Some(caller)) = routing.caller(manager).await else {
         return Routed::Here;
     };
     match ask_elsewhere(manager, routing, &space, &caller).await {
@@ -96,20 +97,23 @@ async fn ask_elsewhere(
 }
 
 /// What a request for a space elsewhere goes on with: its method as its
-/// caller sent it, before its scope narrowed it, and its scope token.
+/// caller sent it, before its scope narrowed it, and its scope token or the
+/// device the gateway vouched for.
 pub(super) struct Routing<'a> {
     method: serde_json::Value,
     forwarding: Forwarding,
     scope: Option<&'a ScopeToken>,
+    device: Option<VouchedDevice>,
 }
 
 impl<'a> Routing<'a> {
-    /// How `operation`, sent under `scope`, goes to another machine; none
-    /// for a request another machine forwarded here.
+    /// How `operation`, sent under `scope` or by `device`, goes to another
+    /// machine; none for a request another machine forwarded here.
     pub(super) fn of(
         server: &Server,
         operation: &Operation,
         scope: Option<&'a ScopeToken>,
+        device: Option<VouchedDevice>,
     ) -> Result<Option<Self>> {
         if scope.is_some_and(|token| server.manager.hub.vouched_caller(token).is_some()) {
             return Ok(None);
@@ -118,7 +122,27 @@ impl<'a> Routing<'a> {
             method: serde_json::to_value(operation)?,
             forwarding: operation.forwarding(),
             scope,
+            device,
         }))
+    }
+
+    async fn caller(&self, manager: &Manager) -> Result<Option<Caller>> {
+        sent_by(manager, self.scope, self.device.as_ref()).await
+    }
+}
+
+/// The caller that sent a request: `device`, else the one `scope` stands
+/// for, the user's without one; none for a token this daemon does not
+/// know, such as an expired one.
+async fn sent_by(
+    manager: &Manager,
+    scope: Option<&ScopeToken>,
+    device: Option<&VouchedDevice>,
+) -> Result<Option<Caller>> {
+    match (device, scope) {
+        (Some(device), _) => Ok(Some(Caller::device(device.clone()))),
+        (None, Some(token)) => manager.coordination.caller(manager, token).await,
+        (None, None) => Ok(Some(Caller::root().clone())),
     }
 }
 
@@ -156,7 +180,7 @@ pub(super) async fn answer(
     };
     let caller = match caller {
         Some(caller) => caller,
-        None => match scoped_caller(&server.manager, routing.scope).await? {
+        None => match routing.caller(&server.manager).await? {
             Some(caller) => caller,
             // A token this daemon does not know vouches for no one.
             None => return reply(&mut stream, request_id, refused).await,
@@ -208,16 +232,6 @@ pub(super) async fn write(
             };
             relayed.relay_duplex(stream, incoming, outgoing).await
         }
-    }
-}
-
-/// The caller `scope` stands for, which its refusal or the routing before
-/// it left unresolved, the user's without one; none for a token this daemon
-/// does not know, such as an expired one.
-async fn scoped_caller(manager: &Manager, scope: Option<&ScopeToken>) -> Result<Option<Caller>> {
-    match scope {
-        Some(token) => manager.coordination.caller(manager, token).await,
-        None => Ok(Some(Caller::root().clone())),
     }
 }
 

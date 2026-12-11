@@ -293,6 +293,7 @@ async fn a_scoped_start_on_another_repositorys_run_is_refused() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
 
     let refused = forge.start(1, |_| {}, &caller).await;
@@ -369,6 +370,7 @@ async fn a_chat_without_a_repository_starts_on_a_run_by_its_number_with_repo() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let numbered = |launch: &mut Launch| {
         launch.target = None;

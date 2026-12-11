@@ -413,6 +413,16 @@ pub struct Revoked {
     pub fetched: Vec<Fetched>,
 }
 
+/// What `shoal network revoke` revoked: a machine's credential, or
+/// devices.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkRevoked {
+    /// Boxed, as it keeps the enum small.
+    Machine(Box<Revoked>),
+    Devices(crate::devices::RevokedDevices),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Fetched {
     pub setting: String,

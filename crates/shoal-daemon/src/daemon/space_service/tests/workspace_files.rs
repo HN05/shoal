@@ -357,6 +357,7 @@ async fn results_outlive_removal_as_long_as_its_record() {
                     granted: None,
                     access: Access::Full,
                     vouched: None,
+                    device: None,
                 },
             )
             .await;
@@ -460,6 +461,7 @@ async fn results_stay_reachable_when_a_workspace_between_goes() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;
@@ -527,6 +529,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

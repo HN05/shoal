@@ -146,11 +146,12 @@ impl Hub {
     }
 
     /// The caller a forwarded request's `token` stands for: the root for
-    /// the user's, else the vouched space's process; `None` for a token no
-    /// forwarded request holds.
+    /// the user's, the device for a device's, else the vouched space's
+    /// process; `None` for a token no forwarded request holds.
     pub fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         Some(match self.vouches.caller(token)? {
             Vouched::User => Caller::root().clone(),
+            Vouched::Device(device) => Caller::device(device),
             Vouched::Space(space) => Caller::vouched_for(space),
         })
     }

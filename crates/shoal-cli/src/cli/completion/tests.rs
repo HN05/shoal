@@ -645,7 +645,7 @@ fn record_flags_complete_their_records() {
         (&["resume"], "machine", Target::Machines),
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
-        (&["network", "revoke"], "member", Target::Machines),
+        (&["network", "revoke"], "target", Target::Machines),
         (&["release", "hold"], "name", Target::Holds),
         (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
         (&["acquire", "sim"], "device", Target::SimulatorDevices),

@@ -8,12 +8,13 @@ use crate::{
 };
 
 /// Who a forwarded request comes from, as the machine that forwards it
-/// vouches: each machine vouches for its own callers, and a device's
-/// requests are the user's.
+/// vouches: each machine vouches for its own callers, a device's as the
+/// device the gateway vouched for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Vouched {
     User,
+    Device(crate::devices::VouchedDevice),
     Space(VouchedSpace),
 }
 
@@ -81,7 +82,7 @@ impl Forwarded {
     pub fn acts_for(&self) -> Option<SpaceId> {
         let caller = match &self.caller {
             Vouched::Space(vouched) => Some(&vouched.space),
-            Vouched::User => None,
+            Vouched::User | Vouched::Device(_) => None,
         };
         (self.space.clone())
             .or_else(|| self.named_space())

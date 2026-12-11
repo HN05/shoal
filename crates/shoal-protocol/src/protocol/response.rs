@@ -294,7 +294,13 @@ response_bodies! {
     LeftHub(crate::hub::Left),
     Updating(crate::hub::Updating),
     HubOverview(crate::hub::Overview),
-    HubRevoked(crate::hub::Revoked),
+    NetworkRevoked(crate::hub::NetworkRevoked),
+    GatewayClient(Option<crate::devices::Client>),
+    Client(crate::devices::Client),
+    DeviceTokens(crate::devices::DeviceTokens),
+    DeviceVouched(crate::devices::VouchedDevice),
+    Clients(Vec<crate::devices::ClientDevices>),
+    DevicesRevoked(crate::devices::RevokedDevices),
     HubRenamed(crate::hub::Renamed),
     MachinePaused(crate::pause::Paused),
     MachineUnpaused(crate::pause::Unpaused),
@@ -502,6 +508,7 @@ macro_rules! paged_bodies {
 
 paged_bodies!(
     LocatedSpaces,
+    Clients,
     ChangeLogEntries,
     ChangeLogRecords,
     SpacesEverywhere,

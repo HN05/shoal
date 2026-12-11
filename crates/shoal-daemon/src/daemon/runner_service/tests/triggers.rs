@@ -61,6 +61,7 @@ async fn a_scoped_run_follows_the_triggers_permission() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let context = || Some(ItemContext::Checkout(repo.id.clone()));
     let daemon: Arc<dyn Daemon> = manager.clone();

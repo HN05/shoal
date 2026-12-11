@@ -3950,6 +3950,7 @@ dependencies = [
  "shoal-core",
  "shoal-daemon-base",
  "shoal-demos",
+ "shoal-devices",
  "shoal-forge",
  "shoal-forge-types",
  "shoal-gate",

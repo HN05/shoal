@@ -52,6 +52,7 @@ async fn vouched_admin(manager: &Fixture, like: &SpaceId, admin: Acting) -> Call
         granted: None,
         access: Access::Full,
         vouched: Some(Arc::new(vouched)),
+        device: None,
     }
 }
 

@@ -28,6 +28,7 @@ fn caller(space: &SpaceId) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

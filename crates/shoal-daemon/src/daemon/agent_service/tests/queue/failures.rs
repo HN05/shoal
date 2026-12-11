@@ -252,6 +252,7 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let mut method = crate::protocol::AssignmentMethod::ChangeStoppedPermissions {
         agents: Vec::new(),

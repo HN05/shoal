@@ -711,6 +711,7 @@ async fn a_scoped_caller_restores_only_below_a_parent_in_its_scope() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
 
     // It sees and restores only the child, whose parent its scope reaches.
@@ -1107,6 +1108,7 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
         daemon.alone();

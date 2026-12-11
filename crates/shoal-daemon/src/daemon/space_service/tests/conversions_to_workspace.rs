@@ -62,6 +62,7 @@ async fn an_agent_converts_the_spaces_its_scope_reaches() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     manager
         .agents

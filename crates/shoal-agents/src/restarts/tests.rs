@@ -994,6 +994,7 @@ async fn a_deferred_restart_that_fails_reaches_the_coordinator_that_asked() {
         granted: None,
         access: shoal_daemon_base::callers::Access::Full,
         vouched: None,
+        device: None,
     };
     fail_after_the_turn(&fixture, &workspace, &execution, &caller).await;
     let told = fixture.recorded.told.lock().unwrap();

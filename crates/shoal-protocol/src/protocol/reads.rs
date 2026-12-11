@@ -46,6 +46,7 @@ impl Operation {
             Self::Hub(method) => method.reads_only(),
             Self::App(method) => method.reads_only(),
             Self::Machine(method) => method.reads_only(),
+            Self::Device(method) => method.reads_only(),
         }
     }
 }

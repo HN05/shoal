@@ -28,10 +28,10 @@ use shoal_protocol::{
 use crate::{
     Hub,
     daemon::{
-        Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
-        GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages, PooledAssignees,
-        PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes, Settings, Signals,
-        SpacePermissions, SpaceRecords, Spaces, Threads,
+        Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Devices, Dispatch, Files,
+        GlobalConfig, GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages,
+        PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes,
+        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 
@@ -150,6 +150,7 @@ pub(crate) struct StandIn {
     cut_off_jobs: Box<dyn CutOffJobs>,
     pooled_jobs: Box<dyn PooledJobs>,
     coordinators: Box<dyn Coordinators>,
+    devices: Box<dyn Devices>,
     links: Box<dyn Links>,
     pooled_assignees: Box<dyn PooledAssignees>,
     granted_assignees: Box<dyn GrantedAssignees>,
@@ -197,6 +198,7 @@ impl StandIn {
             cut_off_jobs: Box::new(recorded.clone()),
             pooled_jobs: Box::new(Absent),
             coordinators: Box::new(Absent),
+            devices: Box::new(Absent),
             links: Box::new(Absent),
             pooled_assignees: Box::new(Absent),
             granted_assignees: Box::new(Absent),
@@ -478,6 +480,10 @@ impl Daemon for StandIn {
 
     fn coordinators(&self) -> &dyn Coordinators {
         &*self.coordinators
+    }
+
+    fn devices(&self) -> &dyn Devices {
+        &*self.devices
     }
 
     fn links(&self) -> &dyn Links {

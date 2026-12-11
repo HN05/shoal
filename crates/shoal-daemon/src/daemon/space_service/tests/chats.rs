@@ -793,6 +793,7 @@ async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     manager
         .agents

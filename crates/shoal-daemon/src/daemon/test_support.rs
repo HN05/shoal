@@ -491,6 +491,7 @@ pub(crate) fn caller_in(
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 
@@ -530,6 +531,7 @@ pub(crate) async fn vouched_admin(
         granted: None,
         access: Access::Full,
         vouched: Some(Arc::new(vouched)),
+        device: None,
     }
 }
 

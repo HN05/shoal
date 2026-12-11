@@ -347,6 +347,7 @@ async fn a_scoped_caller_resumes_a_hold_only_where_it_administers_directly() {
             granted: None,
             access: Access::Full,
             vouched: None,
+            device: None,
         };
         let token = format!("scope-{mode}");
         manager

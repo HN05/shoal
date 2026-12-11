@@ -1,0 +1,176 @@
+//! The requests the gateway makes or relays: who sends one, by the pass it
+//! carries; the gateway's own requests; and the end of a device's
+//! connection once the device is revoked, as `docs/design/devices.md` says.
+use std::{future::Future, sync::Arc};
+
+use anyhow::{Result, ensure};
+use shoal_devices::Revocations;
+use shoal_hub::session::Calls;
+use shoal_protocol::{
+    devices::{GatewayPass, Keeping, Kept, VouchedDevice},
+    protocol::{Body, DeviceMethod, Operation},
+    scope_tokens::ScopeToken,
+};
+use tokio::net::UnixStream;
+
+use super::{Manager, answer, log};
+use crate::refusal::{Reason, Refusal};
+
+/// Who sent a request, as its pass and scope token say.
+pub(super) enum Sender {
+    /// A space's process with its scope token, or the user's without one.
+    Scoped,
+    /// A device the gateway relays for.
+    Device(Box<Device>),
+    /// The gateway itself.
+    Gateway,
+}
+
+/// A device whose request the gateway relays, with what ends its
+/// connection.
+pub(super) struct Device {
+    pub(super) vouched: VouchedDevice,
+    /// The revocations from before its token was checked.
+    revocations: Revocations,
+    /// The link to the hub the token was checked over, whose end this
+    /// machine cannot hear a revocation past.
+    link: Option<Arc<Calls>>,
+}
+
+impl Device {
+    /// Wait until the device is revoked, or until this machine can no
+    /// longer tell.
+    async fn gone(&mut self, manager: &Manager) {
+        let link = async {
+            match &self.link {
+                Some(calls) => manager.hub.hub_link_ends(calls).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = self.revocations.of(&self.vouched.id) => {}
+            () = link => {}
+        }
+    }
+}
+
+/// Who sent a request with the scope token `scope` and the gateway pass
+/// `pass`: refused for a pass this daemon gave no gateway, a pass beside a
+/// scope token, or a device's access token the records refuse.
+pub(super) async fn sender(
+    manager: &Manager,
+    scope: Option<&ScopeToken>,
+    pass: Option<&GatewayPass>,
+) -> Result<Sender> {
+    let Some(pass) = pass else {
+        return Ok(Sender::Scoped);
+    };
+    ensure!(
+        scope.is_none(),
+        "a request carries a scope token or a gateway pass, never both"
+    );
+    if pass.credential != manager.gateway {
+        let message = "the gateway's credential is not this daemon run's; restart the gateway";
+        return Err(Refusal::new(Reason::NotReady, message).into());
+    }
+    let Some(access) = &pass.access else {
+        return Ok(Sender::Gateway);
+    };
+    // Taken first, so no revocation slips between the check and the watch.
+    let revocations = manager.devices.revocations();
+    let (kept, link) = manager.keep_devices(Keeping::Vouch(access.clone())).await?;
+    let Kept::Vouched(vouched) = kept else {
+        anyhow::bail!("the records answered a check of a token with {kept:?}");
+    };
+    Ok(Sender::Device(Box::new(Device {
+        vouched,
+        revocations,
+        link,
+    })))
+}
+
+/// Run `answering`, which writes a device's answer, until the device is
+/// revoked, which closes its connection. An answer that is written goes
+/// first, so a device that revokes itself, as a sign-out does, hears it.
+pub(super) async fn until_revoked(
+    manager: &Manager,
+    device: Option<&mut Device>,
+    answering: impl Future<Output = Result<()>>,
+) -> Result<()> {
+    let Some(device) = device else {
+        return answering.await;
+    };
+    let id = device.vouched.id.clone();
+    tokio::select! {
+        biased;
+        answered = answering => answered,
+        () = device.gone(manager) => {
+            log!("closed a connection of device {id}, which was revoked");
+            Ok(())
+        }
+    }
+}
+
+/// Answer the gateway's own request `operation` on `stream`.
+pub(super) async fn answer(
+    mut stream: UnixStream,
+    manager: &Manager,
+    request_id: u64,
+    operation: Operation,
+) -> Result<()> {
+    let body = match own_request(manager, operation).await {
+        Ok(body) => body,
+        Err(error) => answer::failure(&error),
+    };
+    answer::reply(&mut stream, request_id, body).await
+}
+
+/// What the gateway's request `operation` answers with, refused for any
+/// request but the gateway's own.
+async fn own_request(manager: &Manager, operation: Operation) -> Result<Body> {
+    let Operation::Device(method) = operation else {
+        return Err(gateway_only());
+    };
+    let keeping = match method {
+        DeviceMethod::GatewayClient { client } => Keeping::Client(client),
+        DeviceMethod::ApproveClient { client, account } => Keeping::Approve { client, account },
+        DeviceMethod::SignInDevice {
+            client,
+            account,
+            name,
+        } => Keeping::SignIn {
+            client,
+            account,
+            name,
+        },
+        DeviceMethod::RenewDevice { renewal } => Keeping::Renew(renewal),
+        DeviceMethod::SignOutDevice
+        | DeviceMethod::ListDevices
+        | DeviceMethod::RevokeDevices { .. } => return Err(gateway_only()),
+    };
+    let (kept, _) = manager.keep_devices(keeping).await?;
+    Ok(match kept {
+        Kept::Client(client) => Body::GatewayClient(client),
+        Kept::Approved(client) => Body::Client(client),
+        Kept::Tokens(tokens) => Body::DeviceTokens(tokens),
+        kept @ (Kept::Vouched(_) | Kept::Listed(_) | Kept::Revoked(_) | Kept::Refused { .. }) => {
+            anyhow::bail!("the records answered the gateway's request with {kept:?}")
+        }
+    })
+}
+
+/// The refusal of a request with a gateway pass that only the machine's own
+/// processes send, such as a hub link or a daemon's exit.
+pub(super) fn only_operations() -> anyhow::Error {
+    let message = "through the gateway, a device sends only the daemon's operations, never a hub link, a reattachment or an exit";
+    Refusal::new(Reason::NotReady, message).into()
+}
+
+/// The refusal of a request the gateway makes for no device, but its own.
+fn gateway_only() -> anyhow::Error {
+    let message = "the gateway makes only its own requests, such as a sign-in, without a device's access token";
+    Refusal::new(Reason::NotReady, message).into()
+}
+
+#[cfg(test)]
+mod tests;

@@ -405,6 +405,7 @@ async fn a_scoped_caller_absorbs_only_the_spaces_below_its_own() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     (manager.agents.executions())
         .issue_scope("scope".into(), scoped)

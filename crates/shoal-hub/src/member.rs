@@ -173,6 +173,16 @@ impl Link {
         state.open.as_ref().map(|open| open.calls.clone())
     }
 
+    /// Wait until the link whose calls are `calls` is no longer open.
+    pub(crate) async fn link_ends(&self, calls: &Arc<Calls>) {
+        let mut state = self.state.subscribe();
+        let open = |state: &State| {
+            (state.open.as_ref()).is_some_and(|open| Arc::ptr_eq(&open.calls, calls))
+        };
+        // A sender that went ends every link with it.
+        let _ = state.wait_for(|state| !open(state)).await;
+    }
+
     /// The calls of the open link, while it is open as `member`.
     fn calls_as(&self, member: &MemberId) -> Option<Arc<Calls>> {
         let state = self.state.borrow();

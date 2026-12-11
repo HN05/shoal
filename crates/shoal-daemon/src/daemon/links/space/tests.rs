@@ -210,6 +210,7 @@ async fn a_chat_without_a_repository_opens_no_issue_elsewhere_unless_allowed_dir
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let issue = || NewIssue {
         title: "Flaky".into(),

@@ -195,8 +195,8 @@ needs no code.
 
 ### Credentials and pairing codes
 
-Only machines join: an app without a daemon reaches Shoal through a gateway
-instead. The hub refuses a revoked credential, and one
+Only machines join: an app without a daemon reaches Shoal through a
+[gateway](devices.md) instead. The hub refuses a revoked credential, and one
 that another installation's link holds.
 
 Pairing codes live only in the hub's memory, so a restart voids every unused
@@ -703,7 +703,7 @@ space, naming that machine.
 ### Vouching for callers
 
 Each machine vouches for its own callers. Its unscoped callers' requests go
-as the user's. A space's process's requests go with that space's
+as the user's, and a device's as that [device](devices.md). A space's process's requests go with that space's
 ID, the reach of its scope, its effective permissions and the agent whose
 process tree it is, which the files it attaches name. The owning machine
 checks them through the operation every scope check takes. The hub checks

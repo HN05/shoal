@@ -1,8 +1,8 @@
 use super::{
     AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
     ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
-    DemoMethod, DiffMethod, EditMethod, ExecutionMethod, ExitRequest, FileMethod, HoldMethod,
-    HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
+    DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, ExitRequest, FileMethod,
+    HoldMethod, HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
     PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach, RecoveryMethod,
     RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
     SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION, WorkspaceMethod,
@@ -17,6 +17,10 @@ pub struct Request {
     pub method: Method,
     #[serde(default)]
     pub scope: Option<crate::scope_tokens::ScopeToken>,
+    /// What the gateway presents with a request it makes or relays for a
+    /// device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<crate::devices::GatewayPass>,
 }
 
 impl Request {
@@ -28,6 +32,7 @@ impl Request {
             id: 1,
             method: method.into(),
             scope: None,
+            gateway: None,
         }
     }
 }
@@ -106,6 +111,7 @@ pub enum Operation {
     Hub(HubMethod),
     App(AppMethod),
     Machine(MachineMethod),
+    Device(DeviceMethod),
 }
 
 impl Method {
@@ -206,7 +212,8 @@ impl Operation {
             | Self::Trigger(_)
             | Self::Hub(_)
             | Self::App(_)
-            | Self::Machine(_) => false,
+            | Self::Machine(_)
+            | Self::Device(_) => false,
         }
     }
 
@@ -251,7 +258,8 @@ impl Operation {
             | Self::Simulator(_)
             | Self::Container(_)
             | Self::Trigger(_)
-            | Self::Machine(_) => Lifetime::Reply,
+            | Self::Machine(_)
+            | Self::Device(_) => Lifetime::Reply,
         }
     }
 }
@@ -325,6 +333,7 @@ from_domains!(
     Hub(HubMethod),
     App(AppMethod),
     Machine(MachineMethod),
+    Device(DeviceMethod),
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

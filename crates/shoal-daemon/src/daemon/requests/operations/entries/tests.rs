@@ -126,6 +126,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let from_execution = manager
         .spaces

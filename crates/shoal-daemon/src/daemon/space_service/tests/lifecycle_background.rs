@@ -124,5 +124,6 @@ fn caller_in(id: &SpaceId) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }

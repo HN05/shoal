@@ -26,6 +26,7 @@ async fn send(socket: &std::path::Path, id: u64, method: impl Into<Method>) -> U
         id,
         method: method.into(),
         scope: None,
+        gateway: None,
     };
     protocol::write(&mut stream, &request).await.unwrap();
     stream

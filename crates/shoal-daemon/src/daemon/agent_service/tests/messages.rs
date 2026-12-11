@@ -159,6 +159,7 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;
@@ -408,6 +409,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;
@@ -899,6 +901,7 @@ fn scoped(id: SpaceId) -> crate::daemon::scope::Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

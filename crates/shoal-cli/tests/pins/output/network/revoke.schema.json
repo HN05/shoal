@@ -149,6 +149,28 @@
       ],
       "type": "object"
     },
+    "Client": {
+      "properties": {
+        "approved_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "approved_by": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/ClientId"
+        }
+      },
+      "required": [
+        "id",
+        "approved_by",
+        "approved_at"
+      ],
+      "type": "object"
+    },
+    "ClientId": {
+      "type": "string"
+    },
     "Demand": {
       "properties": {
         "busy_seconds": {
@@ -167,6 +189,53 @@
         "heavy_waiting"
       ],
       "type": "object"
+    },
+    "Device": {
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "client": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "grant": {
+          "$ref": "#/$defs/DeviceGrant"
+        },
+        "id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "last_used": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "name": {
+          "$ref": "#/$defs/DeviceName"
+        },
+        "signed_in_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "id",
+        "client",
+        "account",
+        "grant",
+        "name",
+        "signed_in_at",
+        "last_used"
+      ],
+      "type": "object"
+    },
+    "DeviceGrant": {
+      "enum": [
+        "user"
+      ],
+      "type": "string"
+    },
+    "DeviceId": {
+      "type": "string"
+    },
+    "DeviceName": {
+      "type": "string"
     },
     "Exclusive": {
       "properties": {
@@ -393,6 +462,47 @@
       ],
       "type": "object"
     },
+    "Revoked": {
+      "properties": {
+        "fetched": {
+          "items": {
+            "$ref": "#/$defs/Fetched"
+          },
+          "type": "array"
+        },
+        "member": {
+          "$ref": "#/$defs/Member"
+        }
+      },
+      "required": [
+        "member"
+      ],
+      "type": "object"
+    },
+    "RevokedDevices": {
+      "properties": {
+        "client": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Client"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/Device"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "devices"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -428,20 +538,31 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "fetched": {
-      "items": {
-        "$ref": "#/$defs/Fetched"
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "machine": {
+          "$ref": "#/$defs/Revoked"
+        }
       },
-      "type": "array"
+      "required": [
+        "machine"
+      ],
+      "type": "object"
     },
-    "member": {
-      "$ref": "#/$defs/Member"
+    {
+      "additionalProperties": false,
+      "properties": {
+        "devices": {
+          "$ref": "#/$defs/RevokedDevices"
+        }
+      },
+      "required": [
+        "devices"
+      ],
+      "type": "object"
     }
-  },
-  "required": [
-    "member"
   ],
-  "title": "Revoked",
-  "type": "object"
+  "title": "NetworkRevoked"
 }

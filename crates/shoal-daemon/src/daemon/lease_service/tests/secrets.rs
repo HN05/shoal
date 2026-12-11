@@ -95,6 +95,7 @@ async fn setup() -> (tempfile::TempDir, std::sync::Arc<Manager>, Caller) {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     (temp, manager, caller)
 }
@@ -176,6 +177,7 @@ async fn a_chat_reads_a_written_secret_as_a_workspace_does() -> Result<()> {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let chat = SpaceSelector::id(&chat.id);
 

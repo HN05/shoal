@@ -31,6 +31,7 @@ async fn a_scope_reaches_the_default_branch_and_its_workspaces_branches() {
             granted: None,
             access: Access::Full,
             vouched: None,
+            device: None,
         };
         branch_in_reach(&*manager, &caller, &repo.id, branch)
             .await
@@ -69,6 +70,7 @@ async fn a_granted_reach_reaches_the_granted_workspace_s_branch() {
         }),
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let reaches = async |workspace: &crate::model::Workspace| {
         let branch = workspace.branch().cloned().unwrap();

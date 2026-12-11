@@ -277,6 +277,7 @@ async fn workspace_processes_operate_and_stop_only_their_own_demos() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

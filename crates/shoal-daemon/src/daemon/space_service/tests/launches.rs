@@ -106,6 +106,7 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let trigger = LaunchSource::Trigger {
         name: "nightly".into(),
@@ -167,6 +168,7 @@ async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() 
         granted: None,
         access: Access::Full,
         vouched: Some(std::sync::Arc::new(vouched)),
+        device: None,
     };
     let context = manager.spaces.launch_read_context(repository, &caller);
     let context = context.await.unwrap();

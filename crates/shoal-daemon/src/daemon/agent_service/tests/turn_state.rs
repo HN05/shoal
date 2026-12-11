@@ -211,6 +211,7 @@ async fn scoped_callers_report_only_for_their_own_workspace() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

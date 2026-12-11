@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_apps::{Holder, Watcher, Writing, ask_bytes};
+use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{
     apps::store::AppScope,
     protocol::{AppMethod, Body, ErrorCode, Response},
@@ -26,8 +27,9 @@ use crate::daemon::{Manager, answer, relayed::Relayed};
 pub(crate) enum Keeper {
     /// This daemon, as `holder`'s.
     Here(Holder),
-    /// The hub this machine joined, the shared entries'.
-    Hub,
+    /// The hub this machine joined: the shared entries, or the own
+    /// entries of the device `device`.
+    Hub { device: Option<DeviceId> },
 }
 
 impl Manager {
@@ -46,11 +48,11 @@ impl Manager {
         let mut reader = BufReader::new(reader);
         let holder = match keeper {
             Keeper::Here(holder) => holder,
-            Keeper::Hub => {
+            Keeper::Hub { device } => {
                 let at_hub = self.write_at_hub(
                     &mut writer,
                     &mut reader,
-                    request_id,
+                    (request_id, device),
                     writing,
                     scope.as_ref(),
                 );
@@ -66,30 +68,34 @@ impl Manager {
     }
 
     /// Take `writing`'s bytes from the client and send them to the hub,
-    /// whose answer goes back to the client as it comes.
+    /// whose answer goes back to the client as it comes: a shared entry,
+    /// or one of the device `device`'s own.
     async fn write_at_hub(
         &self,
         writer: &mut (impl AsyncWrite + Unpin),
         reader: &mut (impl AsyncBufRead + Unpin),
-        request_id: u64,
+        (request_id, device): (u64, Option<DeviceId>),
         writing: Writing,
         scope: Option<&ScopeToken>,
     ) -> Result<()> {
         let Writing { app, write, size } = writing;
         let method = AppMethod::WriteAppEntry {
             app,
-            scope: AppScope::Shared,
+            scope: match device {
+                Some(_) => AppScope::Device,
+                None => AppScope::Shared,
+            },
             write,
             size,
         };
         let sent = async {
             // The hub checks the write before its bytes come, and again as
             // it takes them.
-            if let Some(refusal) = self.refused_at_hub(method.clone()).await? {
+            if let Some(refusal) = self.refused_at_hub(method.clone(), device.clone()).await? {
                 return Ok(Err(refusal));
             }
             let bytes = ask_bytes(writer, reader, request_id, size).await?;
-            (self.app_request_at_hub(method, Some(&bytes)).await).map(Ok)
+            (self.app_request_at_hub(method, device, Some(&bytes)).await).map(Ok)
         };
         let incoming = match sent.await {
             Ok(Ok(incoming)) => incoming,

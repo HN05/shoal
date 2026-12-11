@@ -30,9 +30,10 @@ pub enum HubMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<String>,
     },
-    /// Revoke the credential of the member `member` names by ID or name.
-    /// Answers with [`super::Body::HubRevoked`].
-    RevokeHubMember { member: String },
+    /// Revoke what `target` names: a device by its ID, a client by its
+    /// origin or app ID, else a machine by its number, name or ID. Answers
+    /// with [`super::Body::NetworkRevoked`].
+    Revoke { target: String },
     /// Rename the member `member` names by ID or name to `name`. Answers
     /// with [`super::Body::HubRenamed`].
     RenameHubMember { member: String, name: String },
@@ -66,7 +67,7 @@ impl HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => false,
@@ -80,7 +81,7 @@ impl HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => false,
@@ -97,7 +98,7 @@ impl HubMethod {
             | Self::LeaveHub
             | Self::HubMembers
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::AnswerPlacement { .. } => Lifetime::Reply,
         }
@@ -110,7 +111,7 @@ impl HubMethod {
             | Self::LeaveHub
             | Self::HubMembers
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => Forwarding::Never,
@@ -124,7 +125,7 @@ impl HubMethod {
             | Self::LeaveHub
             | Self::HubMembers
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => None,

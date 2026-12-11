@@ -47,6 +47,7 @@ impl Operation {
             Self::Hub(method) => method.repeatable(),
             Self::App(method) => method.repeatable(),
             Self::Machine(method) => method.repeatable(),
+            Self::Device(method) => method.repeatable(),
         }
     }
 }

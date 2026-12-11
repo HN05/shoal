@@ -1198,6 +1198,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     // A step's command, which inherits the job's scope, neither reports
     // signals nor cancels the run with one.

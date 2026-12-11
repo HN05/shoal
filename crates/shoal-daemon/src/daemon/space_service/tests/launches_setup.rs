@@ -18,6 +18,7 @@ fn caller(starter: &crate::model::Space) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

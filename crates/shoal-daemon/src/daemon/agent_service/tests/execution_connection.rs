@@ -64,6 +64,7 @@ async fn scoped_merge_answers_with_its_approval_request() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         },
         manager.gates.owned_operation().await,

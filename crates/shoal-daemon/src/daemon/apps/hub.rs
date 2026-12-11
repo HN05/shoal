@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use shoal_apps::{Holder, Watched, Watcher, frames};
+use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{
     apps::store::AppScope,
     hub::link::Call,
@@ -32,24 +33,36 @@ impl Manager {
         Ok(membership::load(&self.store.state()).is_some())
     }
 
-    /// The stream the hub answers `method` on, a write with `bytes`.
+    /// The stream the hub answers `method` on, for the device `device`,
+    /// a write with `bytes`.
     pub(crate) async fn app_request_at_hub(
         &self,
         method: AppMethod,
+        device: Option<DeviceId>,
         bytes: Option<&[u8]>,
     ) -> Result<Incoming> {
         let data = bytes.map(<[u8]>::to_vec);
         let opened = async {
             let calls = self.hub.hub_calls().await?;
-            (calls.stream(Call::App { method, data })).await
+            let call = Call::App {
+                method,
+                device,
+                data,
+            };
+            calls.stream(call).await
         };
         (opened.await).map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
     }
 
-    /// The hub's refusal of the write of a shared entry `method` names,
-    /// before its bytes go; none once the hub would take it.
-    pub(crate) async fn refused_at_hub(&self, method: AppMethod) -> Result<Option<Body>> {
-        let mut incoming = self.app_request_at_hub(method, None).await?;
+    /// The hub's refusal of the write `method` names, of the device
+    /// `device`'s or a shared entry, before its bytes go; none once the hub
+    /// would take it.
+    pub(crate) async fn refused_at_hub(
+        &self,
+        method: AppMethod,
+        device: Option<DeviceId>,
+    ) -> Result<Option<Body>> {
+        let mut incoming = self.app_request_at_hub(method, device, None).await?;
         let mut answer = FrameBuffer::default();
         let read = async {
             while let Some(bytes) = incoming.next().await? {
@@ -67,19 +80,19 @@ impl Manager {
         })
     }
 
-    /// Answer `method`, a request of the shared entries from a caller with
-    /// the scope token `scope`, on `stream` with the hub's answer as it
-    /// comes; `held` while the caller holds an operation until it ends.
+    /// Answer `method`, a request of the entries the hub keeps from a
+    /// caller with the scope token `scope`, or of the device `device`'s
+    /// own, on `stream` with the hub's answer as it comes; `held` while the
+    /// caller holds an operation until it ends.
     pub(crate) async fn relay_from_hub(
         &self,
         stream: UnixStream,
-        request_id: u64,
-        scope: Option<ScopeToken>,
-        method: AppMethod,
+        (request_id, scope): (u64, Option<ScopeToken>),
+        (method, device): (AppMethod, Option<DeviceId>),
         held: bool,
     ) -> Result<()> {
         let (mut reader, mut writer) = stream.into_split();
-        let incoming = match self.app_request_at_hub(method, None).await {
+        let incoming = match self.app_request_at_hub(method, device, None).await {
             Ok(incoming) => incoming,
             Err(error) => {
                 let body = answer::failure(&error);
@@ -95,19 +108,21 @@ impl Manager {
         relayed.relay(&mut reader, &mut writer, incoming).await
     }
 
-    /// As the hub, answer a member's `method`, a write with `data`, on
-    /// `out`. A machine keeps its own entries, so the hub answers only for
-    /// the shared ones.
+    /// As the hub, answer a member's `method`, for the device `device` it
+    /// vouches for, a write with `data`, on `out`. A machine keeps its own
+    /// entries, so the hub answers only for the shared ones and devices'.
     pub(crate) fn serve_app_request(
         self: &Arc<Self>,
         method: AppMethod,
+        device: Option<DeviceId>,
         data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()> {
-        let holder = match method.kept_in() {
-            Some(AppScope::Shared) => Holder::Shared,
-            Some(AppScope::Device) => anyhow::bail!("a machine keeps its own entries"),
-            None => anyhow::bail!("an app reads its config from the machine it runs on"),
+        let holder = match (method.kept_in(), device) {
+            (Some(AppScope::Shared), _) => Holder::Shared,
+            (Some(AppScope::Device), Some(device)) => Holder::Device(device),
+            (Some(AppScope::Device), None) => anyhow::bail!("a machine keeps its own entries"),
+            (None, _) => anyhow::bail!("an app reads its config from the machine it runs on"),
         };
         let manager = self.clone();
         tokio::spawn(async move { manager.answer_on_link(holder, method, data, out).await });

@@ -446,10 +446,13 @@ impl Hub {
         Ok((calls, Call::ServeStream { request }))
     }
 
-    /// What this machine vouches for `caller`: the user, or a space's
-    /// process with whether it reads and controls every space and its
-    /// effective permissions.
+    /// What this machine vouches for `caller`: the user, a device, or a
+    /// space's process with whether it reads and controls every space and
+    /// its effective permissions.
     pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
+        if let Some(device) = &caller.device {
+            return Ok(Vouched::Device(device.clone()));
+        }
         // The root, whose processes carry no token, is vouched for as the
         // user.
         if !caller.carries_token() {

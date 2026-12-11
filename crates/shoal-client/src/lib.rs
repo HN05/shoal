@@ -19,6 +19,7 @@ pub mod config;
 pub mod connection;
 pub mod conversions;
 pub mod demos;
+pub mod devices;
 pub mod diffs;
 pub mod edits;
 pub mod events;

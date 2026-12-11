@@ -92,6 +92,7 @@ fn scoped(workspace: &Workspace) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

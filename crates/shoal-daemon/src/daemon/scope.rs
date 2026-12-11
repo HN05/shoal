@@ -10,6 +10,7 @@ use shoal_daemon_base::callers::Requester;
 pub(crate) use shoal_daemon_base::callers::reach::Need;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::devices::VouchedDevice;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -32,18 +33,38 @@ pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<C
 
 /// Resolve `token`, which may stand for a caller another machine vouches
 /// for, and confine `method` to the spaces the caller's scope reaches, as
-/// `docs/design/spaces.md` defines it. Optional space filters default
-/// to the caller's own; other targets must name one of them. A request
-/// without a token is the user's.
+/// [`confine`] does. A request without a token is the user's.
 pub(crate) async fn authorize(
     manager: &Manager,
     token: Option<&ScopeToken>,
     method: &mut impl Scoped,
 ) -> Result<Caller> {
-    let caller = match token {
-        Some(token) => caller_of(manager, token).await?,
-        None => Caller::root().clone(),
-    };
+    let caller = sender(manager, token, None).await?;
+    confine(manager, caller, method).await
+}
+
+/// The caller that sent a request: the device the gateway vouched for,
+/// else the one `token` stands for, the user without one.
+pub(crate) async fn sender(
+    manager: &Manager,
+    token: Option<&ScopeToken>,
+    device: Option<&VouchedDevice>,
+) -> Result<Caller> {
+    Ok(match (device, token) {
+        (Some(device), _) => Caller::device(device.clone()),
+        (None, Some(token)) => caller_of(manager, token).await?,
+        (None, None) => Caller::root().clone(),
+    })
+}
+
+/// Confine `method` to the spaces `caller`'s scope reaches, as
+/// `docs/design/spaces.md` defines it. Optional space filters default to
+/// the caller's own; other targets must name one of them.
+pub(crate) async fn confine(
+    manager: &Manager,
+    caller: Caller,
+    method: &mut impl Scoped,
+) -> Result<Caller> {
     // A scope that reaches every space confines no request.
     if caller.controls_every_space() {
         return Ok(caller);
@@ -247,6 +268,7 @@ impl Scoped for Operation {
             Operation::Hub(method) => method.scope(manager, caller).await,
             Operation::App(method) => method.scope(manager, caller).await,
             Operation::Machine(method) => method.scope(manager, caller).await,
+            Operation::Device(method) => method.scope(manager, caller).await,
         }
     }
 
@@ -292,6 +314,7 @@ impl Scoped for Operation {
             Operation::Hub(method) => method.question(),
             Operation::App(method) => method.question(),
             Operation::Machine(method) => method.question(),
+            Operation::Device(method) => method.question(),
         }
     }
 

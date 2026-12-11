@@ -22,6 +22,7 @@ fn a_scoped_verdict_is_the_space_s_own_post_and_the_user_s_is_not() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     assert_eq!(own_posts(&approval, &scoped, posted()), posted());
     assert!(own_posts(&approval, Caller::root(), posted()).is_empty());

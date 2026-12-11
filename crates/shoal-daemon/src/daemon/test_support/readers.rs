@@ -44,6 +44,7 @@ pub(crate) async fn workspace_beside_readers(
             granted: None,
             access: Access::Full,
             vouched: None,
+            device: None,
         };
         manager
             .agents

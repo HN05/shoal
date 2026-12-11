@@ -89,7 +89,8 @@ impl Influencing for Operation {
             | Self::Trigger(_)
             | Self::Hub(_)
             | Self::App(_)
-            | Self::Machine(_) => None,
+            | Self::Machine(_)
+            | Self::Device(_) => None,
         }
     }
 }

@@ -138,6 +138,7 @@ async fn a_scoped_relink_checks_its_related_items_as_links_do() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let manager = &fixture.manager;
     let warnings = (manager

@@ -4,7 +4,11 @@ use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{
+    devices::{Keeping, Kept},
+    hub::NetworkRevoked,
+    space_names::SpaceSelector,
+};
 use tokio::net::UnixStream;
 
 use super::super::{
@@ -35,9 +39,7 @@ pub(super) async fn handle(
             Body::Updating(manager.hub.update_through_hub(&**manager, version).await?)
         }
         HubMethod::HubMembers => Body::HubOverview(manager.hub.hub_overview(&**manager).await?),
-        HubMethod::RevokeHubMember { member } => {
-            Body::HubRevoked(manager.hub.revoke_hub_member(&**manager, member).await?)
-        }
+        HubMethod::Revoke { target } => Body::NetworkRevoked(revoke(manager, target).await?),
         HubMethod::RenameHubMember { member, name } => Body::HubRenamed(
             manager
                 .hub
@@ -90,6 +92,23 @@ async fn serve_placement(
     }
 }
 
+/// Revoke what `target` names: a device or client the records hold, else
+/// a machine.
+async fn revoke(manager: &Manager, target: String) -> Result<NetworkRevoked> {
+    let Kept::Listed(clients) = manager.keep_devices(Keeping::List).await?.0 else {
+        anyhow::bail!("the records answered a listing with another answer");
+    };
+    Ok(match shoal_devices::named(&clients, &target) {
+        Some(revocation) => {
+            NetworkRevoked::Devices(super::devices::revoke(manager, revocation).await?)
+        }
+        None => {
+            let revoked = manager.hub.revoke_hub_member(manager, target).await?;
+            NetworkRevoked::Machine(Box::new(revoked))
+        }
+    })
+}
+
 /// Refuse `caller` what `method` does that its space may not.
 async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Result<()> {
     match method {
@@ -107,7 +126,7 @@ async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Re
         HubMethod::PairHub
         | HubMethod::JoinHub { .. }
         | HubMethod::LeaveHub
-        | HubMethod::RevokeHubMember { .. }
+        | HubMethod::Revoke { .. }
         | HubMethod::RenameHubMember { .. } => Err(Refusal::new(
             Reason::NotReady,
             "only the user's own terminal pairs, joins, leaves, revokes and renames the network's machines",
@@ -124,7 +143,7 @@ impl Checked for HubMethod {
             | Self::LeaveHub
             | Self::HubMembers
             | Self::UpdateHub { .. }
-            | Self::RevokeHubMember { .. }
+            | Self::Revoke { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => None,

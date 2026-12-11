@@ -26,7 +26,7 @@ says how the layers merge.
 Apps keep their data in Shoal without Shoal knowing them. Every daemon keeps an
 app store: entries per app, each holding bytes with a content type under a
 path-like key. An entry is shared across the user's machines and devices, or
-one device's own. The daemon keeps the entries in its state directory, reached
+one machine's or [device](devices.md)'s own. The daemon keeps the entries in its state directory, reached
 only through the protocol, and never reads their bytes. The
 [`[machine.app_store]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#app-store)
 limits cap each entry and each app's entries.
@@ -55,6 +55,10 @@ A machine that joins a hub keeps its own entries. It sends requests of shared
 entries to the hub over its link, on a stream of the link when the answer goes
 on, as an entry's bytes or a watch do. The shared entries it held before it
 joined stay in its state directory, out of reach while it is a member.
+
+A device's own entries are kept with the devices: on the hub, or on the
+local daemon without one. The daemon keys them by the device's ID, which the
+request's caller carries, and removes them with the device.
 
 ## The crate's boundary
 

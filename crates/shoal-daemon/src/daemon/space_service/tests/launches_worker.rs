@@ -255,6 +255,7 @@ async fn a_scoped_caller_replaces_no_stopped_agent_of_its_own_space() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
 
     let launched = start_in(&workspace, true);

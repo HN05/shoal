@@ -40,6 +40,7 @@ async fn workspace_processes_create_workspaces_at_a_commit_only_below_their_own(
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;
@@ -148,6 +149,7 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
             granted: None,
             access: Access::Full,
             vouched: None,
+            device: None,
         };
         let head = head.clone();
         async move {
@@ -250,6 +252,7 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await

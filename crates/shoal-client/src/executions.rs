@@ -49,6 +49,7 @@ pub async fn reattach(paths: &Paths, request: &Reattach) -> Reattached {
         id: 1,
         method: Method::Reattach(protocol::Reattachment::Reattach(request.clone())),
         scope: None,
+        gateway: None,
     };
     if protocol::write(&mut writer, &request).await.is_err() {
         return Reattached::Unreachable;

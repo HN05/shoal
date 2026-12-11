@@ -2,7 +2,8 @@ use anyhow::{Context as _, Result};
 use shoal_protocol::{
     connection::ProtocolMismatch,
     hub::{
-        Left, Membership, Overview, Renamed, Revoked, Updating, pairing::Pairing, placement::Asked,
+        Left, Membership, NetworkRevoked, Overview, Renamed, Updating, pairing::Pairing,
+        placement::Asked,
     },
     paths::Paths,
     placement::Placement,
@@ -49,8 +50,10 @@ pub async fn members(daemon: &impl Daemon) -> Result<Overview> {
     request(daemon, HubMethod::HubMembers).await
 }
 
-pub async fn revoke(daemon: &impl Daemon, member: String) -> Result<Revoked> {
-    request(daemon, HubMethod::RevokeHubMember { member }).await
+/// Revoke what `target` names: a device by its ID, a client by its origin
+/// or app ID, else a machine.
+pub async fn revoke(daemon: &impl Daemon, target: String) -> Result<NetworkRevoked> {
+    request(daemon, HubMethod::Revoke { target }).await
 }
 
 pub async fn rename(daemon: &impl Daemon, member: String, name: String) -> Result<Renamed> {

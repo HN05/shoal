@@ -29,6 +29,7 @@ async fn send(socket: &std::path::Path, method: impl Into<Method>) -> BufReader<
         id: 1,
         method: method.into(),
         scope: None,
+        gateway: None,
     };
     protocol::write(&mut stream, &request).await.unwrap();
     BufReader::new(stream)

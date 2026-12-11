@@ -22,6 +22,7 @@ async fn only_the_user_pauses_a_machine_which_admits_nothing_until_unpaused() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let mut pause = MachineMethod::PauseMachine { machine: None };
     assert!(pause.scope(&manager, &caller).await.is_err());
@@ -59,6 +60,7 @@ async fn only_the_user_caffeinates_a_machine() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let until = Some(crate::time::UnixTime::now() + Duration::from_secs(3600));
     let mut caffeinate = MachineMethod::CaffeinateMachine {
@@ -87,6 +89,7 @@ async fn any_caller_lists_this_machines_skills() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let mut list = MachineMethod::ListSkills { machine: None };
     assert!(list.scope(&manager, &caller).await.unwrap().is_none());

@@ -249,7 +249,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
             Some(Target::RunningDemos)
         }
         ("machine" | "machines", _, _) => Some(Target::Machines),
-        ("member", "network", _) => Some(Target::Machines),
+        ("member" | "target", "network", _) => Some(Target::Machines),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
         ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress") => Some(Target::Blockers),

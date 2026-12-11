@@ -7,6 +7,7 @@ mod membership;
 mod pairing;
 mod relay;
 mod renaming;
+mod revoking;
 mod rollouts;
 
 pub(in crate::cli::commands) use members::role_line;
@@ -19,7 +20,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: NetworkCommand)
         NetworkCommand::Join(args) => membership::join(&ctx.typed(&args), args).await,
         NetworkCommand::Leave(args) => membership::leave(&ctx.typed(&args)).await,
         NetworkCommand::Ls(args) => members::list(&ctx.typed(&args)).await,
-        NetworkCommand::Revoke(args) => members::revoke(&ctx.typed(&args), args.member).await,
+        NetworkCommand::Revoke(args) => revoking::revoke(&ctx.typed(&args), args).await,
         NetworkCommand::Rename(args) => renaming::rename(&ctx.typed(&args), args).await,
     }
 }

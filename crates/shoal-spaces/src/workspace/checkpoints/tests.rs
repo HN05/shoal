@@ -594,6 +594,7 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
         granted: None,
         access: shoal_daemon_base::callers::Access::Full,
         vouched: None,
+        device: None,
     };
     manager
         .spaces

@@ -72,6 +72,7 @@ async fn vouched_for(manager: &Manager, id: &SpaceId) -> Caller {
     };
     Caller {
         vouched: Some(Arc::new(vouched)),
+        device: None,
         ..Caller::of_space(id.clone())
     }
 }

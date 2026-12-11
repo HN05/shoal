@@ -460,6 +460,7 @@ async fn scoped_callers_mark_only_their_own_workspace() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

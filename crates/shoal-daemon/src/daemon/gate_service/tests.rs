@@ -80,6 +80,7 @@ async fn fixture_deciding_by(gate: &str) -> Fixture {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     Fixture {
         root,

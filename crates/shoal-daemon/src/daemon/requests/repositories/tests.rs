@@ -15,6 +15,7 @@ async fn a_scoped_process_here_carries_no_commits() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let mut method = RepositoryMethod::ReceiveCommits {
         origin: "https://example.test/team/app".into(),
@@ -45,6 +46,7 @@ async fn a_scoped_process_without_admin_previews_no_removal() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let mut method = RepositoryMethod::PreviewRepositoryRemoval {
         repository: (&repo.id).into(),

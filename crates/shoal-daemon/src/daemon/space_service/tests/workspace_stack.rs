@@ -65,6 +65,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

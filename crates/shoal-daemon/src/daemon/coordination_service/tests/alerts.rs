@@ -71,6 +71,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
         )
         .await;

@@ -59,6 +59,7 @@ fn caller(id: &SpaceId) -> shoal_daemon::test_daemon::Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 
@@ -187,6 +188,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
                 granted: None,
                 access: Access::Full,
                 vouched: None,
+                device: None,
             },
             shoal_protocol::protocol::AlertTarget::Up,
             "Ready for review".into(),

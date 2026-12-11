@@ -39,6 +39,7 @@ mod battery;
 mod compression;
 mod cut_off_jobs;
 pub mod daemon;
+mod device_links;
 pub mod directory;
 mod escalation;
 mod follow_ups;

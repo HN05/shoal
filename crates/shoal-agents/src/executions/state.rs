@@ -188,6 +188,7 @@ impl Connections<'_> {
                     granted: None,
                     access: Access::Full,
                     vouched: None,
+                    device: None,
                 },
             )
             .await;

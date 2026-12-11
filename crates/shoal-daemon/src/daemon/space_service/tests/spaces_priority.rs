@@ -38,6 +38,7 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let selector = SpaceSelector::id(&child.id);
     let urgent = |caller: Caller| {
@@ -152,6 +153,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let refused = manager
         .spaces
@@ -183,6 +185,7 @@ async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let given = |caller| manager.spaces.given_priority(&*manager, caller, None);
     assert_eq!(given(&caller).await.unwrap(), None);
@@ -262,6 +265,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let branch = child.workspace.branch().cloned().unwrap();
     let reopened = manager

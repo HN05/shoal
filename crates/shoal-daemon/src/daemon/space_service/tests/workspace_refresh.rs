@@ -395,6 +395,7 @@ fn caller(space: &SpaceId, execution: &str) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

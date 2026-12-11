@@ -1,6 +1,7 @@
 //! Who sends the daemon a request: the space, and the tracked execution if
 //! any, that its scope token belongs to. A request without a token comes
-//! from the root, the caller at space 0.
+//! from the root, the caller at space 0, as does a device's, which carries
+//! the device.
 pub mod reach;
 mod requester;
 
@@ -10,6 +11,7 @@ use crate::config::permissions::PermissionKey;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::Grant;
+use shoal_protocol::devices::VouchedDevice;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
@@ -30,6 +32,9 @@ pub struct Caller {
     /// there, with the request it forwarded: what it reads and controls, and
     /// its permissions, which decide that request and no other.
     pub vouched: Option<Arc<VouchedSpace>>,
+    /// The device it is, which acts as the user, as the gateway, or the
+    /// machine that forwarded its request, vouches.
+    pub device: Option<VouchedDevice>,
 }
 
 /// What a caller may change of what its scope reaches.
@@ -62,6 +67,15 @@ impl Caller {
             granted: None,
             access: Access::Full,
             vouched: None,
+            device: None,
+        }
+    }
+
+    /// The device `device`, which acts as the user.
+    pub fn device(device: VouchedDevice) -> Self {
+        Self {
+            device: Some(device),
+            ..Self::of_space(SpaceId::root())
         }
     }
 
@@ -77,6 +91,7 @@ impl Caller {
                 false => Access::Full,
             },
             vouched: Some(Arc::new(vouched)),
+            device: None,
         }
     }
 

@@ -16,6 +16,7 @@ mod containers;
 mod conversions;
 pub(super) mod daemon;
 mod demos;
+mod devices;
 mod diffs;
 mod edits;
 mod executions;
@@ -141,7 +142,8 @@ pub(super) async fn handle(
         }
         Operation::Trigger(method) => triggers::handle(&server.manager, method, caller).await,
         Operation::Hub(method) => hub::handle(&server.manager, method, caller).await,
-        Operation::App(method) => apps::handle(&server.manager, method, scope).await,
+        Operation::App(method) => apps::handle(&server.manager, method, caller, scope).await,
         Operation::Machine(method) => machines::handle(&server.manager, method, caller).await,
+        Operation::Device(method) => devices::handle(&server.manager, method, caller).await,
     }
 }

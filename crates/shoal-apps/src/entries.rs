@@ -1,9 +1,12 @@
 //! The store's records of app entries. A change applies only from the
 //! revision its writer read.
+use std::collections::HashSet;
+
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::config::machine::AppStore;
+use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::apps::{
     AppName,
     store::{AppScope, ContentType, Entry, EntryKey, KeyPrefix, Revision, Stored, Write},
@@ -62,7 +65,8 @@ const BY_HOLDER: Index<StoredEntry> = Index {
 pub(crate) struct StoredEntry {
     app: AppName,
     scope: AppScope,
-    /// The paired device whose own entry it is, as the hub keeps it.
+    /// The device whose own entry it is, as the daemon that keeps the
+    /// devices holds it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     device: String,
     key: EntryKey,
@@ -109,14 +113,18 @@ pub enum Holder {
     Shared,
     /// This machine's own.
     Own,
+    /// A device's own, which the daemon that keeps the devices holds.
+    Device(DeviceId),
 }
 
 impl Holder {
-    /// Whose entries in `scope` this daemon's own callers reach.
-    pub fn own(scope: AppScope) -> Self {
-        match scope {
-            AppScope::Shared => Self::Shared,
-            AppScope::Device => Self::Own,
+    /// Whose entries in `scope` this daemon's caller reaches: the device
+    /// `device` it is, else this machine's own caller.
+    pub fn of(scope: AppScope, device: Option<&DeviceId>) -> Self {
+        match (scope, device) {
+            (AppScope::Shared, _) => Self::Shared,
+            (AppScope::Device, None) => Self::Own,
+            (AppScope::Device, Some(device)) => Self::Device(device.clone()),
         }
     }
 
@@ -125,7 +133,24 @@ impl Holder {
         match self {
             Self::Shared => (AppScope::Shared, ""),
             Self::Own => (AppScope::Device, ""),
+            Self::Device(device) => (AppScope::Device, device.as_str()),
         }
+    }
+}
+
+/// Remove the own entries of every device but those of `kept`, of every
+/// app, in the transaction that removes the others.
+pub fn forget_other_devices(tx: &shoal_store::Write<'_>, kept: &HashSet<DeviceId>) {
+    let state = tx.state();
+    let gone = |entry: &&StoredEntry| {
+        let device = DeviceId::from(entry.device.clone());
+        entry.scope == AppScope::Device && !entry.device.is_empty() && !kept.contains(&device)
+    };
+    let held = (state.all::<EntryKind>())
+        .filter(gone)
+        .map(<EntryKind as shoal_store::kinds::Kind>::key);
+    for key in held.collect::<Vec<_>>() {
+        tx.remove(&EntryWriter::new(), &key);
     }
 }
 

@@ -201,7 +201,7 @@ fn the_hub_refuses_a_revoked_credential() {
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
     let revoked = hub.json(&["network", "revoke", "2"]);
-    assert_eq!(revoked["member"]["name"], "laptop");
+    assert_eq!(revoked["machine"]["member"]["name"], "laptop");
     let role = laptop.role_once(|role| {
         role["connected"] == false
             && role["problem"]
@@ -397,7 +397,7 @@ fn a_machine_that_revokes_itself_hears_that_it_did() {
     let membership = laptop.join_through_command(&hub, "laptop");
     laptop.connected();
     let revoked = laptop.json(&["network", "revoke", membership["member"].as_str().unwrap()]);
-    assert_eq!(revoked["member"]["id"], membership["member"]);
+    assert_eq!(revoked["machine"]["member"]["id"], membership["member"]);
     laptop.role_once(|role| {
         (role["problem"].as_str()).is_some_and(|problem| problem.contains("revoked"))
     });

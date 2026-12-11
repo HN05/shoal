@@ -176,6 +176,11 @@ impl Manager {
             inventories.clone(),
         ));
         let apps = shoal_apps::Apps::new(store.clone(), config_state.clone());
+        let devices = shoal_devices::Devices::new(
+            store.clone(),
+            Arc::new(super::devices_service::DeviceEntries),
+        );
+        let gateway = shoal_devices::gateway_credential()?;
         let demos = shoal_demos::Demos::new(
             store.clone(),
             (paths.clone(), config_state.inherited().clone()),
@@ -239,6 +244,8 @@ impl Manager {
             file_access,
             hub,
             apps,
+            devices,
+            gateway,
             demos,
             skills,
             forges,

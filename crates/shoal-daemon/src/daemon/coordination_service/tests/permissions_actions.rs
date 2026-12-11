@@ -17,6 +17,7 @@ fn caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     }
 }
 

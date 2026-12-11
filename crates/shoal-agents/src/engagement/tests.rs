@@ -121,6 +121,7 @@ async fn a_coordinators_request_is_not_the_users_interaction() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let space = SpaceSelector::id(&id);
     (fixture

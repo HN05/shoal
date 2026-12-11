@@ -55,6 +55,7 @@ impl Checked for Operation {
             Self::Hub(method) => method.target_check(),
             Self::App(method) => method.target_check(),
             Self::Machine(method) => method.target_check(),
+            Self::Device(method) => method.target_check(),
         }
     }
 }

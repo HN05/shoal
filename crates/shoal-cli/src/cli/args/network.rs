@@ -20,7 +20,11 @@ pub enum NetworkCommand {
     Leave(NetworkLeaveArgs),
     /// List the network's machines, with the hub's listener.
     Ls(NetworkLsArgs),
-    /// Revoke the credential of a machine, named by its number, ID or name.
+    /// Revoke a machine's credential, a device, or a client with its devices.
+    ///
+    /// It takes a machine's number, name or ID, a device's ID, or a client's origin or app ID.
+    /// Without one, it picks among the machines, or among the clients and devices with
+    /// --devices. A revoked client's next sign-in asks for approval again.
     Revoke(NetworkRevokeArgs),
     /// Rename a machine, named by its number, ID or name.
     ///
@@ -41,7 +45,14 @@ pub struct NetworkLsArgs {}
 
 #[derive(Debug, Args)]
 pub struct NetworkRevokeArgs {
-    pub member: String,
+    /// A machine's number, name or ID, a device's ID, or a client's origin or app ID.
+    pub target: Option<String>,
+    /// Pick among the clients and devices instead of the machines.
+    #[arg(long, conflicts_with = "target")]
+    pub devices: bool,
+    /// With --devices, revoke every device.
+    #[arg(short = 'A', long, requires = "devices", conflicts_with = "target")]
+    pub all: bool,
 }
 
 #[derive(Debug, Args)]

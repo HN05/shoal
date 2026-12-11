@@ -42,11 +42,13 @@ mod connections;
 mod coordination_service;
 mod daemon_exit;
 pub(crate) mod demos;
+mod devices_service;
 pub(crate) mod disk;
 mod elsewhere;
 pub mod environment;
 mod exit_wait;
 pub(crate) mod gate_service;
+mod gateway;
 mod http_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
@@ -159,6 +161,10 @@ pub struct Manager {
     pub(crate) file_access: Arc<file_access::FileAccess>,
     pub hub: Arc<shoal_hub::Hub>,
     pub apps: shoal_apps::Apps,
+    pub devices: shoal_devices::Devices,
+    /// What the gateway this daemon starts presents, which only this
+    /// daemon run knows.
+    pub(crate) gateway: shoal_protocol::devices::GatewayCredential,
     pub demos: shoal_demos::Demos,
     pub skills: Arc<shoal_skills::Skills>,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
@@ -270,6 +276,12 @@ pub async fn run(
         overload::run(manager.agents.clone(), manager)
     });
     spawn_supervised(&mut background, &manager, "disk monitor", disk::run);
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "device expiry",
+        devices_service::expire,
+    );
     #[cfg(target_os = "linux")]
     spawn_supervised(&mut background, &manager, "OOM scores", |manager| {
         oom_scores::run(manager.agents.clone(), manager)
@@ -786,6 +798,10 @@ async fn answer_request(
     };
     let mismatches = &server.mismatches;
     let name = format!("request {name}");
+    if request.gateway.is_some() && !matches!(request.method, Method::Operation(_)) {
+        let refused = answer::failure(&gateway::only_operations());
+        return answer::reply(&mut stream, request.id, refused).await;
+    }
     let mut operation = match request.method {
         // Wrappers from any release reattach, and their launch scope does not
         // survive the restart; the record and token they present prove ownership.
@@ -846,7 +862,17 @@ async fn answer_request(
     if !(mismatches.speaks(&server.manager, &mut stream, request.id, request.protocol)).await? {
         return Ok(());
     }
-    let routing = elsewhere::Routing::of(&server, &operation, scope)?;
+    let sent = gateway::sender(&server.manager, scope, request.gateway.as_ref()).await;
+    let mut device = match sent {
+        Ok(gateway::Sender::Scoped) => None,
+        Ok(gateway::Sender::Device(device)) => Some(device),
+        Ok(gateway::Sender::Gateway) => {
+            return gateway::answer(stream, &server.manager, request.id, operation).await;
+        }
+        Err(error) => return answer::reply(&mut stream, request.id, answer::failure(&error)).await,
+    };
+    let vouched = device.as_ref().map(|device| device.vouched.clone());
+    let routing = elsewhere::Routing::of(&server, &operation, scope, vouched.clone())?;
     // A request the hub found no other machine for is handled here without
     // asking it again.
     let routing = match elsewhere::route(&server.manager, routing.as_ref(), &operation).await {
@@ -854,11 +880,16 @@ async fn answer_request(
         elsewhere::Routed::NoMachine => None,
         elsewhere::Routed::Elsewhere(answered) => {
             let request = (request.id, scope);
-            return elsewhere::write(stream, &server, request, answered, operation_guard).await;
+            let written = elsewhere::write(stream, &server, request, answered, operation_guard);
+            return gateway::until_revoked(&server.manager, device.as_deref_mut(), written).await;
         }
     };
     let routes = routing.is_some();
-    let caller = match scope::authorize(&server.manager, scope, &mut operation).await {
+    let authorized = async {
+        let caller = scope::sender(&server.manager, scope, vouched.as_ref()).await?;
+        scope::confine(&server.manager, caller, &mut operation).await
+    };
+    let caller = match authorized.await {
         Ok(caller) => caller,
         Err(error) => {
             let failed = elsewhere::Failed {
@@ -868,7 +899,8 @@ async fn answer_request(
                 caller: None,
                 operation: operation_guard,
             };
-            return elsewhere::answer(stream, &server, request.id, failed).await;
+            let answered = elsewhere::answer(stream, &server, request.id, failed);
+            return gateway::until_revoked(&server.manager, device.as_deref_mut(), answered).await;
         }
     };
     let reads_only = operation.reads_only();
@@ -878,7 +910,7 @@ async fn answer_request(
     }
     // Its scope narrowed what it names to IDs, which every machine reads.
     let routing = match routes {
-        true => elsewhere::Routing::of(&server, &operation, scope)?,
+        true => elsewhere::Routing::of(&server, &operation, scope, vouched)?,
         false => None,
     };
     let answer = requests::operation(&server, operation, &caller, scope);
@@ -895,9 +927,13 @@ async fn answer_request(
                 caller: Some(caller),
                 operation: operation_guard,
             };
-            elsewhere::answer(stream, &server, request.id, failed).await
+            let answered = elsewhere::answer(stream, &server, request.id, failed);
+            gateway::until_revoked(&server.manager, device.as_deref_mut(), answered).await
         }
-        Ok(answer) => (answer.send(stream, request.id, &server.manager, operation_guard)).await,
+        Ok(answer) => {
+            let sent = answer.send(stream, request.id, &server.manager, operation_guard);
+            gateway::until_revoked(&server.manager, device.as_deref_mut(), sent).await
+        }
     }
 }
 

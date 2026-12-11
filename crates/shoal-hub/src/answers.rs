@@ -286,10 +286,15 @@ impl Hub {
             Call::Stream { machine, request } => {
                 (self.route_stream(daemon, &machine, request, answering)).await?
             }
+            Call::Devices { keeping } => Reply::Devices(daemon.devices().keep(keeping).await?),
             Call::Tell { told } => self.route_told(&**daemon, &member.id, told).await?,
-            Call::App { method, data } => {
+            Call::App {
+                method,
+                device,
+                data,
+            } => {
                 let (out, _) = answering.streams(false);
-                (daemon.clone().apps()).serve_app_request(method, data, out)?;
+                (daemon.clone().apps()).serve_app_request(method, device, data, out)?;
                 Reply::Streaming
             }
             Call::Keep {
@@ -404,6 +409,7 @@ impl Hub {
             | Call::Stage { .. }
             | Call::StageCancelled { .. }
             | Call::Switch { .. }
+            | Call::DevicesRevoked { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
                     "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, rollouts, shared items and value commands to machines"

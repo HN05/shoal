@@ -16,7 +16,7 @@ mod migrations;
 mod watch;
 mod writes;
 
-pub use entries::Holder;
+pub use entries::{Holder, forget_other_devices};
 pub use link::frames;
 pub use migrations::SCHEMA;
 pub use watch::{Watched, Watcher};

@@ -1,176 +1,219 @@
 [
   {
-    "fetched": [
-      {
-        "last_at": 1795900000,
-        "machine": "fix-login",
-        "setting": "setting 0"
-      }
-    ],
-    "member": {
-      "availability": {
-        "availability": "always_on",
-        "reason": "set"
-      },
-      "capacity": {
-        "agents": [
-          "agents 0"
-        ],
-        "at_risk": true,
-        "away": true,
-        "default_agent": "claude",
-        "heavy_free": 3,
-        "heavy_waiting": 3,
-        "light_free": true,
-        "max_heavy_agents": 3,
-        "memory_free": 3,
-        "modes": [
-          {
-            "branch": true,
-            "label": "planned",
-            "name": "worker",
-            "repository": true,
-            "weight": "heavy",
-            "worktree": true
-          },
-          {
-            "branch": true,
-            "name": "chat",
-            "repository": false,
-            "weight": "light",
-            "worktree": false
-          }
-        ],
-        "paused": 3,
-        "repositories": [
-          {
-            "agents": [
-              "agents 0"
-            ],
-            "default_agent": "claude",
-            "demand": {
-              "busy_seconds": 3,
-              "heavy_waiting": 3
+    "machine": {
+      "fetched": [
+        {
+          "last_at": 1795900000,
+          "machine": "fix-login",
+          "setting": "setting 0"
+        }
+      ],
+      "member": {
+        "availability": {
+          "availability": "always_on",
+          "reason": "set"
+        },
+        "capacity": {
+          "agents": [
+            "agents 0"
+          ],
+          "at_risk": true,
+          "away": true,
+          "default_agent": "claude",
+          "heavy_free": 3,
+          "heavy_waiting": 3,
+          "light_free": true,
+          "max_heavy_agents": 3,
+          "memory_free": 3,
+          "modes": [
+            {
+              "branch": true,
+              "label": "planned",
+              "name": "worker",
+              "repository": true,
+              "weight": "heavy",
+              "worktree": true
             },
-            "modes": [
-              {
-                "branch": true,
-                "label": "planned",
-                "name": "worker",
-                "repository": true,
-                "weight": "heavy",
-                "worktree": true
+            {
+              "branch": true,
+              "name": "chat",
+              "repository": false,
+              "weight": "light",
+              "worktree": false
+            }
+          ],
+          "paused": 3,
+          "repositories": [
+            {
+              "agents": [
+                "agents 0"
+              ],
+              "default_agent": "claude",
+              "demand": {
+                "busy_seconds": 3,
+                "heavy_waiting": 3
               },
-              {
-                "branch": true,
-                "name": "chat",
-                "repository": false,
-                "weight": "light",
-                "worktree": false
-              }
-            ],
-            "origin": "git.example.com/owner/repo"
-          },
-          {
-            "origin": "git.example.com/owner/repo"
-          }
-        ]
-      },
-      "connected": true,
-      "exclusive": {
-        "busy_seconds": 3,
-        "heavy_waiting": 3,
-        "repositories": [
-          "repositories 0"
-        ]
-      },
-      "hub": true,
-      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-      "joined_at": 1795900000,
-      "last_seen": 1795900000,
-      "name": "fix-login",
-      "number": 10,
-      "speeds": {
-        "key0": 3
-      },
-      "version": "0.22.0"
-    }
-  },
-  {
-    "member": {
-      "connected": false,
-      "hub": false,
-      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-      "joined_at": 1795900060,
-      "last_seen": 1795900060,
-      "name": "laptop",
-      "number": 11,
-      "restarting_until": 1795900660,
-      "version": "0.22.1"
-    }
-  },
-  {
-    "fetched": [
-      {
-        "last_at": 1795900120,
-        "machine": "Plan",
-        "setting": "setting 2"
+              "modes": [
+                {
+                  "branch": true,
+                  "label": "planned",
+                  "name": "worker",
+                  "repository": true,
+                  "weight": "heavy",
+                  "worktree": true
+                },
+                {
+                  "branch": true,
+                  "name": "chat",
+                  "repository": false,
+                  "weight": "light",
+                  "worktree": false
+                }
+              ],
+              "origin": "git.example.com/owner/repo"
+            },
+            {
+              "origin": "git.example.com/owner/repo"
+            }
+          ]
+        },
+        "connected": true,
+        "exclusive": {
+          "busy_seconds": 3,
+          "heavy_waiting": 3,
+          "repositories": [
+            "repositories 0"
+          ]
+        },
+        "hub": true,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "joined_at": 1795900000,
+        "last_seen": 1795900000,
+        "name": "fix-login",
+        "number": 10,
+        "speeds": {
+          "key0": 3
+        },
+        "version": "0.22.0"
       }
-    ],
-    "member": {
-      "availability": {
-        "availability": "intermittent",
-        "percent": 5,
-        "reason": "connected"
-      },
-      "capacity": {
-        "heavy_free": 5,
-        "heavy_waiting": 5,
-        "light_free": true
-      },
-      "connected": true,
-      "exclusive": {
-        "busy_seconds": 5,
-        "heavy_waiting": 5,
-        "repositories": [
-          "repositories 2"
-        ]
-      },
-      "hub": true,
-      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
-      "joined_at": 1795900120,
-      "last_seen": 1795900120,
-      "name": "Plan",
-      "number": 12,
-      "speeds": {
-        "key2": 5
-      },
-      "unreported": {
-        "error": "cannot read memory: no such file",
-        "failed": "measure"
-      },
-      "version": "0.22.2"
     }
   },
   {
-    "member": {
-      "availability": {
-        "availability": "intermittent",
-        "battery": false,
-        "reason": "new"
+    "machine": {
+      "member": {
+        "connected": false,
+        "hub": false,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "joined_at": 1795900060,
+        "last_seen": 1795900060,
+        "name": "laptop",
+        "number": 11,
+        "restarting_until": 1795900660,
+        "version": "0.22.1"
+      }
+    }
+  },
+  {
+    "machine": {
+      "fetched": [
+        {
+          "last_at": 1795900120,
+          "machine": "Plan",
+          "setting": "setting 2"
+        }
+      ],
+      "member": {
+        "availability": {
+          "availability": "intermittent",
+          "percent": 5,
+          "reason": "connected"
+        },
+        "capacity": {
+          "heavy_free": 5,
+          "heavy_waiting": 5,
+          "light_free": true
+        },
+        "connected": true,
+        "exclusive": {
+          "busy_seconds": 5,
+          "heavy_waiting": 5,
+          "repositories": [
+            "repositories 2"
+          ]
+        },
+        "hub": true,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "joined_at": 1795900120,
+        "last_seen": 1795900120,
+        "name": "Plan",
+        "number": 12,
+        "speeds": {
+          "key2": 5
+        },
+        "unreported": {
+          "error": "cannot read memory: no such file",
+          "failed": "measure"
+        },
+        "version": "0.22.2"
+      }
+    }
+  },
+  {
+    "machine": {
+      "member": {
+        "availability": {
+          "availability": "intermittent",
+          "battery": false,
+          "reason": "new"
+        },
+        "connected": false,
+        "hub": false,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "joined_at": 1795900180,
+        "last_seen": 1795900180,
+        "name": "fix-login",
+        "number": 13,
+        "unreported": {
+          "error": "cannot read memory: no such file",
+          "failed": "report"
+        },
+        "version": "0.22.3"
+      }
+    }
+  },
+  {
+    "devices": {
+      "client": {
+        "approved_at": 1795900000,
+        "approved_by": "HN05",
+        "id": "https://quay.example.com"
       },
-      "connected": false,
-      "hub": false,
-      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-      "joined_at": 1795900180,
-      "last_seen": 1795900180,
-      "name": "fix-login",
-      "number": 13,
-      "unreported": {
-        "error": "cannot read memory: no such file",
-        "failed": "report"
-      },
-      "version": "0.22.3"
+      "devices": [
+        {
+          "account": "HN05",
+          "client": "https://quay.example.com",
+          "grant": "user",
+          "id": "6b1f0c2e-9d3a-4c6e-8f1a-2b3c4d5e6f70",
+          "last_used": 1795900060,
+          "name": "Quay on iPhone",
+          "signed_in_at": 1795900000
+        }
+      ]
+    }
+  },
+  {
+    "devices": {
+      "devices": [
+        {
+          "account": "HN05",
+          "client": "https://quay.example.com",
+          "grant": "user",
+          "id": "6b1f0c2e-9d3a-4c6e-8f1a-2b3c4d5e6f71",
+          "last_used": 1795900120,
+          "name": "Quay",
+          "signed_in_at": 1795900000
+        }
+      ]
     }
   }
 ]

@@ -60,6 +60,7 @@ async fn setup_with(
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     (root, manager, workspace, caller)
 }
@@ -512,6 +513,7 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
         granted: None,
         access: Access::Full,
         vouched: None,
+        device: None,
     };
     let selected = SpaceSelector::id(&child.id);
     let outcome = manager
