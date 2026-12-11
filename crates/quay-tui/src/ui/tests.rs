@@ -258,3 +258,19 @@ fn a_session_held_from_its_end_tells_that_it_starts_earlier() {
         "{whole}"
     );
 }
+
+#[test]
+fn a_draft_shows_without_the_panel_that_is_open() {
+    let mut model = shown();
+    model.update(Msg::OpenPanel(quay_core::messages::PanelTab::Pr));
+    model.update(Msg::NewThread(quay_core::fixtures::REPOSITORY.into()));
+    let shell = Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    };
+    let draft = screen(&model, &shell, 80, 24);
+    assert!(
+        draft.contains("New thread in") && !draft.contains("gt next tab"),
+        "{draft}"
+    );
+}

@@ -77,15 +77,15 @@ impl Shown {
 pub fn draw(
     frame: &mut Frame,
     area: Rect,
-    title: Option<Line<'static>>,
+    title: Line<'static>,
     panel: &Panel,
     state: &PanelState,
     palette: Palette,
 ) -> usize {
     let columns = area.width as usize;
     let [head, _, tabs, _, body, _, foot] = Layout::vertical([
-        Constraint::Length(u16::from(title.is_some())),
-        Constraint::Length(u16::from(title.is_some())),
+        Constraint::Length(1),
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
@@ -93,9 +93,7 @@ pub fn draw(
         Constraint::Length(1),
     ])
     .areas(area);
-    if let Some(title) = title {
-        frame.render_widget(title, head);
-    }
+    frame.render_widget(title, head);
     frame.render_widget(bar(panel, palette), tabs);
     let cursor = state.cursor.min(rows(&panel.content).saturating_sub(1));
     let shown = shown(&panel.content, cursor, palette, columns);

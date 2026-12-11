@@ -1,6 +1,6 @@
 use shoal_protocol::item_numbers::ItemNumber;
 
-use crate::ui::{Drawn, Palette, Tick};
+use crate::ui::{Drawn, Palette, Tick, ViewDrawn};
 
 /// What the terminal client keeps that the core does not: where the keys
 /// go, and which part of each view shows.
@@ -152,13 +152,23 @@ impl Shell {
         self.sidebar.shown = true;
     }
 
-    /// Keep what the last frame could not show within what it drew.
+    /// Keep what the last frame could not show within what it drew. What
+    /// it did not draw keeps its place.
     pub fn fit(&mut self, drawn: Drawn) {
-        self.thread.at_top = self.thread.scroll >= drawn.timeline_overflow;
-        self.thread.scroll = self.thread.scroll.min(drawn.timeline_overflow);
-        self.panel.scroll = drawn.panel_first;
-        self.panel.cursor = (self.panel.cursor).min(drawn.panel_rows.saturating_sub(1));
-        self.items.cursor = (self.items.cursor).min(drawn.item_rows.saturating_sub(1));
+        match drawn.view {
+            Some(ViewDrawn::Thread { overflow }) => {
+                self.thread.at_top = self.thread.scroll >= overflow;
+                self.thread.scroll = self.thread.scroll.min(overflow);
+            }
+            Some(ViewDrawn::Panel { first, rows }) => {
+                self.panel.scroll = first;
+                self.panel.cursor = self.panel.cursor.min(rows.saturating_sub(1));
+            }
+            Some(ViewDrawn::Items { rows }) => {
+                self.items.cursor = self.items.cursor.min(rows.saturating_sub(1));
+            }
+            None => {}
+        }
         self.sidebar.cursor = (self.sidebar.cursor).min(drawn.sidebar_rows.saturating_sub(1));
         self.animated = drawn.animated;
     }
@@ -191,3 +201,6 @@ impl Shell {
         self.shown = thread;
     }
 }
+
+#[cfg(test)]
+mod tests;

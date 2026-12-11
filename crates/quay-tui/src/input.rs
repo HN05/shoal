@@ -80,10 +80,10 @@ impl<'a> Takes<'a> {
         if let Some(request) = request_over_view(shell, screen) {
             return Self::Request(request);
         }
-        match (shell.help, shell.focus, &screen.panel) {
+        match (shell.help, shell.focus, crate::panel::shown(screen)) {
             (true, ..) => Self::Help,
             (false, Focus::Sidebar, _) => Self::Sidebar,
-            (false, Focus::Thread, Some(panel)) => Self::Panel(panel),
+            (false, Focus::Thread, Some((_, panel))) => Self::Panel(panel),
             (false, Focus::Thread, None) => Self::Main,
         }
     }
@@ -249,8 +249,8 @@ fn handle_wheel(shell: &mut Shell, screen: &Screen, mouse: MouseEvent) -> Outcom
     if !Takes::of(shell, screen).is_pane() {
         return Outcome::none();
     }
-    match (&screen.panel, &screen.main) {
-        (Some(panel), _) => {
+    match (crate::panel::shown(screen), &screen.main) {
+        (Some((_, panel)), _) => {
             panel::wheel(&mut shell.panel, panel, up);
             Outcome::none()
         }

@@ -1,7 +1,21 @@
 use quay_core::{
     Msg,
-    views::panel::{Content, Loadable},
+    views::{
+        Main, Screen,
+        panel::{Content, Loadable, Panel},
+        thread::ThreadView,
+    },
 };
+
+/// The right panel of `screen` with the thread whose place it shows in.
+/// It shows in no other view's: a draft or a project's items show
+/// without it, and it shows again with the next thread.
+pub fn shown(screen: &Screen) -> Option<(&ThreadView, &Panel)> {
+    match (&screen.main, &screen.panel) {
+        (Main::Thread(view), Some(panel)) => Some((view, panel)),
+        _ => None,
+    }
+}
 
 /// How many rows of the panel's `content` open something.
 pub fn rows(content: &Content) -> usize {

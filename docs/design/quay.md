@@ -163,7 +163,8 @@ terminal that does not tell its colour shows no fills.
 
 The right panel shows in the thread's place, under the same title: the
 diff with each line's number, the files, the previews and the PRs, which
-open from the cursor.
+open from the cursor. A draft and a project's items show without it, and
+it shows again with the next thread.
 
 A project's open issues and PRs show in the main view, from the project's
 row. A row goes to the thread that works the item, or opens it on the forge.

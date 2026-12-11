@@ -615,3 +615,19 @@ fn the_wheel_scrolls_nothing_under_the_palette() {
     wheel(&mut shell, &mut model, MouseEventKind::ScrollUp);
     assert_eq!(shell.thread.scroll, 0);
 }
+
+#[test]
+fn a_draft_and_a_project_s_items_take_the_keys_from_an_open_panel() {
+    for (key, shows) in [("n", "a draft"), ("o", "the items")] {
+        let (mut shell, mut model) = (in_thread(), with_prs());
+        press(&mut shell, &mut model, &typed("hgg"));
+        press(&mut shell, &mut model, &typed(key));
+        let before = shell.panel.cursor;
+        press(&mut shell, &mut model, &typed("j"));
+        assert_eq!(shell.panel.cursor, before, "{shows} takes the keys");
+        assert!(
+            !matches!(model.screen().main, quay_core::views::Main::Thread(_)),
+            "{shows} shows"
+        );
+    }
+}

@@ -139,7 +139,7 @@ impl Client {
 
 /// The label of the panel's tab that `screen` shows.
 fn shown_panel_tab(screen: &quay_core::views::Screen) -> Option<&'static str> {
-    let panel = screen.panel.as_ref()?;
+    let (_, panel) = crate::panel::shown(screen)?;
     (panel.tabs.iter()).find_map(|tab| tab.selected.then_some(tab.label))
 }
 

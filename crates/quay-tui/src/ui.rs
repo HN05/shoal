@@ -43,22 +43,35 @@ pub struct Look {
     pub typing: bool,
 }
 
-/// What a frame could show, which the shell keeps its scrolls and cursors
+/// What a frame showed, which the shell keeps its scrolls and cursors
 /// within.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Drawn {
-    /// How many lines of the timeline lie above the frame's when it shows
-    /// the timeline's end.
-    pub timeline_overflow: usize,
     pub sidebar_rows: usize,
-    /// The line of the panel the frame shows first.
-    pub panel_first: usize,
-    /// How many rows of the panel open something.
-    pub panel_rows: usize,
-    /// How many open issues and PRs the frame lists.
-    pub item_rows: usize,
+    /// What the frame drew beside the sidebar that scrolls or has rows.
+    /// The shell keeps its place in what the frame did not draw.
+    pub view: Option<ViewDrawn>,
     /// Whether the frame shows work under way, whose mark moves.
     pub animated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewDrawn {
+    Thread {
+        /// How many lines of the timeline lie above the frame's when it
+        /// shows the timeline's end.
+        overflow: usize,
+    },
+    Panel {
+        /// The line of the panel the frame shows first.
+        first: usize,
+        /// How many rows of the panel open something.
+        rows: usize,
+    },
+    Items {
+        /// How many open issues and PRs the frame lists.
+        rows: usize,
+    },
 }
 
 /// Draw `screen` as `shell` shows it.
@@ -74,22 +87,43 @@ pub fn draw(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Drawn {
     }
     if let Some(area) = main_area {
         let area = notices::below(frame, area, screen, shell.failure.as_deref(), shell.copied);
-        draw_view(frame, area, screen, shell, &mut drawn);
+        drawn.view = draw_view(frame, area, screen, shell);
+        drawn.animated =
+            matches!(drawn.view, Some(ViewDrawn::Thread { .. })) && animated(&screen.main);
     }
     draw_overlay(frame, screen, shell);
     drawn
 }
 
-/// Draw what the keys go to beside the sidebar: the right panel while it
-/// is open, else the main view. `drawn` takes what the frame could show.
-fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell, drawn: &mut Drawn) {
-    if let Some(panel) = &screen.panel {
-        drawn.panel_first = draw_panel(frame, area, screen, panel, shell);
-        drawn.panel_rows = crate::panel::rows(&panel.content);
-    } else {
-        drawn.item_rows = item_rows(&screen.main);
-        drawn.timeline_overflow = draw_main(frame, area, &screen.main, shell);
-        drawn.animated = animated(&screen.main);
+/// Draw what the keys go to beside the sidebar: the right panel in the
+/// place of the thread it is open on, else the main view.
+fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell) -> Option<ViewDrawn> {
+    if let Some((view, panel)) = crate::panel::shown(screen) {
+        let area = thread::padded(area);
+        let title = thread::title(view, area.width as usize);
+        let first = panel::draw(frame, area, title, panel, &shell.panel, shell.palette);
+        let rows = crate::panel::rows(&panel.content);
+        return Some(ViewDrawn::Panel { first, rows });
+    }
+    match &screen.main {
+        Main::Thread(view) => {
+            let overflow = thread::draw(frame, area, view, shell);
+            Some(ViewDrawn::Thread { overflow })
+        }
+        Main::Draft(view) => {
+            draft::draw(frame, thread::padded(area), view, &shell.thread);
+            None
+        }
+        Main::Items(view) => {
+            let (area, state) = (thread::padded(area), &shell.items);
+            items::draw(frame, area, view, state, shell.palette);
+            let rows = items::rows(view).count();
+            Some(ViewDrawn::Items { rows })
+        }
+        Main::Empty => {
+            empty(frame, area);
+            None
+        }
     }
 }
 
@@ -105,55 +139,6 @@ fn draw_overlay(frame: &mut Frame, screen: &Screen, shell: &Shell) {
         overlay::requests::draw(frame, area, requests, choice, colours);
     } else if shell.help {
         overlay::help(frame, area, colours);
-    }
-}
-
-/// Draw `panel` in the thread's place, under the thread's title.
-fn draw_panel(
-    frame: &mut Frame,
-    area: Rect,
-    screen: &Screen,
-    panel: &quay_core::views::panel::Panel,
-    shell: &Shell,
-) -> usize {
-    let area = thread::padded(area);
-    let title = match &screen.main {
-        Main::Thread(view) => Some(thread::title(view, area.width as usize)),
-        Main::Draft(_) | Main::Empty | Main::Items(_) => None,
-    };
-    panel::draw(frame, area, title, panel, &shell.panel, shell.palette)
-}
-
-/// Draw `main`, and return how many lines of a thread's timeline lie above
-/// what shows at its end.
-fn draw_main(frame: &mut Frame, area: Rect, main: &Main, shell: &Shell) -> usize {
-    match main {
-        Main::Thread(view) => thread::draw(frame, area, view, shell),
-        Main::Draft(view) => {
-            draft::draw(frame, thread::padded(area), view, &shell.thread);
-            0
-        }
-        Main::Items(view) => {
-            items::draw(
-                frame,
-                thread::padded(area),
-                view,
-                &shell.items,
-                shell.palette,
-            );
-            0
-        }
-        Main::Empty => {
-            empty(frame, area);
-            0
-        }
-    }
-}
-
-fn item_rows(main: &Main) -> usize {
-    match main {
-        Main::Items(view) => items::rows(view).count(),
-        Main::Thread(_) | Main::Draft(_) | Main::Empty => 0,
     }
 }
 
