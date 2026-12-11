@@ -116,11 +116,13 @@ where
 /// Pass the daemon's bytes from `reader` to the app, and the app's binary
 /// messages to `writer`, as they come, until either side closes. Each text
 /// message is an access token, which `renew` renews the connection with.
+/// Each direction goes on while the other waits, so a side that writes
+/// before it reads blocks neither.
 async fn pass_on<S, Renewed>(
     socket: &mut S,
-    mut reader: impl AsyncRead + Unpin,
-    mut writer: impl AsyncWrite + Unpin,
-    mut renew: impl FnMut(String) -> Renewed,
+    reader: impl AsyncRead + Unpin,
+    writer: impl AsyncWrite + Unpin,
+    renew: impl FnMut(String) -> Renewed,
 ) -> Result<()>
 where
     S: Stream<Item = Result<Message, tungstenite::Error>>
@@ -128,29 +130,48 @@ where
         + Unpin,
     Renewed: Future<Output = Result<()>>,
 {
+    let (mut to_app, mut from_app) = socket.split();
+    tokio::select! {
+        answered = to_the_app(reader, &mut to_app) => answered,
+        sent = to_the_daemon(&mut from_app, writer, renew) => sent,
+    }
+}
+
+/// Pass the daemon's bytes from `reader` to the app until the daemon
+/// closes the connection.
+async fn to_the_app(
+    mut reader: impl AsyncRead + Unpin,
+    to_app: &mut (impl Sink<Message, Error = tungstenite::Error> + Unpin),
+) -> Result<()> {
     let mut chunk = vec![0u8; MOST_READ];
     loop {
-        tokio::select! {
-            read = reader.read(&mut chunk) => {
-                let read = read?;
-                if read == 0 {
-                    return Ok(());
-                }
-                socket.send(Message::binary(chunk[..read].to_vec())).await?;
-            }
-            message = socket.next() => {
-                let Some(message) = message.transpose()? else {
-                    return Ok(());
-                };
-                match message {
-                    Message::Binary(bytes) => writer.write_all(&bytes).await?,
-                    Message::Text(token) => renew(token.as_str().to_owned()).await?,
-                    Message::Close(_) => return Ok(()),
-                    Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
-                }
-            }
+        let read = reader.read(&mut chunk).await?;
+        if read == 0 {
+            return Ok(());
+        }
+        to_app.send(Message::binary(chunk[..read].to_vec())).await?;
+    }
+}
+
+/// Pass the app's binary messages to `writer`, and renew the connection
+/// with each text message, until the app closes the WebSocket.
+async fn to_the_daemon<Renewed>(
+    from_app: &mut (impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin),
+    mut writer: impl AsyncWrite + Unpin,
+    mut renew: impl FnMut(String) -> Renewed,
+) -> Result<()>
+where
+    Renewed: Future<Output = Result<()>>,
+{
+    while let Some(message) = from_app.next().await.transpose()? {
+        match message {
+            Message::Binary(bytes) => writer.write_all(&bytes).await?,
+            Message::Text(token) => renew(token.as_str().to_owned()).await?,
+            Message::Close(_) => return Ok(()),
+            Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
         }
     }
+    Ok(())
 }
 
 /// The next message that carries data.

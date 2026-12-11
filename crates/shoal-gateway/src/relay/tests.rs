@@ -4,12 +4,19 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
 
-/// The gateway's and the app's ends of one WebSocket.
-async fn sockets() -> (WebSocketStream<DuplexStream>, WebSocketStream<DuplexStream>) {
-    let (gateway, app) = tokio::io::duplex(1 << 20);
+/// The gateway's and the app's ends of one WebSocket, which buffers
+/// `capacity` bytes each way.
+async fn sockets_of(
+    capacity: usize,
+) -> (WebSocketStream<DuplexStream>, WebSocketStream<DuplexStream>) {
+    let (gateway, app) = tokio::io::duplex(capacity);
     let gateway = WebSocketStream::from_raw_socket(gateway, Role::Server, None).await;
     let app = WebSocketStream::from_raw_socket(app, Role::Client, None).await;
     (gateway, app)
+}
+
+async fn sockets() -> (WebSocketStream<DuplexStream>, WebSocketStream<DuplexStream>) {
+    sockets_of(1 << 20).await
 }
 
 #[tokio::test]
@@ -65,3 +72,57 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
     passed.unwrap();
     assert_eq!(*renewed.lock().unwrap(), ["next-access"]);
 }
+
+/// More than a socket's buffers hold, so a side that writes it all before
+/// it reads waits on the other.
+const PAST_THE_BUFFERS: usize = 4 << 20;
+
+#[tokio::test]
+async fn a_daemon_that_writes_before_it_reads_blocks_no_upload() {
+    let (mut gateway, app) = sockets_of(4096).await;
+    let (daemon, relayed) = UnixStream::pair().unwrap();
+    let (reader, writer) = relayed.into_split();
+    let (mut daemon_reader, mut daemon_writer) = daemon.into_split();
+    let renew = |_: String| std::future::ready(Ok(()));
+    let daemon_side = async {
+        daemon_writer
+            .write_all(&vec![1u8; PAST_THE_BUFFERS])
+            .await
+            .unwrap();
+        let mut uploaded = vec![0u8; PAST_THE_BUFFERS];
+        daemon_reader.read_exact(&mut uploaded).await.unwrap();
+        drop(daemon_writer);
+    };
+    let (mut app_sink, mut app_stream) = app.split();
+    let uploading = async {
+        for chunk in vec![2u8; PAST_THE_BUFFERS].chunks(MAX_FRAME / 2) {
+            app_sink
+                .send(Message::binary(chunk.to_vec()))
+                .await
+                .unwrap();
+        }
+    };
+    let downloading = async {
+        let mut downloaded = 0;
+        while downloaded < PAST_THE_BUFFERS {
+            let message = app_stream.next().await.unwrap().unwrap();
+            downloaded += message.into_data().len();
+        }
+    };
+    let relayed = async {
+        tokio::join!(
+            pass_on(&mut gateway, reader, writer, renew),
+            daemon_side,
+            uploading,
+            downloading
+        )
+    };
+
+    let (passed, (), (), ()) = tokio::time::timeout(HANG_GUARD, relayed)
+        .await
+        .expect("both directions moved");
+    passed.unwrap();
+}
+
+/// A guard against a hang, far longer than the relay needs.
+const HANG_GUARD: Duration = Duration::from_secs(120);
