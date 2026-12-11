@@ -1,0 +1,82 @@
+[
+  {
+    "git_profile": "work",
+    "mode": "worker",
+    "source": {
+      "base": "main",
+      "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "new"
+    },
+    "workspace_id": "workspace-0"
+  },
+  {
+    "source": {
+      "base": "main",
+      "branch": {
+        "name": "topic",
+        "remote": "origin"
+      },
+      "kind": "existing"
+    },
+    "workspace_id": "workspace-1"
+  },
+  {
+    "source": {
+      "branch": {
+        "name": "topic",
+        "remote": null
+      },
+      "kind": "existing"
+    },
+    "workspace_id": "workspace-2"
+  },
+  {
+    "source": {
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "commit"
+    },
+    "workspace_id": "workspace-3"
+  },
+  {
+    "git_profile": "work",
+    "source": {
+      "checkpoint": 3,
+      "kind": "copy",
+      "workspace": "source"
+    },
+    "workspace_id": "workspace-4"
+  },
+  {
+    "mode": "chat",
+    "source": {
+      "checkpoint": 2,
+      "kind": "restore"
+    },
+    "workspace_id": "workspace-5"
+  },
+  {
+    "source": {
+      "kind": "outside",
+      "path": "/elsewhere/topic"
+    },
+    "workspace_id": "workspace-6"
+  },
+  {
+    "source": {
+      "kind": "new",
+      "workspace": "base-space"
+    },
+    "workspace_id": "workspace-7"
+  },
+  {
+    "source": {
+      "branch": {
+        "name": "topic",
+        "remote": null
+      },
+      "kind": "existing",
+      "workspace": "base-space"
+    },
+    "workspace_id": "workspace-8"
+  }
+]

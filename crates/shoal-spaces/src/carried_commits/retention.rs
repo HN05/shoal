@@ -181,13 +181,9 @@ impl Spaces {
 
     async fn carried_needs(&self, id: &RepositoryId) -> Result<Needs> {
         let held = self.carried_holds.kept(id);
-        let id = id.clone();
-        let (pending, bases) = (self.store)
-            .read(move |tx| {
-                let pending = crate::workspace::pending_revisions(tx, &id)?;
-                Ok((pending, recorded_bases(tx.state(), &id)))
-            })
-            .await?;
+        let state = self.store.state();
+        let pending = crate::workspace::pending_revisions(&state, id)?;
+        let bases = recorded_bases(&state, id);
         Ok(Needs {
             held,
             pending,

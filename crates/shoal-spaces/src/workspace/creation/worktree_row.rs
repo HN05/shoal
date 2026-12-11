@@ -7,7 +7,7 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 
 use super::columns;
-use super::pending::rows::PendingPlanRecord;
+use super::pending::{PendingWorktree, rows};
 use crate::model::{Access, Workspace};
 use crate::state::WorkspaceState;
 use crate::store;
@@ -20,7 +20,7 @@ pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
     base: Option<&SpaceId>,
-    pending: Option<Json<PendingPlanRecord>>,
+    pending: Option<&PendingWorktree>,
 ) -> Result<()> {
     record.identify_worktree(store::spaces::free_worktree_number(&tx.state()));
     let (branch, start_commit, made_for) = columns::head_columns(&record.head);
@@ -47,11 +47,14 @@ pub(super) fn record_worktree(
             start_commit,
             made_for,
             record.setup_skipped,
-            pending,
+            rows::plan_column(pending),
             record.repository.worktree.number,
         ],
     )?;
     crate::spaces::records::put_records(tx, &record.id)?;
+    if let Some(plan) = pending {
+        rows::put(tx, &record.id, plan);
+    }
     let worktree = &record.repository.worktree.id;
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
     Ok(())

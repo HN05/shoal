@@ -57,7 +57,7 @@ async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
                     pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
                 [&id],
             )?;
-            crate::spaces::records::put_records(db, &id)
+            crate::workspace::creation::pending::rows::cut_short(db, &id)
         })
         .await?;
     let workspace = manager.spaces.workspace_by_id(&workspace.id).await?;

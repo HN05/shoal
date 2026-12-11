@@ -412,6 +412,20 @@ pub(super) fn move_completions(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Each pending worktree's plan, which its workspace's row kept.
+pub(super) fn move_pending_plans(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT id,pending_plan FROM workspaces WHERE pending_plan IS NOT NULL")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let mut plan = object(row, 1)?;
+        plan.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        put_space(db, "pending_plans", workspace, &plan)?;
+    }
+    Ok(())
+}
+
 /// Each space a move takes.
 fn move_taken_spaces(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,operation_id FROM moving_spaces")?;

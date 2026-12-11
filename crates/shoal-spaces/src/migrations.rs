@@ -24,6 +24,7 @@ use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::checkpoints::rows::CheckpointKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
 use crate::workspace::conflicts::recorded::CheckKind;
+use crate::workspace::creation::pending::rows::PendingPlanKind;
 use crate::workspace::kept_branches::records::KeptKind;
 use crate::workspace::merge::records::rows::MergeKind;
 
@@ -34,7 +35,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 35,
+    version: 36,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -62,6 +63,7 @@ pub static SCHEMA: Schema = Schema {
         TakenKind::INFO,
         IssueLineKind::INFO,
         CompletionKind::INFO,
+        PendingPlanKind::INFO,
     ],
     table_references: &[],
 };
@@ -199,6 +201,11 @@ const MIGRATIONS: &[Migration] = &[
         35,
         include_str!("migrations/0035_setup_mode.sql"),
         Some(Step::Records(SETUP_MODE_RECORDS)),
+    ),
+    (
+        36,
+        include_str!("migrations/0036_pending_plans.sql"),
+        Some(Step::Before(records::move_pending_plans)),
     ),
 ];
 

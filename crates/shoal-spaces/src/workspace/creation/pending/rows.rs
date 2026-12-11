@@ -1,14 +1,15 @@
-//! The column of `workspaces` that keeps a pending worktree's plan as its
-//! record.
+//! The record that keeps a pending worktree's plan, which goes with its
+//! workspace.
 use anyhow::{Context as _, Result, bail};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_refs::CommitId;
-use shoal_store::Read;
-use shoal_store::Write;
+use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::records::Json;
+use shoal_store::workspace_records::WorkspaceKind;
+use shoal_store::{Key, State, Write};
 use std::path::PathBuf;
 
 use super::{PendingBase, PendingSource, PendingWorktree};
@@ -16,9 +17,41 @@ use crate::config::modes::ModeName;
 use crate::git::existing_branch::Branch;
 
 shoal_store::stored_record! {
-    /// A pending worktree's plan, as its workspace's row keeps it.
+    /// A pending worktree's plan, which its workspace keeps until Git
+    /// creates the worktree.
+    pub(crate) PendingPlanKind(PlanRow) kind pending_plans {
+        const REFERENCES: &'static [Reference<PlanRow>] = &[Reference::kind::<WorkspaceKind>(
+            "workspace",
+            |plan| Some(Key::new(plan.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(plan: &PlanRow) -> Key {
+            Key::new(plan.workspace_id.as_str())
+        }
+
+        fn space(plan: &PlanRow) -> Option<SpaceId> {
+            Some(plan.workspace_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = PlanWriter;
+    samples = tests::rows();
+}
+
+shoal_store::stored_record! {
+    /// A pending worktree's plan, as its workspace's row keeps it until the
+    /// plans move into their records.
     pub(in crate::workspace) PendingPlanRecord(StoredPendingPlan) in workspaces.pending_plan;
     samples = tests::samples();
+}
+
+/// A pending worktree's plan, as its record keeps it.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct PlanRow {
+    workspace_id: SpaceId,
+    #[serde(flatten)]
+    plan: StoredPendingPlan,
 }
 
 shoal_states::states!(
@@ -34,78 +67,75 @@ shoal_states::states!(
     }
 );
 
-/// What a query selects to read a plan.
-pub(super) const COLUMNS: &str = "pending_plan";
-
 /// The column value that keeps `plan`; none for a workspace whose worktree
 /// exists.
 pub(in crate::workspace) fn plan_column(
     plan: Option<&PendingWorktree>,
 ) -> Option<Json<PendingPlanRecord>> {
-    let PendingWorktree {
-        source,
-        git_profile,
-        mode,
-    } = plan?;
-    Some(Json::new(StoredPendingPlan {
-        source: StoredSource::of(source),
-        git_profile: git_profile.clone(),
-        mode: mode.clone(),
-    }))
+    Some(Json::new(StoredPendingPlan::of(plan?)))
 }
 
-/// None for a workspace whose worktree exists.
-pub(super) fn plan(row: &Row<'_>) -> rusqlite::Result<Option<PendingWorktree>> {
-    let Some(plan) = row.get::<_, Option<Json<PendingPlanRecord>>>("pending_plan")? else {
-        return Ok(None);
-    };
-    let StoredPendingPlan {
-        source,
-        git_profile,
-        mode,
-    } = plan.into_inner();
-    let source = source.source().map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error.into())
-    })?;
-    Ok(Some(PendingWorktree {
-        source,
-        git_profile,
-        mode,
-    }))
+/// The plan of the pending worktree of the workspace `id`; none once the
+/// worktree exists or the workspace is gone.
+pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree>> {
+    let plan = state.get::<PendingPlanKind>(&Key::new(id.as_str()));
+    plan.map(|row| row.plan.worktree()).transpose()
 }
 
-/// None for a workspace whose worktree exists.
-pub(super) fn read(db: &Read<'_>, id: &SpaceId) -> Result<Option<PendingWorktree>> {
-    Ok(db.query_row(
-        &format!("SELECT {COLUMNS} FROM workspaces WHERE id=?1"),
-        [id],
-        plan,
-    )?)
+/// The plans of the pending worktrees of the repository `repository`.
+pub(super) fn of_repository(
+    state: &State,
+    repository: &shoal_ids::repository_ids::RepositoryId,
+) -> Result<Vec<PendingWorktree>> {
+    (shoal_store::spaces::workspace_rows_of(state, repository).into_iter())
+        .filter_map(|workspace| read(state, &workspace.id).transpose())
+        .collect()
 }
 
-/// None for a workspace whose worktree exists, and for one that is gone.
-pub(super) fn read_if_any(db: &Read<'_>, id: &SpaceId) -> Result<Option<PendingWorktree>> {
-    Ok(db
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM workspaces WHERE id=?1"),
-            [id],
-            plan,
-        )
-        .optional()?
-        .flatten())
-}
-
+/// Keep `plan` as the plan of the pending worktree of the workspace `id`.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
     db.execute(
         "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
         params![id, plan_column(Some(plan))],
     )?;
-    crate::spaces::records::put_records(db, id)
+    crate::spaces::records::put_records(db, id)?;
+    put(db, id, plan);
+    Ok(())
+}
+
+/// Give the workspace `id` the plan of a new worktree without a base, as
+/// a creation cut short leaves it.
+#[cfg(test)]
+pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let plan = PendingWorktree {
+        source: PendingSource::New {
+            base: None,
+            files: None,
+        },
+        git_profile: None,
+        mode: None,
+    };
+    write(db, id, &plan)
+}
+
+/// Put `plan` as the record of the plan of the workspace `id`, whose
+/// record exists.
+pub(in crate::workspace) fn put(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) {
+    let row = PlanRow {
+        workspace_id: id.clone(),
+        plan: StoredPendingPlan::of(plan),
+    };
+    db.put(&PlanWriter::new(), row);
+}
+
+/// Forget the plan of the workspace `id`, whose worktree Git created.
+pub(in crate::workspace) fn forget(db: &Write<'_>, id: &SpaceId) {
+    db.remove(&PlanWriter::new(), &Key::new(id.as_str()));
 }
 
 /// What a plan's record holds.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
-pub(in crate::workspace) struct StoredPendingPlan {
+pub(crate) struct StoredPendingPlan {
     source: StoredSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     git_profile: Option<String>,
@@ -114,7 +144,7 @@ pub(in crate::workspace) struct StoredPendingPlan {
 }
 
 /// A plan's source: its kind, and the fields sources of that kind take.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredSource {
     kind: SourceKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -132,6 +162,26 @@ struct StoredSource {
     workspace: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<PathBuf>,
+}
+
+impl StoredPendingPlan {
+    /// The record of `plan`.
+    fn of(plan: &PendingWorktree) -> Self {
+        Self {
+            source: StoredSource::of(&plan.source),
+            git_profile: plan.git_profile.clone(),
+            mode: plan.mode.clone(),
+        }
+    }
+
+    /// The plan this record keeps.
+    fn worktree(&self) -> Result<PendingWorktree> {
+        Ok(PendingWorktree {
+            source: self.source.clone().source()?,
+            git_profile: self.git_profile.clone(),
+            mode: self.mode.clone(),
+        })
+    }
 }
 
 impl StoredSource {

@@ -21,7 +21,7 @@ use shoal_ids::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::{BranchName, CommitId};
-use shoal_store::Read;
+use shoal_store::State;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use std::path::PathBuf;
@@ -455,7 +455,7 @@ impl Spaces {
         let (id, name) = (workspace.id.clone(), workspace.name.clone());
         self.store
             .write(move |tx| {
-                let Some(plan) = rows::read(&tx.read(), &id)? else {
+                let Some(plan) = rows::read(&tx.state(), &id)? else {
                     bail!("{name} already has its worktree");
                 };
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
@@ -478,8 +478,8 @@ impl Spaces {
 
 /// Whether the workspace `id` waits for a worktree that starts from its
 /// repository's seed.
-pub fn awaits_seeded_worktree(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(rows::read_if_any(db, id)?.is_some_and(|plan| plan.source.takes_seed()))
+pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
+    Ok(rows::read(state, id)?.is_some_and(|plan| plan.source.takes_seed()))
 }
 
 impl PendingSource {
@@ -498,18 +498,11 @@ impl PendingSource {
 }
 
 /// As their plans name them.
-pub fn pending_revisions(tx: &Read<'_>, repository: &RepositoryId) -> Result<Vec<String>> {
-    let mut plans = tx.prepare(&format!(
-        "SELECT {} FROM spaces JOIN workspaces USING(id)
-         WHERE repository_id=?1 AND pending_plan IS NOT NULL",
-        rows::COLUMNS
-    ))?;
-    let mut revisions = Vec::new();
-    for plan in plans.query_map([repository], rows::plan)? {
-        let plan = plan?.context("the query selects pending plans")?;
-        revisions.extend(plan.revisions().into_iter().map(str::to_owned));
-    }
-    Ok(revisions)
+pub fn pending_revisions(state: &State, repository: &RepositoryId) -> Result<Vec<String>> {
+    let plans = rows::of_repository(state, repository)?;
+    Ok((plans.iter())
+        .flat_map(|plan| plan.revisions().into_iter().map(str::to_owned))
+        .collect())
 }
 
 impl Spaces {
@@ -534,11 +527,7 @@ impl Spaces {
     }
 
     async fn pending_base(&self, id: &SpaceId) -> Result<Option<PendingBase>> {
-        let id = id.clone();
-        let plan = self
-            .store
-            .read(move |db| rows::read_if_any(db, &id))
-            .await?;
+        let plan = rows::read(&self.store.state(), id)?;
         Ok(plan.and_then(|plan| match plan.source {
             PendingSource::New { base, .. } | PendingSource::Existing { base, .. } => base,
             _ => None,
@@ -556,7 +545,7 @@ pub(in crate::workspace) fn start_on_space_branch(
     space: &SpaceId,
     branch: &BranchName,
 ) -> Result<()> {
-    let Some(mut pending) = rows::read_if_any(&tx.read(), id)? else {
+    let Some(mut pending) = rows::read(&tx.state(), id)? else {
         return Ok(());
     };
     let (PendingSource::New { base, .. } | PendingSource::Existing { base, .. }) =
@@ -593,15 +582,15 @@ fn carried_files(base: Option<&str>, files: Option<CommitId>) -> Result<Option<R
     }))
 }
 
-pub(super) mod rows;
+pub(crate) mod rows;
 
 /// The removal checkpoint a pending restore of the workspace `id` creates
 /// its worktree from; none for any other workspace.
 pub(in crate::workspace) fn restored_checkpoint(
-    db: &Read<'_>,
+    state: &State,
     id: &SpaceId,
 ) -> Result<Option<CheckpointNumber>> {
-    let plan = rows::read_if_any(db, id)?;
+    let plan = rows::read(state, id)?;
     Ok(plan.and_then(|plan| match plan.source {
         PendingSource::Restore { checkpoint, .. } => Some(checkpoint),
         _ => None,

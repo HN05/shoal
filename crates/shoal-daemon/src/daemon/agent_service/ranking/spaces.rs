@@ -71,7 +71,7 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
         tier,
         steps: steps.unwrap_or_default(),
         created_at: row.created_at,
-        awaits_seed: shoal_spaces::workspace::awaits_seeded_worktree(db, &row.id)?,
+        awaits_seed: shoal_spaces::workspace::awaits_seeded_worktree(db.state(), &row.id)?,
     })
 }
 

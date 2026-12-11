@@ -5,7 +5,7 @@ use anyhow::Result;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::BTreeMap;
 
 use super::rows;
@@ -21,16 +21,16 @@ fn kept(checkpoint: &Checkpoint, now: UnixTime, pinned: &[CheckpointNumber]) -> 
 
 /// The checkpoints the workspace `id` keeps however old they are: its
 /// starting checkpoint, and the one a pending restore creates it from.
-fn pinned(db: &Read<'_>, id: &SpaceId) -> Result<Vec<CheckpointNumber>> {
-    let stored = shoal_store::workspace_records::stored(db.state(), id);
+fn pinned(state: &State, id: &SpaceId) -> Result<Vec<CheckpointNumber>> {
+    let stored = shoal_store::workspace_records::stored(state, id);
     let starting = (stored.and_then(|stored| stored.copy)).map(|copy| copy.starting_checkpoint);
-    let restoring = restored_checkpoint(db, id)?;
+    let restoring = restored_checkpoint(state, id)?;
     Ok(starting.into_iter().chain(restoring).collect())
 }
 
 /// The checkpoints of the workspace `id` it keeps, oldest first.
 fn of_workspace(db: &Read<'_>, id: &SpaceId) -> Result<Vec<Checkpoint>> {
-    let pinned = pinned(db, id)?;
+    let pinned = pinned(db.state(), id)?;
     let now = UnixTime::now();
     Ok((rows::of_workspace(db.state(), id).into_iter())
         .filter(|checkpoint| kept(checkpoint, now, &pinned))
@@ -53,7 +53,7 @@ pub(in crate::workspace) fn find(
     number: CheckpointNumber,
 ) -> Result<Option<Checkpoint>> {
     let found = rows::get(db.state(), workspace_id, number);
-    let pinned = pinned(db, workspace_id)?;
+    let pinned = pinned(db.state(), workspace_id)?;
     Ok(found.filter(|checkpoint| kept(checkpoint, UnixTime::now(), &pinned)))
 }
 
@@ -80,7 +80,7 @@ pub(super) fn delete_expired(tx: &Write<'_>, repository_id: &RepositoryId) -> Re
         // An owned checkpoint that has not expired is kept whatever is pinned.
         let expired = (checkpoints.iter()).any(|checkpoint| checkpoint.expires_at <= now);
         let pinned = match owned && expired {
-            true => pinned(&db, &workspace)?,
+            true => pinned(db.state(), &workspace)?,
             false => Vec::new(),
         };
         for checkpoint in checkpoints {

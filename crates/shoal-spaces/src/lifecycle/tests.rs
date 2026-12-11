@@ -269,9 +269,9 @@ async fn failed_checkout() -> (Fixture, Workspace) {
             db.execute(
                 r#"UPDATE workspaces SET git_dir=NULL,
                     pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [id],
+                [&id],
             )?;
-            Ok(())
+            crate::workspace::creation::pending::rows::cut_short(db, &id)
         })
         .await
         .unwrap();
@@ -522,9 +522,9 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
             db.execute(
                 r#"UPDATE workspaces SET base_ref=NULL,base_commit=NULL,
                     pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [id],
+                [&id],
             )?;
-            Ok(())
+            crate::workspace::creation::pending::rows::cut_short(db, &id)
         })
         .await
         .unwrap();

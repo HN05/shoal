@@ -418,7 +418,6 @@ impl Spaces {
             pending,
         }: Inserted,
     ) -> Result<Workspace> {
-        let pending = pending::rows::plan_column(pending.as_ref());
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
             Placement::Below(_) | Placement::TakingTask => record,
@@ -477,7 +476,12 @@ impl Spaces {
                     tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
                 }
                 let mut record = record;
-                worktree_row::record_worktree(tx, &mut record, base_workspace.as_ref(), pending)?;
+                worktree_row::record_worktree(
+                    tx,
+                    &mut record,
+                    base_workspace.as_ref(),
+                    pending.as_ref(),
+                )?;
                 let number = match &placement {
                     Placement::Replacing(converting) => {
                         converting.replace_chat(tx)?;
@@ -693,6 +697,7 @@ impl Spaces {
                         pending_plan=NULL WHERE id=?1",
                     params![id, !needs_setup],
                 )?;
+                pending::rows::forget(db, &id);
                 crate::spaces::records::put_records(db, &id)
             })
             .await
@@ -864,7 +869,7 @@ pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName)
 }
 
 mod columns;
-mod pending;
+pub(crate) mod pending;
 mod worktree_row;
 
 pub(super) use pending::restored_checkpoint;
