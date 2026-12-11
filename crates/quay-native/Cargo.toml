@@ -12,10 +12,12 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 quay-core.workspace = true
 shoal-client.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+shoal-retry.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]

@@ -14,7 +14,7 @@ dependencies = ["agent-sessions", "shoal-ids", "shoal-protocol"]
 dependencies = ["quay-tui", "shoal-protocol"]
 
 [quay-native]
-dependencies = ["quay-core", "shoal-client", "shoal-ids", "shoal-protocol"]
+dependencies = ["quay-core", "shoal-client", "shoal-ids", "shoal-protocol", "shoal-retry"]
 
 [quay-tui]
 dependencies = ["quay-core", "quay-native", "shoal-client", "shoal-protocol"]

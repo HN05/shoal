@@ -2,6 +2,7 @@
 //! loss, and reading its earlier pages.
 use std::time::Duration;
 
+use backon::ExponentialBuilder;
 use quay_core::{Msg, effects::PageRead};
 use shoal_client::{
     connection::Connector,
@@ -12,12 +13,21 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     transcripts::events::{EventsRead, EventsStart, SessionPage},
 };
+use shoal_retry::Delays;
 use tokio::sync::mpsc;
 
 use crate::reason;
 
-/// How long a lost follow waits before it follows again.
-const RETRY: Duration = Duration::from_secs(5);
+/// The waits before following again while no follow gets through. They
+/// stay short, since a space without an agent has no session to follow
+/// until one starts, and are spread, so the clients of a restarted daemon
+/// do not all come back at once.
+fn follows_again() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(5))
+        .with_jitter()
+}
 
 /// Report the events of `space`'s current session until the receiver of
 /// `messages` goes, and each loss of the follow, following again after
@@ -29,8 +39,9 @@ pub(crate) async fn follow(
     messages: mpsc::UnboundedSender<Msg>,
 ) {
     let mut read = EventsStart::default();
+    let mut delays = Delays::new(follows_again());
     loop {
-        let error = report(&connector, &space, &messages, &mut read).await;
+        let error = report(&connector, &space, &messages, &mut read, &mut delays).await;
         let lost = Msg::SessionLost {
             space: space.clone(),
             reason: reason(&error),
@@ -38,7 +49,7 @@ pub(crate) async fn follow(
         if messages.send(lost).is_err() {
             return;
         }
-        tokio::time::sleep(RETRY).await;
+        tokio::time::sleep(delays.take()).await;
     }
 }
 
@@ -58,12 +69,14 @@ pub(crate) async fn page(
 
 /// Report what a follow of `space`'s session brings from where `read`
 /// says, keeping there where it read each file to, and returning why it
-/// ended. A gone receiver ends it too.
+/// ended. A gone receiver ends it too. What it brings starts `delays`
+/// over.
 async fn report(
     connector: &Connector,
     space: &SpaceId,
     messages: &mpsc::UnboundedSender<Msg>,
     read: &mut EventsStart,
+    delays: &mut Delays,
 ) -> anyhow::Error {
     let selector = SpaceSelector::from(space);
     let start = read.clone();
@@ -91,6 +104,7 @@ async fn report(
             }
             Err(error) => return error,
         };
+        delays.reset();
         if messages.send(msg).is_err() {
             return anyhow::anyhow!("the client stopped");
         }

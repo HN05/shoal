@@ -3247,10 +3247,12 @@ name = "quay-native"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "backon",
  "quay-core",
  "shoal-client",
  "shoal-ids",
  "shoal-protocol",
+ "shoal-retry",
  "tempfile",
  "tokio",
 ]
