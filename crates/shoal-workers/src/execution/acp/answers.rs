@@ -4,6 +4,7 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use backon::ExponentialBuilder;
+use futures_util::FutureExt as _;
 use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer};
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -40,32 +41,51 @@ pub(super) enum Interrupt {
     TurnEnded,
 }
 
-/// The interrupts of the agent's turns, numbered, with the latest.
+/// The interrupts of the agent's turns, numbered, with the latest, and
+/// whether the client ended, which interrupts every request from then on.
 #[derive(Clone)]
-pub(super) struct Interrupts(watch::Sender<(u64, Option<Interrupt>)>);
+pub(super) struct Interrupts(watch::Sender<Interrupted>);
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Interrupted {
+    count: u64,
+    latest: Option<Interrupt>,
+    ended: bool,
+}
 
 impl Interrupts {
     pub(super) fn new() -> Self {
-        Self(watch::Sender::new((0, None)))
+        Self(watch::Sender::new(Interrupted::default()))
     }
 
     pub(super) fn interrupt(&self, interrupt: Interrupt) {
-        self.0
-            .send_modify(|(count, latest)| (*count, *latest) = (*count + 1, Some(interrupt)));
+        self.0.send_modify(|interrupted| {
+            interrupted.count += 1;
+            interrupted.latest = Some(interrupt);
+        });
+    }
+
+    /// End every request as the end of a turn does, the requests made
+    /// from now on too.
+    pub(super) fn end(&self) {
+        self.interrupt(Interrupt::TurnEnded);
+        self.0.send_modify(|interrupted| interrupted.ended = true);
     }
 
     /// How many interrupts there have been.
     pub(super) fn count(&self) -> u64 {
-        self.0.borrow().0
+        self.0.borrow().count
     }
 
-    /// The next interrupt from now on.
+    /// The next interrupt from now on, at once once the client ended.
     pub(super) fn next(&self) -> impl Future<Output = Interrupt> + Send + 'static {
         let mut receiver = self.0.subscribe();
         async move {
-            // A client that is gone ends every turn.
-            let _ = receiver.changed().await;
-            receiver.borrow().1.unwrap_or(Interrupt::TurnEnded)
+            if !receiver.borrow().ended {
+                // A client that is gone ends every turn.
+                let _ = receiver.changed().await;
+            }
+            receiver.borrow().latest.unwrap_or(Interrupt::TurnEnded)
         }
     }
 }
@@ -130,6 +150,9 @@ pub(super) async fn permission(
     let mut settling = Settling::Asking;
     let mut retries = Delays::new(daemon_retries());
     tokio::pin!(interrupted);
+    if interrupted.as_mut().now_or_never().is_some() {
+        return PermissionAnswer::Cancelled;
+    }
     loop {
         let next = {
             let step = settling.next(&*asks, &call, &mut retries);
@@ -245,6 +268,9 @@ pub(super) async fn elicitation(
     };
     let (name, post) = question::question(&request.message, &form);
     tokio::pin!(interrupted);
+    if let Some(interrupt) = interrupted.as_mut().now_or_never() {
+        return interrupted_answer(interrupt);
+    }
     let asking = ask(&*asks, name, post);
     tokio::pin!(asking);
     let asked = tokio::select! {

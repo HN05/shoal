@@ -139,6 +139,19 @@ async fn a_tool_call_the_daemon_refuses_is_rejected() {
     assert_eq!(asked, [Asked::ToolCall("call-1".into())]);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_request_after_the_client_ended_is_cancelled_unasked() {
+    let (scripted, mut received) = Scripted::new();
+    let scripted = Arc::new(scripted);
+    let interrupts = Interrupts::new();
+    interrupts.end();
+    let answer = permission(scripted.clone(), request(), interrupts.next()).await;
+    assert_eq!(answer, PermissionAnswer::Cancelled);
+    let answer = elicitation(scripted, elicited(), interrupts.next()).await;
+    assert_eq!(answer, ElicitationAnswer::Decline);
+    assert_eq!(asked(&mut received), []);
+}
+
 fn form() -> Form {
     let input = Input::Choice {
         options: ["yes", "no"]

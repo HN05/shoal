@@ -119,7 +119,7 @@ impl Client {
     /// each to withdraw what it leaves open, which each request to the
     /// daemon bounds. The agent's own exit settles them too.
     pub(super) async fn settle(&self) {
-        self.interrupts.interrupt(Interrupt::TurnEnded);
+        self.interrupts.end();
         self.unsettled.settled().await;
     }
 }
