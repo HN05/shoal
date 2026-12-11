@@ -226,7 +226,7 @@ fn answered(
     }
     let mut entered = BTreeMap::new();
     for field in &form.fields {
-        let given = (values.get(&field.key)).filter(|given| !left_empty(&field.input, given));
+        let given = (values.get(&field.key)).filter(|given| !left_empty(given));
         match given.map(|given| value(&field.input, given)) {
             Some(Some(value)) => {
                 entered.insert(field.key.clone(), value);
@@ -245,12 +245,12 @@ fn checked(form: &Form, values: &serde_json::Map<String, Value>) -> bool {
     form_surface(form).resolve(SUBMIT, values.clone()).is_ok()
 }
 
-/// Whether `given` leaves a field of `input` empty.
-fn left_empty(input: &Input, given: &Value) -> bool {
+/// Whether `given` leaves its field empty.
+fn left_empty(given: &Value) -> bool {
     match given {
         Value::Null => true,
         Value::String(text) => text.is_empty(),
-        Value::Array(items) => items.is_empty() && matches!(input, Input::Choice { .. }),
+        Value::Array(items) => items.is_empty(),
         _ => false,
     }
 }

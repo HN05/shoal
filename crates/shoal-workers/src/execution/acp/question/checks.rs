@@ -5,7 +5,7 @@ use shoal_acp::{Field, Input};
 /// at `path`: that a required one is filled, and that a value entered
 /// keeps to the field's bounds, pattern and format.
 pub(super) fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
-    let required = field.required || min_items(&field.input) > 0;
+    let required = field.required;
     let filled = json!({"@call": "required", "args": {"value": path}});
     let mut checks = Vec::new();
     if required && !matches!(field.input, Input::Boolean { .. }) {
@@ -22,14 +22,6 @@ pub(super) fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
         checks.push(json!({"condition": condition, "message": format!("{label} {problem}.")}));
     }
     checks
-}
-
-/// The fewest options `input` takes.
-fn min_items(input: &Input) -> u64 {
-    match input {
-        Input::Choices { min_items, .. } => min_items.unwrap_or(0),
-        _ => 0,
-    }
 }
 
 /// The calls that check what `input` constrains of a value at `path`,

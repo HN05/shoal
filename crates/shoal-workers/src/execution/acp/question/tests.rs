@@ -223,7 +223,7 @@ fn an_answer_off_the_pattern_or_beyond_the_item_bounds_declines() {
 }
 
 #[test]
-fn the_form_refuses_a_text_off_its_pattern_and_too_few_options() {
+fn the_form_refuses_a_text_off_its_pattern() {
     let (_, post) = question("Deploy?", &deploy());
     let surface = post.ui.expect("the question offers a surface");
     let given = json!({"count": "2", "why": "Not lower"});
@@ -232,13 +232,18 @@ fn the_form_refuses_a_text_off_its_pattern_and_too_few_options() {
         refused.is_err(),
         "a reason off the pattern must be refused: {refused:?}"
     );
-    let (_, post) = question("Tags?", &tagged(Some(1), None));
+}
+
+#[test]
+fn an_optional_multi_select_left_empty_is_left_out() {
+    let tags = tagged(Some(1), None);
+    let (_, post) = question("Tags?", &tags);
     let surface = post.ui.expect("the question offers a surface");
     let empty = surface.resolve(SUBMIT, serde_json::Map::new());
-    assert!(
-        empty.is_err(),
-        "a multi-select of at least one must be filled: {empty:?}"
-    );
+    assert!(empty.is_ok(), "{empty:?}");
+    let answers = [answer(4, SUBMIT, json!({"tags": []}))];
+    let reply = answer_to(&tags, answers.iter(), false, 4);
+    assert_eq!(reply, Some(ElicitationAnswer::Accept(BTreeMap::new())));
 }
 
 #[test]
