@@ -8,7 +8,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{
     CloseCause, NewPost, Outcome, OutcomeKind, Resolution, Sender, Side, Thread, ThreadSpace,
 };
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use super::{
@@ -125,7 +125,7 @@ pub fn reopen(
     let closed: Vec<Thread> = (records::query(&read, closed)?.into_iter())
         .filter(records::is_numbered)
         .collect();
-    let gone = gone_parties(&tx.read(), &closed)?;
+    let gone = gone_parties(&tx.state(), &closed);
     let closed: Vec<Thread> = (closed.into_iter())
         .filter(|thread| reopens(thread, space_id, cause, &gone))
         .collect();
@@ -205,7 +205,7 @@ fn reopens(
 /// The spaces among the resolvers and holders of `threads` that were
 /// removed and not restored: each has a removal record and no live record.
 /// A space on another machine has neither here.
-fn gone_parties(db: &Read<'_>, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
+fn gone_parties(state: &State, threads: &[Thread]) -> HashSet<SpaceId> {
     let parties = (threads.iter()).flat_map(|thread| {
         let resolver = thread
             .resolution
@@ -217,19 +217,16 @@ fn gone_parties(db: &Read<'_>, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
     });
     let mut gone = HashSet::new();
     for party in parties {
-        if !gone.contains(party) && removed(db, party)? {
+        if !gone.contains(party) && removed(state, party) {
             gone.insert(party.clone());
         }
     }
-    Ok(gone)
+    gone
 }
 
 /// Whether the space `id` was removed and not restored.
-fn removed(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(
-        shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?
-            && !shoal_store::spaces::exists(db.state(), id),
-    )
+fn removed(state: &State, id: &SpaceId) -> bool {
+    shoal_store::removed_spaces::is_removed(state, id) && !shoal_store::spaces::exists(state, id)
 }
 
 #[cfg(test)]

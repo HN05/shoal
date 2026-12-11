@@ -1,17 +1,18 @@
-//! A removal record's row of `removed_spaces`: the columns that SQL keys,
-//! checks or indexes, and the record that holds the rest of the removed
-//! space.
+//! A removal record: the part core keeps, which other subsystems read, and
+//! the rest of the removed space, which this subsystem keeps.
 use crate::forge::numbers::PullNumber;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::transcripts::SessionFile;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::removed_spaces::{self, RemovedSpaceKind, RemovedSpaceRow, RemovedSpaceWriter};
+use shoal_store::{Key, State, Write, kind_ids};
 use std::path::PathBuf;
 
 use crate::model::{Checkpoint, EventCause, KeptWorktree, RemovedSpace};
@@ -19,83 +20,134 @@ use crate::time::UnixTime;
 use crate::workspace::checkpoints::rows::StoredCheckpoint;
 
 shoal_store::stored_record! {
-    /// A removed space, as its removal record keeps it.
+    /// A removed space, as the column of its earlier row kept it.
     pub(super) RemovalRecord(StoredRemoval) in removed_spaces.record;
     samples = tests::samples();
 }
 
-/// What a query selects to read a removal record, in the order of
-/// [`Columns::values`].
-pub(super) const COLUMNS: &str = "space_id,repository_id,expires_at,record";
+shoal_store::stored_record! {
+    /// What a removal record keeps of a removed space beside the record core
+    /// keeps of it, with which it goes.
+    pub(crate) RemovalKind(RemovalRow) kind removal_records {
+        const REFERENCES: &'static [Reference<RemovalRow>] = &[Reference::kind::<RemovedSpaceKind>(
+            "removed",
+            |row| Some(Key::new(row.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
 
-/// The columns of a removal record's row.
-pub(super) struct Columns {
-    space_id: SpaceId,
-    repository_id: Option<RepositoryId>,
-    expires_at: UnixTime,
-    record: Json<RemovalRecord>,
-}
+        fn key(row: &RemovalRow) -> Key {
+            Key::new(row.space_id.as_str())
+        }
 
-impl Columns {
-    /// The columns that keep `removed`.
-    pub(super) fn of(removed: &RemovedSpace) -> Self {
-        let RemovedSpace {
-            space_id,
-            repository_id,
-            name,
-            parent,
-            links,
-            agents,
-            last_sessions,
-            session_files,
-            launch,
-            cause,
-            removed_at,
-            expires_at,
-            mode,
-            narrowing,
-            priority,
-            root_dir,
-            worktree,
-        } = removed.clone();
-        let record = StoredRemoval {
-            name,
-            parent,
-            links,
-            agents,
-            last_sessions,
-            session_files,
-            launch,
-            cause,
-            removed_at,
-            mode,
-            narrowing,
-            priority,
-            root_dir,
-            worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
-        };
-        Self {
-            space_id,
-            repository_id,
-            expires_at,
-            record: Json::new(record),
+        fn space(row: &RemovalRow) -> Option<SpaceId> {
+            Some(row.space_id.clone())
         }
     }
+    schema = crate::SCHEMA;
+    writer = RemovalWriter;
+    samples = tests::rows();
+}
 
-    /// The values of [`COLUMNS`], in its order.
-    pub(super) fn values(&self) -> [&dyn rusqlite::ToSql; 4] {
-        [
-            &self.space_id,
-            &self.repository_id,
-            &self.expires_at,
-            &self.record,
-        ]
+/// A removal record's part that `shoal-spaces` keeps.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct RemovalRow {
+    space_id: SpaceId,
+    #[serde(flatten)]
+    record: StoredRemoval,
+}
+
+/// Puts the records that keep `removed` as the newest, over those of its
+/// ID.
+pub(super) fn put_newest(db: &Write<'_>, removed: &RemovedSpace) {
+    let sequence = kind_ids::next(db, &RemovedSpaceWriter::new());
+    put(db, removed, sequence);
+}
+
+/// Puts the records that keep `removed` in place of those of `id`, at the
+/// place among the others that theirs had.
+pub(super) fn replace(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) {
+    let replaced = removed_spaces::removed(&db.state(), id).map(|core| core.sequence);
+    if *id != removed.space_id {
+        db.remove(&RemovedSpaceWriter::new(), &Key::new(id.as_str()));
+    }
+    match replaced {
+        Some(sequence) => put(db, removed, sequence),
+        None => put_newest(db, removed),
     }
 }
 
-/// Reads the columns [`COLUMNS`] names.
-pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<RemovedSpace> {
-    let record: Json<RemovalRecord> = row.get("record")?;
+/// Puts the records that keep `removed` at `sequence`.
+fn put(db: &Write<'_>, removed: &RemovedSpace, sequence: i64) {
+    let (core, row) = split(removed.clone(), sequence);
+    db.put(&RemovedSpaceWriter::new(), core);
+    db.put(&RemovalWriter::new(), row);
+}
+
+/// The removal record of `id`, expired or not.
+pub(super) fn read(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
+    let core = removed_spaces::removed(state, id)?;
+    let row = state.get::<RemovalKind>(&Key::new(id.as_str()))?;
+    Some(joined(core, row))
+}
+
+/// Every removal record, expired or not, newest first.
+pub(super) fn newest_first(state: &State) -> Vec<RemovedSpace> {
+    let mut cores: Vec<_> = removed_spaces::all(state).collect();
+    cores.sort_by_key(|core| std::cmp::Reverse(core.sequence));
+    (cores.into_iter())
+        .filter_map(|core| read(state, &core.space_id))
+        .collect()
+}
+
+/// The record core keeps of `removed` at `sequence` and the one this
+/// subsystem keeps.
+fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) {
+    let RemovedSpace {
+        space_id,
+        repository_id,
+        name,
+        parent,
+        links,
+        agents,
+        last_sessions,
+        session_files,
+        launch,
+        cause,
+        removed_at,
+        expires_at,
+        mode,
+        narrowing,
+        priority,
+        root_dir,
+        worktree,
+    } = removed;
+    let record = StoredRemoval {
+        name,
+        parent,
+        links,
+        agents,
+        last_sessions,
+        session_files,
+        launch,
+        cause,
+        removed_at,
+        mode,
+        narrowing,
+        priority,
+        root_dir,
+        worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
+    };
+    let core = RemovedSpaceRow {
+        space_id: space_id.clone(),
+        sequence,
+        repository_id,
+        expires_at,
+    };
+    (core, RemovalRow { space_id, record })
+}
+
+/// The removed space that `core` and `row` keep.
+fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
     let StoredRemoval {
         name,
         parent,
@@ -111,10 +163,10 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         priority,
         root_dir,
         worktree,
-    } = record.into_inner();
-    Ok(RemovedSpace {
-        space_id: row.get("space_id")?,
-        repository_id: row.get("repository_id")?,
+    } = row.record.clone();
+    RemovedSpace {
+        space_id: core.space_id.clone(),
+        repository_id: core.repository_id.clone(),
         name,
         parent,
         links,
@@ -124,13 +176,13 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         launch,
         cause,
         removed_at,
-        expires_at: row.get("expires_at")?,
+        expires_at: core.expires_at,
         mode,
         narrowing,
         priority,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
-    })
+    }
 }
 
 /// What a removal record holds: each field no column of its row holds.

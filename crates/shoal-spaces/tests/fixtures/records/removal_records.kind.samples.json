@@ -1,0 +1,1555 @@
+[
+  {
+    "agents": [
+      {
+        "execution": "run-1",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "user_stop"
+          },
+          "converted": true,
+          "copied": {
+            "earlier_files": true,
+            "held_elsewhere": true
+          },
+          "effort": "high",
+          "for_load": true,
+          "handoff": {
+            "note": "Read the notes",
+            "told": "Carry on"
+          },
+          "mode": "worker",
+          "model": "opus",
+          "moved": true,
+          "narrowing": {
+            "admin": "direct",
+            "api_writes": "deny",
+            "ci_approve": "direct",
+            "control_any_space": "propose",
+            "daemon": "propose",
+            "decide": "direct",
+            "issue_open": "propose",
+            "issue_other_repositories": "deny",
+            "merge": "direct",
+            "notifications": "deny",
+            "pr_open": "gate",
+            "pr_review": "propose",
+            "push": "deny",
+            "read_any_space": "deny",
+            "skills": "propose",
+            "skip_queue": "deny",
+            "triggers": "deny",
+            "user_holds": "propose"
+          },
+          "origin": {
+            "data": {
+              "bin_dir": "/usr/bin"
+            },
+            "group": "session:01a1",
+            "host": "rex",
+            "instance": "2",
+            "nested": {
+              "host": "zmx",
+              "nested": {
+                "host": "herdr"
+              },
+              "place": "chat-1"
+            },
+            "owned": true,
+            "place": "block:1"
+          },
+          "session": "s1",
+          "stage": "stopped",
+          "turn": "working",
+          "waiting": {
+            "birth": "Sat Nov 28 10:00:00 2026",
+            "pid": 123
+          }
+        },
+        "stopped_at": 20
+      },
+      {
+        "execution": "run-2",
+        "record": {
+          "agent": "codex",
+          "copied": {},
+          "mode": "worker",
+          "origin": {
+            "host": "terminal"
+          },
+          "stage": "stopping",
+          "waiting": {
+            "birth": "Sat Nov 28 10:00:01 2026",
+            "pid": 456,
+            "unique": {
+              "boot": "b1",
+              "id": 9
+            }
+          }
+        },
+        "stopped_at": 21
+      },
+      {
+        "execution": "run-3",
+        "record": {
+          "agent": "codex",
+          "mode": "worker"
+        },
+        "stopped_at": 22
+      }
+    ],
+    "cause": "manual",
+    "last_sessions": [
+      {
+        "agent": "claude",
+        "converted": true,
+        "copied": {},
+        "execution": "run-4",
+        "handoff": {
+          "told": "Carry on"
+        },
+        "mode": "worker",
+        "model": "sonnet",
+        "moved": true,
+        "narrowing": {
+          "issue_open": "gate",
+          "issue_other_repositories": "propose",
+          "merge": "deny",
+          "notifications": "direct",
+          "pr_open": "propose",
+          "push": "gate"
+        },
+        "origin": {
+          "host": "tmux",
+          "place": "%1"
+        },
+        "session": "s3",
+        "stop": {
+          "at": 30,
+          "cause": {
+            "kind": "idle_sleep"
+          }
+        },
+        "turn": "idle"
+      },
+      {
+        "agent": "codex",
+        "effort": "low",
+        "execution": "run-5",
+        "mode": "plan",
+        "narrowing": {
+          "api_writes": "propose",
+          "issue_other_repositories": "gate",
+          "pr_open": "direct",
+          "push": "direct"
+        },
+        "stop": {},
+        "turn": "waiting"
+      },
+      {
+        "agent": "codex",
+        "execution": "run-6",
+        "mode": "worker",
+        "origin": {
+          "host": "zellij"
+        }
+      }
+    ],
+    "links": {
+      "assignees": [
+        {
+          "account": "agent",
+          "added": false,
+          "url": "https://forge.example/team/repo/issues/3"
+        },
+        {
+          "account": "user",
+          "added": true,
+          "url": "https://forge.example/team/repo/issues/3"
+        }
+      ],
+      "issues": [
+        {
+          "kind": "issue",
+          "title": "Fix it",
+          "url": "https://forge.example/team/repo/issues/3"
+        }
+      ],
+      "opened": [
+        {
+          "kind": "issue",
+          "title": "Found",
+          "url": "https://forge.example/team/repo/issues/5"
+        }
+      ],
+      "prs": [
+        {
+          "kind": "pr",
+          "url": "https://forge.example/team/repo/pulls/4"
+        }
+      ],
+      "related": [
+        {
+          "kind": "ci",
+          "url": "https://forge.example/team/repo/actions/runs/6"
+        }
+      ]
+    },
+    "name": "space-0",
+    "parent": {
+      "id": "parent",
+      "name": "parent",
+      "worktree": {
+        "branch": "main"
+      }
+    },
+    "removed_at": 40,
+    "session_files": [
+      {
+        "agent": "claude",
+        "path": "s3.jsonl",
+        "session": "s3",
+        "size": 40
+      }
+    ],
+    "space_id": "space-0",
+    "worktree": {
+      "base": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "reference": "refs/heads/main"
+      },
+      "branch": "topic",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 200,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 1,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      },
+      "setup_skipped": true
+    }
+  },
+  {
+    "cause": "idle",
+    "launch": {
+      "blockers": [
+        "https://forge.example/team/repo/issues/3"
+      ],
+      "launch": {
+        "agent": "claude",
+        "mode": "worker",
+        "model": {
+          "model": "opus"
+        },
+        "prompt": "Fix the login"
+      },
+      "priority": 75
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-1",
+    "parent": {
+      "id": "chat",
+      "name": "talk"
+    },
+    "removed_at": 41,
+    "space_id": "space-1",
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "made_for": {
+          "pr": 7
+        }
+      },
+      "base": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "checkpoint": {
+        "branch": null,
+        "cause": "manual",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": 11,
+        "expires_at": 201,
+        "files_omitted": true,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "before",
+        "number": 2,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "cause": "merged",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-2",
+    "removed_at": 42,
+    "space_id": "space-2",
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "made_for": {
+          "ref": "v1.0"
+        }
+      },
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "agent_stopped",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 202,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 3,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "cause": "parent",
+    "launch": {
+      "launch": {
+        "agent": "codex",
+        "args": [
+          "--fast"
+        ],
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "parent-session",
+        "here": true,
+        "issue": {
+          "labels": [
+            "bug"
+          ],
+          "title": "Fix it",
+          "url": "https://forge.example/team/repo/issues/3"
+        },
+        "model": {
+          "effort": "low"
+        },
+        "narrowing": {
+          "merge": "propose"
+        },
+        "now": true,
+        "prompt": null,
+        "replace": true,
+        "run": "https://forge.example/team/repo/actions/runs/6",
+        "source": {
+          "kind": "manual"
+        }
+      },
+      "pr": "https://forge.example/team/repo/pulls/4"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-3",
+    "parent": {
+      "id": "parent",
+      "name": "parent",
+      "worktree": {}
+    },
+    "removed_at": 43,
+    "space_id": "space-3",
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd"
+      },
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "restore",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 203,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 4,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "cause": "repository",
+    "launch": {
+      "failed": "the place did not open",
+      "launch": {
+        "agent": "claude",
+        "issue": {
+          "title": "Fix it",
+          "url": "https://forge.example/team/repo/issues/3"
+        },
+        "prompt": null,
+        "source": {
+          "firing": "nightly",
+          "kind": "trigger",
+          "name": "nightly"
+        }
+      },
+      "pr": "4"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-4",
+    "removed_at": 44,
+    "space_id": "space-4",
+    "worktree": {
+      "branch": "copy",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "start",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 204,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 5,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "cause": "completion",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-5",
+    "removed_at": 45,
+    "space_id": "space-5",
+    "worktree": {
+      "branch": "copy",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "refresh",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 205,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 6,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "cause": "start_failed",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-6",
+    "narrowing": {
+      "api_writes": "direct",
+      "decide": "deny",
+      "issue_open": "direct",
+      "issue_other_repositories": "direct",
+      "merge": "propose",
+      "notifications": "deny",
+      "push": "propose",
+      "skip_queue": "propose"
+    },
+    "removed_at": 46,
+    "space_id": "space-6"
+  },
+  {
+    "cause": "absorbed",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-7",
+    "narrowing": {
+      "merge": "direct"
+    },
+    "priority": 75,
+    "removed_at": 47,
+    "space_id": "space-7"
+  },
+  {
+    "cause": "blocker",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "orchestrate",
+    "name": "space-8",
+    "removed_at": 48,
+    "root_dir": "/home/user/shoal",
+    "space_id": "space-8"
+  },
+  {
+    "cause": "disk_space",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-9",
+    "removed_at": 49,
+    "space_id": "space-9"
+  },
+  {
+    "cause": "issue",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-10",
+    "removed_at": 49,
+    "space_id": "space-10"
+  },
+  {
+    "cause": "missing_directory",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-11",
+    "removed_at": 49,
+    "space_id": "space-11"
+  },
+  {
+    "cause": "parent_completion",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-12",
+    "removed_at": 49,
+    "space_id": "space-12"
+  },
+  {
+    "cause": "pr",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-13",
+    "removed_at": 49,
+    "space_id": "space-13"
+  },
+  {
+    "cause": "removed",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-14",
+    "removed_at": 49,
+    "space_id": "space-14"
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "space-15",
+    "removed_at": 50,
+    "space_id": "space-15",
+    "worktree": {
+      "branch": "fix-7",
+      "builds_on": 7,
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 215,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 7,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  },
+  {
+    "agents": [
+      {
+        "execution": "cause-0",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "idle_sleep"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-1",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "making_room"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-2",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "blocked"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-3",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "rate_limited"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-4",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "turn_retry"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-5",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "memory"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-6",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "cpu"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-7",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-8",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restart"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-9",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory"
+            },
+            "kind": "unrecorded"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-10",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "user_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-11",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restore_cancelled"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-12",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "moving"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-13",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "taken_over"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-14",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "repair"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-15",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "conversion"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-16",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "handoff"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-17",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "removal"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-18",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "shutdown"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-19",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "daemon_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-20",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "walked_away"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-21",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_sleep"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-22",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_pause"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-23",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "machine_down"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-24",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "unreported"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-25",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-26",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-27",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-28",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "oom_kill"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-29",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-30",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "recovery_disabled"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-31",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-32",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "work_done"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-33",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "restarts_elsewhere"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-34",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "demo_stop"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-35",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-36",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "job_run_finished"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-37",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "job_untaken"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-38",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "cause": {
+              "kind": "user_stop"
+            },
+            "kind": "job_rerun"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-39",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "unknown"
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      }
+    ],
+    "cause": "manual",
+    "last_sessions": [
+      {
+        "agent": "claude",
+        "execution": "ended-0",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "idle_sleep"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-1",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "making_room"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-2",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "blocked"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-3",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "rate_limited"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-4",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "turn_retry"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-5",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "memory"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-6",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "cpu"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-7",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-8",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restart"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-9",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory"
+            },
+            "kind": "unrecorded"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-10",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "user_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-11",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restore_cancelled"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-12",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "moving"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-13",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "taken_over"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-14",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "repair"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-15",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "conversion"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-16",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "handoff"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-17",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "removal"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-18",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "shutdown"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-19",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "daemon_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-20",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "walked_away"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-21",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_sleep"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-22",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_pause"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-23",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "machine_down"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-24",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "unreported"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-25",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "wrapper",
+            "signal": "SIGHUP"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-26",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGTERM"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-27",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "signal",
+            "reached": "agent",
+            "signal": "SIGKILL"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-28",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "oom_kill"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-29",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "error": "execution run-1 is unknown",
+            "kind": "refused"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-30",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "recovery_disabled"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-31",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "error": "the session is gone",
+            "kind": "restore_failed"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-32",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "work_done"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-33",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "restarts_elsewhere"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-34",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "demo_stop"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-35",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "demo_replaced",
+            "name": "web"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-36",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "job_run_finished"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-37",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "job_untaken"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-38",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "cause": {
+              "kind": "user_stop"
+            },
+            "kind": "job_rerun"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-39",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "unknown"
+          }
+        }
+      }
+    ],
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-16",
+    "removed_at": 51,
+    "space_id": "space-16"
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-17",
+    "narrowing": {
+      "push": "propose"
+    },
+    "removed_at": 52,
+    "space_id": "space-17",
+    "worktree": {
+      "branch": "topic",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 217,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 8,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
+  }
+]

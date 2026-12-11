@@ -13,6 +13,7 @@ use crate::progress::issue_blockers::lines::IssueLineKind;
 use crate::progress::rows::ProgressKind;
 use crate::ready_marks::ReviewKind;
 use crate::removed_operations::RemovedOperations;
+use crate::restore::records::RemovalKind;
 use crate::space_operations::SpaceOperations;
 use crate::spaces::done::rows::CompletionKind;
 use crate::spaces::export::records::taken::TakenKind;
@@ -35,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 36,
+    version: 37,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -64,6 +65,7 @@ pub static SCHEMA: Schema = Schema {
         IssueLineKind::INFO,
         CompletionKind::INFO,
         PendingPlanKind::INFO,
+        RemovalKind::INFO,
     ],
     table_references: &[],
 };
@@ -206,6 +208,11 @@ const MIGRATIONS: &[Migration] = &[
         36,
         include_str!("migrations/0036_pending_plans.sql"),
         Some(Step::Before(records::move_pending_plans)),
+    ),
+    (
+        37,
+        include_str!("migrations/0037_removal_records.sql"),
+        Some(Step::Before(records::move_removal_records)),
     ),
 ];
 

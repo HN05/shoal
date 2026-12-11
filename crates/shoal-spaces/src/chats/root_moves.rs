@@ -233,7 +233,7 @@ fn outside_file_homes(state: &shoal_store::State) -> Vec<(SpaceId, SpaceName, Op
 /// attached files, which named the root it ran in before.
 fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
     crate::spaces::records::update_space(tx, id, |row| row.root_dir = Some(root_dir.to_owned()));
-    crate::restore::rehome_removed_chat(tx, id, root_dir)?;
+    crate::restore::rehome_removed_chat(tx, id, root_dir);
     crate::workspace_files::rehome(tx, id, root_dir);
     Ok(())
 }

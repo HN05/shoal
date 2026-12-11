@@ -426,6 +426,20 @@ pub(super) fn move_pending_plans(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// What each removal record keeps beside core's record of its removed
+/// space.
+pub(super) fn move_removal_records(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,record FROM removed_spaces")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut removal = object(row, 1)?;
+        removal.insert("space_id".into(), Value::from(space.as_str()));
+        put_space(db, "removal_records", space, &removal)?;
+    }
+    Ok(())
+}
+
 /// Each space a move takes.
 fn move_taken_spaces(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,operation_id FROM moving_spaces")?;

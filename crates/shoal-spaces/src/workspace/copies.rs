@@ -152,19 +152,13 @@ impl Spaces {
     }
 
     /// None once the removal record is gone.
-    pub(super) async fn removed_source_name(&self, id: &SpaceId) -> Result<Option<String>> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let stored = shoal_store::workspace_records::stored(db.state(), &id);
-                let Some(source) = stored.and_then(|stored| stored.copy).map(|copy| copy.from)
-                else {
-                    return Ok(None);
-                };
-                let removed = crate::restore::records::stored(db, &source)?;
-                Ok(removed.map(|removed| removed.name.to_string()))
-            })
-            .await
+    pub(super) fn removed_source_name(&self, id: &SpaceId) -> Option<String> {
+        let state = self.store.state();
+        let source = shoal_store::workspace_records::stored(&state, id)?
+            .copy?
+            .from;
+        let removed = crate::restore::records::stored(&state, &source)?;
+        Some(removed.name.to_string())
     }
 
     /// A live workspace, or with a checkpoint a removed one.

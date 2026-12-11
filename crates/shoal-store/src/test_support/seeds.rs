@@ -365,16 +365,43 @@ pub fn space_event_at(
 #[cfg(test)]
 mod tests;
 
-/// Record that the workspace `id` of the repository `repository` was
-/// removed, with a removal record that expires in a minute and holds
-/// nothing a test reads.
-pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result<()> {
-    db.execute(
-        "INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
-            VALUES (?1,?2,unixepoch()+60,'{}')",
-        params![id, repository],
-    )?;
-    Ok(())
+/// Record that the space `id` of the repository `repository`, if any, was
+/// removed, with the part of a removal record core keeps, which expires
+/// in a minute.
+pub fn removal_record(db: &Write<'_>, id: &SpaceId, repository: Option<&str>) {
+    let writer = crate::removed_spaces::RemovedSpaceWriter::new();
+    let removed = crate::removed_spaces::RemovedSpaceRow {
+        space_id: id.clone(),
+        sequence: crate::kind_ids::next(db, &writer),
+        repository_id: repository.map(shoal_ids::repository_ids::RepositoryId::from),
+        expires_at: shoal_protocol::time::UnixTime::now() + std::time::Duration::from_secs(60),
+    };
+    db.put(&writer, removed);
+}
+
+/// Have every removal record expire.
+pub fn expire_removal_records(db: &Write<'_>) {
+    let state = db.state();
+    for removed in crate::removed_spaces::all(&state) {
+        expire_removal_record(
+            db,
+            &removed.space_id,
+            shoal_protocol::time::UnixTime::from_seconds(0),
+        );
+    }
+}
+
+/// Have the removal record of the space `id` expire at `at`.
+pub fn expire_removal_record(db: &Write<'_>, id: &SpaceId, at: shoal_protocol::time::UnixTime) {
+    let state = db.state();
+    let Some(removed) = crate::removed_spaces::removed(&state, id) else {
+        return;
+    };
+    let removed = crate::removed_spaces::RemovedSpaceRow {
+        expires_at: at,
+        ..removed.clone()
+    };
+    db.put(&crate::removed_spaces::RemovedSpaceWriter::new(), removed);
 }
 
 /// Give the workspace `id` the error `error`, or none.

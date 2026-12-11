@@ -1,0 +1,13 @@
+[
+  {
+    "expires_at": 60,
+    "repository_id": "repo",
+    "sequence": 1,
+    "space_id": "work"
+  },
+  {
+    "expires_at": 60,
+    "sequence": 2,
+    "space_id": "chat"
+  }
+]

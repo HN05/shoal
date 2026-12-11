@@ -37,7 +37,7 @@ async fn notifications() -> (tempfile::TempDir, Notifications) {
         .write(|db| {
             seeds::ready_workspace(db, "short", "in-short", "a")?;
             seeds::ready_workspace(db, "long", "in-long", "b")?;
-            seeds::removal_record(db, &"removed-short".into(), "short")?;
+            seeds::removal_record(db, &"removed-short".into(), Some("short"));
             Ok(())
         })
         .await

@@ -298,6 +298,10 @@ checkpoint keeps HEAD only, merged cleanup keeps the workspace instead.
 A record with a worktree part expires with its checkpoint. A record without
 one expires with the space's attached files.
 
+Core keeps the part of a record that other subsystems read: the space, its
+repository and when the record expires. `shoal-spaces` keeps the rest, which
+goes with that part.
+
 A record also keeps the space's threads, changes and handoffs, which go once
 neither the space nor its record is left. The threads lose the space's number
 until a restore gives it one.

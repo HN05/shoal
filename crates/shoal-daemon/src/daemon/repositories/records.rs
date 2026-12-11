@@ -89,12 +89,9 @@ impl SpaceRecords for RepositoryRecords {
             .filter(|file| file.repository_id.as_ref() == Some(id))
             .filter_map(|file| store::space_files::removed_files(db.state(), &file.space_id))
             .any(|removed| removed.expires_at > now);
-        Ok(files_kept
-            || store::exists(
-                db,
-                "SELECT 1 FROM removed_spaces WHERE repository_id=?1 AND expires_at > unixepoch()",
-                [id],
-            )?)
+        let records_kept = (store::removed_spaces::of_repository(db.state(), id).into_iter())
+            .any(|removed| removed.expires_at > now);
+        Ok(files_kept || records_kept)
     }
 
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {

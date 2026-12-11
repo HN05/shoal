@@ -3,12 +3,10 @@ use shoal_protocol::time::UnixTime;
 use shoal_store::test_support::write_with;
 
 fn store() -> rusqlite::Connection {
-    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    db.execute(
-        "INSERT INTO removed_spaces(space_id,expires_at,record) VALUES ('s',4102444800,'{}')",
-        [],
-    )
-    .unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    shoal_store::test_support::seeds::removal_record(&tx, &id(), None);
+    tx.commit().unwrap();
     db
 }
 
@@ -47,7 +45,7 @@ fn a_finished_import_leaves_its_record() {
     assert_eq!(pending.step, Step::Import(ImportState::Claiming));
     finish(&tx, &id()).unwrap();
     assert_eq!(of_record(&tx.state(), &id()).unwrap(), Vec::new());
-    assert!(crate::restore::records::kept(&tx, &id()).unwrap());
+    assert!(shoal_store::removed_spaces::is_removed(&tx.state(), &id()));
 }
 
 #[test]

@@ -180,7 +180,7 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
         crate::spaces::export::staying::moved::forget(tx, space);
     }
     threads::number_space(tx, id, SpaceNumber::default())?;
-    if !restore::records::kept(tx, id)? {
+    if !shoal_store::removed_spaces::is_removed(&tx.state(), id) {
         restore::records::forget_kept(tx, id)?;
     }
     Ok(true)

@@ -194,30 +194,31 @@ fn without_a_terminal_resume_lists_stopped_spaces_and_restore_removed_ones() {
 
 #[test]
 fn restore_lists_removed_workspaces_beyond_one_protocol_frame() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     fixture.add("scratch");
     fixture.ok(&["rm", "--wait", &fixture.id("scratch"), "--yes"]);
     // Copies of the record with long checkpoint names add up to more than
     // the 64 KiB frame.
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let (scratch, text): (String, String) = db
-        .query_row("SELECT space_id,record FROM removed_spaces", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .unwrap();
-    let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
-    record["worktree"]["checkpoint"]["name"] = "x".repeat(2000).into();
-    for n in 1..=40 {
-        let copy = format!("copy-{n}");
-        record["name"] = copy.clone().into();
-        db.execute(
-            "INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
-             SELECT ?1,repository_id,expires_at,?2 FROM removed_spaces WHERE space_id=?3",
-            rusqlite::params![copy, record.to_string(), scratch],
-        )
-        .unwrap();
-    }
+    let db = fixture.database();
+    fixture.restart_after(|| {
+        let kept = |kind| shoal_store::test_support::kept_records(&db, kind).unwrap();
+        let [(_, removed)] = kept("removed_spaces").try_into().unwrap();
+        let [(_, mut record)] = kept("removal_records").try_into().unwrap();
+        record["worktree"]["checkpoint"]["name"] = "x".repeat(2000).into();
+        for n in 1..=40 {
+            let copy = format!("copy-{n}");
+            let put = |kind, mut record: serde_json::Value| {
+                record["space_id"] = copy.clone().into();
+                shoal_store::test_support::put_kept(&db, kind, &copy, Some(&copy), &record)
+                    .unwrap();
+            };
+            let mut newer = removed.clone();
+            newer["sequence"] = (removed["sequence"].as_i64().unwrap() + n).into();
+            put("removed_spaces", newer);
+            record["name"] = copy.clone().into();
+            put("removal_records", record.clone());
+        }
+    });
     let removed = fixture.ok(&["restore"])["removed"].clone();
     let names: Vec<_> = removed
         .as_array()

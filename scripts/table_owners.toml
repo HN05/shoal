@@ -45,10 +45,10 @@ shoal-runner = [
     "ci_jobs",
 ]
 shoal-spaces = [
-    "removed_spaces",
-    # Unread: core migrations 474 and 477 moved their rows into records, and
-    # core drops them once the floor passes those (#5137).
+    # Unread: core migrations 474, 477 and 478 moved their rows into records,
+    # and core drops them once the floor passes those (#5137).
     "removed_space_files",
+    "removed_spaces",
     "space_files",
     "spaces",
     "workspaces",
@@ -81,6 +81,7 @@ ExecutionWriter = "shoal-agents"
 ParentWriter = "shoal-spaces"
 RegisteredRepositoryWriter = "shoal-repositories"
 RemovedFilesWriter = "shoal-spaces"
+RemovedSpaceWriter = "shoal-spaces"
 SpaceFileWriter = "shoal-spaces"
 SpaceWriter = "shoal-spaces"
 TurnRetryWriter = "shoal-agents"

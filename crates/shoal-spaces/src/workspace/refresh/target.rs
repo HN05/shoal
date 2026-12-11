@@ -132,7 +132,7 @@ impl Spaces {
                 .await?;
                 Ok(Target::Copy(source.id.clone()))
             }
-            (None, None) => match self.removed_source_name(&workspace.id).await? {
+            (None, None) => match self.removed_source_name(&workspace.id) {
                 Some(name) => bail!("source {name} was removed; nothing to refresh from"),
                 None => bail!(
                     "the source of {} was removed; nothing to refresh from",

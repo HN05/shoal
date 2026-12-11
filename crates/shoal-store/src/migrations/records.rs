@@ -405,3 +405,45 @@ fn move_removed_files(db: &Connection) -> Result<()> {
     }
     Ok(())
 }
+
+/// Each removed space's ID, repository and expiry, which other subsystems
+/// read, before core stops reading their table. The order of their rows
+/// numbers them, and later records go on from the last.
+pub(super) fn move_removed_spaces(db: &Connection) -> Result<()> {
+    let last = move_removed_space_rows(db)?;
+    if last > 0 {
+        crate::kind_ids::moved(db, "removed_spaces", last)?;
+    }
+    Ok(())
+}
+
+/// Each removed space, numbered by the order of its row; the last number.
+fn move_removed_space_rows(db: &Connection) -> Result<i64> {
+    let mut statement = db.prepare(
+        "SELECT rowid,space_id,repository_id,expires_at FROM removed_spaces ORDER BY rowid",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut last = 0;
+    while let Some(row) = rows.next()? {
+        let (sequence, space): (i64, String) = (row.get(0)?, row.get(1)?);
+        let mut removed = Map::new();
+        removed.insert("space_id".into(), Value::from(space.as_str()));
+        removed.insert("sequence".into(), Value::from(sequence));
+        insert_some(
+            &mut removed,
+            "repository_id",
+            row.get::<_, Option<String>>(2)?,
+        );
+        removed.insert("expires_at".into(), Value::from(row.get::<_, i64>(3)?));
+        let key = Key::new(space.as_str());
+        put_moved(
+            db,
+            "removed_spaces",
+            &key,
+            Some(&SpaceId::from(space)),
+            &removed,
+        )?;
+        last = sequence;
+    }
+    Ok(last)
+}

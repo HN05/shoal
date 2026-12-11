@@ -72,15 +72,15 @@ pub(super) fn after(
 /// Deletes the repository's checkpoints that are no longer kept, and those
 /// that neither a workspace nor a removal record owns.
 pub(super) fn delete_expired(tx: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
-    let db = tx.read();
+    let state = tx.state();
     let now = UnixTime::now();
-    let checkpoints = rows::of_repository(db.state(), repository_id);
+    let checkpoints = rows::of_repository(&state, repository_id);
     for (workspace, checkpoints) in by_workspace(checkpoints) {
-        let owned = owned(&db, &workspace)?;
+        let owned = owned(&state, &workspace);
         // An owned checkpoint that has not expired is kept whatever is pinned.
         let expired = (checkpoints.iter()).any(|checkpoint| checkpoint.expires_at <= now);
         let pinned = match owned && expired {
-            true => pinned(db.state(), &workspace)?,
+            true => pinned(&state, &workspace)?,
             false => Vec::new(),
         };
         for checkpoint in checkpoints {
@@ -102,9 +102,9 @@ fn by_workspace(checkpoints: Vec<Checkpoint>) -> BTreeMap<SpaceId, Vec<Checkpoin
 }
 
 /// Whether a workspace or a removal record owns the checkpoints of `id`.
-pub(super) fn owned(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(shoal_store::spaces::is_workspace(db.state(), id)
-        || shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?)
+pub(super) fn owned(state: &State, id: &SpaceId) -> bool {
+    shoal_store::spaces::is_workspace(state, id)
+        || shoal_store::removed_spaces::is_removed(state, id)
 }
 
 /// Whether cleanup forgets `checkpoint`: one nothing owns, or one its

@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use shoal_store::Read;
+use shoal_store::State;
 
 use crate::{
     model::{RemovedSpace, Repository, Space},
@@ -113,7 +113,7 @@ impl Spaces {
     /// record left. The caller holds the checkpoint gate.
     pub async fn expire_imported_sessions(&self, home: &HomeKey) -> Result<()> {
         let layout = self.sessions_layout(home);
-        let owners = self.store.read(session_owners).await?;
+        let owners = session_owners(&self.store.state());
         tokio::task::spawn_blocking(move || layout.remove_unowned(&owners))
             .await
             .context("delete expired session files")?
@@ -302,14 +302,8 @@ impl Layout {
     }
 }
 
-fn session_owners(db: &Read<'_>) -> Result<HashSet<String>> {
-    let mut owners: HashSet<String> = (shoal_store::spaces::ids(db.state()).into_iter())
-        .map(|id| id.to_string())
-        .collect();
-    let removed = db
-        .prepare("SELECT space_id FROM removed_spaces")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    owners.extend(removed);
-    Ok(owners)
+fn session_owners(state: &State) -> HashSet<String> {
+    let spaces = shoal_store::spaces::ids(state).into_iter();
+    let removed = shoal_store::removed_spaces::all(state).map(|removed| removed.space_id.clone());
+    (spaces.chain(removed)).map(|id| id.to_string()).collect()
 }

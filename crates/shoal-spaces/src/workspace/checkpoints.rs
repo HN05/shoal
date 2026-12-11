@@ -647,7 +647,7 @@ fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
 fn delete_unowned_numbering(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     numbers::forget_unless(tx, |id| {
-        Ok(retention::owned(&tx.read(), id)? || rows::any_of_workspace(&state, id))
+        Ok(retention::owned(&state, id) || rows::any_of_workspace(&state, id))
     })
 }
 

@@ -215,3 +215,13 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     }
     serde_json::from_value(Value::Array(samples)).unwrap()
 }
+
+/// The removal records of the samples' spaces, each under an ID of its own.
+pub(super) fn rows() -> Vec<RemovalRow> {
+    (samples().into_iter().enumerate())
+        .map(|(number, record)| RemovalRow {
+            space_id: SpaceId::from(format!("space-{number}")),
+            record,
+        })
+        .collect()
+}

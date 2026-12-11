@@ -47,12 +47,7 @@ async fn removal_checkpoint(
 }
 
 async fn record(manager: &Fixture, id: &str) -> Option<RemovedSpace> {
-    let id = id.to_owned();
-    manager
-        .store
-        .write(move |db| super::records::stored(db, &id.into()))
-        .await
-        .unwrap()
+    super::records::stored(&manager.store.state(), &id.into())
 }
 
 #[tokio::test]
@@ -156,10 +151,10 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     manager
         .store
         .write(move |db| {
-            let mut removed = crate::restore::records::stored(db, &id)?.unwrap();
+            let mut removed = crate::restore::records::stored(&db.state(), &id).unwrap();
             removed.expires_at = soon;
             removed.kept_worktree_mut()?.checkpoint.expires_at = soon;
-            crate::restore::records::record(db, &removed)?;
+            crate::restore::records::record(db, &removed);
             for checkpoint in checkpoints::rows::of_workspace(&db.state(), &id) {
                 let expires_at = soon;
                 checkpoints::rows::put(
@@ -1246,7 +1241,10 @@ async fn a_chat_without_a_repository_gets_back_the_session_files_its_root_dir_ke
         .unwrap();
     let kept = record.clone();
     (manager.store)
-        .write(move |db| crate::restore::records::record(db, &kept))
+        .write(move |db| {
+            crate::restore::records::record(db, &kept);
+            Ok(())
+        })
         .await
         .unwrap();
 
@@ -1341,7 +1339,10 @@ async fn a_restore_that_cannot_keep_a_carried_launch_keeps_its_record() {
     removed.launch = Some(serde_json::from_value(launch).unwrap());
     let recorded = removed.clone();
     (manager.store)
-        .write(move |db| crate::restore::records::record(db, &recorded))
+        .write(move |db| {
+            crate::restore::records::record(db, &recorded);
+            Ok(())
+        })
         .await
         .unwrap();
 

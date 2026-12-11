@@ -25,6 +25,7 @@ pub mod parent_records;
 mod ports;
 mod read;
 pub mod records;
+pub mod removed_spaces;
 pub mod repositories;
 mod rows;
 pub mod schema;

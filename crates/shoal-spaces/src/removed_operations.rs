@@ -49,7 +49,7 @@ shoal_store::operations_kind! {
     /// its record.
     pub RemovedOperations(SpaceId, RemovedOperationKind, RemovedOperation)
         kind removed_space_operations;
-    subjects = table("removed_spaces", "space_id");
+    subjects = kind(shoal_store::removed_spaces::RemovedSpaceKind);
     schema = crate::SCHEMA;
     writer = RemovedOperationWriter;
     samples = tests::operations();

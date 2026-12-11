@@ -7,11 +7,11 @@ use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, State, Write};
+use shoal_store::removed_spaces::{self, RemovedSpaceWriter};
+use shoal_store::{Key, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     git,
@@ -34,7 +34,7 @@ fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktre
 
 mod row;
 
-use row::{COLUMNS, Columns, removed_space};
+pub(crate) use row::RemovalKind;
 
 impl Spaces {
     /// Records the space, with its worktree at `checkpoint`, which the
@@ -54,7 +54,10 @@ impl Spaces {
         let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
         let record = removed.clone();
         self.store
-            .write(move |db| self::record(db, &record))
+            .write(move |db| {
+                self::record(db, &record);
+                Ok(())
+            })
             .await?;
         Ok(removed)
     }
@@ -216,21 +219,7 @@ impl Spaces {
     /// Newest first. Expired ones are gone even before the sweep deletes
     /// them.
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {
-        self.store
-            .read(|db| {
-                let present = present(db.state());
-                let removed: Vec<RemovedSpace> = db
-                    .prepare(&format!(
-                        "SELECT {COLUMNS} FROM removed_spaces WHERE expires_at > unixepoch()
-                            ORDER BY rowid DESC"
-                    ))?
-                    .query_map([], removed_space)?
-                    .collect::<rusqlite::Result<_>>()?;
-                Ok((removed.into_iter())
-                    .filter(|removed| !present.contains(&removed.space_id))
-                    .collect())
-            })
-            .await
+        Ok(restorable(&self.store.state(), UnixTime::now()))
     }
 
     /// Another joined machine keeps them now. Their checkpoints and kept
@@ -260,17 +249,23 @@ impl Spaces {
     }
 }
 
+/// The removal records a restore offers at `now`, newest first: those
+/// that have not expired, of spaces this machine does not have.
+fn restorable(state: &State, now: UnixTime) -> Vec<RemovedSpace> {
+    let present = present(state);
+    let mut removed = row::newest_first(state);
+    removed.retain(|removed| removed.expires_at > now && !present.contains(&removed.space_id));
+    removed
+}
+
 /// Leaves out expired records.
-pub fn kept_record_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let present = present(db.state());
-    let ids: Vec<SpaceId> = db
-        .prepare(
-            "SELECT space_id FROM removed_spaces WHERE expires_at > unixepoch()
-                ORDER BY space_id",
-        )?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
+pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
+    let present = present(state);
+    let now = UnixTime::now();
+    (removed_spaces::all(state))
+        .filter(|removed| removed.expires_at > now && !present.contains(&removed.space_id))
+        .map(|removed| removed.space_id.clone())
+        .collect()
 }
 
 /// The spaces this machine has, whose removal records no restore offers.
@@ -284,74 +279,64 @@ fn present(state: &State) -> HashSet<SpaceId> {
 /// transaction that commits the conversion, so one that fails leaves them
 /// the workspace's.
 pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let recorded = tx
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1"),
-            [id],
-            removed_space,
-        )
-        .optional()?;
+    let recorded = row::read(&tx.state(), id);
     let Some(mut removed) = recorded.filter(|removed| removed.worktree.is_some()) else {
         return Ok(());
     };
     let own = SpaceId::generate();
     super::super::workspace::checkpoints::reassign(tx, id, &own)?;
     removed.space_id = own.clone();
-    removed.kept_worktree_mut()?.checkpoint.workspace_id = own.clone();
-    rewrite(tx, id, &removed)
+    removed.kept_worktree_mut()?.checkpoint.workspace_id = own;
+    row::replace(tx, id, &removed);
+    Ok(())
 }
 
-/// Replaces one an earlier attempt left.
-pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
-    db.execute(
-        &format!("INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4)"),
-        Columns::of(removed).values().as_slice(),
-    )?;
-    Ok(())
+/// The newest record, which replaces one an earlier attempt left.
+pub fn record(db: &Write<'_>, removed: &RemovedSpace) {
+    row::put_newest(db, removed);
 }
 
 /// Deletes the removal record of `id`, and with it, unless the space has
 /// its record again, what it kept of the space: its threads, changes and
 /// handoffs.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if delete(db, id)? && !crate::spaces::records::exists(&db.state(), id) {
+    if delete(db, id) && !crate::spaces::records::exists(&db.state(), id) {
         forget_kept(db, id)?;
     }
     Ok(())
 }
 
-/// Deletes the removal record of `id`. Returns whether it had one.
-fn delete(db: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(db.execute("DELETE FROM removed_spaces WHERE space_id=?1", [id])? == 1)
+/// Deletes the removal record of `id`, which takes the part this subsystem
+/// keeps with it. Returns whether it had one.
+fn delete(db: &Write<'_>, id: &SpaceId) -> bool {
+    db.remove(&RemovedSpaceWriter::new(), &Key::new(id.as_str()))
 }
 
 /// Deletes the removal records that expired, as [`forget`] does.
 pub fn forget_expired(db: &Write<'_>) -> Result<()> {
-    forget_selected(db, "expires_at <= unixepoch()", [])
+    let now = UnixTime::now();
+    let expired = (removed_spaces::all(&db.state()))
+        .filter(|removed| removed.expires_at <= now)
+        .map(|removed| removed.space_id.clone())
+        .collect();
+    forget_each(db, expired)
 }
 
 /// Deletes the removal records of the repository `id`'s spaces, as
 /// [`forget`] does, once the repository goes.
 pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
-    forget_selected(db, "repository_id=?1", [id])
+    let removed = (removed_spaces::of_repository(&db.state(), id).into_iter())
+        .map(|removed| removed.space_id.clone())
+        .collect();
+    forget_each(db, removed)
 }
 
-/// Deletes the removal records that `filter` keeps, as [`forget`] does.
-fn forget_selected(db: &Write<'_>, filter: &str, params: impl rusqlite::Params) -> Result<()> {
-    for id in &selected(db, filter, params)? {
+/// Deletes the removal records of `ids`, as [`forget`] does.
+fn forget_each(db: &Write<'_>, ids: Vec<SpaceId>) -> Result<()> {
+    for id in &ids {
         forget(db, id)?;
     }
     Ok(())
-}
-
-/// The IDs of the removal records that `filter` keeps, expired or not.
-fn selected(db: &Connection, filter: &str, params: impl rusqlite::Params) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT space_id FROM removed_spaces WHERE {filter}"
-        ))?
-        .query_map(params, |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Deletes what this machine keeps of the space `id` while either its
@@ -365,34 +350,16 @@ pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Whether the space `id` has a removal record, expired or not.
-pub(crate) fn kept(db: &Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])
-}
-
-/// Writes `removed` over the record of `id`, which keeps its place among
-/// the newest.
-fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
-    let columns = Columns::of(removed);
-    let mut values = columns.values().to_vec();
-    values.push(id);
-    db.execute(
-        &format!("UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4) WHERE space_id=?5"),
-        values.as_slice(),
-    )?;
-    Ok(())
-}
-
 /// As a root move that took its files there says, when it has a removal
 /// record.
-pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::Path) -> Result<()> {
-    let Some(mut removed) = find(&db.read(), id)? else {
-        return Ok(());
+pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::Path) {
+    let Some(mut removed) = find(&db.state(), id) else {
+        return;
     };
     if removed.repository_id.is_none() {
         removed.root_dir = Some(root_dir.to_owned());
     }
-    record(db, &removed)
+    row::replace(db, id, &removed);
 }
 
 /// How long a restore that started keeps its removal record, checkpoints and
@@ -402,7 +369,7 @@ pub const RESTORE_CLAIM: std::time::Duration = std::time::Duration::from_secs(36
 /// Keeps it, its checkpoints and its attached files for at least
 /// [`RESTORE_CLAIM`].
 fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
-    let Some(mut removed) = find(&tx.read(), id)? else {
+    let Some(mut removed) = find(&tx.state(), id) else {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
@@ -412,35 +379,22 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
     if let Ok(kept) = removed.kept_worktree_mut() {
         kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
     }
-    rewrite(tx, &removed.space_id, &removed)?;
+    row::replace(tx, id, &removed);
     Ok(Some(removed))
 }
 
 /// The record of `id`, whether or not it expired or a space has its ID.
-pub fn stored(db: &Connection, id: &SpaceId) -> Result<Option<RemovedSpace>> {
-    Ok(db
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1"),
-            [id],
-            removed_space,
-        )
-        .optional()?)
+pub fn stored(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
+    row::read(state, id)
 }
 
-fn find(db: &Read<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
-    if shoal_store::spaces::exists(db.state(), id) {
-        return Ok(None);
+/// The record of `id` a restore can open: one that has not expired, of a
+/// space this machine does not have.
+fn find(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
+    if shoal_store::spaces::exists(state, id) {
+        return None;
     }
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1
-                    AND expires_at > unixepoch()"
-            ),
-            [id],
-            removed_space,
-        )
-        .optional()?)
+    row::read(state, id).filter(|removed| removed.expires_at > UnixTime::now())
 }
 
 #[cfg(test)]

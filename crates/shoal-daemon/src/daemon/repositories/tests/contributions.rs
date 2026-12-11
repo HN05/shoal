@@ -226,7 +226,7 @@ async fn a_contribution_goes_once_its_workspaces_and_checkpoints_are_gone() {
         .store
         .write(|db| {
             shoal_spaces::workspace::checkpoints::expire(db, None);
-            db.execute("UPDATE removed_spaces SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removal_records(db);
             Ok(())
         })
         .await
@@ -313,7 +313,7 @@ async fn an_ended_chats_files_keep_a_contribution_until_they_expire() {
         .store
         .write(|db| {
             shoal_store::test_support::seeds::expire_removed_files(db);
-            db.execute("UPDATE removed_spaces SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removal_records(db);
             Ok(())
         })
         .await

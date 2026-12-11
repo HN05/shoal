@@ -20,7 +20,7 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Store;
+use shoal_store::{State, Store};
 
 impl Spaces {
     /// The unmerge runs in the workspace, so one cleanup removed has to be
@@ -33,11 +33,7 @@ impl Spaces {
         let Some(id) = selector.given_id().cloned() else {
             return Err(error);
         };
-        let removed = self.store.read({
-            let id = id.clone();
-            move |db| removed_name(db, &id)
-        });
-        match removed.await? {
+        match removed_name(&self.store.state(), &id) {
             Some(name) => bail!(
                 "workspace {name} was removed; restore it with shoal restore {id}, then unmerge it"
             ),
@@ -86,9 +82,9 @@ impl Spaces {
     }
 }
 
-fn removed_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<String>> {
-    let removed = crate::restore::records::stored(db, id)?;
-    Ok(removed.map(|removed| removed.name.to_string()))
+fn removed_name(state: &State, id: &SpaceId) -> Option<String> {
+    let removed = crate::restore::records::stored(state, id)?;
+    Some(removed.name.to_string())
 }
 
 /// Also returns the merges after it.

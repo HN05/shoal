@@ -87,7 +87,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
             )?;
             let repository = test_support::repository("repo", Path::new("/repo"));
             seeds::repository(db, &repository)?;
-            seeds::removal_record(db, &"restorable".into(), "repo")?;
+            seeds::removal_record(db, &"restorable".into(), Some("repo"));
             let chat = EventDetails {
                 worktree: None,
                 ..test_support::workspace_event(

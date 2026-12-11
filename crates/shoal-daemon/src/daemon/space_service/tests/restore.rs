@@ -7,6 +7,7 @@ use shoal_forge_types::items::link::LinkKind;
 use shoal_protocol::model::Relation;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::BranchName;
+use shoal_store::test_support::seeds;
 use std::fs;
 
 use crate::{
@@ -42,12 +43,7 @@ async fn removal_checkpoint(
 }
 
 async fn record(manager: &Manager, id: &str) -> Option<RemovedSpace> {
-    let id = id.to_owned();
-    manager
-        .store
-        .write(move |db| shoal_spaces::restore::records::stored(db, &id.into()))
-        .await
-        .unwrap()
+    shoal_spaces::restore::records::stored(&manager.store.state(), &id.into())
 }
 
 #[tokio::test]
@@ -141,10 +137,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE removed_spaces SET expires_at=unixepoch() WHERE space_id=?1",
-                [&id],
-            )?;
+            seeds::expire_removal_record(db, &id, UnixTime::now());
             Ok(())
         })
         .await
@@ -167,10 +160,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE removed_spaces SET expires_at=?2 WHERE space_id=?1",
-                rusqlite::params![id, expires_at],
-            )?;
+            seeds::expire_removal_record(db, &id, expires_at);
             Ok(())
         })
         .await
@@ -189,10 +179,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE removed_spaces SET expires_at=0 WHERE space_id=?1",
-                [&id],
-            )?;
+            seeds::expire_removal_record(db, &id, UnixTime::from_seconds(0));
             shoal_spaces::workspace::checkpoints::expire(db, Some(&id));
             Ok(())
         })

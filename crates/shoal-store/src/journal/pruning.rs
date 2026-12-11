@@ -13,8 +13,7 @@ pub const BATCH: u32 = 200;
 /// The spaces whose events the log keeps that are gone, without a removal
 /// record or attached files that have not expired.
 pub fn gone_spaces(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let gone = "space IS NOT NULL AND class='journal'
-        AND space NOT IN (SELECT space_id FROM removed_spaces)";
+    let gone = "space IS NOT NULL AND class='journal'";
     let mut statement = db.prepare(&format!(
         "SELECT space FROM log WHERE {gone} UNION SELECT space FROM log_blocks WHERE {gone}"
     ))?;
@@ -26,15 +25,19 @@ pub fn gone_spaces(db: &Read<'_>) -> Result<Vec<SpaceId>> {
             .is_some_and(|removed| removed.expires_at > now)
     };
     Ok((spaces.into_iter())
-        .filter(|space| !crate::spaces::exists(db.state(), space) && !files_kept(space))
+        .filter(|space| {
+            !crate::spaces::exists(db.state(), space)
+                && !crate::removed_spaces::is_removed(db.state(), space)
+                && !files_kept(space)
+        })
         .collect())
 }
 
 /// Remove a batch of the events of the gone space `id`, unless it came
 /// back since its removal was read; whether it removed any.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    let back = crate::spaces::exists(&tx.state(), id)
-        || crate::exists(tx, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?;
+    let state = tx.state();
+    let back = crate::spaces::exists(&state, id) || crate::removed_spaces::is_removed(&state, id);
     if back {
         return Ok(false);
     }

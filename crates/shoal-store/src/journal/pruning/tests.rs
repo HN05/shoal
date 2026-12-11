@@ -111,11 +111,10 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
     let db = &write(&mut db)?;
     // Recording a space journals its creation, so the spaces come first.
     db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,record) VALUES ('back',NULL,'{\"name\":\"back\",\"created_at\":0}');
-         INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
-             VALUES ('restored',NULL,unixepoch()+60,'{}');",
+        "INSERT INTO spaces(id,repository_id,record) VALUES ('back',NULL,'{\"name\":\"back\",\"created_at\":0}');",
     )?;
     crate::test_support::seeds::rows_recorded(db)?;
+    crate::test_support::seeds::removal_record(db, &"restored".into(), None);
     journal::clear(db)?;
     journal_at(db, "restored", NOW)?;
     journal_at(db, "back", NOW)?;
@@ -136,11 +135,10 @@ fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> R
     let mut db = migrated()?;
     let db = &write(&mut db)?;
     db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,record) VALUES ('here',NULL,'{\"name\":\"here\",\"created_at\":0}');
-         INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
-             VALUES ('restorable',NULL,unixepoch()+60,'{}');",
+        "INSERT INTO spaces(id,repository_id,record) VALUES ('here',NULL,'{\"name\":\"here\",\"created_at\":0}');",
     )?;
     crate::test_support::seeds::rows_recorded(db)?;
+    crate::test_support::seeds::removal_record(db, &"restorable".into(), None);
     let expires_at = shoal_protocol::time::UnixTime::now() + std::time::Duration::from_secs(60);
     crate::test_support::seeds::removed_files(db, &"filed".into(), expires_at);
     journal::clear(db)?;

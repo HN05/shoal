@@ -1,8 +1,7 @@
 //! The expiry of the user's alerts, whose retention
 //! `docs/design/coordination.md` states.
-use rusqlite::OptionalExtension;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,7 +15,7 @@ impl Notifications {
     /// Delete the notifications recorded longer ago than the retention of
     /// their space's repository, reading each repository's once.
     pub async fn expire(&self, retention: &dyn Retention) -> Result<()> {
-        let repositories = self.store.read(repositories).await?;
+        let repositories = repositories(&self.store.state());
         let now = UnixTime::now();
         let mut kept_from: HashMap<Option<RepositoryId>, UnixTime> = HashMap::new();
         for repository in repositories.values().cloned().collect::<HashSet<_>>() {
@@ -35,31 +34,26 @@ impl Notifications {
 /// The registered repository of each space the user's alerts are about,
 /// which exists or Shoal can restore, none for a space without one and for
 /// no space.
-fn repositories(db: &Read<'_>) -> Result<HashMap<Option<SpaceId>, Option<RepositoryId>>> {
-    let mut removed =
-        db.prepare_cached("SELECT repository_id FROM removed_spaces WHERE space_id=?1")?;
+fn repositories(state: &State) -> HashMap<Option<SpaceId>, Option<RepositoryId>> {
     let mut repositories = HashMap::new();
-    for kept in alerts::of_recipient(db.state(), None) {
+    for kept in alerts::of_recipient(state, None) {
         let space = kept.space_id.clone();
         if repositories.contains_key(&space) {
             continue;
         }
         let named = match &space {
             Some(id) => {
-                match shoal_store::spaces::named(db.state(), id).and_then(|named| named.repository)
-                {
+                match shoal_store::spaces::named(state, id).and_then(|named| named.repository) {
                     Some(repository) => Some(repository),
-                    None => removed
-                        .query_row([id], |row| row.get(0))
-                        .optional()?
-                        .flatten(),
+                    None => (shoal_store::removed_spaces::removed(state, id))
+                        .and_then(|removed| removed.repository_id.clone()),
                 }
             }
             None => None,
         };
-        repositories.insert(space, registered_of(db.state(), &named));
+        repositories.insert(space, registered_of(state, &named));
     }
-    Ok(repositories)
+    repositories
 }
 
 /// `repository` while it is registered, whose retention applies; none

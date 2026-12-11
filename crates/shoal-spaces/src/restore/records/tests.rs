@@ -99,11 +99,11 @@ fn removed(id: &str, fields: serde_json::Value) -> RemovedSpace {
 }
 
 #[test]
-fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result<()> {
+fn removal_records_round_trip_through_core_s_record_and_their_own() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let repository = shoal_protocol::test_support::repository("repo", std::path::Path::new("/r"));
-    shoal_store::test_support::seeds::repository(db, &repository)?;
+    shoal_store::test_support::seeds::repository(&tx, &repository)?;
     let checkpoint = serde_json::json!({
         "workspace_id": "work", "repository_id": "repo", "number": 2, "cause": "removal",
         "branch": "fix", "head": "a".repeat(40), "commit": "a".repeat(40),
@@ -114,26 +114,32 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
         serde_json::json!({"worktree": {"checkpoint": checkpoint, "branch": "fix"}}),
     );
     let chat = removed("chat", serde_json::json!({"mode": "chat"}));
+    super::record(&tx, &workspace);
+    super::record(&tx, &chat);
+    tx.commit()?;
+
+    let read = shoal_store::test_support::read_with(&db, crate::migrations::TESTED)?;
+    let state = read.state();
     for record in [&workspace, &chat] {
-        super::record(db, record)?;
-        assert_eq!(
-            super::find(&db.read(), &record.space_id)?.as_ref(),
-            Some(record)
-        );
+        let found = super::find(state, &record.space_id);
+        assert_eq!(found.as_ref(), Some(record));
     }
-    let mut records = db.prepare("SELECT record FROM removed_spaces ORDER BY space_id")?;
-    let records = records
-        .query_map([], |row| row.get::<_, String>(0))?
-        .map(|record| Ok(serde_json::from_str(&record?)?))
-        .collect::<anyhow::Result<Vec<serde_json::Value>>>()?;
-    let [chat, workspace] = records.as_slice() else {
-        panic!("{records:?}");
+    let bodies: Vec<serde_json::Value> = (state.all::<super::RemovalKind>())
+        .map(serde_json::to_value)
+        .collect::<serde_json::Result<_>>()?;
+    let [chat, workspace] = bodies.as_slice() else {
+        panic!("{bodies:?}");
     };
-    for moved in ["workspace_id", "repository_id", "expires_at"] {
-        assert!(workspace.get(moved).is_none(), "{workspace}");
+    for core in ["workspace_id", "repository_id", "expires_at"] {
+        assert!(workspace.get(core).is_none(), "{workspace}");
     }
     assert_eq!(workspace["name"], "work", "{workspace}");
     assert_eq!(chat["mode"], "chat", "{chat}");
+    let core = shoal_store::removed_spaces::removed(state, &SpaceId::from("work")).unwrap();
+    assert_eq!(
+        core.repository_id.as_ref().map(|id| id.as_str()),
+        Some("repo")
+    );
     Ok(())
 }
 
