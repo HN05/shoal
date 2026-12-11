@@ -11,8 +11,9 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::records::Json;
-use shoal_store::space_records::{SpaceRecord, StoredSpace};
-use shoal_store::{Read, Write};
+use shoal_store::space_records::{SpaceRecord, SpaceWriter, StoredSpace};
+use shoal_store::workspace_records::WorkspaceWriter;
+use shoal_store::{Key, Read, Write};
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
@@ -89,7 +90,7 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<(
             space.disposable,
         ],
     )?;
-    Ok(())
+    put_records(tx, space.id)
 }
 
 /// The space takes or loses its worktree, starting in `mode` there. Runs
@@ -112,6 +113,7 @@ pub fn convert(
             root_dir.map(|root| root.to_string_lossy().into_owned()),
         ],
     )?;
+    put_records(tx, id)?;
     tx.query_row(
         "SELECT journal_append('converted', ?1, json_object())",
         [id],
@@ -132,7 +134,7 @@ pub fn record_mode(
         "UPDATE spaces SET narrowing=?2 WHERE id=?1",
         params![id, store::narrowing_column(narrowing)],
     )?;
-    Ok(())
+    put_records(tx, id)
 }
 
 /// Give the space `id` the mode `mode`, or none, leaving its narrowing.
@@ -157,7 +159,7 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
 
 fn set_number(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
     tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
-    Ok(())
+    put_records(tx, id)
 }
 
 /// Refuses a worktree for a space without a repository, which has none to
@@ -204,7 +206,26 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::workspace::stack::pass_on_base(tx, id)?;
     shoal_store::journal::leaving(tx, id)?;
-    Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
+    let deleted = tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1;
+    put_records(tx, id)?;
+    Ok(deleted)
+}
+
+/// Put the records of the space `id` and its workspace as their rows now
+/// hold them, and remove those whose rows went. Each write of the rows
+/// does so until the records alone keep the spaces.
+pub(crate) fn put_records(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let (space, workspace) = shoal_store::spaces::row_records(tx, id)?;
+    let key = Key::new(id.as_str());
+    match space {
+        Some(space) => tx.put(&SpaceWriter::new(), space),
+        None => _ = tx.remove(&SpaceWriter::new(), &key),
+    }
+    match workspace {
+        Some(workspace) => tx.put(&WorkspaceWriter::new(), workspace),
+        None => _ = tx.remove(&WorkspaceWriter::new(), &key),
+    }
+    Ok(())
 }
 
 /// Whether the space `id` has its record here.

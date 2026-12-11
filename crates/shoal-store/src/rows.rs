@@ -83,7 +83,7 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
 
 /// A workspace's branch, or the commit it started at without one, from its
 /// row, which holds exactly one of them.
-fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
+pub(crate) fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
     let conversion = |error: Box<dyn std::error::Error + Send + Sync>| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error)
     };
@@ -107,7 +107,7 @@ fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
 /// What a workspace's row records of its worktree: pending while it holds
 /// the plan of its creation, else created, which the table refuses without
 /// a base and admin directory.
-fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
+pub(crate) fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
     let base = match row.get::<_, Option<CommitId>>("base_commit")? {
         Some(commit) => Some(Base {
             commit,

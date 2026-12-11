@@ -426,7 +426,7 @@ impl Spaces {
                     "UPDATE workspaces SET start_commit=?2,base_commit=?2 WHERE id=?1",
                     rusqlite::params![id, commit],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await
     }
@@ -440,7 +440,7 @@ impl Spaces {
                     "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
                     rusqlite::params![id, reference],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await
     }

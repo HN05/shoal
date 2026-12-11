@@ -189,6 +189,7 @@ fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
     crate::workspace::stack::pass_on_base(tx, id)?;
     let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
+    crate::spaces::records::put_records(tx, id)?;
     Ok(reads_ended)
 }
 

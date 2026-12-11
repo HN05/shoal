@@ -51,6 +51,7 @@ pub(super) fn record_worktree(
             record.repository.worktree.number,
         ],
     )?;
+    crate::spaces::records::put_records(tx, &record.id)?;
     let worktree = &record.repository.worktree.id;
     crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
     Ok(())

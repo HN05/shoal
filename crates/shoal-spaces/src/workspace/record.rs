@@ -44,6 +44,7 @@ pub(crate) fn update(
             "UPDATE workspaces SET record=?2 WHERE id=?1",
             params![id, Json::<WorkspaceRecord>::new(after.clone())],
         )?;
+        crate::spaces::records::put_records(tx, id)?;
     }
     Ok(Some(after))
 }

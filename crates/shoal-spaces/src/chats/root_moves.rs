@@ -239,6 +239,7 @@ fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
         "UPDATE spaces SET root_dir=?2 WHERE id=?1",
         params![id, root_dir.to_string_lossy()],
     )?;
+    crate::spaces::records::put_records(tx, id)?;
     crate::restore::rehome_removed_chat(tx, id, root_dir)?;
     let recorded: Vec<(i64, Option<String>, String)> = tx
         .prepare(

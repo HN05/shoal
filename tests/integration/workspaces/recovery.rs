@@ -262,11 +262,13 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         let state: shoal_protocol::state::WorkspaceState =
             serde_json::from_value(serde_json::json!(state)).unwrap();
         shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, state).unwrap();
-        shoal_store::test_support::seeds::set_workspace_error(
-            &db,
-            &id.into(),
-            Some("original error"),
-        )
+        shoal_store::test_support::seeded(&mut db, |tx| {
+            shoal_store::test_support::seeds::set_workspace_error(
+                tx,
+                &id.into(),
+                Some("original error"),
+            )
+        })
         .unwrap();
     }
     fixture.restart_after(|| {
@@ -401,8 +403,14 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
         "failed"
     );
     let interrupted = fixture.id("interrupted");
-    shoal_store::test_support::seeds::set_workspace_error(&db, &interrupted.as_str().into(), None)
-        .unwrap();
+    shoal_store::test_support::seeded(&mut db, |tx| {
+        shoal_store::test_support::seeds::set_workspace_error(
+            tx,
+            &interrupted.as_str().into(),
+            None,
+        )
+    })
+    .unwrap();
     let preview = recovery_report(&fixture, &["interrupted"]);
     assert_eq!(preview[0]["issues"].as_array().unwrap().len(), 1);
     let repaired = repaired_workspaces(&fixture, &["interrupted", "--repair"]);

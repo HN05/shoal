@@ -55,6 +55,14 @@ impl Overlay {
         self.touched.insert((info.name(), key));
     }
 
+    /// Put `record` whatever state the record it replaces holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn put_in_any_state(&mut self, info: &'static dyn KindInfo, record: Stored) {
+        let key = info.key(&record);
+        self.state.kind_mut(info).insert(record);
+        self.touched.insert((info.name(), key));
+    }
+
     pub fn remove(&mut self, info: &'static dyn KindInfo, key: &Key) -> bool {
         let Some(record) = self.state.kind_mut(info).remove(key) else {
             return false;

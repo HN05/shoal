@@ -202,6 +202,7 @@ pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNumber> {
     decide::taking(task(&tx.read(), id)?, id)?;
     tx.execute("UPDATE spaces SET task=NULL WHERE id=?1", [id])?;
+    crate::spaces::records::put_records(tx, id)?;
     crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
     let named = shoal_store::spaces::named(&tx.read(), id)?;
     (named.and_then(|named| named.number))
@@ -251,7 +252,7 @@ fn record(
 
 fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
     tx.execute("UPDATE spaces SET task=?2 WHERE id=?1", params![id, task])?;
-    Ok(())
+    crate::spaces::records::put_records(tx, id)
 }
 
 /// The task of the space `id`: none for a space that is gone, and an

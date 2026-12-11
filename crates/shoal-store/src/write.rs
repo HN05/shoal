@@ -76,6 +76,13 @@ impl<'c> Write<'c> {
         (self.overlay.borrow_mut()).put(<W::Kind as Kind>::info(), Arc::new(record));
     }
 
+    /// Put `record` as [`Self::put`] does, from whatever state the record
+    /// it replaces holds, as a test does to start there.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn put_in_any_state<W: Writer>(&self, _writer: &W, record: <W::Kind as Kind>::Record) {
+        (self.overlay.borrow_mut()).put_in_any_state(<W::Kind as Kind>::info(), Arc::new(record));
+    }
+
     /// Remove the record of `W`'s kind under `key`, and say whether there
     /// was one. The commit removes or refuses what refers to it.
     pub fn remove<W: Writer>(&self, _writer: &W, key: &Key) -> bool {

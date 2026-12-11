@@ -72,7 +72,9 @@ fn transition(
     };
     let stored = shoal_store::workspace_records::stored(tx, id)?.unwrap_or_default();
     let record = Json::<WorkspaceRecord>::new(moved(stored, state, to, change));
-    WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])
+    let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])?;
+    crate::spaces::records::put_records(tx, id)?;
+    Ok(moved)
 }
 
 /// The record of a workspace in `state` that moves to `to`, as `change`

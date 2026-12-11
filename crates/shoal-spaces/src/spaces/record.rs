@@ -22,6 +22,7 @@ pub(crate) fn update(
             "UPDATE spaces SET record=?2 WHERE id=?1",
             params![id, Json::<SpaceRecord>::new(after)],
         )?;
+        super::records::put_records(tx, id)?;
     }
     Ok(before)
 }

@@ -107,6 +107,7 @@ fn change_base(
         "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1 AND base_workspace_id IS NOT ?2",
         params![id, base],
     )?;
+    crate::spaces::records::put_records(tx, id)?;
     match &base {
         Some(_) => ensure!(changed > 0, "the workspace already builds on that base"),
         None => ensure!(changed > 0, "the workspace has no base workspace"),
@@ -143,6 +144,7 @@ pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause)
         "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
         params![id, base],
     )?;
+    crate::spaces::records::put_records(tx, id)?;
     record_base_changed(tx, id, cause)
 }
 
@@ -179,6 +181,7 @@ pub fn replace_base(
         "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
         params![id, base, new_base],
     )?;
+    crate::spaces::records::put_records(tx, id)?;
     if changed > 0 {
         record_base_changed(tx, id, cause)?;
     }
@@ -197,6 +200,7 @@ pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         .query_map([id], |row| row.get::<_, SpaceId>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for stacked in &stacked {
+        crate::spaces::records::put_records(tx, stacked)?;
         record_base_changed(tx, stacked, EventCause::Removed)?;
     }
     Ok(())

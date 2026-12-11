@@ -20,6 +20,7 @@ pub fn reserve(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
         "UPDATE workspaces SET setup_finished=0,setup_skipped=0 WHERE id=?1",
         [id],
     )?;
+    crate::spaces::records::put_records(tx, id)?;
     Ok(true)
 }
 
@@ -39,7 +40,7 @@ pub fn end(tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
         "UPDATE workspaces SET setup_finished=?2 WHERE id=?1",
         params![id, error.is_none()],
     )?;
-    Ok(())
+    crate::spaces::records::put_records(tx, id)
 }
 
 #[cfg(test)]

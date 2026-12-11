@@ -454,6 +454,7 @@ impl Spaces {
                     "UPDATE workspaces SET git_dir=?2 WHERE id=?1",
                     params![id, git_dir.to_str()],
                 )?;
+                crate::spaces::records::put_records(db, &id)?;
                 Ok(true)
             })
             .await

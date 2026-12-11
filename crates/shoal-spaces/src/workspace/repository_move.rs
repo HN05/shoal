@@ -81,6 +81,7 @@ fn rebase_worktrees(
                 git_dir.map(|git_dir| rebased(&git_dir, source, destination)),
             ],
         )?;
+        crate::spaces::records::put_records(tx, &workspace)?;
     }
     Ok(())
 }

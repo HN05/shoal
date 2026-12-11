@@ -654,7 +654,7 @@ impl Spaces {
                     "UPDATE workspaces SET base_commit=?2,base_ref=?3 WHERE id=?1",
                     params![id, recorded_commit, reference],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await?;
         Ok(commit)
@@ -697,7 +697,7 @@ impl Spaces {
                         pending_plan=NULL WHERE id=?1",
                     params![id, !needs_setup],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await
     }

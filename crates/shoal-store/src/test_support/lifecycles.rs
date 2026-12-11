@@ -3,7 +3,7 @@
 //! column no transition would, and reservations whose drop changes nothing.
 use std::sync::Arc;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, ToSql, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
@@ -37,7 +37,11 @@ pub fn declared<L: LifecycleColumn>(schema: &'static Schema) -> Result<()> {
 /// test does to start there. `shoal-spaces` declares the moves its own code
 /// makes, which tests of the crates below it cannot name.
 pub fn put_workspace(db: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()> {
-    store(db, ("workspaces", "state", "id"), id, &state)
+    store(db, ("workspaces", "state", "id"), id, &state)?;
+    let (_, workspace) = crate::spaces::row_records(db, id)?;
+    let workspace = workspace.context("no workspace row")?;
+    db.put_in_any_state(&crate::workspace_records::WorkspaceWriter::new(), workspace);
+    Ok(())
 }
 
 /// [`put_workspace`], recording `error` with the state.

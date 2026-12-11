@@ -21,6 +21,8 @@ use crate::Write;
 use crate::executions::{ExecutionWriter, RecordedExecution};
 use crate::records::Json;
 use crate::repositories::{RegisteredRepositoryWriter, StoredRepository};
+use crate::space_records::SpaceWriter;
+use crate::workspace_records::WorkspaceWriter;
 use crate::{made_for_column, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded, under
@@ -154,6 +156,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
             crate::spaces::free_number(db)?
         ],
     )?;
+    put_row_records(db, id)?;
     crate::journal::created(db, id)
 }
 
@@ -218,6 +221,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             number,
         ],
     )?;
+    put_row_records(db, &space.id)?;
     crate::journal::created(db, &space.id)?;
     Ok(number)
 }
@@ -360,7 +364,7 @@ pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result
 }
 
 /// Give the workspace `id` the error `error`, or none.
-pub fn set_workspace_error(db: &Connection, id: &SpaceId, error: Option<&str>) -> Result<()> {
+pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
     let mut stored = crate::workspace_records::stored(db, id)?.unwrap_or_default();
     stored.error = error.map(str::to_owned);
     db.execute(
@@ -370,5 +374,22 @@ pub fn set_workspace_error(db: &Connection, id: &SpaceId, error: Option<&str>) -
             Json::<crate::workspace_records::WorkspaceRecord>::new(stored)
         ],
     )?;
+    put_row_records(db, id)
+}
+
+/// Put the records of the space `id` and its workspace as their rows hold
+/// them, as `shoal-spaces` does after each write of the rows until the
+/// records alone keep the spaces.
+pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let (space, workspace) = crate::spaces::row_records(db, id)?;
+    let key = crate::Key::new(id.as_str());
+    match space {
+        Some(space) => db.put(&SpaceWriter::new(), space),
+        None => _ = db.remove(&SpaceWriter::new(), &key),
+    }
+    match workspace {
+        Some(workspace) => db.put(&WorkspaceWriter::new(), workspace),
+        None => _ = db.remove(&WorkspaceWriter::new(), &key),
+    }
     Ok(())
 }

@@ -100,7 +100,7 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Res
         "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
         params![id, plan_column(Some(plan))],
     )?;
-    Ok(())
+    crate::spaces::records::put_records(db, id)
 }
 
 /// What a plan's record holds.

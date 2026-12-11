@@ -15,6 +15,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
 use crate::among::Among;
+use crate::records::Json;
 use crate::{Read, WORKSPACE_COLUMNS};
 
 /// What a space records of its worktree and workspace lifecycle.
@@ -301,6 +302,64 @@ pub fn is_chat(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
         "SELECT 1 FROM spaces WHERE id=?1 AND id NOT IN (SELECT id FROM workspaces)",
         [id],
     )
+}
+
+/// The records the rows of the space `id` and its workspace hold: none
+/// for a row that is gone. Until the writers put the records themselves,
+/// each write of the rows puts what this reads.
+pub fn row_records(
+    db: &Connection,
+    id: &SpaceId,
+) -> Result<(
+    Option<crate::space_records::SpaceRow>,
+    Option<crate::workspace_records::WorkspaceRow>,
+)> {
+    let space = db
+        .query_row(
+            "SELECT repository_id,number,narrowing,root_dir,disposable,task,record
+                FROM spaces WHERE id=?1",
+            [id],
+            |row| {
+                let narrowing: Option<Json<crate::narrowings::NarrowingRecord>> = row.get(2)?;
+                Ok(crate::space_records::SpaceRow {
+                    id: id.clone(),
+                    repository_id: row.get(0)?,
+                    number: row.get(1)?,
+                    narrowing: narrowing.map(Json::into_inner).unwrap_or_default(),
+                    root_dir: row.get::<_, Option<String>>(3)?.map(PathBuf::from),
+                    disposable: row.get(4)?,
+                    task: row.get(5)?,
+                    record: crate::space_records::stored(row, "record")?,
+                })
+            },
+        )
+        .optional()?;
+    let workspace = db
+        .query_row(
+            "SELECT path,worktree_number,state,branch,start_commit,made_for,base_commit,
+                base_ref,git_dir,base_workspace_id,pending_plan,setup_finished,
+                setup_skipped,builds_on,record
+                FROM workspaces WHERE id=?1",
+            [id],
+            |row| {
+                let stored: Json<crate::workspace_records::WorkspaceRecord> = row.get("record")?;
+                Ok(crate::workspace_records::WorkspaceRow {
+                    id: id.clone(),
+                    path: PathBuf::from(row.get::<_, String>("path")?),
+                    worktree_number: row.get("worktree_number")?,
+                    state: row.get("state")?,
+                    head: crate::rows::head(row)?.into(),
+                    checkout: crate::rows::checkout(row)?.into(),
+                    base_workspace_id: row.get("base_workspace_id")?,
+                    setup_finished: row.get("setup_finished")?,
+                    setup_skipped: row.get("setup_skipped")?,
+                    builds_on: row.get("builds_on")?,
+                    record: stored.into_inner(),
+                })
+            },
+        )
+        .optional()?;
+    Ok((space, workspace))
 }
 
 #[cfg(test)]

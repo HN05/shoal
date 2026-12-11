@@ -123,11 +123,22 @@ impl Spaces {
                     "UPDATE workspaces SET branch=?2 WHERE id=?1",
                     params![id, intent.branch],
                 )?;
-                tx.execute(
-                    "UPDATE workspaces SET base_ref=?3
-                     WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1) AND base_ref=?2",
-                    params![repository_id, old_base, git::local_ref(&intent.branch)],
-                )?;
+                crate::spaces::records::put_records(tx, &id)?;
+                let rebased = tx
+                    .prepare(
+                        "UPDATE workspaces SET base_ref=?3
+                         WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)
+                            AND base_ref=?2
+                         RETURNING id",
+                    )?
+                    .query_map(
+                        params![repository_id, old_base, git::local_ref(&intent.branch)],
+                        |row| row.get::<_, SpaceId>(0),
+                    )?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for rebased in &rebased {
+                    crate::spaces::records::put_records(tx, rebased)?;
+                }
                 release(tx, &id);
                 Ok(())
             })
@@ -162,6 +173,7 @@ impl Spaces {
                      WHERE id=?1",
                     params![id, intent.branch, builds_on],
                 )?;
+                crate::spaces::records::put_records(tx, &id)?;
                 if relates {
                     records.links().relate_assigned_prs(tx, &id)?;
                 }

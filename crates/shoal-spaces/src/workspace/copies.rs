@@ -665,7 +665,7 @@ impl Spaces {
                         WHERE id=?1",
                     params![id, head],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await
     }

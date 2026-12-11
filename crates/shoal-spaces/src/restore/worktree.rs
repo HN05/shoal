@@ -150,7 +150,7 @@ impl Spaces {
                     "UPDATE workspaces SET builds_on=?2 WHERE id=?1",
                     rusqlite::params![id, builds_on],
                 )?;
-                Ok(())
+                crate::spaces::records::put_records(db, &id)
             })
             .await
     }
