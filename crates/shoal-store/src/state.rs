@@ -22,7 +22,8 @@ pub struct State {
 }
 
 impl State {
-    /// A state without records of `kinds`, before the log's first entry.
+    /// A state holding only the built-in records of `kinds`, before the
+    /// log's first entry.
     pub(crate) fn empty(kinds: &[&'static dyn KindInfo]) -> Self {
         let kinds = (kinds.iter())
             .map(|info| (info.name(), Records::empty(*info)))
@@ -128,17 +129,23 @@ pub(crate) struct Records {
 }
 
 impl Records {
+    /// The records of `info` before the log's first entry: its built-in
+    /// ones.
     fn empty(info: &'static dyn KindInfo) -> Self {
         let (unique, others) = info.index_names();
         let indexes = (unique.into_iter().chain(others))
             .map(|name| (name, Indexed::new()))
             .collect();
-        Self {
+        let mut records = Self {
             info,
             records: OrdMap::new(),
             indexes,
             references: vec![Indexed::new(); info.referring().len()],
+        };
+        for record in info.built_in() {
+            records.insert(record);
         }
+        records
     }
 
     pub fn get(&self, key: &Key) -> Option<&Stored> {

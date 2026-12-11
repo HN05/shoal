@@ -240,6 +240,12 @@ pub trait Kind: Sized + 'static {
         None
     }
 
+    /// The records every store holds from its start, before the log's
+    /// first entry, such as the built-in spaces.
+    fn built_in() -> Vec<Self::Record> {
+        Vec::new()
+    }
+
     /// The event the journal records of the record's removal, whether a
     /// writer or a cascade removes it.
     fn removal_event(_record: &Self::Record) -> Option<(SpaceId, SpaceEvent)> {
@@ -322,6 +328,9 @@ pub trait KindInfo: Send + Sync + 'static {
 
     #[doc(hidden)]
     fn state(&self, record: &Stored) -> Option<&'static str>;
+
+    #[doc(hidden)]
+    fn built_in(&self) -> Vec<Stored>;
 
     #[doc(hidden)]
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)>;
@@ -419,6 +428,12 @@ impl<K: Kind> KindInfo for Info<K> {
 
     fn state(&self, record: &Stored) -> Option<&'static str> {
         K::LIFECYCLE.map(|lifecycle| (lifecycle.state)(typed::<K>(record)))
+    }
+
+    fn built_in(&self) -> Vec<Stored> {
+        (K::built_in().into_iter())
+            .map(|record| Arc::new(record) as Stored)
+            .collect()
     }
 
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)> {
