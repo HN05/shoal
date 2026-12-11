@@ -1,0 +1,62 @@
+[
+  {
+    "created_at": 0,
+    "hidden": true,
+    "id": "00000000-0000-0000-0000-000000000000",
+    "mode": "root",
+    "name": "user",
+    "number": 0
+  },
+  {
+    "created_at": 0,
+    "hidden": true,
+    "id": "00000000-0000-0000-0000-000000000001",
+    "mode": "system",
+    "name": "system"
+  },
+  {
+    "created_at": 1,
+    "id": "work",
+    "mode": "worker",
+    "name": "Fix login",
+    "number": 1,
+    "repository_id": "repo"
+  },
+  {
+    "created_at": 2,
+    "disposable": true,
+    "id": "chat",
+    "mode": "chat",
+    "name": "plan",
+    "narrowing": {
+      "push": "deny"
+    },
+    "number": 2,
+    "repository_id": "repo"
+  },
+  {
+    "created_at": 3,
+    "id": "loose",
+    "name": "notes",
+    "number": 3,
+    "root_dir": "/notes"
+  },
+  {
+    "created_at": 4,
+    "hidden": true,
+    "id": "seed",
+    "name": "seed build",
+    "number": 4,
+    "repository_id": "repo",
+    "task": "seed_build"
+  },
+  {
+    "created_at": 5,
+    "hidden": true,
+    "id": "job",
+    "name": "CI job",
+    "number": 5,
+    "repository_id": "repo",
+    "task": "ci_job"
+  }
+]

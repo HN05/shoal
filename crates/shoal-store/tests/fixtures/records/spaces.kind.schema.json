@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceTask": {
+      "enum": [
+        "seed_build",
+        "ci_job"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "disposable": {
+      "type": "boolean"
+    },
+    "hidden": {
+      "type": "boolean"
+    },
+    "id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "narrowing": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "root_dir": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "task": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceTask"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "created_at"
+  ],
+  "title": "SpaceRow",
+  "type": "object"
+}

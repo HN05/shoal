@@ -18,7 +18,7 @@ crate::stored_record! {
 }
 
 /// What a workspace at a commit was created for.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StoredMadeFor {
     /// A branch or tag, by the name it was given.

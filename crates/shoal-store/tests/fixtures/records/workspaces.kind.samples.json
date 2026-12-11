@@ -1,0 +1,216 @@
+[
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "reference": "refs/heads/main"
+        },
+        "git_dir": "/git/0"
+      }
+    },
+    "head": {
+      "branch": "topic"
+    },
+    "id": "work",
+    "path": "/work/0",
+    "setup_finished": true,
+    "state": "ready",
+    "worktree_number": 1
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "git_dir": "/git/1"
+      }
+    },
+    "error": "setup failed",
+    "head": {
+      "commit": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "made_for": {
+          "ref": "v1"
+        }
+      }
+    },
+    "id": "pinned",
+    "lifecycle_generation": 2,
+    "path": "/work/1",
+    "state": "failed",
+    "worktree_number": 2
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "git_dir": "/git/2"
+      }
+    },
+    "head": {
+      "commit": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "made_for": {
+          "pr": 7
+        }
+      }
+    },
+    "id": "review",
+    "path": "/work/2",
+    "setup_skipped": true,
+    "state": "ready",
+    "worktree_number": 3
+  },
+  {
+    "checkout": {
+      "pending": {}
+    },
+    "head": {
+      "branch": "fresh"
+    },
+    "id": "new",
+    "path": "/work/3",
+    "state": "preparing",
+    "worktree_number": 4
+  },
+  {
+    "checkout": {
+      "pending": {
+        "base": {
+          "commit": "dddddddddddddddddddddddddddddddddddddddd"
+        },
+        "git_dir": "/git/5"
+      }
+    },
+    "head": {
+      "commit": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    "id": "planned",
+    "path": "/work/5",
+    "state": "preparing",
+    "worktree_number": 6
+  },
+  {
+    "active_at": 9,
+    "base_workspace_id": "work",
+    "builds_on": 12,
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "dddddddddddddddddddddddddddddddddddddddd"
+        },
+        "git_dir": "/git/4"
+      }
+    },
+    "head": {
+      "branch": "next"
+    },
+    "id": "stacked",
+    "observed_branch": "next",
+    "path": "/work/4",
+    "state": "ready",
+    "worktree_number": 5
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/6"
+      }
+    },
+    "copy": {
+      "checkpoint": 2,
+      "from": "work",
+      "index": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "starting_checkpoint": 1
+    },
+    "head": {
+      "branch": "copy"
+    },
+    "id": "copy",
+    "path": "/work/6",
+    "state": "stopping",
+    "worktree_number": 7
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/7"
+      }
+    },
+    "copy": {
+      "from": "work",
+      "starting_checkpoint": 3
+    },
+    "head": {
+      "branch": "gone"
+    },
+    "id": "gone",
+    "path": "/work/7",
+    "removal_directory": "1:2",
+    "state": "removing",
+    "worktree_number": 8
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/8"
+      }
+    },
+    "head": {
+      "branch": "checked"
+    },
+    "id": "checked",
+    "path": "/work/8",
+    "state": "reconciling",
+    "worktree_number": 9
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/9"
+      }
+    },
+    "head": {
+      "branch": "restored"
+    },
+    "id": "restored",
+    "path": "/work/9",
+    "state": "restoring",
+    "worktree_number": 10
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/10"
+      }
+    },
+    "head": {
+      "branch": "updated"
+    },
+    "id": "updated",
+    "path": "/work/10",
+    "state": "updating",
+    "worktree_number": 11
+  }
+]

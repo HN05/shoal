@@ -42,6 +42,8 @@ pub static CORE: Schema = Schema {
         TurnRetryKind::INFO,
         RecordedExecutionKind::INFO,
         crate::claims::ClaimsKind::INFO,
+        crate::space_records::SpaceKind::INFO,
+        crate::workspace_records::WorkspaceKind::INFO,
         ParentKind::INFO,
     ],
     table_references: TABLE_REFERENCES,

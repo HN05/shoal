@@ -78,7 +78,9 @@ ClaimsWriter = "shoal-daemon-base"
 ExecutionWriter = "shoal-agents"
 ParentWriter = "shoal-spaces"
 RegisteredRepositoryWriter = "shoal-repositories"
+SpaceWriter = "shoal-spaces"
 TurnRetryWriter = "shoal-agents"
+WorkspaceWriter = "shoal-spaces"
 
 # The tables each crate writes that another crate owns, which break the rule
 # today. Each entry must still match a write, so the change that moves a

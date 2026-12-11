@@ -1,0 +1,320 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredBase": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "StoredCheckout": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pending": {
+              "properties": {
+                "base": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/StoredBase"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "git_dir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "pending"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "created": {
+              "properties": {
+                "base": {
+                  "$ref": "#/$defs/StoredBase"
+                },
+                "git_dir": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "base",
+                "git_dir"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "created"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoredCopy": {
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "index": {
+          "type": "string"
+        },
+        "starting_checkpoint": {
+          "$ref": "#/$defs/CheckpointNumber"
+        }
+      },
+      "required": [
+        "from",
+        "starting_checkpoint"
+      ],
+      "type": "object"
+    },
+    "StoredHead": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "$ref": "#/$defs/BranchName"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "commit": {
+              "properties": {
+                "commit": {
+                  "$ref": "#/$defs/CommitId"
+                },
+                "made_for": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/StoredMadeFor"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "commit"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "commit"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoredMadeFor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pr": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pr"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "active_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "base_workspace_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "builds_on": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "checkout": {
+      "$ref": "#/$defs/StoredCheckout"
+    },
+    "copy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredCopy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head": {
+      "$ref": "#/$defs/StoredHead"
+    },
+    "id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "lifecycle_generation": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "observed_branch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BranchName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "removal_directory": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "setup_finished": {
+      "type": "boolean"
+    },
+    "setup_skipped": {
+      "type": "boolean"
+    },
+    "state": {
+      "$ref": "#/$defs/WorkspaceState"
+    },
+    "worktree_number": {
+      "$ref": "#/$defs/WorktreeNumber"
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "worktree_number",
+    "state",
+    "head",
+    "checkout"
+  ],
+  "title": "WorkspaceRow",
+  "type": "object"
+}

@@ -237,7 +237,7 @@ fn packing_moves_each_whole_day_of_history_into_a_block_per_space_and_class() ->
     // A state entry stays until a snapshot holds it, and a day the resume
     // window reaches stays whole.
     let put = Change::Put {
-        kind: "spaces",
+        kind: "sketches",
         key: "worker",
         value: &event,
     };

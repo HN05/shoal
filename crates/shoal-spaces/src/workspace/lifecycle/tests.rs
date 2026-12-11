@@ -111,3 +111,15 @@ fn a_move_counts_a_change_of_state_in_the_record_it_writes() {
     let kept = moved(stored, Ready, Ready, |_| {});
     assert_eq!(kept.lifecycle_generation, 4);
 }
+
+#[test]
+fn the_workspace_record_moves_as_the_state_column_does() {
+    use shoal_store::kinds::Kind;
+    use shoal_store::transitions::LifecycleColumn;
+    let column: std::collections::BTreeSet<_> = (WorkspaceLifecycle::MOVES.iter())
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
+    let lifecycle = shoal_store::workspace_records::WorkspaceKind::LIFECYCLE.unwrap();
+    let record = lifecycle.moves.iter().copied().collect();
+    assert_eq!(column, record);
+}

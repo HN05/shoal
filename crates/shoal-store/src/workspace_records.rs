@@ -10,12 +10,236 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::BranchName;
 
+use std::path::PathBuf;
+
+use shoal_ids::worktree_ids::WorktreeNumber;
+use shoal_protocol::forge::numbers::PullNumber;
+use shoal_protocol::model::{Base, Checkout, Head, MadeFor, StartingCommit};
+use shoal_protocol::state::WorkspaceState;
+use shoal_refs::CommitId;
+
+use crate::Key;
+use crate::kinds::{Index, Lifecycle, OnRemove, Reference};
 use crate::records::Json;
+use crate::rows::StoredMadeFor;
+use crate::space_records::SpaceKind;
 
 crate::stored_record! {
     /// What a workspace's row keeps beside its columns.
     pub WorkspaceRecord(StoredWorkspace) in workspaces.record;
     samples = tests::workspaces();
+}
+
+crate::stored_record! {
+    /// A workspace: a space's worktree, where its lifecycle stands and
+    /// what it builds on. Core keeps the workspaces, which other
+    /// subsystems' records name, and `shoal-spaces` alone writes them.
+    pub WorkspaceKind(WorkspaceRow) kind workspaces {
+        const REFERENCES: &'static [Reference<WorkspaceRow>] = &[SPACE];
+        const UNIQUE: &'static [Index<WorkspaceRow>] = &[BY_PATH, BY_WORKTREE_NUMBER];
+        const INDEXES: &'static [Index<WorkspaceRow>] = &[BY_BASE];
+        const LIFECYCLE: Option<Lifecycle<WorkspaceRow>> = Some(Lifecycle {
+            field: "state",
+            state: |workspace| workspace.state.as_str(),
+            moves: MOVES,
+        });
+
+        fn key(workspace: &WorkspaceRow) -> Key {
+            Key::new(workspace.id.as_str())
+        }
+
+        fn space(workspace: &WorkspaceRow) -> Option<SpaceId> {
+            Some(workspace.id.clone())
+        }
+    }
+    schema = crate::CORE;
+    writer = pub WorkspaceWriter;
+    samples = tests::workspace_rows();
+}
+
+/// A workspace goes with its space.
+const SPACE: Reference<WorkspaceRow> = Reference::kind::<SpaceKind>(
+    "space",
+    |workspace| Some(Key::new(workspace.id.as_str())),
+    OnRemove::Cascade,
+);
+
+/// The workspace of each worktree directory.
+pub const BY_PATH: Index<WorkspaceRow> = Index {
+    name: "by_path",
+    key: |workspace| Some(Key::new(workspace.path.to_string_lossy())),
+};
+
+/// The workspace each worktree number names.
+pub const BY_WORKTREE_NUMBER: Index<WorkspaceRow> = Index {
+    name: "by_worktree_number",
+    key: |workspace| Some(Key::new(workspace.worktree_number.get().to_string())),
+};
+
+/// The workspaces that build on each workspace.
+pub const BY_BASE: Index<WorkspaceRow> = Index {
+    name: "by_base",
+    key: |workspace| (workspace.base_workspace_id.as_ref()).map(|id| Key::new(id.as_str())),
+};
+
+/// Each move a workspace's lifecycle makes, as shoal-spaces' lifecycle
+/// declares them.
+const MOVES: &[(&str, &str)] = &[
+    ("preparing", "ready"),
+    ("preparing", "failed"),
+    ("preparing", "removing"),
+    ("ready", "preparing"),
+    ("ready", "stopping"),
+    ("ready", "removing"),
+    ("ready", "reconciling"),
+    ("ready", "restoring"),
+    ("ready", "updating"),
+    ("ready", "failed"),
+    ("failed", "preparing"),
+    ("failed", "stopping"),
+    ("failed", "removing"),
+    ("failed", "reconciling"),
+    ("failed", "restoring"),
+    ("failed", "updating"),
+    ("failed", "ready"),
+    ("stopping", "ready"),
+    ("stopping", "failed"),
+    ("removing", "preparing"),
+    ("removing", "ready"),
+    ("removing", "failed"),
+    ("reconciling", "ready"),
+    ("reconciling", "failed"),
+    ("restoring", "ready"),
+    ("restoring", "failed"),
+    ("updating", "ready"),
+    ("updating", "failed"),
+];
+
+/// A workspace as its record keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceRow {
+    pub id: SpaceId,
+    pub path: PathBuf,
+    pub worktree_number: WorktreeNumber,
+    pub state: WorkspaceState,
+    pub head: StoredHead,
+    pub checkout: StoredCheckout,
+    /// The workspace it builds on, while it builds on one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_workspace_id: Option<SpaceId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_finished: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_skipped: bool,
+    /// The PR whose branch it builds on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builds_on: Option<PullNumber>,
+    #[serde(flatten)]
+    pub record: StoredWorkspace,
+}
+
+/// A workspace's branch, or the commit it started at without one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredHead {
+    Branch(BranchName),
+    Commit {
+        commit: CommitId,
+        /// What it was made for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        made_for: Option<StoredMadeFor>,
+    },
+}
+
+/// What a workspace records of its worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredCheckout {
+    /// The worktree waits for its creation, whose plan `shoal-spaces`
+    /// keeps. Its base and admin directory may already be known.
+    Pending {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<StoredBase>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        git_dir: Option<PathBuf>,
+    },
+    /// Git created the worktree, whose admin directory is `git_dir` in the
+    /// repository's Git directory.
+    Created { base: StoredBase, git_dir: PathBuf },
+}
+
+/// The commit a workspace's diff compares with, and the ref it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StoredBase {
+    pub commit: CommitId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+impl From<Head> for StoredHead {
+    fn from(head: Head) -> Self {
+        match head {
+            Head::Branch(branch) => Self::Branch(branch),
+            Head::Commit(StartingCommit { commit, made_for }) => Self::Commit {
+                commit,
+                made_for: made_for.map(StoredMadeFor::from),
+            },
+        }
+    }
+}
+
+impl From<StoredHead> for Head {
+    fn from(head: StoredHead) -> Self {
+        match head {
+            StoredHead::Branch(branch) => Self::Branch(branch),
+            StoredHead::Commit { commit, made_for } => Self::Commit(StartingCommit {
+                commit,
+                made_for: made_for.map(MadeFor::from),
+            }),
+        }
+    }
+}
+
+impl From<Checkout> for StoredCheckout {
+    fn from(checkout: Checkout) -> Self {
+        match checkout {
+            Checkout::Pending { base, git_dir } => Self::Pending {
+                base: base.map(StoredBase::from),
+                git_dir,
+            },
+            Checkout::Created { base, git_dir } => Self::Created {
+                base: base.into(),
+                git_dir,
+            },
+        }
+    }
+}
+
+impl From<StoredCheckout> for Checkout {
+    fn from(checkout: StoredCheckout) -> Self {
+        match checkout {
+            StoredCheckout::Pending { base, git_dir } => Self::Pending {
+                base: base.map(Base::from),
+                git_dir,
+            },
+            StoredCheckout::Created { base, git_dir } => Self::Created {
+                base: base.into(),
+                git_dir,
+            },
+        }
+    }
+}
+
+impl From<Base> for StoredBase {
+    fn from(Base { commit, reference }: Base) -> Self {
+        Self { commit, reference }
+    }
+}
+
+impl From<StoredBase> for Base {
+    fn from(StoredBase { commit, reference }: StoredBase) -> Self {
+        Self { commit, reference }
+    }
 }
 
 /// What a workspace's record holds.
