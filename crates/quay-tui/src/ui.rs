@@ -3,6 +3,7 @@ mod field;
 mod footer;
 pub mod items;
 mod markdown;
+mod notices;
 mod overlay;
 mod panel;
 pub mod sidebar;
