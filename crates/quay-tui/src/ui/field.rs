@@ -12,8 +12,9 @@ pub struct FieldView {
 }
 
 /// The field of `text` after `prompt`, with the cursor at the byte offset
-/// `cursor`, or at the end when that lies past it, in at most `max_rows` lines of `columns`: those around the
-/// cursor when it has more. An empty field shows `placeholder`.
+/// `cursor`, or at the end when that lies past it, in at most `max_rows`
+/// lines of `columns`: those that end at the cursor's when it has more,
+/// and always the cursor's. An empty field shows `placeholder`.
 pub fn field(
     text: &str,
     cursor: usize,
@@ -36,6 +37,7 @@ pub fn field(
     let cursor_row = (rows.iter())
         .rposition(|row| row.start <= cursor)
         .unwrap_or_default();
+    let max_rows = max_rows.max(1);
     let first = (cursor_row + 1).saturating_sub(max_rows);
     let shown = &rows[first..rows.len().min(first + max_rows)];
     let lines = (shown.iter().enumerate())

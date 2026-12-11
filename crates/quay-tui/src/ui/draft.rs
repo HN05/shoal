@@ -30,7 +30,10 @@ struct Drafted {
 pub fn draw(frame: &mut Frame, area: Rect, view: &DraftView, state: &ThreadState) {
     let task_rows = area.height.saturating_sub(ROWS_BESIDE_TASK) as usize;
     let drafted = drafted(view, state, area.width as usize, task_rows);
-    if let Some((row, column)) = drafted.cursor {
+    // An area too short for the draft cuts its last rows off.
+    if let Some((row, column)) = drafted.cursor
+        && row < area.height as usize
+    {
         frame.set_cursor_position(Position::new(area.x + column as u16, area.y + row as u16));
     }
     frame.render_widget(Paragraph::new(drafted.lines), area);

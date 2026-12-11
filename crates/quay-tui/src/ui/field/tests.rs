@@ -40,6 +40,13 @@ fn a_field_with_more_rows_than_fit_shows_those_that_end_at_the_cursor() {
 }
 
 #[test]
+fn a_field_without_room_still_shows_the_cursors_row() {
+    let (lines, cursor) = shown("one\ntwo", 5, 20, 0);
+    assert_eq!(lines, ["  two"]);
+    assert_eq!(cursor, (0, 3));
+}
+
+#[test]
 fn a_cursor_past_the_text_sits_at_its_end() {
     assert_eq!(shown("ab cd ef", usize::MAX, 8, 4).1, (1, 4));
 }

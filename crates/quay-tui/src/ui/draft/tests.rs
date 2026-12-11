@@ -43,3 +43,12 @@ fn a_draft_that_starts_shows_no_cursor() {
     let starting = drafted(&view, &typing_into(DraftField::Task, 0), 60, 5);
     assert_eq!(starting.cursor, None);
 }
+
+#[test]
+fn a_task_without_room_keeps_the_row_the_user_types_on() {
+    let view = draft("Fix it\nand test it");
+    let short = drafted(&view, &typing_into(DraftField::Task, usize::MAX), 60, 0);
+    let label = "Task    ".len();
+    assert_eq!(short.cursor, Some((3, label + "and test it".len())));
+    assert_eq!(short.lines[3].to_string().trim(), "and test it");
+}
