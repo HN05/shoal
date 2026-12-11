@@ -546,15 +546,18 @@ fn job_variable<'a>(command: &'a JobCommand, name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
+/// A wrapper inside an admitted command leaves its command in that
+/// command's scope, so a job's wrapper, which the job's command takes the
+/// marker from, starts without it.
 #[tokio::test]
-async fn a_job_s_shoal_run_commands_run_under_its_own_admission() {
+async fn a_jobs_wrapper_starts_outside_an_admitted_command() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let (command, _) = launched(claimed[0].workspace_id.as_str());
     let admitted = job_variable(&command, shoal_protocol::env::ADMITTED_RUN);
-    assert_eq!(admitted, Some("1"));
+    assert_eq!(admitted, None);
 }
 
 #[tokio::test]
