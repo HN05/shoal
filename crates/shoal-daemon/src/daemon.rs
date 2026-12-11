@@ -221,9 +221,6 @@ pub async fn run(
     let mut ownership = Ownership::acquire(&paths, managed, handoff)?;
     crate::executable_link::point(&paths.state)
         .context("point the state directory's shoal link")?;
-    if let Err(error) = shoal_core::python::install(&paths.state) {
-        log!("could not install the Python package: {error:#}");
-    }
     let startup = startup::Startup::begin(ownership.listen()?);
     log!("shoal daemon listening on {}", paths.socket.display());
     // Before it starts any place or worker, which keep its score.
@@ -528,6 +525,7 @@ async fn start(
     (inherited, http): (&shoal_core::env::Environment, shoal_http::Client),
     levels: &log::Levels,
 ) -> Result<Arc<Manager>> {
+    install_python(startup, paths).await;
     let opening = Manager::open_through(paths.clone(), inherited.clone(), http, Workers::Real);
     let manager = startup.step("opening the state database", opening).await?;
     // Before recovery logs; the log levels loop follows later reloads.
@@ -613,6 +611,17 @@ async fn start(
     let sessions = manager.agents.cleanup_orphan_sessions(&*manager);
     startup.step("cleaning up orphan sessions", sessions).await;
     Ok(manager)
+}
+
+/// Install the Python package that agents import, after the socket is
+/// bound. Agents still start without it, so a failure is only logged.
+async fn install_python(startup: &startup::Startup, paths: &Paths) {
+    let state = paths.state.clone();
+    let python =
+        shoal_core::fsutil::off_runtime::run_io(move || shoal_core::python::install(&state));
+    if let Err(error) = (startup.step("installing the Python package", python)).await {
+        log!("could not install the Python package: {error:#}");
+    }
 }
 
 impl Manager {
