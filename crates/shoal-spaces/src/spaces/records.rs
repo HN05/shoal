@@ -41,10 +41,13 @@ pub struct NewSpace<'a> {
 }
 
 /// The `workspaces` record of a space with a worktree is already put.
-/// Returns its number.
+/// A restored space takes its removal record, so no interruption of the
+/// restore leaves the record for its next removal to expose. Returns its
+/// number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     let number = new_number(tx, records.numbers(), space)?;
+    restore::records::take(tx, space.id);
     insert(tx, space, number)?;
     shoal_store::journal::created(tx, space.id)?;
     // A restored space's threads outlived its record.

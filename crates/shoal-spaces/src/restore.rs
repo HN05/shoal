@@ -49,15 +49,16 @@ impl Spaces {
     /// only where it may link. Restores
     /// what the record keeps of its agents, and the threads its removal
     /// closed, here and on other machines. The caller links its PRs, puts
-    /// the session files in place and sets its worktree up. The record goes
-    /// once the space is back.
+    /// the session files in place and sets its worktree up. The space takes
+    /// the record as it is recorded.
     pub async fn reopen_space(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         caller: &Caller,
     ) -> Result<RestoredSpace> {
-        // Held until the record goes, so its move to another machine waits.
+        // Held until the space is back, so a move of its record to another
+        // machine waits.
         let _record = match selector.given_id() {
             Some(id) => {
                 let claim = self.claim_removal_records([id]).await?;
@@ -97,7 +98,6 @@ impl Spaces {
                 removed.name
             ));
         }
-        // Kept before the record goes, so a crash between keeps the launch.
         self.keep_carried_launch(daemon, &removed).await?;
         self.adopt_removal(&removed).await?;
         tell_failed_launch(daemon, &removed).await;
@@ -113,8 +113,7 @@ impl Spaces {
     /// Keep the launch of its agent that `removed` kept as the space's
     /// failed launch, which the resume of its agents queues once the space
     /// is prepared, or `shoal resume` does, as the record says. A launch not
-    /// kept fails the restore before its record goes, so the record keeps
-    /// it.
+    /// kept fails the restore.
     async fn keep_carried_launch(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<()> {
         let Some(start) = removed.launch.clone() else {
             return Ok(());

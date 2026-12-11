@@ -291,7 +291,8 @@ space, then its worktree where the record keeps one.
 
 The record persists before removal deletes any of the worktree's files, so an
 interrupted or failed removal stays restorable. Shoal does not offer the
-records of spaces that still exist. A retried removal replaces the record with
+records of spaces that still exist, and a restore takes the record in the
+write that records the space. A retried removal replaces the record with
 a new checkpoint, and the earlier checkpoint stays. When the removal's
 checkpoint keeps HEAD only, merged cleanup keeps the workspace instead.
 
@@ -320,9 +321,9 @@ with it keep their records.
 
 A restore reopens every space on one path: its record, its links, its threads
 and its agents' recovery records. `shoal resume` restores those agents as a
-stopped space's, since reopening is a step on the way back to the work. Once
-the files are back, one transaction deletes the record and what keeps its files
-from expiring.
+stopped space's, since reopening is a step on the way back to the work. The
+write that records the space takes its record. Once the files are back, one
+transaction deletes what keeps them from expiring.
 
 Only the worktree step depends on what the space had. A space without a
 worktree goes back where it ran. For a space that had one, the step records

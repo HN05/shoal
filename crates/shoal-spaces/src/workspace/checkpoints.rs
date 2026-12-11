@@ -402,11 +402,11 @@ impl Spaces {
         Ok(others.into_iter().next().map(|(_, execution)| execution))
     }
 
-    /// Takes, at once, the removal record the restore opened the space under
-    /// its ID from, with what keeps its attached files from expiring, and
-    /// records the restore. Its checkpoints, events and files stay. The
-    /// files gate keeps the deletion of the removed space's files from
-    /// coming between.
+    /// Takes, at once, what keeps the attached files of the space the
+    /// restore opened under its ID from expiring, and records the restore.
+    /// Its checkpoints, events and files stay. The space took its removal
+    /// record as it was recorded. The files gate keeps the deletion of the
+    /// removed space's files from coming between.
     pub async fn adopt_removal(&self, removed: &RemovedSpace) -> Result<()> {
         let _files = match &removed.repository_id {
             Some(repository) => Some(self.gates.lock_message_files(repository).await),
@@ -423,7 +423,7 @@ impl Spaces {
                     crate::model::EventCause::Manual,
                     None,
                 )?;
-                crate::restore::records::forget(tx, &id)
+                Ok(())
             })
             .await
     }

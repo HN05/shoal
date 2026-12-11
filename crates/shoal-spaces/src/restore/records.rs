@@ -306,6 +306,14 @@ pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// Deletes the removal record of `id`, leaving what it kept of the space
+/// to the space that takes it. Returns the record, expired or not.
+pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
+    let taken = stored(&db.state(), id);
+    delete(db, id);
+    taken
+}
+
 /// Deletes the removal record of `id`, which takes the part this subsystem
 /// keeps with it. Returns whether it had one.
 fn delete(db: &Write<'_>, id: &SpaceId) -> bool {

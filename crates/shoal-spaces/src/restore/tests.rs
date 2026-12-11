@@ -1326,34 +1326,35 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
     assert!(restored.await.is_err());
 }
 
-/// A restore that cannot keep the launch its record carried fails before
-/// the record goes, so the record keeps the launch.
-#[tokio::test]
-async fn a_restore_that_cannot_keep_a_carried_launch_keeps_its_record() {
-    let manager = Fixture::new().await;
-    let repo = manager.repository("repo").await;
-    let chat = manager.chat("lead", "chat", Some(&repo), None).await;
-    remove(&manager, &chat.id).await;
-    let mut removed = record(&manager, chat.id.as_str()).await.unwrap();
+/// Records the removal record of `chat` again with a launch the restore
+/// cannot keep, which stops it once it recorded the space.
+async fn with_unkeepable_launch(manager: &Fixture, chat: &SpaceId) {
+    let mut removed = record(manager, chat.as_str()).await.unwrap();
     let launch = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"}});
     removed.launch = Some(serde_json::from_value(launch).unwrap());
-    let recorded = removed.clone();
     (manager.store)
         .write(move |db| {
-            crate::restore::records::record(db, &recorded);
+            crate::restore::records::record(db, &removed);
             Ok(())
         })
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_restore_stopped_after_it_recorded_the_space_leaves_no_record() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let chat = manager.chat("lead", "chat", Some(&repo), None).await;
+    remove(&manager, &chat.id).await;
+    with_unkeepable_launch(&manager, &chat.id).await;
 
     let selector = SpaceSelector::id(&chat.id);
     let restoring = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
     restoring.await.unwrap_err();
 
-    let kept = record(&manager, chat.id.as_str())
-        .await
-        .and_then(|kept| kept.launch);
-    assert_eq!(kept, removed.launch);
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_some());
+    assert_eq!(record(&manager, chat.id.as_str()).await, None);
 }
 
 /// Removes a workspace of `repo` whose agents ran in `review`, narrowed to
