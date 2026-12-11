@@ -631,8 +631,7 @@
           "why": "paused"
         }
       ],
-      "unanswered": "no_placer",
-      "waits": true
+      "unanswered": "no_placer"
     },
     "space": {
       "accesses": [
