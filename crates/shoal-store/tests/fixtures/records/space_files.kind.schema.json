@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "FileSource": {
+      "enum": [
+        "message",
+        "added",
+        "result",
+        "alert",
+        "thread",
+        "handoff"
+      ],
+      "type": "string"
+    },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "acp",
+        "none"
+      ],
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "StoredAttacher": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/Agent"
+            },
+            "execution": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentSessionId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "agent",
+            "execution"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoredSessionCopy": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "file": {
+          "type": "string"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "transcript": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agent",
+        "session",
+        "integration",
+        "file"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attached_by": {
+      "$ref": "#/$defs/StoredAttacher"
+    },
+    "bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "parent_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "path": {
+      "type": "string"
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "root_dir": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredSessionCopy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "$ref": "#/$defs/FileSource"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "space_id",
+    "parent_id",
+    "path",
+    "attached_by",
+    "space",
+    "source",
+    "name",
+    "bytes",
+    "created_at"
+  ],
+  "title": "SpaceFileRow",
+  "type": "object"
+}

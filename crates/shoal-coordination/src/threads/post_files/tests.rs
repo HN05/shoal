@@ -19,8 +19,8 @@ async fn a_post_s_files_come_back_in_order_without_those_whose_record_is_gone() 
                 |name: &str| seeds::space_file(tx, &space, name, &Path::new("/f").join(name));
             let (first, gone, last) = (file("first")?, file("gone")?, file("last")?);
             set(tx, post, &[last, gone, first]);
-            tx.execute("DELETE FROM space_files WHERE id=?1", [gone])?;
-            let names: Vec<_> = (of_posts(&tx.read(), &[post])?
+            seeds::forget_file(tx, gone);
+            let names: Vec<_> = (of_posts(&tx.state(), &[post])
                 .remove(&post)
                 .unwrap_or_default()
                 .into_iter())

@@ -170,10 +170,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
                     },
                 );
             }
-            db.execute(
-                "INSERT INTO removed_space_files(space_id,expires_at) VALUES (?1,?2)",
-                rusqlite::params![id, soon],
-            )?;
+            shoal_store::test_support::seeds::removed_files(db, &id, soon);
             Ok(())
         })
         .await
@@ -199,11 +196,9 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
             let [checkpoint] = checkpoints::rows::of_workspace(db.state(), &id)
                 .try_into()
                 .unwrap();
-            let files = db.query_row(
-                "SELECT expires_at FROM removed_space_files WHERE space_id=?1",
-                [&id],
-                |row| row.get(0),
-            )?;
+            let files = shoal_store::space_files::removed_files(db.state(), &id)
+                .unwrap()
+                .expires_at;
             Ok((checkpoint.expires_at, files))
         })
         .await
@@ -622,17 +617,11 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
     );
     // The restored workspace goes below its parent again, which reaches
     // them as before.
-    let parents: Vec<Option<String>> = manager
-        .store
-        .read(|db| {
-            Ok(db
-                .prepare("SELECT parent_id FROM space_files")?
-                .query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?)
-        })
-        .await
-        .unwrap();
-    assert_eq!(parents, [Some(parent.id.to_string())]);
+    let state = manager.store.state();
+    let parents: Vec<&SpaceId> = (shoal_store::space_files::files(&state).into_iter())
+        .map(|file| &file.parent_id)
+        .collect();
+    assert_eq!(parents, [&parent.id]);
     let [listed] = listed.as_slice() else {
         panic!("{listed:?}");
     };
@@ -654,7 +643,7 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await

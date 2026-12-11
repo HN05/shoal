@@ -62,10 +62,7 @@ impl Spaces {
         let layout = home.layout();
         // A restore may have given copies there to a workspace meanwhile.
         let directories = layout.kept(&space.id);
-        if (self.store)
-            .read(move |db| records::any_in(db, &directories))
-            .await?
-        {
+        if records::any_in(&self.store.state(), &directories) {
             return Ok(());
         }
         let id = space.id.clone();
@@ -88,10 +85,7 @@ impl Spaces {
 
     async fn expire_home_results(&self, daemon: &dyn Daemon, key: &HomeKey) -> Result<()> {
         let (home, _files) = self.lock_files_home(daemon, key).await?;
-        let key = key.clone();
-        let expired = (self.store)
-            .read(move |db| records::expired(db, &key))
-            .await?;
+        let expired = records::expired(&self.store.state(), key);
         for space_id in expired {
             self.delete_kept_files(&home, space_id).await?;
         }
@@ -100,7 +94,7 @@ impl Spaces {
 
     /// Those that attached them first come first.
     pub async fn kept_results(&self) -> Result<Vec<Space>> {
-        self.store.read(records::kept).await
+        Ok(records::kept(&self.store.state()))
     }
 
     /// Deletes only where `holds` says the files or their directories are,
@@ -117,13 +111,7 @@ impl Spaces {
             .lock_files_home(daemon, &self.space_home(daemon, space).await?)
             .await?;
         // A restore may have given the files to a workspace meanwhile.
-        let id = space.id.clone();
-        if (self
-            .store
-            .read(move |db| records::gone_space(db, &id))
-            .await?)
-            .is_none()
-        {
+        if records::gone_space(&self.store.state(), &space.id).is_none() {
             return Ok(false);
         }
         let copies = self.kept_copies(&space.id).await?;
@@ -148,8 +136,7 @@ impl Spaces {
     }
 
     async fn kept_copies(&self, space_id: &SpaceId) -> Result<Vec<std::path::PathBuf>> {
-        let id = space_id.clone();
-        let files = self.store.read(move |db| records::list(db, &id)).await?;
+        let files = records::list(&self.store.state(), space_id);
         Ok((files.iter())
             .filter_map(|file| file.copy.path().map(Path::to_path_buf))
             .collect())

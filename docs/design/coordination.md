@@ -738,11 +738,10 @@ cooperative.
 
 ### The journal
 
-The journal records each file's record as it is added and deleted. Store
-triggers detect both, as [the journal](daemon.md#journal) does for every
-change a row records. The journal
-carries the owner's ID from the record, because a removed space has no row
-left to supply it. Clients showing files follow the journal without polling.
+The journal records each file's record as it is added and deleted. The
+writer of each change journals it, as [the journal](daemon.md#journal) says.
+The journal carries the owner's ID from the record, because a removed space
+has no record left to supply it. Clients showing files follow the journal without polling.
 
 ### Titles
 

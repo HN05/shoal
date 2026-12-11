@@ -2,13 +2,11 @@
 //! sent them.
 use std::collections::HashMap;
 
-use anyhow::Result;
-use rusqlite::OptionalExtension as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::files::SentFile;
 use shoal_store::kinds::{Index, OnRemove, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use super::stored::PostKind;
 use crate::ids;
@@ -60,21 +58,16 @@ pub(crate) struct StoredPostFile {
 
 /// The files the posts `posts` sent, by post, each post's in order. A file
 /// whose record is gone, as after `shoal files rm`, drops out.
-pub(super) fn of_posts(read: &Read<'_>, posts: &[i64]) -> Result<HashMap<i64, Vec<SentFile>>> {
-    let mut statement =
-        read.prepare_cached("SELECT id,space_id,path,record FROM space_files WHERE id=?1")?;
+pub(super) fn of_posts(state: &State, posts: &[i64]) -> HashMap<i64, Vec<SentFile>> {
     let mut by_post: HashMap<i64, Vec<SentFile>> = HashMap::new();
     for post in posts {
-        for id in ids(read.state(), *post) {
-            let file = statement
-                .query_row([id], shoal_store::space_files::sent_file)
-                .optional()?;
-            if let Some(file) = file {
-                by_post.entry(*post).or_default().push(file);
+        for id in ids(state, *post) {
+            if let Some(file) = shoal_store::space_files::file(state, id) {
+                by_post.entry(*post).or_default().push(file.sent());
             }
         }
     }
-    Ok(by_post)
+    by_post
 }
 
 /// The record IDs of the files the post `post` sent, in order, those whose

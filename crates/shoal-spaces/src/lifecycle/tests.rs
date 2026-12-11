@@ -20,7 +20,6 @@ use crate::{
     state::WorkspaceState,
     workspace_files::Attacher,
 };
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::log::{LogEntry, LogFilter};
 use shoal_protocol::space_names::SpaceSelector;
@@ -1382,19 +1381,10 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
         )
         .await
         .unwrap();
-    let id = bottom.id.clone();
-    let parent: Option<SpaceId> = manager
-        .store
-        .read(move |db| {
-            Ok(db.query_row(
-                "SELECT parent_id FROM space_files WHERE space_id=?1",
-                [id],
-                |row| row.get(0),
-            )?)
-        })
-        .await
-        .unwrap();
-    assert_eq!(parent.as_ref(), Some(&top.id));
+    let state = manager.store.state();
+    let files = shoal_store::space_files::files_of(&state, &bottom.id);
+    let parent = files.first().map(|file| &file.parent_id);
+    assert_eq!(parent, Some(&top.id));
 }
 
 #[tokio::test]

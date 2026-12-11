@@ -28,6 +28,7 @@ mod record;
 mod sources;
 
 pub use family::{created, leaving, relinked};
+pub use files::record as file_event;
 pub use functions::register;
 pub(crate) use functions::register_quiet;
 pub use pruning::{BATCH, forget_shoal_before, forget_space, gone_spaces};

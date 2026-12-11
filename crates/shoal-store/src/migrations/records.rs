@@ -2,7 +2,7 @@
 //! records. It builds each record as JSON in the shape the kinds had at
 //! that migration, which later changes to the kinds' types leave alone.
 use anyhow::{Context, Result, bail};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 
@@ -325,6 +325,83 @@ pub(super) fn move_executions(db: &Connection) -> Result<()> {
     }
     if last > 0 {
         crate::kind_ids::moved(db, "executions", last)?;
+    }
+    Ok(())
+}
+
+/// Each attached file, under its ID, and how long each removed space's
+/// files stay, before core stops reading their tables. The files' IDs go
+/// on from the last one their table's `AUTOINCREMENT` gave.
+pub(super) fn move_space_files(db: &Connection) -> Result<()> {
+    move_file_rows(db)?;
+    continue_file_ids(db)?;
+    move_removed_files(db)
+}
+
+/// Each attached file, under its ID.
+fn move_file_rows(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT id,space_id,parent_id,repository_id,root_dir,path,attached_by,session,record
+            FROM space_files ORDER BY id",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (id, space): (i64, String) = (row.get(0)?, row.get(1)?);
+        let mut file = object(&row.get::<_, String>(8)?)?;
+        file.insert("id".into(), Value::from(id));
+        file.insert("space_id".into(), Value::from(space.as_str()));
+        file.insert("parent_id".into(), Value::from(row.get::<_, String>(2)?));
+        insert_some(&mut file, "repository_id", row.get::<_, Option<String>>(3)?);
+        insert_some(&mut file, "root_dir", row.get::<_, Option<String>>(4)?);
+        file.insert("path".into(), Value::from(row.get::<_, String>(5)?));
+        // A row without its attacher, as a sample of another column
+        // leaves it, counts as the user's.
+        let attached_by = match row.get::<_, Option<String>>(6)? {
+            Some(attached_by) => Value::Object(object(&attached_by)?),
+            None => serde_json::json!({"kind": "user"}),
+        };
+        file.insert("attached_by".into(), attached_by);
+        if let Some(session) = row.get::<_, Option<String>>(7)? {
+            file.insert("session".into(), Value::Object(object(&session)?));
+        }
+        let key = Key::new(id.to_string());
+        put_moved(db, "space_files", &key, Some(&SpaceId::from(space)), &file)?;
+    }
+    Ok(())
+}
+
+/// Have the files' IDs go on from the last one their table gave.
+fn continue_file_ids(db: &Connection) -> Result<()> {
+    let last: Option<i64> = db
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='space_files'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(last) = last.filter(|last| *last > 0) {
+        crate::kind_ids::moved(db, "space_files", last)?;
+    }
+    Ok(())
+}
+
+/// How long each removed space's files stay.
+fn move_removed_files(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,expires_at FROM removed_space_files")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut files = Map::new();
+        files.insert("space_id".into(), Value::from(space.as_str()));
+        files.insert("expires_at".into(), Value::from(row.get::<_, i64>(1)?));
+        let key = Key::new(space.as_str());
+        put_moved(
+            db,
+            "removed_space_files",
+            &key,
+            Some(&SpaceId::from(space)),
+            &files,
+        )?;
     }
     Ok(())
 }

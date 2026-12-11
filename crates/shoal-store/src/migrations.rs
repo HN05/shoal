@@ -46,12 +46,14 @@ pub static CORE: Schema = Schema {
         crate::space_records::SpaceKind::INFO,
         crate::workspace_records::WorkspaceKind::INFO,
         ParentKind::INFO,
+        crate::space_files::SpaceFileKind::INFO,
+        crate::space_files::RemovedFilesKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 476;
+pub const SCHEMA_VERSION: i64 = 477;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -232,6 +234,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         476,
         include_str!("migrations/0476_queue_space_references.sql"),
         None,
+    ),
+    (
+        477,
+        include_str!("migrations/0477_file_records.sql"),
+        Some(Step::Before(records::move_space_files)),
     ),
 ];
 

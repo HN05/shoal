@@ -7,7 +7,6 @@ use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::params;
 
 use crate::fsutil;
 use shoal_core::tmp_dirs;
@@ -107,7 +106,7 @@ impl Spaces {
         let removed = (self.removed_spaces().await?.into_iter())
             .filter(|removed| removed.repository_id.is_none())
             .map(|removed| (removed.space_id, removed.name, removed.root_dir));
-        let files = self.store.read(|db| outside_file_homes(db)).await?;
+        let files = outside_file_homes(&self.store.state());
         for (id, name, root_dir) in live.chain(removed).chain(files) {
             if !homes.iter().any(|(known, ..)| *known == id) {
                 homes.push((id, name, root_dir));
@@ -226,10 +225,8 @@ async fn move_into(source: &Path, destination: PathBuf) -> Result<()> {
     Ok(())
 }
 
-fn outside_file_homes(
-    db: &rusqlite::Connection,
-) -> Result<Vec<(SpaceId, SpaceName, Option<PathBuf>)>> {
-    crate::workspace_files::outside_homes(db)
+fn outside_file_homes(state: &shoal_store::State) -> Vec<(SpaceId, SpaceName, Option<PathBuf>)> {
+    crate::workspace_files::outside_homes(state)
 }
 
 /// Rewrites the chat's record, its removal record and the paths of its
@@ -237,22 +234,6 @@ fn outside_file_homes(
 fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
     crate::spaces::records::update_space(tx, id, |row| row.root_dir = Some(root_dir.to_owned()));
     crate::restore::rehome_removed_chat(tx, id, root_dir)?;
-    let recorded: Vec<(i64, Option<String>, String)> = tx
-        .prepare(
-            "SELECT id,root_dir,path FROM space_files
-                WHERE repository_id IS NULL AND space_id=?1",
-        )?
-        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (record, old, path) in recorded {
-        let path = match old.as_deref().map(|old| Path::new(&path).strip_prefix(old)) {
-            Some(Ok(inside)) => root_dir.join(inside),
-            _ => PathBuf::from(path),
-        };
-        tx.execute(
-            "UPDATE space_files SET root_dir=?2, path=?3 WHERE id=?1",
-            params![record, root_dir.to_string_lossy(), path.to_string_lossy()],
-        )?;
-    }
+    crate::workspace_files::rehome(tx, id, root_dir);
     Ok(())
 }

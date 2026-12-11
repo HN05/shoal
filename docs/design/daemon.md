@@ -916,34 +916,29 @@ The code that makes a change records its event. A chat's events take the same
 recording path and shape as a workspace's, and name the space by its ID and
 kind. No event kind belongs to one kind of space for what both record.
 
-Store triggers detect the changes that rows record, such as a file's
-deletion, so that no write path or cascade is missed. A change that one
-writer makes to a record, such as a space's name or a completion, is
-journaled by that writer, since a trigger cannot tell which field of a record
-changed. A space's creation, its removal and its move below another parent
-are journaled by their writers too, since their events read the tree. So are
-a workspace's readiness, its failed setup, its branch's rename and the base
-its creation records, since they read the workspace's record. A
-migration's writes journal nothing:
-it rewrites what the store holds and changes no space, and the journal reads
-the tables in the current shapes, which an earlier version lacks. Once a
-table's records move into the log, their kind derives their events instead,
-as [Invariants](#invariants) says.
+The writer of each change journals its event. A change that one writer makes
+to a record, such as a space's name or a completion, is journaled by that
+writer, since only it knows which field of the record changed. A space's
+creation, its removal and its move below another parent are journaled by
+their writers, since their events read the tree, and so are a workspace's
+readiness, its failed setup, its branch's rename and the base its creation
+records, and a file's addition and removal. A migration's writes journal
+nothing: it rewrites what the store holds and changes no space. A kind whose
+records move into the log may derive its events instead, as
+[Invariants](#invariants) says.
 
-A trigger only records events through the journal's functions, and changes
-no table itself. The Rust operation of the table's owner makes every other
-effect of a change, such as the number a new row takes or the row it ends, in
-the change's transaction. A reader of that operation then sees the effect,
-and its crate's tests cover it. CI's `scripts/check_triggers.py` refuses a
-trigger that does more.
-
-A trigger passes the row it saw to a function the store registers on each of
-its connections. The store's journal code builds every event from Shoal's
-types and appends it, whether a trigger or the code that made the change
-records it. No SQL builds an event. Readers select events by their entries'
-space, kind and time, and decode only the bodies they select. A connection
-without the function, such as a `sqlite3` shell, reads the store but fails on
-a change that a trigger records.
+No trigger of a current schema journals an event. A trigger may only call
+the journal's functions, and changes no table itself: the Rust operation of
+the table's owner makes every other effect of a change, in the change's
+transaction, where its crate's tests cover it. CI's
+`scripts/check_triggers.py` refuses a trigger that does more. The triggers
+that earlier migrations made called functions the store registers on each of
+its connections, which keep building their events until the floor passes the
+migrations that dropped those triggers. A migration runs with functions of the same
+names that record nothing. The store's journal code builds every event from
+Shoal's types and appends it. No SQL builds an event. Readers select events
+by their entries' space, kind and time, and decode only the bodies they
+select.
 
 A workspace's creation is the one event that changes once appended: its setup
 records the ref it started from, which the creation's entry takes while it

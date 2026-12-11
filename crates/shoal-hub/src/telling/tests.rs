@@ -79,14 +79,13 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     // The record the daemon keeps of it, by which the user's alerts list it.
     (hub.store)
         .write(|tx| {
-            tx.execute(
-                r#"INSERT INTO space_files(id,space_id,path,attached_by,parent_id,record)
-                    VALUES (7,'child','/shoal/kept.md','{"kind":"user"}',
-                        '00000000-0000-0000-0000-000000000000',
-                        '{"space":"child","source":"alert","name":"kept.md","bytes":1,
-                            "created_at":1}')"#,
-                [],
-            )?;
+            let file = serde_json::from_value(json!({
+                "id": 7, "space_id": "child", "parent_id": "00000000-0000-0000-0000-000000000000",
+                "path": "/shoal/kept.md", "attached_by": {"kind": "user"},
+                "space": "child", "source": "alert", "name": "kept.md", "bytes": 1,
+                "created_at": 1,
+            }))?;
+            shoal_store::test_support::seeds::attached_file(tx, file);
             Ok(())
         })
         .await

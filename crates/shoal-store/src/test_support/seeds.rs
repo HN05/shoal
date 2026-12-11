@@ -283,7 +283,7 @@ pub fn number_hold(
 
 /// Record a file named `name` that the user attached to the space `space`
 /// with a thread's post, kept at `path`; its record's ID.
-pub fn space_file(db: &Connection, space: &SpaceId, name: &str, path: &Path) -> Result<i64> {
+pub fn space_file(db: &Write<'_>, space: &SpaceId, name: &str, path: &Path) -> Result<i64> {
     let record = crate::space_files::StoredSpaceFile {
         space: space.as_str().to_owned().into(),
         source: shoal_protocol::files::FileSource::Thread,
@@ -292,17 +292,59 @@ pub fn space_file(db: &Connection, space: &SpaceId, name: &str, path: &Path) -> 
         bytes: 0,
         created_at: shoal_protocol::time::UnixTime::from_seconds(1),
     };
-    db.execute(
-        "INSERT INTO space_files(space_id,path,attached_by,parent_id,record)
-            VALUES (?1,?2,'{\"kind\":\"user\"}',?3,?4)",
-        params![
-            space,
-            path.to_string_lossy(),
-            SpaceId::ROOT,
-            Json::<crate::space_files::SpaceFileRecord>::new(record)
-        ],
-    )?;
-    Ok(db.last_insert_rowid())
+    let writer = crate::space_files::SpaceFileWriter::new();
+    let id = crate::kind_ids::next(db, &writer);
+    let row = crate::space_files::SpaceFileRow {
+        id,
+        space_id: space.clone(),
+        parent_id: SpaceId::root(),
+        repository_id: None,
+        root_dir: None,
+        path: path.to_owned(),
+        attached_by: crate::space_files::StoredAttacher::User,
+        session: None,
+        record,
+    };
+    db.put(&writer, row);
+    Ok(id)
+}
+
+/// Let the files of every removed space go now.
+pub fn expire_removed_files(db: &Write<'_>) {
+    let writer = crate::space_files::RemovedFilesWriter::new();
+    let removed: Vec<_> = (db.state().all::<crate::space_files::RemovedFilesKind>())
+        .cloned()
+        .collect();
+    for mut files in removed {
+        files.expires_at = shoal_protocol::time::UnixTime::from_seconds(0);
+        db.put(&writer, files);
+    }
+}
+
+/// Keep the files of the removed space `id` until `expires_at`.
+pub fn removed_files(db: &Write<'_>, id: &SpaceId, expires_at: shoal_protocol::time::UnixTime) {
+    let files = crate::space_files::RemovedFiles {
+        space_id: id.clone(),
+        expires_at,
+    };
+    db.put(&crate::space_files::RemovedFilesWriter::new(), files);
+}
+
+/// Forget how long the files of the removed space `id` stay.
+pub fn forget_removed_files(db: &Write<'_>, id: &SpaceId) {
+    let writer = crate::space_files::RemovedFilesWriter::new();
+    db.remove(&writer, &Key::new(id.as_str()));
+}
+
+/// Record `file` as a space attached it, under its own ID.
+pub fn attached_file(db: &Write<'_>, file: crate::space_files::SpaceFileRow) {
+    db.put(&crate::space_files::SpaceFileWriter::new(), file);
+}
+
+/// Forget the file `id`, as `shoal files rm` does.
+pub fn forget_file(db: &Write<'_>, id: i64) {
+    let writer = crate::space_files::SpaceFileWriter::new();
+    db.remove(&writer, &Key::new(id.to_string()));
 }
 
 /// Journal `details` as the journal stores an event, whether or not its

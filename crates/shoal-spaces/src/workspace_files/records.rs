@@ -1,45 +1,27 @@
 //! The store's records of attached files. A space is gone when no space
-//! has its ID; its row in `removed_space_files` says how long its files
+//! has its ID; its `removed_space_files` record says how long its files
 //! stay.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, State, Write};
+use shoal_protocol::events::FileEventKind;
+use shoal_store::space_files::{
+    RemovedFiles, RemovedFilesWriter, SpaceFileRow, SpaceFileWriter, StoredSpaceFile,
+};
+use shoal_store::{Key, State, Write};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use anyhow::{Context, Result};
 
 use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
 };
 use shoal_protocol::files::SentFile;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::records::Json;
-use shoal_store::space_files::{SpaceFileRecord, StoredSpaceFile};
 
-mod stored;
-
-use stored::{StoredAttacher, StoredSessionCopy};
-
-shoal_store::stored_record! {
-    /// Who attached a file, as its row keeps it.
-    AttacherRecord(StoredAttacher) in space_files.attached_by;
-    samples = tests::attachers();
-}
-
-shoal_store::stored_record! {
-    /// The session file a handoff's copy copies, as its row keeps it.
-    SessionCopyRecord(StoredSessionCopy) in space_files.session;
-    samples = tests::session_copies();
-}
-
-const COLUMNS: &str = "id,record,path,attached_by,
-    (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id)
-        AS expires_at,
-    space_id,session";
-
-fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
+/// The attached file `file` records, with when its removed space's files
+/// go.
+fn attached(state: &State, file: &SpaceFileRow) -> AttachedFile {
     let StoredSpaceFile {
         space,
         source,
@@ -47,48 +29,38 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
         title,
         bytes,
         created_at,
-    } = stored(row)?;
-    Ok(AttachedFile {
-        id: row.get("id")?,
+    } = file.record.clone();
+    let expires_at = shoal_store::space_files::removed_files(state, &file.space_id)
+        .map(|removed| removed.expires_at);
+    AttachedFile {
+        id: file.id,
         space: AttachedTo {
-            id: row.get("space_id")?,
+            id: file.space_id.clone(),
             name: space,
         },
         source,
         name,
         title,
         copy: KeptCopy::Here {
-            path: PathBuf::from(row.get::<_, String>("path")?),
+            path: file.path.clone(),
         },
         bytes,
         created_at,
-        attached_by: row
-            .get::<_, Json<AttacherRecord>>("attached_by")?
-            .into_inner()
-            .into(),
-        expires_at: row.get("expires_at")?,
-        session: (row.get::<_, Option<Json<SessionCopyRecord>>>("session")?)
-            .map(|session| session.into_inner().into()),
-    })
+        attached_by: file.attached_by.clone().into(),
+        expires_at,
+        session: file.session.clone().map(Into::into),
+    }
 }
 
-fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredSpaceFile> {
-    Ok(row.get::<_, Json<SpaceFileRecord>>("record")?.into_inner())
-}
-
-/// What a query selects to read a file's space with [`space`].
-const SPACE_COLUMNS: &str = "space_id,record,repository_id,parent_id,root_dir";
-
-fn space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
-    Ok(Space {
-        id: row.get("space_id")?,
-        name: stored(row)?.space.to_string(),
-        repository_id: row.get("repository_id")?,
-        parent_id: row.get::<_, SpaceId>("parent_id")?.unless_root(),
-        root_dir: row
-            .get::<_, Option<String>>("root_dir")?
-            .map(std::path::PathBuf::from),
-    })
+/// The space `file` names, as it was when it attached the file.
+fn space(file: &SpaceFileRow) -> Space {
+    Space {
+        id: file.space_id.clone(),
+        name: file.record.space.to_string(),
+        repository_id: file.repository_id.clone(),
+        parent_id: file.parent_id.clone().unless_root(),
+        root_dir: file.root_dir.clone(),
+    }
 }
 
 /// Runs in the caller's transaction. A copy already recorded, as when the
@@ -108,12 +80,13 @@ pub fn record(
         space_id,
         home: &home,
         source,
-        attacher: Json::new(attacher.clone().into()),
+        attacher,
         created_at: crate::time::UnixTime::now(),
     };
     for copy in copies {
-        match by_path(tx, &copy.path.to_string_lossy())? {
-            Some((id, recorded)) => retitle(tx, id, recorded, copy.title.as_deref())?,
+        let recorded = shoal_store::space_files::file_at(&tx.state(), &copy.path).cloned();
+        match recorded {
+            Some(recorded) => retitle(tx, recorded, copy.title.as_deref()),
             None => insert(tx, &attached, copy)?,
         }
     }
@@ -125,7 +98,7 @@ struct Attached<'a> {
     space_id: &'a SpaceId,
     home: &'a Home,
     source: FileSource,
-    attacher: Json<AttacherRecord>,
+    attacher: &'a Attacher,
     created_at: crate::time::UnixTime,
 }
 
@@ -135,31 +108,27 @@ fn insert(tx: &Write<'_>, attached: &Attached<'_>, copy: &Copy) -> Result<()> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let record = StoredSpaceFile {
-        space: attached.home.name.clone(),
-        source: attached.source,
-        name,
-        title: copy.title.clone(),
-        bytes: copy.bytes,
-        created_at: attached.created_at,
+    let writer = SpaceFileWriter::new();
+    let file = SpaceFileRow {
+        id: shoal_store::kind_ids::next(tx, &writer),
+        space_id: attached.space_id.clone(),
+        parent_id: attached.home.parent_id.clone(),
+        repository_id: attached.home.repository_id.clone(),
+        root_dir: attached.home.root_dir.clone(),
+        path: copy.path.clone(),
+        attached_by: attached.attacher.clone().into(),
+        session: copy.session.clone().map(Into::into),
+        record: StoredSpaceFile {
+            space: attached.home.name.clone(),
+            source: attached.source,
+            name,
+            title: copy.title.clone(),
+            bytes: copy.bytes,
+            created_at: attached.created_at,
+        },
     };
-    let session =
-        (copy.session.clone()).map(|session| Json::<SessionCopyRecord>::new(session.into()));
-    tx.execute(
-        "INSERT INTO space_files
-            (space_id,parent_id,repository_id,root_dir,path,attached_by,session,record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-        params![
-            attached.space_id,
-            attached.home.parent_id,
-            attached.home.repository_id,
-            attached.home.root_dir,
-            copy.path.to_string_lossy(),
-            attached.attacher,
-            session,
-            Json::<SpaceFileRecord>::new(record)
-        ],
-    )?;
+    shoal_store::journal::file_event(tx, FileEventKind::Added, &file)?;
+    tx.put(&writer, file);
     Ok(())
 }
 
@@ -169,7 +138,7 @@ struct Home {
     name: SpaceName,
     parent_id: SpaceId,
     repository_id: Option<RepositoryId>,
-    root_dir: Option<String>,
+    root_dir: Option<PathBuf>,
 }
 
 fn home(state: &State, id: &SpaceId) -> Option<Home> {
@@ -178,7 +147,7 @@ fn home(state: &State, id: &SpaceId) -> Option<Home> {
         name: space.record.name.clone(),
         parent_id: parent_or_root(state, id),
         repository_id: space.repository_id.clone(),
-        root_dir: (space.root_dir.as_ref()).map(|root| root.to_string_lossy().into_owned()),
+        root_dir: space.root_dir.clone(),
     })
 }
 
@@ -188,52 +157,37 @@ fn parent_or_root(state: &State, id: &SpaceId) -> SpaceId {
     shoal_store::parent_records::parent_id(state, id).unwrap_or_else(SpaceId::root)
 }
 
-/// The record of the copy at `path`, by its ID.
-fn by_path(db: &Connection, path: &str) -> Result<Option<(i64, StoredSpaceFile)>> {
-    Ok(db
-        .query_row(
-            "SELECT id,record FROM space_files WHERE path=?1",
-            [path],
-            |row| Ok((row.get("id")?, stored(row)?)),
-        )
-        .optional()?)
-}
-
-/// Give the file `id` the new `title`, when there is one.
-fn retitle(
-    tx: &Write<'_>,
-    id: i64,
-    mut recorded: StoredSpaceFile,
-    title: Option<&str>,
-) -> Result<()> {
+/// Give `file` the new `title`, when there is one.
+fn retitle(tx: &Write<'_>, mut file: SpaceFileRow, title: Option<&str>) {
     let Some(title) = title else {
-        return Ok(());
+        return;
     };
-    recorded.title = Some(title.to_owned());
-    rewrite(tx, id, &recorded)
+    file.record.title = Some(title.to_owned());
+    tx.put(&SpaceFileWriter::new(), file);
 }
 
-fn rewrite(tx: &Write<'_>, id: i64, recorded: &StoredSpaceFile) -> Result<()> {
-    tx.execute(
-        "UPDATE space_files SET record=?2 WHERE id=?1",
-        params![id, Json::<SpaceFileRecord>::new(recorded.clone())],
-    )?;
-    Ok(())
+/// Change each file of `files` as `change` does.
+fn change_each(tx: &Write<'_>, files: Vec<SpaceFileRow>, change: impl Fn(&mut SpaceFileRow)) {
+    for mut file in files {
+        change(&mut file);
+        tx.put(&SpaceFileWriter::new(), file);
+    }
+}
+
+/// The files of the space `id`, to change.
+fn owned(tx: &Write<'_>, id: &SpaceId) -> Vec<SpaceFileRow> {
+    let state = tx.state();
+    (shoal_store::space_files::files_of(&state, id).into_iter())
+        .cloned()
+        .collect()
 }
 
 /// Give the files of the space `id` its name `name`.
-fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<()> {
-    let recorded: Vec<(i64, StoredSpaceFile)> = tx
-        .prepare("SELECT id,record FROM space_files WHERE space_id=?1")?
-        .query_map([id], |row| Ok((row.get("id")?, stored(row)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (file, mut record) in recorded {
-        if record.space != *name {
-            record.space = name.clone();
-            rewrite(tx, file, &record)?;
-        }
-    }
-    Ok(())
+fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) {
+    let files: Vec<SpaceFileRow> = (owned(tx, id).into_iter())
+        .filter(|file| file.record.space != *name)
+        .collect();
+    change_each(tx, files, |file| file.record.space = name.clone());
 }
 
 /// The name of the space `id`, none for one that is gone.
@@ -243,22 +197,19 @@ fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
 
 /// Each space without a repository whose files are kept, with its name and
 /// the directory it ran in, by ID.
-pub(crate) fn outside_homes(db: &Connection) -> Result<Vec<(SpaceId, SpaceName, Option<PathBuf>)>> {
-    let spaces: Vec<Space> = db
-        .prepare(&format!(
-            "SELECT {SPACE_COLUMNS} FROM space_files WHERE repository_id IS NULL"
-        ))?
-        .query_map([], space)?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut homes: Vec<_> = (spaces.into_iter())
+pub(crate) fn outside_homes(state: &State) -> Vec<(SpaceId, SpaceName, Option<PathBuf>)> {
+    let mut homes: Vec<_> = (shoal_store::space_files::files(state).into_iter())
+        .filter(|file| file.repository_id.is_none())
+        .map(space)
         .map(|space| (space.id, space.name.into(), space.root_dir))
         .collect();
     homes.sort();
     homes.dedup();
-    Ok(homes)
+    homes
 }
 
-/// Returns the copies' records in their order.
+/// Returns the copies' records in their order. Refuses copies of a space
+/// that went meanwhile, which records none of them.
 pub(super) fn record_all(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -267,156 +218,117 @@ pub(super) fn record_all(
     copies: &[Copy],
 ) -> Result<Vec<AttachedFile>> {
     record(tx, space_id, source, attacher, copies)?;
-    let records = {
-        let mut statement =
-            tx.prepare(&format!("SELECT {COLUMNS} FROM space_files WHERE path=?1"))?;
-        copies
-            .iter()
-            .map(|copy| Ok(statement.query_row([copy.path.to_string_lossy()], row)?))
-            .collect::<Result<Vec<_>>>()?
-    };
-    Ok(records)
+    let state = tx.state();
+    (copies.iter())
+        .map(|copy| {
+            let file = shoal_store::space_files::file_at(&state, &copy.path)
+                .with_context(|| format!("no space {space_id} to attach its files to"))?;
+            Ok(attached(&state, file))
+        })
+        .collect()
 }
 
 /// In their order. A copy whose record is gone drops out.
-pub(super) fn at(db: &Connection, paths: &[PathBuf]) -> Result<Vec<AttachedFile>> {
-    let mut statement = db.prepare(&format!("SELECT {COLUMNS} FROM space_files WHERE path=?1"))?;
-    let mut records = Vec::new();
-    for path in paths {
-        let found = statement
-            .query_row([path.to_string_lossy()], row)
-            .optional()?;
-        records.extend(found);
-    }
-    Ok(records)
+pub(super) fn at(state: &State, paths: &[PathBuf]) -> Vec<AttachedFile> {
+    (paths.iter())
+        .filter_map(|path| shoal_store::space_files::file_at(state, path))
+        .map(|file| attached(state, file))
+        .collect()
 }
 
 /// In their order. A file whose record is gone drops out.
-pub(super) fn sent(db: &Connection, files: &[SentFile]) -> Result<Vec<AttachedFile>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM space_files WHERE id=?1 AND space_id=?2"
-    ))?;
-    let mut records = Vec::new();
-    for file in files {
-        let found = statement
-            .query_row(params![file.id, file.space], row)
-            .optional()?;
-        records.extend(found);
-    }
-    Ok(records)
+pub(super) fn sent(state: &State, files: &[SentFile]) -> Vec<AttachedFile> {
+    (files.iter())
+        .filter_map(|sent| {
+            let file = shoal_store::space_files::file(state, sent.id)?;
+            (file.space_id == sent.space).then(|| attached(state, file))
+        })
+        .collect()
 }
 
 /// Oldest first.
-pub(super) fn list(db: &Connection, space_id: &SpaceId) -> Result<Vec<AttachedFile>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM space_files WHERE space_id=?1 ORDER BY id"
-        ))?
-        .query_map([space_id], row)?
-        .collect::<rusqlite::Result<_>>()?)
+pub(super) fn list(state: &State, space_id: &SpaceId) -> Vec<AttachedFile> {
+    (shoal_store::space_files::files_of(state, space_id).into_iter())
+        .map(|file| attached(state, file))
+        .collect()
 }
 
-pub fn count(db: &Connection, space_id: &SpaceId) -> Result<usize> {
-    let count: i64 = db.query_row(
-        "SELECT COUNT(*) FROM space_files WHERE space_id=?1",
-        [space_id],
-        |row| row.get(0),
-    )?;
-    Ok(usize::try_from(count)?)
+pub fn count(state: &State, space_id: &SpaceId) -> usize {
+    shoal_store::space_files::files_of(state, space_id).len()
+}
+
+/// The files kept in `home`, oldest first.
+fn in_home<'a>(state: &'a State, home: &HomeKey) -> impl Iterator<Item = &'a SpaceFileRow> {
+    let (repository, root_dir) = (home.repository_id(), home.root_dir().map(PathBuf::from));
+    (shoal_store::space_files::files(state).into_iter()).filter(move |file| {
+        file.repository_id == repository && (repository.is_some() || file.root_dir == root_dir)
+    })
 }
 
 /// Files whose workspace has no recorded execution, running or unresolved,
 /// and that no running chat owns. Oldest first.
-pub(super) fn idle(db: &Read<'_>, home: &HomeKey) -> Result<Vec<AttachedFile>> {
-    let running = crate::executions::spaces_with_executions(db.state());
-    let files: Vec<AttachedFile> = db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM space_files WHERE {IN_HOME} ORDER BY id"
-        ))?
-        .query_map(params![home.repository_id(), home.root_dir()], row)?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut chats = HashSet::new();
-    for file in &files {
-        let space = &file.space.id;
-        if !chats.contains(space) && shoal_store::spaces::is_chat(db.state(), space) {
-            chats.insert(space.clone());
-        }
-    }
-    Ok(files
-        .into_iter()
-        .filter(|file| !chats.contains(&file.space.id) && !running.contains(&file.space.id))
-        .collect())
+pub(super) fn idle(state: &State, home: &HomeKey) -> Vec<AttachedFile> {
+    let running = crate::executions::spaces_with_executions(state);
+    (in_home(state, home))
+        .filter(|file| !shoal_store::spaces::is_chat(state, &file.space_id))
+        .filter(|file| !running.contains(&file.space_id))
+        .map(|file| attached(state, file))
+        .collect()
 }
 
-/// A record is in the home of the repository `?1`, or without one in the
-/// `root_dir` `?2`.
-const IN_HOME: &str = "repository_id IS ?1 AND (?1 IS NOT NULL OR root_dir IS ?2)";
-
-pub fn roots(db: &Connection) -> Result<Vec<String>> {
-    Ok(db
-        .prepare(
-            "SELECT DISTINCT root_dir FROM space_files
-                WHERE repository_id IS NULL AND root_dir IS NOT NULL ORDER BY root_dir",
-        )?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn roots(state: &State) -> Vec<String> {
+    let mut roots: Vec<String> = (shoal_store::space_files::files(state).into_iter())
+        .filter(|file| file.repository_id.is_none())
+        .filter_map(|file| file.root_dir.as_ref())
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect();
+    roots.sort();
+    roots.dedup();
+    roots
 }
 
-pub(super) fn gone_space(db: &Read<'_>, id: &SpaceId) -> Result<Option<Space>> {
-    if shoal_store::spaces::exists(db.state(), id) {
-        return Ok(None);
+pub(super) fn gone_space(state: &State, id: &SpaceId) -> Option<Space> {
+    if shoal_store::spaces::exists(state, id) {
+        return None;
     }
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {SPACE_COLUMNS} FROM space_files WHERE space_id=?1
-                    ORDER BY id DESC LIMIT 1"
-            ),
-            [id],
-            space,
-        )
-        .optional()?)
+    let files = shoal_store::space_files::files_of(state, id);
+    files.last().map(|file| space(file))
 }
 
 /// Those that attached them first come first.
-pub(super) fn kept(db: &Read<'_>) -> Result<Vec<Space>> {
-    let present = present(db.state());
-    let spaces: Vec<Space> = db
-        .prepare(&format!(
-            "SELECT {SPACE_COLUMNS} FROM space_files GROUP BY space_id ORDER BY MIN(id)"
-        ))?
-        .query_map([], space)?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok((spaces.into_iter())
-        .filter(|space| !present.contains(&space.id))
-        .collect())
+pub(super) fn kept(state: &State) -> Vec<Space> {
+    let present = present(state);
+    let mut seen = HashSet::new();
+    (shoal_store::space_files::files(state).into_iter())
+        .filter(|file| !present.contains(&file.space_id))
+        .filter(|file| seen.insert(file.space_id.clone()))
+        .map(space)
+        .collect()
 }
 
-pub fn kept_ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
-    let present = present(db.state());
-    let ids: Vec<SpaceId> = db
-        .prepare("SELECT DISTINCT space_id FROM space_files ORDER BY space_id")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
+pub fn kept_ids(state: &State) -> Vec<SpaceId> {
+    let mut ids: Vec<SpaceId> = kept(state).into_iter().map(|space| space.id).collect();
+    ids.sort();
+    ids
 }
 
 /// Includes spaces that never had an expiry. The record stays until the
 /// files are deleted, so a failed deletion still lists them as the
 /// space's.
-pub(super) fn expired(db: &Read<'_>, home: &HomeKey) -> Result<Vec<SpaceId>> {
-    let present = present(db.state());
-    let ids: Vec<SpaceId> = db
-        .prepare(&format!(
-            "SELECT DISTINCT space_id FROM space_files WHERE {IN_HOME}
-                AND space_id NOT IN (SELECT space_id FROM removed_space_files
-                    WHERE expires_at > unixepoch())"
-        ))?
-        .query_map(params![home.repository_id(), home.root_dir()], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(ids.into_iter().filter(|id| !present.contains(id)).collect())
+pub(super) fn expired(state: &State, home: &HomeKey) -> Vec<SpaceId> {
+    let present = present(state);
+    let now = crate::time::UnixTime::now();
+    let mut ids: Vec<SpaceId> = (in_home(state, home))
+        .map(|file| file.space_id.clone())
+        .filter(|id| !present.contains(id))
+        .filter(|id| {
+            shoal_store::space_files::removed_files(state, id)
+                .is_none_or(|removed| removed.expires_at <= now)
+        })
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
 /// The spaces this machine has, whose files no removal keeps.
@@ -424,33 +336,34 @@ fn present(state: &State) -> HashSet<SpaceId> {
     shoal_store::spaces::ids(state).into_iter().collect()
 }
 
-pub(super) fn any_in(db: &Connection, directories: &[PathBuf]) -> Result<bool> {
-    for directory in directories {
-        let prefix = format!("{}/", directory.to_string_lossy());
-        if crate::store::exists(
-            db,
-            "SELECT 1 FROM space_files WHERE substr(path,1,length(?1))=?1",
-            [&prefix],
-        )? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+pub(super) fn any_in(state: &State, directories: &[PathBuf]) -> bool {
+    (shoal_store::space_files::files(state).into_iter())
+        .any(|file| (directories.iter()).any(|directory| file.path.starts_with(directory)))
 }
 
+/// Forget the files `ids`, journaling each.
 pub(super) fn forget(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
-        tx.execute("DELETE FROM space_files WHERE id=?1", [id])?;
+        let file = shoal_store::space_files::file(&tx.state(), *id).cloned();
+        if let Some(file) = file {
+            remove(tx, &file)?;
+        }
     }
     Ok(())
 }
 
+/// Forget `file`, journaling its removal.
+fn remove(tx: &Write<'_>, file: &SpaceFileRow) -> Result<()> {
+    shoal_store::journal::file_event(tx, FileEventKind::Removed, file)?;
+    tx.remove(&SpaceFileWriter::new(), &Key::new(file.id.to_string()));
+    Ok(())
+}
+
 pub(super) fn forget_space(tx: &Write<'_>, space_id: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM space_files WHERE space_id=?1", [space_id])?;
-    tx.execute(
-        "DELETE FROM removed_space_files WHERE space_id=?1",
-        [space_id],
-    )?;
+    for file in owned(tx, space_id) {
+        remove(tx, &file)?;
+    }
+    tx.remove(&RemovedFilesWriter::new(), &Key::new(space_id.as_str()));
     Ok(())
 }
 
@@ -463,26 +376,34 @@ pub fn keep_removed(
     expires_at: crate::time::UnixTime,
 ) -> Result<()> {
     if let Some(name) = space_name(&tx.state(), space_id) {
-        rename(tx, space_id, &name)?;
+        rename(tx, space_id, &name);
     }
-    reparent(tx, space_id)?;
-    if shoal_store::spaces::exists(&tx.state(), space_id) {
-        tx.execute(
-            "INSERT OR REPLACE INTO removed_space_files(space_id,expires_at)
-                SELECT ?1,?2 WHERE EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
-            params![space_id, expires_at],
-        )?;
+    reparent(tx, space_id);
+    let state = tx.state();
+    let kept = shoal_store::spaces::exists(&state, space_id)
+        && !shoal_store::space_files::files_of(&state, space_id).is_empty();
+    if kept {
+        let removed = RemovedFiles {
+            space_id: space_id.clone(),
+            expires_at,
+        };
+        tx.put(&RemovedFilesWriter::new(), removed);
     }
     Ok(())
 }
 
 /// As when `files rm` deleted them all.
-pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
-    db.execute(
-        "DELETE FROM removed_space_files WHERE expires_at <= unixepoch()
-            AND space_id NOT IN (SELECT space_id FROM space_files)",
-        [],
-    )?;
+pub(super) fn forget_expired(tx: &Write<'_>) -> Result<()> {
+    let state = tx.state();
+    let now = crate::time::UnixTime::now();
+    let gone: Vec<SpaceId> = (state.all::<shoal_store::space_files::RemovedFilesKind>())
+        .filter(|removed| removed.expires_at <= now)
+        .filter(|removed| shoal_store::space_files::files_of(&state, &removed.space_id).is_empty())
+        .map(|removed| removed.space_id.clone())
+        .collect();
+    for id in gone {
+        tx.remove(&RemovedFilesWriter::new(), &Key::new(id.as_str()));
+    }
     Ok(())
 }
 
@@ -490,38 +411,43 @@ pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
 /// the restore.
 pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(name) = space_name(&tx.state(), id) {
-        rename(tx, id, &name)?;
+        rename(tx, id, &name);
     }
-    tx.execute(
-        "UPDATE space_files SET parent_id=?2 WHERE space_id=?1",
-        params![id, parent_or_root(&tx.state(), id)],
-    )?;
-    tx.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
+    let parent = parent_or_root(&tx.state(), id);
+    change_each(tx, owned(tx, id), |file| file.parent_id = parent.clone());
+    tx.remove(&RemovedFilesWriter::new(), &Key::new(id.as_str()));
     Ok(())
 }
 
 /// Keeps them at least until `until`, while a restore of the space runs.
 pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -> Result<()> {
-    tx.execute(
-        "UPDATE removed_space_files SET expires_at=?2 WHERE space_id=?1 AND expires_at < ?2",
-        params![space_id, until],
-    )?;
+    let removed = shoal_store::space_files::removed_files(&tx.state(), space_id).cloned();
+    if let Some(mut removed) = removed.filter(|removed| removed.expires_at < until) {
+        removed.expires_at = until;
+        tx.put(&RemovedFilesWriter::new(), removed);
+    }
     Ok(())
 }
 
-fn reparent(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "UPDATE space_files SET parent_id=?2 WHERE parent_id=?1",
-        params![id, parent_or_root(&tx.state(), id)],
-    )?;
-    Ok(())
+/// The files of the spaces below the space `id` keep its parent as theirs.
+fn reparent(tx: &Write<'_>, id: &SpaceId) {
+    let state = tx.state();
+    let parent = parent_or_root(&state, id);
+    let below: Vec<SpaceFileRow> = (shoal_store::space_files::files_below(&state, id).into_iter())
+        .cloned()
+        .collect();
+    change_each(tx, below, |file| file.parent_id = parent.clone());
 }
 
-pub(super) fn forget_repository(db: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_files WHERE repository_id=?1",
-        [repository_id],
-    )?;
+pub(super) fn forget_repository(tx: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
+    let state = tx.state();
+    let files: Vec<SpaceFileRow> = (shoal_store::space_files::files(&state).into_iter())
+        .filter(|file| file.repository_id.as_ref() == Some(repository_id))
+        .cloned()
+        .collect();
+    for file in &files {
+        remove(tx, file)?;
+    }
     Ok(())
 }
 
@@ -532,19 +458,33 @@ pub fn rebase(
     source: &Path,
     destination: &Path,
 ) -> Result<()> {
-    let recorded: Vec<(i64, String)> = tx
-        .prepare("SELECT id,path FROM space_files WHERE repository_id=?1")?
-        .query_map([repository_id], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (id, path) in recorded {
-        if let Ok(inside) = Path::new(&path).strip_prefix(source) {
-            tx.execute(
-                "UPDATE space_files SET path=?2 WHERE id=?1",
-                params![id, destination.join(inside).to_string_lossy()],
-            )?;
+    let state = tx.state();
+    let moved: Vec<SpaceFileRow> = (shoal_store::space_files::files(&state).into_iter())
+        .filter(|file| file.repository_id.as_ref() == Some(repository_id))
+        .filter(|file| file.path.starts_with(source))
+        .cloned()
+        .collect();
+    change_each(tx, moved, |file| {
+        if let Ok(inside) = file.path.strip_prefix(source) {
+            file.path = destination.join(inside);
         }
-    }
+    });
     Ok(())
+}
+
+/// The files of the chat `id`, which has no repository, follow it to the
+/// root `root_dir` it runs in now.
+pub(crate) fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) {
+    let files: Vec<SpaceFileRow> = (owned(tx, id).into_iter())
+        .filter(|file| file.repository_id.is_none())
+        .collect();
+    change_each(tx, files, |file| {
+        let inside = (file.root_dir.as_deref()).and_then(|old| file.path.strip_prefix(old).ok());
+        if let Some(inside) = inside {
+            file.path = root_dir.join(inside);
+        }
+        file.root_dir = Some(root_dir.to_owned());
+    });
 }
 
 #[cfg(test)]

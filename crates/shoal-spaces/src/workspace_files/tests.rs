@@ -203,7 +203,7 @@ async fn expiry_refuses_results_whose_directory_was_replaced() {
     manager
         .store
         .write(move |db| {
-            db.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
+            shoal_store::test_support::seeds::forget_removed_files(db, &id);
             Ok(())
         })
         .await

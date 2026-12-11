@@ -19,19 +19,13 @@ async fn long_file_listings_go_in_pages() {
         .await
         .unwrap();
     // More records than one frame holds.
-    let (id, repository_id) = (workspace.id.clone(), repo.id.clone());
+    let id = workspace.id.clone();
     manager
         .store
         .write(move |db| {
             for n in 0..1000 {
-                db.execute(
-                    r#"INSERT INTO space_files
-                        (space_id,repository_id,path,attached_by,parent_id,record)
-                        VALUES (?1,?2,?3,'{"kind":"user"}','00000000-0000-0000-0000-000000000000',
-                            '{"space":"receiver","source":"added","name":"notes.md","bytes":1,
-                                "created_at":0}')"#,
-                    rusqlite::params![id, repository_id, format!("/attachments/{n:0>64}/notes.md")],
-                )?;
+                let path = std::path::PathBuf::from(format!("/attachments/{n:0>64}/notes.md"));
+                shoal_store::test_support::seeds::space_file(db, &id, "notes.md", &path)?;
             }
             Ok(())
         })

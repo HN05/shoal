@@ -14,15 +14,19 @@ pub const BATCH: u32 = 200;
 /// record or attached files that have not expired.
 pub fn gone_spaces(db: &Read<'_>) -> Result<Vec<SpaceId>> {
     let gone = "space IS NOT NULL AND class='journal'
-        AND space NOT IN (SELECT space_id FROM removed_spaces)
-        AND space NOT IN (SELECT space_id FROM removed_space_files WHERE expires_at > unixepoch())";
+        AND space NOT IN (SELECT space_id FROM removed_spaces)";
     let mut statement = db.prepare(&format!(
         "SELECT space FROM log WHERE {gone} UNION SELECT space FROM log_blocks WHERE {gone}"
     ))?;
     let spaces = statement.query_map([], |row| row.get::<_, SpaceId>(0))?;
     let spaces = spaces.collect::<rusqlite::Result<Vec<_>>>()?;
+    let now = UnixTime::now();
+    let files_kept = |space: &SpaceId| {
+        crate::space_files::removed_files(db.state(), space)
+            .is_some_and(|removed| removed.expires_at > now)
+    };
     Ok((spaces.into_iter())
-        .filter(|space| !crate::spaces::exists(db.state(), space))
+        .filter(|space| !crate::spaces::exists(db.state(), space) && !files_kept(space))
         .collect())
 }
 

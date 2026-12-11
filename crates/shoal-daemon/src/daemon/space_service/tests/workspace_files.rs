@@ -379,7 +379,7 @@ async fn results_outlive_removal_as_long_as_its_record() {
     manager
         .store
         .write(move |db| {
-            db.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
+            shoal_store::test_support::seeds::forget_removed_files(db, &id);
             Ok(())
         })
         .await
@@ -590,7 +590,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await
@@ -621,17 +621,9 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
             .await
             .is_err()
     );
-    let left: i64 = manager
-        .store
-        .write(|db| {
-            Ok(
-                db.query_row("SELECT COUNT(*) FROM removed_space_files", [], |row| {
-                    row.get(0)
-                })?,
-            )
-        })
-        .await
-        .unwrap();
+    let left = (manager.store.state())
+        .all::<shoal_store::space_files::RemovedFilesKind>()
+        .count();
     assert_eq!(left, 0);
 }
 
@@ -708,7 +700,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await
@@ -799,7 +791,7 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await
@@ -1058,22 +1050,14 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await
         .unwrap();
     manager.spaces.expire_results(&*manager).await.unwrap();
     assert!(!listed.path().unwrap().exists());
-    let left = manager
-        .store
-        .read(|db| {
-            Ok(db.query_row("SELECT COUNT(*) FROM space_files", [], |row| {
-                row.get::<_, i64>(0)
-            })?)
-        })
-        .await
-        .unwrap();
+    let left = shoal_store::space_files::files(&manager.store.state()).len();
     assert_eq!(left, 0);
 }
 

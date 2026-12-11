@@ -1,0 +1,128 @@
+[
+  {
+    "attached_by": {
+      "kind": "user"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 1,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/0/notes.md",
+    "repository_id": "repo",
+    "session": {
+      "agent": "claude",
+      "file": "/sessions/s1.jsonl",
+      "integration": "claude",
+      "session": "s1",
+      "transcript": true
+    },
+    "source": "message",
+    "space": "work",
+    "space_id": "space-0"
+  },
+  {
+    "attached_by": {
+      "agent": "claude",
+      "execution": "run-1",
+      "kind": "agent",
+      "session": "s1"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 2,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/1/notes.md",
+    "root_dir": "/root",
+    "session": {
+      "agent": "codex",
+      "file": "/sessions/s2/agent.jsonl",
+      "integration": "codex",
+      "session": "s2"
+    },
+    "source": "added",
+    "space": "work",
+    "space_id": "space-1",
+    "title": "Notes"
+  },
+  {
+    "attached_by": {
+      "agent": "codex",
+      "execution": "run-2",
+      "kind": "agent"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 3,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/2/notes.md",
+    "repository_id": "repo",
+    "session": {
+      "agent": "other",
+      "file": "/sessions/s3",
+      "integration": "none",
+      "session": "s3"
+    },
+    "source": "result",
+    "space": "work",
+    "space_id": "space-0"
+  },
+  {
+    "attached_by": {
+      "kind": "user"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 4,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/3/notes.md",
+    "root_dir": "/root",
+    "session": {
+      "agent": "opencode",
+      "file": "/sessions/s4.jsonl",
+      "integration": "acp",
+      "session": "s4"
+    },
+    "source": "alert",
+    "space": "work",
+    "space_id": "space-1"
+  },
+  {
+    "attached_by": {
+      "agent": "claude",
+      "execution": "run-1",
+      "kind": "agent",
+      "session": "s1"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 5,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/4/notes.md",
+    "repository_id": "repo",
+    "source": "thread",
+    "space": "work",
+    "space_id": "space-0"
+  },
+  {
+    "attached_by": {
+      "agent": "codex",
+      "execution": "run-2",
+      "kind": "agent"
+    },
+    "bytes": 12,
+    "created_at": 1,
+    "id": 6,
+    "name": "notes.md",
+    "parent_id": "00000000-0000-0000-0000-000000000000",
+    "path": "/files/5/notes.md",
+    "root_dir": "/root",
+    "source": "handoff",
+    "space": "work",
+    "space_id": "space-1"
+  }
+]

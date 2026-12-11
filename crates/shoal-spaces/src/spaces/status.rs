@@ -116,7 +116,7 @@ impl Spaces {
                     unread_notifications,
                     waiting_threads,
                     pending_approvals: approvals::pending_count(db, &id)?,
-                    attached_files: workspace_files::count(db, &id)?,
+                    attached_files: workspace_files::count(db.state(), &id),
                 })
             })
             .await

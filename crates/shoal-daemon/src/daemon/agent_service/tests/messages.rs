@@ -677,7 +677,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
+            shoal_store::test_support::seeds::expire_removed_files(db);
             Ok(())
         })
         .await

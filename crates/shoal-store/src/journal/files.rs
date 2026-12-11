@@ -7,14 +7,34 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{FileEventDetails, FileEventKind};
 use shoal_protocol::files::{AttachedFile, AttachedTo, Attacher, KeptCopy, SessionCopy};
 
-use crate::space_files::StoredSpaceFile;
+use crate::space_files::{SpaceFileRow, StoredSpaceFile};
 
 /// Record that the file `source`, a `space_files` row, was added or
 /// removed as `kind` says.
 pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Result<()> {
     let file: FileRow =
         serde_json::from_str(source).with_context(|| format!("invalid file record {source}"))?;
-    let details = file.details(kind)?;
+    store(db, file.details(kind)?)
+}
+
+/// Record that `file` was added or removed as `kind` says, in the write
+/// that puts or removes its record.
+pub fn record(db: &crate::Write<'_>, kind: FileEventKind, file: &SpaceFileRow) -> Result<()> {
+    let row = FileRow {
+        id: file.id,
+        space_id: file.space_id.clone(),
+        repository_id: file.repository_id.clone(),
+        path: file.path.clone(),
+        attached_by: file.attached_by.clone().into(),
+        session: file.session.clone().map(Into::into),
+        record: file.record.clone(),
+    };
+    store(db, row.details(kind)?)
+}
+
+/// Store `details` as the journal's record of a file's event.
+fn store(db: &Connection, details: FileEventDetails) -> Result<()> {
+    let kind = details.kind;
     let record = super::JournalRecord::File(Box::new(details.clone()));
     let at = shoal_protocol::time::UnixTime::now();
     super::insert(db, at, Some(&details.space_id), kind.as_str(), &record)?;

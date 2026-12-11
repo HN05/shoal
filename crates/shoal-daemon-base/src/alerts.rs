@@ -5,7 +5,6 @@ use shoal_store::{Read, State, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::delivery_ids::DeliveryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::MarkedAlert;
@@ -135,7 +134,7 @@ fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
         Some(id) => numbered(db, id)?.map(|(number, _)| number),
         None => None,
     };
-    let mut files = kept_files(db, kept.attachments())?;
+    let mut files = kept_files(db.state(), kept.attachments());
     files.extend(relayed::sent(kept.relayed_files()));
     Ok(Alert {
         id: kept.id,
@@ -162,20 +161,11 @@ fn numbered(db: &Read<'_>, id: &SpaceId) -> Result<Option<(SpaceNumber, SpaceNam
 
 /// The records of the files this machine keeps at `paths`, in their
 /// order. A copy whose record is gone is left out.
-fn kept_files(db: &Connection, paths: &[PathBuf]) -> Result<Vec<SentFile>> {
-    let mut statement =
-        db.prepare_cached("SELECT id,space_id,path,record FROM space_files WHERE path=?1")?;
-    let mut files = Vec::new();
-    for path in paths {
-        let found = statement
-            .query_row(
-                [path.to_string_lossy()],
-                shoal_store::space_files::sent_file,
-            )
-            .optional()?;
-        files.extend(found);
-    }
-    Ok(files)
+fn kept_files(state: &State, paths: &[PathBuf]) -> Vec<SentFile> {
+    (paths.iter())
+        .filter_map(|path| shoal_store::space_files::file_at(state, path))
+        .map(|file| file.sent())
+        .collect()
 }
 
 /// The paths of Shoal's copies the alert `id` attaches, in its order.

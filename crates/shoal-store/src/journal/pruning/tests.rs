@@ -138,10 +138,11 @@ fn the_gone_spaces_are_those_with_events_and_nothing_else_that_keeps_them() -> R
     db.execute_batch(
         "INSERT INTO spaces(id,repository_id,record) VALUES ('here',NULL,'{\"name\":\"here\",\"created_at\":0}');
          INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
-             VALUES ('restorable',NULL,unixepoch()+60,'{}');
-         INSERT INTO removed_space_files(space_id,expires_at) VALUES ('filed',unixepoch()+60);",
+             VALUES ('restorable',NULL,unixepoch()+60,'{}');",
     )?;
     crate::test_support::seeds::rows_recorded(db)?;
+    let expires_at = shoal_protocol::time::UnixTime::now() + std::time::Duration::from_secs(60);
+    crate::test_support::seeds::removed_files(db, &"filed".into(), expires_at);
     journal::clear(db)?;
     for space in ["here", "restorable", "filed", "packed"] {
         journal_at(db, space, 27 * DAY)?;

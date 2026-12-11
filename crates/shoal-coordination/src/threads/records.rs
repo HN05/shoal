@@ -205,7 +205,7 @@ pub(super) fn query<'a>(
     let post_ids: Vec<i64> = (threads.iter())
         .flat_map(|thread| thread.posts.iter().map(|post| post.id))
         .collect();
-    let mut files = post_files::of_posts(read, &post_ids)?;
+    let mut files = post_files::of_posts(read.state(), &post_ids);
     let mut code = crate::code::records::of_posts(read, &post_ids)?;
     let mut pointed = crate::edits::records::of_posts(read, &post_ids)?;
     for thread in &mut threads {

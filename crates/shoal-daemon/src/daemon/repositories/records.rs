@@ -84,14 +84,17 @@ impl SpaceRecords for RepositoryRecords {
         if !store::spaces::facts_of_repository(db.state(), id).is_empty() {
             return Ok(true);
         }
-        store::exists(
-            db,
-            "SELECT 1 FROM removed_spaces
-                WHERE repository_id=?1 AND expires_at > unixepoch()
-            UNION ALL SELECT 1 FROM removed_space_files JOIN space_files USING(space_id)
-                WHERE repository_id=?1 AND expires_at > unixepoch()",
-            [id],
-        )
+        let now = shoal_protocol::time::UnixTime::now();
+        let files_kept = (store::space_files::files(db.state()).into_iter())
+            .filter(|file| file.repository_id.as_ref() == Some(id))
+            .filter_map(|file| store::space_files::removed_files(db.state(), &file.space_id))
+            .any(|removed| removed.expires_at > now);
+        Ok(files_kept
+            || store::exists(
+                db,
+                "SELECT 1 FROM removed_spaces WHERE repository_id=?1 AND expires_at > unixepoch()",
+                [id],
+            )?)
     }
 
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {

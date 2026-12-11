@@ -26,8 +26,8 @@ mod records;
 mod retention;
 
 pub use copying::{FilesOf, Received};
-pub(crate) use records::outside_homes;
 pub use records::{claim, count, keep_removed, kept_ids, rebase, record, restore};
+pub(crate) use records::{outside_homes, rehome};
 
 use layout::{Kept, Layout};
 
@@ -195,20 +195,18 @@ impl Spaces {
     /// Includes the files kept for a removed space of that ID. Oldest first.
     pub async fn attached_files(&self, selector: &SpaceSelector) -> Result<Vec<AttachedFile>> {
         let space = self.file_space(selector).await?;
-        self.store
-            .read(move |db| records::list(db, &space.id))
-            .await
+        Ok(records::list(&self.store.state(), &space.id))
     }
 
     /// For an alert to send. This machine keeps the copies.
     pub async fn sent_files(&self, paths: Vec<PathBuf>) -> Result<Vec<SentFile>> {
-        let records = self.store.read(move |db| records::at(db, &paths)).await?;
+        let records = records::at(&self.store.state(), &paths);
         Ok(records.iter().map(SentFile::from).collect())
     }
 
     /// Keeps their order. A file whose record is gone drops out.
     pub async fn kept_sent_files(&self, files: Vec<SentFile>) -> Result<Vec<SentFile>> {
-        let records = self.store.read(move |db| records::sent(db, &files)).await?;
+        let records = records::sent(&self.store.state(), &files);
         Ok(records.iter().map(SentFile::from).collect())
     }
 
@@ -221,11 +219,7 @@ impl Spaces {
         let Some(id) = selector.given_id().cloned() else {
             return Err(error);
         };
-        let gone = self
-            .store
-            .read(move |db| records::gone_space(db, &id))
-            .await?;
-        gone.ok_or(error)
+        records::gone_space(&self.store.state(), &id).ok_or(error)
     }
 
     pub async fn keep_results(
@@ -323,8 +317,7 @@ impl Spaces {
         let (home, _files) = self
             .lock_files_home(daemon, &self.space_home(daemon, &space).await?)
             .await?;
-        let id = space.id.clone();
-        let mut files = self.store.read(move |db| records::list(db, &id)).await?;
+        let mut files = records::list(&self.store.state(), &space.id);
         if !names.is_empty() || !ids.is_empty() {
             let missing = missing_selection(&files, &names, &ids);
             ensure!(
@@ -348,7 +341,7 @@ impl Spaces {
             // gate waits for it.
             let _admission = daemon.executions().lock_connections().await;
             let (home, _files) = self.lock_files_home(daemon, &key).await?;
-            let files = self.store.read(move |db| records::idle(db, &key)).await?;
+            let files = records::idle(&self.store.state(), &key);
             deleted.extend(self.delete_files(&home, files).await?);
         }
         Ok(deleted)
@@ -356,7 +349,7 @@ impl Spaces {
 
     pub async fn files_homes(&self, daemon: &dyn Daemon) -> Result<Vec<HomeKey>> {
         let repositories = daemon.repositories().all().await?.into_iter();
-        let roots = self.store.read(|db| records::roots(db)).await?;
+        let roots = records::roots(&self.store.state());
         Ok((repositories.map(HomeKey::Repository))
             .chain(roots.into_iter().map(|root| HomeKey::Root(root.into())))
             .collect())
