@@ -53,6 +53,7 @@ def setup(
         ],
         [],
         trailing=args,
+        separated=False,
     )
 
 

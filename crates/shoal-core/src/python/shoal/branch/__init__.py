@@ -24,6 +24,7 @@ def create(
             _runtime.switch("--head", head),
         ],
         [workspace, branch],
+        separated=False,
         missing=True,
     )
 
@@ -82,5 +83,6 @@ def rename(
         "branch rename",
         [_runtime.value("--pr", pr), _runtime.value("--issue", issue)],
         [workspace, branch],
+        separated=False,
         missing=True,
     )

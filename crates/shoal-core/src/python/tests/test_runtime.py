@@ -93,8 +93,13 @@ class Calls(unittest.TestCase):
 
     def test_trailing_values_follow_the_positionals(self):
         self.prints(json.dumps(sample("output/run")))
-        _runtime.call("run", [], ["test"], trailing=["-p", "api"])
+        _runtime.call("run", [], ["test"], trailing=["-p", "api"], separated=False)
         self.assertEqual(self.argv(), ["run", "--json", "test", "--", "-p", "api"])
+
+    def test_a_value_like_a_flag_needs_the_separator(self):
+        with self.assertRaises(ValueError):
+            _runtime.call("run", [], ["-x"], separated=False)
+
 
     def test_a_positional_after_a_missing_one_is_refused(self):
         with self.assertRaises(TypeError):
@@ -103,7 +108,7 @@ class Calls(unittest.TestCase):
     def test_a_missing_positional_may_come_first_where_the_command_allows(self):
         self.prints(json.dumps(sample("output/branch/rename")))
         shoal.branch.rename("next")
-        self.assertEqual(self.argv(), ["branch", "rename", "--json", "--", "next"])
+        self.assertEqual(self.argv(), ["branch", "rename", "--json", "next"])
 
     def test_a_group_that_runs_is_callable(self):
         self.prints(json.dumps(sample("output/release")))

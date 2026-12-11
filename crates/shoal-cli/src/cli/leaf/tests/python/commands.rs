@@ -230,6 +230,9 @@ impl Function {
         if let Some(trailing) = &self.trailing {
             arguments.push(format!("trailing={trailing}"));
         }
+        if self.trailing.is_some() || self.missing {
+            arguments.push("separated=False".into());
+        }
         if self.missing {
             arguments.push("missing=True".into());
         }

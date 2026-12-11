@@ -32,6 +32,7 @@ def agent(
         ],
         [tool],
         trailing=note,
+        separated=False,
     )
 
 
@@ -61,6 +62,7 @@ def chat(
         ],
         [],
         trailing=note,
+        separated=False,
     )
 
 
@@ -95,4 +97,5 @@ def workspace(
         ],
         [branch],
         trailing=note,
+        separated=False,
     )

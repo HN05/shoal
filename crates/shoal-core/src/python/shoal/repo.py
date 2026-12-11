@@ -102,6 +102,7 @@ def setup(
         ],
         [repository],
         trailing=args,
+        separated=False,
     )
 
 

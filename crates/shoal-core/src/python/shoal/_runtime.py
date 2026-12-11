@@ -140,21 +140,26 @@ def _each(given: Any) -> List[Any]:
 
 
 def call(path: str, options: List[List[str]], positionals: Any = (),
-         trailing: Optional[Any] = None, missing: bool = False) -> Any:
+         trailing: Optional[Any] = None, separated: bool = True,
+         missing: bool = False) -> Any:
     """Run `shoal <path> --json` with `options`, the encoded flags, then
     `positionals` and the `trailing` values after `--`, and read what it
-    prints as the command's output. With `missing`, the command fills its
-    positional arguments from the last, so a missing one may come before a
-    given one."""
+    prints as the command's output.
+
+    `separated` puts the positionals after `--`, which a command without
+    trailing values and without missing positionals reads the same way. With
+    `missing`, the command fills its positionals from the last, so a missing
+    one may come before a given one."""
     argv = [EXECUTABLE, *path.split(" "), "--json"]
     for encoded in options:
         argv += encoded
     words = _positionals(positionals, missing)
-    if trailing is None:
+    if separated:
         argv += ["--", *words] if words else []
     else:
-        rest = [text(each) for each in _each(trailing)]
-        argv += words + (["--", *rest] if rest else [])
+        argv += _unseparated(words)
+    rest = [text(each) for each in _each(trailing)]
+    argv += ["--", *rest] if rest else []
     ran = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE)
     return result(path, ran.returncode, ran.stdout.decode("utf-8", "replace"),
@@ -171,6 +176,16 @@ def _positionals(given: Any, missing: bool) -> List[str]:
         if skipped and not missing:
             raise TypeError("give each positional argument before a later one")
         words.append(text(each))
+    return words
+
+
+def _unseparated(words: List[str]) -> List[str]:
+    """Positionals that no `--` may precede: one starting with `-` would read
+    as a flag."""
+    for word in words:
+        if word.startswith("-"):
+            raise ValueError(f"this command cannot take the positional value {word!r}, "
+                             "which starts with '-'")
     return words
 
 

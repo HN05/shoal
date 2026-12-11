@@ -107,6 +107,7 @@ def start(
         ],
         [name],
         trailing=command,
+        separated=False,
     )
 
 

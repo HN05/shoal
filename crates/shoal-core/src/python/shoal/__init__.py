@@ -222,6 +222,7 @@ def contribute(
         ],
         [target],
         trailing=args,
+        separated=False,
     )
 
 
@@ -561,6 +562,7 @@ def rename(
             _runtime.switch("--request", request),
         ],
         [space, name],
+        separated=False,
         missing=True,
     )
 
@@ -706,6 +708,7 @@ def run(
         ],
         [name],
         trailing=args,
+        separated=False,
     )
 
 
@@ -795,6 +798,7 @@ def sleep(
         ],
         [space],
         trailing=message,
+        separated=False,
     )
 
 
@@ -871,6 +875,7 @@ def start(
         ],
         [repository],
         trailing=args,
+        separated=False,
     )
 
 
