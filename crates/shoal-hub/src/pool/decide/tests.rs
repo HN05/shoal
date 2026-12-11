@@ -12,8 +12,7 @@ use shoal_protocol::{
 };
 
 use super::{
-    Followed, RecordJob, Settle, SettleJob, admits, followed, following_machine, forgotten_without_hub,
-    offers, record_job, replayed_by, settle, settle_job, started_now, starting_machine,
+    Followed, RecordJob, Settle, SettleJob, admits, followed, following_machine, forgotten_without_hub, offers, record_job, replayed_by, runs_following, settle, settle_job, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -119,7 +118,12 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         machine("desk", true),
     ];
     let entries = vec![entry("open", false), entry("granted", true)];
-    let offers = offers(entries, Some(&joined[0]), (&joined, &Labels::default()), &Directory::default());
+    let offers = offers(
+        entries,
+        Some(&joined[0]),
+        (&joined, &Labels::default()),
+        &Directory::default(),
+    );
     let offered: Vec<_> = (offers.iter())
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
         .collect();
@@ -147,7 +151,15 @@ fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
     let joined = [machine("server", true), machine("mac", false)];
     let unlabelled = (&joined[..], &Labels::default());
     let none = Directory::default();
-    assert!(offers(vec![entry("open", false)], Some(&joined[1]), unlabelled, &none).is_empty());
+    assert!(
+        offers(
+            vec![entry("open", false)],
+            Some(&joined[1]),
+            unlabelled,
+            &none
+        )
+        .is_empty()
+    );
     assert!(offers(vec![entry("open", false)], None, unlabelled, &none).is_empty());
 }
 
@@ -193,7 +205,12 @@ fn a_ci_job_is_offered_to_the_machines_whose_runners_poll_for_its_labels() {
     ]);
     let entries = || vec![job_entry("job", &["shoal"])];
     let offered = |at: usize| {
-        let offers = offers(entries(), Some(&joined[at]), (&joined, &labels), &Directory::default());
+        let offers = offers(
+            entries(),
+            Some(&joined[at]),
+            (&joined, &labels),
+            &Directory::default(),
+        );
         (offers.iter())
             .map(|offer| offer.scarcity)
             .collect::<Vec<_>>()
@@ -537,9 +554,19 @@ fn a_copy_is_offered_only_to_the_machine_that_runs_its_source() {
     let joined = [machine("server", true), machine("desk", true)];
     let directory = listing("source", Some("desk"));
     let entries = || vec![copying("copy", "s7"), entry("open", false)];
-    let on_desk = offers(entries(), Some(&joined[1]), (&joined, &Labels::default()), &directory);
+    let on_desk = offers(
+        entries(),
+        Some(&joined[1]),
+        (&joined, &Labels::default()),
+        &directory,
+    );
     assert_eq!(offered(&on_desk), [("copy", 1), ("open", 2)]);
-    let on_server = offers(entries(), Some(&joined[0]), (&joined, &Labels::default()), &directory);
+    let on_server = offers(
+        entries(),
+        Some(&joined[0]),
+        (&joined, &Labels::default()),
+        &directory,
+    );
     assert_eq!(offered(&on_server), [("open", 2)]);
 }
 
@@ -600,4 +627,15 @@ fn a_copy_of_a_space_listed_nowhere_starts_where_it_is_named() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn only_the_machine_that_runs_a_copy_s_source_now_may_run_the_copy() {
+    let (desk, server) = ("desk".to_owned().into(), "server".to_owned().into());
+    let moved = Followed::On("desk".to_owned().into());
+    assert!(runs_following(Some(&moved), &desk));
+    assert!(!runs_following(Some(&moved), &server));
+    assert!(!runs_following(Some(&Followed::Pooled), &desk));
+    assert!(runs_following(Some(&Followed::Gone), &server));
+    assert!(runs_following(None, &server));
 }

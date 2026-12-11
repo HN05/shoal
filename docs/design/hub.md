@@ -1508,9 +1508,11 @@ does a fork its forked session.
 
 A copy of a workspace that waits in the [pool](#the-pool) waits there too,
 since no machine has its files yet. The hub offers it to no machine until
-one claims the workspace, then only to that one. A copy whose workspace
-leaves the network first is offered as any start, and fails on the machine
-that claims it, as its coordinator hears.
+one claims the workspace, then only to that one. It grants the copy by
+where the workspace runs as the bids close, so a bid from a machine the
+workspace has since left loses. A copy whose workspace leaves the network
+first is offered as any start, and fails on the machine that claims it, as
+its coordinator hears.
 
 A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
 while some machine has room. Machines bid for it

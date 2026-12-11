@@ -301,18 +301,31 @@ fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
 }
 
 /// How many of the `joined` machines fit `task`, where `machine` may run it
-/// by the space it follows: one for the machine that runs that space, and
-/// none elsewhere or while that space waits in the pool too.
+/// by the space it follows: one for the machine that runs that space.
 fn offered_scarcity(
     task: &PooledTask,
     machine: &Machine,
     (joined, labels): (&[Machine], &Labels),
     directory: &Directory,
 ) -> Option<u32> {
-    match task.follows().map(|source| followed(directory, source)) {
-        None | Some(Followed::Gone) => Some(scarcity(task, joined, labels)),
-        Some(Followed::On(owner)) if owner == machine.id => Some(1),
-        Some(Followed::On(_) | Followed::Pooled) => None,
+    let followed = task.follows().map(|source| followed(directory, source));
+    if !runs_following(followed.as_ref(), &machine.id) {
+        return None;
+    }
+    Some(match followed {
+        Some(Followed::On(_)) => 1,
+        _ => scarcity(task, joined, labels),
+    })
+}
+
+/// Whether `machine` may run a start that follows the space `followed`
+/// says how it stands, if it follows one: only the machine that runs that
+/// space, and none while it waits in the pool too.
+pub(super) fn runs_following(followed: Option<&Followed>, machine: &MemberId) -> bool {
+    match followed {
+        None | Some(Followed::Gone) => true,
+        Some(Followed::On(owner)) => owner == machine,
+        Some(Followed::Pooled) => false,
     }
 }
 
