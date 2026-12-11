@@ -1,5 +1,5 @@
 //! The usage of agents' sessions, which the tests of agents leave
-//! unrecorded, and the ends of agents it would read.
+//! unrecorded but for the turns it is asked to read.
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
@@ -9,7 +9,13 @@ use super::Recorded;
 use crate::daemon::{Usage, UsageRecords};
 
 impl Usage for Recorded {
-    fn record_turn(&self, _: &SpaceId, _: Option<&ExecutionId>, _: UnixTime) {}
+    fn record_turn(&self, space: &SpaceId, _: Option<&ExecutionId>, _: UnixTime) {
+        let mut read = self
+            .turns_read
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        read.push(space.clone());
+    }
 
     fn record_exit(&self, _: &SpaceId) {}
 }

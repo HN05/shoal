@@ -58,8 +58,9 @@ follows them. It reads a space's sessions when its agent's turn ends, when
 its agent ends, and as it starts. Each reading takes the bytes the tool
 appended since the last one, one space after another, on the blocking pool.
 
-- **A turn's end** completes the open responses of its session's main agent
-  that it reported in a second before the turn ended. A reading may run
+- **A turn's end**, a failed or interrupted turn's too, completes the open
+  responses of its session's main agent that it reported in a second
+  before the turn ended. A reading may run
   after the next turn started, whose responses stay open. So does one
   reported in the second the turn ended, until its file reports another
   response or the next turn ends. A subagent may run on past its caller's

@@ -120,6 +120,12 @@ async fn a_failed_turn_leaves_the_agent_idle() {
         .await
         .unwrap();
     assert_eq!(status.state, AgentState::Idle);
+    let read = fixture.recorded.turns_read.lock().unwrap().clone();
+    assert_eq!(
+        read,
+        std::slice::from_ref(&workspace.id),
+        "usage reads the failed turn"
+    );
 }
 
 #[tokio::test]

@@ -358,6 +358,22 @@ impl Agents {
             .turns()
             .end_marked_turn(selector, execution.as_ref(), turn_end.final_message))
         .await;
+        self.record_ended_turn(daemon, selector, (execution, session), ending, made)
+            .await
+    }
+
+    /// Record that the turn of the agent `execution` runs, which reports
+    /// `session`, ended as `ending` says, for a report made at `made`, as
+    /// [`Self::record_agent_state`] takes it, and ask usage to read the
+    /// turn's responses.
+    async fn record_ended_turn(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        (execution, session): (Option<ExecutionId>, Option<AgentSessionId>),
+        ending: TurnEnding,
+        made: Option<SystemTime>,
+    ) -> Result<AgentStatus> {
         let status = self
             .record_agent_state(
                 daemon,
@@ -432,19 +448,8 @@ impl Agents {
             ),
             ..TurnEnding::ended()
         };
-        let status = self
-            .record_agent_state(
-                daemon,
-                selector,
-                AgentState::Idle,
-                execution.clone(),
-                None,
-                ending,
-                None,
-            )
-            .await?;
-        record_turn_usage(daemon, selector, execution.as_ref(), UnixTime::now()).await;
-        Ok(status)
+        self.record_ended_turn(daemon, selector, (execution, None), ending, None)
+            .await
     }
 
     /// How long the prompt cache of the agent in the space `selector` names
@@ -639,16 +644,8 @@ impl Agents {
             ),
             ..TurnEnding::ended()
         };
-        self.record_agent_state(
-            daemon,
-            selector,
-            AgentState::Idle,
-            execution,
-            session,
-            ending,
-            made,
-        )
-        .await
+        self.record_ended_turn(daemon, selector, (execution, session), ending, made)
+            .await
     }
 }
 
