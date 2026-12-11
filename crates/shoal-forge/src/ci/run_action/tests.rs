@@ -190,6 +190,35 @@ fn runs_name_the_pr_of_their_repository_they_ran_for() -> Result<()> {
 }
 
 #[test]
+fn a_run_on_a_forks_branch_is_told_from_one_on_this_repositorys() -> Result<()> {
+    let fork = |remote: &str, value| -> Result<bool> {
+        let repo = ForgeRepo::parse(remote)?;
+        Ok(repo.kind().run(&repo, RunNumber::new(12), &value)?.fork)
+    };
+    // GitHub names the repository the run's head branch is in.
+    let github = |head: &str| {
+        json!({"id": 12, "html_url": "https://github.com/team/repo/actions/runs/12",
+            "head_branch": "topic", "event": "pull_request", "status": "completed",
+            "conclusion": "success", "head_repository": {"full_name": head}})
+    };
+    let repo = "https://github.com/team/repo";
+    assert!(fork(repo, github("contributor/repo"))?);
+    assert!(!fork(repo, github("Team/Repo"))?);
+    // Forgejo names the PR's head and base repositories in the event's
+    // payload, which only a PR event's run has.
+    let forgejo = |head: &str| {
+        let payload = json!({"number": 8, "pull_request": {"number": 8,
+            "head": {"repo": {"full_name": head}}, "base": {"repo": {"full_name": "team/repo"}}}});
+        json!({"workflow_runs": [{"id": 9331, "index_in_repo": 12, "prettyref": "#8",
+            "event": "pull_request", "event_payload": payload.to_string(), "status": "success"}]})
+    };
+    let codeberg = "https://codeberg.org/team/repo";
+    assert!(fork(codeberg, forgejo("contributor/repo"))?);
+    assert!(!fork(codeberg, forgejo("team/repo"))?);
+    Ok(())
+}
+
+#[test]
 fn a_forgejo_pr_run_reports_its_checks_on_the_head_its_payload_names() -> Result<()> {
     let repo = ForgeRepo::parse("https://codeberg.org/team/repo")?;
     let payload = json!({"number": 8, "pull_request": {"number": 8, "head": {"sha": "head"}}});
