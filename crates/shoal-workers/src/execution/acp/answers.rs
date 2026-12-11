@@ -41,15 +41,14 @@ pub(super) enum Interrupt {
     TurnEnded,
 }
 
-/// The interrupts of the agent's turns, numbered, with the latest, and
-/// whether the client ended, which interrupts every request from then on.
+/// The interrupts of the agent's turns in order, and whether the client
+/// ended, which interrupts every request from then on.
 #[derive(Clone)]
 pub(super) struct Interrupts(watch::Sender<Interrupted>);
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Interrupted {
-    count: u64,
-    latest: Option<Interrupt>,
+    sequence: Vec<Interrupt>,
     ended: bool,
 }
 
@@ -59,10 +58,8 @@ impl Interrupts {
     }
 
     pub(super) fn interrupt(&self, interrupt: Interrupt) {
-        self.0.send_modify(|interrupted| {
-            interrupted.count += 1;
-            interrupted.latest = Some(interrupt);
-        });
+        self.0
+            .send_modify(|interrupted| interrupted.sequence.push(interrupt));
     }
 
     /// End every request as the end of a turn does, the requests made
@@ -73,19 +70,23 @@ impl Interrupts {
     }
 
     /// How many interrupts there have been.
-    pub(super) fn count(&self) -> u64 {
-        self.0.borrow().count
+    pub(super) fn count(&self) -> usize {
+        self.0.borrow().sequence.len()
     }
 
-    /// The next interrupt from now on, at once once the client ended.
+    /// The first interrupt from now on, however many follow it before it
+    /// is read; at once once the client ended.
     pub(super) fn next(&self) -> impl Future<Output = Interrupt> + Send + 'static {
         let mut receiver = self.0.subscribe();
+        let start = receiver.borrow().sequence.len();
         async move {
-            if !receiver.borrow().ended {
-                // A client that is gone ends every turn.
-                let _ = receiver.changed().await;
-            }
-            receiver.borrow().latest.unwrap_or(Interrupt::TurnEnded)
+            let reached = receiver
+                .wait_for(|interrupted| interrupted.ended || interrupted.sequence.len() > start)
+                .await;
+            // A client that is gone ends every turn.
+            (reached.ok())
+                .and_then(|interrupted| interrupted.sequence.get(start).copied())
+                .unwrap_or(Interrupt::TurnEnded)
         }
     }
 }

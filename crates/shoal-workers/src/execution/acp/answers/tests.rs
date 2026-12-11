@@ -233,6 +233,17 @@ async fn an_answer_in_the_question_thread_answers_the_elicitation() {
     );
 }
 
+#[test]
+fn a_request_reads_the_first_interrupt_after_it_began() {
+    let interrupts = Interrupts::new();
+    interrupts.interrupt(Interrupt::TurnEnded);
+    let next = interrupts.next();
+    interrupts.interrupt(Interrupt::Cancelled);
+    interrupts.interrupt(Interrupt::TurnEnded);
+    let first = next.now_or_never();
+    assert_eq!(first, Some(Interrupt::Cancelled));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_question_resolved_without_an_answer_declines() {
     let (scripted, mut received) = Scripted::new();
