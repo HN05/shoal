@@ -153,7 +153,7 @@ impl Links {
     ) {
         let posted = async {
             let forge = self.forges.origin_forge(&workspace.path).await?;
-            self.post_attested_statuses(&forge, head, &[]).await?;
+            self.post_attested_statuses(&forge, head, &[]).await;
             (self.post_review_status(daemon, workspace, &forge, head, &[])).await
         };
         if let Err(error) = posted.await {
@@ -172,7 +172,7 @@ impl Links {
         head: &PolledHead,
     ) -> Result<()> {
         let forge = self.forges.item_forge(&head.pr).await?;
-        (self.post_attested_statuses(&forge, &head.head, &head.checks)).await?;
+        (self.post_attested_statuses(&forge, &head.head, &head.checks)).await;
         self.post_polled_review_status(daemon, id, &forge, head)
             .await
     }

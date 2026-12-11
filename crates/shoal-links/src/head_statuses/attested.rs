@@ -146,29 +146,28 @@ impl Links {
         let forge = self.forges.origin_forge(&workspace.path).await?;
         let status = attestation_status(attestable);
         (self.attested_statuses).record(PostedOn::new(&forge, &attestable.commit), status);
-        if let Err(error) = (self.post_attested_statuses(&forge, &attestable.commit, &[])).await {
-            log!(
-                "{} at {} waits for a push to post its attestation: {error:#}",
-                attestable.check,
-                attestable.commit.short()
-            );
-        }
+        (self.post_attested_statuses(&forge, &attestable.commit, &[])).await;
         Ok(())
     }
 
     /// Post the checks attested on `head` of `forge` that the forge, whose
-    /// `checks` there are known, lacks.
+    /// `checks` there are known, lacks. A failure, as on a commit the
+    /// forge has yet to receive, is logged, and a later push or poll posts
+    /// the status.
     pub(super) async fn post_attested_statuses(
         &self,
         forge: &ForgeRepo,
         head: &CommitId,
         checks: &[(String, CheckState)],
-    ) -> Result<()> {
+    ) {
         let attested = self.attested_statuses.all_of(&PostedOn::new(forge, head));
         for status in attested {
-            (self.post_status_where_lacking(forge, head, Some(status), checks)).await?;
+            let context = status.context.clone();
+            let posted = self.post_status_where_lacking(forge, head, Some(status), checks);
+            if let Err(error) = posted.await {
+                log!("could not post {context} on {}: {error:#}", head.short());
+            }
         }
-        Ok(())
     }
 }
 
