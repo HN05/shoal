@@ -98,6 +98,15 @@ pub enum WorkspaceSource {
 }
 
 impl Spaces {
+    /// Refuse `id` for a new workspace when a space, live or removed, has
+    /// it.
+    pub async fn refuse_taken_id(&self, id: &SpaceId) -> Result<()> {
+        let live = self.find_space(id).await?.is_some();
+        let removed = (self.removed_spaces().await?.iter()).any(|removed| removed.space_id == *id);
+        ensure!(!live && !removed, "a space has the ID {id} already");
+        Ok(())
+    }
+
     pub async fn create_workspace_with(
         &self,
         daemon: &dyn Daemon,

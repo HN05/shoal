@@ -305,3 +305,30 @@ async fn a_creation_that_ends_leaves_a_workspace_a_removal_took() {
         (WorkspaceState::Removing, None)
     );
 }
+
+#[tokio::test]
+async fn a_new_workspace_takes_no_id_a_space_has_or_had() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let live = (manager.create_workspace(&repo.id, "live".into(), None, None, None))
+        .await
+        .unwrap();
+    let removed = (manager.create_workspace(&repo.id, "gone".into(), None, None, None))
+        .await
+        .unwrap();
+    (manager.spaces.remove_selected(
+        &*manager,
+        &SpaceSelector::id(&removed.id),
+        crate::removal::UnsavedWork::All,
+        crate::removal::InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+
+    for taken in [&live.id, &removed.id] {
+        let error = manager.spaces.refuse_taken_id(taken).await.unwrap_err();
+        assert!(error.to_string().contains("already"), "{error}");
+    }
+    let fresh = shoal_ids::space_ids::SpaceId::generate();
+    manager.spaces.refuse_taken_id(&fresh).await.unwrap();
+}

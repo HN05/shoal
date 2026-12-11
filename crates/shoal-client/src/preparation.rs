@@ -10,6 +10,7 @@ use crate::{
     operations::{Followed, Following},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Machine,
     model::{QueueEntry, Workspace},
@@ -33,6 +34,8 @@ pub struct NewWorkspace {
     pub git_profile: Option<String>,
     /// The chat the workspace is created in.
     pub parent: Option<SpaceSelector>,
+    /// The ID the workspace takes, which the caller recorded first.
+    pub id: Option<SpaceId>,
     pub options: CreationOptions,
     pub issue: Option<ItemInput>,
     pub claim: Claim,
@@ -58,6 +61,7 @@ impl NewWorkspace {
             path: None,
             git_profile: None,
             parent: None,
+            id: None,
             options: CreationOptions::default(),
             issue: None,
             claim: Claim::Sole,
@@ -77,6 +81,7 @@ impl NewWorkspace {
             path,
             git_profile,
             parent,
+            id,
             options,
             issue,
             claim,
@@ -93,6 +98,7 @@ impl NewWorkspace {
             path,
             git_profile,
             parent,
+            id,
             options,
             issue,
             claim,
@@ -161,7 +167,7 @@ impl NewChild {
 }
 
 pub enum Creation {
-    Workspace(NewWorkspace),
+    Workspace(Box<NewWorkspace>),
     Child(NewChild),
     Placed(Box<NewCreation>),
 }
@@ -176,7 +182,7 @@ pub struct NewCreation {
 
 impl From<NewWorkspace> for Creation {
     fn from(new: NewWorkspace) -> Self {
-        Self::Workspace(new)
+        Self::Workspace(Box::new(new))
     }
 }
 
@@ -210,7 +216,7 @@ pub async fn start<D: Daemon>(
     env: Option<BTreeMap<String, String>>,
 ) -> Result<StartedWorkspace> {
     let method = match creation.into() {
-        Creation::Workspace(new) => new.method(env),
+        Creation::Workspace(new) => (*new).method(env),
         Creation::Child(child) => child.method(env),
         Creation::Placed(creation) => OperationMethod::StartCreation {
             launch: Box::new(creation.launch),

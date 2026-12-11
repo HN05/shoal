@@ -49,6 +49,7 @@ pub(crate) fn start_workspace(daemon: &TestDaemon, start: WorkspaceStart) -> Ope
         path: None,
         git_profile: None,
         parent: None,
+        id: None,
         options: Default::default(),
         issue: None,
         claim: Default::default(),

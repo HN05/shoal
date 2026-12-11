@@ -104,6 +104,7 @@ pub(super) async fn handle(
             path,
             git_profile,
             parent,
+            id,
             options,
             issue,
             claim,
@@ -114,6 +115,9 @@ pub(super) async fn handle(
             env,
             queue_entry,
         } => {
+            if let Some(id) = &id {
+                manager.spaces.refuse_taken_id(id).await?;
+            }
             let opening = Opening {
                 start,
                 base,
@@ -121,6 +125,7 @@ pub(super) async fn handle(
                     git_profile: git_profile.as_deref(),
                     path,
                     options,
+                    id,
                     ..Default::default()
                 },
                 parent: manager

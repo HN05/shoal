@@ -12,6 +12,7 @@ use crate::{
     links::OpenOutcome,
     model::{MergedBranch, QueueEntry, Unmerged, Workspace},
 };
+use shoal_ids::space_ids::SpaceId;
 
 /// Requests about operations: work the daemon runs in a worker process of
 /// its own, so that it continues when its caller goes.
@@ -57,6 +58,11 @@ pub enum OperationMethod {
         /// gives it to the user.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent: Option<SpaceSelector>,
+        /// The ID a new workspace takes, which an operation recorded before
+        /// it asked, so it finds the workspace after a crash. One a space,
+        /// live or removed, has is refused.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<SpaceId>,
         /// Apply only when the workspace is new.
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
