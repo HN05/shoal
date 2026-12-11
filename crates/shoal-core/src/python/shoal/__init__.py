@@ -977,9 +977,16 @@ def status(
     space: Optional[Text] = None,
     item: Optional[Text] = None,
     *,
+    limit: Optional[int] = None,
+    after: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Statuses:
-    return _runtime.call("status", [], [space, item], stdin=stdin)
+    return _runtime.call(
+        "status",
+        [_runtime.value("--limit", limit), _runtime.value("--after", after)],
+        [space, item],
+        stdin=stdin,
+    )
 
 
 def stop(
