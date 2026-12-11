@@ -54,6 +54,7 @@ fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
         memory: memory(gib),
         arrivals,
         history: HashMap::new(),
+        outside: Outside::default(),
     }
 }
 
@@ -241,6 +242,80 @@ fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
     let rust = report.protection.runs["repo: ci.yml rust"];
     assert_eq!((rust.stops, rust.repeated), (1, 0), "{}", report.render());
     assert_eq!(report.finished, 2);
+}
+
+/// Memory outside Shoal on a machine the user works at, `seconds` in: each
+/// hour it climbs by 6 GiB over 20 minutes, then falls back.
+fn working_outside(seconds: i64) -> u64 {
+    let phase = seconds.rem_euclid(3600) as u64;
+    match phase < 1200 {
+        true => 6 * GIB * phase / 1200,
+        false => 0,
+    }
+}
+
+/// What memory outside Shoal did over `hours` from the first arrival, as
+/// `outside` says it grew, with the origins of the `before` hours ahead of
+/// it.
+fn outside(before: i64, hours: i64, outside: fn(i64) -> u64) -> Outside {
+    let mut series = crate::outside_memory::Series::default();
+    let gap = Duration::from_secs(30);
+    let readings = (-before * 3600..0).step_by(10);
+    let before = (readings.into_iter())
+        .flat_map(|seconds| series.observe(at(seconds), Some(outside(seconds)), gap))
+        .collect();
+    let growth = ((0..hours * 3600).step_by(10))
+        .map(|seconds| (at(seconds), outside(seconds)))
+        .collect();
+    Outside { before, growth }
+}
+
+/// A lone CI job, as `fedora-henrik` admitted and stopped again and again
+/// on 2026-12-08, on a machine whose work may use 16 GiB, critical past
+/// 17 GiB, where memory outside Shoal grows as `outside` says. The job
+/// holds its 12 GiB estimate for half an hour.
+fn job_beside(outside: Outside) -> Recording {
+    let rust = Arrival {
+        estimate: Some(12 * GIB),
+        ..job("rust", 0, 12)
+    };
+    Recording {
+        memory: Memory {
+            critical: 17 * GIB,
+            ..memory(16)
+        },
+        outside,
+        ..recording(16, vec![rust])
+    }
+}
+
+#[test]
+fn a_job_that_fits_only_while_outside_memory_stays_flat_is_stopped_without_its_history() {
+    let recording = job_beside(outside(0, 1, working_outside));
+
+    let report = replay(&recording, minutes(60), Estimates::Recorded);
+
+    assert!(report.protection.stops() >= 1, "{}", report.render());
+}
+
+#[test]
+fn outside_memory_s_margin_holds_back_a_job_rather_than_let_it_be_stopped() {
+    let recording = job_beside(outside(6, 6, working_outside));
+
+    let report = replay(&recording, minutes(60), Estimates::Recorded);
+
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+    assert_eq!(report.finished, 0, "{}", report.render());
+}
+
+#[test]
+fn a_job_beside_steady_outside_memory_runs_whole() {
+    let recording = job_beside(outside(6, 6, |_| 0));
+
+    let report = replay(&recording, minutes(60), Estimates::Recorded);
+
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+    assert_eq!(report.finished, 1, "{}", report.render());
 }
 
 /// Protection stops the lowest-ranked work first, as the daemon's stop
@@ -490,6 +565,7 @@ proptest! {
             memory: Memory { work: peaks, critical: peaks },
             arrivals,
             history,
+            outside: Outside::default(),
         };
         let estimates = match calibrated {
             true => Estimates::Calibrated,
@@ -512,6 +588,7 @@ proptest! {
             memory: memory(gib),
             arrivals,
             history,
+            outside: Outside::default(),
         };
 
         let report = replay(&recording, PAST_LIMITS, Estimates::Calibrated);

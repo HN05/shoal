@@ -15,6 +15,7 @@ use shoal_protocol::{
 use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 
 use super::waits::{WaitKind, WaitReason};
+use crate::outside_memory::Origin;
 
 mod estimator;
 mod machine;
@@ -39,17 +40,29 @@ pub struct Recording {
     /// What the runs that ended before the first arrival tell each
     /// repository's estimates.
     pub history: HashMap<RepositoryId, RunHistory>,
+    pub outside: Outside,
 }
 
 /// The memory of the simulated machine, which the store does not record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Memory {
     /// The bytes below the warning threshold that work may use while none
-    /// runs.
+    /// runs and memory outside Shoal's work has not grown.
     pub work: u64,
-    /// The bytes of running work past which memory is critical, and
-    /// protection stops work.
+    /// The bytes of running work and growth outside it past which memory
+    /// is critical, and protection stops work.
     pub critical: u64,
+}
+
+/// What memory outside Shoal's work did on the machine.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outside {
+    /// The origins that ended before the first arrival, which its margin
+    /// starts from.
+    pub before: Vec<Origin>,
+    /// How far it grew past where [`Memory`] counts it, from each time on,
+    /// the earliest first; nothing before the first.
+    pub growth: Vec<(UnixTime, u64)>,
 }
 
 /// Which estimates a replay counts CI jobs, commands and seed builds at.
@@ -104,7 +117,8 @@ pub fn replay(recording: &Recording, horizon: Duration, estimates: Estimates) ->
     };
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
     let estimator = estimator::Estimator::new(estimates, recording.history.clone());
-    let mut machine = machine::Machine::new(recording.memory, arrivals, estimator, first);
+    let memory = (recording.memory, recording.outside.clone());
+    let mut machine = machine::Machine::new(memory, arrivals, estimator, first);
     while !machine.settled() && machine.now <= last + horizon {
         machine.step(&Ranking, STEP);
     }

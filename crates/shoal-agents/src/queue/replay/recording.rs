@@ -10,7 +10,8 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Memory, Recording, RunOf};
+use super::{Arrival, Memory, Outside, Recording, RunOf};
+use crate::outside_memory::{self, Origin};
 use crate::queue::waits::{Started, WaitKind, store::waits_since};
 
 /// How far apart a run's start, its end less its duration, and the start of
@@ -26,6 +27,8 @@ pub struct Recorded {
     pub runs: Vec<RecordedRun>,
     /// When an agent of each space stopped or exited, the earliest first.
     pub agent_ends: Vec<(SpaceId, UnixTime)>,
+    /// The origins of memory outside Shoal's work the store keeps.
+    pub origins: Vec<Origin>,
 }
 
 /// What `db` holds of the work that started in the `window` before the
@@ -40,6 +43,7 @@ pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
         waits,
         runs: runs_since(db.state(), UnixTime::EPOCH)?,
         agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
+        origins: outside_memory::origins(db.state()),
     })
 }
 
@@ -50,8 +54,10 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         waits,
         runs,
         agent_ends,
+        origins,
     } = recorded;
     let first = waits.iter().map(|started| started.wait.queued_at).min();
+    let outside = outside(origins, first);
     let (before, mut runs): (Vec<_>, Vec<_>) =
         (runs.into_iter()).partition(|run| first.is_some_and(|first| run.usage.ended_at < first));
     let mut ends: HashMap<SpaceId, Vec<UnixTime>> = HashMap::new();
@@ -106,6 +112,7 @@ pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
         memory,
         arrivals,
         history: histories(before),
+        outside,
     };
     (recording, left_out)
 }
@@ -139,6 +146,21 @@ fn histories(runs: Vec<RecordedRun>) -> HashMap<RepositoryId, RunHistory> {
             .record(&run.key, &run.usage);
     }
     histories
+}
+
+/// What `origins` tell of memory outside Shoal's work in a replay from
+/// `first`: those before it start its margin, and those from it on how far
+/// it grew past its first reading from then, which the memory the replay
+/// is given counts.
+fn outside(mut origins: Vec<Origin>, first: Option<UnixTime>) -> Outside {
+    origins.sort_by_key(|origin| origin.at);
+    let (before, during): (Vec<_>, Vec<_>) =
+        (origins.into_iter()).partition(|origin| first.is_none_or(|first| origin.at < first));
+    let baseline = during.first().map_or(0, |origin| origin.outside);
+    let growth = (during.iter())
+        .map(|origin| (origin.at, origin.outside.saturating_sub(baseline)))
+        .collect();
+    Outside { before, growth }
 }
 
 /// How long an agent of `space` that started at `started` ran: until the

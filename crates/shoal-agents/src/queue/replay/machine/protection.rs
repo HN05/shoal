@@ -13,7 +13,7 @@ impl Machine {
     /// Stop one piece of work, as protection does, while the running work
     /// holds more than memory's critical level.
     pub(super) fn protect(&mut self, scheduler: &dyn Scheduler) {
-        if self.used() <= self.memory.critical {
+        if self.in_use() <= self.memory.critical {
             return;
         }
         if let Some(index) = self.protection_target(scheduler) {
