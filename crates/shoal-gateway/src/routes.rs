@@ -23,6 +23,9 @@ use crate::{
 /// The most bytes of a form the gateway reads.
 const MOST_FORM_BYTES: usize = 16 * 1024;
 
+/// How long a client has to send a form's body once its headers arrived.
+const BODY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The answer to `request`, holding `permit` through the relay an upgrade
 /// carries.
 pub(crate) async fn respond(
@@ -116,18 +119,25 @@ fn query(request: &Request<Incoming>) -> HashMap<String, String> {
         .collect()
 }
 
-/// The form `request` posts, refused for another type or a body too long.
-async fn form(request: Request<Incoming>) -> Result<HashMap<String, String>, Answer> {
+/// The form `request` posts, refused for another type, a body too long, or
+/// one that does not arrive within [`BODY_TIMEOUT`], which would hold its
+/// connection's place.
+async fn form<B>(request: Request<B>) -> Result<HashMap<String, String>, Answer>
+where
+    B: hyper::body::Body,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
     let is_form = (request.headers().get(header::CONTENT_TYPE))
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("application/x-www-form-urlencoded"));
     if !is_form {
         return Err(responses::status(StatusCode::UNSUPPORTED_MEDIA_TYPE));
     }
-    let body = Limited::new(request.into_body(), MOST_FORM_BYTES);
-    let bytes = match body.collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => return Err(responses::status(StatusCode::PAYLOAD_TOO_LARGE)),
+    let body = Limited::new(request.into_body(), MOST_FORM_BYTES).collect();
+    let bytes = match tokio::time::timeout(BODY_TIMEOUT, body).await {
+        Ok(Ok(collected)) => collected.to_bytes(),
+        Ok(Err(_)) => return Err(responses::status(StatusCode::PAYLOAD_TOO_LARGE)),
+        Err(_) => return Err(responses::status(StatusCode::REQUEST_TIMEOUT)),
     };
     Ok(url::form_urlencoded::parse(&bytes).into_owned().collect())
 }
