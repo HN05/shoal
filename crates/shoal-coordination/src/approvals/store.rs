@@ -133,7 +133,7 @@ pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> 
         let Some(proposer) = proposer else {
             continue;
         };
-        if !shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [&proposer])? {
+        if !shoal_store::spaces::exists(&tx.read(), &proposer)? {
             row::renumber(tx, &key, to)?;
             renumbered = true;
         }

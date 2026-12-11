@@ -44,11 +44,8 @@ pub(super) fn mark(tx: &Write<'_>, id: &SpaceId) {
 /// Forget that an agent started in the gone space `id`, as its events are
 /// forgotten, unless it came back since.
 pub(super) fn forget(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let back = shoal_store::exists(
-        tx,
-        "SELECT 1 FROM spaces WHERE id=?1 UNION SELECT 1 FROM removed_spaces WHERE space_id=?1",
-        [id],
-    )?;
+    let back = shoal_store::spaces::exists(&tx.read(), id)?
+        || shoal_store::exists(tx, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?;
     if !back {
         tx.remove(&StartedWriter::new(), &Key::new(id.as_str()));
     }

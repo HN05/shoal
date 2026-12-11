@@ -2,7 +2,7 @@
 //! share one sequence, as `docs/design/coordination.md` states. A number of
 //! the other kind's item is refused, naming the command that takes it.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Read;
 
@@ -12,12 +12,10 @@ pub use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The number of the space `id`, a workspace or a chat.
-fn space_number(db: &Connection, id: &SpaceId) -> Result<SpaceNumber> {
-    Ok(
-        db.query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })?,
-    )
+fn space_number(db: &Read<'_>, id: &SpaceId) -> Result<SpaceNumber> {
+    let named = shoal_store::spaces::named(db, id)?;
+    (named.and_then(|named| named.number))
+        .ok_or_else(|| anyhow::anyhow!("space {id} has no number"))
 }
 
 pub fn next(read: &Read<'_>, id: &SpaceId) -> Result<ItemNumber> {
@@ -76,8 +74,7 @@ pub fn unknown(read: &Read<'_>, kind: ItemKind, number: ItemNumber) -> Result<an
         (false, ItemKind::Thread) => format!("unknown thread {}", number.thread()),
         (false, ItemKind::Approval) => format!("unknown approval request {}", number.approval()),
     };
-    let numbered =
-        shoal_store::exists(read, "SELECT 1 FROM spaces WHERE number=?1", [number.space])?;
+    let numbered = shoal_store::spaces::holds_number(read, number.space)?;
     Ok(match numbered {
         true => Refusal::new(Reason::NotFound, message).into(),
         false => Refusal::absent(&SpaceSelector::Number(number.space), message).into(),

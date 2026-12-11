@@ -36,7 +36,10 @@ fn move_open(
     let open: Vec<Thread> = (records::query(&read, moving)?.into_iter())
         .filter(records::is_numbered)
         .collect();
-    let (absorber, absorbed) = (records::label(tx, to)?, records::label(tx, from)?);
+    let (absorber, absorbed) = (
+        records::label(&tx.read(), to)?,
+        records::label(&tx.read(), from)?,
+    );
     let mut moved = Vec::new();
     let mut follow_ups = delivery::changed();
     for before in open {

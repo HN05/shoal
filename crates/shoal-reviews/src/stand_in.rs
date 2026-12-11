@@ -377,7 +377,7 @@ impl Records for StandInRecords {
 
 impl SpaceRecords for StandInRecords {
     /// The workspace's name, or the name of the space `parent` above it.
-    fn space_name(&self, _db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+    fn space_name(&self, _db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
         Ok(match id.as_str() {
             id if id == self.workspace => Some(self.name.into()),
             "parent" => Some("coordinator".into()),
@@ -385,7 +385,7 @@ impl SpaceRecords for StandInRecords {
         })
     }
 
-    fn thread_space(&self, db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
+    fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
         Ok(ThreadSpace {
             name: self.space_name(db, id)?,
             ..ThreadSpace::here(id.clone())

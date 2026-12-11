@@ -470,12 +470,10 @@ fn space_removed(read: &Read<'_>, stored: &StoredRequest) -> Result<bool> {
     if stored.repository_id.is_none() {
         return Ok(false);
     }
-    let numbered = shoal_store::exists(
+    Ok(!shoal_store::spaces::holds_number(
         read,
-        "SELECT 1 FROM spaces WHERE number=?1",
-        [stored.number.space],
-    )?;
-    Ok(!numbered)
+        stored.number.space,
+    )?)
 }
 
 /// The request stored under `key`.

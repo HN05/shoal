@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::OptionalExtension as _;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{
     code::{CodeAt, CodeState},
@@ -179,13 +179,13 @@ pub(super) fn load(read: &Read<'_>, indexed: Vec<Indexed>) -> Result<Vec<Recorde
 
 /// The names of the spaces and threads of edits, each read once.
 pub(in crate::edits) struct Names<'a> {
-    db: &'a Connection,
+    db: &'a Read<'a>,
     spaces: HashMap<SpaceId, ThreadSpace>,
     threads: HashMap<i64, Option<ItemNumber>>,
 }
 
 impl<'a> Names<'a> {
-    pub(super) fn new(db: &'a Connection) -> Self {
+    pub(super) fn new(db: &'a Read<'a>) -> Self {
         Self {
             db,
             spaces: HashMap::new(),

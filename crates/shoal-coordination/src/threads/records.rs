@@ -50,12 +50,12 @@ pub(super) fn is_numbered(thread: &Thread) -> bool {
 /// The spaces threads and posts name, each as this machine names it now,
 /// read once.
 struct Spaces<'a> {
-    db: &'a Connection,
+    db: &'a Read<'a>,
     named: HashMap<SpaceId, ThreadSpace>,
 }
 
 impl<'a> Spaces<'a> {
-    fn new(db: &'a Connection) -> Self {
+    fn new(db: &'a Read<'a>) -> Self {
         Self {
             db,
             named: HashMap::new(),
@@ -407,7 +407,7 @@ pub(super) fn earlier_side(state: &State, id: i64, space: Option<&SpaceId>) -> O
 /// Link the thread `id` for the space `space` while this machine has it,
 /// as a participant's post does.
 pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> {
-    if shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])? {
+    if shoal_store::spaces::exists(&tx.read(), space)? {
         stored::set_link(tx, space, id, true);
     }
     Ok(())
@@ -1011,21 +1011,12 @@ pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<
 }
 
 /// The space `id` by its number and name while this machine has it.
-pub fn thread_space(db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
-    let named: Option<(Option<SpaceNumber>, SpaceName)> = db
-        .prepare_cached("SELECT number,record FROM spaces WHERE id=?1")?
-        .query_row([id], |row| {
-            Ok((
-                row.get(0)?,
-                shoal_store::space_records::name(row, "record")?,
-            ))
-        })
-        .optional()?;
-    Ok(match named {
-        Some((number, name)) => ThreadSpace {
+pub fn thread_space(db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
+    Ok(match shoal_store::spaces::named(db, id)? {
+        Some(named) => ThreadSpace {
             id: id.clone(),
-            name: Some(name),
-            number,
+            name: Some(named.name),
+            number: named.number,
         },
         None => ThreadSpace::here(id.clone()),
     })
@@ -1033,28 +1024,17 @@ pub fn thread_space(db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
 
 /// The space `id` as text names it: by its number and name while it has
 /// them, else by its ID.
-pub(super) fn label(db: &Connection, id: &SpaceId) -> Result<String> {
+pub(super) fn label(db: &Read<'_>, id: &SpaceId) -> Result<String> {
     Ok(named(db, id)?.unwrap_or_else(|| id.to_string()))
 }
 
 /// The space `id` as text names it, by its number and name while it has
 /// them, while this machine has its record.
-pub(super) fn named(db: &Connection, id: &SpaceId) -> Result<Option<String>> {
-    let named: Option<(Option<shoal_ids::space_ids::SpaceNumber>, SpaceName)> = db
-        .query_row(
-            "SELECT number,record FROM spaces WHERE id=?1",
-            [id],
-            |row| {
-                Ok((
-                    row.get(0)?,
-                    shoal_store::space_records::name(row, "record")?,
-                ))
-            },
-        )
-        .optional()?;
-    Ok(named.map(|named| match named {
-        (Some(number), name) => shoal_protocol::space_names::label(number, &name),
-        (None, name) => name.to_string(),
+pub(super) fn named(db: &Read<'_>, id: &SpaceId) -> Result<Option<String>> {
+    let named = shoal_store::spaces::named(db, id)?;
+    Ok(named.map(|named| match named.number {
+        Some(number) => shoal_protocol::space_names::label(number, &named.name),
+        None => named.name.to_string(),
     }))
 }
 

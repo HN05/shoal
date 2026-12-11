@@ -2,8 +2,7 @@
 //! alert about a thread names it as its subject, so withdrawing the thread
 //! takes back those still unread.
 use crate::{Coordination, daemon::Daemon};
-use rusqlite::Connection;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -118,7 +117,7 @@ pub(super) fn deliver(
             }
             Ok(Some(recorded.id))
         }
-        Party::Space(id) if !here(tx, id)? => {
+        Party::Space(id) if !here(&tx.read(), id)? => {
             let alert = alert(thread, post, texts.kind, texts.user);
             follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
@@ -153,8 +152,8 @@ pub(super) fn deliver(
 }
 
 /// Whether the space `id` is this machine's.
-fn here(tx: &Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])
+fn here(tx: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    shoal_store::spaces::exists(tx, id)
 }
 
 /// Take back the unread alerts about `thread` that `party` has; whether

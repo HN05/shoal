@@ -72,13 +72,11 @@ pub fn running_since(db: &Read<'_>, since: UnixTime, now: UnixTime) -> Result<Ag
 /// The agents that ran as `since` began, by space, among the spaces that
 /// exist now, where an agent may still run, and the spaces of `read`.
 fn running_at<'a>(
-    db: &Connection,
+    db: &Read<'_>,
     since: UnixTime,
     read: impl Iterator<Item = &'a SpaceId>,
 ) -> Result<HashMap<SpaceId, Row>> {
-    let mut spaces: HashSet<SpaceId> = (db.prepare("SELECT id FROM spaces")?)
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let mut spaces: HashSet<SpaceId> = shoal_store::spaces::ids(db)?.into_iter().collect();
     spaces.extend(read.cloned());
     let mut running = HashMap::new();
     for space in spaces {

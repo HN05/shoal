@@ -2,7 +2,6 @@
 use std::collections::{BTreeSet, HashMap};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -99,7 +98,7 @@ pub(crate) struct StoredCode {
 impl StoredCode {
     /// The reference as the protocol shows it, its space as this machine
     /// names it now while it has the space's record.
-    fn code_ref(&self, db: &Connection) -> Result<CodeRef> {
+    fn code_ref(&self, db: &Read<'_>) -> Result<CodeRef> {
         let mut space = crate::threads::thread_space(db, &self.space_id)?;
         space.name = space.name.or_else(|| Some(self.space_name.clone()));
         Ok(CodeRef {

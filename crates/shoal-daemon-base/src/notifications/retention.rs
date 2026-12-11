@@ -1,5 +1,6 @@
 //! The expiry of the user's alerts, whose retention
 //! `docs/design/coordination.md` states.
+use rusqlite::OptionalExtension;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State, Write};
 
@@ -35,11 +36,8 @@ impl Notifications {
 /// which exists or Shoal can restore, none for a space without one and for
 /// no space.
 fn repositories(db: &Read<'_>) -> Result<HashMap<Option<SpaceId>, Option<RepositoryId>>> {
-    let mut statement = db.prepare_cached(
-        "SELECT COALESCE(
-            (SELECT repository_id FROM spaces WHERE id=?1),
-            (SELECT repository_id FROM removed_spaces WHERE space_id=?1))",
-    )?;
+    let mut removed =
+        db.prepare_cached("SELECT repository_id FROM removed_spaces WHERE space_id=?1")?;
     let mut repositories = HashMap::new();
     for kept in alerts::of_recipient(db.state(), None) {
         let space = kept.space_id.clone();
@@ -47,7 +45,15 @@ fn repositories(db: &Read<'_>) -> Result<HashMap<Option<SpaceId>, Option<Reposit
             continue;
         }
         let named = match &space {
-            Some(id) => statement.query_row([id], |row| row.get(0))?,
+            Some(id) => {
+                match shoal_store::spaces::named(db, id)?.and_then(|named| named.repository) {
+                    Some(repository) => Some(repository),
+                    None => removed
+                        .query_row([id], |row| row.get(0))
+                        .optional()?
+                        .flatten(),
+                }
+            }
             None => None,
         };
         repositories.insert(space, registered_of(db.state(), &named));

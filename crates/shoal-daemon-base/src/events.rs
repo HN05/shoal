@@ -5,7 +5,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use super::{log, store::Store};
 use crate::time::UnixTime;
@@ -366,8 +366,8 @@ pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, Unix
 
 /// The removal of the space `id`, which no space has any longer, while the
 /// journal keeps it.
-pub fn removal(db: &Connection, id: &SpaceId) -> Result<Option<EventDetails>> {
-    if super::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])? {
+pub fn removal(db: &Read<'_>, id: &SpaceId) -> Result<Option<EventDetails>> {
+    if shoal_store::spaces::exists(db, id)? {
         return Ok(None);
     }
     newest_of(db, id, &[EventKind::Removed])

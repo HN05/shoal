@@ -481,7 +481,7 @@ impl Withdrawn {
             "alert {} was already read; send a correction with shoal send",
             shoal_protocol::alerts::selector(id)
         );
-        let [alert] = super::shown(tx, [kept])?
+        let [alert] = super::shown(&tx.read(), [kept])?
             .try_into()
             .expect("one alert shows as one");
         shoal_daemon_base::alerts::retract_unread(

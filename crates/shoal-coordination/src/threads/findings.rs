@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::Connection;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{code::CodeAt, reviews::Severity};
@@ -65,7 +64,7 @@ pub struct FindingCode<'a> {
 /// submitted; the thread's record ID.
 pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     let name = shoal_text::cut_bytes(one_line(finding.title), MAX_MESSAGE_LEN);
-    let reviewer = records::thread_space(tx, finding.reviewer)?;
+    let reviewer = records::thread_space(&tx.read(), finding.reviewer)?;
     let holder = (finding.workspace != finding.reviewer)
         .then(|| ThreadSpace::here(finding.workspace.clone()));
     let new = NewThread {
@@ -83,7 +82,7 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     };
     let id = records::insert_thread(tx, &new)?;
     let code = (finding.code.iter())
-        .map(|code| finding_code(tx, finding.workspace, code))
+        .map(|code| finding_code(&tx.read(), finding.workspace, code))
         .collect::<Result<Vec<_>>>()?;
     let body = match post_text(finding.body) {
         body if body.trim().is_empty() => name.clone(),
@@ -95,17 +94,10 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
 
 /// The reference to `code` the opening post of a finding's thread makes, in
 /// the worktree of the workspace `workspace` that holds it.
-fn finding_code(db: &Connection, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {
-    let (space_name, repository_id): (_, Option<_>) = db.query_row(
-        "SELECT record,repository_id FROM spaces WHERE id=?1",
-        [workspace],
-        |row| {
-            Ok((
-                shoal_store::space_records::name(row, "record")?,
-                row.get(1)?,
-            ))
-        },
-    )?;
+fn finding_code(db: &Read<'_>, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {
+    let named = (shoal_store::spaces::named(db, workspace)?)
+        .with_context(|| format!("no space {workspace}"))?;
+    let (space_name, repository_id) = (named.name, named.repository);
     Ok(NewCode {
         space_id: workspace.clone(),
         space_name,
@@ -146,7 +138,7 @@ pub fn reopen(
         "A later review found this still present: {}",
         post_text(why)
     );
-    let reviewer = records::thread_space(tx, reviewer)?;
+    let reviewer = records::thread_space(&tx.read(), reviewer)?;
     record_reviewer_post(tx, id, &reviewer, &text, &[])?;
     Ok(true)
 }

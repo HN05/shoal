@@ -276,11 +276,11 @@ pub trait Records: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// The name of the space `id`, while it exists.
-    fn space_name(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>>;
+    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>>;
 
     /// The space `id` as threads name it, by its number and name while it
     /// exists.
-    fn thread_space(&self, db: &Connection, id: &SpaceId) -> Result<ThreadSpace>;
+    fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace>;
 
     /// The workspaces of `repository`, or every workspace without one.
     fn workspaces(

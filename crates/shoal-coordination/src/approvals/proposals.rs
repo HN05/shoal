@@ -1,7 +1,6 @@
 //! Issues and PRs a scoped caller proposed instead of opening them. A
 //! decided proposal is no longer stored.
 use anyhow::{Context, Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
@@ -31,7 +30,7 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
     shoal_store::require_ready_space(tx, &request.space_id)?;
     let repository = match request.repository_id.clone() {
         Some(repository) => repository,
-        None => (space_record(tx, &request.space_id)?.1)
+        None => (space_record(&tx.read(), &request.space_id)?.1)
             .context("a space without a repository names the repository of its proposal")?,
     };
     let existing = repository_proposals(&tx.read(), &repository)?
@@ -124,7 +123,7 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
 
 fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
     ensure_asks(&tx.read(), &request.space_id)?;
-    request.space = Some(space_record(tx, &request.space_id)?.0);
+    request.space = Some(space_record(&tx.read(), &request.space_id)?.0);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(&tx.read(), &request.space_id)?;
     row::insert(tx, &request)?;
@@ -134,12 +133,9 @@ fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalReques
 
 /// The name and repository of the space `id`, a workspace or a chat, which
 /// may have none.
-fn space_record(db: &Connection, id: &SpaceId) -> Result<(SpaceName, Option<RepositoryId>)> {
-    Ok(db.query_row(
-        "SELECT record,repository_id FROM spaces WHERE id=?1",
-        [id],
-        |r| Ok((shoal_store::space_records::name(r, "record")?, r.get(1)?)),
-    )?)
+fn space_record(db: &Read<'_>, id: &SpaceId) -> Result<(SpaceName, Option<RepositoryId>)> {
+    let named = shoal_store::spaces::named(db, id)?.with_context(|| format!("no space {id}"))?;
+    Ok((named.name, named.repository))
 }
 
 /// The issue proposals of a repository, oldest first.

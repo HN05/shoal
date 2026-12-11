@@ -4,12 +4,11 @@ use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{
     CloseCause, NewPost, Outcome, OutcomeKind, Resolution, Sender, Side, Thread, ThreadSpace,
 };
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::HashSet;
 
 use super::{
@@ -47,7 +46,7 @@ pub fn close(
         if opener.is_none() || opener == Some(Party::Space(space_id.clone())) {
             continue;
         }
-        let label = party_label(tx, thread, space_id)?;
+        let label = party_label(&tx.read(), thread, space_id)?;
         let text = match cause {
             CloseCause::Completion => {
                 format!("{label} finished its work, which closed the thread.")
@@ -65,7 +64,7 @@ pub fn close(
 /// How Shoal's post about `thread` names the space `space_id` that closed
 /// or reopened it: by its record here, else as the thread names it, as for
 /// a space of another machine.
-fn party_label(tx: &Connection, thread: &Thread, space_id: &SpaceId) -> Result<String> {
+fn party_label(tx: &Read<'_>, thread: &Thread, space_id: &SpaceId) -> Result<String> {
     if let Some(label) = records::named(tx, space_id)? {
         return Ok(label);
     }
@@ -126,7 +125,7 @@ pub fn reopen(
     let closed: Vec<Thread> = (records::query(&read, closed)?.into_iter())
         .filter(records::is_numbered)
         .collect();
-    let gone = gone_parties(tx, &closed)?;
+    let gone = gone_parties(&tx.read(), &closed)?;
     let closed: Vec<Thread> = (closed.into_iter())
         .filter(|thread| reopens(thread, space_id, cause, &gone))
         .collect();
@@ -142,7 +141,7 @@ pub fn reopen(
             continue;
         };
         let reopened = records::reread(tx, thread.id)?;
-        let label = party_label(tx, thread, space_id)?;
+        let label = party_label(&tx.read(), thread, space_id)?;
         let texts = Texts::resolved(&reopened, &label);
         delivery::deliver(
             tx,
@@ -206,7 +205,7 @@ fn reopens(
 /// The spaces among the resolvers and holders of `threads` that were
 /// removed and not restored: each has a removal record and no live record.
 /// A space on another machine has neither here.
-fn gone_parties(db: &Connection, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
+fn gone_parties(db: &Read<'_>, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
     let parties = (threads.iter()).flat_map(|thread| {
         let resolver = thread
             .resolution
@@ -226,12 +225,10 @@ fn gone_parties(db: &Connection, threads: &[Thread]) -> Result<HashSet<SpaceId>>
 }
 
 /// Whether the space `id` was removed and not restored.
-fn removed(db: &Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM removed_spaces WHERE space_id=?1
-            AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=?1)",
-        [id],
+fn removed(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    Ok(
+        shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])?
+            && !shoal_store::spaces::exists(db, id)?,
     )
 }
 

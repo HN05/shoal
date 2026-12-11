@@ -232,7 +232,7 @@ fn restate(
 ) -> Result<Vec<Edit>> {
     edits.iter_mut().for_each(change);
     records::restate(tx, &edits);
-    records::protocol(tx, &edits)
+    records::protocol(&tx.read(), &edits)
 }
 
 /// The edits of the space `space`'s agent are for `thread` from now on,

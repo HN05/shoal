@@ -305,11 +305,11 @@ impl Records for ReviewRecords {
 }
 
 impl SpaceRecords for ReviewRecords {
-    fn space_name(&self, db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
         super::spaces::space_name(db, id)
     }
 
-    fn thread_space(&self, db: &rusqlite::Connection, id: &SpaceId) -> Result<ThreadSpace> {
+    fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace> {
         super::threads::thread_space(db, id)
     }
 

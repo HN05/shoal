@@ -7,9 +7,10 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
     worktree_ids::{WorktreeId, WorktreeNumber},
 };
-use shoal_protocol::{model::Workspace, space_names::SpaceSelector, state::WorkspaceState};
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
-use crate::{WORKSPACE_COLUMNS, exists};
+use crate::{Read, WORKSPACE_COLUMNS};
 
 /// What a space records of its worktree and workspace lifecycle.
 #[derive(Clone, Debug)]
@@ -77,6 +78,49 @@ pub fn facts(db: &Connection, id: &SpaceId) -> Result<Option<SpaceFacts>> {
         .optional()?)
 }
 
+/// Whether this machine has the space `id`.
+pub fn exists(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    crate::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])
+}
+
+/// Every space this machine has.
+pub fn ids(db: &Read<'_>) -> Result<Vec<SpaceId>> {
+    Ok(db
+        .prepare("SELECT id FROM spaces")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// What a space records of its number, name and repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// None for a built-in space.
+    pub number: Option<SpaceNumber>,
+    pub name: SpaceName,
+    /// None for a chat without one.
+    pub repository: Option<RepositoryId>,
+}
+
+/// The number, name and repository of the space `id`, while it exists.
+pub fn named(db: &Read<'_>, id: &SpaceId) -> Result<Option<Named>> {
+    let mut statement =
+        db.prepare_cached("SELECT number,record,repository_id FROM spaces WHERE id=?1")?;
+    Ok(statement
+        .query_row([id], |row| {
+            Ok(Named {
+                number: row.get(0)?,
+                name: crate::space_records::name(row, "record")?,
+                repository: row.get(2)?,
+            })
+        })
+        .optional()?)
+}
+
+/// Whether a space here holds the number `number`.
+pub fn holds_number(db: &Read<'_>, number: SpaceNumber) -> Result<bool> {
+    crate::exists(db, "SELECT 1 FROM spaces WHERE number=?1", [number])
+}
+
 /// What text for people selects the space `id`: its number while it
 /// exists, else its ID, as [`SpaceSelector::shown`] says.
 pub fn shown(db: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
@@ -137,11 +181,11 @@ pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>
 }
 
 pub fn is_workspace(db: &Connection, id: &SpaceId) -> Result<bool> {
-    exists(db, "SELECT 1 FROM workspaces WHERE id=?1", [id])
+    crate::exists(db, "SELECT 1 FROM workspaces WHERE id=?1", [id])
 }
 
 pub fn is_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
-    exists(
+    crate::exists(
         db,
         "SELECT 1 FROM spaces WHERE id=?1 AND id NOT IN (SELECT id FROM workspaces)",
         [id],

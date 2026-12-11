@@ -45,7 +45,7 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
             };
             let id = insert(tx, None, &alert, false, false)?;
             let state = tx.state();
-            Ok((attachments(&state, id), shown(tx, every(&state))?))
+            Ok((attachments(&state, id), shown(&tx.read(), every(&state))?))
         })
         .await
         .unwrap();

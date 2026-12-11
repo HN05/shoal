@@ -1,7 +1,7 @@
 //! The alert record, for the user (see [`crate::notifications`]) or for a
 //! space's agent. Files attached to an alert are Shoal's copies, which
 //! their space's attached files keep.
-use shoal_store::{State, Write};
+use shoal_store::{Read, State, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -116,13 +116,13 @@ impl NewAlert {
 }
 
 /// The alerts `kept`, as a listing shows them, each with its files.
-pub fn shown<'k>(db: &Connection, kept: impl IntoIterator<Item = &'k Kept>) -> Result<Vec<Alert>> {
+pub fn shown<'k>(db: &Read<'_>, kept: impl IntoIterator<Item = &'k Kept>) -> Result<Vec<Alert>> {
     kept.into_iter().map(|kept| alert(db, kept)).collect()
 }
 
 /// The alert `kept`, with the spaces it names as the store records them
 /// now, and its files.
-fn alert(db: &Connection, kept: &Kept) -> Result<Alert> {
+fn alert(db: &Read<'_>, kept: &Kept) -> Result<Alert> {
     let recipient = match kept.recipient() {
         Some(id) => numbered(db, id)?.map(|(number, name)| Recipient {
             number,
@@ -155,16 +155,9 @@ fn alert(db: &Connection, kept: &Kept) -> Result<Alert> {
 }
 
 /// The number and name of the space `id`, while it has a number.
-fn numbered(db: &Connection, id: &SpaceId) -> Result<Option<(SpaceNumber, SpaceName)>> {
-    let mut statement = db.prepare_cached("SELECT number,record FROM spaces WHERE id=?1")?;
-    let found = statement
-        .query_row([id], |row| {
-            let number: Option<SpaceNumber> = row.get(0)?;
-            let name = shoal_store::space_records::name(row, "record")?;
-            Ok(number.map(|number| (number, name)))
-        })
-        .optional()?;
-    Ok(found.flatten())
+fn numbered(db: &Read<'_>, id: &SpaceId) -> Result<Option<(SpaceNumber, SpaceName)>> {
+    let named = shoal_store::spaces::named(db, id)?;
+    Ok(named.and_then(|named| Some((named.number?, named.name))))
 }
 
 /// The records of the files this machine keeps at `paths`, in their

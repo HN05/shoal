@@ -2,7 +2,6 @@
 //! scope allows.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, ensure};
-use rusqlite::OptionalExtension;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
@@ -183,13 +182,8 @@ impl Coordination {
         let id = caller.space_id.clone();
         let recorded = (self.store)
             .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT repository_id FROM spaces WHERE id=?1",
-                        [id],
-                        |row| row.get(0),
-                    )
-                    .optional()?)
+                let named = shoal_store::spaces::named(db, &id)?;
+                Ok(named.map(|named| named.repository))
             })
             .await?;
         recorded.with_context(|| format!("no recorded space: {}", caller.space_id))

@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     code::{CodeAt, CodeState},
@@ -81,7 +80,7 @@ pub(super) fn insert(
     let (turn, execution) = outside.turns().agent_turn(&tx.state(), &made.space_id);
     let thread = current_thread(&tx.state(), &made.space_id);
     let recorded = record(tx, made, (turn, execution), thread, edits)?;
-    protocol(tx, &recorded)
+    protocol(&tx.read(), &recorded)
 }
 
 /// Record `edits`, made in `made` in the turn `turn` and its execution,
@@ -145,7 +144,7 @@ fn record_entry(
 }
 
 /// `edits` as the protocol shows them.
-pub(super) fn protocol(db: &Connection, edits: &[Recorded]) -> Result<Vec<Edit>> {
+pub(super) fn protocol(db: &Read<'_>, edits: &[Recorded]) -> Result<Vec<Edit>> {
     let mut names = Names::new(db);
     edits.iter().map(|edit| edit.edit(&mut names)).collect()
 }
@@ -226,7 +225,7 @@ fn of_threads(read: &Read<'_>, threads: &[i64]) -> Result<Vec<Recorded>> {
 
 /// `edits` as `map` shows each.
 fn shown<T>(
-    db: &Connection,
+    db: &Read<'_>,
     edits: &[Recorded],
     map: fn(&Recorded, &mut Names<'_>) -> Result<T>,
 ) -> Result<Vec<T>> {
