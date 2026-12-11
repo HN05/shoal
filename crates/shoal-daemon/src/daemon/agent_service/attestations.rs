@@ -20,6 +20,10 @@ impl Attestations for Manager {
         )
     }
 
+    fn still_attests<'a>(&'a self, attestable: &'a Attestable) -> BoxFuture<'a, bool> {
+        Box::pin(self.links.still_attests(self, attestable))
+    }
+
     fn attest(&self, attestable: Attestable) -> BoxFuture<'_, ()> {
         Box::pin(self.links.attest(self, attestable))
     }

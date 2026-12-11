@@ -121,10 +121,32 @@ impl Links {
         }))
     }
 
-    /// Attest the check of `attestable`, whose run succeeded, when its
-    /// workspace is still at the commit the run began at, and post it if
-    /// the forge has the commit; else a later push or poll posts it. A
-    /// failure is logged.
+    /// Whether the run of `attestable`, which just ended, still attests:
+    /// its workspace is at the commit the run began at, with nothing
+    /// uncommitted. A failed read is logged and attests nothing.
+    pub async fn still_attests(&self, daemon: &dyn Daemon, attestable: &Attestable) -> bool {
+        let read = async {
+            let Some(workspace) = attesting_workspace(daemon, &attestable.workspace).await? else {
+                return Ok(None);
+            };
+            git::status::committed_head(&workspace.path).await
+        };
+        match read.await {
+            Ok(committed) => still_attestable(attestable, committed.as_ref()),
+            Err(error) => {
+                log!(
+                    "could not read whether {} still attests {}: {error:#}",
+                    attestable.command,
+                    attestable.commit.short()
+                );
+                false
+            }
+        }
+    }
+
+    /// Attest the check of `attestable`, whose run succeeded and still
+    /// attests, and post it if the forge has the commit; else a later push
+    /// or poll posts it. A failure is logged.
     pub async fn attest(&self, daemon: &dyn Daemon, attestable: Attestable) {
         if let Err(error) = self.record_attestation(daemon, &attestable).await {
             log!(
@@ -139,10 +161,6 @@ impl Links {
         let Some(workspace) = attesting_workspace(daemon, &attestable.workspace).await? else {
             return Ok(());
         };
-        let committed = git::status::committed_head(&workspace.path).await?;
-        if !still_attestable(attestable, committed.as_ref()) {
-            return Ok(());
-        }
         let forge = self.forges.origin_forge(&workspace.path).await?;
         let status = attestation_status(attestable);
         (self.attested_statuses).record(PostedOn::new(&forge, &attestable.commit), status);

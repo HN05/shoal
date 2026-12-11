@@ -226,6 +226,40 @@ async fn a_waiting_command_attests_the_commit_it_is_admitted_at() {
     assert_eq!(commits, ["2222222"]);
 }
 
+/// The commits the fixture's runs attested.
+fn attested_commits(fixture: &Fixture) -> Vec<String> {
+    let attested = fixture.recorded.attested.lock().unwrap();
+    (attested.iter())
+        .map(|attested| attested.commit.as_str().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_run_attests_only_at_the_commit_it_ends_at_before_its_caller_goes_on() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let head = |commit: &str| *fixture.recorded.attested_head.lock().unwrap() = Some(commit.into());
+    // The agent commits while its run goes on.
+    head("1111111");
+    let mut wrapper = admit(&fixture, &workspace, true).await;
+    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    head("2222222");
+    wrapper.end(whole_run(GIB)).await;
+    assert_eq!(attested_commits(&fixture), Vec::<String>::new());
+    // The agent commits once its run is recorded, while the daemon still
+    // serves the run's end.
+    let mut wrapper = admit(&fixture, &workspace, true).await;
+    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    protocol::write(&mut wrapper.writer, &whole_run(GIB))
+        .await
+        .unwrap();
+    assert_eq!(wrapper.frame().await, AdmissionFrame::Recorded);
+    head("3333333");
+    drop(wrapper.writer);
+    wrapper.served.await.unwrap().unwrap();
+    assert_eq!(attested_commits(&fixture), ["2222222"]);
+}
+
 #[tokio::test]
 async fn new_arguments_are_admitted_at_their_family_s_median() {
     let fixture = fixture().await;

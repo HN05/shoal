@@ -118,7 +118,13 @@ pub trait Attestations: Send + Sync {
         forwarded_arguments: bool,
     ) -> BoxFuture<'a, Option<Attestable>>;
 
-    /// Attest the check of `attestable`, whose run succeeded.
+    /// Whether the run of `attestable`, which just ended, still attests:
+    /// its workspace is at the commit the run began at, with nothing
+    /// uncommitted.
+    fn still_attests<'a>(&'a self, attestable: &'a Attestable) -> BoxFuture<'a, bool>;
+
+    /// Attest the check of `attestable`, whose run succeeded and still
+    /// attests.
     fn attest(&self, attestable: Attestable) -> BoxFuture<'_, ()>;
 }
 

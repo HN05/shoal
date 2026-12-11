@@ -104,7 +104,7 @@ pub async fn admit_command(
     let Some((ran, kept)) = link.serve(admission).await? else {
         return Ok(());
     };
-    let succeeded = ran.succeeded();
+    let attesting = attesting(&*daemon, attestable, &ran).await;
     // Unacknowledged, the wrapper sends the run again, to a daemon that
     // records it then.
     if agents
@@ -113,7 +113,7 @@ pub async fn admit_command(
     {
         link.recorded().await?;
     }
-    if let Some(attestable) = attestable.filter(|_| succeeded) {
+    if let Some(attestable) = attesting {
         daemon.attestations().attest(attestable).await;
     }
     Ok(())
@@ -134,6 +134,19 @@ async fn attestable(
     let command = &request.command;
     let forwarded = request.forwarded_arguments;
     (attestations.attestable(&request.caller, &admitting.space, command, forwarded)).await
+}
+
+/// What a run that began as `attestable` attests now that it ended as
+/// `ran`: only a run that succeeded, at the commit it began at. Read before
+/// the wrapper learns its run was recorded, which lets its caller go on.
+async fn attesting(
+    daemon: &dyn Daemon,
+    attestable: Option<Attestable>,
+    ran: &RunReport,
+) -> Option<Attestable> {
+    let attestable = attestable.filter(|_| ran.succeeded())?;
+    let attests = daemon.attestations().still_attests(&attestable).await;
+    attests.then_some(attestable)
 }
 
 /// The connection of an admitted or waiting command.
