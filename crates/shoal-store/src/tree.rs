@@ -102,24 +102,74 @@ impl OwnAgents {
 /// The spaces above the space `id`, nearest first, up to the top-level
 /// one. A link that leads back into the line ends the walk.
 pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
-    let mut line: Vec<SpaceId> = Vec::new();
-    let mut at = id;
-    while let Some(link) = crate::parent_records::link(state, at) {
-        if link.parent_id == *id || line.contains(&link.parent_id) {
-            break;
-        }
-        line.push(link.parent_id.clone());
-        at = &link.parent_id;
-    }
-    line
+    line_above(id, |at| crate::parent_records::parent_id(state, at))
 }
 
 /// The path from the space `id` down to each space below it, `id`'s own
 /// first, nearest first and those of one depth by ID. The walk enters a
 /// space only while `enter` holds for it.
 pub fn below(
-    state: &State,
+    db: &Read<'_>,
     id: &SpaceId,
+    enter: impl FnMut(&SpaceId) -> bool,
+) -> Result<Vec<Vec<SpaceId>>> {
+    let top_level = match id.is_root() {
+        true => top_level(db)?,
+        false => Vec::new(),
+    };
+    let children_of = |at: &SpaceId| match at.is_root() {
+        true => top_level.clone(),
+        false => linked_below(db.state(), at),
+    };
+    Ok(paths_below(id, children_of, enter))
+}
+
+/// The spaces right below the space `id`: for space 0, the top-level
+/// spaces.
+pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceId>> {
+    match id.is_root() {
+        true => top_level(db),
+        false => Ok(linked_below(db.state(), id)),
+    }
+}
+
+/// The spaces whose links name `parent`.
+fn linked_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
+    (crate::parent_records::children(state, parent))
+        .map(|link| link.space_id.clone())
+        .collect()
+}
+
+/// The spaces below space 0: every other space without a link to a
+/// parent.
+fn top_level(db: &Read<'_>) -> Result<Vec<SpaceId>> {
+    let ids: Vec<SpaceId> = db
+        .prepare_cached("SELECT id FROM spaces WHERE id<>?1")?
+        .query_map([SpaceId::root()], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok((ids.into_iter())
+        .filter(|id| crate::parent_records::link(db.state(), id).is_none())
+        .collect())
+}
+
+/// [`above`] over the links `parent_of` reads.
+fn line_above(id: &SpaceId, parent_of: impl Fn(&SpaceId) -> Option<SpaceId>) -> Vec<SpaceId> {
+    let mut line: Vec<SpaceId> = Vec::new();
+    let mut at = id.clone();
+    while let Some(parent) = parent_of(&at) {
+        if parent == *id || line.contains(&parent) {
+            break;
+        }
+        line.push(parent.clone());
+        at = parent;
+    }
+    line
+}
+
+/// [`below`] over the links `children_of` reads.
+fn paths_below(
+    id: &SpaceId,
+    children_of: impl Fn(&SpaceId) -> Vec<SpaceId>,
     mut enter: impl FnMut(&SpaceId) -> bool,
 ) -> Vec<Vec<SpaceId>> {
     let mut paths = vec![vec![id.clone()]];
@@ -129,12 +179,12 @@ pub fn below(
         let mut next: Vec<Vec<SpaceId>> = Vec::new();
         for path in &paths[level..end] {
             let at = path.last().expect("a path holds its space");
-            for link in crate::parent_records::children(state, at) {
-                if path.contains(&link.space_id) || !enter(&link.space_id) {
+            for child in children_of(at) {
+                if path.contains(&child) || !enter(&child) {
                     continue;
                 }
                 let mut deeper = path.clone();
-                deeper.push(link.space_id.clone());
+                deeper.push(child);
                 next.push(deeper);
             }
         }
@@ -146,10 +196,10 @@ pub fn below(
 }
 
 /// `id` and every space below it, `id` first.
-pub fn subtree(state: &State, id: &SpaceId) -> Vec<SpaceId> {
-    (below(state, id, |_| true).into_iter())
+pub fn subtree(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceId>> {
+    Ok((below(db, id, |_| true)?.into_iter())
         .filter_map(|mut path| path.pop())
-        .collect()
+        .collect())
 }
 
 /// SQL true when the space in `column` has an agent: one among the

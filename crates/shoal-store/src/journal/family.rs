@@ -5,17 +5,17 @@ use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::state::WorkspaceState;
 
 use super::record_caused;
-use crate::Read;
+use crate::Write;
 use crate::parent_records::{named_parent, parent_id};
 
 /// Record the creation of the space `id`, once its rows and its link are
 /// in: the creation, that it is ready when it starts so, and the new child
 /// of its parent. A built-in space records nothing.
-pub fn created(db: &Read<'_>, id: &SpaceId) -> Result<()> {
+pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if id.is_built_in() {
         return Ok(());
     }
-    record_caused(db, id, super::sources::created(db, id)?, None, None)?;
+    record_caused(db, id, super::sources::created(&db.read(), id)?, None, None)?;
     if starts_ready(db, id)? {
         record_caused(db, id, SpaceEvent::Ready, None, None)?;
     }
@@ -23,30 +23,33 @@ pub fn created(db: &Read<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Record that the space `id` leaves its parent, before its rows go.
-pub fn leaving(db: &Read<'_>, id: &SpaceId) -> Result<()> {
+pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     tell_parent(db, id, |child| SpaceEvent::ChildRemoved { child })
 }
 
 /// Record that the space `id` moved below another parent, once its link,
 /// which named `before`, names another: that parent, or none once it is
 /// top-level.
-pub fn relinked(db: &Read<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Result<()> {
-    if parent_id(db.state(), id).as_ref() == before {
+pub fn relinked(db: &Write<'_>, id: &SpaceId, before: Option<&SpaceId>) -> Result<()> {
+    let state = db.state();
+    if parent_id(&state, id).as_ref() == before {
         return Ok(());
     }
-    let parent = named_parent(db, db.state(), id)?;
+    let parent = named_parent(db, &state, id)?;
     record_caused(db, id, SpaceEvent::ParentChanged { parent }, None, None)
 }
 
 /// Record for the parent of the space `id` the event `of` builds from the
-/// space as a record names it. A top-level space, and one whose parent
-/// another machine runs, tell no journal here.
+/// space as a record names it. A top-level space, one below a built-in
+/// space, which keeps no log, and one whose parent another machine runs
+/// tell no journal here.
 fn tell_parent(
-    db: &Read<'_>,
+    db: &Write<'_>,
     id: &SpaceId,
     of: impl FnOnce(shoal_protocol::model::SpaceRef) -> SpaceEvent,
 ) -> Result<()> {
-    let Some(parent) = parent_id(db.state(), id) else {
+    let parent = parent_id(&db.state(), id).filter(|parent| !parent.is_built_in());
+    let Some(parent) = parent else {
         return Ok(());
     };
     let Some(child) = crate::tree::space_ref_of(db, id)? else {

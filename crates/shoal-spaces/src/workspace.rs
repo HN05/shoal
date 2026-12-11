@@ -195,7 +195,10 @@ pub fn workspaces_within(
     records: &dyn Records,
     root: Option<&SpaceId>,
 ) -> Result<Vec<Workspace>> {
-    let among = root.map(|root| Among::new(&super::tree::subtree(db.state(), root)));
+    let below = root
+        .map(|root| super::tree::subtree(db, root))
+        .transpose()?;
+    let among = below.map(|ids| Among::new(&ids));
     let mut workspaces = db
         .prepare_cached(&super::tree::workspaces_among_query(
             store::WORKSPACE_COLUMNS,

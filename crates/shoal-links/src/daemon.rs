@@ -496,8 +496,12 @@ pub trait TreeRecords: Send + Sync {
     /// The space `id` and those below it whose activity its agent
     /// receives, each as the path down to it from the topmost space that
     /// receives `id`'s own activity.
-    fn receiving_paths(&self, state: &State, id: &SpaceId, agents: &OwnAgents)
-    -> Vec<Vec<SpaceId>>;
+    fn receiving_paths(
+        &self,
+        db: &Read<'_>,
+        id: &SpaceId,
+        agents: &OwnAgents,
+    ) -> Result<Vec<Vec<SpaceId>>>;
 
     /// This machine's spaces whose activity goes to a coordinator on
     /// another machine, by the space above them there: each space without

@@ -155,7 +155,7 @@ impl Links {
                 shoal_store::require_ready_space(&tx, &id)?;
                 // The agent also received the updates of the spaces below it
                 // that it works on.
-                let delivered = records.tree().receiving_paths(&tx.state(), &id, &agents);
+                let delivered = records.tree().receiving_paths(&tx.read(), &id, &agents)?;
                 // A delivering wait has ended, so a wait running in one of
                 // these spaces, or in one receiving their activity above them,
                 // whatever its kind, started after it and must report their

@@ -33,7 +33,7 @@ pub fn workers(
     claimant: Claimant<'_>,
     beyond: &HashSet<SpaceId>,
 ) -> Result<Vec<Worker>> {
-    let mut line = ancestor_line(read.state(), claimant);
+    let mut line = ancestor_line(read, claimant)?;
     line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
     for worker in assigned_to(read, records, url)? {
@@ -71,20 +71,20 @@ pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
 
 /// The spaces of `claimant`'s line: an existing space, those above it and
 /// those below it; for a new space, its parent and those above.
-fn ancestor_line(state: &shoal_store::State, claimant: Claimant<'_>) -> HashSet<SpaceId> {
+fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>> {
     let (top, below) = match claimant {
         Claimant::Space(id) => (Some(id), true),
         Claimant::Below(parent) => (parent, false),
     };
     let Some(top) = top else {
-        return HashSet::new();
+        return Ok(HashSet::new());
     };
-    let mut line: HashSet<SpaceId> = tree::above(state, top).into_iter().collect();
+    let mut line: HashSet<SpaceId> = tree::above(read.state(), top).into_iter().collect();
     line.insert(top.clone());
     if below {
-        line.extend(tree::subtree(state, top));
+        line.extend(tree::subtree(read, top)?);
     }
-    line
+    Ok(line)
 }
 
 /// The space `id` as the workers of an issue name it, with its PRs.

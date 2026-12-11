@@ -136,7 +136,7 @@ module spaces {
     savedBeforeMove: str -> bool,
     // Each space's parent, "" for the top level: a restore opens a space
     // at the top level once its parent cannot take it, and `shoal reparent`
-    // moves a space below another (`space_parents`).
+    // moves a space below another (its parent link).
     parent: str -> str,
     // Whether a workspace's waiting preparation is for an agent's launch,
     // which it starts on its own only while that launch waits

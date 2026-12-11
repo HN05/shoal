@@ -72,7 +72,7 @@ fn a_creation_records_itself_its_readiness_and_its_parent_s_new_child() -> Resul
     )?;
     link(&tx, "next", "work", None);
 
-    created(&tx.read(), &SpaceId::from("next"))?;
+    created(&tx, &SpaceId::from("next"))?;
 
     assert_eq!(
         journaled(&tx)?,
@@ -102,7 +102,7 @@ fn a_creation_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result
     };
     link(&tx, "next", "away", Some(listed));
 
-    created(&tx.read(), &SpaceId::from("next"))?;
+    created(&tx, &SpaceId::from("next"))?;
 
     assert_eq!(
         journaled(&tx)?,
@@ -121,7 +121,7 @@ fn a_top_level_space_tells_no_parent() -> Result<()> {
         [],
     )?;
 
-    created(&tx.read(), &SpaceId::from("top"))?;
+    created(&tx, &SpaceId::from("top"))?;
 
     assert_eq!(
         journaled(&tx)?,
@@ -135,7 +135,7 @@ fn a_space_that_leaves_tells_its_parent() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
 
-    leaving(&tx.read(), &SpaceId::from("work"))?;
+    leaving(&tx, &SpaceId::from("work"))?;
 
     assert_eq!(
         journaled(&tx)?,
@@ -159,7 +159,7 @@ fn a_first_link_records_the_move() -> Result<()> {
     let tx = write(&mut db)?;
     link(&tx, "base", "chat", None);
 
-    relinked(&tx.read(), &SpaceId::from("base"), None)?;
+    relinked(&tx, &SpaceId::from("base"), None)?;
 
     assert_eq!(
         moves(&tx)?,
@@ -174,11 +174,7 @@ fn a_link_to_another_parent_records_the_move() -> Result<()> {
     let tx = write(&mut db)?;
     link(&tx, "work", "base", None);
 
-    relinked(
-        &tx.read(),
-        &SpaceId::from("work"),
-        Some(&SpaceId::from("chat")),
-    )?;
+    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
 
     assert_eq!(
         moves(&tx)?,
@@ -197,18 +193,10 @@ fn a_move_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result<()>
         worktree: None,
     };
     link(&tx, "work", "away", Some(listed));
-    relinked(
-        &tx.read(),
-        &SpaceId::from("work"),
-        Some(&SpaceId::from("chat")),
-    )?;
+    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
     // A link that keeps nothing of a parent elsewhere leaves it unnamed.
     link(&tx, "work", "far", None);
-    relinked(
-        &tx.read(),
-        &SpaceId::from("work"),
-        Some(&SpaceId::from("away")),
-    )?;
+    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("away")))?;
 
     assert_eq!(
         moves(&tx)?,
@@ -226,11 +214,7 @@ fn a_link_that_goes_records_a_move_to_no_parent() -> Result<()> {
     let tx = write(&mut db)?;
     crate::test_support::seeds::unlink(&tx, &SpaceId::from("work"));
 
-    relinked(
-        &tx.read(),
-        &SpaceId::from("work"),
-        Some(&SpaceId::from("chat")),
-    )?;
+    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
 
     assert_eq!(moves(&tx)?, [json!({"space_id": "work", "parent": null})]);
     Ok(())
@@ -241,12 +225,28 @@ fn a_link_that_stays_records_nothing() -> Result<()> {
     let mut db = fixture()?;
     let tx = write(&mut db)?;
 
-    relinked(
-        &tx.read(),
-        &SpaceId::from("work"),
-        Some(&SpaceId::from("chat")),
-    )?;
+    relinked(&tx, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
 
     assert!(moves(&tx)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_space_below_a_built_in_space_tells_it_nothing() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute(
+        "INSERT INTO spaces(id,record) VALUES ('job','{\"name\":\"job\",\"created_at\":0}')",
+        [],
+    )?;
+    link(&tx, "job", SpaceId::system().as_str(), None);
+
+    created(&tx, &SpaceId::from("job"))?;
+    leaving(&tx, &SpaceId::from("job"))?;
+
+    let told: Vec<Value> = (journaled(&tx)?.into_iter())
+        .filter(|event| event["space_id"] != "job")
+        .collect();
+    assert!(told.is_empty(), "{told:?}");
     Ok(())
 }

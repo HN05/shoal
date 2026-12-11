@@ -105,9 +105,7 @@ pub fn workspaces_among_query(columns: &str) -> String {
 
 /// By name.
 pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    let ids: Vec<SpaceId> = (parent_records::children(db.state(), id))
-        .map(|link| link.space_id.clone())
-        .collect();
+    let ids = shoal_store::tree::children(db, id)?;
     let refs = space_refs(db, &Among::new(&ids))?;
     Ok(super::by_name(refs.into_values().collect()))
 }
@@ -122,7 +120,7 @@ pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
 
 /// Nearest first, those at one depth by name.
 pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
-    let paths = below(db.state(), id, |space| !own.has(space));
+    let paths = below(db, id, |space| !own.has(space))?;
     let depths: HashMap<SpaceId, usize> = (paths.into_iter())
         .filter_map(|mut path| Some((path.pop()?, path.len())))
         .filter(|(_, depth)| *depth > 0)
@@ -138,11 +136,11 @@ pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Spa
 /// Each as the path of spaces down to it from the topmost space that
 /// receives `id`'s own activity: `id` itself when it has an agent of its
 /// own, otherwise the nearest ancestor that has one, or the root.
-pub fn receiving_paths(state: &State, id: &SpaceId, own: &OwnAgents) -> Vec<Vec<SpaceId>> {
-    let receivers = receiving_ancestors(state, id, own);
-    (below(state, id, |space| !own.has(space)).into_iter())
+pub fn receiving_paths(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Vec<SpaceId>>> {
+    let receivers = receiving_ancestors(db.state(), id, own);
+    Ok((below(db, id, |space| !own.has(space))?.into_iter())
         .map(|path| receivers.iter().cloned().chain(path).collect())
-        .collect()
+        .collect())
 }
 
 /// Topmost first: each parent while the space below it has no agent of its

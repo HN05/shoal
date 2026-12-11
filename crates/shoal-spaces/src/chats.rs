@@ -424,7 +424,7 @@ fn recorded_rows(
     rows: Rows<'_>,
 ) -> Result<Vec<Space>> {
     let reached = match rows {
-        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db.state(), root)),
+        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db, root)?),
         Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
     };
     let repositories: HashMap<RepositoryId, Repository> = (store::repositories(db.state()))

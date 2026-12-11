@@ -154,7 +154,7 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
             crate::spaces::free_number(db)?
         ],
     )?;
-    crate::journal::created(&db.read(), id)
+    crate::journal::created(db, id)
 }
 
 /// The record of a space named `name`, without a mode, created at 0.
@@ -218,7 +218,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             number,
         ],
     )?;
-    crate::journal::created(&db.read(), &space.id)?;
+    crate::journal::created(db, &space.id)?;
     Ok(number)
 }
 
@@ -275,7 +275,7 @@ pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
             },
         ),
     }
-    crate::journal::relinked(&db.read(), child, before.as_ref())
+    crate::journal::relinked(db, child, before.as_ref())
 }
 
 /// Record `link` as it is, which journals nothing, for a test of what the

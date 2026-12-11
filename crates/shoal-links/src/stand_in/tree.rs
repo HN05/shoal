@@ -3,8 +3,8 @@ use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::SpaceRef;
+use shoal_store::Read;
 use shoal_store::tree::OwnAgents;
-use shoal_store::{Read, State};
 
 use crate::daemon::TreeRecords;
 
@@ -17,8 +17,13 @@ impl TreeRecords for Apart {
         Absent.delegated(db, id, agents)
     }
 
-    fn receiving_paths(&self, _: &State, id: &SpaceId, _: &OwnAgents) -> Vec<Vec<SpaceId>> {
-        vec![vec![id.clone()]]
+    fn receiving_paths(
+        &self,
+        _: &Read<'_>,
+        id: &SpaceId,
+        _: &OwnAgents,
+    ) -> Result<Vec<Vec<SpaceId>>> {
+        Ok(vec![vec![id.clone()]])
     }
 
     fn delegated_elsewhere(

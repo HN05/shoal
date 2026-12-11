@@ -33,7 +33,7 @@ impl Spaces {
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         let (ancestor, id) = (ancestor.to_owned(), id.to_owned());
         self.store
-            .read(move |db| Ok(subtree(db.state(), &ancestor).contains(&id)))
+            .read(move |db| Ok(subtree(db, &ancestor)?.contains(&id)))
             .await
     }
 
@@ -41,9 +41,7 @@ impl Spaces {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| Ok(subtree(db.state(), &id)))
-            .await
+        self.store.read(move |db| subtree(db, &id)).await
     }
 
     /// The spaces below it, nearest first.
@@ -51,7 +49,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let below = subtree(db.state(), &id).split_off(1);
+                let below = subtree(db, &id)?.split_off(1);
                 let mut refs = space_refs(db, &Among::new(&below))?;
                 Ok((below.iter())
                     .filter_map(|space| refs.remove(space))
@@ -276,7 +274,7 @@ pub fn ensure_parent(
     let name = ready_parent(db, repository_id, parent)?;
     ensure_not_machine_work(db, parent, &name)?;
     ensure!(
-        !subtree(db.state(), space).contains(parent),
+        !subtree(db, space)?.contains(parent),
         "{name} is below or in the space it would take as a child"
     );
     Ok(())
@@ -391,7 +389,7 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> R
             db.remove(&ParentWriter::new(), &shoal_store::Key::new(space.as_str()));
         }
     }
-    shoal_store::journal::relinked(&db.read(), space, before.as_ref())
+    shoal_store::journal::relinked(db, space, before.as_ref())
 }
 
 /// Makes the spaces below `parent`, which goes, top-level. Their links name
@@ -402,7 +400,7 @@ pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
         .collect();
     for child in &children {
         db.remove(&ParentWriter::new(), &shoal_store::Key::new(child.as_str()));
-        shoal_store::journal::relinked(&db.read(), child, Some(parent))?;
+        shoal_store::journal::relinked(db, child, Some(parent))?;
     }
     Ok(())
 }

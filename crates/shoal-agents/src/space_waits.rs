@@ -58,7 +58,7 @@ fn recorded_waits(
     own: &OwnAgents,
     below: Below<'_>,
 ) -> Result<bool> {
-    Ok(works_below(db.state(), id, below)
+    Ok(works_below(db, id, below)?
         || records.links().awaits_item_activity(db, id, own)?
         || records.threads().waits_for_holder(db, id)?
         || records.approvals().waits_for_decision(db, id)?)
@@ -66,11 +66,14 @@ fn recorded_waits(
 
 /// Whether a space of this machine below the space `id`, directly or
 /// through spaces on other machines, has one of the `below` working agents.
-fn works_below(state: &shoal_store::State, id: &SpaceId, below: Below<'_>) -> bool {
-    (std::iter::once(id).chain(below.reached)).any(|root| {
-        (shoal_store::tree::subtree(state, root).iter())
-            .any(|space| space != id && below.working.contains(space))
-    })
+fn works_below(db: &Read<'_>, id: &SpaceId, below: Below<'_>) -> Result<bool> {
+    for root in std::iter::once(id).chain(below.reached) {
+        let subtree = shoal_store::tree::subtree(db, root)?;
+        if (subtree.iter()).any(|space| space != id && below.working.contains(space)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

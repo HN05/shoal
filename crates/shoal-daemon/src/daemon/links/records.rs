@@ -114,11 +114,11 @@ impl TreeRecords for LinkRecords {
 
     fn receiving_paths(
         &self,
-        state: &State,
+        db: &Read<'_>,
         id: &SpaceId,
         agents: &OwnAgents,
-    ) -> Vec<Vec<SpaceId>> {
-        tree::receiving_paths(state, id, agents)
+    ) -> Result<Vec<Vec<SpaceId>>> {
+        tree::receiving_paths(db, id, agents)
     }
 
     fn delegated_elsewhere(
