@@ -146,7 +146,7 @@ pub async fn committed(repo: &Path, message: &str, start: &CommitId) -> Result<b
     let parents = parents(repo, &head).await?;
     let made = crate::run(repo, &["log", "-1", "--format=%B", head.as_str()]).await?;
     ensure!(
-        parents == [start.clone()] && made.trim() == message.trim(),
+        parents == [start.clone()] && cleaned(&made) == cleaned(message),
         "the worktree moved from {start} to {head}, so Shoal cannot tell whether the revert was made"
     );
     Ok(true)
@@ -203,6 +203,22 @@ async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) ->
         succeeded: output.status.success(),
         stderr: output.stderr,
     })
+}
+
+/// `message` as `git commit -m` keeps it: each line without its trailing
+/// whitespace, and no blank lines at either end or two in a row.
+fn cleaned(message: &str) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    for line in message.lines().map(str::trim_end) {
+        let blank_after_blank = line.is_empty() && lines.last().is_none_or(|last| last.is_empty());
+        if !blank_after_blank {
+            lines.push(line);
+        }
+    }
+    while lines.last().is_some_and(|last| last.is_empty()) {
+        lines.pop();
+    }
+    lines.join("\n")
 }
 
 fn commit_command(message: &str) -> Vec<OsString> {

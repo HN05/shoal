@@ -36,6 +36,7 @@ async fn revert_cases() {
     changes_to_tracked_files_refuse_the_revert().await;
     a_revert_cut_off_before_its_commit_starts_over().await;
     a_committed_revert_is_not_made_again().await;
+    a_message_git_cleans_still_names_its_commit().await;
     a_worktree_off_its_start_commit_refuses_the_revert().await;
     the_commit_takes_the_profile_and_skips_hooks().await;
     the_commit_takes_the_configured_environment().await;
@@ -326,6 +327,14 @@ async fn a_committed_revert_is_not_made_again() {
         .unwrap();
     assert_eq!(again, Reverted::Committed);
     assert_eq!(head(&repo), made);
+}
+
+async fn a_message_git_cleans_still_names_its_commit() {
+    let (_root, repo, merge) = merged_topic().await;
+    let start = head(&repo);
+    let message = "Revert fix \n\n\nThis reverts it.  \n";
+    reverted_from(&repo, &merge, message, &start).await.unwrap();
+    assert!(committed(&repo, message, &start).await.unwrap());
 }
 
 async fn a_worktree_off_its_start_commit_refuses_the_revert() {
