@@ -93,7 +93,8 @@ earlier execution that keeps the session open leaves it to the later one.
 
 A space's removal waits for a reading of the space once its agents have
 stopped, ahead of the readings asked for before, since the removal deletes
-the records of its sessions. A reading that fails does not hold the removal
+the records of its sessions. The daemon serves these readings before it can
+remove a space, so a removal at startup waits for the reading loop too. A reading that fails does not hold the removal
 back, so a session file Shoal cannot read never keeps a space. The usage
 that reading would have recorded is lost.
 

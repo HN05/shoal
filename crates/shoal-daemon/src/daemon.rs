@@ -228,6 +228,8 @@ pub async fn run(
     oom_scores::lower_own_score(&inherited);
     let http = http_client::from_environment(&inherited)?;
     let manager = start(&startup, &paths, (&inherited, http.clone()), &levels).await?;
+    // Before anything can remove a space, whose removal waits for its usage.
+    manager.usage.serve();
     if managed {
         crate::service::apart::start_apart_from_service(&inherited).await;
         manager.refresh_service_definition().await;

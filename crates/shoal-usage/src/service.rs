@@ -45,8 +45,9 @@ pub struct Meter {
     inherited: Environment,
     asked: Mutex<VecDeque<Asked>>,
     arrived: Notify,
-    /// Whether the reading loop runs, which a reading waited for needs.
-    running: AtomicBool,
+    /// Whether the reading loop runs or is about to, which a reading
+    /// waited for needs.
+    served: AtomicBool,
 }
 
 /// A reading a space's agent asked for.
@@ -77,7 +78,7 @@ impl Meter {
             inherited,
             asked: Mutex::new(VecDeque::new()),
             arrived: Notify::new(),
-            running: AtomicBool::new(false),
+            served: AtomicBool::new(false),
         }
     }
 
@@ -98,10 +99,10 @@ impl Meter {
     /// Record the usage of the sessions of the space `space` that its
     /// agents left unread, ahead of the readings asked for before, and
     /// return once it is recorded or failed, as before the space's removal
-    /// deletes what usage keeps of them. Without a reading loop, it returns
-    /// at once.
+    /// deletes what usage keeps of them. Unless [`Self::serve`] or
+    /// [`Self::run`] says a reading loop runs, it returns at once.
     pub async fn read_now(&self, space: SpaceId) {
-        if !self.running.load(Ordering::Acquire) {
+        if !self.served.load(Ordering::Acquire) {
             return;
         }
         let (done, read) = oneshot::channel();
@@ -132,14 +133,21 @@ impl Meter {
         self.arrived.notify_one();
     }
 
+    /// Mark that a reading loop runs, or will before long, as the daemon
+    /// does before it can remove a space, so a reading waited for meanwhile
+    /// waits for the loop to take it.
+    pub fn serve(&self) {
+        self.served.store(true, Ordering::Release);
+    }
+
     /// Reads what an earlier daemon left unread of each space's sessions,
     /// then each reading asked for, in turn, until dropped.
     pub async fn run(&self, daemon: &dyn Daemon) {
+        self.serve();
         match daemon.spaces().present_spaces().await {
             Ok(spaces) => (spaces.into_iter()).for_each(|space| self.ask(space, Cause::Started)),
             Err(error) => log!("usage: spaces to read not listed: {error:#}"),
         }
-        self.running.store(true, Ordering::Release);
         let mut readings = Readings::default();
         loop {
             self.read_asked(daemon, &mut readings).await;

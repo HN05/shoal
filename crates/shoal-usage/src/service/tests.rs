@@ -402,3 +402,19 @@ async fn a_session_served_over_acp_leaves_the_spaces_other_sessions_read() {
     read(&fixture, &fixture.meter, &mut Readings::default()).await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
 }
+
+#[tokio::test]
+async fn a_reading_before_a_removal_waits_for_a_loop_about_to_run() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    fixture.end(&space, "e1", "c1", true).await;
+    fixture.meter.serve();
+    tokio::select! {
+        biased;
+        () = fixture.meter.read_now(space.clone()) => {}
+        () = fixture.meter.run(&fixture.daemon) => unreachable!("the reading loop runs until dropped"),
+    }
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
