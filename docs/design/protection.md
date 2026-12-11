@@ -402,7 +402,8 @@ container runtime's stats, by the project name Shoal gave them. A settled
 agent's memory thus includes the services its work started. A CI job's
 containers count in its workspace's usage, found by the
 [labels](runner.md#shoal-finds-a-jobs-containers-by-their-labels) Shoal gave
-them.
+them on the API the job started them on. A sample in which such an API does
+not answer counts as incomplete, as one whose runtime fails does.
 
 The daemon reads the stats through the Docker Engine API, which Docker and
 Podman both serve on a Unix socket. A sample thus starts no process. It finds

@@ -1,12 +1,5 @@
 {
   "$defs": {
-    "ContainerRuntime": {
-      "enum": [
-        "docker",
-        "podman"
-      ],
-      "type": "string"
-    },
     "SpaceId": {
       "type": "string"
     },
@@ -43,6 +36,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "docker_host": {
+      "type": "string"
+    },
     "removal": {
       "anyOf": [
         {
@@ -53,16 +49,13 @@
         }
       ]
     },
-    "runtime": {
-      "$ref": "#/$defs/ContainerRuntime"
-    },
     "workspace_id": {
       "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
     "workspace_id",
-    "runtime",
+    "docker_host",
     "removal"
   ],
   "title": "StoredContainerJob",

@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
-use shoal_daemon_base::containers::{JobContainerRemoval, JobRuntime};
+use shoal_daemon_base::containers::JobContainerRemoval;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -24,7 +24,6 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_interface_derive::interface;
-use shoal_protocol::containers::ContainerRuntime;
 use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
@@ -339,29 +338,30 @@ pub trait Leases: Send + Sync {
     ) -> BoxFuture<'a, Result<bool>>;
 }
 
-/// The container runtimes that run the containers of CI jobs.
+/// The container runtimes that run the containers of CI jobs, each by the
+/// `DOCKER_HOST` that names its API.
 #[interface]
 pub trait JobContainers: Send + Sync {
-    /// The runtime that runs new jobs' containers, none where no runtime
-    /// serves its API on this machine.
-    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>>;
+    /// The `DOCKER_HOST` of the runtime that runs new jobs' containers,
+    /// none where no runtime serves its API on this machine.
+    fn container_host(&self) -> BoxFuture<'_, Option<String>>;
 
-    /// What removing the containers of the CI job in `space` on `runtime`
-    /// deletes, as the runtime lists them now.
+    /// What removing the containers of the CI job in `space` on the API at
+    /// `docker_host` deletes, as it lists them now.
     fn job_container_removal<'a>(
         &'a self,
-        runtime: ContainerRuntime,
+        docker_host: &'a str,
         space: &'a SpaceId,
     ) -> BoxFuture<'a, Result<JobContainerRemoval>>;
 
-    /// The spaces of the CI jobs whose containers a runtime lists, with
-    /// that runtime.
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(ContainerRuntime, SpaceId)>>>;
+    /// The spaces of the CI jobs whose containers a runtime lists, with the
+    /// `DOCKER_HOST` of its API.
+    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>>;
 
-    /// Delete what `removal` names on `runtime`.
+    /// Delete what `removal` names on the API at `docker_host`.
     fn remove_job_containers<'a>(
         &'a self,
-        runtime: ContainerRuntime,
+        docker_host: &'a str,
         removal: &'a JobContainerRemoval,
     ) -> BoxFuture<'a, Result<()>>;
 }

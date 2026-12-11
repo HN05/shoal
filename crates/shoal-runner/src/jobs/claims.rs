@@ -230,8 +230,8 @@ impl Runner {
         if let Some(runner) = command.runner {
             self.record_job_runner(&claim.entry.id, runner).await?;
         }
-        if let Backend::Container(job_runtime) = backend {
-            (self.record_container_job(&claim.workspace.id, job_runtime.runtime)).await?;
+        if let Backend::Container { docker_host } = &backend {
+            (self.record_container_job(&claim.workspace.id, docker_host)).await?;
         }
         {
             // The sweep of unclaimed directories waits while one is filled.
@@ -290,13 +290,13 @@ impl Runner {
         claim: &Claimed<'_>,
         job: &QueuedJob,
     ) -> Result<(JobCommand, Backend)> {
-        let runtime = self.job_runtime(daemon, claim.forge).await;
-        let labels = host_labels(&claim.runner.labels, runtime.is_some());
-        let backend = job_backend(&job.job.labels, runtime)?;
+        let host = self.container_host(daemon, claim.forge).await;
+        let labels = host_labels(&claim.runner.labels, host.is_some());
+        let backend = job_backend(&job.job.labels, host)?;
         let command = match &backend {
             Backend::Host => self.host_job_command(daemon, claim, job, &labels).await,
-            Backend::Container(runtime) => {
-                let containers = self.job_containers(claim, runtime.docker_host.clone());
+            Backend::Container { docker_host } => {
+                let containers = self.job_containers(claim, docker_host.clone());
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
             }

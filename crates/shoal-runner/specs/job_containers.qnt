@@ -8,9 +8,10 @@
 // and `job_container_removal` and `remove_job_containers` in
 // `crates/shoal-leases/src/containers/jobs.rs`.
 //
-// One job, with one container that mounts one volume. The store keeps what a
-// crash leaves; a pass's step is lost. The runtime may stop answering at any
-// time, and forgejo-runner's own cleanup at the job's end deletes the
+// One job, with one container that mounts one volume, on the runtime API the
+// job's record names. The store keeps what a crash leaves; a pass's step is
+// lost. The API may stop answering at any time, or a request outlast its
+// limit, and forgejo-runner's own cleanup at the job's end deletes the
 // container and its volume in one step.
 module job_containers {
   // Where the runner's pass stands for the job's containers.
@@ -58,8 +59,8 @@ module job_containers {
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // `record_container_job`: the runner records the job's runtime before
-  // the launch.
+  // `record_container_job`: the runner records the job's runtime API
+  // before the launch.
   action record = all {
     claimed, not(ended), not(launched), not(recorded),
     recorded' = true,
@@ -194,8 +195,9 @@ module job_containers {
     cutLive' = cutLive,
   }
 
-  // A delete fails while the runtime does not answer, and the pass's step
-  // ends; or the daemon restarts, and the step is lost. The record stays.
+  // A request fails while the runtime does not answer or outlasts its
+  // limit, and the pass's step ends; or the daemon restarts, and the step
+  // is lost. The record stays.
   action stop = all {
     pass != Idle,
     pass' = Idle,

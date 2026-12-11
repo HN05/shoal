@@ -39,14 +39,6 @@ impl ContainerOwner {
     }
 }
 
-/// The container runtime that runs a CI job's containers, with the
-/// `DOCKER_HOST` that names its API.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JobRuntime {
-    pub runtime: shoal_protocol::containers::ContainerRuntime,
-    pub docker_host: String,
-}
-
 /// What removing a CI job's containers deletes: the containers, then the
 /// named volumes they mount and the networks they joined, which a container
 /// in use keeps.

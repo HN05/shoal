@@ -1,12 +1,11 @@
 //! The containers of CI jobs the runner runs in containers. A job's record
-//! names its runtime before its containers start, and what their removal
+//! names the API it starts them on before they start, and what their removal
 //! deletes before it deletes anything, so a removal cut short finishes on
 //! a later pass, also after the job's claim and workspace went.
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::containers::ContainerRuntime;
 
 use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
@@ -16,16 +15,16 @@ pub(crate) mod records;
 use records::ContainerJob;
 
 impl Runner {
-    /// Record that the job in `space` runs its containers on `runtime`,
-    /// before it starts them.
+    /// Record that the job in `space` runs its containers on the API at
+    /// `docker_host`, before it starts them.
     pub(super) async fn record_container_job(
         &self,
         space: &SpaceId,
-        runtime: ContainerRuntime,
+        docker_host: &str,
     ) -> Result<()> {
         let job = ContainerJob {
             space: space.clone(),
-            runtime,
+            docker_host: docker_host.to_owned(),
             removal: None,
         };
         self.put_container_job(job).await
@@ -109,12 +108,18 @@ impl Runner {
         self.store.write(move |tx| records::put(tx, &job)).await
     }
 
+    /// The `DOCKER_HOST` of each API a recorded job started containers on.
+    pub fn container_job_hosts(&self) -> BTreeSet<String> {
+        let jobs = records::all(&self.store.state()).into_iter();
+        jobs.map(|job| job.docker_host).collect()
+    }
+
     /// Remove what the runtime of `job` lists of its containers, and what a
     /// removal cut short left, recording that before deleting any of it.
     async fn remove_containers(&self, daemon: &dyn Daemon, job: &ContainerJob) -> Result<()> {
         let containers = daemon.job_containers();
         let listed = containers
-            .job_container_removal(job.runtime, &job.space)
+            .job_container_removal(&job.docker_host, &job.space)
             .await?;
         let removal = listed.merged(job.removal.clone().unwrap_or_default());
         if removal.is_empty() {
@@ -126,25 +131,25 @@ impl Runner {
         };
         self.put_container_job(removing).await?;
         containers
-            .remove_job_containers(job.runtime, &removal)
+            .remove_job_containers(&job.docker_host, &removal)
             .await
     }
 }
 
 /// The jobs whose containers the sweep removes: those of `recorded` that no
 /// space of `claimed` runs, and those of `listed` that none runs and no
-/// record names, on the runtime that lists them.
+/// record names, on the API that lists them.
 fn unclaimed(
     recorded: Vec<ContainerJob>,
-    listed: Vec<(ContainerRuntime, SpaceId)>,
+    listed: Vec<(String, SpaceId)>,
     claimed: &HashSet<SpaceId>,
 ) -> Vec<ContainerJob> {
     let named: HashSet<SpaceId> = recorded.iter().map(|job| job.space.clone()).collect();
     let unrecorded = (listed.into_iter())
         .filter(|(_, space)| !named.contains(space))
-        .map(|(runtime, space)| ContainerJob {
+        .map(|(docker_host, space)| ContainerJob {
             space,
-            runtime,
+            docker_host,
             removal: None,
         });
     let mut jobs: Vec<ContainerJob> = recorded.into_iter().chain(unrecorded).collect();

@@ -3,7 +3,7 @@
 //! workspace's project, so no Compose file is read, and those Shoal
 //! labelled with a CI job's space.
 use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage};
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
@@ -20,13 +20,15 @@ mod commands;
 mod sample;
 
 impl Leases {
-    /// What the containers of each workspace whose project may run use, or
-    /// why its runtime could not say, within `limit`, which stops the
-    /// runtime calls still running.
+    /// What the containers of each workspace whose project may run use,
+    /// and those of each CI job on the API at its `job_hosts` entry, or why
+    /// its runtime could not say, within `limit`, which stops the runtime
+    /// calls still running.
     pub async fn container_usage(
         &self,
         limit: Duration,
         owner: &ContainerOwner,
+        job_hosts: &BTreeSet<String>,
     ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
         let recorded = records::list(&self.store.state(), None);
         let active: Vec<ContainerProject> = (recorded.into_iter())
@@ -45,7 +47,7 @@ impl Leases {
         };
         // Each read samples for a second, so they run at once.
         let read = async {
-            let (mut usage, jobs) = tokio::join!(projects, read_jobs(environment, owner));
+            let (mut usage, jobs) = tokio::join!(projects, read_jobs(job_hosts, owner));
             usage.extend(jobs?);
             Ok(usage)
         };
@@ -59,18 +61,15 @@ impl Leases {
 }
 
 /// What the running containers of each CI job `owner` ran use, by the job's
-/// space, on each runtime that serves its API here, whichever runtime the
-/// machine runs jobs on now. Fails when a runtime cannot list them, since
-/// no job's usage would then be complete.
+/// space, on the APIs at `job_hosts`, where the jobs started them. Fails
+/// when one cannot list them, since its jobs' usage would then be missing.
 async fn read_jobs(
-    environment: &Environment,
+    job_hosts: &BTreeSet<String>,
     owner: &ContainerOwner,
 ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
     let mut usage = Vec::new();
-    for runtime in ContainerRuntime::ALL {
-        let Some(engine) = Engine::reachable(runtime, environment).await else {
-            continue;
-        };
+    for docker_host in job_hosts {
+        let engine = Engine::at(docker_host).await?;
         let groups = (jobs::running_job_containers(&engine, owner).await)
             .context("list the containers of CI jobs")?;
         usage.extend(api::grouped_usage(&engine, groups).await);

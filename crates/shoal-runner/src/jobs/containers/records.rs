@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::containers::JobContainerRemoval;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::containers::ContainerRuntime;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
@@ -24,7 +23,7 @@ shoal_store::stored_record! {
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredContainerJob {
     workspace_id: SpaceId,
-    runtime: ContainerRuntime,
+    docker_host: String,
     removal: Option<StoredRemoval>,
 }
 
@@ -40,8 +39,8 @@ struct StoredRemoval {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerJob {
     pub space: SpaceId,
-    /// The runtime it started its containers on.
-    pub runtime: ContainerRuntime,
+    /// The `DOCKER_HOST` of the API it started its containers on.
+    pub docker_host: String,
     /// What removing its containers deletes, once a removal started: once
     /// the containers go, nothing else names their volumes and networks.
     pub removal: Option<JobContainerRemoval>,
@@ -51,7 +50,7 @@ impl StoredContainerJob {
     fn of(job: &ContainerJob) -> Self {
         Self {
             workspace_id: job.space.clone(),
-            runtime: job.runtime,
+            docker_host: job.docker_host.clone(),
             removal: job.removal.as_ref().map(|removal| StoredRemoval {
                 containers: removal.containers.clone(),
                 volumes: removal.volumes.clone(),
@@ -63,7 +62,7 @@ impl StoredContainerJob {
     fn job(&self) -> ContainerJob {
         ContainerJob {
             space: self.workspace_id.clone(),
-            runtime: self.runtime,
+            docker_host: self.docker_host.clone(),
             removal: self.removal.as_ref().map(|removal| JobContainerRemoval {
                 containers: removal.containers.clone(),
                 volumes: removal.volumes.clone(),

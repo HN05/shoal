@@ -2,12 +2,12 @@
 //! through the runtime's API, and Shoal finds them by the labels it gave
 //! them, so it removes exactly a job's containers, with their volumes and
 //! networks.
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use shoal_daemon_base::containers::{
-    ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval, JobRuntime,
+    ContainerOwner, JOB_DAEMON_LABEL, JOB_SPACE_LABEL, JobContainerRemoval,
 };
 use shoal_ids::space_ids::SpaceId;
 
@@ -18,11 +18,17 @@ use shoal_protocol::containers::ContainerRuntime;
 /// The networks every runtime has, which no job removes.
 const SHARED_NETWORKS: [&str; 4] = ["bridge", "host", "none", "podman"];
 
+/// How long each request about CI jobs' containers may take: generous,
+/// since a container's deletion waits for it to stop, but bounded, so an
+/// API that stops answering never holds up the runner.
+const JOB_REQUEST_LIMIT: Duration = Duration::from_secs(120);
+
 impl Leases {
-    /// The runtime that runs CI jobs' containers: the machine's runtime,
-    /// else the first that serves its API here. None where no runtime does,
-    /// since forgejo-runner starts containers only through the API.
-    pub async fn job_container_runtime(&self) -> Option<JobRuntime> {
+    /// The `DOCKER_HOST` of the runtime that runs CI jobs' containers: the
+    /// machine's runtime, else the first that serves its API here. None
+    /// where no runtime does, since forgejo-runner starts containers only
+    /// through the API.
+    pub async fn job_container_host(&self) -> Option<String> {
         let configured = self.config.current().machine.containers.runtime;
         let runtimes = match configured {
             Some(runtime) => vec![runtime],
@@ -30,68 +36,76 @@ impl Leases {
         };
         for runtime in runtimes {
             if let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await {
-                let docker_host = engine.docker_host();
-                return Some(JobRuntime {
-                    runtime,
-                    docker_host,
-                });
+                return Some(engine.docker_host());
             }
         }
         None
     }
 
     /// What removing the containers of the CI job in `space` that `owner`
-    /// ran on `runtime` deletes, by what the runtime lists now.
+    /// ran on the API at `docker_host` deletes, by what it lists now.
     pub async fn job_container_removal(
         &self,
-        runtime: ContainerRuntime,
+        docker_host: &str,
         owner: &ContainerOwner,
         space: &SpaceId,
     ) -> Result<JobContainerRemoval> {
-        let engine = self.job_engine(runtime).await?;
-        let listed = list(&engine).await?;
-        let jobs = job_containers(&listed, owner);
-        Ok(jobs
-            .get(space)
-            .map_or_else(Default::default, |containers| removal_of(containers)))
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            let listed = list(&engine).await?;
+            let jobs = job_containers(&listed, owner);
+            Ok(jobs
+                .get(space)
+                .map_or_else(Default::default, |containers| removal_of(containers)))
+        })
+        .await
     }
 
     /// The spaces of the CI jobs that `owner` ran whose containers a
-    /// runtime that serves its API here lists, running or not, with that
-    /// runtime.
+    /// runtime that serves its API here lists, running or not, with the
+    /// `DOCKER_HOST` of that API.
     pub async fn job_container_spaces(
         &self,
         owner: &ContainerOwner,
-    ) -> Result<Vec<(ContainerRuntime, SpaceId)>> {
-        let mut spaces = Vec::new();
-        for runtime in ContainerRuntime::ALL {
-            let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await else {
-                continue;
-            };
-            let listed = list(&engine).await?;
-            let jobs = job_containers(&listed, owner).into_keys();
-            spaces.extend(jobs.map(|space| (runtime, space)));
-        }
-        Ok(spaces)
+    ) -> Result<Vec<(String, SpaceId)>> {
+        bounded(async {
+            let mut spaces = Vec::new();
+            for runtime in ContainerRuntime::ALL {
+                let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await else {
+                    continue;
+                };
+                let listed = list(&engine).await?;
+                let jobs = job_containers(&listed, owner).into_keys();
+                spaces.extend(jobs.map(|space| (engine.docker_host(), space)));
+            }
+            Ok(spaces)
+        })
+        .await
     }
 
-    /// Delete the containers of `removal` on `runtime`, then their volumes
-    /// and networks.
+    /// Delete the containers of `removal` on the API at `docker_host`, then
+    /// their volumes and networks.
     pub async fn remove_job_containers(
         &self,
-        runtime: ContainerRuntime,
+        docker_host: &str,
         removal: &JobContainerRemoval,
     ) -> Result<()> {
-        let engine = self.job_engine(runtime).await?;
-        remove(&engine, removal).await
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            remove(&engine, removal).await
+        })
+        .await
     }
+}
 
-    /// The API of `runtime`, which fails while it serves none here: what a
-    /// job left there is only gone once it answers again.
-    async fn job_engine(&self, runtime: ContainerRuntime) -> Result<Engine> {
-        (Engine::reachable(runtime, self.config.inherited()).await)
-            .with_context(|| format!("{runtime} serves no API on this machine"))
-    }
+/// `request`, which fails once it outlasts [`JOB_REQUEST_LIMIT`].
+async fn bounded<T>(request: impl Future<Output = Result<T>>) -> Result<T> {
+    (tokio::time::timeout(JOB_REQUEST_LIMIT, request).await).with_context(|| {
+        format!(
+            "the container API did not answer within {} seconds",
+            JOB_REQUEST_LIMIT.as_secs()
+        )
+    })?
 }
 
 /// The IDs of the running containers of each CI job `owner` ran, by the

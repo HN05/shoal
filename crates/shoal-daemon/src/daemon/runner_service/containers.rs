@@ -2,32 +2,31 @@
 //! and the daemon's state directory marks as its own.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::containers::{ContainerOwner, JobContainerRemoval, JobRuntime};
+use shoal_daemon_base::containers::{ContainerOwner, JobContainerRemoval};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::containers::ContainerRuntime;
 use shoal_runner::daemon::JobContainers;
 
 use crate::daemon::Manager;
 
 impl JobContainers for Manager {
-    fn job_runtime(&self) -> BoxFuture<'_, Option<JobRuntime>> {
-        Box::pin(self.leases.job_container_runtime())
+    fn container_host(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(self.leases.job_container_host())
     }
 
     fn job_container_removal<'a>(
         &'a self,
-        runtime: ContainerRuntime,
+        docker_host: &'a str,
         space: &'a SpaceId,
     ) -> BoxFuture<'a, Result<JobContainerRemoval>> {
         Box::pin(async move {
             let owner = self.container_owner();
-            self.leases
-                .job_container_removal(runtime, &owner, space)
+            (self.leases)
+                .job_container_removal(docker_host, &owner, space)
                 .await
         })
     }
 
-    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(ContainerRuntime, SpaceId)>>> {
+    fn job_container_spaces(&self) -> BoxFuture<'_, Result<Vec<(String, SpaceId)>>> {
         Box::pin(async move {
             let owner = self.container_owner();
             self.leases.job_container_spaces(&owner).await
@@ -36,10 +35,10 @@ impl JobContainers for Manager {
 
     fn remove_job_containers<'a>(
         &'a self,
-        runtime: ContainerRuntime,
+        docker_host: &'a str,
         removal: &'a JobContainerRemoval,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.leases.remove_job_containers(runtime, removal))
+        Box::pin(self.leases.remove_job_containers(docker_host, removal))
     }
 }
 

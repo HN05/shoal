@@ -226,10 +226,24 @@ async fn a_failed_listing_of_ci_jobs_containers_fails_the_whole_reading() {
         500,
         r#"{"message": "database is locked"}"#,
     )]);
-    let owner = shoal_daemon_base::containers::ContainerOwner::of_state(Path::new("/state"));
-    let read = super::super::read_jobs(&engine.environment, &owner);
-    let error = format!("{:#}", read.await.unwrap_err());
+    let hosts = std::collections::BTreeSet::from([engine.engine().await.docker_host()]);
+    let error = super::super::read_jobs(&hosts, &job_owner()).await;
+    let error = format!("{:#}", error.unwrap_err());
     assert!(error.contains("database is locked"), "{error}");
+}
+
+#[tokio::test]
+async fn a_ci_job_s_runtime_that_does_not_answer_fails_the_whole_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = format!("unix://{}", dir.path().join("docker.sock").display());
+    let hosts = std::collections::BTreeSet::from([gone]);
+    let error = super::super::read_jobs(&hosts, &job_owner()).await;
+    let error = format!("{:#}", error.unwrap_err());
+    assert!(error.contains("does not answer"), "{error}");
+}
+
+fn job_owner() -> shoal_daemon_base::containers::ContainerOwner {
+    shoal_daemon_base::containers::ContainerOwner::of_state(Path::new("/state"))
 }
 
 #[tokio::test]

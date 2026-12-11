@@ -455,17 +455,19 @@ finished.
 
 The end of every job removes its containers with their volumes and networks,
 as forgejo-runner may not have, after a kill or a crash. Before a job starts
-containers, the runner records the job with the runtime it starts them on.
-Each removal lists the containers on that runtime, so a job keeps its
-runtime when the machine's changes. A removal records what it deletes before
-it deletes anything, since the volumes and networks carry no label and only
-the containers name them. The record goes once the job has ended and its
-containers are gone. A removal while the runtime does not answer fails, and
-the record keeps the job's containers for a later pass.
+containers, the runner records the job with the `DOCKER_HOST` of the API it
+starts them on. Each removal lists the containers there, so a job keeps its
+API when the machine's runtime or Docker context changes. A removal records
+what it deletes before it deletes anything, since the volumes and networks
+carry no label and only the containers name them. The record goes once the
+job has ended and its containers are gone. A removal fails while the API
+does not answer, or once a request outlasts a generous limit, and the record
+keeps the job's containers for a later pass. A stop that fails to remove
+them goes on to stop the job's processes.
 
 Each pass of the runner also removes the containers of every job no claim
 holds: those of each record a failed or cut-short removal left, and those a
-runtime lists for a job its daemon labelled but no record names, as a
+runtime's API lists for a job its daemon labelled but no record names, as a
 container a step started after its job's removal. The pass lists the
 containers before it reads the claims and records. A job's claim and record
 come before its containers, so a job it lists that neither holds has ended.

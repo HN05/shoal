@@ -2,7 +2,6 @@ use std::collections::HashSet;
 
 use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::containers::ContainerRuntime::{Docker, Podman};
 use shoal_protocol::model::QueuedJob;
 
 use super::{records, records::ContainerJob, unclaimed};
@@ -12,10 +11,13 @@ fn space(name: &str) -> SpaceId {
     SpaceId::from(name.to_owned())
 }
 
-fn job(name: &str, runtime: shoal_protocol::containers::ContainerRuntime) -> ContainerJob {
+const DOCKER: &str = "unix:///var/run/docker.sock";
+const PODMAN: &str = "unix:///run/user/501/podman/podman.sock";
+
+fn job(name: &str, docker_host: &str) -> ContainerJob {
     ContainerJob {
         space: space(name),
-        runtime,
+        docker_host: docker_host.to_owned(),
         removal: None,
     }
 }
@@ -24,18 +26,18 @@ fn job(name: &str, runtime: shoal_protocol::containers::ContainerRuntime) -> Con
 fn the_sweep_takes_the_recorded_and_listed_jobs_no_claim_holds() {
     let cut_short = ContainerJob {
         removal: Some(Runtime::removal(&space("cut-short"))),
-        ..job("cut-short", Podman)
+        ..job("cut-short", PODMAN)
     };
-    let recorded = vec![cut_short.clone(), job("claimed", Docker)];
+    let recorded = vec![cut_short.clone(), job("claimed", DOCKER)];
     let listed = vec![
-        (Docker, space("cut-short")),
-        (Docker, space("orphan")),
-        (Podman, space("listed-claimed")),
+        (DOCKER.to_owned(), space("cut-short")),
+        (DOCKER.to_owned(), space("orphan")),
+        (PODMAN.to_owned(), space("listed-claimed")),
     ];
     let claimed = HashSet::from([space("claimed"), space("listed-claimed")]);
     assert_eq!(
         unclaimed(recorded, listed, &claimed),
-        [cut_short, job("orphan", Docker)]
+        [cut_short, job("orphan", DOCKER)]
     );
 }
 
@@ -63,7 +65,7 @@ async fn the_sweep_spares_the_containers_of_a_claimed_job() {
         .record_claim("claimed", &docker_job(), None, None)
         .await;
     let runner = &fixture.runner;
-    (runner.record_container_job(&claim.workspace_id, Docker))
+    (runner.record_container_job(&claim.workspace_id, DOCKER))
         .await
         .unwrap();
     *runtime.spaces.lock().unwrap() = vec![claim.workspace_id.clone(), space("orphan")];
@@ -81,7 +83,7 @@ async fn a_removal_cut_short_finishes_from_its_record_once_the_containers_are_go
     let fixture = fixture(&runtime).await;
     let runner = &fixture.runner;
     let ended = space("ended");
-    runner.record_container_job(&ended, Docker).await.unwrap();
+    runner.record_container_job(&ended, DOCKER).await.unwrap();
     *runtime.spaces.lock().unwrap() = vec![ended.clone()];
     *runtime.refusing.lock().unwrap() = true;
 

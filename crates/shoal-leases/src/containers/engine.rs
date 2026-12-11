@@ -40,6 +40,19 @@ impl Engine {
         None
     }
 
+    /// The API that `docker_host` names, which fails unless it answers.
+    pub(super) async fn at(docker_host: &str) -> Result<Self> {
+        let socket = (docker_host.strip_prefix("unix://"))
+            .with_context(|| format!("{docker_host} names no Unix socket"))?;
+        let engine = Self {
+            socket: PathBuf::from(socket),
+        };
+        if !engine.answers().await {
+            bail!("the container API at {docker_host} does not answer");
+        }
+        Ok(engine)
+    }
+
     /// Whether the API answers its ping within [`PING_LIMIT`], so a socket
     /// that accepts but never answers leaves time to run the commands.
     async fn answers(&self) -> bool {
