@@ -1,5 +1,8 @@
 //! Following the hub's version once the hub refuses this machine's.
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anyhow::Result;
 use shoal_core::{
@@ -23,6 +26,7 @@ use crate::{
     log,
     membership::{self, Joined},
     rollouts::homebrew_reaches,
+    updating::HubRelease,
 };
 
 /// How long this machine waits before acting again on a version it did not
@@ -125,9 +129,26 @@ impl Hub {
             .map_or(Updates::Manual, |way| updates(&way))
     }
 
+    /// Follow the hub that refused the link of `member` to its `release`,
+    /// as [`Self::follow_hub`] does, in the background. A download may
+    /// outlast the silence after which the hub counts the machine dark, so
+    /// the link goes on proving its key to the hub meanwhile.
+    pub(super) fn follow_hub_meanwhile(
+        self: &Arc<Self>,
+        daemon: &Arc<dyn Daemon>,
+        member: Option<&MemberId>,
+        release: HubRelease,
+    ) {
+        let (hub, daemon, member) = (self.clone(), daemon.clone(), member.cloned());
+        tokio::spawn(async move {
+            let HubRelease { version, schema } = release;
+            (hub.follow_hub(&*daemon, member.as_ref(), &version, schema)).await;
+        });
+    }
+
     /// Follow the hub that refused the link of `member` to its `version`,
     /// whose state version is `schema`, at most once per [`RETRY`].
-    pub(super) async fn follow_hub(
+    async fn follow_hub(
         &self,
         daemon: &dyn Daemon,
         member: Option<&MemberId>,

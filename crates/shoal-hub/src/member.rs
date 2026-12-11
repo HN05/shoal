@@ -476,7 +476,7 @@ impl Hub {
                     refused,
                     member: plan_member(&attempt),
                 };
-                return self.refused(&**daemon, &route, refused).await;
+                return self.refused(daemon, &route, refused).await;
             }
             Err(error) => return self.link_failed(&error),
         };
@@ -633,9 +633,14 @@ impl Hub {
     /// Back off after the hub's refusal, telling the user. A revocation
     /// that came sealed, which only the hub can send, is recorded, so the
     /// link waits for a new join; a refusal of this machine's version, with
-    /// the hub's signed, follows the hub to it; any other refusal is tried
-    /// again.
-    async fn refused(&self, daemon: &dyn Daemon, route: &Route, refused: HubRefusal<'_>) -> Kept {
+    /// the hub's signed, follows the hub to it in the background; any other
+    /// refusal is tried again.
+    async fn refused(
+        self: &Arc<Self>,
+        daemon: &Arc<dyn Daemon>,
+        route: &Route,
+        refused: HubRefusal<'_>,
+    ) -> Kept {
         let HubRefusal {
             refused:
                 LinkRefused {
@@ -663,14 +668,13 @@ impl Hub {
                 schema: hub.schema,
             };
             self.member.refused_for(&text, release.clone());
-            self.follow_hub(daemon, member, &release.version, release.schema)
-                .await;
+            self.follow_hub_meanwhile(daemon, member, release);
             return Kept::Failed;
         }
         self.member.down(Some(text));
         if sealed || self.member.unsealed_alert.due() {
             self.notify(
-                daemon,
+                &**daemon,
                 About::named(None),
                 AlertKind::HubRefused,
                 message.to_string(),
