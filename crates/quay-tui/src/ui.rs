@@ -1,3 +1,4 @@
+mod field;
 mod markdown;
 mod text;
 mod theme;
