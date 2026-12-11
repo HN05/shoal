@@ -121,12 +121,14 @@ fn can_idle(class: &str) -> bool {
     )
 }
 
+const SW_LID: u64 = 1 << 0;
+
 fn has_lid(devices: &str) -> bool {
     (devices.lines())
         .filter_map(|line| line.strip_prefix("B: SW="))
         .filter_map(|bitmap| bitmap.split_whitespace().last())
         .filter_map(|word| u64::from_str_radix(word, 16).ok())
-        .any(|switches| switches & 1 == 1)
+        .any(|switches| switches & SW_LID != 0)
 }
 
 #[cfg(test)]
