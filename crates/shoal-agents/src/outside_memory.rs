@@ -121,6 +121,11 @@ pub(crate) fn kept_margin<'a>(origins: impl Iterator<Item = &'a Origin>, now: Un
     margin_of(kept.map(Origin::growth))
 }
 
+/// The origins `state` keeps, which a replay reads.
+pub(crate) fn origins(state: &State) -> Vec<Origin> {
+    state.all::<OriginKind>().copied().collect()
+}
+
 /// The margin that the `growths` of the kept origins set.
 fn margin_of(growths: impl Iterator<Item = u64>) -> u64 {
     let growths: Vec<f64> = growths.map(|growth| growth as f64).collect();

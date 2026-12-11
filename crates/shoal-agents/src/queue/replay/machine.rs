@@ -14,7 +14,7 @@ use shoal_schedule::{
 
 use super::estimator::{Ended, Estimator};
 use super::report::Tallies;
-use super::{Arrival, Memory, Report, band, ranked, reason};
+use super::{Arrival, Memory, Outside, Report, band, ranked, reason};
 use crate::capacity::{self, Activity, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
@@ -25,6 +25,7 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
 
+mod outside;
 mod protection;
 
 /// Where a piece of work stands.
@@ -247,6 +248,7 @@ impl Work {
 pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
+    outside: outside::Followed,
     /// In the order it arrives.
     work: Vec<Work>,
     /// The index of the next work to arrive.
@@ -265,7 +267,7 @@ struct Pass {
 
 impl Machine {
     pub(super) fn new(
-        memory: Memory,
+        (memory, outside): (Memory, Outside),
         arrivals: Vec<Arrival>,
         estimator: Estimator,
         start: UnixTime,
@@ -282,6 +284,7 @@ impl Machine {
         Self {
             now: start,
             memory,
+            outside: outside::Followed::new(outside),
             work,
             next: 0,
             spaces: HashMap::new(),
@@ -305,6 +308,7 @@ impl Machine {
     pub(super) fn step(&mut self, scheduler: &dyn Scheduler, step: Duration) {
         self.arrive();
         self.finish();
+        self.outside.follow(self.now);
         self.end_long_pauses();
         self.protect(scheduler);
         let pass = self.pass(scheduler);
@@ -399,7 +403,7 @@ impl Machine {
             .filter(|work| work.agent() && !work.arrival.light)
             .filter(|work| matches!(work.state, State::Running { .. }))
             .count();
-        let recovered = self.used() <= self.memory.work;
+        let recovered = self.in_use() <= self.memory.work;
         let admission = limits::admit(&vec![None; heavy], &waiting, &limits, recovered);
         Pass { admission }
     }
@@ -495,15 +499,21 @@ impl Machine {
             .filter_map(|work| work.activity(self.now))
             .map(|activity| cap.activity(activity))
             .collect();
-        let used = self.used();
+        let in_use = self.in_use();
+        let margin = self.outside.margin(self.now);
+        let outside = self.outside.growth(self.now).saturating_add(margin);
         let sample = HostSample {
-            memory: match used <= self.memory.work {
+            memory: match in_use <= self.memory.work {
                 true => MemoryState::Healthy,
                 false => MemoryState::Unhealthy,
             },
-            memory_room: Some(self.memory.work.saturating_sub(used)),
+            memory_room: Some(
+                self.memory
+                    .work
+                    .saturating_sub(in_use.saturating_add(margin)),
+            ),
             disk: None,
-            outside_room: None,
+            outside_room: Some(self.memory.work.saturating_sub(outside)),
         };
         let overload = Overload::default();
         let counted = || capacity::Agents::count(activities.iter().copied());
@@ -559,6 +569,12 @@ impl Machine {
         MachineCap::at(self.memory.work)
     }
 
+    /// The memory in use: what the running work holds, and how far memory
+    /// outside it grew.
+    pub(super) fn in_use(&self) -> u64 {
+        self.used().saturating_add(self.outside.growth(self.now))
+    }
+
     /// The memory the running work holds.
     fn used(&self) -> u64 {
         (self.work.iter())
@@ -583,7 +599,7 @@ impl Machine {
             self.tallies.held(reason, step);
         }
         if memory_waits {
-            let free = self.memory.work.saturating_sub(self.used());
+            let free = self.memory.work.saturating_sub(self.in_use());
             self.tallies.idle(free, step);
         }
     }

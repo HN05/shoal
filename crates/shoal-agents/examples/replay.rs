@@ -9,7 +9,7 @@ use serde::Serialize;
 use shoal_agents::queue::replay::{self, Estimates, Memory, Report, Waits, recording};
 
 /// The schemas whose records the recording reads.
-const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
 
 /// What the command line asks for.
 struct Options {

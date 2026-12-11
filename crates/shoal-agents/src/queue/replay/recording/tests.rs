@@ -67,6 +67,7 @@ fn a_command_runs_as_the_run_of_its_key_that_started_nearest_its_start() {
         waits: vec![started(WaitKind::Command, "work", 1000)],
         runs: vec![run(400, 60, 9), run(1010, 300, 5), run(5000, 60, 7)],
         agent_ends: Vec::new(),
+        origins: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -96,6 +97,7 @@ fn a_command_whose_run_the_store_lost_is_left_out() {
         waits: vec![started(WaitKind::Command, "work", 1000)],
         runs: vec![run(1000 + 31 * 60, 60, 9)],
         agent_ends: Vec::new(),
+        origins: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -134,6 +136,7 @@ fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
             stopped(9000, RunStop::Other),
         ],
         agent_ends: Vec::new(),
+        origins: Vec::new(),
     };
 
     let (recording, left_out) = recording(recorded, MEMORY);
@@ -159,6 +162,7 @@ fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
         waits: vec![started(WaitKind::Command, "work", 1000)],
         runs: vec![run(100, 60, 3), run(300, 60, 3), run(1010, 300, 5)],
         agent_ends: Vec::new(),
+        origins: Vec::new(),
     };
 
     let (recording, _) = recording(recorded, MEMORY);
@@ -184,6 +188,7 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
             ("work".into(), at(1600)),
             ("work".into(), at(2000)),
         ],
+        origins: Vec::new(),
     };
 
     let (recording, _) = recording(recorded, MEMORY);
@@ -194,5 +199,34 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
     assert_eq!(
         ran,
         [(2 * GIB, Some(Duration::from_secs(600))), (2 * GIB, None)]
+    );
+}
+
+#[test]
+fn origins_before_the_first_arrival_start_the_margin_and_later_ones_its_growth() {
+    let origin = |seconds, outside| Origin {
+        at: at(seconds),
+        outside,
+        highest: outside,
+    };
+    let recorded = Recorded {
+        waits: vec![started(WaitKind::Command, "work", 1000)],
+        runs: vec![run(1010, 300, 5)],
+        agent_ends: Vec::new(),
+        origins: vec![
+            origin(1300, 9),
+            origin(400, 7),
+            origin(1000, 6),
+            origin(1600, 5),
+        ],
+    };
+
+    let (recording, _) = recording(recorded, MEMORY);
+
+    assert_eq!(recording.outside.before, [origin(400, 7)]);
+    let growth = |seconds, growth| (at(seconds), growth);
+    assert_eq!(
+        recording.outside.growth,
+        [growth(1000, 0), growth(1300, 3), growth(1600, 0)]
     );
 }

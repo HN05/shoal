@@ -1205,7 +1205,10 @@ as the journal records them, or else until the replay ends.
 The simulated machine has the memory below the warning threshold that the
 replay is given, and the level past which memory is critical, since the store
 records neither. It reads its memory as the peaks of the work it runs, each
-held from the work's start. Each build is predicted to take as long as its
+held from the work's start, plus how far memory outside Shoal grew past its
+first origin in the replay, from each later origin on. The origins before the
+first arrival start its margin, and the replay's own readings add to it as the
+overload monitor's do. Each build is predicted to take as long as its
 recorded run took. Each step of a few seconds, shorter than the
 stagger, makes one admission pass. A displaced command pauses, as on Linux
 with swap on disk to spare, and stops once its pause lasts too long. Idle
