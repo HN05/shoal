@@ -1288,6 +1288,24 @@ fn a_won_start_whose_launch_waits_claims_its_memory_once() {
 }
 
 #[test]
+fn a_won_starts_launch_takes_the_slot_its_claim_holds() {
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        global: Some(1),
+        won: vec![won_start("won", urgent)],
+        ..room_beside(Vec::new())
+    };
+    let launch = ranked(
+        waiting(&[("won", "a")]).remove(0),
+        Priority::URGENT,
+        Tier::New,
+    );
+    let claim = [Some("a".into())];
+    let pass = super::admit(&claim, &[launch], &limits, false);
+    assert_eq!(pass.admitted, ["won"]);
+}
+
+#[test]
 fn a_won_start_keeps_its_room_from_the_waiting_entries() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
