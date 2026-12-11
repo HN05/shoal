@@ -1,7 +1,6 @@
 //! How this machine numbers its spaces while it takes part in a hub: from
 //! the spares the hub keeps for it, so a new space never waits for the hub.
 use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::notifications::About;
@@ -243,10 +242,14 @@ fn free_spare(read: &Read<'_>) -> Result<Option<SpaceNumber>> {
 
 /// The number above the highest any space here holds.
 fn above_highest(read: &Read<'_>) -> Result<SpaceNumber> {
-    let highest: Option<SpaceNumber> =
-        read.query_row("SELECT MAX(number) FROM space_numbers", [], |row| {
+    let requested: Option<SpaceNumber> =
+        read.query_row("SELECT MAX(number) FROM space_number_holds", [], |row| {
             row.get(0)
         })?;
+    let here = shoal_store::spaces::numbers_held(read.state())
+        .into_iter()
+        .max();
+    let highest = requested.max(here);
     // A number spent on a pooled start counts as held here, since the
     // answer that tells this machine the hub took it may not have come.
     let spent = read.state().all::<SpentKind>().map(|spent| spent.number);
@@ -267,7 +270,7 @@ fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) {
 /// spends, unless a space here holds it.
 fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     match remove_kept(tx, id) {
-        Some(number) if !held(tx, number)? => Ok(Some(number)),
+        Some(number) if !held(&tx.read(), number)? => Ok(Some(number)),
         _ => Ok(None),
     }
 }
@@ -360,7 +363,7 @@ fn renumber(
         }
         // The hub gives no number this machine reports it holds, so a space
         // recorded here since its last report holds this one.
-        if held(tx, *number)? {
+        if held(&tx.read(), *number)? {
             log!(
                 "hub: space {space} keeps {from} while a space here holds {number}",
                 from = Selector::from(from),
@@ -391,7 +394,7 @@ fn renumber_reserved(
     for moved in reserved {
         // As for a space, a number recorded here since the last report
         // keeps the reservation where it is until the hub gives another.
-        if held(tx, moved.to)? {
+        if held(&tx.read(), moved.to)? {
             log!(
                 "hub: {} stays reserved while {} is held here",
                 Selector::from(moved.from),
@@ -412,12 +415,13 @@ fn renumber_reserved(
 
 /// Whether a space here, or a request that outlives its space, holds
 /// `number`.
-fn held(tx: &Connection, number: SpaceNumber) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM space_numbers WHERE number=?1)",
+fn held(db: &Read<'_>, number: SpaceNumber) -> Result<bool> {
+    let request = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM space_number_holds WHERE number=?1)",
         [number],
         |row| row.get(0),
-    )?)
+    )?;
+    Ok(request || shoal_store::spaces::holds_number(db.state(), number))
 }
 
 /// Stop numbering spaces and alerts from a hub's sequence, unless this
