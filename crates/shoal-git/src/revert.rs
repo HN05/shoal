@@ -100,7 +100,7 @@ pub async fn revert(
     publishing: &Publishing,
 ) -> Result<Reverted> {
     let run = |command| run_in(repo, publishing, command);
-    if committed_before(repo, reverting).await? {
+    if committed(repo, reverting.message, reverting.start).await? {
         return Ok(Reverted::Committed);
     }
     if in_progress(repo).await? {
@@ -135,19 +135,19 @@ pub async fn revert(
     Ok(Reverted::Committed)
 }
 
-/// Whether HEAD is the revert an earlier run committed on the start
-/// commit, refusing a worktree whose HEAD is neither that nor the start.
-async fn committed_before(repo: &Path, reverting: &Reverting<'_>) -> Result<bool> {
+/// Whether HEAD of the worktree at `repo` is the revert with `message`
+/// that an earlier run committed on `start`, refusing a worktree whose
+/// HEAD is neither that nor `start`.
+pub async fn committed(repo: &Path, message: &str, start: &CommitId) -> Result<bool> {
     let head = CommitId::from(crate::run(repo, &["rev-parse", "HEAD"]).await?.trim());
-    if head == *reverting.start {
+    if head == *start {
         return Ok(false);
     }
     let parents = parents(repo, &head).await?;
-    let message = crate::run(repo, &["log", "-1", "--format=%B", head.as_str()]).await?;
+    let made = crate::run(repo, &["log", "-1", "--format=%B", head.as_str()]).await?;
     ensure!(
-        parents == [reverting.start.clone()] && message.trim() == reverting.message.trim(),
-        "the worktree moved from {} to {head}, so Shoal cannot tell whether the revert was made",
-        reverting.start
+        parents == [start.clone()] && made.trim() == message.trim(),
+        "the worktree moved from {start} to {head}, so Shoal cannot tell whether the revert was made"
     );
     Ok(true)
 }

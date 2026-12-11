@@ -14,7 +14,8 @@ use git::revert::{Merge, Merged, Publishing, Reverted, Reverting};
 impl Spaces {
     /// Commit the revert of `merged`'s merge with `message` on `start`,
     /// the worktree's HEAD before the revert began, unless an earlier
-    /// call committed it there. The lifecycle reservation and the
+    /// call committed it there, whatever state its end left the workspace
+    /// in. The lifecycle reservation and the
     /// repository's Git gate exclude removal, renames and restores
     /// meanwhile. A worktree that is no longer the recorded one, or is off
     /// its branch, is refused before Git changes anything, and a revert
@@ -25,7 +26,14 @@ impl Spaces {
         selector: &SpaceSelector,
         (merged, message, start): (&MergeFacts, &str, &CommitId),
     ) -> Result<()> {
-        let id = self.workspace(selector).await?.id;
+        let workspace = self.workspace(selector).await?;
+        // A crash between the commit and the reservation's release leaves
+        // the workspace failed, which the reservation refuses: the commit
+        // it holds must still count as the revert.
+        if git::revert::committed(&workspace.path, message, start).await? {
+            return Ok(());
+        }
+        let id = workspace.id;
         let reserved = self
             .reserve_lifecycle(&id, WorkspaceState::Updating)
             .await?;

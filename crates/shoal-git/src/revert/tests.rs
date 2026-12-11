@@ -318,12 +318,14 @@ async fn a_committed_revert_is_not_made_again() {
     reverted_from(&repo, &merge, "Revert", &start)
         .await
         .unwrap();
-    let committed = head(&repo);
+    let made = head(&repo);
+    assert!(committed(&repo, "Revert", &start).await.unwrap());
+    assert!(!committed(&repo, "Revert", &made).await.unwrap());
     let again = reverted_from(&repo, &merge, "Revert", &start)
         .await
         .unwrap();
     assert_eq!(again, Reverted::Committed);
-    assert_eq!(head(&repo), committed);
+    assert_eq!(head(&repo), made);
 }
 
 async fn a_worktree_off_its_start_commit_refuses_the_revert() {
