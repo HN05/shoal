@@ -169,10 +169,15 @@ record of a main agent, among the space's newest thousand records.
 an entry the log derives, which the journal never holds. Each start, as a
 restore, a fork or a move makes, runs an execution of its own, and its
 first turn is that of its execution's first record of a main agent. The
-entry takes the sequence number and time of the turn's first record, so
-it follows the start and lies among the events by when the reading
-recorded it. A log that follows the space shows it once the reading
-records the turn, since the records' write changes the store.
+entry takes that record's sequence number and time, so it follows the
+start and lies among the events by when the reading recorded it. A
+subagent's record of the turn may come earlier, as when a reading at
+startup completes it while the main agent's response stays open. The turn
+is no turn before its main agent's record, so the entry never takes an
+earlier place, past which a followed log has printed. A log that follows
+the space shows the entry once the reading records the turn, since the
+records' write changes the store. The entry names the space by the name
+the agent's start recorded.
 
 A log reads the space's records from the oldest start it shows to the
 last entry of the change log that its read of the journal saw. A turn

@@ -84,7 +84,7 @@ fn records_of_subagents_alone_make_no_turn() {
 }
 
 #[test]
-fn each_execution_shows_its_own_first_turn() {
+fn each_execution_shows_its_own_first_turn_from_its_main_agents_first_record() {
     let records = [
         record(1, "e1", Agent::Main, 7, tokens(1, 0, 0, 1)),
         record(2, "e1", Agent::Main, 8, tokens(1, 0, 0, 1)),
@@ -103,7 +103,7 @@ fn each_execution_shows_its_own_first_turn() {
     };
     assert_eq!(
         (shown("e1"), shown("e2")),
-        (Some((1, 7, 1)), Some((3, 8, 2)))
+        (Some((1, 7, 1)), Some((4, 8, 2)))
     );
 }
 

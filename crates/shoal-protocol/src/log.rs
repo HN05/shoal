@@ -55,7 +55,8 @@ pub enum LogEntry {
 /// the usage of the turn's responses.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct TurnEntry {
-    /// The change log entry of the turn's first usage record.
+    /// The change log entry of the usage of the turn's first response of
+    /// its main agent.
     pub id: EventCursor,
     pub created_at: UnixTime,
     pub space_id: SpaceId,

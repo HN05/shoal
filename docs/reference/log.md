@@ -26,7 +26,8 @@ each date.
 [event stream](#lines) gives it. A first turn, which the event stream lacks,
 is a line of `type` `turn`. It names its space by `space_id` and `name`, and
 gives the turn in `turn`, as `shoal status --json` gives it in `tokens`. Its
-`id` is the sequence number of the turn's first usage record.
+`id` is the sequence number of the usage record of the turn's first
+response of the main agent.
 
 ## Entries
 

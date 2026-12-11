@@ -18,8 +18,8 @@ pub(crate) struct Recorded {
     pub usage: Usage,
 }
 
-/// The first turn an execution's agent ran, with the entry of its first
-/// record, where a log shows it.
+/// The first turn an execution's agent ran, with the entry of its main
+/// agent's first record, which makes it a turn and where a log shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirstTurn {
     pub sequence: Sequence,
@@ -40,20 +40,21 @@ pub(crate) fn first_turns(
     records: &[Recorded],
     executions: &HashSet<ExecutionId>,
 ) -> HashMap<ExecutionId, FirstTurn> {
-    let mut firsts = HashMap::new();
-    for key in records.iter().filter_map(main_turn) {
+    let mut firsts: HashMap<ExecutionId, (TurnKey, &Recorded)> = HashMap::new();
+    for record in records {
+        let Some(key) = main_turn(record) else {
+            continue;
+        };
         if executions.contains(&key.execution) && !firsts.contains_key(&key.execution) {
-            firsts.insert(key.execution.clone(), key);
+            firsts.insert(key.execution.clone(), (key, record));
         }
     }
     (firsts.into_iter())
-        .filter_map(|(execution, key)| {
-            let first = records.iter().find(|record| key.holds(&record.usage))?;
-            let turn = summed(records, &key)?;
+        .filter_map(|(execution, (key, first))| {
             let first = FirstTurn {
                 sequence: first.sequence,
                 at: first.at,
-                turn,
+                turn: summed(records, &key)?,
             };
             Some((execution, first))
         })
