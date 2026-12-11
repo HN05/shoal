@@ -32,6 +32,22 @@ pub fn Sidebar() -> impl IntoView {
                 {move || projects.get().value.into_iter().map(project).collect_view()}
             </nav>
             <Inbox />
+            <footer class="sidebar-foot">
+                <button
+                    class="icon-button"
+                    title="Settings"
+                    on:click=move |_| shell.send(Msg::OpenSettings)
+                >
+                    {icons::settings()}
+                </button>
+                <button
+                    class="icon-button"
+                    title="Commands"
+                    on:click=move |_| shell.send(Msg::OpenPalette)
+                >
+                    {icons::list()}
+                </button>
+            </footer>
         </aside>
     }
 }

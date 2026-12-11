@@ -55,6 +55,12 @@ pub fn branch() -> impl IntoView {
     )
 }
 
+pub fn settings() -> impl IntoView {
+    icon(
+        r#"<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>"#,
+    )
+}
+
 pub fn close() -> impl IntoView {
     icon(r#"<path d="m6 6 12 12M18 6 6 18"/>"#)
 }

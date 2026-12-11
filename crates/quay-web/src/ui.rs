@@ -3,7 +3,10 @@
 mod draft;
 mod icons;
 mod items;
+mod notices;
+mod palette;
 mod panel;
+mod settings;
 mod shell;
 mod sidebar;
 mod thread;
@@ -30,6 +33,7 @@ fn Page(sample: Sample) -> impl IntoView {
     provide_context(shell);
     effects.into_iter().for_each(browser::run);
     shell.load_settings();
+    palette::bind_keys(shell);
     view! {
         <div
             class="app"
@@ -40,6 +44,9 @@ fn Page(sample: Sample) -> impl IntoView {
             <div class="scrim" on:click=move |_| shell.nav_sheet.set(false)></div>
             <MainPane />
             <panel::Panel />
+            <palette::Palette />
+            <settings::Settings />
+            <notices::Notices />
         </div>
     }
 }
