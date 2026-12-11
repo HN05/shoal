@@ -285,12 +285,18 @@ back in time:
 
 A build that fits beside the head leaves it more than its estimate, as its
 start needs. Below a CI job under a number or `dynamic` for
-`machine.max_jobs`, a CI job passes only by ending first: one beside it would
-still hold a job slot, or the busy CPU a further job waits for, at the
-booking. Only the head books, so the head's wait is bounded by its booking
-and the builds below it never push it back. A build without an expected duration
-never passes by its end, and a booking that is unknown leaves nothing beside
-it, so no build passes it.
+`machine.max_jobs`, a CI job passes only by ending first. One beside it would
+still hold a job slot at the booking, or, under `dynamic`, make the booked
+job a further one, which waits for the CPU where the first would not. Only
+the head books, so the head's wait is bounded by its booking and the builds
+below it never push it back. A build without an expected duration never
+passes by its end, and a booking that is unknown leaves nothing beside it, so
+no build passes it.
+
+A booking plans memory and the jobs' count, not the CPU. Agents, commands
+and processes outside Shoal all load the CPU, and nothing predicts by how
+much. Under `dynamic`, a booked CI job that is not the only job may still
+wait for a busy CPU, whatever passed beside it.
 
 While a build waits for memory, no heavy agent of its rank or lower starts:
 no launch, no restore and no pooled start. Each agent would hold memory
