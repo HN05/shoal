@@ -339,7 +339,10 @@ space's `agent_tool_calls` permission, as
 [Agent tool calls](permissions.md#agent-tool-calls) says. An elicitation
 becomes a `question` thread to the coordinator, the party that answers the
 agent's other questions. A request that waits ends with the turn: a cancel
-withdraws its approval request or thread.
+withdraws its approval request or thread. The wrapper waits for its
+requests to withdraw what they leave open before it exits, whether it stops
+the agent or the agent exits by itself. A wrapper that is killed leaves them
+open to the user.
 
 A stop cancels the agent's turn and closes its input before it stops the
 process, so the agent ends its turn cleanly. An interrupt reaches the wrapper

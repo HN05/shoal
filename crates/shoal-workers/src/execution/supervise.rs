@@ -428,6 +428,14 @@ impl Running<'_> {
         }
     }
 
+    /// Settle the requests of the agent the wrapper serves as client, once
+    /// its process exited by itself.
+    async fn exited(&self) {
+        if let Some(client) = self.client {
+            client.settle().await;
+        }
+    }
+
     /// Stop the command with `signal`, once its agent's session ended.
     async fn stop(&mut self, signal: Signal) -> Result<ExitStatus> {
         if let Some(client) = self.client {
@@ -464,6 +472,7 @@ async fn wait_for_child(
             Ok(()) = cancels.changed() => running.cancel_turn(),
             status = running.child.wait() => {
                 let status = status?;
+                running.exited().await;
                 let halt = (status.signal())
                     .and_then(Signal::from_named_raw)
                     .and_then(|signal| Halt::ended_by(signal, SignalTarget::Agent));

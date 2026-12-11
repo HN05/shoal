@@ -427,3 +427,29 @@ async fn a_stop_while_the_daemon_answers_withdraws_what_it_opens() {
     let withdrawn = std::iter::from_fn(|| decided.try_recv().ok()).last();
     assert_eq!(withdrawn, Some(Asked::Withdraw(pending.number)));
 }
+
+#[tokio::test]
+async fn settling_after_the_agent_exits_withdraws_what_its_requests_wait_for() {
+    let directory = tempfile::tempdir().unwrap();
+    let pending = approval(DecisionStatus::Pending);
+    let (asks, mut decided) = Scripted::new();
+    let asks = asks.with_verdicts([ToolCallVerdict::Pending(Box::new(pending.clone()))]);
+    let (client, mut agent, _reports, _asked) =
+        client_opened_with(&directory, Some("Go"), Vec::new(), asks);
+    let _prompt = agent.take_first_prompt().await;
+    let options = json!([{"optionId": "once", "name": "Once", "kind": "allow_once"}]);
+    agent
+        .write(
+            json!({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission",
+            "params": {"sessionId": "s1", "options": options,
+                "toolCall": {"toolCallId": "t1", "title": "Run tests"}}}),
+        )
+        .await;
+    let asked = decided.recv().await;
+    assert_eq!(asked, Some(Asked::ToolCall("t1".into())));
+
+    drop(agent);
+    client.settle().await;
+    let withdrawn = std::iter::from_fn(|| decided.try_recv().ok()).last();
+    assert_eq!(withdrawn, Some(Asked::Withdraw(pending.number)));
+}

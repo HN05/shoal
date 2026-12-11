@@ -120,6 +120,14 @@ impl Client {
         let _ = tokio::time::timeout(SETTLE_LIMIT, self.unsettled.settled()).await;
         self.task.abort();
     }
+
+    /// End the agent's requests as the end of its turn does, and wait for
+    /// each to withdraw what it leaves open, which each request to the
+    /// daemon bounds. The agent's own exit settles them too.
+    pub(super) async fn settle(&self) {
+        self.interrupts.interrupt(Interrupt::TurnEnded);
+        self.unsettled.settled().await;
+    }
 }
 
 impl Drop for Client {
