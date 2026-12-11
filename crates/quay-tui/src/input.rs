@@ -1,5 +1,7 @@
+mod draft;
 pub mod editing;
 mod sidebar;
+mod thread;
 mod typing;
 
 use quay_core::{
