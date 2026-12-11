@@ -13,9 +13,8 @@ into Shoal's protocol or `shoal-client`, never into a service of Quay's own.
 
 - On a machine that runs Shoal, a client connects to the local daemon's
   socket as the user.
-- The iOS and iPadOS apps run no daemon. They reach Shoal through a gateway.
-- A browser reaches Shoal through `quay serve`, a gateway that relays its
-  protocol traffic to the local daemon as the user.
+- The iOS and iPadOS apps and the web client run no daemon. They reach Shoal
+  through Shoal's [gateway](gateway.md), each install signed in as a device.
 
 ### One core, thin shells
 
@@ -35,7 +34,7 @@ The core splits its effects by who runs them. Daemon effects, such as a
 subscription or a write, go to a runtime. Shell effects, such as opening a
 URL or a terminal, go to the platform. The native runtime runs daemon
 effects with tokio and `shoal-client`. The web client will run them over
-the gateway.
+Shoal's gateway.
 
 ## Screens
 
@@ -225,8 +224,8 @@ draws no terminal and keeps no replica.
   everywhere and native nowhere.
 - **Thin shells.** The view models keep four shells cheap.
 - **Ghostty everywhere.** One terminal engine runs on every platform.
-- **The web client** serves any browser through `quay serve`. It has the
-  lowest priority.
+- **The web client** runs in any browser and reaches Shoal through the
+  gateway. A static host serves its files. It has the lowest priority.
 
 ## Cache
 
@@ -302,14 +301,11 @@ types its records carry.
   events, which the daemon runs and whose event types the protocol carries.
   It is pure, incremental and builds for wasm32. It depends on no Quay
   crate.
-- **The gateway** knows nothing of Quay. It handles sign-in through
-  Forgejo's OpenID Connect with an account allowlist, sessions and static
-  files.
-- **One `quay` binary** runs the terminal client by default, and the gateway
-  as `quay serve`. Release builds embed the web bundle behind a cargo
-  feature. The Apple and Linux apps ship as app bundles. `quay` ships with
-  Shoal's version and tag, as its own Homebrew formula in the same tap.
+- **Shoal's gateway** knows nothing of Quay, and Quay runs none of its own.
+- **One `quay` binary** runs the terminal client. The Apple and Linux apps
+  ship as app bundles. `quay` ships with Shoal's version and tag, as its own
+  Homebrew formula in the same tap.
 
 The terminal client and the `quay` binary that runs it are built, and
-releases attach the binary. The gateway, `quay serve`, the Homebrew formula
-and the other clients are decided and not yet built.
+releases attach the binary. The Homebrew formula and the other clients are
+decided and not yet built.

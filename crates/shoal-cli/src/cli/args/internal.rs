@@ -111,6 +111,9 @@ pub enum InternalCommand {
     /// Run an operation the daemon started, reading its order on stdin.
     #[command(name = workers::OPERATION)]
     Operation(OperationArgs),
+    /// Run the gateway, reading its startup on stdin; the daemon runs it.
+    #[command(name = workers::GATEWAY)]
+    Gateway(GatewayArgs),
     /// Continue the spaces of the package another joined machine moves
     /// here, or hands over as it shuts down, on stdin, as
     /// `shoal restore --from -` does, and print how it went as JSON; the
@@ -390,6 +393,9 @@ pub struct GitCredentialArgs {
 
 #[derive(Debug, Args)]
 pub struct OperationArgs {}
+
+#[derive(Debug, Args)]
+pub struct GatewayArgs {}
 
 #[derive(Debug, Args)]
 pub struct ImportMovedArgs {
@@ -746,6 +752,11 @@ impl LeafCommand for GitCredentialArgs {
 impl LeafCommand for OperationArgs {
     const PATH: &'static [&'static str] = internal!(workers::OPERATION);
     const EFFECT: Effect = Effect::Action;
+    type Output = Text;
+}
+
+impl LeafCommand for GatewayArgs {
+    const PATH: &'static [&'static str] = internal!(workers::GATEWAY);
     type Output = Text;
 }
 

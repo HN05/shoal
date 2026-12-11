@@ -4865,6 +4865,7 @@ dependencies = [
  "shoal-core",
  "shoal-forge",
  "shoal-forge-types",
+ "shoal-gateway",
  "shoal-git",
  "shoal-http",
  "shoal-ids",
@@ -5003,6 +5004,7 @@ version = "0.28.0"
 dependencies = [
  "agent-sessions",
  "anyhow",
+ "backon",
  "futures-util",
  "rusqlite",
  "rustix",
@@ -5029,6 +5031,7 @@ dependencies = [
  "shoal-refs",
  "shoal-repositories",
  "shoal-resolver",
+ "shoal-retry",
  "shoal-reviews",
  "shoal-runner",
  "shoal-schedule",

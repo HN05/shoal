@@ -165,6 +165,11 @@ pub(in crate::cli::commands) async fn run(
             crate::queued_starts::run(ctx.caller(), entry).await
         }
         InternalCommand::Operation(OperationArgs {}) => crate::operations::run(ctx.caller()).await,
+        InternalCommand::Gateway(GatewayArgs {}) => {
+            let http = ctx.http.get()?.clone();
+            shoal_gateway::run((*ctx.paths).clone(), http, tokio::io::stdin()).await?;
+            Ok(0)
+        }
         InternalCommand::ImportMoved(args) => {
             let ctx = ctx.typed(&args);
             let claim = match (args.ticket, args.takeover) {

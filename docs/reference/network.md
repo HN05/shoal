@@ -165,10 +165,11 @@ joined machine shows its own.
 ## Devices
 
 An app on a machine without Shoal, such as one in a browser or on a phone,
-reaches Shoal through a gateway. Each install of it that signs in is a
-device, and the web origin or app ID it signs in through is its client. The
-first sign-in from a client asks you to approve the client. A device acts as
-you.
+reaches Shoal through a gateway, which `[machine.gateway]` in the
+[config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#gateway)
+runs on a machine. Each install of it that signs in is a device, and the web
+origin or app ID it signs in through is its client. The first sign-in from a
+client asks you to approve the client. A device acts as you.
 
 The hub keeps the clients and devices, or this machine's daemon when it
 joined no network. So a device that signed in through any machine's gateway

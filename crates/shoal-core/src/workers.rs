@@ -41,6 +41,7 @@ pub const PROXY_REPORT: &str = "proxy-report";
 pub const TAKE_OVER: &str = "take-over";
 pub const ATTACH: &str = "attach";
 pub const SHOW_DEMO: &str = "show-demo";
+pub const GATEWAY: &str = "gateway";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -112,6 +113,8 @@ pub enum Worker<'a> {
     },
     /// The daemon writes the operation's order to standard input.
     Operation,
+    /// The daemon writes the gateway's startup to standard input.
+    Gateway,
     /// The daemon writes the moved package to standard input.
     ImportMoved {
         claim: &'a Claim,
@@ -412,6 +415,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             args.extend_from_slice(command);
         }
         Worker::Operation => args.push(OPERATION.into()),
+        Worker::Gateway => args.push(GATEWAY.into()),
         Worker::ImportMoved { claim, resume } => {
             args.push(IMPORT_MOVED.into());
             match claim {

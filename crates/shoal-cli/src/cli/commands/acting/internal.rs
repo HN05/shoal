@@ -37,6 +37,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::PushGate(_)
         | InternalCommand::GitCredential(_)
         | InternalCommand::Operation(_)
+        | InternalCommand::Gateway(_)
         | InternalCommand::ImportMoved(_)
         | InternalCommand::PlaceSessions(_)
         | InternalCommand::Attach(_)

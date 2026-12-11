@@ -28,6 +28,7 @@ shoal-client.workspace = true
 shoal-core.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types = { workspace = true, features = ["clap"] }
+shoal-gateway.workspace = true
 shoal-git.workspace = true
 shoal-http.workspace = true
 shoal-ids.workspace = true

@@ -1,0 +1,93 @@
+# Gateway
+
+This file covers `shoal-gateway`: the process through which apps without a
+daemon, such as a web app or a phone's, sign in and reach Shoal.
+[Devices](devices.md) covers the clients and devices it signs in and their
+tokens. The [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#gateway)
+describes `[machine.gateway]`.
+
+## The process
+
+The gateway faces the internet, so it never runs inside the daemon. The
+daemon starts it as a child process, `shoal internal gateway`, while
+`[machine.gateway]` enables it.
+
+- The daemon writes the gateway's startup to its standard input as one
+  frame: the credential of this daemon run and the settings, with the
+  client secret read. It keeps the input open, and the gateway exits once it
+  closes. So a gateway never outlives the daemon run whose credential it
+  holds.
+- The daemon restarts a gateway that exits: at once after a run of a minute
+  or more, and otherwise after a delay that grows with each quick exit.
+- A `shoal config reload` that changes the gateway's settings stops it and
+  starts it with the new ones. A reload that leaves them as they were leaves
+  the gateway running. Restarting the gateway touches no agent.
+- The issuer defaults to the web origin of the forge the registered
+  repositories share. Repositories the user contributes to do not count.
+  Without one such forge, the daemon starts no gateway and alerts the user.
+
+The gateway is a client of its own daemon's socket, through `shoal-client`.
+It never pairs with the hub. A daemon sees every machine's records and
+forwards requests to them, so any machine's gateway serves the whole network.
+A server that only faces the internet runs a daemon joined as a machine,
+which registers no repository and so gets no starts.
+
+A gateway keeps nothing: a restart loses only the sign-ins under way, which
+the app starts again. A machine runs at most one gateway, and a network any
+number.
+
+## Sign-in
+
+An app signs in with OAuth's authorization code flow with PKCE. The gateway
+signs the person in with its OpenID Connect provider meanwhile.
+
+1. The app opens `/authorize` in a popup or a web authentication session,
+   naming its client, where to return, its `S256` challenge, its `state` and
+   its device's name.
+2. The gateway sends the browser to the provider, as a confidential client
+   with its own state and PKCE. It reads the account from the provider's
+   userinfo, as `preferred_username`.
+3. The gateway refuses an account outside `accounts`.
+4. A client the daemon has not recorded gets one more page: "Allow
+   `quay.example.com` to act as you in Shoal?". Approval records the client,
+   and later sign-ins from it ask nothing. A denial ends the sign-in and
+   records nothing.
+5. The gateway returns a code to the app, which lasts a minute and works
+   once. The app exchanges it at `/token` with its verifier for its device's
+   access and renewal tokens. The daemon creates the device then. The app
+   renews its tokens at `/token` with its renewal token.
+
+A sign-in returns only to an address its client owns: a URL of the web
+client's origin, or a URL whose scheme is the native app's ID. Otherwise a
+page could start a sign-in that names an approved client and receive its
+code. A failure before the gateway trusts the return address shows a page.
+Any later one returns to the app with OAuth's error. The approval page
+refuses to be framed, so no other page can trick a click on it.
+
+## Relay
+
+An app opens a WebSocket at `/relay` for each connection it would open to
+the local socket.
+
+- Its first message, as text, is its access token. Its second, binary, is
+  its request. Each binary message is one frame, with its length, as the
+  local socket frames them ([Frames](daemon.md#frames)).
+- The gateway passes the request to the daemon with its pass: its
+  credential, the device's access token and a key it gives the connection.
+  It drops any scope token or pass the app wrote. It then passes the frames
+  on both ways, as they come.
+- The daemon closes the connection once the access token expires. The app
+  renews its tokens and sends the new access token as text on the same
+  WebSocket. The gateway asks the daemon to renew the connection's key with
+  it, which the daemon refuses for another device's token.
+- The daemon also closes the connection once the device or its client is
+  revoked, as [Revocation](devices.md#revocation) says.
+
+## Origins
+
+The token endpoint and the relay allow the origins of approved clients, and
+refuse a request from any other origin. A native app sends no origin. The
+sign-in pages take any origin, since a client is approved there.
+
+The gateway serves content only through the relay, so none of its own
+responses carries caching headers.

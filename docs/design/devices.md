@@ -63,8 +63,8 @@ device, while a forged token revokes nothing, whoever knows the device's ID.
 
 ## Callers
 
-The gateway runs as the daemon's child. It is the only caller that vouches for
-a device.
+The [gateway](gateway.md) runs as the daemon's child. It is the only caller
+that vouches for a device.
 
 - The daemon makes a credential at startup and gives it to the gateway. It
   lives only in the daemon's memory, so a restart makes a new one.

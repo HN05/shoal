@@ -6,6 +6,7 @@ mod config;
 mod daemon;
 mod fixtures;
 mod forge;
+mod gateway;
 mod hub;
 mod output;
 mod overviews;

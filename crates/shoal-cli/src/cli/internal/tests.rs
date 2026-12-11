@@ -457,6 +457,14 @@ fn operation_parses_without_arguments() {
 }
 
 #[test]
+fn gateway_parses_without_arguments() {
+    assert!(matches!(
+        parse(Worker::Gateway, false),
+        InternalCommand::Gateway(GatewayArgs {})
+    ));
+}
+
+#[test]
 fn import_moved_round_trips_its_claim_and_resume() {
     let ticket = shoal_ids::move_tickets::MoveTicket::generate();
     let claims = [

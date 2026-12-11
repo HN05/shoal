@@ -26,6 +26,7 @@ test-support = [
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 rustix = { workspace = true, features = ["fs", "param", "process", "pty", "stdio", "termios"] }
 rusqlite = { workspace = true, features = ["bundled"] }
@@ -52,6 +53,7 @@ shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-repositories.workspace = true
 shoal-resolver.workspace = true
+shoal-retry.workspace = true
 shoal-reviews.workspace = true
 shoal-runner.workspace = true
 shoal-schedule.workspace = true

@@ -286,6 +286,7 @@ fn text() -> BTreeSet<String> {
         internal::CopyIgnoredArgs,
         internal::DeliverArgs,
         internal::DemoWorkerArgs,
+        internal::GatewayArgs,
         internal::GitCredentialArgs,
         internal::HerdrWatchArgs,
         internal::LaunchArgs,

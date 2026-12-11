@@ -49,6 +49,7 @@ pub mod environment;
 mod exit_wait;
 pub(crate) mod gate_service;
 mod gateway;
+mod gateway_process;
 mod http_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
@@ -286,6 +287,7 @@ pub async fn run(
         "device expiry",
         devices_service::expire,
     );
+    spawn_supervised(&mut background, &manager, "gateway", gateway_process::run);
     #[cfg(target_os = "linux")]
     spawn_supervised(&mut background, &manager, "OOM scores", |manager| {
         oom_scores::run(manager.agents.clone(), manager)

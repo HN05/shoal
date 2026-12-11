@@ -62,6 +62,7 @@ shoal-forge = { path = "crates/shoal-forge" }
 shoal-forge-derive = { path = "crates/shoal-forge-derive" }
 shoal-forge-types = { path = "crates/shoal-forge-types" }
 shoal-gate = { path = "crates/shoal-gate" }
+shoal-gateway = { path = "crates/shoal-gateway" }
 shoal-git = { path = "crates/shoal-git" }
 shoal-http = { path = "crates/shoal-http" }
 shoal-hub = { path = "crates/shoal-hub" }
