@@ -7,6 +7,21 @@ pub struct ContainerUsage {
     /// Percent of one core.
     pub cpu_percent: f64,
     pub memory_bytes: u64,
+    /// What of `memory_bytes` their removal frees no RAM of: what they
+    /// swapped out and their active page cache.
+    pub outlasting_bytes: u64,
+}
+
+impl ContainerUsage {
+    /// What these containers and `other` use together.
+    #[must_use]
+    pub fn plus(&self, other: &Self) -> Self {
+        Self {
+            cpu_percent: self.cpu_percent + other.cpu_percent,
+            memory_bytes: self.memory_bytes.saturating_add(other.memory_bytes),
+            outlasting_bytes: self.outlasting_bytes.saturating_add(other.outlasting_bytes),
+        }
+    }
 }
 
 /// The label that names the space of a CI job's container.

@@ -66,6 +66,7 @@ pub(super) fn usage(sample: &Sample) -> ContainerUsage {
     ContainerUsage {
         cpu_percent: cpu_percent(&sample.cpu_stats, &sample.precpu_stats),
         memory_bytes: memory_bytes(&sample.memory_stats),
+        outlasting_bytes: outlasting_bytes(&sample.memory_stats),
     }
 }
 
@@ -92,6 +93,15 @@ fn memory_bytes(memory: &Memory) -> u64 {
     let inactive = below_usage("total_inactive_file").or_else(|| below_usage("inactive_file"));
     let resident = memory.usage - inactive.unwrap_or(0);
     resident.saturating_add(swap_bytes(memory).unwrap_or(0))
+}
+
+/// What of its memory the container's removal frees no RAM of: what it
+/// swapped out and its active page cache, which cgroup v1 names
+/// `total_active_file` and v2 `active_file`.
+fn outlasting_bytes(memory: &Memory) -> u64 {
+    let stat = |name| memory.stats.get(name).copied();
+    let active = stat("total_active_file").or_else(|| stat("active_file"));
+    (active.unwrap_or(0)).saturating_add(swap_bytes(memory).unwrap_or(0))
 }
 
 /// What the container swapped out, where its stats say: cgroup v1 counts

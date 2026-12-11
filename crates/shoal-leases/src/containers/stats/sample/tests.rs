@@ -38,6 +38,7 @@ fn a_docker_sample_counts_cpu_between_its_readings_and_memory_without_cache() {
         ContainerUsage {
             cpu_percent: 50.0,
             memory_bytes: 100 << 20,
+            outlasting_bytes: 4096,
         }
     );
 }
@@ -69,6 +70,7 @@ fn a_podman_sample_counts_its_cores_and_reads_null_as_nothing() {
         ContainerUsage {
             cpu_percent: 10.0,
             memory_bytes: 2_500_000,
+            outlasting_bytes: 0,
         }
     );
 }
@@ -86,6 +88,7 @@ fn cgroup_v1_counts_the_cores_it_lists_and_its_total_inactive_cache() {
         ContainerUsage {
             cpu_percent: 50.0,
             memory_bytes: 700,
+            outlasting_bytes: 0,
         }
     );
 }

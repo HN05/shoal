@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::Claim;
-use shoal_daemon_base::containers::JobContainerRemoval;
+use shoal_daemon_base::containers::{ContainerUsage, JobContainerRemoval};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -221,7 +221,7 @@ pub trait Usage: Send + Sync {
     fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
 
     /// What of that its containers held.
-    fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64>;
+    fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage>;
 }
 
 /// The executions that run jobs.

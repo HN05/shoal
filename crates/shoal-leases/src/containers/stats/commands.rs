@@ -101,12 +101,9 @@ fn project_usage(containers: &[String], readings: &[Reading]) -> ContainerUsage 
     let ours = |reading: &&Reading| {
         !reading.id.is_empty() && (containers.iter()).any(|id| id.starts_with(&reading.id))
     };
-    let mut total = ContainerUsage::default();
-    for reading in readings.iter().filter(ours) {
-        total.cpu_percent += reading.usage.cpu_percent;
-        total.memory_bytes = (total.memory_bytes).saturating_add(reading.usage.memory_bytes);
-    }
-    total
+    (readings.iter().filter(ours)).fold(ContainerUsage::default(), |total, reading| {
+        total.plus(&reading.usage)
+    })
 }
 
 /// One container of `stats --format json`, in Docker's spelling or
@@ -133,6 +130,7 @@ fn parse_stats(output: &str) -> Result<Vec<Reading>> {
                 usage: ContainerUsage {
                     cpu_percent: percent(&stats.cpu)?,
                     memory_bytes: bytes(used)?,
+                    outlasting_bytes: 0,
                 },
             })
         })

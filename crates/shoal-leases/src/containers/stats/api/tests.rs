@@ -143,6 +143,7 @@ fn usage(cpu_percent: f64, memory_bytes: u64) -> ContainerUsage {
     ContainerUsage {
         cpu_percent,
         memory_bytes,
+        outlasting_bytes: 0,
     }
 }
 

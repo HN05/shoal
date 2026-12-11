@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::containers::ContainerUsage;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -52,7 +53,7 @@ impl Usage for Manager {
         self.spaces.workspace_usage(id)
     }
 
-    fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64> {
-        self.spaces.workspace_container_memory(id)
+    fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage> {
+        self.spaces.workspace_containers(id)
     }
 }

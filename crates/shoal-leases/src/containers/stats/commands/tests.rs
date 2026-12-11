@@ -6,6 +6,7 @@ fn reading(id: &str, cpu_percent: f64, memory_bytes: u64) -> Reading {
         usage: ContainerUsage {
             cpu_percent,
             memory_bytes,
+            outlasting_bytes: 0,
         },
     }
 }
@@ -51,6 +52,7 @@ fn a_project_adds_up_the_readings_of_its_containers_by_their_shortened_ids() {
         ContainerUsage {
             cpu_percent: 15.0,
             memory_bytes: 150,
+            outlasting_bytes: 0,
         }
     );
     assert_eq!(project_usage(&[], &readings), ContainerUsage::default());

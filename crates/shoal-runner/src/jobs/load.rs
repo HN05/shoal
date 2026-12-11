@@ -43,7 +43,8 @@ impl Runner {
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
                 cost: self.job_cost(&job.repository_id, &job.job).await?,
                 memory: (job.workspace_id.as_ref()).and_then(|id| workspace_memory(daemon, id)),
-                outlasting: (job.workspace_id.as_ref()).and_then(workspace_outlasting),
+                outlasting: (job.workspace_id.as_ref())
+                    .and_then(|id| workspace_outlasting(daemon, id)),
             });
         }
         Ok(loads)
@@ -104,7 +105,9 @@ fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     held_memory(
         working_set.ok().flatten(),
         usage.workspace_usage(id).map(|usage| usage.memory_bytes),
-        usage.workspace_container_memory(id),
+        usage
+            .workspace_containers(id)
+            .map(|containers| containers.memory_bytes),
     )
 }
 
@@ -122,12 +125,22 @@ fn held_memory(
     }
 }
 
-/// What of the working set of the workspace `id`'s scopes their end frees
-/// no RAM of, none where no slice reads it.
-fn workspace_outlasting(id: &SpaceId) -> Option<u64> {
-    shoal_core::process::work_slice::space_outlasting(id)
-        .ok()
-        .flatten()
+/// What of what the workspace `id` holds its end frees no RAM of, none
+/// where no slice reads it.
+fn workspace_outlasting(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
+    let scopes = shoal_core::process::work_slice::space_outlasting(id);
+    let containers = daemon.usage().workspace_containers(id);
+    outlasting(
+        scopes.ok().flatten(),
+        containers.map(|containers| containers.outlasting_bytes),
+    )
+}
+
+/// What of its scopes' working set their end frees no RAM of, with what of
+/// its containers' memory their removal frees none of: what they swapped
+/// out and their active page cache.
+fn outlasting(scopes: Option<u64>, containers: Option<u64>) -> Option<u64> {
+    scopes.map(|scopes| scopes.saturating_add(containers.unwrap_or_default()))
 }
 
 #[cfg(test)]

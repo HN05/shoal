@@ -441,6 +441,7 @@ async fn containers_add_to_their_workspaces_usage_unless_unreadable() {
     let containers = |cpu_percent| ContainerUsage {
         cpu_percent,
         memory_bytes: 4096,
+        outlasting_bytes: 0,
     };
     let readings = || {
         Ok(vec![
@@ -578,10 +579,12 @@ async fn a_space_s_usage_says_what_of_it_its_containers_hold() {
     let containers = ContainerUsage {
         cpu_percent: 0.0,
         memory_bytes: 4096,
+        outlasting_bytes: 0,
     };
     let readings = Ok(vec![("a".into(), Ok(containers))]);
     usages.record(Ok(sample(start, [process(10, 1, "a", 0)])), readings);
     let a = SpaceId::from("a".to_owned());
-    assert_eq!(usages.container_memory(&a, start), Some(4096));
+    let held = usages.containers(&a, start).map(|usage| usage.memory_bytes);
+    assert_eq!(held, Some(4096));
     assert_eq!(usages.get(&a, start).unwrap().memory_bytes, 1024 + 4096);
 }

@@ -88,3 +88,12 @@ fn a_job_in_a_scope_holds_its_working_set_and_its_containers() {
     // Without a scope, the sample counts the processes and containers both.
     assert_eq!(held_memory(None, Some(900), Some(800)), Some(900));
 }
+
+#[test]
+fn what_a_container_job_s_end_frees_no_ram_of_counts_its_containers_swap_and_cache() {
+    // An 8 GiB container with 4 GiB swapped frees only 4 GiB of RAM.
+    assert_eq!(outlasting(Some(1 << 30), Some(4 << 30)), Some(5 << 30));
+    assert_eq!(outlasting(Some(1 << 30), None), Some(1 << 30));
+    // Where no slice reads the job's scopes, nothing is known.
+    assert_eq!(outlasting(None, Some(4 << 30)), None);
+}

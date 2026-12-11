@@ -72,10 +72,7 @@ fn project_usage(
 ) -> Result<ContainerUsage> {
     (containers.iter()).try_fold(ContainerUsage::default(), |total, id| {
         let usage = (samples[id].as_ref()).map_err(|error| anyhow!("{error:#}"))?;
-        Ok(ContainerUsage {
-            cpu_percent: total.cpu_percent + usage.cpu_percent,
-            memory_bytes: total.memory_bytes.saturating_add(usage.memory_bytes),
-        })
+        Ok(total.plus(usage))
     })
 }
 
@@ -90,6 +87,7 @@ async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
     if !sample.reports_swap() {
         let swapped = swap::cgroup_swap(engine, id).await.unwrap_or(0);
         usage.memory_bytes = usage.memory_bytes.saturating_add(swapped);
+        usage.outlasting_bytes = usage.outlasting_bytes.saturating_add(swapped);
     }
     Ok(usage)
 }

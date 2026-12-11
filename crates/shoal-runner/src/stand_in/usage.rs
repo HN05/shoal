@@ -1,4 +1,5 @@
 //! No workspace's usage sample.
+use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::WorkspaceUsage;
 
@@ -12,7 +13,7 @@ impl Usage for Unsampled {
         None
     }
 
-    fn workspace_container_memory(&self, _: &SpaceId) -> Option<u64> {
+    fn workspace_containers(&self, _: &SpaceId) -> Option<ContainerUsage> {
         None
     }
 }

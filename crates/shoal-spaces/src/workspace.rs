@@ -49,6 +49,7 @@ use crate::{
 };
 use anyhow::Result;
 use rusqlite::OptionalExtension;
+use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::Inspection;
@@ -75,10 +76,10 @@ impl Spaces {
 
     /// What of the workspace's usage its containers held at the latest
     /// sample.
-    pub fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64> {
+    pub fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage> {
         let now = tokio::time::Instant::now();
         self.usage
-            .with_workspaces(|usages| usages.container_memory(id, now))
+            .with_workspaces(|usages| usages.containers(id, now))
     }
 
     /// In any state.
