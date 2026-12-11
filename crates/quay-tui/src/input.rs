@@ -1,5 +1,6 @@
 mod draft;
 pub mod editing;
+mod panel;
 mod sidebar;
 mod thread;
 mod typing;

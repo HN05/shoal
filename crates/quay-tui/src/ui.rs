@@ -2,6 +2,7 @@ mod draft;
 mod field;
 mod footer;
 mod markdown;
+mod panel;
 pub mod sidebar;
 mod text;
 mod theme;
