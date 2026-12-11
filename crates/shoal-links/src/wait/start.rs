@@ -131,7 +131,7 @@ impl Links {
         let observed = &self.observed;
         observed.note(id, Record::Cursor, started.watches.iter(), recorded_at);
         observed.note(id, Record::Baseline, started.baselines.iter(), recorded_at);
-        self.watch_starts().started(id, started.watches, began);
+        self.watch_starts().took(id, started.watches.iter(), began);
         Ok(())
     }
 }

@@ -514,9 +514,9 @@ read. What the item's discussion and details held by then is history, which
 The item's condition, such as failed checks, a conflict or its closing, is
 still reported.
 
-The daemon numbers its reads in order. A poll that began before a cursor's new
-read is dropped whenever it finishes, since it may show the item as it was
-before that read.
+The daemon numbers its reads in order. A poll that began before the latest
+read a cursor took, from a new start or another poll, is dropped whenever it
+finishes, since it may show the item as it was before that read.
 
 A watch of an item the space does not follow, or whose first read failed,
 reports existing activity on its first read. Cancelling the watch discards that
