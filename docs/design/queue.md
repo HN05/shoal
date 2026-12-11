@@ -161,8 +161,10 @@ start that fits only while it stays flat, and protection stops the build once
 it grows. Admission therefore predicts it: what it reads now, plus a margin for
 its growth.
 
-The overload monitor reads it each sample, as the machine's memory in use less
-the work's, which it reads only under a memory limit. Every five minutes a
+The overload monitor reads it each sample, as the machine's RAM in use less
+what the work holds in RAM, which it reads only under a memory limit. The
+work's own reading counts what the work swapped out, which leaves RAM, so it
+stays out. Every five minutes a
 reading starts an origin. Once a build's typical length, fifteen minutes, has
 passed, the origin records how far the readings since grew past it. A gap in
 the readings drops the origins it spans, since their growth is unknown. The
