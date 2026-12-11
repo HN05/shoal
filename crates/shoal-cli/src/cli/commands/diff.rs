@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     cli::{
+        args::items::NamedItem,
         commands::items,
         context::Context,
         ui::{self, Acting, Fallback},
@@ -52,8 +53,9 @@ pub(in crate::cli::commands) async fn diff(
 /// its forge serves it.
 pub(in crate::cli::commands) async fn pull_diff(
     ctx: &Context,
-    item: Option<ItemInput>,
+    item: Option<NamedItem>,
 ) -> Result<i32> {
+    let item = pull_input(ctx, item).await?;
     let reading = {
         let item = item.clone();
         items::in_context(move |target| crate::client::diffs::pull_diff(target, item.clone()))
@@ -63,6 +65,14 @@ pub(in crate::cli::commands) async fn pull_diff(
     let diff = crate::client::diffs::pull_diff(target, item);
     let diff = diff.open(&ctx.paths).await?;
     output::write(ctx, &here, output::to_terminal(ctx), diff).await
+}
+
+/// What names the PR `item` in the request, as `view` resolves it.
+async fn pull_input(ctx: &Context, item: Option<NamedItem>) -> Result<Option<ItemInput>> {
+    match item {
+        Some(item) => super::links::item_input(ctx, &item).await.map(Some),
+        None => Ok(None),
+    }
 }
 
 /// Read a workspace's diff without running anything there as the

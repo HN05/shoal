@@ -346,11 +346,11 @@ An external diff tool that checks for a terminal itself sees a pipe, as under
 
 ### A PR
 
-`shoal diff pr12`, a PR's URL, or `pr` for the space's linked PR prints the
-PR's diff as its forge serves it: its head against its merge base with the base
+`shoal diff pr12`, `r2/pr12` for a registered repository's PR, a PR's URL, or
+`pr` for the space's linked PR prints the PR's diff as its forge serves it: its head against its merge base with the base
 branch, in Git's format, which `git apply` accepts. It reads no worktree, so it
-works in a chat, for a PR no workspace has, and for a PR of another repository
-by its URL. The daemon of this machine reads the forge with the space's
+works in a chat, for a PR no workspace has, and for a PR of another
+repository. The daemon of this machine reads the forge with the space's
 account.
 
 On a terminal the diff goes through Git's pager, as a workspace's on another

@@ -1,11 +1,12 @@
 //! What `shoal diff` shows the changes of: a space, or a PR as its forge
 //! serves its diff.
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, bail};
+use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Kind, Position, Selector};
 
 use crate::{
-    cli::args::space_arg::SpaceArg,
+    cli::args::{items::NamedItem, space_arg::SpaceArg},
     forge::{
         IssueInput,
         items::{
@@ -15,11 +16,11 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DiffTarget {
     Space(SpaceArg),
-    /// The PR a number or URL names, else the space's linked one.
-    Pr(Option<ItemInput>),
+    /// The PR a selector or URL names, else the space's linked one.
+    Pr(Option<NamedItem>),
 }
 
 impl DiffTarget {
@@ -37,7 +38,7 @@ impl DiffTarget {
         if IssueInput::parse(text) == IssueInput::Url {
             let item: ItemRef = text.parse()?;
             return match item.kind() {
-                LinkKind::Pr => Ok(Self::Pr(Some(ItemInput::Url(item)))),
+                LinkKind::Pr => Ok(Self::pull(ItemInput::Url(item), None)),
                 _ => SpaceArg::parse(text).map(Self::Space),
             };
         }
@@ -46,15 +47,19 @@ impl DiffTarget {
         }
         match Self::POSITION.parse(text)? {
             Selector::Space(_) => SpaceArg::parse(text).map(Self::Space),
-            Selector::Pr(item) => {
-                ensure!(
-                    item.repository.is_none(),
-                    "{text}: name a PR of the repository diff runs in, or by its URL"
-                );
-                Ok(Self::Pr(Some(ItemInput::Number(item.number))))
-            }
+            Selector::Pr(item) => Ok(Self::pull(ItemInput::Number(item.number), item.repository)),
             other => bail!("{other} is neither a space nor a PR"),
         }
+    }
+}
+
+impl DiffTarget {
+    fn pull(input: ItemInput, repository: Option<RepositoryNumber>) -> Self {
+        Self::Pr(Some(NamedItem {
+            kind: LinkKind::Pr,
+            input,
+            repository,
+        }))
     }
 }
 
