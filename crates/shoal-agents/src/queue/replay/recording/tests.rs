@@ -203,21 +203,23 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
 }
 
 #[test]
-fn origins_before_the_first_arrival_start_the_margin_and_later_ones_its_growth() {
+fn origins_ended_before_the_first_arrival_start_the_margin_and_later_ones_its_growth() {
     let origin = |seconds, outside| Origin {
         at: at(seconds),
         outside,
         highest: outside,
     };
+    // The first arrival comes at 2000; the origin of 1500 ends after it.
     let recorded = Recorded {
-        waits: vec![started(WaitKind::Command, "work", 1000)],
-        runs: vec![run(1010, 300, 5)],
+        waits: vec![started(WaitKind::Command, "work", 2000)],
+        runs: vec![run(2010, 300, 5)],
         agent_ends: Vec::new(),
         origins: vec![
-            origin(1300, 9),
+            origin(2300, 9),
             origin(400, 7),
-            origin(1000, 6),
-            origin(1600, 5),
+            origin(1500, 8),
+            origin(2000, 6),
+            origin(2600, 5),
         ],
     };
 
@@ -227,6 +229,11 @@ fn origins_before_the_first_arrival_start_the_margin_and_later_ones_its_growth()
     let growth = |seconds, growth| (at(seconds), growth);
     assert_eq!(
         recording.outside.growth,
-        [growth(1000, 0), growth(1300, 3), growth(1600, 0)]
+        [
+            growth(1500, 0),
+            growth(2000, 0),
+            growth(2300, 1),
+            growth(2600, 0)
+        ]
     );
 }
