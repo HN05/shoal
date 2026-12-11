@@ -10,8 +10,9 @@ these jobs:
 
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
   profile and `cargo test --doc`.
-- `scripts` runs the Python scripts' tests and the checks below that read only
-  the manifests and sources, whatever the change affects.
+- `scripts` runs the Python scripts' tests, the Python package's tests and
+  the checks below that read only the manifests and sources, whatever the
+  change affects.
 - `crates` checks that each package builds alone for the host's musl target,
   with cargo-zigbuild, which also checks the shipped code against musl's libc
   types. It checks that each crate whose manifest sets `wasm32 = true` under
@@ -40,7 +41,9 @@ A push runs only what its changes need, which `scripts/macos_checks.py`
 decides. A change that can affect a package with macOS code gets `cargo
 check`, which compiles the code only macOS builds. One that changes the
 dependencies or macOS code also links the binary, and runs the tests of the
-packages whose macOS code it changes. A dispatch runs everything.
+packages whose macOS code it changes. A change to the Python package runs its
+tests, on the Python 3.9 that macOS ships, the oldest it supports. A dispatch
+runs everything.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,
