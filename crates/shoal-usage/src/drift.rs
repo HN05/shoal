@@ -61,11 +61,13 @@ pub(crate) struct Gained {
     usage: bool,
 }
 
-/// What a session's files gained that no step judged yet, by the turn
-/// whose prompt in the main agent's file began it.
+/// What the main agent's file of a session gained that no step judged
+/// yet, by the turn whose prompt began it. A subagent may run on past its
+/// caller's turn, so its files wait for no turn's end; the main agent's
+/// file shows the same format.
 #[derive(Debug)]
 pub(crate) struct Pending {
-    /// The file of the session's main agent, whose prompts begin turns.
+    /// The file of the session's main agent.
     main: PathBuf,
     /// The turns before `latest`; the first holds what came before any
     /// prompt it read.
@@ -94,9 +96,9 @@ impl Pending {
 
     /// Take `events`, as the tool's files hold them.
     pub fn read<'e>(&mut self, events: impl IntoIterator<Item = &'e Event>) {
-        for event in events {
+        for event in events.into_iter().filter(|event| event.file == self.main) {
             match event.kind {
-                EventKind::UserMessage { .. } if event.file == self.main => {
+                EventKind::UserMessage { .. } => {
                     let began = (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339);
                     let next = Turn {
                         began,

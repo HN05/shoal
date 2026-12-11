@@ -149,7 +149,9 @@ write a response's usage after its message.
 
 A turn's end judges the turns whose prompts came before it ended, each
 whole, so a response and its usage stay together. A turn whose prompt
-came in the second the turn ended, or later, waits for its own end.
+came in the second the turn ended, or later, waits for its own end. Only
+the main agent's file is judged: a subagent may run on past its caller's
+turn, and its files hold the same format.
 
 A reading judges only the records past where the last reading of each
 file ended, so a daemon that reads a session again from its start judges

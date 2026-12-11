@@ -178,3 +178,15 @@ fn usage_written_in_the_second_its_turn_ended_counts_for_that_turn() {
     let judged = judge(pending.take_until(UnixTime::from_seconds(11)), false);
     assert_eq!(judged, Judged::Metered);
 }
+
+#[test]
+fn a_subagents_messages_wait_for_no_turn_of_its_caller() {
+    let mut pending = pending();
+    let subagent = Event {
+        file: "subagents/agent-a1.jsonl".into(),
+        ..at(12, text())
+    };
+    pending.read(&[at(9, prompt()), at(10, prompt()), subagent]);
+    let judged = judge(pending.take_until(UnixTime::from_seconds(15)), false);
+    assert_eq!(judged, Judged::Metered);
+}
