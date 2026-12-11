@@ -1,5 +1,7 @@
 //! What resolving a selector reads of the subsystems that own each kind's
 //! records.
+use std::path::Path;
+
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
@@ -20,7 +22,7 @@ use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
-use shoal_protocol::model::Located;
+use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
@@ -190,6 +192,35 @@ impl Spaces for Manager {
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<FoundSpace>>> {
         Box::pin(self.located_space(SpaceSelector::id(id)))
     }
+
+    fn facts<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceFacts>>> {
+        Box::pin(async move {
+            let found = self.spaces.space(&SpaceSelector::id(id)).await;
+            let Some(space) = unless_absent(found)? else {
+                return Ok(None);
+            };
+            let own = self.own_machine().await?;
+            let repositories = self.repositories.list();
+            Ok(Some(facts::here(&space, own.as_ref(), &repositories)))
+        })
+    }
+
+    fn at_directory<'a>(
+        &'a self,
+        directory: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<FoundSpace>>> {
+        Box::pin(async move {
+            let spaces = (self.spaces)
+                .listed_spaces(self, Caller::root(), Question::Read)
+                .await?;
+            let workspaces: Vec<_> = spaces.iter().filter_map(Space::to_workspace).collect();
+            let Some(workspace) = Workspace::innermost(&workspaces, directory) else {
+                return Ok(None);
+            };
+            let space = spaces.into_iter().find(|space| space.id == workspace.id);
+            Ok(space.map(|space| found_space(Located::Here(Box::new(space)))))
+        })
+    }
 }
 
 impl Reach for Manager {
@@ -229,6 +260,22 @@ impl Repositories for Manager {
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>> {
         let selector = shoal_protocol::repository::Selector::from(number.get().to_string());
         Box::pin(self.found_repository(selector))
+    }
+
+    fn at_directory<'a>(
+        &'a self,
+        directory: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<FoundRepository>>> {
+        let repositories = self.repositories.list();
+        let holding = (repositories.into_iter())
+            .filter(|repository| directory.starts_with(&repository.path))
+            .max_by_key(|repository| repository.path.components().count());
+        Box::pin(async move {
+            match holding {
+                Some(repository) => self.repository(&repository.id).await,
+                None => Ok(None),
+            }
+        })
     }
 
     fn repository<'a>(

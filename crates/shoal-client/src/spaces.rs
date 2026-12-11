@@ -156,6 +156,18 @@ pub async fn resolve(
     Ok(*resolved)
 }
 
+/// The entity `current` names for the caller, whose working directory is
+/// `directory`, as the daemon resolves it.
+pub async fn resolve_current(
+    daemon: &impl Daemon,
+    current: shoal_selectors::Current,
+    directory: Option<std::path::PathBuf>,
+) -> Result<Resolved> {
+    let method = SpaceMethod::ResolveCurrent { current, directory };
+    let resolved: Box<Resolved> = request(daemon, method).await?;
+    Ok(*resolved)
+}
+
 /// The page `page` of what `selectors` name together that the caller
 /// reads, where an item without its owner takes the one of the space
 /// `space`, else the caller's own.

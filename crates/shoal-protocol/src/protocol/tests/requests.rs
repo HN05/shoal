@@ -51,6 +51,7 @@ const REQUESTS: &[&str] = &[
     r#"{"find_spaces":{"target":{"item":{"kind":"pr","input":"7"}}}}"#,
     r#"{"locate_space":{"space":"3"}}"#,
     r#"{"resolve":{"selector":"r12/pr42","space":"3"}}"#,
+    r#"{"resolve_current":{"current":"..","directory":"/work/fix"}}"#,
     r#"{"resolve_set":{"selectors":["m1/s:-done","r12/pr42/s"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"select_spaces":{"spaces":["3"],"machines":[{"named":"laptop"}],"below":true}}"#,
     r#"{"rename_space":{"space":"3","name":"Login retries"}}"#,

@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
@@ -105,6 +107,11 @@ pub trait Spaces: Send + Sync {
     fn numbered(&self, number: SpaceNumber) -> BoxFuture<'_, Result<Option<FoundSpace>>>;
 
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<FoundSpace>>>;
+
+    fn facts<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceFacts>>>;
+
+    fn at_directory<'a>(&'a self, directory: &'a Path)
+    -> BoxFuture<'a, Result<Option<FoundSpace>>>;
 }
 
 #[interface]
@@ -126,6 +133,11 @@ pub trait Repositories: Send + Sync {
     fn registered(&self) -> BoxFuture<'_, Result<Reached<RegisteredRepository>>>;
 
     fn numbered(&self, number: RepositoryNumber) -> BoxFuture<'_, Result<Option<FoundRepository>>>;
+
+    fn at_directory<'a>(
+        &'a self,
+        directory: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<FoundRepository>>>;
 
     fn repository<'a>(
         &'a self,

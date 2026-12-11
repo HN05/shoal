@@ -45,6 +45,14 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
     },
+    /// The entity `current` names for the caller, whose working directory
+    /// is `directory`: `.` or the current entity of one kind, which the
+    /// caller reads.
+    ResolveCurrent {
+        current: shoal_selectors::Current,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<std::path::PathBuf>,
+    },
     /// The page `page` of the entities `selectors` name together, sets
     /// included, that the caller reads, in the context of the space
     /// `space` as for `resolve`.
@@ -208,6 +216,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
@@ -239,6 +248,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
@@ -280,6 +290,7 @@ impl SpaceMethod {
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
@@ -323,6 +334,7 @@ impl SpaceMethod {
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
             | Self::Resolve { .. }
+            | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. }
             | Self::SelectSpaces { .. }
             | Self::IssueScope { .. }
@@ -357,6 +369,7 @@ impl SpaceMethod {
             Self::LocateSpace { .. }
             | Self::SelectSpaces { .. }
             | Self::Resolve { .. }
+            | Self::ResolveCurrent { .. }
             | Self::ResolveSet { .. } => None,
             Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }

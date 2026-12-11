@@ -1,7 +1,9 @@
 //! A daemon for the resolver's tests: machine m1 runs spaces 3 and 6 of
 //! repository 12, and machine m2 space 5, below space 3 as space 6 is.
-//! The caller reads every space but 4.
+//! The caller reads every space but 4. A space of m1 has its worktree at
+//! `/work/<id>`, and repository 12 its checkout at [`CHECKOUT`].
 use std::collections::HashMap;
+use std::path::Path;
 
 use anyhow::Result;
 use futures_util::future::{BoxFuture, FutureExt as _};
@@ -45,6 +47,12 @@ pub(crate) struct StandIn {
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
+
+/// Where repository 12's registered checkout is.
+pub(crate) const CHECKOUT: &str = "/checkouts/shoal";
+
+/// The machine the caller runs on.
+const HERE: &str = "m-one";
 
 pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
     let route = match kind {
@@ -285,6 +293,10 @@ impl StandIn {
     fn every_space(&self) -> impl Iterator<Item = &SpaceFacts> {
         self.spaces.iter().chain(&self.unread)
     }
+
+    fn spaces_here(&self) -> impl Iterator<Item = &SpaceFacts> {
+        (self.every_space()).filter(|space| space.machine.as_ref().is_some_and(|m| m == HERE))
+    }
 }
 
 fn complete<T>(members: Vec<T>) -> Listed<T> {
@@ -339,6 +351,22 @@ impl Spaces for StandIn {
         let found = self.every_space().find(|space| &space.id == id);
         ready(found.map(|facts| self.found(facts)))
     }
+
+    fn facts<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceFacts>>> {
+        ready(self.spaces_here().find(|space| &space.id == id).cloned())
+    }
+
+    fn at_directory<'a>(
+        &'a self,
+        directory: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<FoundSpace>>> {
+        let worktree = |space: &SpaceFacts| Path::new("/work").join(space.id.as_str());
+        let holding = self
+            .spaces_here()
+            .filter(|space| directory.starts_with(worktree(space)));
+        let innermost = holding.max_by_key(|space| worktree(space).components().count());
+        ready(innermost.map(|facts| self.found(facts)))
+    }
 }
 
 impl Reach for StandIn {
@@ -357,7 +385,7 @@ impl Machines for StandIn {
     }
 
     fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
-        ready(Some(MemberId::from("m-one".to_owned())))
+        ready(Some(MemberId::from(HERE.to_owned())))
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
@@ -378,6 +406,15 @@ impl Repositories for StandIn {
         let found = here
             .into_iter()
             .find(|found| found.repository.number == number);
+        ready(found.map(|found| found.repository.clone()))
+    }
+
+    fn at_directory<'a>(
+        &'a self,
+        directory: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<FoundRepository>>> {
+        let here = (self.repositories.iter()).find(|found| found.here);
+        let found = here.filter(|_| directory.starts_with(CHECKOUT));
         ready(found.map(|found| found.repository.clone()))
     }
 

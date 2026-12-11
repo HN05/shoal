@@ -142,6 +142,11 @@ pub trait Requester: Copy {
     /// space's process leaves its starts to the queue.
     fn starts_in_its_terminal(self) -> bool;
 
+    /// Whether its current space, which `.` and `s.` name, is the
+    /// workspace whose worktree holds its working directory, as the user's
+    /// is. A scoped caller's is its own space, whatever its directory.
+    fn finds_current_space_by_directory(self) -> bool;
+
     /// Whether a restore it asks for starts ahead of the builds that wait
     /// for memory, as the user's does, since the user waits for it. A
     /// scoped caller's waits behind them as a launch does.
@@ -159,6 +164,10 @@ impl Caller {
 impl Requester for &Caller {
     fn takes_approvals(self) -> bool {
         !self.is_root()
+    }
+
+    fn finds_current_space_by_directory(self) -> bool {
+        self.is_root()
     }
 
     fn actor(self) -> Actor {
