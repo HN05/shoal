@@ -14,6 +14,16 @@ pub struct Environment {
 }
 
 impl Environment {
+    /// An agent's environment that sets `variable` to `value`, for the
+    /// tests of what a launch gives the agent.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn setting(variable: &str, value: &str) -> Self {
+        Self {
+            set: BTreeMap::from([(variable.to_owned(), value.to_owned())]),
+            remove: BTreeSet::new(),
+        }
+    }
+
     pub(crate) fn values(&self, home: &Path) -> BTreeMap<String, OsString> {
         self.set
             .iter()

@@ -4,7 +4,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
     collections::BTreeMap,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     path::{Path, PathBuf},
     process::Stdio,
 };
@@ -305,6 +305,7 @@ impl AgentLaunch {
         self.secrets.apply(command, &self.inherited);
         self.apply_defaults(command, environment);
         self.environment.apply(command.as_std_mut(), &self.home);
+        self.apply_python(command);
         self.apply_proxy_key(command, environment);
         self.push_gate.apply(command, &self.inherited)
     }
@@ -313,24 +314,28 @@ impl AgentLaunch {
     /// default and, when its proxy runs, the defaults that go with it.
     fn apply_defaults(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         command.envs(self.output);
-        if let Some(state) = &self.python {
-            command.env(SEARCH_PATH, self.python_search_path(state, environment));
-        }
         if self.proxy.is_some() {
             command.envs(self.proxy_defaults(environment));
         }
     }
 
-    /// The search path that imports Shoal's Python package last, after what
-    /// the workspace's `environment` names, else what the wrapper inherited.
-    fn python_search_path(
-        &self,
-        state: &Path,
-        environment: &BTreeMap<String, OsString>,
-    ) -> OsString {
-        let current = (environment.get(SEARCH_PATH).map(OsString::as_os_str))
-            .or_else(|| self.inherited.var_os(SEARCH_PATH));
-        shoal_core::python::search_path(current, state)
+    /// Put Shoal's Python package last on the agent's search path, after
+    /// the one that the workspace's or the agent's environment set on
+    /// `command`, else the one the wrapper inherited, so that no configured
+    /// search path drops it.
+    fn apply_python(&self, command: &mut Command) {
+        let Some(state) = &self.python else {
+            return;
+        };
+        let configured = (command.as_std().get_envs())
+            .find(|(name, _)| *name == SEARCH_PATH)
+            .map(|(_, value)| value.map(OsStr::to_owned));
+        let current = match configured {
+            Some(set_or_removed) => set_or_removed,
+            None => self.inherited.var_os(SEARCH_PATH).map(OsStr::to_owned),
+        };
+        let search_path = shoal_core::python::search_path(current.as_deref(), state);
+        command.env(SEARCH_PATH, search_path);
     }
 
     /// Give `command` the key its running proxy wants.

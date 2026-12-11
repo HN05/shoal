@@ -255,16 +255,30 @@ fn an_agent_imports_shoals_python_package_after_the_search_path_it_was_given() {
         inherited: crate::env::Environment::from_iter([(SEARCH_PATH, "/inherited")]),
         ..launch(home.path())
     };
-    let search_path = |environment: &BTreeMap<String, OsString>| {
+    let search_path = |launch: &AgentLaunch, configured: Option<&str>| {
         let mut command = Command::new("true");
-        launch.apply(&mut command, environment).unwrap();
+        // The workspace's environment is on the command before the agent's.
+        if let Some(configured) = configured {
+            command.env(SEARCH_PATH, configured);
+        }
+        launch.apply(&mut command, &BTreeMap::new()).unwrap();
         environment_of(&command).remove(SEARCH_PATH).flatten()
     };
     let python = shoal_core::python::directory(state);
     let after = |first: &str| Some(format!("{first}:{}", python.display()).into());
-    assert_eq!(search_path(&BTreeMap::new()), after("/inherited"));
-    let configured = BTreeMap::from([(SEARCH_PATH.to_owned(), "/configured".into())]);
-    assert_eq!(search_path(&configured), after("/configured"));
+    assert_eq!(search_path(&launch, None), after("/inherited"));
+    assert_eq!(
+        search_path(&launch, Some("/configured")),
+        after("/configured")
+    );
+    let profiled = AgentLaunch {
+        environment: crate::ai::Environment::setting(SEARCH_PATH, "/profile"),
+        ..launch
+    };
+    assert_eq!(
+        search_path(&profiled, Some("/configured")),
+        after("/profile")
+    );
 }
 
 /// What `command` sets and removes of its environment.
