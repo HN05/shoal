@@ -477,3 +477,25 @@ async fn a_session_with_usage_alerts_nobody() {
     end_turn(&fixture, &mut readings, &space, "e1").await;
     assert_eq!(users_alerts(&fixture), Vec::<String>::new());
 }
+
+#[tokio::test]
+async fn a_restart_judges_only_what_the_session_gained_since_its_last_reading() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let transcript = fixture.transcript("c1");
+    append(&transcript, &(prompt() + &block("m1", 1)));
+    end_turn(&fixture, &mut Readings::default(), &space, "e1").await;
+    append(&transcript, &(prompt() + &reply_without_usage("m2")));
+    let restarted = fixture.restarted();
+    restarted.turn_ended(
+        space.clone(),
+        Some(ExecutionId::from("e1")),
+        UnixTime::now(),
+    );
+    (restarted)
+        .read_asked(&fixture.daemon, &mut Readings::default())
+        .await;
+    let alerts = users_alerts(&fixture);
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+}

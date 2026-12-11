@@ -205,7 +205,8 @@ impl SessionFiles {
                 break;
             }
             let events = self.parser.read(file, from, &bytes);
-            self.pending.read(&events);
+            let recorded = &self.recorded;
+            (self.pending).read(events.iter().filter(|event| !read_before(recorded, event)));
             from += bytes.len() as u64;
             let events: Vec<Event> = (events.into_iter())
                 .filter(|event| !self.counted_before(event))
@@ -283,6 +284,13 @@ impl SessionFiles {
         self.subagents.insert(id.to_owned(), file.clone());
         Ok(Some(file))
     }
+}
+
+/// Whether an earlier reading, which recorded the files as `recorded`
+/// says, read `event`: it judged what the event tells of the session's
+/// format, or dropped it, as a daemon that restarted does.
+fn read_before(recorded: &BTreeMap<PathBuf, Recorded>, event: &Event) -> bool {
+    (recorded.get(&event.file)).is_some_and(|recorded| event.offset < recorded.to)
 }
 
 #[cfg(test)]
