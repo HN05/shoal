@@ -120,9 +120,9 @@ impl Pending {
     /// for its own end, whole, since its usage may not be written yet.
     pub fn take_until(&mut self, ended: UnixTime) -> Gained {
         let mut turns = self.take_turns();
-        let later = (turns.iter().skip(1))
+        let later = (turns.iter())
             .position(|turn| turn.began.is_some_and(|began| began >= ended))
-            .map_or(turns.len(), |later| later + 1);
+            .unwrap_or(turns.len());
         let mut waiting = turns.split_off(later);
         if let Some(latest) = waiting.pop() {
             self.latest = latest;

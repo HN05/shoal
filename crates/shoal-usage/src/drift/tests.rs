@@ -155,6 +155,18 @@ fn a_turn_end_leaves_the_next_turns_signs_for_its_own_end() {
 }
 
 #[test]
+fn a_turn_that_waits_waits_again_for_the_same_end() {
+    let mut pending = pending();
+    pending.read(&[at(10, prompt()), at(20, prompt()), at(21, text())]);
+    let ended = UnixTime::from_seconds(15);
+    let _first = pending.take_until(ended);
+    assert_eq!(judge(pending.take_until(ended), false), Judged::Metered);
+    pending.read(&[at(22, usage())]);
+    let ended = UnixTime::from_seconds(30);
+    assert_eq!(judge(pending.take_until(ended), false), Judged::Metered);
+}
+
+#[test]
 fn a_later_turn_without_usage_is_judged_at_its_own_end() {
     let mut pending = pending();
     let events = [
