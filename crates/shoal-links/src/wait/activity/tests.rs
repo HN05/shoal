@@ -2,6 +2,8 @@ use shoal_forge_types::updates::UpdateKind;
 use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::*;
+
+mod delivered;
 use crate::{stand_in::StandInRecords, wait::changes::queue_update};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/3";

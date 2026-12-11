@@ -390,3 +390,6 @@ pub(super) fn receiving<'a>(
 ) -> impl Iterator<Item = &'a SpaceId> {
     children.iter().map(|child| &child.id).chain([id])
 }
+
+#[cfg(test)]
+mod tests;

@@ -7,6 +7,8 @@ use shoal_store::test_support::seeds;
 use super::*;
 use crate::{follow_ups::FollowUp, stand_in::service};
 
+mod polled;
+
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 
 /// The follow-ups of the last of the background poll's `reads` of a PR the

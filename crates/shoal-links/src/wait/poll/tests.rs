@@ -223,3 +223,32 @@ async fn a_poll_that_observed_nothing_takes_no_item_claim() {
 
     assert!(updates.is_empty(), "{updates:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn blocked_gate_and_remote_poll_respect_the_timeout() {
+    let gate = tokio::sync::Mutex::new(());
+    let held = gate.lock().await;
+    let (_queued, mut changes) = tokio::sync::watch::channel(0);
+    let started = tokio::time::Instant::now();
+    let blocked = wait_for_updates(watch_deadline(Some(1)), &mut changes, || async {
+        let _guard = gate.lock().await;
+        Ok(Vec::new())
+    });
+    let result = blocked.await.unwrap();
+    assert!(result.timed_out);
+    assert!(result.updates.is_empty());
+    assert_eq!(
+        tokio::time::Instant::now() - started,
+        Duration::from_secs(1)
+    );
+    drop(held);
+    let started = tokio::time::Instant::now();
+    let pending = wait_for_updates(watch_deadline(Some(1)), &mut changes, std::future::pending);
+    let result = pending.await.unwrap();
+    assert!(result.timed_out);
+    assert!(result.updates.is_empty());
+    assert_eq!(
+        tokio::time::Instant::now() - started,
+        Duration::from_secs(1)
+    );
+}

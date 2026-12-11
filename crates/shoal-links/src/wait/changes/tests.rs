@@ -4,6 +4,8 @@ use shoal_store::test_support::migrated_with;
 
 use super::*;
 
+mod reported;
+
 #[test]
 fn shoals_own_change_reaches_a_cursor_that_names_the_item_in_other_letter_case()
 -> anyhow::Result<()> {
