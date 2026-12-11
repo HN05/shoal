@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// A kind of entity a selector names, each with its one prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -16,7 +15,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Every kind, in the order a refusal lists them.
     pub const ALL: [Self; 9] = [
         Self::Space,
         Self::Machine,
@@ -29,7 +27,6 @@ impl Kind {
         Self::Approval,
     ];
 
-    /// The letters that start its selectors.
     pub const fn prefix(self) -> &'static str {
         match self {
             Self::Space => "s",
@@ -44,7 +41,6 @@ impl Kind {
         }
     }
 
-    /// What people call an entity of the kind.
     pub const fn noun(self) -> &'static str {
         match self {
             Self::Space => "space",
@@ -59,8 +55,6 @@ impl Kind {
         }
     }
 
-    /// The kind that numbers it, which a selector names before a `/`; none
-    /// for a kind numbered across the hub.
     pub const fn owner(self) -> Option<Self> {
         match self {
             Self::Issue | Self::Pr | Self::Ci => Some(Self::Repository),
@@ -69,22 +63,16 @@ impl Kind {
         }
     }
 
-    /// The digits of the number `text` selects an entity of this kind by,
-    /// where a position takes only this kind: its selector, or its digits
-    /// alone. Such text never names one by a name.
     pub fn digits(self, text: &str) -> Option<&str> {
         let digits = text.strip_prefix(self.prefix()).unwrap_or(text);
         let all_digits = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
         all_digits.then_some(digits)
     }
 
-    /// The kind whose prefix is `letters`.
     pub fn of_prefix(letters: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.prefix() == letters)
     }
 
-    /// The kind whose name `letters` spells out instead of its prefix, such
-    /// as `space`, which a refusal answers with the prefix.
     pub fn spelt_out(letters: &str) -> Option<Self> {
         Self::ALL
             .into_iter()

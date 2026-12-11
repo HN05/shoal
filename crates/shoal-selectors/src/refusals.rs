@@ -2,28 +2,23 @@ use std::fmt;
 
 use crate::Kind;
 
-/// Why text is not a selector a position takes. Each refusal names the
-/// form that would be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// Not a prefix and digits at all.
     Malformed(String),
-    /// A number too large for its kind.
     TooLarge(String),
-    /// Letters that are no kind's prefix.
-    Prefix { text: String, letters: String },
-    /// A kind spelt out, or in capitals, instead of by its prefix; `right`
-    /// is the selector it meant.
-    Spelling { text: String, right: String },
-    /// A number without a prefix where it could name any of `kinds`, or,
-    /// when `kinds` is empty, wherever a selector needs its prefix.
+    Prefix {
+        text: String,
+        letters: String,
+    },
+    Spelling {
+        text: String,
+        right: String,
+    },
     NoKind {
         text: String,
         number: u64,
         kinds: Vec<Kind>,
     },
-    /// An owner before `/` that does not number `kind`, which `owner` does,
-    /// or none.
     Owner {
         text: String,
         kind: Kind,
@@ -47,7 +42,6 @@ pub enum Refusal {
         given: Kind,
         kinds: Vec<Kind>,
     },
-    /// A selector of `given` where only `kinds` fit.
     Kind {
         text: String,
         given: Kind,
@@ -175,7 +169,6 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// `kinds` as a phrase, such as `a space or an issue`.
 fn nouns(kinds: &[Kind]) -> String {
     let nouns: Vec<String> = (kinds.iter())
         .map(|kind| format!("{} {kind}", article(kind.noun())))
@@ -183,7 +176,6 @@ fn nouns(kinds: &[Kind]) -> String {
     alternatives(&nouns)
 }
 
-/// The selector of each of `kinds` numbered `number`, such as `s12 or i12`.
 fn forms(kinds: &[Kind], number: u64) -> String {
     let forms: Vec<String> = (kinds.iter())
         .map(|kind| format!("{}{number}", kind.prefix()))
@@ -205,7 +197,6 @@ fn article(noun: &str) -> &'static str {
     }
 }
 
-/// `items` joined as `a, b or c`.
 fn alternatives(items: &[String]) -> String {
     match items {
         [] => String::new(),

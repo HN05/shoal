@@ -10,8 +10,6 @@ use shoal_ids::space_ids::SpaceNumber;
 
 use crate::{Kind, Refusal};
 
-/// One entity, as a selector names it: a prefix and a number, after the
-/// owner that numbers it where one does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Selector {
     Space(SpaceNumber),
@@ -25,18 +23,12 @@ pub enum Selector {
     Approval(SpaceItem),
 }
 
-/// The number the forge gives an issue, PR or CI run in its repository,
-/// with the repository when the selector names it: `r12/pr42`. Without one,
-/// the context gives the repository.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RepositoryItem {
     pub repository: Option<RepositoryNumber>,
     pub number: u64,
 }
 
-/// The number a space gives a thread or an approval request, with the
-/// space when the selector names it: `s3/t2`. Without one, it is the
-/// caller's own space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SpaceItem {
     pub space: Option<SpaceNumber>,
@@ -44,7 +36,6 @@ pub struct SpaceItem {
 }
 
 impl Selector {
-    /// The selector a whole selector's text spells, its prefix included.
     pub fn parse(text: &str) -> Result<Self, Refusal> {
         let (owner, item) = match text.split_once('/') {
             None => (None, text),
@@ -66,8 +57,6 @@ impl Selector {
         Self::of(kind, owner, item.number).ok_or_else(|| Refusal::TooLarge(text.to_owned()))
     }
 
-    /// The selector of `kind` numbered `number`, below `owner`'s number
-    /// where the kind has an owner; none for a number the kind cannot hold.
     pub(crate) fn of(kind: Kind, owner: Option<u64>, number: u64) -> Option<Self> {
         let narrow = |number: u64| u32::try_from(number).ok();
         let owner = match owner {
@@ -97,8 +86,6 @@ impl Selector {
         })
     }
 
-    /// The number of the owner `part` names for an entity of `kind`, which
-    /// must be the kind that numbers it.
     fn owner(text: &str, part: Part, kind: Kind) -> Result<u64, Refusal> {
         match (part.kind, kind.owner()) {
             (Some(owner), Some(expected)) if owner == expected => Ok(part.number),
@@ -124,7 +111,6 @@ impl Selector {
         }
     }
 
-    /// Its own number, without its owner's.
     pub fn number(&self) -> u64 {
         match self {
             Self::Space(number) => number.get().into(),
@@ -136,7 +122,6 @@ impl Selector {
         }
     }
 
-    /// The number of the owner it names, if it names one.
     pub fn owner_number(&self) -> Option<u64> {
         match self {
             Self::Issue(item) | Self::Pr(item) | Self::Ci(item) => {
@@ -158,8 +143,6 @@ impl Selector {
         }
     }
 
-    /// The same entity without the owner it names, which the reader's
-    /// context gives.
     pub(crate) fn without_owner(self) -> Self {
         match self {
             Self::Issue(item) => Self::Issue(RepositoryItem {
@@ -187,16 +170,12 @@ impl Selector {
     }
 }
 
-/// One `/`-separated part of a selector: its kind, which its prefix gives,
-/// and its number.
 struct Part {
     kind: Option<Kind>,
     number: u64,
 }
 
 impl Part {
-    /// The part `part` of the selector `text` spells: an optional prefix,
-    /// then digits.
     fn read(text: &str, part: &str) -> Result<Self, Refusal> {
         let digits_at = part.find(|c: char| c.is_ascii_digit());
         let (letters, digits) = part.split_at(digits_at.unwrap_or(part.len()));
@@ -290,7 +269,6 @@ impl From<&RepositoryNumber> for Selector {
     }
 }
 
-/// A selector travels as its text, which the receiver parses again.
 impl Serialize for Selector {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)
