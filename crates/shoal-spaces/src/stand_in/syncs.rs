@@ -1,7 +1,6 @@
 //! The syncs of default branches, for the tests that sync none.
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{CheckoutSync, SyncedRepository};
 
@@ -16,11 +15,10 @@ impl Syncs for Unsynced {
         Default::default()
     }
 
-    fn fetch_default_branch<'a>(
-        &'a self,
-        repository_id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<()>> {
-        Syncs::fetch_default_branch(&Absent, repository_id)
+    /// The fetch finds nothing new: the remote-tracking branches hold what
+    /// the test fetched itself.
+    fn fetch_default_branch<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     /// The stand-in fetches nothing, so a checkout holds what its test put

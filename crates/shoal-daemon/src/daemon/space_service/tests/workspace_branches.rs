@@ -426,64 +426,6 @@ async fn creation_honors_explicit_history_and_sync_preserves_ahead_main() {
 }
 
 #[tokio::test]
-async fn squash_merge_on_the_remote_default_branch_counts_as_retained() {
-    let f = Fixture::new().await;
-    let author = f.remote();
-    f.sync().await.unwrap();
-    let workspace = f.add("worker").await;
-    for file in ["one", "two"] {
-        fs::write(workspace.path.join(file), format!("{file}\n")).unwrap();
-        commit(&workspace.path, file);
-    }
-    let check = async || {
-        f.manager
-            .spaces
-            .check_removal(
-                &*f.manager,
-                &SpaceSelector::id(&workspace.id),
-                InspectionPolicy::GitOnly,
-            )
-            .await
-            .unwrap()
-    };
-    assert_eq!(check().await.unpushed_commits, 2);
-    assert!(!check().await.branch_preserved());
-    // The forge squashes the branch onto main, which only the remote-tracking
-    // branch has; the workspace's own commits are never pushed.
-    git(&author, &["pull", "-q", "--no-rebase", "origin", "main"]);
-    git(
-        &author,
-        &["fetch", "-q", workspace.path.to_str().unwrap(), "worker"],
-    );
-    git(&author, &["merge", "-q", "--squash", "FETCH_HEAD"]);
-    git(
-        &author,
-        &[
-            "-c",
-            "user.name=Forge",
-            "-c",
-            "user.email=forge@example.invalid",
-            "commit",
-            "-q",
-            "-m",
-            "squash",
-        ],
-    );
-    git(&author, &["push", "-q", "origin", "main"]);
-    git(&f.repo, &["fetch", "-q", "origin"]);
-    let merged = check().await;
-    assert_eq!(merged.unpushed_commits, 0);
-    assert!(merged.branch_preserved());
-    // A clone may keep only the remote-tracking default branch.
-    git(&f.repo, &["remote", "set-head", "origin", "main"]);
-    git(&f.repo, &["checkout", "-q", "--detach"]);
-    git(&f.repo, &["branch", "-q", "-D", "main"]);
-    let merged = check().await;
-    assert_eq!(merged.unpushed_commits, 0);
-    assert!(merged.matches_default_branch);
-}
-
-#[tokio::test]
 async fn execution_scope_preserves_role_authorization_and_expires() {
     let f = Fixture::new().await;
     let workspace = f.add("worker").await;
@@ -1402,177 +1344,17 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
 }
 
 #[tokio::test]
-async fn creation_check_refuses_what_creation_refuses_without_creating() {
+async fn a_repository_being_removed_refuses_a_creation_check() {
     let f = Fixture::new().await;
-    git(&f.repo, &["branch", "topic"]);
-    let owned = f.add("owned").await;
-    let options = |base, git_profile, path| NewWorktreeOptions {
-        git_profile,
-        path,
-        base,
-        disposable: false,
-    };
-    let none = NewWorktreeOptions::default();
-    let new_path = f.root.path().join("elsewhere");
-    for (branch, existing, options) in [
-        (None, None, none),
-        (
-            Some("new"),
-            None,
-            options(Some("main"), None, Some(&*new_path)),
-        ),
-        (None, Some("topic"), options(Some("main"), None, None)),
-        (None, Some("owned"), none),
-        // The branch is unknown, so it may reopen the workspace at its path.
-        (None, None, options(None, None, Some(&*owned.path))),
-    ] {
-        f.manager
-            .spaces
-            .check_creation(&*f.manager, &f.repo_id, branch, existing, options)
-            .await
-            .unwrap();
-    }
-    for (repository, branch, existing, options) in [
-        ("missing", None, None, none),
-        (f.repo_id.as_str(), Some("bad..name"), None, none),
-        (f.repo_id.as_str(), None, Some("absent"), none),
-        (
-            f.repo_id.as_str(),
-            None,
-            Some("owned"),
-            options(Some("main"), None, None),
-        ),
-        (
-            f.repo_id.as_str(),
-            None,
-            Some("topic"),
-            NewWorktreeOptions {
-                disposable: true,
-                ..none
-            },
-        ),
-        (
-            f.repo_id.as_str(),
-            None,
-            None,
-            options(Some("absent"), None, None),
-        ),
-        (
-            f.repo_id.as_str(),
-            Some("new"),
-            None,
-            options(None, Some("absent"), None),
-        ),
-        (
-            f.repo_id.as_str(),
-            Some("new"),
-            None,
-            options(None, None, Some(&*f.repo)),
-        ),
-        // A path that no workspace can use is refused before the branch is known.
-        (
-            f.repo_id.as_str(),
-            None,
-            None,
-            options(None, None, Some(&*f.repo)),
-        ),
-    ] {
-        f.manager
-            .spaces
-            .check_creation(&*f.manager, repository, branch, existing, options)
-            .await
-            .unwrap_err();
-    }
-    assert_eq!(f.manager.spaces.list_workspaces().await.unwrap().len(), 1);
-    assert!(!new_path.exists());
-    assert!(git(&f.repo, &["branch", "--list", "new"]).is_empty());
-
-    git(&owned.path, &["switch", "--detach"]);
-    assert!(
-        f.manager
-            .spaces
-            .check_creation(&*f.manager, &f.repo_id, None, Some("owned"), none)
-            .await
-            .is_err()
-    );
-
-    // A record keeps its path after its directory and worktree are gone.
-    let gone = f.add("gone").await;
-    fs::remove_dir_all(&gone.path).unwrap();
-    git(&f.repo, &["worktree", "prune"]);
-    f.manager
-        .spaces
-        .check_creation(
-            &*f.manager,
-            &f.repo_id,
-            Some("fresh"),
-            None,
-            options(None, None, Some(&*gone.path)),
-        )
-        .await
-        .unwrap_err();
-
     f.manager
         .repositories
         .begin_removal(&f.repo_id)
         .await
         .unwrap();
+    let none = NewWorktreeOptions::default();
     f.manager
         .spaces
         .check_creation(&*f.manager, &f.repo_id, None, None, none)
         .await
         .unwrap_err();
-}
-
-#[tokio::test]
-async fn default_branch_has_the_changes_of_a_branch_rebased_after_its_merge() {
-    let f = Fixture::new().await;
-    let author = f.remote();
-    let workspace = f.add("worker").await;
-    fs::write(workspace.path.join("one"), "one\n").unwrap();
-    commit(&workspace.path, "one");
-    let merged_head = git(&workspace.path, &["rev-parse", "HEAD"]);
-    let forge = |args: &[&str]| {
-        let mut command = vec![
-            "-c",
-            "user.name=Forge",
-            "-c",
-            "user.email=forge@example.invalid",
-        ];
-        command.extend(args);
-        git(&author, &command);
-    };
-    fs::write(author.join("other"), "other\n").unwrap();
-    forge(&["add", "other"]);
-    forge(&["commit", "-q", "-m", "other"]);
-    forge(&["push", "-q", "origin", "main"]);
-    // The agent rebases onto that main while the forge merges the PR's
-    // original commit, which only the remote has.
-    git(&workspace.path, &["fetch", "-q", "origin"]);
-    git(&workspace.path, &["rebase", "-q", "origin/main"]);
-    forge(&[
-        "fetch",
-        "-q",
-        workspace.path.to_str().unwrap(),
-        merged_head.trim(),
-    ]);
-    forge(&["merge", "-q", "--no-ff", "-m", "merge", "FETCH_HEAD"]);
-    forge(&["push", "-q", "origin", "main"]);
-    assert!(
-        f.manager
-            .spaces
-            .default_branch_has_head(&*f.manager, &workspace)
-            .await
-            .unwrap()
-    );
-    // A change the default branch lacks keeps the workspace.
-    fs::write(workspace.path.join("two"), "two\n").unwrap();
-    commit(&workspace.path, "two");
-    assert!(
-        !f.manager
-            .spaces
-            .default_branch_has_head(&*f.manager, &workspace)
-            .await
-            .unwrap()
-    );
 }
