@@ -171,12 +171,13 @@ impl Fixture {
         socket.send(Message::text(access)).await.unwrap();
         let frame = protocol::frame(request).unwrap();
         socket.send(Message::binary(frame)).await.unwrap();
+        let mut answered = protocol::FrameBuffer::default();
         loop {
+            if let Some(response) = answered.take_value::<DaemonResponse>().unwrap() {
+                return response.body;
+            }
             match socket.next().await.unwrap().unwrap() {
-                Message::Binary(frame) => {
-                    let response: DaemonResponse = protocol::decode(&frame[4..]).unwrap();
-                    return response.body;
-                }
+                Message::Binary(bytes) => answered.extend(&bytes),
                 Message::Close(_) => panic!("the relay closed without an answer"),
                 _ => {}
             }

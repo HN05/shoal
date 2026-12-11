@@ -1,22 +1,19 @@
 //! The relay: each WebSocket carries one connection to Shoal for a device,
-//! its binary messages the frames the local socket carries.
+//! its binary messages the bytes the local socket carries, in order.
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, bail, ensure};
-use futures_util::{SinkExt as _, StreamExt as _};
+use anyhow::{Context as _, Result, bail};
+use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _};
 use hyper::upgrade::Upgraded;
 use hyper_util::rt::TokioIo;
 use shoal_protocol::{
     devices::{AccessToken, ConnectionKey},
-    protocol::{self, FrameBuffer, MAX_FRAME, Request},
+    protocol::{FrameBuffer, MAX_FRAME, Request},
 };
-use tokio::{
-    io::{AsyncReadExt as _, AsyncWriteExt as _},
-    net::unix::{OwnedReadHalf, OwnedWriteHalf},
-};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::{
     WebSocketStream,
-    tungstenite::{Message, protocol::WebSocketConfig},
+    tungstenite::{self, Message, protocol::WebSocketConfig},
 };
 
 use crate::Gateway;
@@ -27,20 +24,23 @@ pub(crate) type Socket = WebSocketStream<TokioIo<Upgraded>>;
 /// WebSocket opens.
 const OPENING_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The length of a frame's length.
-const LENGTH: usize = 4;
+/// The most bytes the gateway reads from the daemon before it passes them
+/// on as one message.
+const MOST_READ: usize = MAX_FRAME;
 
-/// The limits of a relayed WebSocket: a message carries one frame.
+/// The limits of a relayed WebSocket.
 pub(crate) fn limits() -> WebSocketConfig {
     WebSocketConfig::default()
         .max_message_size(Some(MAX_FRAME))
         .max_frame_size(Some(MAX_FRAME))
 }
 
-/// What an app's WebSocket opens with: its access token, then its request.
+/// What an app's WebSocket opens with: its access token, then its request,
+/// and whatever bytes followed the request.
 struct Opening {
     access: AccessToken,
     request: Request,
+    rest: Vec<u8>,
 }
 
 impl Gateway {
@@ -64,79 +64,100 @@ impl Gateway {
     }
 
     /// Pass `opening`'s request to the daemon, then the rest of the
-    /// connection both ways.
+    /// connection both ways, renewing it with each access token the app
+    /// sends.
     async fn carry(&self, socket: &mut Socket, opening: Opening) -> Result<()> {
         let connection = ConnectionKey::generate();
         let request = (self.daemon).relayed(opening.request, opening.access, connection.clone());
         let stream = shoal_client::devices::open_relayed(&self.daemon, &request).await?;
-        let (reader, writer) = stream.into_split();
-        self.pass_on(socket, reader, writer, &connection).await
-    }
-
-    /// Pass the daemon's frames to the app and the app's to the daemon,
-    /// renewing `connection` with each access token the app sends, until
-    /// either side closes.
-    async fn pass_on(
-        &self,
-        socket: &mut Socket,
-        mut reader: OwnedReadHalf,
-        mut writer: OwnedWriteHalf,
-        connection: &ConnectionKey,
-    ) -> Result<()> {
-        let mut answered = FrameBuffer::default();
-        let mut chunk = vec![0u8; MAX_FRAME];
-        loop {
-            tokio::select! {
-                read = reader.read(&mut chunk) => {
-                    let read = read?;
-                    if read == 0 {
-                        return Ok(());
-                    }
-                    answered.extend(&chunk[..read]);
-                    for frame in whole_frames(&mut answered)? {
-                        socket.send(Message::binary(frame)).await?;
-                    }
-                }
-                message = socket.next() => {
-                    let Some(message) = message.transpose()? else {
-                        return Ok(());
-                    };
-                    match message {
-                        Message::Binary(frame) => writer.write_all(&frame).await?,
-                        Message::Text(token) => self.renew(connection, token.as_str()).await?,
-                        Message::Close(_) => return Ok(()),
-                        Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
-                    }
-                }
-            }
-        }
+        let (reader, mut writer) = stream.into_split();
+        writer.write_all(&opening.rest).await?;
+        let renew = |token| self.renew(&connection, token);
+        pass_on(socket, reader, writer, renew).await
     }
 
     /// Keep `connection` open until the app's renewed access token
     /// `token` expires.
-    async fn renew(&self, connection: &ConnectionKey, token: &str) -> Result<()> {
-        let access = AccessToken::from(token.to_owned());
+    async fn renew(&self, connection: &ConnectionKey, token: String) -> Result<()> {
+        let access = AccessToken::from(token);
         shoal_client::devices::renew_connection(&self.daemon, connection.clone(), access)
             .await
             .context("renew the connection")
     }
 }
 
-/// The access token, a text message, then the request, a binary one.
-async fn opening(socket: &mut Socket) -> Result<Opening> {
+/// The access token, a text message, then the request, one frame of the
+/// local socket's over as many binary messages as the app splits it into.
+async fn opening<S>(socket: &mut S) -> Result<Opening>
+where
+    S: Stream<Item = Result<Message, tungstenite::Error>> + Unpin,
+{
     let access = match next(socket).await? {
         Message::Text(token) => AccessToken::from(token.as_str().to_owned()),
         _ => bail!("the app's first message is not its access token"),
     };
-    let request = match next(socket).await? {
-        Message::Binary(frame) => request_of(&frame)?,
-        _ => bail!("the app's second message is not its request"),
-    };
-    Ok(Opening { access, request })
+    let mut sent = FrameBuffer::default();
+    loop {
+        if let Some(request) = sent.take_value::<Request>()? {
+            let rest = sent.into_rest();
+            return Ok(Opening {
+                access,
+                request,
+                rest,
+            });
+        }
+        match next(socket).await? {
+            Message::Binary(bytes) => sent.extend(&bytes),
+            _ => bail!("the app sent its request as text"),
+        }
+    }
+}
+
+/// Pass the daemon's bytes from `reader` to the app, and the app's binary
+/// messages to `writer`, as they come, until either side closes. Each text
+/// message is an access token, which `renew` renews the connection with.
+async fn pass_on<S, Renewed>(
+    socket: &mut S,
+    mut reader: impl AsyncRead + Unpin,
+    mut writer: impl AsyncWrite + Unpin,
+    mut renew: impl FnMut(String) -> Renewed,
+) -> Result<()>
+where
+    S: Stream<Item = Result<Message, tungstenite::Error>>
+        + Sink<Message, Error = tungstenite::Error>
+        + Unpin,
+    Renewed: Future<Output = Result<()>>,
+{
+    let mut chunk = vec![0u8; MOST_READ];
+    loop {
+        tokio::select! {
+            read = reader.read(&mut chunk) => {
+                let read = read?;
+                if read == 0 {
+                    return Ok(());
+                }
+                socket.send(Message::binary(chunk[..read].to_vec())).await?;
+            }
+            message = socket.next() => {
+                let Some(message) = message.transpose()? else {
+                    return Ok(());
+                };
+                match message {
+                    Message::Binary(bytes) => writer.write_all(&bytes).await?,
+                    Message::Text(token) => renew(token.as_str().to_owned()).await?,
+                    Message::Close(_) => return Ok(()),
+                    Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
+                }
+            }
+        }
+    }
 }
 
 /// The next message that carries data.
-async fn next(socket: &mut Socket) -> Result<Message> {
+async fn next<S>(socket: &mut S) -> Result<Message>
+where
+    S: Stream<Item = Result<Message, tungstenite::Error>> + Unpin,
+{
     loop {
         let message = socket
             .next()
@@ -148,29 +169,6 @@ async fn next(socket: &mut Socket) -> Result<Message> {
             message => return Ok(message),
         }
     }
-}
-
-/// The request in `frame`, one frame of the local socket's.
-fn request_of(frame: &[u8]) -> Result<Request> {
-    let (length, payload) = frame
-        .split_first_chunk::<LENGTH>()
-        .context("the request's frame has no length")?;
-    ensure!(
-        u32::from_be_bytes(*length) as usize == payload.len(),
-        "the request's frame is not one whole frame"
-    );
-    protocol::decode(payload)
-}
-
-/// Each whole frame `buffer` holds, with its length, leaving the start of
-/// the next one.
-fn whole_frames(buffer: &mut FrameBuffer) -> Result<Vec<Vec<u8>>> {
-    let mut frames = Vec::new();
-    while let Some(payload) = buffer.take()? {
-        let length = u32::try_from(payload.len())?.to_be_bytes();
-        frames.push([length.as_slice(), &payload].concat());
-    }
-    Ok(frames)
 }
 
 #[cfg(test)]

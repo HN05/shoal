@@ -69,13 +69,16 @@ refuses to be framed, so no other page can trick a click on it.
 An app opens a WebSocket at `/relay` for each connection it would open to
 the local socket.
 
-- Its first message, as text, is its access token. Its second, binary, is
-  its request. Each binary message is one frame, with its length, as the
-  local socket frames them ([Frames](daemon.md#frames)).
-- The gateway passes the request to the daemon with its pass: its
-  credential, the device's access token and a key it gives the connection.
-  It drops any scope token or pass the app wrote. It then passes the frames
-  on both ways, as they come.
+- Its first message, as text, is its access token. Its binary messages then
+  carry the bytes the app would write to the local socket, in order, and
+  the gateway's carry the bytes the daemon writes back. A message boundary
+  means nothing: a connection that leaves the socket's
+  [frames](daemon.md#frames) after its first reply, such as a terminal
+  attachment or a demo's stream, passes as it is.
+- The gateway reads the app's first frame, its request, and passes it to
+  the daemon with its pass: its credential, the device's access token and a
+  key it gives the connection. It drops any scope token or pass the app
+  wrote. It then passes the bytes on both ways, as they come.
 - The daemon closes the connection once the access token expires. The app
   renews its tokens and sends the new access token as text on the same
   WebSocket. The gateway asks the daemon to renew the connection's key with
