@@ -5,6 +5,7 @@ pub mod daemon;
 mod drift;
 mod entries;
 mod files;
+mod follow_ups;
 mod history;
 mod located;
 mod migrations;

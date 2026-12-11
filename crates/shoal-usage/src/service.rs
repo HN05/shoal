@@ -24,9 +24,10 @@ use tokio::sync::{Notify, oneshot};
 
 use crate::{
     daemon::Daemon,
-    drift::{self, Drift, Gained, Judged},
+    drift::{self, Drift, Gained},
     entries,
     files::{Advanced, SessionFiles},
+    follow_ups::FollowUps,
     history,
     located::{self, Copied, Located},
     plan::{self, Cause, Standing},
@@ -365,29 +366,28 @@ impl Meter {
             session: source.session.clone(),
             at: now,
         };
-        let judged = (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| {
                 entries::append(tx, &position.space, &made)?;
                 positions::record(tx, position)?;
-                (gained.map(|gained| drift::record(tx, gained, found))).transpose()
+                let judged = gained.map(|gained| drift::record(tx, gained, found));
+                Ok(judged.transpose()?.unwrap_or_default())
             })
             .await?;
-        if let Some(Judged::Unmetered { alert }) = judged {
-            self.tell_unmetered(source, alert);
-        }
+        self.follow_up(follow_ups);
         Ok(())
     }
 
-    /// Log that the session `source` names gained assistant messages but
-    /// no usage, and wake the watchers of the user's alerts once its
-    /// `alert` was recorded.
-    fn tell_unmetered(&self, source: &Source, alert: bool) {
-        log!(
-            "usage: session {} of {} gained assistant messages but no usage",
-            source.session,
-            drift::shown(&source.tool)
-        );
-        if alert {
+    /// Runs `follow_ups` after the commit of the reading that returned them.
+    fn follow_up(&self, follow_ups: FollowUps) {
+        for drift in &follow_ups.unmetered {
+            log!(
+                "usage: session {} of {} gained assistant messages but no usage",
+                drift.session,
+                drift::shown(&drift.tool)
+            );
+        }
+        if follow_ups.user_alerted {
             self.notifications.recorded();
         }
     }

@@ -136,7 +136,7 @@ fn the_alert_names_the_tool_version_and_the_session() {
         session: AgentSessionId::from("019a2b3c"),
         at: UnixTime::from_seconds(0),
     };
-    let message = alert(&drift).message;
+    let message = alert_of(&drift).message;
     assert!(
         message.contains("Session 019a2b3c of codex 0.98.0 gained"),
         "{message}"

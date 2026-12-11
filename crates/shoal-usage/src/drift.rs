@@ -12,7 +12,7 @@ use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_store::{Key, State, Write};
 use shoal_time::UnixTime;
 
-use crate::record::Tool;
+use crate::{follow_ups::FollowUps, record::Tool};
 
 shoal_store::stored_record! {
     /// A tool version whose session gained assistant messages but no
@@ -176,15 +176,19 @@ pub(crate) fn judge(gained: Gained, alerted: bool) -> Judged {
 
 /// Judge what `found`'s session gained, and record it as its tool
 /// version's drift with the user's alert, the first time for the version.
-/// Returns the judgement, whose alert the caller wakes the alerts'
-/// watchers for once `tx` commits.
-pub(crate) fn record(tx: &Write<'_>, gained: Gained, found: Drift) -> Result<Judged> {
-    let judged = judge(gained, alerted(&tx.state(), &found.tool));
-    if judged == (Judged::Unmetered { alert: true }) {
-        notifications::insert(tx, &alert(&found))?;
-        tx.put(&DriftWriter::new(), found);
+pub(crate) fn record(tx: &Write<'_>, gained: Gained, found: Drift) -> Result<FollowUps> {
+    let alert = match judge(gained, alerted(&tx.state(), &found.tool)) {
+        Judged::Metered => return Ok(FollowUps::default()),
+        Judged::Unmetered { alert } => alert,
+    };
+    if alert {
+        notifications::insert(tx, &alert_of(&found))?;
+        tx.put(&DriftWriter::new(), found.clone());
     }
-    Ok(judged)
+    Ok(FollowUps {
+        user_alerted: alert,
+        unmetered: vec![found],
+    })
 }
 
 /// Whether the user was alerted of a session of `tool` that gained no
@@ -194,7 +198,7 @@ fn alerted(state: &State, tool: &Tool) -> bool {
 }
 
 /// The user's alert of `drift`.
-fn alert(drift: &Drift) -> NewAlert {
+fn alert_of(drift: &Drift) -> NewAlert {
     let tool = shown(&drift.tool);
     let message = format!(
         "Session {} of {tool} gained assistant messages but no token usage, so Shoal recorded none for them. {tool} may have changed its session format. Shoal alerts once for each version of the tool.",
