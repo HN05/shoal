@@ -315,33 +315,51 @@ async fn answer_in(asks: &dyn Asks, form: &shoal_acp::Form, thread: &Thread) -> 
     let (mut current, mut after) = (thread.clone(), asked);
     let mut retries = Delays::new(daemon_retries());
     loop {
-        match asks.await_post(&current, after).await {
-            Ok(now) => {
-                retries.reset();
-                if let Some(answer) = question::reply(form, &now, asked) {
-                    if now.resolution.is_none() {
-                        resolve(asks, &now, OutcomeKind::Answered).await;
-                    }
-                    return answer;
-                }
-                current = now;
-                match asks.post(&current, question::reminder()).await {
-                    Ok(reminded) => {
-                        after = reminded.posts.last().map_or(after, |post| post.id);
-                        current = reminded;
-                    }
-                    Err(error) => {
-                        eprintln!("shoal: cannot remind the coordinator of the form: {error:#}");
-                        tokio::time::sleep(retries.take()).await;
-                    }
-                }
-            }
+        let now = match asks.await_post(&current, after).await {
+            Ok(now) => now,
             Err(error) => {
                 eprintln!("shoal: cannot read the reply to the agent's question: {error:#}");
                 tokio::time::sleep(retries.take()).await;
+                continue;
             }
+        };
+        retries.reset();
+        if let Some(answer) = answered(asks, form, &now, asked).await {
+            return answer;
         }
+        current = now;
+        let reminded = match asks.post(&current, question::reminder()).await {
+            Ok(reminded) => reminded,
+            Err(error) => {
+                eprintln!("shoal: cannot remind the coordinator of the form: {error:#}");
+                tokio::time::sleep(retries.take()).await;
+                continue;
+            }
+        };
+        // The answer may have come before the reminder, which waits only
+        // for later replies.
+        if let Some(answer) = answered(asks, form, &reminded, asked).await {
+            return answer;
+        }
+        after = reminded.posts.last().map_or(after, |post| post.id);
+        current = reminded;
     }
+}
+
+/// The answer `thread` gives to `form`'s question post `asked`, with the
+/// thread resolved as answered where it is still open; none while it
+/// waits for one.
+async fn answered(
+    asks: &dyn Asks,
+    form: &shoal_acp::Form,
+    thread: &Thread,
+    asked: i64,
+) -> Option<ElicitationAnswer> {
+    let answer = question::reply(form, thread, asked)?;
+    if thread.resolution.is_none() {
+        resolve(asks, thread, OutcomeKind::Answered).await;
+    }
+    Some(answer)
 }
 
 /// The question named `name` that asks `post`, as posted. A question

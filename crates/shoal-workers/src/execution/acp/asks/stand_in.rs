@@ -42,6 +42,9 @@ pub(in crate::execution::acp) struct Scripted {
     opening: Duration,
     /// Whether the daemon refuses the question's post.
     refuses_post: bool,
+    /// Posts that come before the next post the wrapper makes in the
+    /// question it asked.
+    racing: Mutex<Vec<Post>>,
     asked: mpsc::UnboundedSender<Asked>,
 }
 
@@ -54,6 +57,7 @@ impl Scripted {
             replies: Mutex::default(),
             opening: Duration::ZERO,
             refuses_post: false,
+            racing: Mutex::default(),
             asked,
         };
         (scripted, received)
@@ -88,6 +92,13 @@ impl Scripted {
             message: "refused".into(),
         };
         lock(&self.verdicts).push_back((Duration::ZERO, Err(refusal)));
+        self
+    }
+
+    /// Have `posts` come before the next post the wrapper makes in the
+    /// question it asked.
+    pub(in crate::execution::acp) fn with_racing(self, posts: Vec<Post>) -> Self {
+        *lock(&self.racing) = posts;
         self
     }
 
@@ -229,6 +240,9 @@ impl Asks for Scripted {
     fn post(&self, posted_in: &Thread, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
         self.record(Asked::Post(Box::new(asked.clone())));
         let mut posts = posted_in.posts.clone();
+        if !posts.is_empty() {
+            posts.append(&mut lock(&self.racing));
+        }
         let id = posts.last().map_or(1, |last| last.id + 1);
         posts.push(post(id, Side::Opener, asked));
         let posted = match self.refuses_post {

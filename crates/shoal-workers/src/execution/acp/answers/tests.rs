@@ -233,6 +233,29 @@ async fn an_answer_in_the_question_thread_answers_the_elicitation() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_comes_before_the_reminder_answers_the_elicitation() {
+    let remark = post(
+        2,
+        Side::Holder,
+        NewPost {
+            text: "Why?".into(),
+            ..NewPost::default()
+        },
+    );
+    let (scripted, mut received) = Scripted::new();
+    let scripted = (scripted.with_replies([vec![remark]])).with_racing(vec![answering(3, "1")]);
+    let answer = elicitation(Arc::new(scripted), elicited(), std::future::pending()).await;
+    let proceed = BTreeMap::from([("proceed".to_owned(), shoal_acp::Value::Text("yes".into()))]);
+    assert_eq!(answer, ElicitationAnswer::Accept(proceed));
+    let asked = asked(&mut received);
+    assert_eq!(
+        asked.last(),
+        Some(&Asked::Resolve(OutcomeKind::Answered)),
+        "{asked:?}"
+    );
+}
+
 #[test]
 fn a_request_reads_the_first_interrupt_after_it_began() {
     let interrupts = Interrupts::new();
