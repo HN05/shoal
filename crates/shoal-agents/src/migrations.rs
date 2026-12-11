@@ -248,8 +248,9 @@ const SETUP_MODE_FIELDS: &[FieldEdit] = &[
 
 /// The `setup` mode in the records the agents schema moved out of its
 /// tables: a failed launch's by the repository it keeps, and saved work's as
-/// `configure`, since it keeps no trace of whether its space has a
-/// worktree.
+/// `worker`, since it keeps no trace of whether its space has a worktree and
+/// `worker` widens no permission of a workspace's agent, as `configure`
+/// would.
 const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     RecordEdit::Rewrite {
         kind: "failed_launches",
@@ -260,7 +261,7 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[
         path: &["mode"],
         change: FieldChange::Value {
             from: "setup",
-            to: "configure",
+            to: "worker",
         },
     },
 ];

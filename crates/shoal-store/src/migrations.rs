@@ -293,14 +293,15 @@ const SETUP_MODE_FIELDS: &[FieldEdit] = &[
     ),
 ];
 
-/// The `setup` mode in the records of executions, which keep no trace of
-/// whether their space has a worktree, as `configure`.
+/// The `setup` mode in the records of executions as `worker`: they keep no
+/// trace of whether their space has a worktree, and `worker` widens no
+/// permission of a workspace's agent, as `configure` would.
 const SETUP_MODE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
     kind: "executions",
     path: &["mode"],
     change: FieldChange::Value {
         from: "setup",
-        to: "configure",
+        to: "worker",
     },
 }];
 

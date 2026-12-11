@@ -208,7 +208,8 @@ const MIGRATIONS: &[Migration] = &[
 /// modes it carries of the tree of a chat that asked for it from another
 /// machine are those of chats without a repository. A conversion to a
 /// workspace keeps the chat it was. A hand-over records no kind of space,
-/// and keeps `configure`.
+/// and takes `worker`, which widens no permission of a workspace's agent, as
+/// `configure` would.
 const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     setup_as(
         "waiting_preparations",
@@ -227,11 +228,7 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[
         "worker",
     ),
     setup_as("space_operations", &["record", "chat", "mode"], "configure"),
-    setup_as(
-        "space_operations",
-        &["record", "taking", "mode"],
-        "configure",
-    ),
+    setup_as("space_operations", &["record", "taking", "mode"], "worker"),
 ];
 
 /// The `setup` mode at `path` of `kind`'s records, renamed `to`.
