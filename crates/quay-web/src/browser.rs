@@ -1,0 +1,59 @@
+//! What the client asks of the browser: the shell effects, the stored
+//! settings and the theme.
+use leptos::prelude::{document, window};
+use quay_core::{
+    effects::ShellEffect,
+    settings::{Settings, Theme},
+};
+
+const SETTINGS_KEY: &str = "quay.settings";
+
+pub fn run(effect: ShellEffect) {
+    match effect {
+        ShellEffect::OpenUrl(url) => {
+            // A browser that blocks the new tab leaves nothing to recover.
+            let _ = window().open_with_url_and_target(&url, "_blank");
+        }
+        ShellEffect::SaveSettings(settings) => {
+            apply_theme(settings.theme);
+            save_settings(settings);
+        }
+        // The web client draws no terminal and keeps no replica yet, as
+        // docs/design/quay.md says.
+        ShellEffect::OpenTerminal(_) | ShellEffect::Store(_) => {}
+    }
+}
+
+/// The settings an earlier visit stored, if any still read.
+pub fn stored_settings() -> Option<Settings> {
+    let stored = storage()?.get_item(SETTINGS_KEY).ok()??;
+    serde_json::from_str(&stored).ok()
+}
+
+fn save_settings(settings: Settings) {
+    let (Some(storage), Ok(json)) = (storage(), serde_json::to_string(&settings)) else {
+        return;
+    };
+    // A browser that refuses storage, as a private window may, keeps the
+    // settings for this visit only.
+    let _ = storage.set_item(SETTINGS_KEY, &json);
+}
+
+fn storage() -> Option<web_sys::Storage> {
+    window().local_storage().ok()?
+}
+
+/// Draw the page in `theme`, which the stylesheet reads from the root
+/// element.
+pub fn apply_theme(theme: Theme) {
+    let Some(root) = document().document_element() else {
+        return;
+    };
+    let name = match theme {
+        Theme::System => "system",
+        Theme::Light => "light",
+        Theme::Dark => "dark",
+    };
+    // Setting an attribute with a valid name cannot fail.
+    let _ = root.set_attribute("data-theme", name);
+}

@@ -1,0 +1,42 @@
+//! The client's icons, each drawn on a 24 by 24 grid in the text's colour.
+use leptos::prelude::*;
+
+fn icon(shapes: &'static str) -> impl IntoView {
+    view! { <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" inner_html=shapes></svg> }
+}
+
+pub fn sidebar() -> impl IntoView {
+    icon(r#"<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>"#)
+}
+
+pub fn search() -> impl IntoView {
+    icon(r#"<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>"#)
+}
+
+pub fn compose() -> impl IntoView {
+    icon(
+        r#"<path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12"/><path d="m10 14 .6-3L18.8 2.8a1.7 1.7 0 0 1 2.4 2.4L13 13.4Z"/>"#,
+    )
+}
+
+pub fn list() -> impl IntoView {
+    icon(
+        r#"<path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>"#,
+    )
+}
+
+pub fn chevron() -> impl IntoView {
+    icon(r#"<path d="m9 6 6 6-6 6"/>"#)
+}
+
+pub fn pull_request() -> impl IntoView {
+    icon(
+        r#"<circle cx="6.5" cy="6" r="2"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M6.5 8v8M17.5 16v-6a3 3 0 0 0-3-3H12"/><path d="m14 4.5-2.5 2.5 2.5 2.5"/>"#,
+    )
+}
+
+pub fn branch() -> impl IntoView {
+    icon(
+        r#"<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10a5 5 0 0 1-5 5H9"/>"#,
+    )
+}

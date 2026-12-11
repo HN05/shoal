@@ -14,8 +14,11 @@ wasm32 = true
 workspace = true
 
 [dependencies]
+console_error_panic_hook = "0.1"
+leptos = { version = "0.8", features = ["csr"] }
 quay-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "KeyboardEvent", "MediaQueryList", "Storage", "Window"] }
