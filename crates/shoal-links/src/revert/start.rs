@@ -49,11 +49,31 @@ impl Links {
             (self.git_revert_unless_forge(daemon, (&forge, &repository), &pr, options)).await?;
         let (git, options) = revert;
         let kept = self.keep_revert_files(&space.id, options).await?;
+        let files = kept.1.clone();
         let record = begun(pr, (&space.id, &caller.space_id), kept, git);
+        let started = (self.record_revert(&repository, record, (env, caller))).await;
+        if started.is_err()
+            && let Some(files) = files
+        {
+            super::step::remove_files(files).await;
+        }
+        started
+    }
+
+    /// Record the revert of `record` in `repository` and start its worker,
+    /// as `caller` in `env`, forgetting the revert when the worker does
+    /// not start.
+    async fn record_revert(
+        self: &Arc<Self>,
+        repository: &RepositoryId,
+        record: RevertRecord,
+        (env, caller): (Option<BTreeMap<String, String>>, &Caller),
+    ) -> Result<String> {
+        let (from, repository) = (record.from.clone(), repository.clone());
         let id = (self.store)
             .write(move |tx| operation::begin(tx, &repository, record))
             .await?;
-        let started = self.run_revert_worker(id, &space.id, env, caller).await;
+        let started = self.run_revert_worker(id, &from, env, caller).await;
         if started.is_err() {
             self.forget_revert(id).await;
         }

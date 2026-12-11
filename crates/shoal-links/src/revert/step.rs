@@ -93,7 +93,7 @@ impl Links {
 }
 
 /// Remove `files`, a revert's copies of the files its PR attaches.
-async fn remove_files(files: PathBuf) {
+pub(super) async fn remove_files(files: PathBuf) {
     let removed = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(files));
     if let Ok(Err(error)) = removed.await {
         log!("a revert's copies of attached files not removed: {error}");
