@@ -332,7 +332,8 @@ async fn a_committed_revert_is_not_made_again() {
 async fn a_message_git_cleans_still_names_its_commit() {
     let (_root, repo, merge) = merged_topic().await;
     let start = head(&repo);
-    let message = "Revert fix \n\n\nThis reverts it.  \n";
+    git(&repo, &["config", "commit.cleanup", "strip"]);
+    let message = "# Revert fix \n\n\nThis reverts it.  \n";
     reverted_from(&repo, &merge, message, &start).await.unwrap();
     assert!(committed(&repo, message, &start).await.unwrap());
 }

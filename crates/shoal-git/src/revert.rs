@@ -205,8 +205,9 @@ async fn run_in(repo: &Path, publishing: &Publishing, command: Vec<OsString>) ->
     })
 }
 
-/// `message` as `git commit -m` keeps it: each line without its trailing
-/// whitespace, and no blank lines at either end or two in a row.
+/// `message` as the commit's `--cleanup=whitespace` keeps it: each line
+/// without its trailing whitespace, and no blank lines at either end or two
+/// in a row.
 fn cleaned(message: &str) -> String {
     let mut lines: Vec<&str> = Vec::new();
     for line in message.lines().map(str::trim_end) {
@@ -222,10 +223,20 @@ fn cleaned(message: &str) -> String {
 }
 
 fn commit_command(message: &str) -> Vec<OsString> {
-    [crate::PROGRAM, "commit", "--no-edit", "-m", message]
-        .into_iter()
-        .map(OsString::from)
-        .collect()
+    // The recovery check cleans the message as this mode does, whatever
+    // `commit.cleanup` the repository configures.
+    let cleanup = "--cleanup=whitespace";
+    [
+        crate::PROGRAM,
+        "commit",
+        "--no-edit",
+        cleanup,
+        "-m",
+        message,
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect()
 }
 
 fn abort_command() -> Vec<OsString> {
