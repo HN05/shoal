@@ -190,7 +190,18 @@ impl Spaces {
         let Some(branch) = stack::base_branch(&repo.path, &base).await? else {
             return Ok(());
         };
-        let owner = self.branch_owner_in(&repo.id, &branch).await?;
+        self.stack_on_branch_owner(&repo.id, id, &branch).await
+    }
+
+    /// Stacks the workspace `id` on the workspace that owns `branch` in the
+    /// repository `repository_id`, once no base change claims their items.
+    pub(super) async fn stack_on_branch_owner(
+        &self,
+        repository_id: &RepositoryId,
+        id: &SpaceId,
+        branch: &BranchName,
+    ) -> Result<()> {
+        let owner = self.branch_owner_in(repository_id, branch).await?;
         let Some(owner) = owner.filter(|owner| owner != id) else {
             return Ok(());
         };

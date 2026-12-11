@@ -782,3 +782,41 @@ async fn a_copy_of_a_renamed_workspace_at_a_commit_branches_from_its_commit() {
         (Some(format!("{}-copy", head.trim()))).map(BranchName::from)
     );
 }
+
+#[tokio::test]
+async fn a_copy_of_a_workspace_still_preparing_stacks_where_its_source_does() {
+    let manager = stand_in::Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let api = (manager.create_workspace(&repo.id, "api".into(), None, None, None))
+        .await
+        .unwrap();
+    let pending = || NewWorkspace {
+        pending: true,
+        ..Default::default()
+    };
+    let base = Some(shoal_selectors::Selector::from(api.number).to_string());
+    let ui = (manager.spaces)
+        .create_workspace_with(&*manager, &repo.id, "ui".into(), base, pending())
+        .await
+        .unwrap();
+    let source = CopySource {
+        workspace: SpaceSelector::id(&ui.id),
+        checkpoint: None,
+    };
+    let place = CopyPlace::Branch(None);
+    let copy = (manager.spaces)
+        .create_copy(&*manager, (&repo.id).into(), &source, place, pending())
+        .await
+        .unwrap();
+    for space in [&ui, &copy] {
+        let selector = SpaceSelector::id(&space.id);
+        (manager.spaces)
+            .create_pending_worktree(&*manager, &selector)
+            .await
+            .unwrap();
+    }
+    let copy = manager.spaces.workspace_by_id(&copy.id).await.unwrap();
+    let base = (copy.base_workspace.as_ref()).map(|base| base.id.clone());
+    assert_eq!(base, Some(api.id));
+    manager.store.shutdown().await;
+}
