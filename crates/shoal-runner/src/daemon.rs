@@ -219,6 +219,9 @@ pub trait Blockers: Send + Sync {
 pub trait Usage: Send + Sync {
     /// What the workspace `id` used at its latest usage sample.
     fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
+
+    /// What of that its containers held.
+    fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64>;
 }
 
 /// The executions that run jobs.

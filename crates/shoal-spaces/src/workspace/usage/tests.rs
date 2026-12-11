@@ -570,3 +570,18 @@ fn a_missed_reading_names_its_workspace_as_shown() {
         "{text}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_space_s_usage_says_what_of_it_its_containers_hold() {
+    let start = Instant::now();
+    let mut usages = WorkspaceUsages::default();
+    let containers = ContainerUsage {
+        cpu_percent: 0.0,
+        memory_bytes: 4096,
+    };
+    let readings = Ok(vec![("a".into(), Ok(containers))]);
+    usages.record(Ok(sample(start, [process(10, 1, "a", 0)])), readings);
+    let a = SpaceId::from("a".to_owned());
+    assert_eq!(usages.container_memory(&a, start), Some(4096));
+    assert_eq!(usages.get(&a, start).unwrap().memory_bytes, 1024 + 4096);
+}

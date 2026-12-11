@@ -80,3 +80,11 @@ async fn a_job_whose_runner_ended_reserves_nothing_while_its_workspace_remains()
     record_execution(&fixture, &ExecutionId::generate(), &unrecorded.workspace_id);
     assert_eq!(ages(&fixture).await.len(), 1);
 }
+
+#[test]
+fn a_job_in_a_scope_holds_its_working_set_and_its_containers() {
+    assert_eq!(held_memory(Some(100), Some(900), Some(800)), Some(900));
+    assert_eq!(held_memory(Some(100), Some(900), None), Some(100));
+    // Without a scope, the sample counts the processes and containers both.
+    assert_eq!(held_memory(None, Some(900), Some(800)), Some(900));
+}

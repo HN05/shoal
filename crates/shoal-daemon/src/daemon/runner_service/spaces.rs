@@ -51,4 +51,8 @@ impl Usage for Manager {
     fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage> {
         self.spaces.workspace_usage(id)
     }
+
+    fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64> {
+        self.spaces.workspace_container_memory(id)
+    }
 }

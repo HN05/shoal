@@ -97,16 +97,28 @@ impl Runner {
     }
 }
 
-/// What the job's workspace `id` holds now, as its peaks count it: the
-/// working set of the scopes its work runs in, or the latest usage sample
-/// where it runs in none.
+/// What the job's workspace `id` holds now, as its peaks count it.
 fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
-    match shoal_core::process::work_slice::space_working_set(id) {
-        Ok(Some(working_set)) => Some(working_set),
-        Ok(None) | Err(_) => daemon
-            .usage()
-            .workspace_usage(id)
-            .map(|usage| usage.memory_bytes),
+    let usage = daemon.usage();
+    let working_set = shoal_core::process::work_slice::space_working_set(id);
+    held_memory(
+        working_set.ok().flatten(),
+        usage.workspace_usage(id).map(|usage| usage.memory_bytes),
+        usage.workspace_container_memory(id),
+    )
+}
+
+/// The working set of the scopes the job's work runs in, with what its
+/// containers hold, since they run in the runtime's own; or the latest
+/// usage sample of the workspace, `sampled`, where it runs in none.
+fn held_memory(
+    working_set: Option<u64>,
+    sampled: Option<u64>,
+    containers: Option<u64>,
+) -> Option<u64> {
+    match working_set {
+        Some(working_set) => Some(working_set.saturating_add(containers.unwrap_or_default())),
+        None => sampled,
     }
 }
 

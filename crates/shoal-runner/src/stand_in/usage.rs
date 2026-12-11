@@ -11,4 +11,8 @@ impl Usage for Unsampled {
     fn workspace_usage(&self, _: &SpaceId) -> Option<WorkspaceUsage> {
         None
     }
+
+    fn workspace_container_memory(&self, _: &SpaceId) -> Option<u64> {
+        None
+    }
 }

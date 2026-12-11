@@ -131,6 +131,8 @@ impl Sample {
 pub struct WorkspaceUsages {
     latest: Option<Sample>,
     usage: HashMap<SpaceId, WorkspaceUsage>,
+    /// What of each space's usage its containers hold.
+    container_memory: HashMap<SpaceId, u64>,
     /// Counted time of ended processes that their reaper's reaped time does
     /// not show yet, per live ancestor that may reap them. A parent read just
     /// before it reaped a child gone by its own read shows the child's time
@@ -165,6 +167,9 @@ impl WorkspaceUsages {
                     .filter(|previous| sample.time.duration_since(previous.time) <= STALE);
                 self.usage = usage(previous.as_ref(), &sample, &mut self.pending);
                 let (containers, missed) = self.read_containers(containers);
+                self.container_memory = (containers.iter())
+                    .map(|(space, usage)| (space.clone(), usage.memory_bytes))
+                    .collect();
                 add_containers(&mut self.usage, containers, previous.is_some());
                 let agents = self.usage.iter();
                 (self.peaks)
@@ -179,6 +184,7 @@ impl WorkspaceUsages {
                     log!("workspace usage: {error:#}");
                 }
                 self.usage.clear();
+                self.container_memory.clear();
                 None
             }
         }
@@ -259,6 +265,16 @@ impl WorkspaceUsages {
     /// See [`AgentPeaks::rise_after_call`].
     pub fn rise_after_call(&mut self, space: &SpaceId, now: Instant) -> Option<u64> {
         self.peaks.rise_after_call(space, now)
+    }
+
+    /// What of the usage of `id` its containers hold, as [`Self::get`]
+    /// counts it.
+    pub fn container_memory(&self, id: &SpaceId, now: Instant) -> Option<u64> {
+        let latest = self.latest.as_ref()?;
+        if now.duration_since(latest.time) > STALE {
+            return None;
+        }
+        self.container_memory.get(id).copied()
     }
 
     /// None while the workspace has no processes or containers, or once

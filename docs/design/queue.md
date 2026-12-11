@@ -564,7 +564,9 @@ admit another job against memory the running ones will soon need.
 
 What the workspace uses is read as its peaks are, from its scopes' working
 set. A usage sample counts no page cache, so a job at its peak would still
-reserve its active cache, which the slice's reading already holds.
+reserve its active cache, which the slice's reading already holds. A
+container job's containers run in the runtime's own scopes, so their memory
+from the latest usage sample adds to that working set.
 
 ### Jobs start as commands do
 

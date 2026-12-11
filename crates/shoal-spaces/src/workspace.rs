@@ -73,6 +73,14 @@ impl Spaces {
         self.usage.with_workspaces(|usages| usages.get(id, now))
     }
 
+    /// What of the workspace's usage its containers held at the latest
+    /// sample.
+    pub fn workspace_container_memory(&self, id: &SpaceId) -> Option<u64> {
+        let now = tokio::time::Instant::now();
+        self.usage
+            .with_workspaces(|usages| usages.container_memory(id, now))
+    }
+
     /// In any state.
     pub async fn workspace_has_executions(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
