@@ -152,6 +152,12 @@ fn a_counter_counts_none_of_the_time_it_skipped() {
 }
 
 #[test]
+fn a_counter_of_later_processes_counts_from_their_start() {
+    let mut counter = CpuCounter::starting(SECOND * 60);
+    assert_eq!(counter.used(SECOND * 61, SECOND), Cpu::Cores(1.0));
+}
+
+#[test]
 fn a_counter_that_went_back_adds_nothing() {
     let mut counter = CpuCounter::default();
     counter.used(SECOND, SECOND * 5);

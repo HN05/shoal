@@ -116,7 +116,7 @@ impl<'a> BuildMemory<'a> {
     /// every [`SAMPLE_INTERVAL`] until dropped.
     async fn follow(&self, pid: u32) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
-        let mut cpu = CpuCounter::default();
+        let mut cpu = self.step_counter();
         loop {
             interval.tick().await;
             let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
@@ -124,6 +124,12 @@ impl<'a> BuildMemory<'a> {
                 self.add_read(usage, &mut cpu);
             }
         }
+    }
+
+    /// The counter of the CPU time of a step that starts now, which counts
+    /// from the step's start.
+    fn step_counter(&self) -> CpuCounter {
+        CpuCounter::starting(self.started.elapsed())
     }
 
     /// Count a read of a step's tree, which found it holding, using and

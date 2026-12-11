@@ -206,6 +206,15 @@ pub struct CpuCounter {
 }
 
 impl CpuCounter {
+    /// A counter of processes that started `at` after the run did, whose
+    /// CPU time counts from none there, as a seed build's later step's.
+    pub fn starting(at: Duration) -> Self {
+        Self {
+            counted: Duration::ZERO,
+            at,
+        }
+    }
+
     /// The cores the run used on average since this last read its counter,
     /// which shows `total` now, `at` after the run started. A counter that
     /// went back, as a process tree's does when a process leaves it, adds
