@@ -44,8 +44,8 @@ fn Page(sample: Sample) -> impl IntoView {
             <div class="scrim" on:click=move |_| shell.nav_sheet.set(false)></div>
             <MainPane />
             <panel::Panel />
-            <palette::Palette />
             <settings::Settings />
+            <palette::Palette />
             <notices::Notices />
         </div>
     }
