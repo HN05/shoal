@@ -10,12 +10,12 @@ use super::{AgentHome, AgentSpace, hook_args, mcp_args};
 use crate::{
     agent::{Agent, ModelChoice},
     config::{
-        Config, Effective,
-        modes::{self, ModeName},
-        permissions::{self, Acting, PermissionsConfig},
+        Config, Effective, modes,
+        permissions::{self, Acting},
     },
     fsutil,
     model::Space,
+    paths::Paths,
 };
 
 /// The arguments that run agent `name` with `model`, refusing an agent
@@ -134,12 +134,13 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
 }
 
 /// The other working directories of agent `name` of `chat`, as [`dirs`]
-/// gives them: the configured agent directories, `extra` and the chat's
-/// temporary directory.
+/// gives them under the home `paths` names: the configured agent
+/// directories, `extra`, the chat's temporary directory and, where it may
+/// change the config, the global config's directory.
 pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
-    home: &Path,
+    paths: &Paths,
     chat: &Space,
     extra: &[PathBuf],
 ) -> Vec<PathBuf> {
@@ -147,22 +148,25 @@ pub(super) fn chat_dirs(
         .tmp_dir
         .as_ref()
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
-    let extra: Vec<_> = (extra.iter().cloned()).chain(tmp_dir).collect();
-    dirs(settings, name, home, &extra)
+    let extra: Vec<_> = (extra.iter().cloned())
+        .chain(tmp_dir)
+        .chain(config_dir(settings, chat, &paths.config_home))
+        .collect();
+    dirs(settings, name, &paths.home, &extra)
 }
 
 /// The directory of the global config under `config_home`, created when
-/// missing, for an agent whose `mode` with the permissions it was given
-/// holds `admin` at `direct`: it changes the config without asking, and
-/// `config set` writes the file from the agent's own process, which a
-/// sandbox otherwise keeps out of that directory.
-pub(super) fn config_dir(
-    settings: &Effective,
-    (mode, narrowing): (Option<&ModeName>, &PermissionsConfig),
-    config_home: &Path,
-) -> Option<PathBuf> {
-    let permissions = permissions::resolve(settings, mode).ok()?.given(narrowing);
-    if permissions.admin.value != Acting::Direct {
+/// missing, for the agent of `chat` when the chat has no repository and its
+/// mode, with the permissions given to it, does not deny `admin`. Such a
+/// chat works on its machine as a whole, and `config set` writes the file
+/// from the agent's own process, at once or once its request is approved,
+/// which a sandbox otherwise keeps out of that directory.
+fn config_dir(settings: &Effective, chat: &Space, config_home: &Path) -> Option<PathBuf> {
+    if chat.repository_id().is_some() {
+        return None;
+    }
+    let permissions = permissions::resolve(settings, chat.mode.as_ref()).ok()?;
+    if permissions.given(&chat.narrowing).admin.value == Acting::Deny {
         return None;
     }
     let file = Config::path_in(config_home);

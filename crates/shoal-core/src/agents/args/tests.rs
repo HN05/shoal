@@ -23,7 +23,8 @@ fn chat_dir_args(
     workspaces_dirs: &[PathBuf],
 ) -> Vec<OsString> {
     let name = Agent::from(name);
-    let directories = chat_dirs(settings, &name, home, chat, workspaces_dirs);
+    let paths = Paths::for_test(home);
+    let directories = chat_dirs(settings, &name, &paths, chat, workspaces_dirs);
     add_dir_args(settings, &name, &directories)
 }
 
@@ -291,27 +292,31 @@ fn a_workspace_agent_gets_the_worktrees_it_reads_but_not_its_own() {
 }
 
 #[test]
-fn an_agent_whose_mode_administers_shoal_may_write_the_global_config() {
+fn a_chat_without_a_repository_that_may_change_the_config_may_write_it() {
     let defaults = crate::config::Config::from_toml("")
         .unwrap()
         .resolve(&crate::config::repo::ConfigLayers::default())
         .unwrap();
     let home = tempfile::tempdir().unwrap();
     let config_home = home.path().join(".config");
-    let given = PermissionsConfig::default();
-    let dir = |mode: &ModeName, given: &PermissionsConfig| {
-        config_dir(&defaults, (Some(mode), given), &config_home)
+    let in_chat = |mode: modes::ModeName, repository: Option<&str>, admin| {
+        let mut chat = chat(mode, repository, None);
+        chat.narrowing.admin = admin;
+        config_dir(&defaults, &chat, &config_home)
     };
     let file = Config::path_in(&config_home);
-    let expected = file.parent().unwrap().to_path_buf();
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let directory = Some(fs::canonicalize(file.parent().unwrap()).unwrap());
+    assert_eq!(in_chat(modes::ModeName::CONFIGURE, None, None), directory);
+    let proposing = Some(Acting::Propose);
     assert_eq!(
-        dir(&ModeName::CONFIGURE, &given),
-        Some(fs::canonicalize(&expected).unwrap())
+        in_chat(modes::ModeName::CONFIGURE, None, proposing),
+        directory
     );
-    assert_eq!(dir(&ModeName::CHAT, &given), None);
-    let proposing = PermissionsConfig {
-        admin: Some(Acting::Propose),
-        ..PermissionsConfig::default()
-    };
-    assert_eq!(dir(&ModeName::CONFIGURE, &proposing), None);
+    assert_eq!(in_chat(modes::ModeName::CHAT, None, None), directory);
+    assert_eq!(
+        in_chat(modes::ModeName::CONFIGURE, None, Some(Acting::Deny)),
+        None
+    );
+    assert_eq!(in_chat(modes::ModeName::CHAT, Some("repo"), None), None);
 }

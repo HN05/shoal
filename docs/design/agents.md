@@ -211,9 +211,10 @@ and resume, so a chat gets a repository registered while it runs at its next
 restart. The scope rules, not these directories, decide what a chat may do to
 a space.
 
-An agent whose mode holds `admin` at `direct` also gets the global config's
-directory. It changes the config without asking, and `config set` writes the
-file from the agent's own process, which a sandbox would keep out.
+A chat without a repository works on its machine as a whole, so one whose
+mode does not deny `admin` also gets the global config's directory.
+`config set` writes the file from the agent's own process, at once or once its
+request is approved, and a sandbox would keep it out.
 [Working directories](../reference/agents.md#working-directories) lists what
 each kind of space gets.
 
