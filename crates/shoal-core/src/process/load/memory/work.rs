@@ -21,19 +21,20 @@ pub struct SampledWork {
     pub outside_slice: u64,
 }
 
-/// The work's memory against its limit, what of it RAM holds, and its
-/// stall where the kernel reports it.
+/// The work's memory against its limit, what of it RAM holds in use, and
+/// its stall where the kernel reports it.
 pub(super) struct Read {
     pub(super) memory: Memory,
-    pub(super) resident: Option<u64>,
+    pub(super) in_use: Option<u64>,
     pub(super) stall: Option<Stall>,
 }
 
-/// What the work uses: its working set, which its limit counts, and what
-/// of that RAM holds, where its reading tells.
+/// What the work uses: its working set, which its limit counts, and the
+/// RAM it holds in use as the machine's reading counts it, where its
+/// reading tells.
 struct Used {
     working_set: u64,
-    resident: Option<u64>,
+    in_use: Option<u64>,
 }
 
 impl WorkLimit {
@@ -45,7 +46,7 @@ impl WorkLimit {
         let working_set = used.working_set.saturating_sub(set_aside);
         Ok(Read {
             memory: self.within(slice).against(working_set),
-            resident: used.resident,
+            in_use: used.in_use,
             stall,
         })
     }
@@ -72,15 +73,15 @@ impl WorkLimit {
             Some(slice) => (
                 Used {
                     working_set: slice.used.saturating_add(sampled.outside_slice),
-                    resident: resident(sampled.outside_slice)
-                        .map(|outside| slice.resident.saturating_add(outside)),
+                    in_use: resident(sampled.outside_slice)
+                        .map(|outside| slice.uncached.saturating_add(outside)),
                 },
                 slice.stall,
             ),
             None => (
                 Used {
                     working_set: sampled.all,
-                    resident: resident(sampled.all),
+                    in_use: resident(sampled.all),
                 },
                 None,
             ),
@@ -101,13 +102,13 @@ fn resident(memory: u64) -> Option<u64> {
     crate::process::usage::RESIDENT.then_some(memory)
 }
 
-/// What the work slice holds, and of that in RAM, how long its tasks
-/// stall, and above what the kernel throttles them, `u64::MAX` where it
-/// never does.
+/// What the work slice holds, and of that besides page cache, how long
+/// its tasks stall, and above what the kernel throttles them, `u64::MAX`
+/// where it never does.
 #[derive(Clone, Copy)]
 struct Slice {
     used: u64,
-    resident: u64,
+    uncached: u64,
     stall: Option<Stall>,
     throttled_above: u64,
 }
@@ -122,11 +123,13 @@ fn slice() -> Result<Option<Slice>> {
     let Some(used) = used else {
         return Ok(None);
     };
-    let swapped = crate::process::control_group::swapped(&group)?;
+    let Some(uncached) = crate::process::control_group::uncached(&group)? else {
+        return Ok(None);
+    };
     let high = crate::process::control_group::memory_high(&group)?;
     Ok(Some(Slice {
         used,
-        resident: used.saturating_sub(swapped.unwrap_or(0)),
+        uncached,
         stall: super::read_stall(&group.join("memory.pressure"))?,
         throttled_above: high.unwrap_or(u64::MAX),
     }))
