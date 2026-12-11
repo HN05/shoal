@@ -166,6 +166,7 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
         paused: watch::channel(None).1,
         using,
         swapped,
+        cached: watch::channel(0).0,
         reports,
         pauses: Arc::new(AtomicU64::new(3)),
         stops: false,

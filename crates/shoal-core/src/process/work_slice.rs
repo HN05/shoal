@@ -48,13 +48,13 @@ pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
     working_set_in(&slice, space)
 }
 
-/// What the scopes of `space` hold in swap, none outside a slice or
-/// without swap accounting.
-pub fn space_swapped(space: &SpaceId) -> Result<Option<u64>> {
+/// What of the working set of the scopes of `space` their end frees no RAM
+/// of, none outside a slice.
+pub fn space_outlasting(space: &SpaceId) -> Result<Option<u64>> {
     let Some(slice) = control_group() else {
         return Ok(None);
     };
-    summed_in(&slice, space, super::control_group::swapped)
+    summed_in(&slice, space, super::control_group::outlasting)
 }
 
 fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {

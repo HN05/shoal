@@ -48,7 +48,7 @@ fn a_running_build_above_the_machine_reserves_no_more_than_it() {
         age: std::time::Duration::ZERO,
         cost: JobCost::counted_at(122 * GIB),
         memory: Some(10 * GIB),
-        swapped: Some(0),
+        outlasting: Some(0),
     };
 
     let agents = Agents::count([cap.activity(command), cap.activity(job)]);

@@ -97,13 +97,13 @@ pub enum Activity {
     Stopped,
     /// A CI job admitted this long ago, expected to use `cost`, whose
     /// workspace holds `memory` now, as its peaks count it, `None` where it
-    /// cannot be read, `swapped` of it in swap, none where nothing reads
-    /// that.
+    /// cannot be read, `outlasting` of it what its end frees no RAM of, its
+    /// swap and active page cache, none where nothing reads that.
     Job {
         age: Duration,
         cost: JobCost,
         memory: Option<u64>,
-        swapped: Option<u64>,
+        outlasting: Option<u64>,
     },
     /// A command or seed build expected to use `expected` bytes, `margin`
     /// of them for how far its predictions miss, none while its estimate is

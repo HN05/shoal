@@ -128,6 +128,7 @@ fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
         expected,
         margin: 0,
         swapped: 0,
+        cached: 0,
         pause,
         backfilled: false,
     }

@@ -165,7 +165,7 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
         age: MINUTE,
         cost: crate::capacity::JobCost::counted_at(8 * GIB),
         memory: Some(8 * GIB),
-        swapped: Some(4 * GIB),
+        outlasting: Some(4 * GIB),
     };
     let running = Running::job(&job, 2 * GIB).map(|run| Running {
         ends_in: Some(5 * MINUTE),
@@ -230,6 +230,7 @@ fn a_command_s_end_frees_only_what_it_holds_in_ram() {
         expected: 8 * GIB,
         margin: 0,
         swapped: 4 * GIB,
+        cached: 0,
         pause: PauseState::Running,
         backfilled: false,
     };
@@ -240,13 +241,51 @@ fn a_command_s_end_frees_only_what_it_holds_in_ram() {
 }
 
 #[test]
+fn a_command_s_end_frees_none_of_its_active_cache() {
+    // Half of an 8 GiB command is active page cache, which outlasts it and
+    // which the 4 GiB free already counts: its end leaves 8 GiB, so a
+    // 6 GiB build booked there has under 2 GiB beside it, too little for
+    // a 3 GiB build that runs past the booking.
+    let run = RunningMeasured {
+        id: "command".into(),
+        repository: "repo".into(),
+        space: None,
+        running_for: MINUTE,
+        active: MINUTE,
+        runs_for: Some(5 * MINUTE),
+        using: 8 * GIB,
+        expected: 8 * GIB,
+        margin: 0,
+        swapped: 0,
+        cached: 4 * GIB,
+        pause: PauseState::Running,
+        backfilled: false,
+    };
+    let timeline = Timeline {
+        running: Running::command(&run).into_iter().collect(),
+        ..timeline(&[])
+    };
+
+    let booking = timeline.booking(6 * GIB, (4 * GIB).into());
+
+    assert_eq!(booking.passes(3 * GIB, None), None);
+    assert_eq!(
+        booking,
+        Booking::At {
+            after: 4 * MINUTE,
+            spare: 2 * GIB - 1
+        }
+    );
+}
+
+#[test]
 fn a_job_whose_swap_nothing_reads_frees_only_what_it_has_yet_to_use() {
     // Outside a slice, as on macOS, what a job holds may be out of RAM.
     let job = Activity::Job {
         age: MINUTE,
         cost: crate::capacity::JobCost::counted_at(8 * GIB),
         memory: Some(6 * GIB),
-        swapped: None,
+        outlasting: None,
     };
 
     let running = Running::job(&job, 2 * GIB);

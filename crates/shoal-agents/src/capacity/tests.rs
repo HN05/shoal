@@ -20,7 +20,7 @@ fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
         age,
         cost: expected.map_or(JobCost { estimate: None }, JobCost::counted_at),
         memory: used,
-        swapped: Some(0),
+        outlasting: Some(0),
     }
 }
 

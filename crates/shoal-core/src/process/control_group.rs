@@ -27,6 +27,25 @@ pub fn resident(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, None).map(Some)
 }
 
+/// The active page cache of `group`, which outlasts its processes: their
+/// end frees none of it, and the machine's available memory counts it
+/// already.
+pub fn active_cache(group: &Path) -> Result<Option<u64>> {
+    let Some(stat) = read(group, "memory.stat")? else {
+        return Ok(None);
+    };
+    field(&stat, "active_file").map(Some)
+}
+
+/// What of `group`'s working set its processes' end frees no RAM of: what
+/// it holds in swap and its active page cache.
+pub fn outlasting(group: &Path) -> Result<Option<u64>> {
+    let Some(cache) = active_cache(group)? else {
+        return Ok(None);
+    };
+    Ok(Some(cache.saturating_add(swapped(group)?.unwrap_or(0))))
+}
+
 pub fn swapped(group: &Path) -> Result<Option<u64>> {
     read(group, "memory.swap.current")?
         .map(|swap| number(&swap))

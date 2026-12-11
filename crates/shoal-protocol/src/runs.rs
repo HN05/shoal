@@ -152,12 +152,15 @@ pub enum RunReport {
     Registered {
         execution: ExecutionId,
     },
-    /// The memory, in bytes, the running command holds now, and what of it
-    /// is in swap. A paused command's `memory` leaves its swap out.
+    /// The memory, in bytes, the running command holds now, what of it is
+    /// in swap, and what of it is active page cache, which outlasts the
+    /// command. A paused command's `memory` leaves its swap out.
     Using {
         memory: u64,
         #[serde(default, skip_serializing_if = "is_zero")]
         swapped: u64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        cached: u64,
     },
     /// The paused command's memory went to swap, so its pause freed what
     /// it could: it holds `memory` bytes in RAM and `swapped` in swap now.

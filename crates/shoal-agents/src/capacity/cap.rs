@@ -62,12 +62,12 @@ impl MachineCap {
                 age,
                 cost,
                 memory,
-                swapped,
+                outlasting,
             } => Activity::Job {
                 age,
                 cost: self.cost(cost),
                 memory,
-                swapped,
+                outlasting,
             },
             Activity::Measured {
                 expected: Some(expected),

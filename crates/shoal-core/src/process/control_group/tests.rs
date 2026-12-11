@@ -26,6 +26,17 @@ fn a_group_counts_its_active_cache_and_leaves_out_its_inactive_cache() {
 }
 
 #[test]
+fn what_outlasts_a_group_s_processes_is_its_swap_and_active_cache() {
+    let group = tempfile::tempdir().unwrap();
+    std::fs::write(group.path().join("memory.stat"), STAT).unwrap();
+    // Without swap accounting, only the active cache outlasts them.
+    assert_eq!(outlasting(group.path()).unwrap(), Some(8404992));
+    std::fs::write(group.path().join("memory.swap.current"), "95350784\n").unwrap();
+    assert_eq!(outlasting(group.path()).unwrap(), Some(8404992 + 95350784));
+    assert_eq!(outlasting(&group.path().join("gone.scope")).unwrap(), None);
+}
+
+#[test]
 fn a_group_reads_its_kills_until_it_is_gone() {
     let group = tempfile::tempdir().unwrap();
     let events = "low 0\nhigh 12\nmax 3\noom 2\noom_kill 2\noom_group_kill 1\n";

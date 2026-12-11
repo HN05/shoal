@@ -69,6 +69,8 @@ struct Shared {
     using: watch::Sender<u64>,
     /// What the paused command holds in swap, which `using` leaves out.
     swapped: watch::Sender<u64>,
+    /// What of `using` is active page cache, which outlasts the command.
+    cached: watch::Sender<u64>,
     /// How the command's scope carried out each pause.
     reports: watch::Sender<Option<PauseReport>>,
     /// Counts each pause, thaw and reconnect, which outdate the reclaims
@@ -145,12 +147,14 @@ impl Admission {
         };
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
+        let (cached, cached_now) = watch::channel(0);
         let (reports, reported) = watch::channel(None);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
             using,
             swapped,
+            cached,
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -173,6 +177,7 @@ impl Admission {
         let reads = Reads {
             using: using_now,
             swapped: swapped_now,
+            cached: cached_now,
             reported,
             registered,
         };
@@ -218,6 +223,7 @@ impl Admission {
             paused,
             using: self.0.using.clone(),
             swapped: self.0.swapped.clone(),
+            cached: self.0.cached.clone(),
             reports: self.0.reports.clone(),
             pauses: self.0.pauses.clone(),
             stops: false,
@@ -300,6 +306,7 @@ pub(super) struct Pausing {
     paused: watch::Receiver<Option<PauseRequest>>,
     using: watch::Sender<u64>,
     swapped: watch::Sender<u64>,
+    cached: watch::Sender<u64>,
     reports: watch::Sender<Option<PauseReport>>,
     pauses: Arc<AtomicU64>,
     /// Whether every pause stops the command instead.
@@ -346,6 +353,11 @@ impl Pausing {
     /// Report that the paused command holds `bytes` in swap.
     pub(super) fn swapped(&self, bytes: u64) {
         self.swapped.send_replace(bytes);
+    }
+
+    /// Report that `bytes` of what the command holds are active page cache.
+    pub(super) fn cached(&self, bytes: u64) {
+        self.cached.send_replace(bytes);
     }
 
     /// The pause the command is in now, which a reclaim serves.
@@ -398,6 +410,7 @@ fn current_outcome(report: Option<PauseReport>, current: Option<u64>) -> Option<
 struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
+    cached: watch::Receiver<u64>,
     reported: watch::Receiver<Option<PauseReport>>,
     registered: watch::Receiver<Option<ExecutionId>>,
 }
@@ -614,10 +627,12 @@ impl Holding {
                 },
                 _ = tick.tick() => {
                     let changed = |read: &watch::Receiver<u64>| read.has_changed().unwrap_or(false);
-                    if changed(&reads.using) || changed(&reads.swapped) {
+                    if [&reads.using, &reads.swapped, &reads.cached].into_iter().any(changed) {
                         let memory = *reads.using.borrow_and_update();
                         let swapped = *reads.swapped.borrow_and_update();
-                        let _ = link.report(RunReport::Using { memory, swapped }).await;
+                        let cached = *reads.cached.borrow_and_update();
+                        let report = RunReport::Using { memory, swapped, cached };
+                        let _ = link.report(report).await;
                     }
                 }
                 Ok(()) = reads.reported.changed() => {

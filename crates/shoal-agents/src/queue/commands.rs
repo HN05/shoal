@@ -143,8 +143,9 @@ impl Link {
                     protocol::write(&mut self.writer, &frame).await?;
                 }
                 report = self.reports.recv() => match report {
-                    Some(Ok(RunReport::Using { memory, swapped })) => {
+                    Some(Ok(RunReport::Using { memory, swapped, cached })) => {
                         admission.using(memory, swapped);
+                        admission.caching(cached);
                     }
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
                         admission.reclaimed(memory, swapped);

@@ -103,6 +103,8 @@ struct OneShot {
     /// leaves out while it is paused; all of `using` where a process tree's
     /// sum reads it, which shows none of it in RAM.
     swapped: u64,
+    /// What of `using` is active page cache, which outlasts it.
+    cached: u64,
     /// How long each of its ended pauses lasted.
     pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
@@ -353,6 +355,9 @@ pub struct RunningMeasured {
     /// show in RAM: what it holds in swap, or all of it where a process
     /// tree's sum reads it.
     pub swapped: u64,
+    /// The memory, in bytes, of its active page cache, which outlasts it:
+    /// its end frees none of it.
+    pub cached: u64,
     /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
     /// Whether it passed the booking of a build ranked above it, as
@@ -717,6 +722,7 @@ impl AgentQueue {
                 pause: None,
                 pause_state: PauseState::Running,
                 swapped: 0,
+                cached: 0,
                 pauses: Vec::new(),
                 stopped_for: None,
                 backfilled: false,
@@ -826,6 +832,7 @@ impl AgentQueue {
                     expected: measured.expected().unwrap_or(0),
                     margin: measured.margin(),
                     swapped: run.swapped,
+                    cached: run.cached,
                     pause: run.pause_state,
                     backfilled: run.backfilled,
                 })
@@ -1154,6 +1161,15 @@ impl OneShotAdmission<'_> {
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
             run.using = memory;
             run.swapped = swapped;
+        }
+    }
+
+    /// Record that `cached` bytes of what the run holds are active page
+    /// cache.
+    pub fn caching(&self, cached: u64) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number) {
+            run.cached = cached;
         }
     }
 

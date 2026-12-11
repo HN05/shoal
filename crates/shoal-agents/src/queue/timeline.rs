@@ -50,27 +50,28 @@ impl Running {
     /// The admitted command or seed build `run`, none while it is paused:
     /// it then waits to resume as waiting work does.
     pub fn command(run: &RunningMeasured) -> Option<Self> {
-        let holds = (in_ram(run.expected, run.using, run.swapped), run.margin);
+        let outlasting = run.swapped.saturating_add(run.cached);
+        let holds = (frees(run.expected, run.using, outlasting), run.margin);
         (run.pause == PauseState::Running).then(|| Self::of(holds, run.active, run.runs_for))
     }
 
     /// The running CI job of `activity`, none for other work, where a job
-    /// without an estimate counts at an agent's start, `agent`. A job whose
-    /// swap nothing reads frees only what it has yet to use: what it holds
-    /// may be out of RAM.
+    /// without an estimate counts at an agent's start, `agent`. A job that
+    /// nothing reads in its scopes frees only what it has yet to use: what
+    /// it holds may be out of RAM, or cache that outlasts it.
     pub fn job(activity: &Activity, agent: u64) -> Option<Self> {
         let Activity::Job {
             age,
             cost,
             memory,
-            swapped,
+            outlasting,
         } = *activity
         else {
             return None;
         };
         let expected = cost.memory().unwrap_or(agent);
         let using = memory.unwrap_or(0);
-        let holds = in_ram(expected, using, swapped.unwrap_or(using));
+        let holds = frees(expected, using, outlasting.unwrap_or(using));
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
         let margin =
             (cost.estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
@@ -78,11 +79,11 @@ impl Running {
     }
 }
 
-/// What a run expected to use `expected` bytes, which holds `using` now,
-/// `swapped` of it in swap, holds in RAM and has yet to use: what its end
-/// frees of RAM.
-fn in_ram(expected: u64, using: u64, swapped: u64) -> u64 {
-    expected.max(using).saturating_sub(swapped)
+/// What the end of a run expected to use `expected` bytes frees of RAM,
+/// where it holds `using` now, `outlasting` of which its end frees no RAM
+/// of: what it holds in RAM and has yet to use, but for that.
+fn frees(expected: u64, using: u64, outlasting: u64) -> u64 {
+    expected.max(using).saturating_sub(outlasting)
 }
 
 /// What a run predicted to take `runs_for` has left of that after running

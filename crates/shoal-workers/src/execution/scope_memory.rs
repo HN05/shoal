@@ -69,6 +69,8 @@ struct Read {
     /// What the scope holds in swap, which a running scope's working set
     /// counts and a paused one's leaves out.
     swapped: u64,
+    /// What of `held` is active page cache, which outlasts the command.
+    cached: u64,
     /// Whether the scope is frozen for higher-ranked work.
     paused: bool,
     /// How many pauses and thaws the scope has taken, which tells a
@@ -215,13 +217,14 @@ impl Read {
     }
 
     /// Tell `using` what the command holds, and `pausing` what it swapped
-    /// out.
+    /// out and what of it is active page cache.
     fn report(&self, (using, pausing): (Option<&watch::Sender<u64>>, Option<&Pausing>)) {
         if let Some(using) = using {
             using.send_replace(self.held);
         }
         if let Some(pausing) = pausing {
             pausing.swapped(self.swapped);
+            pausing.cached(self.cached);
         }
     }
 
@@ -293,6 +296,10 @@ impl Read {
             return false;
         };
         self.swapped = control_group::swapped(scope).ok().flatten().unwrap_or(0);
+        self.cached = control_group::active_cache(scope)
+            .ok()
+            .flatten()
+            .unwrap_or(0);
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);
         self.memory.peak = self.memory.peak.max(self.held);
