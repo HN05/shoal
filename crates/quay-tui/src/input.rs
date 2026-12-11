@@ -105,7 +105,7 @@ fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         return outcome;
     }
     match takes {
-        Takes::Palette(palette) => Outcome::Send(palette_key(palette, key)),
+        Takes::Palette(palette) => palette_key(shell, palette, key),
         Takes::Settings(settings) => settings::key(shell, settings, key),
         Takes::Request(request) => request_key(shell, request, key),
         Takes::Help => {
@@ -132,7 +132,8 @@ fn handle_paste(shell: &mut Shell, screen: &Screen, text: &str) -> Outcome {
     }
 }
 
-/// What `key` does in the main view.
+/// What `key` does in the main view. A view with nothing in it leaves
+/// the keys to the sidebar.
 fn main_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
     match &screen.main {
         Main::Items(view) => items::key(shell, view, key),
@@ -140,7 +141,7 @@ fn main_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
         Main::Draft(view) => draft::key(shell, view, key),
         Main::Empty => {
             shell.focus = Focus::Sidebar;
-            Outcome::none()
+            sidebar::key(shell, screen, key)
         }
     }
 }
@@ -196,29 +197,39 @@ fn request_key(shell: &mut Shell, request: &ApprovalCard, key: KeyEvent) -> Outc
     }
 }
 
-fn palette_key(palette: &Palette, key: KeyEvent) -> Vec<Msg> {
+/// What `key` does in the palette. What an item runs shows in the main
+/// view, so running one gives that view the keys.
+fn palette_key(shell: &mut Shell, palette: &Palette, key: KeyEvent) -> Outcome {
+    let control = key.modifiers.contains(KeyModifiers::CONTROL);
     let msg = match key.code {
         KeyCode::Esc => Msg::ClosePalette,
-        KeyCode::Enter => Msg::RunPalette,
+        KeyCode::Enter => {
+            if selects(palette) {
+                shell.focus = Focus::Thread;
+            }
+            Msg::RunPalette
+        }
         KeyCode::Up => Msg::MovePalette(-1),
         KeyCode::Down => Msg::MovePalette(1),
-        KeyCode::Char('p' | 'k') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            Msg::MovePalette(-1)
-        }
-        KeyCode::Char('n' | 'j') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            Msg::MovePalette(1)
-        }
+        KeyCode::Char('p' | 'k') if control => Msg::MovePalette(-1),
+        KeyCode::Char('n' | 'j') if control => Msg::MovePalette(1),
         KeyCode::Backspace => {
             let mut query = palette.query.clone();
             query.pop();
             Msg::FilterPalette(query)
         }
-        KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Char(character) if !control => {
             Msg::FilterPalette(format!("{}{character}", palette.query))
         }
-        _ => return Vec::new(),
+        _ => return Outcome::none(),
     };
-    vec![msg]
+    Outcome::one(msg)
+}
+
+/// Whether `palette` has an item to run.
+fn selects(palette: &Palette) -> bool {
+    let mut items = palette.groups.iter().flat_map(|group| &group.items);
+    items.any(|item| item.selected)
 }
 
 fn scroll_by_wheel(shell: &mut Shell, mouse: MouseEvent) {

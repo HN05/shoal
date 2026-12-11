@@ -501,3 +501,32 @@ fn a_paste_goes_to_no_field_a_panel_hides() {
         (Mode::Normal, "")
     );
 }
+
+#[test]
+fn running_a_palette_item_gives_the_main_view_the_keys() {
+    let (mut shell, mut model) = (Shell::default(), shown());
+    press(&mut shell, &mut model, &typed(":New thread"));
+    press(&mut shell, &mut model, &[key(KeyCode::Enter)]);
+    assert_eq!(shell.focus, Focus::Thread);
+    press(&mut shell, &mut model, &typed("Fix it"));
+    let quay_core::views::Main::Draft(draft) = model.screen().main else {
+        panic!("expected a draft");
+    };
+    assert_eq!(draft.composer.text, "Fix it");
+}
+
+#[test]
+fn a_palette_with_nothing_to_run_leaves_the_keys_where_they_were() {
+    let (mut shell, mut model) = (Shell::default(), shown());
+    press(&mut shell, &mut model, &typed(":zzqqzz"));
+    press(&mut shell, &mut model, &[key(KeyCode::Enter)]);
+    assert_eq!(shell.focus, Focus::Sidebar);
+}
+
+#[test]
+fn a_view_with_nothing_in_it_leaves_its_keys_to_the_threads() {
+    let (mut shell, mut model) = (in_thread(), model_with(Vec::new()));
+    let outcome = press(&mut shell, &mut model, &typed("q"));
+    assert!(matches!(outcome, Outcome::Quit), "{outcome:?}");
+    assert_eq!(shell.focus, Focus::Sidebar);
+}
