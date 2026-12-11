@@ -10,6 +10,7 @@
     "kind": "launch",
     "light": false,
     "memory": 1073741824,
+    "number": 1,
     "queued_at": 10,
     "rank": {
       "base": "new",
@@ -18,7 +19,8 @@
     },
     "repository": "repo",
     "run": null,
-    "space": "work"
+    "space": "work",
+    "started_at": 100
   },
   {
     "entry": "entry-1",
@@ -31,6 +33,7 @@
     "kind": "restore",
     "light": false,
     "memory": 1073741824,
+    "number": 2,
     "queued_at": 10,
     "rank": {
       "base": "conflicting",
@@ -39,7 +42,8 @@
     },
     "repository": "repo",
     "run": null,
-    "space": "work"
+    "space": "work",
+    "started_at": 101
   },
   {
     "entry": "entry-2",
@@ -52,6 +56,7 @@
     "kind": "job",
     "light": false,
     "memory": 1073741824,
+    "number": 3,
     "queued_at": 10,
     "rank": {
       "base": "checking",
@@ -65,7 +70,8 @@
         "workflow": "ci.yml"
       }
     },
-    "space": "work"
+    "space": "work",
+    "started_at": 102
   },
   {
     "entry": "entry-3",
@@ -78,6 +84,7 @@
     "kind": "review",
     "light": false,
     "memory": 1073741824,
+    "number": 4,
     "queued_at": 10,
     "rank": {
       "base": "new",
@@ -86,7 +93,8 @@
     },
     "repository": "repo",
     "run": null,
-    "space": "work"
+    "space": "work",
+    "started_at": 103
   },
   {
     "entry": "entry-4",
@@ -99,6 +107,7 @@
     "kind": "command",
     "light": false,
     "memory": 1073741824,
+    "number": 5,
     "queued_at": 10,
     "rank": {
       "base": "new",
@@ -111,7 +120,8 @@
         "named": "test"
       }
     },
-    "space": "work"
+    "space": "work",
+    "started_at": 104
   },
   {
     "entry": "entry-5",
@@ -124,6 +134,7 @@
     "kind": "seed_build",
     "light": false,
     "memory": 1073741824,
+    "number": 6,
     "queued_at": 10,
     "rank": {
       "base": "new",
@@ -132,7 +143,8 @@
     },
     "repository": "repo",
     "run": "seed_build",
-    "space": "work"
+    "space": "work",
+    "started_at": 105
   },
   {
     "entry": "entry-7",
@@ -145,6 +157,7 @@
     "kind": "command",
     "light": false,
     "memory": 1073741824,
+    "number": 7,
     "queued_at": 10,
     "rank": {
       "base": "new",
@@ -160,7 +173,8 @@
         ]
       }
     },
-    "space": "work"
+    "space": "work",
+    "started_at": 106
   },
   {
     "entry": "entry-6",
@@ -241,10 +255,12 @@
     "kind": "launch",
     "light": true,
     "memory": null,
+    "number": 8,
     "queued_at": 10,
     "rank": null,
     "repository": null,
     "run": null,
-    "space": null
+    "space": null,
+    "started_at": 107
   }
 ]

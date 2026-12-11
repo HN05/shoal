@@ -8,7 +8,6 @@ shoal-agents = [
     "agent_queue",
     "executions",
     "queue_entries",
-    "queue_waits",
     "space_agent_state",
     "space_turn_retries",
 ]

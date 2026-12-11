@@ -6,10 +6,3 @@ CREATE TABLE queue_entries (
     entry_id TEXT PRIMARY KEY REFERENCES agent_queue(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
 );
-
-CREATE TABLE queue_waits (
-    started_at INTEGER NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE INDEX queue_waits_started ON queue_waits(started_at);

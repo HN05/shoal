@@ -15,6 +15,7 @@ pub(super) mod queue;
 pub(super) mod saved;
 pub(super) mod spaces;
 pub(super) mod turns;
+pub(super) mod waits;
 
 /// A table whose rows become records of a kind.
 struct Moved {

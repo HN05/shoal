@@ -223,7 +223,7 @@ fn launch_wait(id: &str) -> QueueWait {
 
 /// The entries whose waits `db` recorded.
 fn recorded_waits(db: &Write<'_>) -> Vec<String> {
-    let recorded = crate::queue::waits::store::waits_since(db, UnixTime::EPOCH).unwrap();
+    let recorded = crate::queue::waits::store::waits_since(&db.state(), UnixTime::EPOCH);
     (recorded.into_iter())
         .map(|started| started.wait.entry.to_string())
         .collect()

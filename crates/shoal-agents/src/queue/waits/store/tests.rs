@@ -53,7 +53,7 @@ fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
 
 /// A wait of each kind, each reason and each run key, with each optional
 /// part present and absent.
-pub(super) fn waits() -> Vec<QueueWait> {
+fn waits() -> Vec<QueueWait> {
     let command = RunKey::Command(CommandKey::Named("test".into()));
     let job = RunKey::CiJob {
         workflow: "ci.yml".into(),
@@ -92,22 +92,34 @@ pub(super) fn waits() -> Vec<QueueWait> {
     waits
 }
 
+/// The waits as their records keep them, started a second apart in the
+/// order recorded, as their migration sample's rows hold them.
+pub(crate) fn samples() -> Vec<StoredWait> {
+    (waits().into_iter().zip(1..))
+        .map(|(wait, number)| StoredWait {
+            number,
+            started_at: at(99 + number),
+            wait,
+        })
+        .collect()
+}
+
 #[test]
 fn waits_read_back_from_when_they_started_and_go_after_the_runs_window() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let [first, second, third] = [0, 1, 2].map(|n| wait(n, WaitKind::Launch, None));
     let week = DEMAND_WINDOW.as_secs() as i64;
-    record_waits(&tx, at(100), [first]).unwrap();
-    record_waits(&tx, at(200), [second.clone()]).unwrap();
+    record_waits(&tx, at(100), [first]);
+    record_waits(&tx, at(200), [second.clone()]);
 
-    record_waits(&tx, at(150 + week), [third.clone()]).unwrap();
+    record_waits(&tx, at(150 + week), [third.clone()]);
 
-    let read = waits_since(&tx, at(0)).unwrap();
+    let read = waits_since(&tx.state(), at(0));
     let kept: Vec<_> = read.iter().map(|started| started.at).collect();
     assert_eq!(kept, [at(200), at(150 + week)]);
     assert_eq!(read[0].wait, second);
-    let since = waits_since(&tx, at(201)).unwrap();
+    let since = waits_since(&tx.state(), at(201));
     assert_eq!(
         since
             .into_iter()

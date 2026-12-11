@@ -231,6 +231,10 @@
         "null"
       ]
     },
+    "number": {
+      "format": "int64",
+      "type": "integer"
+    },
     "queued_at": {
       "$ref": "#/$defs/UnixTime"
     },
@@ -273,9 +277,14 @@
           "type": "null"
         }
       ]
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
+    "number",
+    "started_at",
     "entry",
     "kind",
     "repository",
@@ -287,6 +296,6 @@
     "queued_at",
     "holds"
   ],
-  "title": "QueueWait",
+  "title": "StoredWait",
   "type": "object"
 }

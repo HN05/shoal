@@ -31,7 +31,7 @@ pub struct Recorded {
 /// What `db` holds of the work that started in the `window` before the
 /// latest start it recorded.
 pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
-    let mut waits = waits_since(db, UnixTime::EPOCH)?;
+    let mut waits = waits_since(db.state(), UnixTime::EPOCH);
     let since = waits
         .last()
         .map_or(UnixTime::EPOCH, |last| last.at - window);

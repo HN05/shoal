@@ -868,7 +868,7 @@ impl Agents {
                     let wait = leaving.entries.remove(&id);
                     starts.extend(mark_entry_starting(tx, id, now, wait, &moving)?);
                 }
-                record_waits(tx, now, leaving.oneshots)?;
+                record_waits(tx, now, leaving.oneshots);
                 Ok(starts)
             })
             .await
@@ -1058,7 +1058,7 @@ fn mark_entry_starting(
         Transition::Moved => {}
         Transition::Stale(_) | Transition::Gone => return Ok(None),
     }
-    record_waits(tx, now, wait)?;
+    record_waits(tx, now, wait);
     super::store::record::update(tx, &id, |record| record.seen_at = Some(now))?;
     let Some(queued) = super::store::record::get(tx, &id)? else {
         return Ok(None);

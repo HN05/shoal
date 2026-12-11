@@ -1,4 +1,4 @@
--- Rows as agents migration 15, which made the table, wrote them: a wait
+-- At agents migration 15, which made the table: a wait
 -- of each kind, run key and reason, with each optional part present and
 -- absent.
 INSERT INTO queue_waits(started_at,record) VALUES (100,'{"entry":"entry-0","holds":[{"reason":"memory","seconds":60}],"kind":"launch","light":false,"memory":1073741824,"queued_at":10,"rank":{"base":"new","first":null,"priority":50,"tier":"finishing"},"repository":"repo","run":null,"space":"work"}');
