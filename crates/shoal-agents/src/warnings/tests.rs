@@ -185,3 +185,19 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
     assert_eq!(coordinators.alerts.len(), 1, "{:?}", coordinators.alerts);
     assert!(!coordinators.wakes);
 }
+
+#[test]
+fn a_memory_warning_counts_the_entries_it_holds_and_asks_no_heads_up() {
+    let settings = Overload::default();
+    let (text, delivery) = memory(&settings, false).holding(18).for_space(false);
+    assert!(
+        text.ends_with("holds back 18 queued entries now."),
+        "{text}"
+    );
+    assert!(!text.contains(HEADS_UP), "{text}");
+    assert_eq!(delivery, Delivery::NextTurn);
+    let (alone, _) = memory(&settings, false).holding(1).for_space(true);
+    assert!(alone.ends_with("holds back 1 queued entry now."), "{alone}");
+    let (none, _) = memory(&settings, false).for_space(true);
+    assert!(none.ends_with(HEADS_UP), "{none}");
+}

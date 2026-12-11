@@ -265,6 +265,10 @@ async fn warn_agents(
         let _operation = agents.gates.operation().await;
         let warning = async {
             for (signal, warning) in signals {
+                let warning = match signal {
+                    Signal::Memory => warning.holding(agents.agent_queue.held_for_memory()),
+                    Signal::Cpu | Signal::Disk => warning,
+                };
                 warned.warn(agents, daemon, now, signal, &warning).await;
             }
         };

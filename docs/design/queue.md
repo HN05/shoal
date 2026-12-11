@@ -1033,7 +1033,10 @@ Memory past a level, low disk or a missing reading holds every heavy start
 at once. Each entry's own reason then only repeats the machine's, and hides
 the entries held for something else among them. The pass therefore records
 the machine's hold, with its reading and the levels it waits for, and marks
-the entries it holds. The listing names the hold once.
+the entries it holds. The listing names the hold once, and so does the
+memory warning running agents get, with how many entries it holds: an agent
+told that memory holds 18 entries knows its own work is what keeps them
+waiting.
 
 A coordinator hears nothing when a child's start is held or released. Holds
 change with every pass, and a coordinator can rarely act on one, so the

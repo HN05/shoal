@@ -610,6 +610,12 @@ impl AgentQueue {
         self.entry_waits.lock().unwrap().get(id).cloned()
     }
 
+    /// How many waiting entries the machine's memory held at the last
+    /// admission pass.
+    pub fn held_for_memory(&self) -> usize {
+        super::entry_waits::held_for_memory(self.entry_waits.lock().unwrap().values())
+    }
+
     /// What held back the entry `id` at the last admission pass.
     pub fn held_back(&self, id: &QueueEntryId) -> Option<HeldBy> {
         match self.entry_wait(id)? {

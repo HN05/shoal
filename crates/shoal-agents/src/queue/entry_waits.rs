@@ -70,6 +70,21 @@ fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
     }
 }
 
+/// How many of `waits` the machine's memory holds.
+pub fn held_for_memory<'a>(waits: impl Iterator<Item = &'a EntryWait>) -> usize {
+    waits
+        .filter(|wait| {
+            matches!(
+                wait,
+                EntryWait::Held {
+                    machine: Some(HoldCause::Memory { .. }),
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
 /// What a waiting entry waits for as the queue lists it: its `blockers`
 /// while any remain, else what the last pass `seen` it wait for. A start
 /// is next once what the pass saw no longer holds: its blockers cleared, or

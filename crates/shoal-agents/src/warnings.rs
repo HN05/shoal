@@ -23,23 +23,39 @@ pub enum Signal {
     Disk,
 }
 
-/// A warning's text: the load it reports and, where the agent of a
-/// workspace can relieve it in its own worktree, how.
+/// A warning's text: the load it reports, the queued entries it holds,
+/// and, where the agent of a workspace can relieve it in its own worktree,
+/// how.
 pub struct Warning {
     load: String,
+    holding: usize,
     remedy: Option<String>,
 }
 
 impl Warning {
+    /// This warning, once its load holds `holding` queued entries.
+    pub fn holding(self, holding: usize) -> Self {
+        Self { holding, ..self }
+    }
+
     /// Its text for the agent of a space, which has a worktree as
     /// `worktree` says, and how it reaches the agent while idle. A remedy
     /// wakes the agent of a space with a worktree to act on it there;
-    /// otherwise it is a heads-up that asks for nothing and waits for the
-    /// agent's next turn.
+    /// otherwise the warning waits for the agent's next turn. One that
+    /// holds no queued entries is a heads-up that asks for nothing.
     fn for_space(&self, worktree: bool) -> (String, Delivery) {
-        match &self.remedy {
-            Some(remedy) if worktree => (format!("{} {remedy}", self.load), Delivery::Wake),
-            _ => (format!("{} {HEADS_UP}", self.load), Delivery::NextTurn),
+        let load = match self.holding {
+            0 => self.load.clone(),
+            1 => format!("{} This holds back 1 queued entry now.", self.load),
+            holding => format!(
+                "{} This holds back {holding} queued entries now.",
+                self.load
+            ),
+        };
+        match (&self.remedy, self.holding) {
+            (Some(remedy), _) if worktree => (format!("{load} {remedy}"), Delivery::Wake),
+            (_, 0) => (format!("{load} {HEADS_UP}"), Delivery::NextTurn),
+            _ => (load, Delivery::NextTurn),
         }
     }
 }
@@ -219,6 +235,7 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
     };
     Warning {
         load: format!("{level} {HELD}"),
+        holding: 0,
         remedy: None,
     }
 }
@@ -229,6 +246,7 @@ pub fn cpu(settings: &Overload) -> Warning {
             "CPU use has been above {}% for {} seconds, so work runs slower; Shoal stops no work for CPU use.",
             settings.warning.cpu_used_percent, settings.warning.cpu_sustained_seconds,
         ),
+        holding: 0,
         remedy: None,
     }
 }
@@ -240,6 +258,7 @@ pub fn disk(settings: &Overload, available: &str) -> Warning {
             "Free disk space is low: {available}; Shoal stops running agents and tracked commands below {} GiB.",
             settings.disk.stop_free_gib,
         ),
+        holding: 0,
         remedy: Some(format!(
             "Delete build output you no longer need in your own worktree, a whole directory or with its clean command, and avoid large downloads; leave other worktrees and Shoal's {} and {} alone.",
             Contents::Caches.directory(),

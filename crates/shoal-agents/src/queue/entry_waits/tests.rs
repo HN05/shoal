@@ -110,6 +110,7 @@ fn a_machine_hold_marks_the_entries_it_explains() {
     assert_eq!(waits[&id("restore")], machine(HeldBy::Recovery));
     assert_eq!(waits[&id("job")], held(HeldBy::MaxJobs));
     assert_eq!(waits[&id("asleep")], EntryWait::WaitsForUpdate);
+    assert_eq!(held_for_memory(waits.values()), 2);
 }
 
 #[test]
