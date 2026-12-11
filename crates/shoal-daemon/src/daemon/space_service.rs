@@ -121,6 +121,10 @@ impl shoal_spaces::daemon::Daemon for Manager {
         self
     }
 
+    fn usage(&self) -> &dyn shoal_spaces::daemon::Usage {
+        self
+    }
+
     fn claims(&self) -> &dyn shoal_spaces::daemon::Claims {
         self
     }

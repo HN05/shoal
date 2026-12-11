@@ -1222,6 +1222,14 @@ pub trait Leases: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+/// The usage records of the responses in agents' sessions.
+#[interface]
+pub trait Usage: Send + Sync {
+    /// Record the usage of the sessions of the space `id` that its agents
+    /// left unread, before its removal deletes what usage keeps of them.
+    fn record_before_removal<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+}
+
 /// The demos spaces run.
 #[interface]
 pub trait Demos: Send + Sync {
@@ -1617,4 +1625,5 @@ pub trait Daemon: Send + Sync {
     fn gate(&self) -> &dyn Gate;
     fn leases(&self) -> &dyn Leases;
     fn demos(&self) -> &dyn Demos;
+    fn usage(&self) -> &dyn Usage;
 }

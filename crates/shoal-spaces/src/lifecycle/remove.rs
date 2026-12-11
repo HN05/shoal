@@ -523,6 +523,11 @@ impl Spaces {
                 &cancelled,
             )
             .await?;
+        // After its agents stopped, before the record goes with what usage
+        // keeps of the space's sessions.
+        if !removal.converts() {
+            daemon.usage().record_before_removal(id).await;
+        }
         let record =
             (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
         let worktree = match worktree {

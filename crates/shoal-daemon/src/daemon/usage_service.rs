@@ -80,6 +80,12 @@ impl Machines for Manager {
     }
 }
 
+impl shoal_spaces::daemon::Usage for Manager {
+    fn record_before_removal<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(self.usage.read_now(id.clone()))
+    }
+}
+
 impl shoal_agents::daemon::Usage for Manager {
     fn record_turn(&self, space: &SpaceId, execution: Option<&ExecutionId>, ended: UnixTime) {
         (self.usage).turn_ended(space.clone(), execution.cloned(), ended);

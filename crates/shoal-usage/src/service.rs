@@ -1,7 +1,10 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Context as _, Result};
@@ -17,7 +20,7 @@ use shoal_protocol::{
 };
 use shoal_store::Store;
 use shoal_time::UnixTime;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, oneshot};
 
 use crate::{
     daemon::Daemon,
@@ -42,6 +45,8 @@ pub struct Meter {
     inherited: Environment,
     asked: Mutex<VecDeque<Asked>>,
     arrived: Notify,
+    /// Whether the reading loop runs, which a reading waited for needs.
+    running: AtomicBool,
 }
 
 /// A reading a space's agent asked for.
@@ -49,6 +54,8 @@ pub struct Meter {
 struct Asked {
     space: SpaceId,
     cause: Cause,
+    /// Told once the reading ended, for an asker that waits for it.
+    done: Option<oneshot::Sender<()>>,
 }
 
 /// What the readings keep in memory between them. Losing it loses no
@@ -70,6 +77,7 @@ impl Meter {
             inherited,
             asked: Mutex::new(VecDeque::new()),
             arrived: Notify::new(),
+            running: AtomicBool::new(false),
         }
     }
 
@@ -87,8 +95,34 @@ impl Meter {
         self.ask(space, Cause::Exited);
     }
 
+    /// Record the usage of the sessions of the space `space` that its
+    /// agents left unread, ahead of the readings asked for before, and
+    /// return once it is recorded or failed, as before the space's removal
+    /// deletes what usage keeps of them. Without a reading loop, it returns
+    /// at once.
+    pub async fn read_now(&self, space: SpaceId) {
+        if !self.running.load(Ordering::Acquire) {
+            return;
+        }
+        let (done, read) = oneshot::channel();
+        let asked = Asked {
+            space,
+            cause: Cause::Exited,
+            done: Some(done),
+        };
+        lock(&self.asked).push_front(asked);
+        self.arrived.notify_one();
+        // The loop drops the sender as it stops.
+        let _ = read.await;
+    }
+
     fn ask(&self, space: SpaceId, cause: Cause) {
-        lock(&self.asked).push_back(Asked { space, cause });
+        let asked = Asked {
+            space,
+            cause,
+            done: None,
+        };
+        lock(&self.asked).push_back(asked);
         self.arrived.notify_one();
     }
 
@@ -99,6 +133,7 @@ impl Meter {
             Ok(spaces) => (spaces.into_iter()).for_each(|space| self.ask(space, Cause::Started)),
             Err(error) => log!("usage: spaces to read not listed: {error:#}"),
         }
+        self.running.store(true, Ordering::Release);
         let mut readings = Readings::default();
         loop {
             self.read_asked(daemon, &mut readings).await;
@@ -112,6 +147,9 @@ impl Meter {
         for asked in asked {
             if let Err(error) = self.read_space(daemon, readings, &asked).await {
                 log!("usage of space {} not recorded: {error:#}", asked.space);
+            }
+            if let Some(done) = asked.done {
+                let _ = done.send(());
             }
         }
     }

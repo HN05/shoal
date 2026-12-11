@@ -95,6 +95,7 @@ pub(crate) mod stops;
 mod supplied;
 pub(crate) mod syncs;
 pub(crate) mod turn_records;
+pub(crate) mod usage;
 pub(crate) mod wake_records;
 pub(crate) mod watches;
 
@@ -851,6 +852,10 @@ impl Daemon for StandIn {
 
     fn demos(&self) -> &dyn Demos {
         &*self.supplied.demos
+    }
+
+    fn usage(&self) -> &dyn Usage {
+        &*self.supplied.usage
     }
 }
 

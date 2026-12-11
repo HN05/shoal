@@ -348,3 +348,26 @@ async fn a_restart_reads_a_response_a_reading_left_open() {
     read(&fixture, &again, &mut Readings::default()).await;
     assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
 }
+
+#[tokio::test]
+async fn a_reading_before_a_removal_records_what_the_ended_agent_left() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    fixture.end(&space, "e1", "c1", true).await;
+    tokio::select! {
+        biased;
+        () = fixture.meter.run(&fixture.daemon) => unreachable!("the reading loop runs until dropped"),
+        () = fixture.meter.read_now(space.clone()) => {}
+    }
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
+
+#[tokio::test]
+async fn a_reading_before_a_removal_without_a_reading_loop_returns_at_once() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.meter.read_now(space).await;
+    assert_eq!(told(&fixture).await, []);
+}

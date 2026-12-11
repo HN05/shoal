@@ -6,7 +6,7 @@ use super::{
     Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
     hub, lease_records, leases, link_records, links, machines, merges, number_records,
     pool_records, queue, queue_records, relay, repository_records, review_records, reviews, runner,
-    saved_records, seeds, stops, syncs, wake_records,
+    saved_records, seeds, stops, syncs, usage, wake_records,
 };
 use crate::daemon::*;
 
@@ -41,6 +41,7 @@ pub(crate) struct Supplied {
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) leases: Box<dyn Leases>,
     pub(crate) demos: Box<dyn Demos>,
+    pub(crate) usage: Box<dyn Usage>,
     pub(crate) link_records: Box<dyn LinkRecords>,
     pub(crate) turn_records: Box<dyn TurnRecords>,
     pub(crate) wake_records: Box<dyn WakeRecords>,
@@ -111,6 +112,7 @@ impl Supplied {
             gate: Box::new(Absent),
             leases: Box::new(Absent),
             demos: Box::new(Absent),
+            usage: Box::new(usage::Unrecorded),
             link_records: Box::new(Absent),
             turn_records: Box::new(recorded.clone()),
             wake_records: Box::new(Absent),

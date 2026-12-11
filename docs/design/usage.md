@@ -87,6 +87,10 @@ A reading that finished the session for the earlier execution then records
 nothing, since it may have completed the resumed agent's responses too
 early, and the next reading reads the session again.
 
+A space's removal waits for a reading of the space once its agents have
+stopped, ahead of the readings asked for before, since the removal deletes
+the records of its sessions.
+
 A Codex subagent keeps a rollout of its own, which its start names by the
 subagent's thread. The reading finds it there and reads it as a file of the
 session that started it. A start whose rollout is not written yet waits for
