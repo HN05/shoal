@@ -62,7 +62,7 @@ fn thread_chord(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Option<O
 
 /// Type into the field, or leave it for normal mode.
 fn insert_key(shell: &mut Shell, view: &ThreadView, key: KeyEvent) -> Outcome {
-    let typed = Typed::in_thread(shell, view);
+    let typed = Typed::in_thread(&shell.thread, view);
     match (key.code, typed) {
         (KeyCode::Esc, _) | (_, None) => {
             shell.thread.mode = Mode::Normal;

@@ -49,6 +49,16 @@ fn press(shell: &mut Shell, model: &mut Model, keys: &[KeyEvent]) -> Outcome {
     outcome
 }
 
+/// Paste `text`, applying what that sends.
+fn paste(shell: &mut Shell, model: &mut Model, text: &str) {
+    let Outcome::Send(msgs) = handle(shell, &model.screen(), Event::Paste(text.to_owned())) else {
+        panic!("a paste quits nothing");
+    };
+    for msg in msgs {
+        model.update(msg);
+    }
+}
+
 fn typed(text: &str) -> Vec<KeyEvent> {
     (text.chars())
         .map(|character| KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE))
@@ -446,4 +456,48 @@ fn n_on_a_project_drafts_a_thread_and_types_into_it() {
         panic!("expected a draft");
     };
     assert_eq!(draft.composer.text, "Fix it");
+}
+
+#[test]
+fn a_paste_into_a_thread_goes_on_typing_after_it() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    paste(&mut shell, &mut model, "one\r\ntwo\rthree");
+    press(&mut shell, &mut model, &typed("!"));
+    assert_eq!(
+        (shell.thread.mode, composed(&model).as_str()),
+        (Mode::Insert, "one\ntwo\nthree!")
+    );
+}
+
+#[test]
+fn a_paste_goes_to_the_palette_while_it_lies_over_the_thread() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed(":"));
+    paste(&mut shell, &mut model, "new\nthread");
+    assert_eq!(model.screen().palette.unwrap().query, "new thread");
+    assert_eq!(
+        (shell.thread.mode, composed(&model).as_str()),
+        (Mode::Normal, "")
+    );
+}
+
+#[test]
+fn a_paste_goes_to_the_filter_the_user_types_and_else_not_to_the_threads() {
+    let (mut shell, mut model) = (Shell::default(), shown());
+    paste(&mut shell, &mut model, "fix");
+    assert_eq!(model.screen().sidebar.filter, "");
+    press(&mut shell, &mut model, &typed("/"));
+    paste(&mut shell, &mut model, "fix");
+    assert_eq!(model.screen().sidebar.filter, "fix");
+    assert_eq!(composed(&model), "");
+}
+
+#[test]
+fn a_paste_goes_to_no_field_a_panel_hides() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    paste(&mut shell, &mut model, "text");
+    assert_eq!(
+        (shell.thread.mode, composed(&model).as_str()),
+        (Mode::Normal, "")
+    );
 }

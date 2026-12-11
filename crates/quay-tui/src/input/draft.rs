@@ -30,7 +30,7 @@ pub fn key(shell: &mut Shell, view: &DraftView, key: KeyEvent) -> Outcome {
         }
         _ => {
             let multiline = shell.thread.draft_field == DraftField::Task;
-            typing::key(shell, &Typed::in_draft(shell, view), key, multiline)
+            typing::key(shell, &Typed::in_draft(&shell.thread, view), key, multiline)
         }
     }
 }

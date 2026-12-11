@@ -7,7 +7,7 @@ use quay_core::{
     },
 };
 
-use super::{Outcome, shows_main};
+use super::{Outcome, shows_main, typing};
 use crate::{
     shell::{Focus, Shell},
     ui::sidebar::{Row, rows},
@@ -105,6 +105,16 @@ fn project_of<'a>(rows: &[Row<'a>], cursor: usize) -> Option<&'a Project> {
         Row::Project(project) => Some(*project),
         Row::Thread(_) => None,
     })
+}
+
+/// Add the pasted `text` to the filter while the user types it.
+pub fn paste(shell: &mut Shell, sidebar: &Sidebar, text: &str) -> Outcome {
+    if !shell.sidebar.filtering {
+        return Outcome::none();
+    }
+    shell.sidebar.cursor = 0;
+    let filter = format!("{}{}", sidebar.filter, typing::in_one_line(text));
+    Outcome::one(Msg::FilterSidebar(filter))
 }
 
 /// Edit the filter: enter keeps it, and escape drops it.

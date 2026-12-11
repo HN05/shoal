@@ -16,22 +16,37 @@ use super::{
 };
 use crate::{
     pane::BottomPane,
-    shell::{DraftField, Focus, Mode, Shell},
+    shell::{DraftField, Mode, Shell, ThreadState},
 };
 
-/// Insert pasted `text` into the field the user types in.
+/// Insert the pasted `text` into the field the main view shows, and go
+/// on typing there.
 pub fn paste(shell: &mut Shell, screen: &Screen, text: &str) -> Outcome {
-    if shell.focus != Focus::Thread {
-        return Outcome::none();
-    }
-    shell.thread.mode = Mode::Insert;
-    shell.thread.composing = true;
-    let Some(typed) = Typed::of(shell, screen) else {
+    let writing = ThreadState {
+        mode: Mode::Insert,
+        composing: true,
+        ..shell.thread.clone()
+    };
+    let Some(typed) = Typed::of(&writing, screen) else {
         return Outcome::none();
     };
-    let field = Field::new(typed.text, shell.thread.cursor).insert(&text.replace('\r', "\n"));
-    shell.thread.cursor = field.cursor;
+    let field = Field::new(typed.text, writing.cursor).insert(&with_line_feeds(text));
+    shell.thread = ThreadState {
+        cursor: field.cursor,
+        ..writing
+    };
     Outcome::one(typed.edited(field.text))
+}
+
+/// The pasted `text` for a field of one line.
+pub fn in_one_line(text: &str) -> String {
+    with_line_feeds(text).replace('\n', " ")
+}
+
+/// The pasted `text` with each of its line ends, which a terminal may
+/// send as a carriage return, as a line feed.
+fn with_line_feeds(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// The field the keys edit.
@@ -50,16 +65,16 @@ enum TypedField {
 }
 
 impl<'a> Typed<'a> {
-    fn of(shell: &Shell, screen: &'a Screen) -> Option<Self> {
+    fn of(state: &ThreadState, screen: &'a Screen) -> Option<Self> {
         match &screen.main {
-            Main::Thread(view) => Self::in_thread(shell, view),
-            Main::Draft(view) => Some(Self::in_draft(shell, view)),
+            Main::Thread(view) => Self::in_thread(state, view),
+            Main::Draft(view) => Some(Self::in_draft(state, view)),
             Main::Empty | Main::Items(_) => None,
         }
     }
 
-    pub fn in_thread(shell: &Shell, view: &'a ThreadView) -> Option<Self> {
-        match BottomPane::of(view, &shell.thread) {
+    pub fn in_thread(state: &ThreadState, view: &'a ThreadView) -> Option<Self> {
+        match BottomPane::of(view, state) {
             BottomPane::Composer(composer) => Some(Self {
                 text: &composer.text,
                 field: TypedField::Composer,
@@ -74,8 +89,8 @@ impl<'a> Typed<'a> {
         }
     }
 
-    pub fn in_draft(shell: &Shell, view: &'a DraftView) -> Self {
-        let (text, field) = match shell.thread.draft_field {
+    pub fn in_draft(state: &ThreadState, view: &'a DraftView) -> Self {
+        let (text, field) = match state.draft_field {
             DraftField::Task => (&view.composer.text, TypedField::Composer),
             DraftField::Branch => (&view.branch, TypedField::Branch),
         };

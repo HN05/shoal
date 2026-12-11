@@ -12,7 +12,9 @@ use crossterm::event::{
 };
 use quay_core::{
     Msg,
-    views::{Main, Screen, palette::Palette, thread::ApprovalCard},
+    views::{
+        Main, Screen, palette::Palette, panel::Panel, settings::SettingsView, thread::ApprovalCard,
+    },
 };
 
 use crate::shell::{Focus, RequestsState, Shell};
@@ -45,7 +47,7 @@ impl Outcome {
 pub fn handle(shell: &mut Shell, screen: &Screen, event: Event) -> Outcome {
     match event {
         Event::Key(key) if key.kind != KeyEventKind::Release => handle_key(shell, screen, key),
-        Event::Paste(text) => typing::paste(shell, screen, &text),
+        Event::Paste(text) => handle_paste(shell, screen, &text),
         Event::Mouse(mouse) => {
             scroll_by_wheel(shell, mouse);
             Outcome::none()
@@ -54,28 +56,79 @@ pub fn handle(shell: &mut Shell, screen: &Screen, event: Event) -> Outcome {
     }
 }
 
+/// What takes the keys and what the user pastes: what lies over the view,
+/// or else the pane that has the focus.
+enum Takes<'a> {
+    Palette(&'a Palette),
+    Settings(&'a SettingsView),
+    /// A request no thread shows.
+    Request(&'a ApprovalCard),
+    Help,
+    Sidebar,
+    /// The right panel, which shows in the main view's place.
+    Panel(&'a Panel),
+    Main,
+}
+
+impl<'a> Takes<'a> {
+    fn of(shell: &mut Shell, screen: &'a Screen) -> Self {
+        if let Some(palette) = &screen.palette {
+            return Self::Palette(palette);
+        }
+        if let Some(settings) = &screen.settings {
+            return Self::Settings(settings);
+        }
+        if let Some(request) = request_over_view(shell, screen) {
+            return Self::Request(request);
+        }
+        match (shell.help, shell.focus, &screen.panel) {
+            (true, ..) => Self::Help,
+            (false, Focus::Sidebar, _) => Self::Sidebar,
+            (false, Focus::Thread, Some(panel)) => Self::Panel(panel),
+            (false, Focus::Thread, None) => Self::Main,
+        }
+    }
+
+    /// Whether it is a pane of the view, which the keys that work
+    /// anywhere reach.
+    fn is_pane(&self) -> bool {
+        matches!(self, Self::Sidebar | Self::Panel(_) | Self::Main)
+    }
+}
+
 fn handle_key(shell: &mut Shell, screen: &Screen, key: KeyEvent) -> Outcome {
     shell.failure = None;
-    if let Some(palette) = &screen.palette {
-        return Outcome::Send(palette_key(palette, key));
-    }
-    if let Some(settings) = &screen.settings {
-        return settings::key(shell, settings, key);
-    }
-    if let Some(request) = request_over_view(shell, screen) {
-        return request_key(shell, request, key);
-    }
-    if shell.help {
-        shell.help = false;
-        return Outcome::none();
-    }
-    if let Some(outcome) = anywhere(shell, screen, key) {
+    let takes = Takes::of(shell, screen);
+    if takes.is_pane()
+        && let Some(outcome) = anywhere(shell, screen, key)
+    {
         return outcome;
     }
-    match (shell.focus, &screen.panel) {
-        (Focus::Sidebar, _) => sidebar::key(shell, screen, key),
-        (Focus::Thread, Some(panel)) => panel::key(shell, panel, key),
-        (Focus::Thread, None) => main_key(shell, screen, key),
+    match takes {
+        Takes::Palette(palette) => Outcome::Send(palette_key(palette, key)),
+        Takes::Settings(settings) => settings::key(shell, settings, key),
+        Takes::Request(request) => request_key(shell, request, key),
+        Takes::Help => {
+            shell.help = false;
+            Outcome::none()
+        }
+        Takes::Sidebar => sidebar::key(shell, screen, key),
+        Takes::Panel(panel) => panel::key(shell, panel, key),
+        Takes::Main => main_key(shell, screen, key),
+    }
+}
+
+/// Insert the pasted `text` into the field that takes the keys, if one
+/// does.
+fn handle_paste(shell: &mut Shell, screen: &Screen, text: &str) -> Outcome {
+    match Takes::of(shell, screen) {
+        Takes::Palette(palette) => {
+            let query = format!("{}{}", palette.query, typing::in_one_line(text));
+            Outcome::one(Msg::FilterPalette(query))
+        }
+        Takes::Sidebar => sidebar::paste(shell, &screen.sidebar, text),
+        Takes::Main => typing::paste(shell, screen, text),
+        Takes::Settings(_) | Takes::Request(_) | Takes::Help | Takes::Panel(_) => Outcome::none(),
     }
 }
 
