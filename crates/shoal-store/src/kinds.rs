@@ -456,11 +456,25 @@ pub fn put_moved(
     space: Option<&SpaceId>,
     record: &impl Serialize,
 ) -> Result<()> {
+    let now = shoal_protocol::time::UnixTime::now();
+    put_moved_at(db, now, kind, key, space, record)
+}
+
+/// [`put_moved`] as a change made `at`, which a record a new database also
+/// holds takes from the record itself, so that the generated schema holds
+/// the same entry each time.
+pub fn put_moved_at(
+    db: &rusqlite::Connection,
+    at: shoal_protocol::time::UnixTime,
+    kind: &str,
+    key: &Key,
+    space: Option<&SpaceId>,
+    record: &impl Serialize,
+) -> Result<()> {
     crate::log::dictionaries::insert_shipped_of(db, crate::log::dictionaries::BEFORE_USAGE)?;
     let body = rmp_serde::to_vec_named(record).with_context(|| format!("encode {kind} {key}"))?;
-    let now = shoal_protocol::time::UnixTime::now();
     let change = crate::log::Packed::Put(body);
-    crate::log::append_state(db, now, space, kind, key.as_str(), change)?;
+    crate::log::append_state(db, at, space, kind, key.as_str(), change)?;
     Ok(())
 }
 

@@ -6,7 +6,10 @@ use rusqlite::Connection;
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 
-use crate::{Key, kinds::put_moved};
+use crate::{
+    Key,
+    kinds::{put_moved, put_moved_at},
+};
 
 /// Append a record for each handoff, applied report and space that reached
 /// the journal's bound, before their tables go.
@@ -160,6 +163,138 @@ pub(super) fn move_parent_links(db: &Connection) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Append a record for each space but the built-in ones, which every
+/// store holds, and for each workspace, each at its space's creation,
+/// before the readers move to them. Core keeps both tables, unread, until
+/// the floor passes this migration.
+pub(super) fn move_spaces(db: &Connection) -> Result<()> {
+    move_space_rows(db)?;
+    move_workspaces(db)
+}
+
+/// Each space but the built-in ones, at its creation.
+fn move_space_rows(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT id,repository_id,number,narrowing,root_dir,disposable,task,record FROM spaces
+            WHERE id NOT IN (?1,?2)",
+    )?;
+    let mut rows = statement.query(SpaceId::BUILT_IN)?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let mut space = object(&row.get::<_, String>(7)?)?;
+        let at = created_at(&space);
+        space.insert("id".into(), Value::from(id.as_str()));
+        insert_some(
+            &mut space,
+            "repository_id",
+            row.get::<_, Option<String>>(1)?,
+        );
+        insert_some(&mut space, "number", row.get::<_, Option<i64>>(2)?);
+        if let Some(narrowing) = row.get::<_, Option<String>>(3)? {
+            space.insert("narrowing".into(), serde_json::from_str(&narrowing)?);
+        }
+        insert_some(&mut space, "root_dir", row.get::<_, Option<String>>(4)?);
+        if row.get::<_, bool>(5)? {
+            space.insert("disposable".into(), Value::from(true));
+        }
+        insert_some(&mut space, "task", row.get::<_, Option<String>>(6)?);
+        let key = Key::new(id.as_str());
+        put_moved_at(db, at, "spaces", &key, Some(&SpaceId::from(id)), &space)?;
+    }
+    Ok(())
+}
+
+/// Each workspace, at its space's creation.
+fn move_workspaces(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT w.id,w.path,w.worktree_number,w.state,w.branch,w.start_commit,w.made_for,
+            w.base_commit,w.base_ref,w.git_dir,w.base_workspace_id,w.pending_plan IS NOT NULL,
+            w.setup_finished,w.setup_skipped,w.builds_on,w.record,s.record
+            FROM workspaces w JOIN spaces s USING(id)",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let mut workspace = object(&row.get::<_, String>(15)?)?;
+        let at = created_at(&object(&row.get::<_, String>(16)?)?);
+        workspace.insert("id".into(), Value::from(id.as_str()));
+        workspace.insert("path".into(), Value::from(row.get::<_, String>(1)?));
+        workspace.insert("worktree_number".into(), Value::from(row.get::<_, i64>(2)?));
+        workspace.insert("state".into(), Value::from(row.get::<_, String>(3)?));
+        workspace.insert("head".into(), head(row)?);
+        workspace.insert("checkout".into(), checkout(row)?);
+        insert_some(
+            &mut workspace,
+            "base_workspace_id",
+            row.get::<_, Option<String>>(10)?,
+        );
+        for (at_column, field) in [(12, "setup_finished"), (13, "setup_skipped")] {
+            if row.get::<_, bool>(at_column)? {
+                workspace.insert(field.into(), Value::from(true));
+            }
+        }
+        insert_some(&mut workspace, "builds_on", row.get::<_, Option<i64>>(14)?);
+        let key = Key::new(id.as_str());
+        put_moved_at(
+            db,
+            at,
+            "workspaces",
+            &key,
+            Some(&SpaceId::from(id)),
+            &workspace,
+        )?;
+    }
+    Ok(())
+}
+
+/// The head of the workspace `row` selects: its branch, or else the commit
+/// it started at, with what it was made for.
+fn head(row: &rusqlite::Row<'_>) -> Result<Value> {
+    if let Some(branch) = row.get::<_, Option<String>>(4)? {
+        return Ok(serde_json::json!({ "branch": branch }));
+    }
+    let mut commit = Map::new();
+    commit.insert("commit".into(), Value::from(row.get::<_, String>(5)?));
+    if let Some(made_for) = row.get::<_, Option<String>>(6)? {
+        commit.insert("made_for".into(), serde_json::from_str(&made_for)?);
+    }
+    Ok(serde_json::json!({ "commit": commit }))
+}
+
+/// The checkout of the workspace `row` selects: pending while it keeps the
+/// plan of its creation, else created.
+fn checkout(row: &rusqlite::Row<'_>) -> Result<Value> {
+    let mut checkout = Map::new();
+    if let Some(commit) = row.get::<_, Option<String>>(7)? {
+        let mut base = Map::new();
+        base.insert("commit".into(), Value::from(commit));
+        insert_some(&mut base, "reference", row.get::<_, Option<String>>(8)?);
+        checkout.insert("base".into(), Value::Object(base));
+    }
+    insert_some(&mut checkout, "git_dir", row.get::<_, Option<String>>(9)?);
+    let stage = match row.get::<_, bool>(11)? {
+        true => "pending",
+        false => "created",
+    };
+    Ok(serde_json::json!({ stage: checkout }))
+}
+
+/// When the space whose record `space` is was created; never for none.
+fn created_at(space: &Map<String, Value>) -> shoal_protocol::time::UnixTime {
+    let seconds = space
+        .get("created_at")
+        .and_then(Value::as_i64)
+        .unwrap_or_default();
+    shoal_protocol::time::UnixTime::from_seconds(seconds)
+}
+
+/// Set `field` of `record` to `value` while there is one.
+fn insert_some(record: &mut Map<String, Value>, field: &str, value: Option<impl Into<Value>>) {
+    if let Some(value) = value {
+        record.insert(field.into(), value.into());
+    }
 }
 
 /// The JSON object `text` holds.

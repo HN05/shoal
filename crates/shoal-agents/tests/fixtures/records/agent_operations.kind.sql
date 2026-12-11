@@ -1,14 +1,14 @@
 -- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-3',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-4',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-5',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-6',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-7',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
-INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-8',NULL,NULL,NULL,NULL,NULL,0,'{}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-2',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-2","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-3',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-3","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-4',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-4","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-5',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-5","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-6',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-6","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-7',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-7","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-8',NULL,NULL,NULL,NULL,NULL,0,'{"name":"space-8","created_at":0}',NULL);
 INSERT INTO claims(id) VALUES (7);
 INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (1,'space-0','restart','begun',7,'{"execution":"run-0","restart":{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers","skills","read_any_space","control_any_space"]},"in_place":true,"sequential":true,"wait":true}}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,claim,record,created_at) VALUES (2,'space-1','restart','waiting',NULL,'{"execution":"run-1","restart":{"change":{"set":{"admin":"deny","api_writes":"direct","ci_approve":"propose","control_any_space":"propose","skills":"propose","daemon":"deny","decide":"deny","issue_open":"direct","issue_other_repositories":"deny","limits":"direct","merge":"gate","notifications":"direct","pr_open":"propose","pr_review":"propose","push":"deny","read_any_space":"deny","triggers":"deny","user_holds":"propose"}}}}',1796480545);
@@ -23,7 +23,7 @@ COMMIT;
 -- At agents migration 12, from which a restart records its steps: one that
 -- waits for the stopped agent's processes, and ones a new wrapper starts.
 INSERT INTO spaces(id,record)
-    VALUES ('space-9','{}'), ('space-10','{}'), ('space-11','{}');
+    VALUES ('space-9','{"name":"space-9","created_at":0}'), ('space-10','{"name":"space-10","created_at":0}'), ('space-11','{"name":"space-11","created_at":0}');
 INSERT INTO agent_operations(subject,kind,state,record,created_at)
     VALUES ('space-9','restart','begun','{"attempt":2,"execution":"run-waits","restart":{},"waits":"PID 7 survives"}',1796480545);
 INSERT INTO agent_operations(subject,kind,state,record,created_at)

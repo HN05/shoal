@@ -1,7 +1,7 @@
 -- At agents migration 12, which made the table: a stop of
 -- each kind of save, within the hand-overs, keeping the agent's place,
 -- and one for each cause.
-INSERT INTO spaces(id,record) VALUES ('space-0','{}');
+INSERT INTO spaces(id,record) VALUES ('space-0','{"name":"space-0","created_at":0}');
 INSERT INTO executions(id,space_id,state) VALUES ('stop-0','space-0','stopping');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-0','{"cause":{"kind":"user_stop"},"save":"everything"}');
 INSERT INTO executions(id,space_id,state) VALUES ('stop-1','space-0','stopping');
