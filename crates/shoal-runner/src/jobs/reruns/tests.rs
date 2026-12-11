@@ -76,3 +76,62 @@ async fn a_hand_over_waits_for_the_reruns_another_claims() {
 
     assert!(waiting(&fixture).await.is_empty());
 }
+
+/// A claimed job of run 7 that carries `lower_bound` and whose claim no
+/// sample saw run.
+fn claimed(lower_bound: Option<u64>) -> ClaimedJob {
+    let mut job: shoal_protocol::model::QueuedJob = serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h", "id": 3, "run": 7, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/7", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
+    }))
+    .unwrap();
+    job.lower_bound = lower_bound;
+    ClaimedJob {
+        id: "job".into(),
+        repository_id: "repo".into(),
+        workspace_id: "ci".into(),
+        execution_id: None,
+        launched_at: None,
+        job,
+        runner_id: None,
+        taken: true,
+    }
+}
+
+fn taken() -> TakenJob {
+    TakenJob {
+        run: "https://forge.example/team/repo/actions/runs/7"
+            .parse()
+            .unwrap(),
+        id: JobId::new(3),
+        name: "rust".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_protection_stop_tells_the_hub_the_bound_its_job_carries() {
+    let fixture = Fixture::new("").await;
+
+    (fixture.runner)
+        .tell_lower_bound(&*fixture.daemon, &claimed(Some(12 << 30)), &taken())
+        .await;
+
+    let told = fixture.recorded.bounds.lock().unwrap().clone();
+    let expected = JobLowerBound {
+        run: taken().run,
+        name: "rust".to_owned(),
+        bytes: 12 << 30,
+    };
+    assert_eq!(told, [expected]);
+}
+
+#[tokio::test]
+async fn a_stop_that_bounds_its_job_by_nothing_tells_the_hub_nothing() {
+    let fixture = Fixture::new("").await;
+
+    (fixture.runner)
+        .tell_lower_bound(&*fixture.daemon, &claimed(None), &taken())
+        .await;
+
+    assert!(fixture.recorded.bounds.lock().unwrap().is_empty());
+}

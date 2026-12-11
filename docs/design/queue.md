@@ -531,7 +531,10 @@ it. Until a later whole run says what it needs, the central prediction is at
 least the highest such peak. The margin comes from the job's errors as for any
 run, and the stop's miss joins them, so it stays higher after a whole run
 follows. The next admission then waits for the stopped peak plus the margin,
-rather than admitting the job where it was stopped again.
+rather than admitting the job where it was stopped again. On a machine of a
+hub, a protection stop's lower bound reaches the other machines' estimates of
+the job's rerun, as
+[A stopped job's lower bound](hub.md#a-stopped-jobs-lower-bound) says.
 
 A peak counts what the job swapped out at full size. Without the pressure that
 swapped it out, it would have stayed in memory.
@@ -1275,6 +1278,12 @@ nothing until it wins. A won job waits among the entries in its room: the
 next pass takes it first, past the job limits its claim counted it under,
 and displaces the running work below its band to make room for it, so it
 does not wait its turn again.
+
+A pooled CI job that protection stopped on another machine carries the lower
+bound that stop set, as
+[A stopped job's lower bound](hub.md#a-stopped-jobs-lower-bound) says.
+Admission counts it at its estimate with the bound as its key's latest run,
+so the machine bids for the job only where that raised estimate fits.
 
 ## The spec
 

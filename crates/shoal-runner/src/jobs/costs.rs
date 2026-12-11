@@ -6,7 +6,9 @@ use anyhow::Result;
 use shoal_curves::{Cpu, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
-    run_usage::{RunKey, RunStop, RunUsage, expected_job_memory, record_run},
+    run_usage::{
+        RunKey, RunStop, RunUsage, expected_job_memory, lower_bound_after_stop, record_run,
+    },
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
@@ -108,6 +110,19 @@ impl Runner {
         self.store
             .write(move |tx| records::amend(tx, &id, |claim| claim.usage_recorded = true))
             .await
+    }
+
+    /// The bytes the claimed `job` needs at least as protection stops its
+    /// run now, as its runs here, its run's peak so far and the lower bound
+    /// it carries tell; none where nothing says it needs more than it
+    /// reached.
+    pub(super) async fn lower_bound_at_stop(&self, job: &ClaimedJob) -> Result<Option<u64>> {
+        let state = self.store.state();
+        let peak = records::get(&state, &job.id).and_then(|claim| claim.peak_memory);
+        Ok(match peak {
+            Some(peak) => lower_bound_after_stop(&state, &job.repository_id, &job.job, peak),
+            None => job.job.lower_bound,
+        })
     }
 
     /// What a run of `job` in `repository_id` is expected to use, none

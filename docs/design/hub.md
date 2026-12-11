@@ -1757,6 +1757,31 @@ grant. A space a hold, a done mark or a space below keeps stays without
 its launch instead. The hub withdraws a grant only when its machine leaves
 the hub.
 
+#### A stopped job's lower bound
+
+A machine's estimate of a CI job reads only the runs it measured, so a
+protection stop raises it on that machine alone, as
+[CI jobs](queue.md#ci-jobs) says. The forge cancels the stopped job, and its
+rerun reaches the pool as a new job that any machine may claim. So before the
+stopping machine records the job to rerun, it tells the hub what the job
+needs at least: the floor its own runs set once the stopped run counts, or
+the lower bound the job carried, whichever is higher. A stop that tells
+nothing, as one within the job's estimate, sends nothing new.
+
+The hub keeps that lower bound by the job's run and name for a day, as long
+as the stopping machine waits for the run to allow the rerun. A later stop of
+the same job only raises it. Each report that lists a job of that run and
+name, waiting ungranted, gives the job the bound, which the offers then
+carry. Every machine's admission counts the bound as the latest run of the
+job's key, as such a stop there would count, so a machine bids for the rerun
+only where the raised estimate fits, the stopping machine included. A machine
+that wins the job keeps the bound with it, and a stop there sends it on. A
+hub that does not hear the stop within a few seconds leaves the rerun to the
+machines' own estimates, and the stop goes on.
+
+A command or a seed build runs only on its own machine, so its stops stay
+there.
+
 #### After a claim
 
 Once its claimer records it, a pooled start is that machine's, as a local

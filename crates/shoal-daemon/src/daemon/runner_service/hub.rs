@@ -5,7 +5,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
-    pool::{HeardRevision, JobReport},
+    pool::{HeardRevision, JobLowerBound, JobReport},
     reruns::CutOffJob,
 };
 use shoal_runner::daemon::Hub;
@@ -15,6 +15,10 @@ use crate::daemon::Manager;
 impl Hub for Manager {
     fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>> {
         Box::pin(self.hub.hand_cut_off_jobs(self, jobs))
+    }
+
+    fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.hub.tell_job_stopped(self, bound))
     }
 
     fn report_jobs(

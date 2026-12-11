@@ -28,7 +28,7 @@ use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
     hub::{
-        pool::{HeardRevision, JobReport},
+        pool::{HeardRevision, JobLowerBound, JobReport},
         reruns::CutOffJob,
     },
     launches::{Launch, LaunchSource},
@@ -404,6 +404,11 @@ pub trait Hub: Send + Sync {
     /// place, returning whether it keeps them now: false on the hub's own
     /// machine and on one in no hub.
     fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>>;
+
+    /// Tell the hub's pool what a CI job needs at least, as protection
+    /// stopping a run of it showed, which its rerun's estimate starts from
+    /// on every machine. Nothing on a machine in no hub.
+    fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>>;
 
     /// Report `report`, one poll of a repository's waiting jobs, which
     /// began once this machine had `heard` of the pool's revision, to the

@@ -150,7 +150,8 @@ shows as failed.
 
 Shoal reruns the job on its forge as soon as its run has finished there,
 whatever this machine's readings. Each runner's [queue](queue.md) admits it as
-any other job. When the run allows no rerun within a day, Shoal records a
+any other job. In a network, every machine's estimate of the rerun starts from
+what the stopped run reached, so the rerun starts only where that fits. When the run allows no rerun within a day, Shoal records a
 `runner_failed` alert.
 
 ### OOM scores

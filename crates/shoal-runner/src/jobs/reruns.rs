@@ -18,7 +18,10 @@ use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
-    hub::reruns::{CutOffJob, CutOffRerun},
+    hub::{
+        pool::JobLowerBound,
+        reruns::{CutOffJob, CutOffRerun},
+    },
     time::UnixTime,
 };
 
@@ -39,6 +42,10 @@ const IDENTIFY_LIMIT: Duration = Duration::from_secs(10);
 /// How long a job to stop waits for its forge to cancel it, before it
 /// stops to fail there instead.
 const CANCEL_LIMIT: Duration = Duration::from_secs(10);
+
+/// How long a job that protection stops waits for the hub to hear its lower
+/// bound, before it stops without it.
+const TELL_LIMIT: Duration = Duration::from_secs(10);
 
 /// A job a runner runs, as its forge names it.
 struct TakenJob {
@@ -77,6 +84,9 @@ impl Runner {
             return Ok(false);
         }
         let taken = self.identified_job(&job).await;
+        if let (JobStop::Overload(_), Ok(taken)) = (cause, &taken) {
+            self.tell_lower_bound(daemon, &job, taken).await;
+        }
         let (stopped, cancelled) =
             (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
         let end = EndCause::JobRerun {
@@ -96,6 +106,35 @@ impl Runner {
         let event = ended_job(name, run, reason, stopped);
         record_job_ended(&self.store, &job.workspace_id, event).await;
         Ok(true)
+    }
+
+    /// Tell the hub's pool what `job`, whose runner took `taken`, needs at
+    /// least as protection stops it, before its rerun is recorded, so the
+    /// rerun's estimate starts from that bound on every machine. A hub that
+    /// does not hear it within [`TELL_LIMIT`] leaves the rerun to the
+    /// machines' own estimates.
+    async fn tell_lower_bound(&self, daemon: &dyn Daemon, job: &ClaimedJob, taken: &TakenJob) {
+        let told = async {
+            let Some(bytes) = self.lower_bound_at_stop(job).await? else {
+                return Ok(());
+            };
+            let bound = JobLowerBound {
+                run: taken.run.clone(),
+                name: taken.name.clone(),
+                bytes,
+            };
+            daemon.hub().tell_job_stopped(bound).await
+        };
+        let told = tokio::time::timeout(TELL_LIMIT, told)
+            .await
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("the hub did not answer in time")));
+        if let Err(error) = told {
+            log!(
+                "runner: the hub did not hear the lower bound of {} of run {}: {error:#}",
+                taken.name,
+                taken.run
+            );
+        }
     }
 
     /// End every running CI job for `cause`, the machine's sleep or a

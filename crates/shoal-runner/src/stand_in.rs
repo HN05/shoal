@@ -118,6 +118,7 @@ impl Fixture {
             admitted: Mutex::default(),
             executions: Mutex::default(),
             handed: Mutex::default(),
+            bounds: Mutex::default(),
             pooled: Mutex::new(Ok(None)),
             reports: Mutex::default(),
             queued_jobs: Mutex::default(),
@@ -272,6 +273,8 @@ pub(crate) struct State {
     /// The CI jobs cut off that the hub keeps, none for a machine in no
     /// hub.
     pub(crate) handed: Mutex<Option<Vec<CutOffJob>>>,
+    /// The lower bounds of stopped jobs told to the hub.
+    pub(crate) bounds: Mutex<Vec<shoal_protocol::hub::pool::JobLowerBound>>,
     /// What the hub answers a report of waiting jobs with: the spaces
     /// this machine drops, none in no hub, or an error.
     pub(crate) pooled: Mutex<Result<Option<Vec<SpaceId>>, String>>,

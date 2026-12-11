@@ -201,6 +201,18 @@ fn a_sample_the_claim_took_before_adds_nothing() {
 }
 
 #[tokio::test]
+async fn a_stop_past_its_jobs_cost_bounds_the_job_at_its_peak() {
+    let fixture = Fixture::new("").await;
+    let rust = queued("ci.yml", "rust");
+    end_runs(&fixture, 0, &rust, &[8 * GIB, 8 * GIB, 8 * GIB]).await;
+
+    let stopping = claimed(&fixture, 3, &rust, 12 * GIB).await;
+    let bound = fixture.runner.lower_bound_at_stop(&stopping).await.unwrap();
+
+    assert_eq!(bound, Some(12 << 30));
+}
+
+#[tokio::test]
 async fn a_job_counts_at_least_at_the_bound_it_carries() {
     let fixture = Fixture::new("").await;
     let rust = queued("ci.yml", "rust");

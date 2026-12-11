@@ -4,7 +4,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
-    pool::{HeardRevision, JobReport},
+    pool::{HeardRevision, JobLowerBound, JobReport},
     reruns::CutOffJob,
 };
 
@@ -16,6 +16,11 @@ impl Hub for Recorded {
         let mut handed = self.handed.lock().unwrap();
         let kept = handed.as_mut().map(|handed| handed.extend(jobs)).is_some();
         Box::pin(async move { Ok(kept) })
+    }
+
+    fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>> {
+        self.bounds.lock().unwrap().push(bound);
+        Box::pin(async { Ok(()) })
     }
 
     fn report_jobs(
