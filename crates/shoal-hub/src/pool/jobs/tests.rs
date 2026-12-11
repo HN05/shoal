@@ -7,12 +7,12 @@ use shoal_ids::{
 use shoal_protocol::hub::{
     directory::RepositoryOrigin,
     numbering::Revision,
-    pool::{JobReport, LocalJob, ReportedJob},
+    pool::{JobLowerBound, JobReport, LocalJob, ReportedJob},
 };
 use shoal_protocol::model::RunnerLabels;
 use shoal_store::Write;
 
-use super::{confirm, merge_report, records, unclaim};
+use super::{bounds, confirm, merge_report, records, unclaim};
 use crate::{pool::records as pool, time::UnixTime};
 
 fn database() -> Connection {
@@ -400,4 +400,96 @@ async fn a_job_report_goes_to_no_hub_but_the_one_its_member_joined() {
     let sent = machine.send_job_report(&daemon, &desk, report(1000, vec![]));
     assert!(sent.await.is_err());
     assert!(!reached.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+const GIB: u64 = 1 << 30;
+
+/// The lower bound a stop of the job `name` of run 1 set at `bytes`.
+fn bound(name: &str, bytes: u64) -> JobLowerBound {
+    JobLowerBound {
+        run: "https://forge.example/team/repo/actions/runs/1"
+            .parse()
+            .unwrap(),
+        name: name.to_owned(),
+        bytes,
+    }
+}
+
+/// The lower bound the pooled job of `handle` carries.
+fn lower_bound(tx: &Write<'_>, handle: &str) -> Option<u64> {
+    let entries = pool::entries(&tx.state());
+    let job =
+        (entries.iter()).find_map(|entry| entry.task.job().filter(|job| job.job.handle == handle));
+    job.unwrap().lower_bound
+}
+
+#[test]
+fn a_rerun_of_a_stopped_job_takes_the_lower_bound_its_stop_set() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    bounds::keep(&tx, &bound("rust", 12 * GIB), at(10));
+
+    merge_report(&tx, &member("desk"), &report(0, vec![job("rerun")]), at(11)).unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), Some(12 * GIB));
+}
+
+#[test]
+fn a_stops_bound_reaches_no_other_job_of_its_run() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    bounds::keep(&tx, &bound("docs", 12 * GIB), at(10));
+
+    merge_report(&tx, &member("desk"), &report(0, vec![job("rerun")]), at(11)).unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), None);
+}
+
+#[test]
+fn a_later_stop_of_a_job_only_raises_its_bound() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    bounds::keep(&tx, &bound("rust", 12 * GIB), at(10));
+    bounds::keep(&tx, &bound("rust", 16 * GIB), at(11));
+    bounds::keep(&tx, &bound("rust", 8 * GIB), at(12));
+
+    merge_report(&tx, &member("desk"), &report(0, vec![job("rerun")]), at(13)).unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), Some(16 * GIB));
+}
+
+#[test]
+fn a_job_pooled_before_its_stop_takes_the_bound_from_the_next_report() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(0, vec![job("rerun")]), at(11)).unwrap();
+    bounds::keep(&tx, &bound("rust", 12 * GIB), at(12));
+
+    merge_report(
+        &tx,
+        &member("laptop"),
+        &report(1, vec![job("rerun")]),
+        at(13),
+    )
+    .unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), Some(12 * GIB));
+}
+
+#[test]
+fn the_hub_forgets_a_bound_after_a_day() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    bounds::keep(&tx, &bound("rust", 12 * GIB), at(10));
+
+    let day_later = at(10 + 24 * 60 * 60);
+    merge_report(
+        &tx,
+        &member("desk"),
+        &report(0, vec![job("rerun")]),
+        day_later,
+    )
+    .unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), None);
 }

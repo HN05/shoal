@@ -8,6 +8,7 @@ use std::{
 };
 
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::forge::items::reference::ItemRef;
 use shoal_protocol::hub::{
     numbering::Revision,
     pool::{HeardRevision, JobReport},
@@ -242,6 +243,39 @@ fn own_copy(sender: &MemberId, space: &SpaceId, kept: Option<&Kept>, gone: bool)
         Some((kept, Some(claimer))) if claimer == sender && &kept.space == space => OwnCopy::Stays,
         Some(_) => OwnCopy::Dropped,
     }
+}
+
+/// A lower bound a stop set on a CI job, which the hub keeps for the job's
+/// reruns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Bound {
+    pub(crate) run: ItemRef,
+    pub(crate) name: String,
+    pub(crate) bytes: u64,
+}
+
+/// The bounds of `bounds` each job `report` lists takes, by its handle: a
+/// job of a stopped job's run and name is that job again, as its rerun.
+/// A pooled job that `kept` names takes only a bound above its own, so a
+/// report that lists it again changes nothing.
+pub(crate) fn rerun_bounds<'a>(
+    report: &'a JobReport,
+    bounds: &'a [Bound],
+    kept: impl Fn(&str) -> Option<u64>,
+) -> Vec<(&'a str, u64)> {
+    let mut bounded = Vec::new();
+    for reported in &report.jobs {
+        let job = &reported.job;
+        let handle = job.job.handle.as_str();
+        let of_job = |bound: &&Bound| bound.run == job.run.url && bound.name == job.job.name;
+        let Some(bound) = bounds.iter().find(of_job) else {
+            continue;
+        };
+        if kept(handle).is_none_or(|own| own < bound.bytes) {
+            bounded.push((handle, bound.bytes));
+        }
+    }
+    bounded
 }
 
 /// Whether a poll that asked for `polled` lists a waiting job that runs on

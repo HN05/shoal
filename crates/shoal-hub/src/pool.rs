@@ -39,6 +39,7 @@ mod starting;
 mod worker;
 
 pub(crate) use claims::PoolClaimKind;
+pub(crate) use jobs::bounds::JobBoundKind;
 pub(crate) use jobs::labels::RunnerLabels;
 pub(crate) use jobs::records::{GoneJobKind, PooledJobKind};
 pub(crate) use records::{PoolKind, ReceiptKind, forget, granted_spaces, numbers};

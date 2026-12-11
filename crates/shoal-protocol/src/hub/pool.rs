@@ -169,6 +169,16 @@ pub struct JobKey {
     pub handle: String,
 }
 
+/// What a CI job needs at least, as protection stopping a run of it on a
+/// machine of the hub showed: the run it belongs to, its name, and the
+/// bytes its rerun's estimate starts from on every machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobLowerBound {
+    pub run: ItemRef,
+    pub name: String,
+    pub bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct JobReport {
     pub repository: RepositoryOrigin,

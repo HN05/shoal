@@ -240,6 +240,10 @@ impl Hub {
                 self.record_unclaim(&member.id, &space).await?;
                 Reply::Delivered
             }
+            Call::JobStopped { bound } => {
+                self.record_job_stopped(bound).await?;
+                Reply::Delivered
+            }
             Call::Grants => Reply::Pool(self.granted_to(&member.id).await?),
             Call::PoolEntries => Reply::Pool(self.local_pool_entries().await?),
             Call::Settle {

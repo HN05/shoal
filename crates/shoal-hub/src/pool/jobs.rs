@@ -15,8 +15,8 @@ use shoal_protocol::{
         link::{Call, Reply},
         numbering::Revision,
         pool::{
-            HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork,
-            ReportedJob,
+            HeardRevision, JobKey, JobLowerBound, JobReport, MergedJobs, PoolEntry, PooledTask,
+            PooledWork, ReportedJob,
         },
     },
     space_names::{SpaceName, SpaceSelector},
@@ -25,6 +25,7 @@ use shoal_store::{State, Write};
 
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
+pub(crate) mod bounds;
 mod decide;
 pub(crate) mod labels;
 pub(crate) mod records;
@@ -135,6 +136,32 @@ impl Hub {
         super::delivered(self.through_hub(call).await?)
     }
 
+    /// Tell the hub's pool that protection stopped a run of the CI job
+    /// `bound` names, which its rerun's estimate starts from on every
+    /// machine. Nothing on a machine in no hub. Fails while the hub cannot
+    /// be asked.
+    pub async fn tell_job_stopped(&self, daemon: &dyn Daemon, bound: JobLowerBound) -> Result<()> {
+        if self.is_hub(daemon) {
+            return self.record_job_stopped(bound).await;
+        }
+        if self.this_machine(daemon).await?.is_none() {
+            return Ok(());
+        }
+        super::delivered(self.through_hub(Call::JobStopped { bound }).await?)
+    }
+
+    /// As the hub: keep `bound`, which a machine set as protection stopped
+    /// a run of its job, for the job's rerun to take.
+    pub(crate) async fn record_job_stopped(&self, bound: JobLowerBound) -> Result<()> {
+        let now = UnixTime::now();
+        (self.store)
+            .write(move |tx| {
+                bounds::keep(tx, &bound, now);
+                Ok(())
+            })
+            .await
+    }
+
     /// The task of the CI job that waits in the hub's pool in the space
     /// `space` selects; none for any other space.
     pub async fn pooled_job(
@@ -213,10 +240,41 @@ fn merge_report(
             .context("the report lists the job it adds")?;
         add(tx, sender, (report, reported), (now, revision))?;
     }
+    // After the adds, so a rerun the report adds takes its bound.
+    give_bounds(tx, origin, report, now)?;
     Ok(MergedJobs {
         dropped: merge.dropped,
         merged_in: revision,
     })
+}
+
+/// Give each job `report` lists the lower bound the hub keeps for it, as
+/// [`decide::rerun_bounds`] finds them, where it waits ungranted. A
+/// granted job takes it from a later report, once it waits again.
+fn give_bounds(tx: &Write<'_>, origin: &str, report: &JobReport, now: UnixTime) -> Result<()> {
+    let bounds = bounds::current(tx, now);
+    let state = tx.state();
+    let rows = records::of_origin(&state, origin);
+    let space_of = |handle: &str| {
+        let row = rows.iter().find(|row| row.key.handle == handle);
+        row.map(|row| row.space.clone())
+    };
+    let kept = |handle: &str| {
+        let entry = super::records::entry_of(&state, &space_of(handle)?)?;
+        entry.task.job()?.lower_bound
+    };
+    for (handle, bytes) in decide::rerun_bounds(report, &bounds, kept) {
+        let Some(space) = space_of(handle) else {
+            continue;
+        };
+        super::records::change(tx, &space, |mut task| {
+            if let PooledWork::CiJob { job } = &mut task.work {
+                job.lower_bound = Some(bytes);
+            }
+            Some(task)
+        })?;
+    }
+    Ok(())
 }
 
 /// The jobs of `rows` as the merge reads them, each with what `entries`, the

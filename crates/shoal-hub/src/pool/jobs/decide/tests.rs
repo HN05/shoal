@@ -395,3 +395,33 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
 }
 
 mod properties;
+
+/// The lower bound a stop of the job `name` of run 1 set at `bytes`.
+fn bound(name: &str, bytes: u64) -> Bound {
+    Bound {
+        run: "https://forge.example/team/repo/actions/runs/1"
+            .parse()
+            .unwrap(),
+        name: name.to_owned(),
+        bytes,
+    }
+}
+
+#[test]
+fn a_listed_job_of_a_stopped_jobs_run_and_name_takes_its_bound() {
+    let report = report(1, &["shoal"], &["h1"]);
+    let bounds = [bound("docs", 4), bound("rust", 12)];
+
+    let bounded = rerun_bounds(&report, &bounds, |_| None);
+
+    assert_eq!(bounded, [("h1", 12)]);
+}
+
+#[test]
+fn a_pooled_job_takes_only_a_bound_above_its_own() {
+    let report = report(1, &["shoal"], &["h1"]);
+    let bounds = [bound("rust", 12)];
+
+    assert_eq!(rerun_bounds(&report, &bounds, |_| Some(12)), []);
+    assert_eq!(rerun_bounds(&report, &bounds, |_| Some(8)), [("h1", 12)]);
+}

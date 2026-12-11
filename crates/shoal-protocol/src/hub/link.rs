@@ -612,6 +612,10 @@ pub enum Call {
     /// cannot start, which waits in the pool again with its space and
     /// number. Answered with [`Reply::Delivered`].
     Unclaim { space: SpaceId },
+    /// The calling machine's word that protection stopped a run of the CI
+    /// job `bound` names, before it reruns the job: the pool gives the
+    /// job's rerun that lower bound. Answered with [`Reply::Delivered`].
+    JobStopped { bound: super::pool::JobLowerBound },
     /// The tasks granted to the calling machine that it has yet to
     /// confirm. Answered with [`Reply::Pool`].
     Grants,
@@ -818,6 +822,7 @@ impl Call {
             | Self::Place { .. }
             | Self::OpenModes { .. }
             | Self::ReportJobs { .. }
+            | Self::JobStopped { .. }
             | Self::Offers
             | Self::FollowPool
             | Self::RecordGrants { .. }

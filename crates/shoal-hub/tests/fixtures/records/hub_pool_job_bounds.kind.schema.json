@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "run": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "stopped_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "run",
+    "name",
+    "bytes",
+    "stopped_at"
+  ],
+  "title": "StoredBound",
+  "type": "object"
+}

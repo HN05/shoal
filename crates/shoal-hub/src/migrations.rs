@@ -23,7 +23,7 @@ use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
-use crate::pool::{GoneJobKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
+use crate::pool::{GoneJobKind, JobBoundKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
 use crate::rollouts::record::HubRolloutKind;
@@ -85,6 +85,7 @@ pub static SCHEMA: Schema = Schema {
         PoolClaimKind::INFO,
         PooledJobKind::INFO,
         GoneJobKind::INFO,
+        JobBoundKind::INFO,
         HubMemberKind::INFO,
         HubRolloutKind::INFO,
     ],

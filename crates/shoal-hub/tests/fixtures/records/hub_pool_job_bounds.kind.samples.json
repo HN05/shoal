@@ -1,0 +1,8 @@
+[
+  {
+    "bytes": 12884901888,
+    "name": "rust",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "stopped_at": 1700000000
+  }
+]
