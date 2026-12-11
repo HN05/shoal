@@ -1,11 +1,16 @@
 //! The command palette, over everything else, and the keys that reach it.
-use leptos::{ev, html::Input, prelude::*};
+use leptos::{
+    ev,
+    html::{Div, Input},
+    prelude::*,
+};
 use quay_core::{
     Msg,
     views::palette::{PaletteGroup, PaletteItem},
 };
 
 use super::{icons, shell::Shell};
+use crate::browser;
 
 /// Open the palette on Ctrl+K or Cmd+K from anywhere in the page.
 pub fn bind_keys(shell: Shell) {
@@ -71,6 +76,13 @@ fn Open() -> impl IntoView {
                 .unwrap_or_default()
         })
     };
+    let results = NodeRef::<Div>::new();
+    Effect::new(move |_| {
+        groups.track();
+        if let Some(results) = results.get() {
+            request_animation_frame(move || browser::reveal(&results, ".palette-item.selected"));
+        }
+    });
     let field = NodeRef::<Input>::new();
     Effect::new(move |_| {
         if let Some(field) = field.get() {
@@ -104,7 +116,7 @@ fn Open() -> impl IntoView {
                         on:keydown=on_key
                     />
                 </label>
-                <div class="palette-results">
+                <div class="palette-results" node_ref=results>
                     {move || {
                         let groups = groups.get().value;
                         match groups.is_empty() {

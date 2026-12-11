@@ -70,6 +70,16 @@ pub fn is_narrow() -> bool {
     matches("(max-width: 48rem)")
 }
 
+/// Scroll what `selector` finds in `within` into view, by as little as
+/// shows it.
+pub fn reveal(within: &web_sys::Element, selector: &str) {
+    if let Ok(Some(found)) = within.query_selector(selector) {
+        let options = web_sys::ScrollIntoViewOptions::new();
+        options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+        found.scroll_into_view_with_scroll_into_view_options(&options);
+    }
+}
+
 fn matches(media: &str) -> bool {
     (window().match_media(media).ok().flatten()).is_some_and(|query| query.matches())
 }

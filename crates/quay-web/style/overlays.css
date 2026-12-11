@@ -83,6 +83,8 @@
   width: 100%;
   padding: 0.4375rem 0.625rem;
   border-radius: var(--radius);
+  /* Room for the group's title over its first item. */
+  scroll-margin-block: 2.5rem 0.5rem;
 }
 
 .palette-item:hover {
