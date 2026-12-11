@@ -125,3 +125,53 @@ fn a_run_reported_failed_but_cancelled_is_cancelled() {
     assert_eq!(of_run(&cancelled), Filter::Cancelled);
     assert_eq!(of_run(&run("ci.yml", "failed")), Filter::Failed);
 }
+
+/// A ready space's state with its agent at `agent`, blocked or done as
+/// given, as its machine reports it.
+fn reported(agent: serde_json::Value, blocked: bool, done: bool) -> SpaceState {
+    let done = done.then(|| json!({"head": "a".repeat(40), "cleanup": true, "integrated": false}));
+    serde_json::from_value(json!({
+        "presence": {"state": "ready"},
+        "agent": agent,
+        "work": {"blocked": blocked, "done": done},
+        "retention": [],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_reported_state_gives_the_agents_turn_or_stage() {
+    let of = |agent: serde_json::Value| {
+        of_space(Some(&reported(agent, false, false)), ListStatus::Working)
+    };
+    assert_eq!(
+        of(json!({"state": "running", "turn": "working"})),
+        [Filter::Working]
+    );
+    assert_eq!(
+        of(json!({"state": "running", "turn": "waiting"})),
+        [Filter::Waiting]
+    );
+    assert_eq!(
+        of(json!({"state": "running", "turn": "idle"})),
+        [Filter::Idle]
+    );
+    assert_eq!(of(json!({"state": "stopped"})), [Filter::Stopped]);
+    assert_eq!(
+        of(json!({"state": "queued", "start": "launch"})),
+        [Filter::Queued]
+    );
+    assert_eq!(of(json!({"state": "none"})), []);
+}
+
+#[test]
+fn a_reported_state_adds_blocked_and_done_to_the_agents_stage() {
+    let stopped = json!({"state": "stopped"});
+    let both = of_space(Some(&reported(stopped, true, true)), ListStatus::Finished);
+    assert_eq!(both, [Filter::Stopped, Filter::Blocked, Filter::Done]);
+    let ready = of_space(
+        Some(&reported(json!({"state": "none"}), false, false)),
+        ListStatus::Ready,
+    );
+    assert_eq!(ready, [Filter::Ready]);
+}
