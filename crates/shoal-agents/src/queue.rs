@@ -10,6 +10,7 @@ pub mod commands;
 pub mod demand;
 pub mod dispatch;
 pub mod entries;
+pub mod entry_waits;
 pub mod expiry;
 pub mod failures;
 pub(crate) mod firings;

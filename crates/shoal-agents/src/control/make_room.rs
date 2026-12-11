@@ -171,7 +171,7 @@ impl Agents {
         (entries.into_iter())
             .filter(|entry| entry.state == QueueState::Queued)
             .filter_map(|entry| {
-                let repository = match entry.held_by? {
+                let repository = match entry.held_by().cloned()? {
                     HeldBy::RepositoryLimit => Some(entry.repository_id?),
                     HeldBy::MaxHeavyAgents if slots => None,
                     _ => return None,

@@ -39,20 +39,35 @@ pub struct QueueEntry {
     /// names, issue URLs, `its setup` and `the hub's pool`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub waits_for_update: bool,
+    /// What a waiting entry waits for; none once it starts or fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<EntryWait>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<Box<QueuedJob>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held_by: Option<HeldBy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub estimate: Option<crate::runs::Estimate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<QueueRank>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// Why a waiting entry has not started, as the last admission pass and its
+/// blockers say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum EntryWait {
+    /// Nothing held it at the last pass: only the next pass or the stagger
+    /// stands before its start.
+    Next,
+    Held { held_by: HeldBy },
+    /// The restore of an agent that stopped idle, which starts only once an
+    /// update arrives for it.
+    WaitsForUpdate,
+    /// A space, an issue or its setup, which the entry's `blockers` name.
+    Blocked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -106,6 +121,9 @@ pub enum HeldBy {
     },
     Moving,
     Hub,
+    /// A restore of an agent, or a run, that load or disk space stopped,
+    /// which waits for the recovery interval's healthy readings.
+    Recovery,
     /// The proxy of a running agent found the upstream the entry would
     /// send its requests to under `limit`, which stands until `until`: for
     /// `model`, at `upstream` when its proxy sends its own key. The daemon
@@ -178,6 +196,18 @@ impl QueueEntry {
 
     pub fn space(&self) -> Option<&SpaceId> {
         self.space_id.as_ref()
+    }
+
+    /// What held the waiting entry back at the last admission pass.
+    pub fn held_by(&self) -> Option<&HeldBy> {
+        match &self.wait {
+            Some(EntryWait::Held { held_by, .. }) => Some(held_by),
+            _ => None,
+        }
+    }
+
+    pub fn waits_for_update(&self) -> bool {
+        self.wait == Some(EntryWait::WaitsForUpdate)
     }
 }
 

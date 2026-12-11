@@ -3280,7 +3280,7 @@
           "kind": "restart"
         },
         "held_by": {
-          "reason": "reading"
+          "reason": "recovery"
         }
       },
       "base_workspace": null,

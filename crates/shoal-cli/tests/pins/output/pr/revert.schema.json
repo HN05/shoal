@@ -1953,6 +1953,18 @@
         },
         {
           "properties": {
+            "reason": {
+              "const": "recovery",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "limit": {
               "$ref": "#/$defs/ServiceLimit"
             },

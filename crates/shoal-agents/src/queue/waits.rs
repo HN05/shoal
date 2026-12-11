@@ -72,6 +72,7 @@ impl WaitReason {
             HeldBy::Cpu { .. } => Self::Cpu,
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,
+            HeldBy::Recovery => Self::Recovery,
             HeldBy::UpstreamLimit { .. } => Self::UpstreamLimit,
         }
     }

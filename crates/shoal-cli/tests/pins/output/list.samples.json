@@ -6818,7 +6818,7 @@
           "kind": "handoff"
         },
         "held_by": {
-          "reason": "disk"
+          "reason": "recovery"
         }
       },
       "completion": {

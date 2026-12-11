@@ -439,6 +439,28 @@ async fn only_waiting_entries_can_be_removed() {
 }
 
 #[tokio::test]
+async fn an_empty_queue_keeps_no_wait_of_an_entry_that_left_it() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let daemon = &*fixture.daemon;
+    let starting = add(&fixture, "starting").await.entry.unwrap();
+    add(&fixture, "waiting").await;
+    let waiting = queued(&fixture, "waiting").await;
+    let waiting_id = QueueEntryId::from(waiting.clone());
+    assert!(fixture.agents.agent_queue.held_back(&waiting_id).is_some());
+
+    (fixture
+        .agents
+        .queue_remove(daemon, &waiting, Caller::root()))
+    .await
+    .unwrap();
+    let space = starting.space().unwrap().clone();
+    (fixture.agents.consume_queue_entry(&starting.id, &space)).await;
+    dispatch(&fixture).await;
+    assert_eq!(fixture.agents.agent_queue.entry_wait(&waiting_id), None);
+}
+
+#[tokio::test]
 async fn each_agent_execution_uses_its_own_slot() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 2);
@@ -524,7 +546,7 @@ async fn protection_stopped_agents_keep_their_slot_without_load() {
         .await
         .unwrap();
     // Without a turn report the agent counts as interrupted.
-    assert!(!fixture.agents.queue_entries(daemon).await.unwrap()[0].waits_for_update);
+    assert!(!fixture.agents.queue_entries(daemon).await.unwrap()[0].waits_for_update());
     let _restoring = await_restore(&fixture, &agent.0).await;
     assert_eq!(activities().await, [Activity::Stopped]);
 }
@@ -1165,7 +1187,7 @@ async fn a_chats_restore_waits_for_a_slot_by_its_modes_weight() {
         .await
         .unwrap();
     let waiting = entries.iter().find(|entry| entry.id == heavy.id).unwrap();
-    assert_eq!(waiting.held_by, Some(HeldBy::MaxHeavyAgents));
+    assert_eq!(waiting.held_by().cloned(), Some(HeldBy::MaxHeavyAgents));
 }
 
 /// A heavy chat's agent holds a machine slot, and one in a repository
@@ -1268,7 +1290,7 @@ async fn an_upstream_limit_holds_the_queued_agents_of_its_key_while_others_start
     let entries = fixture.agents.queue_entries(daemon).await.unwrap();
     let waiting = entries.iter().find(|entry| entry.id == claude.id).unwrap();
     assert_eq!(
-        waiting.held_by,
+        waiting.held_by().cloned(),
         Some(HeldBy::UpstreamLimit {
             limit: ServiceLimit::RateLimited,
             until,
@@ -1342,7 +1364,8 @@ async fn a_limit_another_machine_met_holds_its_keys_entries_here_before_they_sta
         .iter()
         .find(|entry| entry.id == claude.id)
         .unwrap()
-        .held_by;
+        .held_by()
+        .cloned();
     assert!(
         matches!(held, Some(HeldBy::UpstreamLimit { reported_by: Some(machine), until: held_until, .. }) if machine == "fedora" && *held_until == until),
         "held by {held:?}"
@@ -1452,7 +1475,7 @@ async fn a_chats_restore_waits_for_the_upstream_limit_of_its_key() {
         .unwrap();
     let waiting = entries.iter().find(|queued| queued.id == entry.id).unwrap();
     assert!(matches!(
-        waiting.held_by,
+        waiting.held_by().cloned(),
         Some(HeldBy::UpstreamLimit { .. })
     ));
 }

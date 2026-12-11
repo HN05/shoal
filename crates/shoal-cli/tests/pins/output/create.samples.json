@@ -1279,9 +1279,6 @@
     "agent": "agent 7",
     "created_at": 1795900420,
     "execution": "execution 7",
-    "held_by": {
-      "reason": "permits"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
     "issue_title": "issue_title 7",
     "job": {
@@ -1320,7 +1317,13 @@
     },
     "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "permits"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 3",
@@ -3404,7 +3407,9 @@
       "repository_id": null,
       "space_id": null,
       "state": "starting",
-      "waits_for_update": true
+      "wait": {
+        "state": "waits_for_update"
+      }
     },
     "placement": {
       "machine": "Plan",
@@ -4990,9 +4995,6 @@
   {
     "agent": "agent 19",
     "created_at": 1795901140,
-    "held_by": {
-      "reason": "unestimated"
-    },
     "id": "00000000-0000-0000-0000-000050130001",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5010,7 +5012,13 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "unestimated"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
@@ -5022,9 +5030,6 @@
       },
       "memory": 5368709120,
       "source": "own"
-    },
-    "held_by": {
-      "reason": "behind_unestimated"
     },
     "id": "00000000-0000-0000-0000-000050130002",
     "issue_title": "issue_title 19",
@@ -5043,7 +5048,13 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_unestimated"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
@@ -5062,12 +5073,6 @@
       "memory": 5368709120,
       "source": "own"
     },
-    "held_by": {
-      "at": 1795900660,
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked"
-    },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5085,7 +5090,16 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "at": 1795900660,
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
@@ -5104,13 +5118,6 @@
       "memory": 5368709120,
       "source": "own"
     },
-    "held_by": {
-      "at": 1795900660,
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked",
-      "whole_machine": true
-    },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5128,16 +5135,21 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "at": 1795900660,
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked",
+        "whole_machine": true
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
     "created_at": 1795901140,
-    "held_by": {
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked"
-    },
     "id": "00000000-0000-0000-0000-000050140002",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5155,7 +5167,15 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
@@ -5173,11 +5193,6 @@
       },
       "memory": 5368709120,
       "source": "own"
-    },
-    "held_by": {
-      "booked": 1795900660,
-      "ends": 1795901860,
-      "reason": "behind_booking"
     },
     "id": "00000000-0000-0000-0000-000050140003",
     "issue_title": "issue_title 19",
@@ -5196,14 +5211,19 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "booked": 1795900660,
+        "ends": 1795901860,
+        "reason": "behind_booking"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
     "created_at": 1795901140,
-    "held_by": {
-      "reason": "behind_booking"
-    },
     "id": "00000000-0000-0000-0000-000050140004",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5221,14 +5241,17 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
     "created_at": 1795901140,
-    "held_by": {
-      "reason": "behind_build"
-    },
     "id": "00000000-0000-0000-0000-000050140005",
     "issue_title": "issue_title 19",
     "kind": "job",
@@ -5246,7 +5269,13 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_build"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 19",
@@ -5273,5 +5302,353 @@
     "repository_id": null,
     "space_id": null,
     "state": "queued"
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "state": "next"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "state": "blocked"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "recovery"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "disk"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "execution": "execution 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "issue_title": "issue_title 7",
+    "job": {
+      "job": {
+        "handle": "handle 7",
+        "id": 10,
+        "labels": [],
+        "name": "laptop",
+        "run": 10
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2772"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 7",
+    "name": "laptop",
+    "position": 10,
+    "queued_by": "queued_by 7",
+    "rank": {
+      "last": "seed_build",
+      "priority": 10,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 7"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 7"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "reading"
+      },
+      "state": "held"
+    }
   }
 ]

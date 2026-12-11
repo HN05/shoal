@@ -851,9 +851,6 @@
         "agent": "agent 4",
         "created_at": 1795900240,
         "execution": "execution 4",
-        "held_by": {
-          "reason": "max_jobs"
-        },
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "issue_title": "issue_title 4",
         "job": {
@@ -902,7 +899,13 @@
         },
         "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-        "state": "queued"
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "reason": "max_jobs"
+          },
+          "state": "held"
+        }
       },
       "kind": "start_failed",
       "number": 7,
@@ -1277,6 +1280,459 @@
         "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
         "worktree_number": 0
       }
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "state": "next"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "state": "blocked"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "reason": "recovery"
+          },
+          "state": "held"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "left": 0,
+            "needed": 4294967296,
+            "reason": "memory"
+          },
+          "state": "held"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "left": 0,
+            "needed": 4294967296,
+            "reason": "memory"
+          },
+          "state": "held"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "reason": "disk"
+          },
+          "state": "held"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
+    },
+    {
+      "entry": {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "execution": "execution 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "job": {
+          "default_branch": true,
+          "job": {
+            "handle": "handle 4",
+            "id": 7,
+            "labels": [],
+            "name": "laptop",
+            "run": 7
+          },
+          "run": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "reference": "reference 4",
+            "trigger": {
+              "branch": "fix-login"
+            },
+            "url": "https://git.example.com/owner/repo/actions/runs/2769",
+            "workflow": "workflow 4"
+          },
+          "space_ids": [
+            "space_ids 4"
+          ]
+        },
+        "kind": "launch",
+        "mode": "mode 4",
+        "name": "laptop",
+        "narrowing": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        },
+        "position": 7,
+        "queued_by": "queued_by 4",
+        "rank": {
+          "last": "seed_build",
+          "priority": 7,
+          "priority_from": {
+            "dependency": "lease",
+            "from": "from 4"
+          },
+          "tier": "new",
+          "tier_from": {
+            "dependency": "serves",
+            "from": "from 4"
+          }
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "reason": "reading"
+          },
+          "state": "held"
+        }
+      },
+      "kind": "start_failed",
+      "number": 7,
+      "space": "laptop"
     }
   ],
   [
@@ -2012,9 +2468,6 @@
         "agent": "agent 4",
         "created_at": 1795900240,
         "execution": "execution 4",
-        "held_by": {
-          "reason": "max_jobs"
-        },
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "issue_title": "issue_title 4",
         "job": {
@@ -2062,7 +2515,13 @@
         },
         "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-        "state": "queued"
+        "state": "queued",
+        "wait": {
+          "held_by": {
+            "reason": "max_jobs"
+          },
+          "state": "held"
+        }
       },
       "kind": "start_failed",
       "number": 7,
@@ -4023,8 +4482,7 @@
         "position": 7,
         "repository_id": null,
         "space_id": null,
-        "state": "starting",
-        "waits_for_update": true
+        "state": "starting"
       },
       "kind": "start_failed",
       "number": 7,
@@ -7446,7 +7904,9 @@
         "repository_id": null,
         "space_id": null,
         "state": "starting",
-        "waits_for_update": true
+        "wait": {
+          "state": "waits_for_update"
+        }
       },
       "kind": "start_failed",
       "number": 7,

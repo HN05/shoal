@@ -25,7 +25,7 @@ use anyhow::Result;
 use futures_util::future::join_all;
 
 use crate::client::output::queue::blocked_by;
-pub use crate::client::output::queue::{estimate_label, held_by_label, size_label};
+pub use crate::client::output::queue::{estimate_label, held_by_label, size_label, wait_label};
 use crate::{
     cli::{
         list_status::{ListStatus, ListStatusStyle},
@@ -345,11 +345,9 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
     }
     let mut text = String::new();
     text += &blocked_by(entry);
-    if entry.waits_for_update && entry.state == QueueState::Queued {
-        text += ", after an update";
-    }
-    if let Some(held) = (entry.held_by.as_ref()).filter(|_| entry.state == QueueState::Queued) {
-        text += &format!(", held by {}", held_by_label(held));
+    let wait = (entry.wait.as_ref()).filter(|_| entry.state == QueueState::Queued);
+    if let Some(label) = wait.and_then(wait_label) {
+        text += &format!(", {label}");
     }
     if let Some(estimate) = (entry.estimate.as_ref()).filter(|_| entry.state == QueueState::Queued)
     {

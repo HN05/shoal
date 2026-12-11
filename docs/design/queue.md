@@ -1012,9 +1012,27 @@ pooled jobs the hub offers it in the same order.
 
 ### Why an entry waits
 
-Each waiting entry carries what held it back at the last admission pass, so a
-wait never goes unexplained. The stagger is too brief to report. The work an
-entry waits for shows as its blockers, apart from what held it back.
+Each waiting entry is in one state, so a wait never goes unexplained: next,
+held, waiting for an update, or blocked. Each is a different situation for
+whoever reads the queue. A next entry starts once a pass runs, a held one
+once what holds it clears, a blocked one once its blockers are done, and the
+restore of an agent that stopped idle only once something arrives for it,
+which may be never.
+
+An admission pass gives each entry it sees wait its state: blocked by its
+blockers, waiting for an update, held by what the pass named, or next where
+the pass named nothing. The stagger is too brief to report, so it leaves an
+entry next. A restore that waits for the recovery interval's healthy
+readings is held by them, since admission alone holds it back.
+
+The listing reads the blockers again, since they clear between passes, and
+takes the rest from the last pass. An entry that arrived since that pass is
+next, unless it is the restore of an agent that stopped idle.
+
+A coordinator hears nothing when a child's start is held or released. Holds
+change with every pass, and a coordinator can rarely act on one, so the
+alerts would be noise. `shoal list` shows the state of a space's queued
+agent for whoever asks.
 
 ## What the queue records
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::HeldBy;
+use crate::model::{EntryWait, HeldBy};
 use crate::time::UnixTime;
 use crate::{forge::items::link::ItemKind, state::WorkspaceState};
 use shoal_protocol::priority::Priority;
@@ -58,21 +58,20 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         execution: None,
         queued_by: None,
         blockers: Vec::new(),
-        waits_for_update: false,
+        wait: None,
         job: None,
         command: None,
-        held_by: None,
         estimate: None,
         rank: None,
         error: None,
     };
     assert_eq!(queue_status_cell(&entry).0, "queued, position 2");
-    entry.held_by = Some(HeldBy::Unestimated);
+    entry.wait = Some(held(HeldBy::Unestimated));
     assert_eq!(
         queue_status_cell(&entry).0,
         "queued, position 2, held by a waiting build ranked above it, since it has no estimate yet"
     );
-    entry.held_by = None;
+    entry.wait = None;
     let margin = shoal_protocol::runs::Margin {
         memory: 1 << 30,
         errors: shoal_protocol::runs::EstimateSource::Repository,
@@ -167,20 +166,24 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         "queued, position 2, after every priority, as a seed build no waiting work needs"
     );
     entry.rank = None;
-    entry.held_by = Some(HeldBy::Memory {
+    entry.wait = Some(held(HeldBy::Memory {
         needed: 4 << 30,
         left: 3 << 29,
         whole_machine: false,
-    });
+    }));
     assert_eq!(
         queue_status_cell(&entry).0,
         "queued, position 2, held by memory: needs 4.0 GiB, 1.5 GiB left"
     );
-    entry.held_by = Some(HeldBy::Cpu {
+    entry.wait = Some(held(HeldBy::Cpu {
         busy: 97,
         level: 95,
-    });
-    assert!(queue_status_cell(&entry).0.ends_with("97% busy, 95% level"));
+    }));
+    assert!(
+        queue_status_cell(&entry)
+            .0
+            .ends_with("97% busy, 95% level")
+    );
 }
 
 fn here(machine: Option<&str>, entry: QueueEntry) -> MachineEntry {
@@ -409,17 +412,16 @@ fn queue_status_names_a_restore_that_waits_for_an_update() {
         execution: Some("execution".into()),
         queued_by: None,
         blockers: Vec::new(),
-        waits_for_update: true,
+        wait: Some(EntryWait::WaitsForUpdate),
         job: None,
         command: None,
-        held_by: None,
         estimate: None,
         rank: None,
         error: None,
     };
     assert_eq!(
         queue_status_cell(&entry).0,
-        "queued, position 1, after an update"
+        "queued, position 1, waits for an update"
     );
     entry.state = crate::state::QueueState::Starting;
     entry.position = None;
@@ -963,4 +965,8 @@ fn the_list_shows_each_state() {
             "○ s26  chat finished     finished",
         ]
     );
+}
+
+fn held(held_by: HeldBy) -> EntryWait {
+    EntryWait::Held { held_by }
 }

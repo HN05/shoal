@@ -534,7 +534,7 @@ async fn a_signal_stopped_idle_chat_agent_waits_for_an_update() {
     dispatch(&fixture).await;
 
     let waiting = entry(&fixture, "idle-agent").await;
-    assert!(waiting.waits_for_update && waiting.state == Queued);
+    assert!(waiting.waits_for_update() && waiting.state == Queued);
 }
 
 #[tokio::test]
@@ -553,7 +553,7 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
     }
     dispatch(&fixture).await;
     let waiting = entry(&fixture, agents[1].0.as_str()).await;
-    assert!(waiting.waits_for_update && waiting.state == Queued);
+    assert!(waiting.waits_for_update() && waiting.state == Queued);
 
     // The wrapper's restore keeps its place and waits only for a slot.
     let resumed = fixture
@@ -567,7 +567,11 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
         .await
         .unwrap();
     assert_eq!(resumed.id, waiting.id);
-    assert!(!entry(&fixture, agents[1].0.as_str()).await.waits_for_update);
+    assert!(
+        !entry(&fixture, agents[1].0.as_str())
+            .await
+            .waits_for_update()
+    );
     dispatch(&fixture).await;
     let mut restoring = restoring.into_iter();
     let idle = restoring.next().unwrap();
@@ -575,7 +579,11 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
         bounded(restoring.next().unwrap()).await.unwrap().unwrap(),
         Grant::Queue
     );
-    assert!(entry(&fixture, agents[0].0.as_str()).await.waits_for_update);
+    assert!(
+        entry(&fixture, agents[0].0.as_str())
+            .await
+            .waits_for_update()
+    );
 
     // Started now, it goes beyond the limit in its wrapper.
     let now = fixture

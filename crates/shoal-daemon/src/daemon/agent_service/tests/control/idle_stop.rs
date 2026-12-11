@@ -1185,7 +1185,7 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone(
         .unwrap();
     let state = |entries: Vec<crate::model::QueueEntry>| {
         let [entry] = entries.try_into().unwrap();
-        (entry.state, entry.waits_for_update)
+        (entry.state, entry.waits_for_update())
     };
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let queued = state(manager.agents.queue_entries(&*manager).await.unwrap());

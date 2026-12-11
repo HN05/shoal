@@ -584,14 +584,24 @@ shows. Then it shows its machine, once an entry waits on another
 machine, and:
 
 - the state: `queued, position N` or `starting`;
-- for a waiting launch, `blocked by` and what blocks it;
-- for a restore of an idle agent, `after an update`;
-- for a waiting entry, `held by` and what held it back at the last admission
-  pass;
+- for a waiting entry, what it waits for, as [Why an entry
+  waits](#why-an-entry-waits) names it;
 - for a waiting CI job, command or seed build, its `estimate`: what it is
   expected to use, its central prediction and whose runs made it, and its
   margin and whose errors set it; then, where its runs predict it, how long
   it is expected to take, with the same parts.
+
+### Why an entry waits
+
+Each waiting entry is in one of four states:
+
+- `next`: nothing held it at the last admission pass, so only the next pass
+  or the stagger between starts stands before its start. An entry that
+  arrived since the last pass is next.
+- `held by` what held it back at the last pass.
+- `waits for an update`: the restore of an agent that stopped idle, which
+  starts only once an update, a message or an answer arrives for it.
+- `blocked by` the spaces, issues or setup that block it.
 
 What holds an entry back is one of:
 
@@ -615,9 +625,11 @@ What holds an entry back is one of:
 - a full `runner.permit` pool,
 - a critical or missing reading,
 - a busy CPU, with its percentage and the level a job waits at,
-- a move of its space, whose agents start where the move ends.
+- a move of its space, whose agents start where the move ends,
+- the recovery interval's healthy readings, for an agent or a run that load
+  or disk space stopped.
 
-The stagger between starts is too brief to show. A restore shows its agent,
+A restore shows its agent,
 and a command its `shoal run` command.
 
 A start or a CI job that waits in the hub's [pool](network.md#the-pool) is in no
@@ -655,8 +667,9 @@ Each `entry` gives:
   for a command, its `command`;
 - `blockers` while any remain, among them `its setup`, for the workspace it
   opens;
-- `waits_for_update` for a restore of an idle agent;
-- `held_by`, with its `reason`:
+- `wait` for a waiting entry, with its `state`: `next`, `held`,
+  `waits_for_update` or `blocked`. A held entry's `held_by` gives its
+  `reason`:
   - `memory`, with `needed` bytes and the `left` bytes that the work ranked
     above it leaves, and `whole_machine` true where `needed` is all the
     machine's work may use, which a build's estimate passes,
@@ -678,7 +691,8 @@ Each `entry` gives:
     probe it,
   - `moving`, while a move takes its space,
   - `hub`, for a restore whose start found the hub out of reach, until this
-    machine reaches it;
+    machine reaches it,
+  - `recovery`, for an agent or a run that load or disk space stopped;
 - for a waiting entry, its `rank`, with its `priority` and `tier`. For each it
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,

@@ -3,15 +3,6 @@
     "agent": "agent 0",
     "created_at": 1795900000,
     "execution": "execution 0",
-    "held_by": {
-      "limit": "rate_limited",
-      "model": "glm-5.3",
-      "next_probe": 1795899400,
-      "reason": "upstream_limit",
-      "reported_by": "fedora",
-      "until": 1795900000,
-      "upstream": "https://gateway.example"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "issue_title": "issue_title 0",
     "job": {
@@ -72,7 +63,19 @@
     },
     "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "limit": "rate_limited",
+        "model": "glm-5.3",
+        "next_probe": 1795899400,
+        "reason": "upstream_limit",
+        "reported_by": "fedora",
+        "until": 1795900000,
+        "upstream": "https://gateway.example"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 1",
@@ -90,14 +93,13 @@
     "repository_id": null,
     "space_id": null,
     "state": "starting",
-    "waits_for_update": true
+    "wait": {
+      "state": "waits_for_update"
+    }
   },
   {
     "agent": "agent 2",
     "created_at": 1795900120,
-    "held_by": {
-      "reason": "disk"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
     "issue_title": "issue_title 2",
     "job": {
@@ -144,9 +146,6 @@
   {
     "agent": "agent 3",
     "created_at": 1795900180,
-    "held_by": {
-      "reason": "max_heavy_agents"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
     "issue_title": "issue_title 3",
     "job": {
@@ -186,14 +185,17 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "max_heavy_agents"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 4",
     "created_at": 1795900240,
-    "held_by": {
-      "reason": "max_jobs"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
     "issue_title": "issue_title 4",
     "kind": "seed_build",
@@ -217,14 +219,17 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "starting"
+    "state": "starting",
+    "wait": {
+      "held_by": {
+        "reason": "max_jobs"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 5",
     "created_at": 1795900300,
-    "held_by": {
-      "reason": "repository_limit"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
     "issue_title": "issue_title 5",
     "kind": "launch",
@@ -236,14 +241,17 @@
     "position": 8,
     "repository_id": null,
     "space_id": null,
-    "state": "failed"
+    "state": "failed",
+    "wait": {
+      "held_by": {
+        "reason": "repository_limit"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 6",
     "created_at": 1795900360,
-    "held_by": {
-      "reason": "permits"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
     "issue_title": "issue_title 6",
     "kind": "restore",
@@ -251,14 +259,17 @@
     "position": 9,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "permits"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
     "created_at": 1795900420,
-    "held_by": {
-      "reason": "permits"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -271,9 +282,6 @@
   {
     "agent": "agent 8",
     "created_at": 1795900480,
-    "held_by": {
-      "reason": "reading"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
     "issue_title": "issue_title 8",
     "kind": "command",
@@ -286,11 +294,6 @@
   {
     "agent": "agent 9",
     "created_at": 1795900540,
-    "held_by": {
-      "busy": 12,
-      "level": 12,
-      "reason": "cpu"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
     "issue_title": "issue_title 9",
     "kind": "seed_build",
@@ -298,16 +301,19 @@
     "position": 12,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "busy": 12,
+        "level": 12,
+        "reason": "cpu"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 10",
     "created_at": 1795900600,
-    "held_by": {
-      "left": 13,
-      "needed": 13,
-      "reason": "memory"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
     "issue_title": "issue_title 10",
     "kind": "launch",
@@ -320,12 +326,6 @@
   {
     "agent": "agent 10",
     "created_at": 1795900600,
-    "held_by": {
-      "left": 13,
-      "needed": 13,
-      "reason": "memory",
-      "whole_machine": true
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
     "issue_title": "issue_title 10",
     "kind": "launch",
@@ -333,16 +333,20 @@
     "position": 13,
     "repository_id": null,
     "space_id": null,
-    "state": "starting"
+    "state": "starting",
+    "wait": {
+      "held_by": {
+        "left": 13,
+        "needed": 13,
+        "reason": "memory",
+        "whole_machine": true
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 11",
     "created_at": 1795900660,
-    "held_by": {
-      "left": 1,
-      "needed": 2,
-      "reason": "memory"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
     "issue_title": "issue_title 11",
     "kind": "restore",
@@ -355,11 +359,6 @@
   {
     "agent": "agent 12",
     "created_at": 1795900720,
-    "held_by": {
-      "limit": "exhausted",
-      "reason": "upstream_limit",
-      "until": 1795900720
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
     "issue_title": "issue_title 12",
     "kind": "job",
@@ -367,14 +366,19 @@
     "position": 15,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "limit": "exhausted",
+        "reason": "upstream_limit",
+        "until": 1795900720
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 2",
     "created_at": 1795900120,
-    "held_by": {
-      "reason": "moving"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
     "issue_title": "issue_title 2",
     "job": {
@@ -415,14 +419,17 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "failed"
+    "state": "failed",
+    "wait": {
+      "held_by": {
+        "reason": "moving"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 2",
     "created_at": 1795900120,
-    "held_by": {
-      "reason": "hub"
-    },
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
     "issue_title": "issue_title 2",
     "job": {
@@ -463,14 +470,17 @@
     },
     "repository_id": null,
     "space_id": null,
-    "state": "failed"
+    "state": "failed",
+    "wait": {
+      "held_by": {
+        "reason": "hub"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
     "created_at": 1795900420,
-    "held_by": {
-      "reason": "unestimated"
-    },
     "id": "00000000-0000-0000-0000-000050130001",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -478,7 +488,13 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "unestimated"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
@@ -490,9 +506,6 @@
       },
       "memory": 5368709120,
       "source": "own"
-    },
-    "held_by": {
-      "reason": "behind_unestimated"
     },
     "id": "00000000-0000-0000-0000-000050130002",
     "issue_title": "issue_title 7",
@@ -501,7 +514,13 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_unestimated"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
@@ -520,12 +539,6 @@
       "memory": 5368709120,
       "source": "own"
     },
-    "held_by": {
-      "at": 1795900660,
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked"
-    },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -533,7 +546,16 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "at": 1795900660,
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
@@ -552,13 +574,6 @@
       "memory": 5368709120,
       "source": "own"
     },
-    "held_by": {
-      "at": 1795900660,
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked",
-      "whole_machine": true
-    },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -566,16 +581,21 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "at": 1795900660,
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked",
+        "whole_machine": true
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
     "created_at": 1795900420,
-    "held_by": {
-      "left": 4294967296,
-      "needed": 12884901888,
-      "reason": "booked"
-    },
     "id": "00000000-0000-0000-0000-000050140002",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -583,7 +603,15 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
@@ -601,11 +629,6 @@
       },
       "memory": 5368709120,
       "source": "own"
-    },
-    "held_by": {
-      "booked": 1795900660,
-      "ends": 1795901860,
-      "reason": "behind_booking"
     },
     "id": "00000000-0000-0000-0000-000050140003",
     "issue_title": "issue_title 7",
@@ -614,14 +637,19 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "booked": 1795900660,
+        "ends": 1795901860,
+        "reason": "behind_booking"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
     "created_at": 1795900420,
-    "held_by": {
-      "reason": "behind_booking"
-    },
     "id": "00000000-0000-0000-0000-000050140004",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -629,14 +657,17 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_booking"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
     "created_at": 1795900420,
-    "held_by": {
-      "reason": "behind_build"
-    },
     "id": "00000000-0000-0000-0000-000050140005",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -644,7 +675,13 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "behind_build"
+      },
+      "state": "held"
+    }
   },
   {
     "agent": "agent 7",
@@ -653,9 +690,6 @@
       "memory": 3221225472,
       "source": "repository"
     },
-    "held_by": {
-      "reason": "permits"
-    },
     "id": "00000000-0000-0000-0000-000050130003",
     "issue_title": "issue_title 7",
     "kind": "job",
@@ -663,6 +697,514 @@
     "position": 10,
     "repository_id": null,
     "space_id": null,
-    "state": "queued"
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "permits"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "state": "next"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "state": "blocked"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "recovery"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "disk"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 0",
+    "created_at": 1795900000,
+    "execution": "execution 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "issue_title": "issue_title 0",
+    "job": {
+      "job": {
+        "handle": "handle 0",
+        "id": 3,
+        "labels": [],
+        "name": "fix-login",
+        "run": 3
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "trigger": {
+          "pull": {
+            "number": 3
+          }
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2765"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 0",
+    "name": "fix-login",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "deny",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "deny",
+      "triggers": "deny",
+      "user_holds": "deny"
+    },
+    "position": 3,
+    "queued_by": "queued_by 0",
+    "rank": {
+      "last": "seed_build",
+      "priority": 3,
+      "priority_from": {
+        "dependency": "blocked",
+        "from": "from 0"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "parent",
+        "from": "from 0"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "reading"
+      },
+      "state": "held"
+    }
   }
 ]

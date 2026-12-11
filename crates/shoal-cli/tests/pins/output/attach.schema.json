@@ -32,6 +32,62 @@
       ],
       "type": "string"
     },
+    "EntryWait": {
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "next",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "held_by": {
+              "$ref": "#/$defs/HeldBy"
+            },
+            "state": {
+              "const": "held",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "held_by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "waits_for_update",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "blocked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Estimate": {
       "properties": {
         "duration": {
@@ -355,6 +411,18 @@
           "properties": {
             "reason": {
               "const": "hub",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "recovery",
               "type": "string"
             }
           },
@@ -973,16 +1041,6 @@
         }
       ]
     },
-    "held_by": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/HeldBy"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "id": {
       "$ref": "#/$defs/QueueEntryId"
     },
@@ -1068,8 +1126,15 @@
     "state": {
       "$ref": "#/$defs/QueueState"
     },
-    "waits_for_update": {
-      "type": "boolean"
+    "wait": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EntryWait"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

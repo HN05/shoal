@@ -265,7 +265,7 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|entry| entry["space_id"] == id && entry["waits_for_update"] == true)
+            .any(|entry| entry["space_id"] == id && entry["wait"]["state"] == "waits_for_update")
     });
     fixture.ok(&["queue", "start", id]);
 

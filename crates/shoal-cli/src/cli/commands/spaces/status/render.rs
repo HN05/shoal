@@ -353,10 +353,8 @@ fn render_jobs(out: &mut Text, status: &SpaceStatus, palette: Palette) {
             .as_deref()
             .map(ui::job_subject)
             .unwrap_or_default();
-        let held = entry
-            .held_by
-            .as_ref()
-            .map(|held| format!("held by {}", ui::held_by_label(held)))
+        let held = (entry.wait.as_ref())
+            .and_then(ui::wait_label)
             .unwrap_or_default();
         writeln!(
             out,

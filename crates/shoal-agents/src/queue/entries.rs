@@ -11,6 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use super::{
     blockers,
     dispatch::Start,
+    entry_waits,
     state::{MeasuredKind, OneShotWork, WaitingOneShot},
     store::{
         Awaits, ENTRY_COLUMNS, Launch, LaunchRequest, ensure_recordable, entry, insert_launch,
@@ -20,6 +21,7 @@ use super::{
 };
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::model::EntryWait;
 use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
 use crate::model::QueueRequest;
@@ -239,8 +241,8 @@ impl Agents {
     }
 
     /// Entries, the starting ones first and then the waiting ones in rank
-    /// order, numbered, with their rank, what blocks them and what held them
-    /// back at the last admission pass.
+    /// order, numbered, with their rank, what blocks them and what each
+    /// waiting one waits for.
     pub async fn queue_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         let mut entries = self.ranked_entries(daemon).await?;
         let mut readiness = self.blocker_readiness(daemon).await?;
@@ -249,18 +251,24 @@ impl Agents {
             if let Some(blockers::Readiness::Waiting(blocked_by)) = readiness.remove(&entry.id) {
                 entry.blockers = blocked_by;
             }
-            entry.waits_for_update = waking.contains(&entry.id);
+            if let Some(blocked_by) = self.blocked_restore(daemon, entry).await? {
+                entry.blockers = blocked_by;
+            }
             if entry.state == QueueState::Queued {
-                entry.held_by = self.agent_queue.held_back(&entry.id);
+                entry.wait = Some(self.listed_wait(entry, waking.contains(&entry.id)));
                 if let Some(estimate) = job_estimate(daemon, entry).await? {
                     entry.estimate = Some(estimate);
                 }
             }
-            if let Some(blocked_by) = self.blocked_restore(daemon, entry).await? {
-                entry.blockers = blocked_by;
-            }
         }
         Ok(entries)
+    }
+
+    /// What the waiting `entry`, whose blockers are read, waits for: an
+    /// entry no pass saw yet waits for an update where it `waits_for_update`.
+    fn listed_wait(&self, entry: &QueueEntry, waits_for_update: bool) -> EntryWait {
+        let seen = self.agent_queue.entry_wait(&entry.id);
+        entry_waits::listed_wait(!entry.blockers.is_empty(), seen, waits_for_update)
     }
 
     /// Entries, the starting ones first and then the waiting ones in rank
@@ -685,10 +693,9 @@ fn waiting_commands(db: &Read<'_>, oneshots: Vec<WaitingOneShot>) -> Result<Vec<
             execution: None,
             queued_by: None,
             blockers: Vec::new(),
-            waits_for_update: false,
+            wait: None,
             job: None,
             command,
-            held_by: None,
             estimate: measured.estimate,
             rank: None,
             error: None,

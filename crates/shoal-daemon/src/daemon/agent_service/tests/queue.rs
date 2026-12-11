@@ -534,7 +534,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     let restore = entries.iter().find(|entry| entry.name == "idle").unwrap();
     assert_eq!(restore.state, Queued);
-    assert!(restore.waits_for_update);
+    assert!(restore.waits_for_update());
     let asleep = manager
         .spaces
         .workspace_by_id(&idle.id)
@@ -666,7 +666,7 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
         .unwrap();
     let restoring = await_restore(&manager, &execution).await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    assert!(manager.agents.queue_entries(&*manager,).await.unwrap()[0].waits_for_update);
+    assert!(manager.agents.queue_entries(&*manager,).await.unwrap()[0].waits_for_update());
     let reached = manager
         .coordination
         .send_all_message(

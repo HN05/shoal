@@ -259,7 +259,7 @@ async fn entry_now(fixture: &Fixture, id: &QueueEntryId) -> Option<(QueueState, 
     let entries = (fixture.agents.queue_entries(&*fixture.daemon)).await;
     (entries.unwrap().into_iter())
         .find(|entry| entry.id == *id)
-        .map(|entry| (entry.state, entry.held_by))
+        .map(|entry| (entry.state, entry.held_by().cloned()))
 }
 
 /// Queue a restore of the chat `name`'s agent and fail its start because

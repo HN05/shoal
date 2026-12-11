@@ -181,7 +181,7 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
     runs.space_state = SpaceState::of(&states::running(None));
     let workspaces = [numbered("waits", 2), numbered("idle", 1), runs];
     let mut after_update = entry("restore", Some(5), Some(&workspaces[0].id));
-    after_update.waits_for_update = true;
+    after_update.wait = Some(crate::model::EntryWait::WaitsForUpdate);
     let statuses = Statuses {
         queued: vec![
             entry("new", Some(1), None),
@@ -199,10 +199,10 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
         rows,
         [
             "◐ s3  runs       process running, queued (3)",
-            "◌     starts     starting                                 Add onboarding",
-            "○ s2  waits      queued (2); queued (5), after an update",
-            "○     new        queued (1)                               Add onboarding",
-            "○     elsewhere  queued (4)                               Add onboarding",
+            "◌     starts     starting                                     Add onboarding",
+            "○ s2  waits      queued (2); queued (5), waits for an update",
+            "○     new        queued (1)                                   Add onboarding",
+            "○     elsewhere  queued (4)                                   Add onboarding",
             "○ s1  idle       inactive",
         ]
     );

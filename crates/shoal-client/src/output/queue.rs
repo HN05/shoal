@@ -1,6 +1,6 @@
 use shoal_protocol::{
     executions::ServiceLimit,
-    model::{HeldBy, QueueEntry, Queues},
+    model::{EntryWait, HeldBy, QueueEntry, Queues},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
     time::UnixTime,
@@ -10,6 +10,17 @@ pub fn blocked_by(entry: &QueueEntry) -> String {
     match entry.blockers.as_slice() {
         [] => String::new(),
         blockers => format!(", blocked by {}", blockers.join(" and ")),
+    }
+}
+
+/// What a waiting entry waits for besides its blockers, which
+/// [`blocked_by`] names, such as `held by low disk space`.
+pub fn wait_label(wait: &EntryWait) -> Option<String> {
+    match wait {
+        EntryWait::Next => Some("next".into()),
+        EntryWait::Held { held_by, .. } => Some(format!("held by {}", held_by_label(held_by))),
+        EntryWait::WaitsForUpdate => Some("waits for an update".into()),
+        EntryWait::Blocked => None,
     }
 }
 
@@ -66,6 +77,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Cpu { busy, level } => format!("CPU: {busy}% busy, {level}% level"),
         HeldBy::Moving => "its space is moving".into(),
         HeldBy::Hub => "the hub is out of reach".into(),
+        HeldBy::Recovery => "healthy readings after its stop".into(),
         HeldBy::UpstreamLimit {
             limit,
             until,

@@ -4803,7 +4803,7 @@
           "kind": "unreported"
         },
         "held_by": {
-          "reason": "repository_limit"
+          "reason": "recovery"
         }
       },
       "base_workspace": null,

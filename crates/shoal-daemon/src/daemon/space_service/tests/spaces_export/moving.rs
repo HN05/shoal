@@ -598,7 +598,7 @@ async fn queue_states(
     let entries = manager.agents.queue_entries(manager).await.unwrap();
     (ids.iter())
         .map(|id| entries.iter().find(|entry| &entry.id == *id).unwrap())
-        .map(|entry| (entry.state, entry.held_by.clone()))
+        .map(|entry| (entry.state, entry.held_by().cloned()))
         .collect()
 }
 

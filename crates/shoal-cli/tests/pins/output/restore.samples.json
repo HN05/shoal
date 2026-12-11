@@ -30,15 +30,6 @@
               "agent": "agent 0",
               "created_at": 1795900000,
               "execution": "execution 0",
-              "held_by": {
-                "limit": "rate_limited",
-                "model": "glm-5.3",
-                "next_probe": 1795899400,
-                "reason": "upstream_limit",
-                "reported_by": "fedora",
-                "until": 1795900000,
-                "upstream": "https://gateway.example"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "issue_title": "issue_title 0",
               "job": {
@@ -99,7 +90,19 @@
               },
               "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "limit": "rate_limited",
+                  "model": "glm-5.3",
+                  "next_probe": 1795899400,
+                  "reason": "upstream_limit",
+                  "reported_by": "fedora",
+                  "until": 1795900000,
+                  "upstream": "https://gateway.example"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 1",
@@ -116,15 +119,11 @@
               "position": 4,
               "repository_id": null,
               "space_id": null,
-              "state": "starting",
-              "waits_for_update": true
+              "state": "starting"
             },
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "disk"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "job": {
@@ -170,9 +169,6 @@
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "reason": "max_heavy_agents"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "job": {
@@ -212,14 +208,17 @@
               },
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "max_heavy_agents"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "reason": "max_jobs"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -248,9 +247,6 @@
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "reason": "repository_limit"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -267,9 +263,6 @@
             {
               "agent": "agent 6",
               "created_at": 1795900360,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
               "issue_title": "issue_title 6",
               "kind": "restore",
@@ -277,14 +270,17 @@
               "position": 9,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "permits"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 7",
               "created_at": 1795900420,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
               "issue_title": "issue_title 7",
               "kind": "job",
@@ -303,11 +299,6 @@
             {
               "agent": "agent 1",
               "created_at": 1795900060,
-              "held_by": {
-                "left": 1,
-                "needed": 2,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
               "issue_title": "issue_title 1",
               "kind": "restore",
@@ -320,12 +311,6 @@
             {
               "agent": "agent 1",
               "created_at": 1795900060,
-              "held_by": {
-                "left": 1,
-                "needed": 2,
-                "reason": "memory",
-                "whole_machine": true
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
               "issue_title": "issue_title 1",
               "kind": "restore",
@@ -333,14 +318,20 @@
               "position": 4,
               "repository_id": null,
               "space_id": null,
-              "state": "starting"
+              "state": "starting",
+              "wait": {
+                "held_by": {
+                  "left": 1,
+                  "needed": 2,
+                  "reason": "memory",
+                  "whole_machine": true
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "reading"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "kind": "job",
@@ -353,11 +344,6 @@
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "busy": 6,
-                "level": 6,
-                "reason": "cpu"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "kind": "command",
@@ -365,16 +351,19 @@
               "position": 6,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "busy": 6,
+                  "level": 6,
+                  "reason": "cpu"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "left": 7,
-                "needed": 7,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -387,11 +376,6 @@
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "limit": "exhausted",
-                "reason": "upstream_limit",
-                "until": 1795900300
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -399,7 +383,15 @@
               "position": 8,
               "repository_id": null,
               "space_id": null,
-              "state": "failed"
+              "state": "failed",
+              "wait": {
+                "held_by": {
+                  "limit": "exhausted",
+                  "reason": "upstream_limit",
+                  "until": 1795900300
+                },
+                "state": "held"
+              }
             }
           ],
           "space": "laptop"
@@ -430,9 +422,6 @@
         {
           "agent": "agent 0",
           "created_at": 1795900000,
-          "held_by": {
-            "reason": "unestimated"
-          },
           "id": "00000000-0000-0000-0000-000050130001",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -440,7 +429,13 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "reason": "unestimated"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
@@ -452,9 +447,6 @@
             },
             "memory": 5368709120,
             "source": "own"
-          },
-          "held_by": {
-            "reason": "behind_unestimated"
           },
           "id": "00000000-0000-0000-0000-000050130002",
           "issue_title": "issue_title 0",
@@ -463,7 +455,13 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "reason": "behind_unestimated"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
@@ -482,12 +480,6 @@
             "memory": 5368709120,
             "source": "own"
           },
-          "held_by": {
-            "at": 1795900660,
-            "left": 4294967296,
-            "needed": 12884901888,
-            "reason": "booked"
-          },
           "id": "00000000-0000-0000-0000-000050140001",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -495,7 +487,16 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "at": 1795900660,
+              "left": 4294967296,
+              "needed": 12884901888,
+              "reason": "booked"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
@@ -514,13 +515,6 @@
             "memory": 5368709120,
             "source": "own"
           },
-          "held_by": {
-            "at": 1795900660,
-            "left": 4294967296,
-            "needed": 12884901888,
-            "reason": "booked",
-            "whole_machine": true
-          },
           "id": "00000000-0000-0000-0000-000050140001",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -528,16 +522,21 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "at": 1795900660,
+              "left": 4294967296,
+              "needed": 12884901888,
+              "reason": "booked",
+              "whole_machine": true
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
           "created_at": 1795900000,
-          "held_by": {
-            "left": 4294967296,
-            "needed": 12884901888,
-            "reason": "booked"
-          },
           "id": "00000000-0000-0000-0000-000050140002",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -545,7 +544,15 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "left": 4294967296,
+              "needed": 12884901888,
+              "reason": "booked"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
@@ -563,11 +570,6 @@
             },
             "memory": 5368709120,
             "source": "own"
-          },
-          "held_by": {
-            "booked": 1795900660,
-            "ends": 1795901860,
-            "reason": "behind_booking"
           },
           "id": "00000000-0000-0000-0000-000050140003",
           "issue_title": "issue_title 0",
@@ -576,14 +578,19 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "booked": 1795900660,
+              "ends": 1795901860,
+              "reason": "behind_booking"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
           "created_at": 1795900000,
-          "held_by": {
-            "reason": "behind_booking"
-          },
           "id": "00000000-0000-0000-0000-000050140004",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -591,14 +598,17 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "reason": "behind_booking"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
           "created_at": 1795900000,
-          "held_by": {
-            "reason": "behind_build"
-          },
           "id": "00000000-0000-0000-0000-000050140005",
           "issue_title": "issue_title 0",
           "kind": "launch",
@@ -606,7 +616,13 @@
           "position": 3,
           "repository_id": null,
           "space_id": null,
-          "state": "queued"
+          "state": "queued",
+          "wait": {
+            "held_by": {
+              "reason": "behind_build"
+            },
+            "state": "held"
+          }
         },
         {
           "agent": "agent 0",
@@ -831,11 +847,6 @@
               "agent": "agent 0",
               "created_at": 1795900000,
               "execution": "execution 0",
-              "held_by": {
-                "limit": "rate_limited",
-                "reason": "upstream_limit",
-                "until": 1795900000
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "issue_title": "issue_title 0",
               "job": {
@@ -895,7 +906,15 @@
               },
               "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "limit": "rate_limited",
+                  "reason": "upstream_limit",
+                  "until": 1795900000
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 1",
@@ -912,15 +931,11 @@
               "position": 4,
               "repository_id": null,
               "space_id": null,
-              "state": "starting",
-              "waits_for_update": true
+              "state": "starting"
             },
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "hub"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "job": {
@@ -961,14 +976,17 @@
               },
               "repository_id": null,
               "space_id": null,
-              "state": "failed"
+              "state": "failed",
+              "wait": {
+                "held_by": {
+                  "reason": "hub"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "reason": "max_heavy_agents"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "job": {
@@ -1008,14 +1026,17 @@
               },
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "max_heavy_agents"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "reason": "max_jobs"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -1044,9 +1065,6 @@
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "reason": "repository_limit"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -1063,9 +1081,6 @@
             {
               "agent": "agent 6",
               "created_at": 1795900360,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
               "issue_title": "issue_title 6",
               "kind": "restore",
@@ -1073,14 +1088,17 @@
               "position": 9,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "permits"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 7",
               "created_at": 1795900420,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
               "issue_title": "issue_title 7",
               "kind": "job",
@@ -1099,11 +1117,6 @@
             {
               "agent": "agent 1",
               "created_at": 1795900060,
-              "held_by": {
-                "left": 1,
-                "needed": 2,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
               "issue_title": "issue_title 1",
               "kind": "restore",
@@ -1116,9 +1129,6 @@
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "reading"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "kind": "job",
@@ -1131,11 +1141,6 @@
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "busy": 6,
-                "level": 6,
-                "reason": "cpu"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "kind": "command",
@@ -1143,16 +1148,19 @@
               "position": 6,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "busy": 6,
+                  "level": 6,
+                  "reason": "cpu"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "left": 7,
-                "needed": 7,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -1165,11 +1173,6 @@
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "limit": "exhausted",
-                "reason": "upstream_limit",
-                "until": 1795900300
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -1177,7 +1180,15 @@
               "position": 8,
               "repository_id": null,
               "space_id": null,
-              "state": "failed"
+              "state": "failed",
+              "wait": {
+                "held_by": {
+                  "limit": "exhausted",
+                  "reason": "upstream_limit",
+                  "until": 1795900300
+                },
+                "state": "held"
+              }
             }
           ],
           "space": "laptop"
@@ -7527,11 +7538,6 @@
               "agent": "agent 0",
               "created_at": 1795900000,
               "execution": "execution 0",
-              "held_by": {
-                "limit": "rate_limited",
-                "reason": "upstream_limit",
-                "until": 1795900000
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "issue_title": "issue_title 0",
               "job": {
@@ -7592,7 +7598,15 @@
               },
               "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "limit": "rate_limited",
+                  "reason": "upstream_limit",
+                  "until": 1795900000
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 1",
@@ -7610,14 +7624,13 @@
               "repository_id": null,
               "space_id": null,
               "state": "starting",
-              "waits_for_update": true
+              "wait": {
+                "state": "waits_for_update"
+              }
             },
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "disk"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "job": {
@@ -7663,9 +7676,6 @@
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "reason": "max_heavy_agents"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "job": {
@@ -7705,14 +7715,17 @@
               },
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "max_heavy_agents"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "reason": "max_jobs"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -7736,14 +7749,17 @@
               },
               "repository_id": null,
               "space_id": null,
-              "state": "starting"
+              "state": "starting",
+              "wait": {
+                "held_by": {
+                  "reason": "max_jobs"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "reason": "repository_limit"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -7755,14 +7771,17 @@
               "position": 8,
               "repository_id": null,
               "space_id": null,
-              "state": "failed"
+              "state": "failed",
+              "wait": {
+                "held_by": {
+                  "reason": "repository_limit"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 6",
               "created_at": 1795900360,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
               "issue_title": "issue_title 6",
               "kind": "restore",
@@ -7770,14 +7789,17 @@
               "position": 9,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "reason": "permits"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 7",
               "created_at": 1795900420,
-              "held_by": {
-                "reason": "permits"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
               "issue_title": "issue_title 7",
               "kind": "job",
@@ -7796,11 +7818,6 @@
             {
               "agent": "agent 1",
               "created_at": 1795900060,
-              "held_by": {
-                "left": 1,
-                "needed": 2,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
               "issue_title": "issue_title 1",
               "kind": "restore",
@@ -7813,9 +7830,6 @@
             {
               "agent": "agent 2",
               "created_at": 1795900120,
-              "held_by": {
-                "reason": "reading"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
               "issue_title": "issue_title 2",
               "kind": "job",
@@ -7828,11 +7842,6 @@
             {
               "agent": "agent 3",
               "created_at": 1795900180,
-              "held_by": {
-                "busy": 6,
-                "level": 6,
-                "reason": "cpu"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
               "issue_title": "issue_title 3",
               "kind": "command",
@@ -7840,16 +7849,19 @@
               "position": 6,
               "repository_id": null,
               "space_id": null,
-              "state": "queued"
+              "state": "queued",
+              "wait": {
+                "held_by": {
+                  "busy": 6,
+                  "level": 6,
+                  "reason": "cpu"
+                },
+                "state": "held"
+              }
             },
             {
               "agent": "agent 4",
               "created_at": 1795900240,
-              "held_by": {
-                "left": 7,
-                "needed": 7,
-                "reason": "memory"
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
               "issue_title": "issue_title 4",
               "kind": "seed_build",
@@ -7862,11 +7874,6 @@
             {
               "agent": "agent 5",
               "created_at": 1795900300,
-              "held_by": {
-                "limit": "exhausted",
-                "reason": "upstream_limit",
-                "until": 1795900300
-              },
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
               "issue_title": "issue_title 5",
               "kind": "launch",
@@ -7874,7 +7881,15 @@
               "position": 8,
               "repository_id": null,
               "space_id": null,
-              "state": "failed"
+              "state": "failed",
+              "wait": {
+                "held_by": {
+                  "limit": "exhausted",
+                  "reason": "upstream_limit",
+                  "until": 1795900300
+                },
+                "state": "held"
+              }
             }
           ],
           "space": "laptop"
@@ -8068,5 +8083,129 @@
       "worktree_number": 0
     },
     "warnings": []
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "state": "next"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "state": "blocked"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "recovery"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "disk"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "reason": "reading"
+      },
+      "state": "held"
+    }
   }
 ]

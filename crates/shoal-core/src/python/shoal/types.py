@@ -1863,6 +1863,27 @@ class EntryFile:
 
 
 @dataclass(frozen=True)
+class EntryWaitBlocked:
+    state: Literal["blocked"]
+
+
+@dataclass(frozen=True)
+class EntryWaitHeld:
+    state: Literal["held"]
+    held_by: HeldBy
+
+
+@dataclass(frozen=True)
+class EntryWaitNext:
+    state: Literal["next"]
+
+
+@dataclass(frozen=True)
+class EntryWaitWaitsForUpdate:
+    state: Literal["waits_for_update"]
+
+
+@dataclass(frozen=True)
 class ErrorDetail:
     code: str
     message: str
@@ -2190,6 +2211,11 @@ class HeldByPermits:
 @dataclass(frozen=True)
 class HeldByReading:
     reason: Literal["reading"]
+
+
+@dataclass(frozen=True)
+class HeldByRecovery:
+    reason: Literal["recovery"]
 
 
 @dataclass(frozen=True)
@@ -5201,10 +5227,9 @@ class QueueEntry:
     execution: Optional[ExecutionId] = _runtime.field(absent=None)
     queued_by: Optional[SpaceId] = _runtime.field(absent=None)
     blockers: Optional[List[str]] = _runtime.field(absent=None)
-    waits_for_update: Optional[bool] = _runtime.field(absent=None)
+    wait: Optional[EntryWait] = _runtime.field(absent=None)
     job: Optional[QueuedJob] = _runtime.field(absent=None)
     command: Optional[str] = _runtime.field(absent=None)
-    held_by: Optional[HeldBy] = _runtime.field(absent=None)
     estimate: Optional[Estimate] = _runtime.field(absent=None)
     rank: Optional[QueueRank] = _runtime.field(absent=None)
     error: Optional[str] = _runtime.field(absent=None)
@@ -7781,6 +7806,7 @@ Entity = Union[
     EntityApproval,
 ]
 EntryClass = Literal["state", "journal", "edit", "usage"]
+EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWaitBlocked]
 EstimateSource = Literal["own", "family", "repository"]
 EventCause = Literal[
     "manual",
@@ -7839,6 +7865,7 @@ HeldBy = Union[
     HeldByCpu,
     HeldByMoving,
     HeldByHub,
+    HeldByRecovery,
     HeldByUpstreamLimit,
 ]
 HoldAcquired = Union[SpaceHold, NotAcquired]

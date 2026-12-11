@@ -226,7 +226,7 @@ fn queued_launches(state: &ShoalState) -> HashMap<Named, Vec<QueuedLaunch>> {
             queued.entry(named).or_default().push(QueuedLaunch {
                 entry: id.clone(),
                 blockers: entry.blockers.clone(),
-                held_by: entry.held_by.clone(),
+                held_by: entry.held_by().cloned(),
             });
         }
     }

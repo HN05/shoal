@@ -501,7 +501,8 @@ fn ci_jobs_show_their_subject_and_what_holds_waiting_ones() {
     view.status.waiting_jobs = from(json!([{
         "id": "q-1", "kind": "job", "name": "ci-test", "agent": "none", "state": "queued",
         "position": 1, "created_at": 0, "repository_id": null, "space_id": null,
-        "job": job, "held_by": {"reason": "memory", "needed": 3, "left": 1},
+        "job": job,
+        "wait": {"state": "held", "held_by": {"reason": "memory", "needed": 3, "left": 1}},
     }]));
     let text = shown(&view);
     assert_eq!(field(&text, "CI jobs:"), Some("1"));

@@ -170,10 +170,10 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
     // The idle agents hold no slot, so the one stopped mid-turn takes it.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let working = entry(&manager, "working-agent").await;
-    assert!(started(&working.id) && !working.waits_for_update);
+    assert!(started(&working.id) && !working.waits_for_update());
     for execution in ["idle-agent", "resumed-agent"] {
         let waiting = entry(&manager, execution).await;
-        assert!(waiting.waits_for_update && waiting.state == Queued);
+        assert!(waiting.waits_for_update() && waiting.state == Queued);
     }
 
     // Resuming one keeps its place, and it waits only for a slot.
@@ -187,7 +187,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         )
         .await
         .unwrap();
-    assert!(!entry(&manager, "resumed-agent").await.waits_for_update);
+    assert!(!entry(&manager, "resumed-agent").await.waits_for_update());
     // Shoal brings the idle one back on its own; the resumed one waits for
     // its slot because the user asked for it.
     assert_eq!(
@@ -238,7 +238,7 @@ async fn a_queued_restore_of_an_idle_agent_keeps_its_workspace_from_no_cleanup()
     let working = create(&manager, &repo, "working").await;
     signal_stop(&manager, &working.id, "working-agent").await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    assert!(entry(&manager, "idle-agent").await.waits_for_update);
+    assert!(entry(&manager, "idle-agent").await.waits_for_update());
     assert!(
         manager
             .spaces

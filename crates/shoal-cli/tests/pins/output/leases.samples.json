@@ -4830,9 +4830,7 @@
             "name": "web"
           },
           "held_by": {
-            "left": 10,
-            "needed": 10,
-            "reason": "memory"
+            "reason": "recovery"
           },
           "oom_kills": {
             "kills": 2,

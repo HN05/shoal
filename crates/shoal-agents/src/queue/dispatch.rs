@@ -15,6 +15,7 @@ use super::target::{CommandHold, GiveBack, Giver, Giving, give_back};
 use super::{
     Grant, blockers,
     carrier::Carrier,
+    entry_waits::seen_waits,
     expiry,
     held_jobs::HeldJob,
     limits::{Admission, Waiting, Wake, Won, Work, admit},
@@ -332,6 +333,7 @@ impl Agents {
     /// claims nothing.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
         if !self.dispatch_pending(daemon).await? {
+            self.agent_queue.forget_entry_waits();
             return Ok(());
         }
         let _gate = self.claim_admission().await?;
@@ -371,7 +373,7 @@ impl Agents {
             .await?;
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
-        self.record_held_back(&work, &admission, published.is_some());
+        self.record_waits(&work, &admission, published.is_some());
         self.give_memory_back(daemon, &admission.displaced, &admission.claimants);
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
@@ -455,12 +457,13 @@ impl Agents {
         }
     }
 
-    /// Record what held back the entries of `work` that `admission` passed
-    /// over, at this pass and over the passes they wait through, which
-    /// healthy readings published or not, `recovered`, decides too.
-    fn record_held_back(&self, work: &WaitingWork, admission: &Admission, recovered: bool) {
-        self.agent_queue.record_held_back(admission.held.clone());
+    /// Record what the entries of `work` that `admission` passed over
+    /// waited for, at this pass and over the passes they wait through,
+    /// which healthy readings published or not, `recovered`, decides too.
+    fn record_waits(&self, work: &WaitingWork, admission: &Admission, recovered: bool) {
         let reasons = work.wait_reasons(admission, recovered);
+        let waits = seen_waits(&reasons, &admission.held);
+        self.agent_queue.record_entry_waits(waits);
         (self.agent_queue).observe_waits(UnixTime::now(), reasons, &admission.admitted);
     }
 

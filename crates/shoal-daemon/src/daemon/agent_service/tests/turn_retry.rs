@@ -390,7 +390,7 @@ async fn resume_restores_an_agent_asleep_for_its_usage_limit() {
         panic!("not queued: {outcome:?}");
     };
     let restored: Vec<_> = (entries.iter())
-        .map(|entry| (entry.execution.clone(), entry.waits_for_update))
+        .map(|entry| (entry.execution.clone(), entry.waits_for_update()))
         .collect();
     assert_eq!(restored, [(Some(execution), false)]);
 }

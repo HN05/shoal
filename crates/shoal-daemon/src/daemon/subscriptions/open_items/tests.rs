@@ -68,7 +68,7 @@ fn entry(id: &str, parent: &str, blocker: &str) -> QueueEntry {
         "space_id": null,
         "queued_by": parent,
         "blockers": [blocker],
-        "held_by": {"reason": "disk"},
+        "wait": {"state": "held", "held_by": {"reason": "disk"}},
     }))
     .unwrap()
 }

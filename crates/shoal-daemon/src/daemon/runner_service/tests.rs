@@ -673,7 +673,7 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     assert!(admitted_jobs(manager).await.is_empty());
     assert_eq!(
-        job_entries(manager).await[0].held_by,
+        job_entries(manager).await[0].held_by().cloned(),
         Some(crate::model::HeldBy::Permits)
     );
 
@@ -876,7 +876,10 @@ async fn a_waiting_job_lists_with_its_branchs_workspace_and_what_holds_it() {
         .unwrap();
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].job.as_ref().unwrap().job.name, "rust");
-    assert_eq!(waiting[0].held_by, Some(crate::model::HeldBy::Permits));
+    assert_eq!(
+        waiting[0].held_by().cloned(),
+        Some(crate::model::HeldBy::Permits)
+    );
 }
 
 /// Record `space` as watching the PR `url`, or as watching none.
@@ -945,7 +948,7 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
         [pull.id.clone(), second.id.clone(), chat.id.clone()]
     );
     assert_eq!(
-        status.waiting_jobs[0].held_by,
+        status.waiting_jobs[0].held_by().cloned(),
         Some(crate::model::HeldBy::Permits)
     );
     assert!(status.jobs.is_empty());

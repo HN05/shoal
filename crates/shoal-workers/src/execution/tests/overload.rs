@@ -1349,7 +1349,7 @@ async fn sleeps_until_an_update(
         }
     })
     .await;
-    assert!(restore.waits_for_update, "{restore:?}");
+    assert!(restore.waits_for_update(), "{restore:?}");
     shoal_daemon::test_daemon::conflict_on_watched_pr(manager, &workspace.id).await;
     starting_restore(manager, execution.id.as_str()).await;
 }
