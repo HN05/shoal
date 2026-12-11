@@ -388,6 +388,13 @@ regenerates the package in the same commit, with `SHOAL_WRITE_PINS=1`. Its
 runtime, which runs `shoal` and reads JSON, is handwritten. The package runs
 on Python 3.9, the version macOS ships.
 
+The binary embeds the package, so no step installs it. The daemon writes its
+release's package into the state directory when it starts and before each
+agent launch, which restores a file anything removed or changed. The wrapper
+only names the directory on the agent's `PYTHONPATH`: a wrapper that an
+upgrade leaves running would otherwise write an older package over a newer
+one.
+
 `shoal shell` prints text in every format, because a shell reads it, not a
 program.
 

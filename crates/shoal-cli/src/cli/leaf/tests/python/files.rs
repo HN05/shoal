@@ -17,6 +17,12 @@ const HEADER: &str = "# Generated from Shoal's pinned commands by shoal-cli's te
 /// The package's files that no test generates.
 const HANDWRITTEN: [&str; 1] = ["_runtime.py"];
 
+/// The package's directory below `src/python`.
+const PACKAGE: &str = "shoal";
+
+/// The Rust list that embeds each of the package's files in shoal-core.
+const EMBEDDED: &str = "files.rs";
+
 /// What the package's root offers of the runtime: the exceptions it raises
 /// and what a command that passes its output through returns.
 const EXPORTED: [&str; 6] = [
@@ -106,6 +112,34 @@ fn location(path: &[String], module: &Module) -> (String, usize) {
         }
         false => (format!("{}.py", path.join("/")), path.len() - 1),
     }
+}
+
+/// The generated files below `src/python`, by their paths there: the
+/// package's and the list that embeds each of its files.
+pub(super) fn sources(package: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let names = (package.keys().map(String::as_str)).chain(HANDWRITTEN);
+    let embedded = embedded(names.collect());
+    let mut sources: BTreeMap<String, String> = (package.into_iter())
+        .map(|(file, text)| (format!("{PACKAGE}/{file}"), text))
+        .collect();
+    sources.insert(EMBEDDED.into(), embedded);
+    sources
+}
+
+fn embedded(mut names: Vec<&str>) -> String {
+    names.sort_unstable();
+    let entries: Vec<String> = (names.iter())
+        .map(|name| format!("    (\"{name}\", include_str!(\"{PACKAGE}/{name}\")),\n"))
+        .collect();
+    format!(
+        "// Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with\n\
+         // SHOAL_WRITE_PINS=1.\n\n\
+         /// Each file of the package, by its path below the package.\n\
+         #[rustfmt::skip]\n\
+         pub(super) const FILES: [(&str, &str); {}] = [\n{}];\n",
+        names.len(),
+        entries.concat()
+    )
 }
 
 fn render_module(module: &Module, depth: usize, root: bool) -> String {
@@ -220,10 +254,14 @@ fn write(dir: &Path, files: &BTreeMap<String, String>, present: &BTreeSet<String
     Ok(())
 }
 
-/// The package's Python files below `dir` that a test generates.
+/// The files below `dir`, which is `src/python`, that a test generates.
 fn generated_files(dir: &Path) -> Result<BTreeSet<String>> {
     let mut files = BTreeSet::new();
-    let mut pending = vec![dir.to_owned()];
+    if dir.join(EMBEDDED).exists() {
+        files.insert(EMBEDDED.to_owned());
+    }
+    let package = dir.join(PACKAGE);
+    let mut pending = vec![package.clone()];
     while let Some(next) = pending.pop() {
         let entries = match std::fs::read_dir(&next) {
             Ok(entries) => entries,
@@ -236,9 +274,9 @@ fn generated_files(dir: &Path) -> Result<BTreeSet<String>> {
                 pending.push(path);
                 continue;
             }
-            let relative = path.strip_prefix(dir)?.to_string_lossy().into_owned();
+            let relative = path.strip_prefix(&package)?.to_string_lossy().into_owned();
             if relative.ends_with(".py") && !HANDWRITTEN.contains(&relative.as_str()) {
-                files.insert(relative);
+                files.insert(format!("{PACKAGE}/{relative}"));
             }
         }
     }

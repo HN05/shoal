@@ -31,6 +31,7 @@ pub mod presets;
 pub mod process;
 pub mod profile;
 pub mod proxy;
+pub mod python;
 pub mod releases;
 pub mod removal;
 pub mod repository;

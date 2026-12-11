@@ -1,0 +1,54 @@
+use std::{ffi::OsStr, fs, path::Path};
+
+use super::{Installation, RELEASE, directory, files::FILES, install, package, search_path};
+
+#[test]
+fn installing_writes_each_file_and_the_release() {
+    let state = tempfile::tempdir().expect("a state directory");
+    install(state.path()).expect("install");
+    let package = package(state.path());
+    for (file, text) in FILES.iter().chain([&RELEASE]) {
+        let written = fs::read_to_string(package.join(file)).expect("an installed file");
+        assert_eq!(written, *text, "{file}");
+    }
+    let again = Installation::plan(&package).expect("a plan");
+    assert!(
+        again.is_empty(),
+        "an installed package needs nothing: {again:?}"
+    );
+}
+
+#[test]
+fn installing_replaces_a_changed_file_and_removes_another_releases_module() {
+    let state = tempfile::tempdir().expect("a state directory");
+    install(state.path()).expect("install");
+    let package = package(state.path());
+    let (changed, text) = FILES[0];
+    fs::write(package.join(changed), "changed").expect("change a file");
+    fs::write(package.join("gone.py"), "").expect("another release's module");
+    let cache = package.join("__pycache__/gone.cpython-39.pyc");
+    fs::create_dir_all(cache.parent().expect("a cache directory")).expect("a cache");
+    fs::write(&cache, "").expect("a cached module");
+    install(state.path()).expect("install again");
+    assert_eq!(
+        fs::read_to_string(package.join(changed)).expect("the file"),
+        text
+    );
+    assert!(
+        !package.join("gone.py").exists(),
+        "another release's module stays"
+    );
+    assert!(cache.exists(), "Python's cache goes");
+}
+
+#[test]
+fn the_search_path_names_the_package_last_and_once() {
+    let state = Path::new("/state");
+    let python = directory(state).into_os_string();
+    assert_eq!(search_path(None, state), python);
+    assert_eq!(search_path(Some(OsStr::new("")), state), python);
+    let mut after = std::ffi::OsString::from("/a:/b:");
+    after.push(&python);
+    assert_eq!(search_path(Some(OsStr::new("/a:/b")), state), after);
+    assert_eq!(search_path(Some(&after), state), after);
+}

@@ -40,7 +40,7 @@ pub(super) struct Output {
 #[test]
 fn the_python_package_is_what_the_pinned_commands_give() -> Result<()> {
     let outputs = super::outputs();
-    files::check(&package_dir()?, &generated(outputs)?)
+    files::check(&python_dir()?, &generated(outputs)?)
 }
 
 /// The package reads each command's samples, and its files parse as Python
@@ -177,7 +177,8 @@ fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, 
         approval,
         held,
     };
-    Ok(files::package(functions, types.render(), &outputs))
+    let package = files::package(functions, types.render(), &outputs);
+    Ok(files::sources(package))
 }
 
 /// The command tree, with each subcommand built, as clap defers it until
@@ -264,8 +265,4 @@ fn python_dir() -> Result<PathBuf> {
     // Read at run time, as the pins are.
     let package = std::env::var_os("CARGO_MANIFEST_DIR").context("no CARGO_MANIFEST_DIR")?;
     Ok(Path::new(&package).join("../shoal-core/src/python"))
-}
-
-fn package_dir() -> Result<PathBuf> {
-    Ok(python_dir()?.join("shoal"))
 }

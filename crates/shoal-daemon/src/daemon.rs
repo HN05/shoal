@@ -221,6 +221,9 @@ pub async fn run(
     let mut ownership = Ownership::acquire(&paths, managed, handoff)?;
     crate::executable_link::point(&paths.state)
         .context("point the state directory's shoal link")?;
+    if let Err(error) = shoal_core::python::install(&paths.state) {
+        log!("could not install the Python package: {error:#}");
+    }
     let startup = startup::Startup::begin(ownership.listen()?);
     log!("shoal daemon listening on {}", paths.socket.display());
     // Before it starts any place or worker, which keep its score.
