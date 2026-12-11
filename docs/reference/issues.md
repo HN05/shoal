@@ -574,7 +574,7 @@ made one. [Merges and reverts](approvals.md#merges-and-reverts) says when a
 scoped process may revert.
 
 The daemon runs the revert as one operation, which the command follows. Ctrl-C
-cancels it until its commit exists, and a second Ctrl-C stops following. A
+cancels it until its PR starts to open, and a second Ctrl-C stops following. A
 revert the daemon's restart cut off goes on once it is back, and the space
 that started it, or else its coordinator, hears how it ended.
 
@@ -611,10 +611,10 @@ once the revert merges.
 
 A revert that conflicts, or that changes nothing, removes the new workspace and
 fails. The error lists the conflicting files. Any other failure before the
-revert commit, or a cancel, removes the workspace too. Once the commit exists,
-a cancel lets the revert finish. When opening the PR fails, the workspace stays
-with its commit, and the error names the `shoal pr open --workspace` that
-opens its PR.
+revert commit removes the workspace too. A cancel removes it until the PR
+starts to open, and lets the revert finish after that. When opening the PR
+fails, the workspace stays with its commit, and the error names the
+`shoal pr open --workspace` that opens its PR.
 
 ## Review a PR
 

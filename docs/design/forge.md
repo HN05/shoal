@@ -356,9 +356,10 @@ step aborts a half-made `git revert`, and makes none when HEAD is already the
 revert commit on the recorded start commit. The revert keeps its attachments
 in a directory of its own under the state directory until it ends.
 
-The revert commit is the point of no return. A failure or a cancel before it
-removes the workspace. After it, a cancel lets the revert finish, and a
-failure keeps the workspace and names the `shoal pr open` that opens its PR.
+A failure before the revert commit removes the workspace. A failure after it
+keeps the workspace and names the `shoal pr open` that opens its PR. A cancel
+removes the workspace, with any commit, until the PR starts to open, since
+nothing has left the machine yet. From then on, the revert finishes.
 
 The daemon runs the Git revert under the workspace's lifecycle reservation
 and the repository's Git gate, after it verifies the worktree and its branch.

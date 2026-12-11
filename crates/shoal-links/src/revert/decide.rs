@@ -1,5 +1,6 @@
-//! A revert's point of no return is its commit: before it, a cancel or a
-//! failure removes the workspace; once it exists, the revert finishes.
+//! A failure before a revert's commit removes its workspace, and one after
+//! keeps the commit. A cancel removes the workspace until the PR starts to
+//! open; from then on, the revert finishes.
 use anyhow::{Context, Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::links::OpenOutcome;

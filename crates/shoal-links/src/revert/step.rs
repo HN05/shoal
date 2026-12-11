@@ -31,7 +31,7 @@ impl Links {
     }
 
     /// Cancel the revert the worker operation `worker` carries out, which
-    /// undoes it before its commit; `None` when no revert has that
+    /// undoes it until its PR starts to open; `None` when no revert has that
     /// worker. Whether the worker's step is interrupted otherwise.
     pub async fn cancel_revert(&self, daemon: &dyn Daemon, worker: &str) -> Result<Option<bool>> {
         let worker = worker.to_owned();
