@@ -51,9 +51,8 @@ pub struct Drawn {
     /// the timeline's end.
     pub timeline_overflow: usize,
     pub sidebar_rows: usize,
-    /// How many lines of the panel lie below the frame's when it shows the
-    /// panel's start.
-    pub panel_overflow: usize,
+    /// The line of the panel the frame shows first.
+    pub panel_first: usize,
     /// How many rows of the panel open something.
     pub panel_rows: usize,
     /// How many open issues and PRs the frame lists.
@@ -85,7 +84,7 @@ pub fn draw(frame: &mut Frame, screen: &Screen, shell: &Shell) -> Drawn {
 /// is open, else the main view. `drawn` takes what the frame could show.
 fn draw_view(frame: &mut Frame, area: Rect, screen: &Screen, shell: &Shell, drawn: &mut Drawn) {
     if let Some(panel) = &screen.panel {
-        drawn.panel_overflow = draw_panel(frame, area, screen, panel, shell);
+        drawn.panel_first = draw_panel(frame, area, screen, panel, shell);
         drawn.panel_rows = crate::panel::rows(&panel.content);
     } else {
         drawn.item_rows = item_rows(&screen.main);

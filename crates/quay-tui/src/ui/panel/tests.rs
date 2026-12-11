@@ -1,6 +1,8 @@
 use quay_core::views::panel::{Content, DiffFile, DiffLine, DiffView, Hunk, LineKind, Loadable};
 
-use super::{diff, lines};
+use ratatui::text::Line;
+
+use super::{Shown, diff, shown};
 use crate::ui::Palette;
 
 fn line(kind: LineKind, old: Option<u32>, new: Option<u32>, text: &str) -> DiffLine {
@@ -67,7 +69,7 @@ fn a_diff_line_is_cut_to_the_columns() {
 
 #[test]
 fn a_tab_tells_reading_from_failing_and_from_holding_nothing() {
-    let shown = |content| printed(lines(&content, 0, Palette::default(), 40)).join("\n");
+    let shown = |content| printed(shown(&content, 0, Palette::default(), 40).lines).join("\n");
     let reading = shown(Content::Diff(Loadable::Loading));
     assert!(reading.contains("Reading"), "{reading}");
     let failed = shown(Content::Diff(Loadable::Failed("offline".to_owned())));
@@ -76,4 +78,38 @@ fn a_tab_tells_reading_from_failing_and_from_holding_nothing() {
     assert!(empty.contains("No changes"), "{empty}");
     let unavailable = shown(Content::Unavailable("The space has no worktree".to_owned()));
     assert!(unavailable.contains("no worktree"), "{unavailable}");
+}
+
+/// Cards of three lines each, the last of them blank, with the cursor on
+/// the one at `cursor`.
+fn cards(count: usize, cursor: usize) -> Shown {
+    let card = |index: usize| {
+        let title = Line::raw(format!("card {index}"));
+        vec![title, Line::raw("about"), Line::default()]
+    };
+    Shown::cards((0..count).map(card), cursor)
+}
+
+#[test]
+fn a_tab_of_cards_shows_the_one_the_cursor_is_on() {
+    let below = cards(5, 2);
+    assert_eq!(below.marked, Some(6..8));
+    assert_eq!(below.first(0, 6), 2);
+    assert_eq!(cards(5, 0).first(2, 6), 0);
+}
+
+#[test]
+fn a_tab_of_cards_stays_where_it_is_while_the_cursor_s_card_shows() {
+    assert_eq!(cards(5, 1).first(2, 6), 2);
+}
+
+#[test]
+fn a_card_taller_than_the_view_shows_from_its_start() {
+    assert_eq!(cards(5, 2).first(0, 1), 6);
+}
+
+#[test]
+fn a_tab_without_rows_shows_from_where_it_is_scrolled() {
+    let plain = Shown::plain(vec![Line::default(); 10]);
+    assert_eq!((plain.first(3, 4), plain.first(usize::MAX, 4)), (3, 6));
 }

@@ -1,5 +1,7 @@
 mod diff;
 
+use std::ops::Range;
+
 use quay_core::views::{
     panel::{Content, FileRow, Loadable, Panel, PreviewRow},
     sidebar::PrState,
@@ -18,9 +20,55 @@ use crate::{panel::rows, shell::PanelState};
 
 const INDENT: &str = "  ";
 
+/// The blank lines that end a card.
+const GAP_AFTER_CARD: usize = 1;
+
+/// What a tab shows.
+struct Shown {
+    lines: Vec<Line<'static>>,
+    /// The lines of the row the cursor is on, in a tab whose rows open.
+    marked: Option<Range<usize>>,
+}
+
+impl Shown {
+    fn plain(lines: Vec<Line<'static>>) -> Self {
+        Self {
+            lines,
+            marked: None,
+        }
+    }
+
+    /// The `cards` one under the other, each as [`card`] makes it, of
+    /// which the one at `cursor` is marked.
+    fn cards(cards: impl Iterator<Item = Vec<Line<'static>>>, cursor: usize) -> Self {
+        let mut shown = Self::plain(Vec::new());
+        for (index, card) in cards.enumerate() {
+            let start = shown.lines.len();
+            if index == cursor {
+                shown.marked = Some(start..start + card.len().saturating_sub(GAP_AFTER_CARD));
+            }
+            shown.lines.extend(card);
+        }
+        shown
+    }
+
+    /// The first line to show in `height` rows: the one `scroll` names,
+    /// or the nearest that shows the row the cursor is on.
+    fn first(&self, scroll: usize, height: usize) -> usize {
+        let first = scroll.min(self.lines.len().saturating_sub(height));
+        match &self.marked {
+            Some(marked) => {
+                let ends_in_view = marked.end.saturating_sub(height).min(marked.start);
+                first.clamp(ends_in_view, marked.start)
+            }
+            None => first,
+        }
+    }
+}
+
 /// Draw `panel` under `title` in place of the thread: its tabs, what the
 /// open one shows from where `state` scrolled it, and its keys. Returns
-/// how many lines lie below what shows when it shows the start.
+/// the line it shows first.
 pub fn draw(
     frame: &mut Frame,
     area: Rect,
@@ -44,13 +92,13 @@ pub fn draw(
         frame.render_widget(title, head);
     }
     frame.render_widget(bar(panel, palette), tabs);
-    let lines = lines(&panel.content, state.cursor, palette, columns);
-    let overflow = lines.len().saturating_sub(body.height as usize);
-    let first = state.scroll.min(overflow);
-    let shown: Vec<_> = (lines.into_iter().skip(first))
+    let cursor = state.cursor.min(rows(&panel.content).saturating_sub(1));
+    let shown = shown(&panel.content, cursor, palette, columns);
+    let first = shown.first(state.scroll, body.height as usize);
+    let lines: Vec<_> = (shown.lines.into_iter().skip(first))
         .take(body.height as usize)
         .collect();
-    frame.render_widget(Paragraph::new(shown), body);
+    frame.render_widget(Paragraph::new(lines), body);
     let keys = footer::line(
         footer::normal(palette),
         &hints(panel),
@@ -58,7 +106,7 @@ pub fn draw(
         columns,
     );
     frame.render_widget(keys, foot);
-    overflow
+    first
 }
 
 /// The panel's tabs on one line, the open one marked.
@@ -99,27 +147,31 @@ fn summary(panel: &Panel) -> String {
 
 /// What `content` shows at `columns`, with the row at `cursor` marked
 /// where its rows can be opened.
-fn lines(content: &Content, cursor: usize, palette: Palette, columns: usize) -> Vec<Line<'static>> {
+fn shown(content: &Content, cursor: usize, palette: Palette, columns: usize) -> Shown {
     match content {
-        Content::Diff(diff) => loaded(diff, |diff| match diff.files.is_empty() {
+        Content::Diff(diff) => Shown::plain(loaded(diff, |diff| match diff.files.is_empty() {
             true => vec![note("No changes against the base")],
             false => diff::lines(diff, columns),
-        }),
-        Content::Files(files) => loaded(files, |files| match files.is_empty() {
+        })),
+        Content::Files(files) => Shown::plain(loaded(files, |files| match files.is_empty() {
             true => vec![note("No files were handed back")],
             false => files.iter().map(|file| file_line(file, columns)).collect(),
-        }),
-        Content::Preview(previews) => loaded(previews, |previews| match previews.is_empty() {
-            true => vec![note("No demo runs")],
-            false => (previews.iter().enumerate())
-                .flat_map(|(index, row)| preview_lines(row, index == cursor, palette, columns))
-                .collect(),
-        }),
-        Content::Pr(cards) if cards.is_empty() => vec![note("The space links no PR")],
-        Content::Pr(cards) => (cards.iter().enumerate())
-            .flat_map(|(index, card)| pr_lines(card, index == cursor, palette, columns))
-            .collect(),
-        Content::Unavailable(reason) => vec![note(reason)],
+        })),
+        Content::Preview(Loadable::Loaded(previews)) if !previews.is_empty() => {
+            let cards = (previews.iter().enumerate())
+                .map(|(index, row)| preview_lines(row, index == cursor, palette, columns));
+            Shown::cards(cards, cursor)
+        }
+        Content::Preview(previews) => {
+            Shown::plain(loaded(previews, |_| vec![note("No demo runs")]))
+        }
+        Content::Pr(cards) if cards.is_empty() => Shown::plain(vec![note("The space links no PR")]),
+        Content::Pr(cards) => {
+            let cards = (cards.iter().enumerate())
+                .map(|(index, card)| pr_lines(card, index == cursor, palette, columns));
+            Shown::cards(cards, cursor)
+        }
+        Content::Unavailable(reason) => Shown::plain(vec![note(reason)]),
     }
 }
 
@@ -257,7 +309,7 @@ fn card(
         }
     };
     (lines.into_iter().map(row))
-        .chain(std::iter::once(Line::default()))
+        .chain(std::iter::repeat_n(Line::default(), GAP_AFTER_CARD))
         .collect()
 }
 

@@ -148,7 +148,7 @@ impl Shell {
     pub fn fit(&mut self, drawn: Drawn) {
         self.thread.at_top = self.thread.scroll >= drawn.timeline_overflow;
         self.thread.scroll = self.thread.scroll.min(drawn.timeline_overflow);
-        self.panel.scroll = self.panel.scroll.min(drawn.panel_overflow);
+        self.panel.scroll = drawn.panel_first;
         self.panel.cursor = (self.panel.cursor).min(drawn.panel_rows.saturating_sub(1));
         self.items.cursor = (self.items.cursor).min(drawn.item_rows.saturating_sub(1));
         self.sidebar.cursor = (self.sidebar.cursor).min(drawn.sidebar_rows.saturating_sub(1));
