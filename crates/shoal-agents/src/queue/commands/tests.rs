@@ -84,6 +84,7 @@ async fn request(
         forwarded_arguments: false,
         now,
         admit_as,
+        caller: Caller::root().clone(),
     };
     let startup = Arc::new(tokio::sync::RwLock::new(())).read_owned().await;
     let daemon: Arc<dyn Daemon> = fixture.daemon.clone();

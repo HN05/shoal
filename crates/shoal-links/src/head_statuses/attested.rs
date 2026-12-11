@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use shoal_daemon_base::{attestations::Attestable, log};
+use shoal_daemon_base::{attestations::Attestable, callers::Caller, log};
 use shoal_forge_types::{
     ForgeRepo,
     ci::{
@@ -13,29 +13,40 @@ use shoal_forge_types::{
 };
 use shoal_git as git;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{model::Workspace, runs::CommandKey, space_names::SpaceSelector};
+use shoal_protocol::{
+    config::permissions::Pushes, model::Workspace, runs::CommandKey, space_names::SpaceSelector,
+};
 use shoal_refs::CommitId;
 
 use super::PostedOn;
 use crate::{Links, daemon::Daemon};
+
+/// A run of a command, as its caller asked for it.
+struct AttestedRun<'a> {
+    caller: &'a Caller,
+    command: &'a CommandKey,
+    forwarded_arguments: bool,
+}
 
 /// The context of the status that attests `check`.
 fn attestation_context(check: &str) -> String {
     format!("shoal/attest/{check}")
 }
 
-/// The check that `checks`, `[ci.attest]`, names for a run of `command`:
-/// only a configured command run in full, without arguments after it,
-/// attests one.
+/// The check that `checks`, `[ci.attest]`, names for a run of `command`
+/// by a caller whose `push` permission is `push`: only a configured command
+/// run in full, without arguments after it, attests one, and only for a
+/// caller that may put commits on the forge.
 fn attested_check<'a>(
     checks: &'a BTreeMap<String, String>,
     command: &CommandKey,
     forwarded_arguments: bool,
+    push: Pushes,
 ) -> Option<&'a str> {
     let CommandKey::Named(name) = command else {
         return None;
     };
-    (!forwarded_arguments)
+    (!forwarded_arguments && push != Pushes::Deny)
         .then(|| checks.get(name))
         .flatten()
         .map(String::as_str)
@@ -59,17 +70,23 @@ fn attestation_status(attestable: &Attestable) -> CommitStatus {
 }
 
 impl Links {
-    /// What a run of `command` in the space `space` attests once it
-    /// succeeds, read as it starts. A failed read is logged and attests
-    /// nothing.
+    /// What a run of `command` that `caller` asked for in the space `space`
+    /// attests once it succeeds, read as it starts. A failed read is logged
+    /// and attests nothing.
     pub async fn attestable(
         &self,
         daemon: &dyn Daemon,
+        caller: &Caller,
         space: &SpaceId,
         command: &CommandKey,
         forwarded_arguments: bool,
     ) -> Option<Attestable> {
-        let read = self.read_attestable(daemon, space, command, forwarded_arguments);
+        let run = AttestedRun {
+            caller,
+            command,
+            forwarded_arguments,
+        };
+        let read = self.read_attestable(daemon, space, &run);
         read.await.unwrap_or_else(|error| {
             log!("could not read what {command} in {space} attests: {error:#}");
             None
@@ -80,14 +97,17 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        command: &CommandKey,
-        forwarded_arguments: bool,
+        run: &AttestedRun<'_>,
     ) -> Result<Option<Attestable>> {
         let Some(workspace) = attesting_workspace(daemon, space).await? else {
             return Ok(None);
         };
         let settings = daemon.settings().workspace_settings(&workspace).await?;
-        let Some(check) = attested_check(&settings.ci.attest, command, forwarded_arguments) else {
+        let permissions = (daemon.permissions())
+            .caller_permissions(run.caller, Some(workspace.repository_id()))
+            .await?;
+        let (checks, push) = (&settings.ci.attest, permissions.push.value);
+        let Some(check) = attested_check(checks, run.command, run.forwarded_arguments, push) else {
             return Ok(None);
         };
         let Some(commit) = git::status::committed_head(&workspace.path).await? else {
@@ -95,7 +115,7 @@ impl Links {
         };
         Ok(Some(Attestable {
             workspace: workspace.id.clone(),
-            command: command.to_string(),
+            command: run.command.to_string(),
             check: check.to_owned(),
             commit,
         }))

@@ -9,6 +9,7 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::{
     attestations::Attestable,
+    callers::Caller,
     events::record_command_ran,
     run_usage::{RunKey, RunUsage, expected_command_memory, record_run},
 };
@@ -50,6 +51,8 @@ pub struct CommandRequest {
     /// Admit it at once, whatever the limits.
     pub now: bool,
     pub admit_as: AdmitAs,
+    /// Who asked to run it, whose permissions decide what it may attest.
+    pub caller: Caller,
 }
 
 /// What a command's admission is for: the space it runs in, the repository
@@ -129,7 +132,8 @@ async fn attestable(
     }
     let attestations = daemon.attestations();
     let command = &request.command;
-    (attestations.attestable(&admitting.space, command, request.forwarded_arguments)).await
+    let forwarded = request.forwarded_arguments;
+    (attestations.attestable(&request.caller, &admitting.space, command, forwarded)).await
 }
 
 /// The connection of an admitted or waiting command.

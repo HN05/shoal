@@ -107,10 +107,12 @@ pub trait Daemon: Send + Sync {
 /// The CI checks that runs of configured commands attest.
 #[interface]
 pub trait Attestations: Send + Sync {
-    /// The check a run of `command` in the space `space` attests once it
-    /// succeeds, read as the run starts; none when it attests nothing.
+    /// The check a run of `command` that `caller` asked for in the space
+    /// `space` attests once it succeeds, read as the run starts; none when
+    /// it attests nothing.
     fn attestable<'a>(
         &'a self,
+        caller: &'a Caller,
         space: &'a SpaceId,
         command: &'a CommandKey,
         forwarded_arguments: bool,

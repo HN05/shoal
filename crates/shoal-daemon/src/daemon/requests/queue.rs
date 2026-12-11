@@ -50,6 +50,7 @@ pub(super) async fn handle(
                 forwarded_arguments,
                 now,
                 admit_as,
+                caller: caller.clone(),
             };
             return Ok(Answer::connection(move |stream, request_id, guard| {
                 let agents = manager.agents.clone();

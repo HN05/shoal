@@ -124,7 +124,9 @@ when the run:
 - runs the command in full, without arguments after `--`;
 - starts, once Shoal admits it, and ends at a committed HEAD, with no staged,
   unstaged or untracked change;
-- exits with status 0.
+- exits with status 0;
+- comes from a caller whose [`push` permission](modes.md#permitted-actions)
+  is not `"deny"`, which leaves out the steps of a CI job.
 
 Shoal posts it as the agent account, as the success status
 `shoal/attest/<check>`, and posts nothing for a run that fails. A commit the

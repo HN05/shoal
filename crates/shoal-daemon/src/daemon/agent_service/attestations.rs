@@ -1,6 +1,6 @@
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Attestations;
-use shoal_daemon_base::attestations::Attestable;
+use shoal_daemon_base::{attestations::Attestable, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::runs::CommandKey;
 
@@ -9,13 +9,14 @@ use crate::daemon::Manager;
 impl Attestations for Manager {
     fn attestable<'a>(
         &'a self,
+        caller: &'a Caller,
         space: &'a SpaceId,
         command: &'a CommandKey,
         forwarded_arguments: bool,
     ) -> BoxFuture<'a, Option<Attestable>> {
         Box::pin(
             self.links
-                .attestable(self, space, command, forwarded_arguments),
+                .attestable(self, caller, space, command, forwarded_arguments),
         )
     }
 

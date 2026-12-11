@@ -8,11 +8,25 @@ fn checks() -> BTreeMap<String, String> {
 fn only_a_configured_command_run_in_full_attests_its_check() {
     let checks = checks();
     let named = |name: &str| CommandKey::Named(name.into());
-    assert_eq!(attested_check(&checks, &named("test"), false), Some("unit"));
-    assert_eq!(attested_check(&checks, &named("test"), true), None);
-    assert_eq!(attested_check(&checks, &named("lint"), false), None);
+    let direct = Pushes::Direct;
+    assert_eq!(
+        attested_check(&checks, &named("test"), false, direct),
+        Some("unit")
+    );
+    assert_eq!(attested_check(&checks, &named("test"), true, direct), None);
+    assert_eq!(attested_check(&checks, &named("lint"), false, direct), None);
     let argv = CommandKey::Argv(vec!["test".into()]);
-    assert_eq!(attested_check(&checks, &argv, false), None);
+    assert_eq!(attested_check(&checks, &argv, false, direct), None);
+}
+
+#[test]
+fn only_a_caller_that_may_push_attests() {
+    let (checks, test) = (checks(), CommandKey::Named("test".into()));
+    let attests = |push| attested_check(&checks, &test, false, push).is_some();
+    assert!(attests(Pushes::Direct));
+    assert!(attests(Pushes::Propose));
+    // The machine's own work, such as a CI job's step, may not push.
+    assert!(!attests(Pushes::Deny));
 }
 
 fn attestable() -> Attestable {

@@ -378,6 +378,12 @@ workspace at admission rather than at the request. A run that a restarted
 daemon admits again while it runs attests nothing, since no daemon read it as
 it started. A failed run posts nothing: the job runs then anyway.
 
+An attestation is a forge write as the agent account, so only a caller that
+may put commits on the forge attests: one whose `push` permission is not
+`"deny"`. [The machine's own work](permissions.md#the-machines-own-work),
+such as a CI job's step that runs `shoal run`, holds no permission, so a
+fork's PR cannot attest its own checks.
+
 ### The attestation has a context of its own
 
 Shoal posts `shoal/attest/<check>` rather than the job's own context. The
