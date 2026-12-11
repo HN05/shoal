@@ -1,6 +1,5 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
@@ -16,7 +15,8 @@ use shoal_protocol::{
     agent::Agent,
     env::Environment,
     model::Space,
-    transcripts::{ReportedSession, SpaceSessions},
+    paths::Paths,
+    transcripts::{Environments, ReportedSession, SpaceSessions},
 };
 use shoal_store::Store;
 use shoal_time::UnixTime;
@@ -39,9 +39,9 @@ use crate::{
 pub struct Meter {
     store: Store,
     /// Where the tools keep their sessions' files without a configured
-    /// place: under `home`, or where `inherited`, the daemon's
-    /// environment, says.
-    home: PathBuf,
+    /// place: under Shoal's home, in its state for the sessions it serves
+    /// over ACP, or where `inherited`, the daemon's environment, says.
+    paths: Paths,
     inherited: Environment,
     asked: Mutex<VecDeque<Asked>>,
     arrived: Notify,
@@ -70,10 +70,10 @@ struct Readings {
 }
 
 impl Meter {
-    pub fn new(store: Store, home: PathBuf, inherited: Environment) -> Self {
+    pub fn new(store: Store, paths: Paths, inherited: Environment) -> Self {
         Self {
             store,
-            home,
+            paths,
             inherited,
             asked: Mutex::new(VecDeque::new()),
             arrived: Notify::new(),
@@ -293,9 +293,13 @@ impl Meter {
                 Some((reported.session.clone(), position.files))
             })
             .collect();
-        let (home, inherited) = (self.home.clone(), self.inherited.clone());
+        let environments = Environments::of_space(
+            (&self.paths, space),
+            &sessions.environments,
+            &self.inherited,
+        );
         let located = tokio::task::spawn_blocking(move || {
-            located::locate((&home, &inherited), &sessions, recorded)
+            located::locate(&environments, &sessions, recorded)
         });
         located.await.context("look for the sessions' files")?
     }

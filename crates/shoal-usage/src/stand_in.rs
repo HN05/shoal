@@ -18,6 +18,7 @@ use shoal_protocol::{
     hub::Machine,
     integrations::IntegrationKind,
     model::{Repository, Space},
+    paths::Paths,
     transcripts::{ReportedSession, SpaceSessions},
 };
 
@@ -25,6 +26,9 @@ use crate::{
     Meter,
     daemon::{Daemon, Machines, Repositories, Settings, Spaces},
 };
+
+/// An agent the fixture serves over ACP.
+pub(crate) const ACP_AGENT: &str = "claude-acp";
 
 /// The schemas beside core that the stores of the subsystem's tests keep.
 const TESTED: shoal_store::Schemas = &[&crate::SCHEMA];
@@ -48,7 +52,11 @@ impl Fixture {
     pub async fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let store = Self::store(root.path()).await;
-        let meter = Meter::new(store.clone(), root.path().to_owned(), Default::default());
+        let meter = Meter::new(
+            store.clone(),
+            Paths::for_test(root.path()),
+            Default::default(),
+        );
         let repository = shoal_protocol::test_support::repository("r1", &root.path().join("app"));
         Self {
             root,
@@ -66,7 +74,7 @@ impl Fixture {
     pub fn restarted(&self) -> Meter {
         Meter::new(
             self.store.clone(),
-            self.root.path().to_owned(),
+            Paths::for_test(self.root.path()),
             Default::default(),
         )
     }
@@ -132,11 +140,23 @@ impl Fixture {
     /// Report that the agent `execution` of the space `space` runs the
     /// session `session`, or ran it.
     fn report(&self, space: &SpaceId, execution: &str, session: &str, current: bool) {
+        self.report_by(space, ("claude", execution), session, current);
+    }
+
+    /// Report that `agent` runs the session `session` of the space `space`
+    /// as the execution `execution`, or ran it.
+    pub fn report_by(
+        &self,
+        space: &SpaceId,
+        (agent, execution): (&str, &str),
+        session: &str,
+        current: bool,
+    ) {
         let mut spaces = lock(&self.daemon.spaces);
         let (_, sessions) = spaces.get_mut(space).expect("a recorded space");
         sessions.retain(|reported| reported.session.as_str() != session);
         sessions.push(ReportedSession {
-            agent: "claude".into(),
+            agent: agent.into(),
             session: AgentSessionId::from(session),
             execution: Some(ExecutionId::from(execution)),
             current,
@@ -192,7 +212,10 @@ impl Spaces for StandIn {
             let (_, sessions) = spaces.get(id).with_context(|| format!("no space {id}"))?;
             Ok(SpaceSessions {
                 sessions: sessions.clone(),
-                integrations: BTreeMap::from([("claude".into(), IntegrationKind::Claude)]),
+                integrations: BTreeMap::from([
+                    ("claude".into(), IntegrationKind::Claude),
+                    (ACP_AGENT.into(), IntegrationKind::Acp),
+                ]),
                 environments: Vec::new(),
             })
         })

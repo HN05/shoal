@@ -126,7 +126,10 @@ another space, as `shoal start --fork` makes, counts the copies of its
 parent's responses no more. A copy read before its original counts for the
 space that read it first.
 
-Shoal reads the sessions of Claude Code and Codex agents that it launched.
+Shoal reads the sessions of the agents it launched whose files it parses:
+Claude Code's, Codex's and those it serves over ACP, whose files it keeps
+for their space. A session whose files cannot be looked for is left out,
+and the space's other sessions are read.
 An agent's session started outside Shoal has no execution and makes no
 record. A record leaves the tool's version and the account empty for now.
 

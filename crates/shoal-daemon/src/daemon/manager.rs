@@ -209,7 +209,7 @@ impl Manager {
         );
         let usage = Arc::new(shoal_usage::Meter::new(
             store.clone(),
-            paths.home.clone(),
+            paths.clone(),
             config_state.inherited().clone(),
         ));
         let spaces = shoal_spaces::Spaces::new(

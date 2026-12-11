@@ -6,13 +6,11 @@ use std::{
 };
 
 use anyhow::Result;
+use shoal_daemon_base::log;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
 };
-use shoal_protocol::{
-    env::Environment,
-    transcripts::{self, Environments, Found, ReportedSession, SpaceSessions},
-};
+use shoal_protocol::transcripts::{self, Environments, Found, ReportedSession, SpaceSessions};
 
 use crate::{files::SessionFiles, positions::Recorded, record::Tool, source::Source};
 
@@ -40,15 +38,15 @@ pub(crate) struct Copied {
 }
 
 /// The sessions of `sessions` whose files this machine has: those of
-/// agents Shoal launched, whose tool's files Shoal parses, looked for under
-/// `home` and where `inherited` and the agents' environments say. Earlier
-/// readings recorded each session's files as `recorded` says.
+/// agents Shoal launched, whose tool's files Shoal parses, looked for where
+/// `environments` say. Earlier readings recorded each session's files as
+/// `recorded` says. A session whose files cannot be looked for is left
+/// out, so the space's other sessions are still read.
 pub(crate) fn locate(
-    (home, inherited): (&std::path::Path, &Environment),
+    environments: &Environments,
     sessions: &SpaceSessions,
     mut recorded: HashMap<AgentSessionId, BTreeMap<PathBuf, Recorded>>,
 ) -> Result<Vec<Located>> {
-    let environments = Environments::new(home, &sessions.environments, inherited);
     let environments = environments.each();
     let mut located = Vec::new();
     for reported in &sessions.sessions {
@@ -60,9 +58,16 @@ pub(crate) fn locate(
         else {
             continue;
         };
-        let Some(found) = transcripts::find(store, &environments, reported.session.as_str())?
-        else {
-            continue;
+        let found = match transcripts::find(store, &environments, reported.session.as_str()) {
+            Ok(Some(found)) => found,
+            Ok(None) => continue,
+            Err(error) => {
+                log!(
+                    "usage: session {} not looked for: {error:#}",
+                    reported.session
+                );
+                continue;
+            }
         };
         let Some(main) = found.files.transcript.clone() else {
             continue;

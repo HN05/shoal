@@ -388,3 +388,17 @@ async fn a_reading_asked_for_first_comes_before_those_asked_for_already() {
     assert_eq!(first, Some(SpaceId::from("s1")));
     assert_eq!(rest, ["s3", "s2"]);
 }
+
+#[tokio::test]
+async fn a_session_served_over_acp_leaves_the_spaces_other_sessions_read() {
+    let fixture = Fixture::new().await;
+    let space = fixture.space("s1", "worker").await;
+    fixture.runs(&space, "e1", "c1").await;
+    let acp = (crate::stand_in::ACP_AGENT, "e1");
+    fixture.report_by(&space, acp, "a1", false);
+    append(&fixture.transcript("c1"), &(prompt() + &block("m1", 1)));
+    let execution = Some(ExecutionId::from("e1"));
+    (fixture.meter).turn_ended(space.clone(), execution, UnixTime::now());
+    read(&fixture, &fixture.meter, &mut Readings::default()).await;
+    assert_eq!(told(&fixture).await, [told_as("s1", "m1", 1, 11)]);
+}
