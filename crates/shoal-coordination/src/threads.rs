@@ -164,7 +164,9 @@ impl Coordination {
             .write(move |tx| {
                 // A space reserved for removal takes no thread its cleanup
                 // checks have not seen.
-                outside.spaces().require_taking_work(tx, &opened.space_id)?;
+                outside
+                    .spaces()
+                    .require_taking_work(&tx.read(), &opened.space_id)?;
                 let review = opened.joined_review(tx, &*outside, severity.is_some())?;
                 if review.is_none() && opened.only_comment {
                     return Ok(None);

@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_core::{
     ai::SkillDirectory,
     config::{Effective, repo::ConfigLayers},
@@ -1113,7 +1112,7 @@ pub trait ThreadRecords: Send + Sync {
 pub trait Removals: Send + Sync {
     /// Refuse new work, such as a launch it queues, for the space `id` while
     /// a removal holds it or it is not ready.
-    fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()>;
 
     fn being_removed(&self, id: &SpaceId) -> bool;
 }

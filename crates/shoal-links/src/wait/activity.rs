@@ -152,7 +152,7 @@ impl Links {
             // The commit happens inside `with_unwatched`, so no wait starts
             // before the acknowledgement lands.
             .write_committing(move |tx| {
-                shoal_store::require_ready_space(&tx, &id)?;
+                shoal_store::require_ready_space(&tx.read(), &id)?;
                 // The agent also received the updates of the spaces below it
                 // that it works on.
                 let delivered = records.tree().receiving_paths(&tx.read(), &id, &agents)?;
@@ -236,7 +236,7 @@ fn record_observations(
     poll: &Poll,
     agents: &OwnAgents,
 ) -> Result<(Recorded, FollowUps)> {
-    shoal_store::require_ready_space(tx, id)?;
+    shoal_store::require_ready_space(&tx.read(), id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
     let mut updates = Vec::new();
     let mut applied = Vec::new();
@@ -340,7 +340,7 @@ fn checked_branch(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result
     if records.spaces().space_done(&db.state(), id) {
         return Ok(None);
     }
-    let workspace = shoal_store::spaces::find_workspace(db, id)?;
+    let workspace = shoal_store::spaces::find_workspace(&db.read(), id)?;
     Ok(workspace.and_then(|workspace| Some(workspace.branch()?.as_str().to_owned())))
 }
 

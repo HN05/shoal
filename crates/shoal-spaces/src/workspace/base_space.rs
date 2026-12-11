@@ -1,9 +1,9 @@
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::BranchName;
+use shoal_store::Read;
 
 use super::creation::{WorkspaceSource, start_on_space_branch};
 use super::stack;
@@ -230,7 +230,7 @@ impl Spaces {
 
 /// The space `selector` selects in `repository`, which `shown` names.
 fn base_space(
-    db: &Connection,
+    db: &Read<'_>,
     repository: &RepositoryId,
     selector: &SpaceSelector,
     shown: &str,

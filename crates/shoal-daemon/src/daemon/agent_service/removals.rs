@@ -2,7 +2,6 @@
 //! final checks and which the transactions that record new work read.
 use crate::daemon::removing::Removing;
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_agents::daemon::Removals;
 use shoal_ids::space_ids::SpaceId;
 
@@ -10,7 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 pub(crate) struct SpaceRemovals(pub(crate) Removing);
 
 impl Removals for SpaceRemovals {
-    fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         Removing::require_taking_work(&self.0, db, id)
     }
 

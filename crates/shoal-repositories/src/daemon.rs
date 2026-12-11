@@ -298,12 +298,12 @@ pub trait SpaceRecords: Send + Sync {
     fn changing_branch(&self, state: &State, id: &SpaceId) -> bool;
 
     /// Whether a chat runs in the repository `id`.
-    fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
 
     /// The state of each workspace of the repository `id`.
     fn workspace_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &RepositoryId,
     ) -> Result<BTreeMap<SpaceId, WorkspaceState>>;
 

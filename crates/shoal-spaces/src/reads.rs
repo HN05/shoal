@@ -40,7 +40,7 @@ impl Spaces {
             .write(move |tx| {
                 for (id, worktree) in &read {
                     // A removal or conversion may have reserved it since.
-                    crate::store::require_ready(tx, id)?;
+                    crate::store::require_ready(&tx.read(), id)?;
                     ensure!(
                         records::grant_read(tx, &reader, worktree),
                         "this space writes the worktree of space {id} already"

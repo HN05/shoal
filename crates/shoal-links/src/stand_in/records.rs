@@ -1,10 +1,9 @@
 //! The records of other subsystems that the links' tests stand in for:
 //! every space takes link changes.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::State;
+use shoal_store::{Read, State};
 use std::collections::HashSet;
 
 use crate::daemon::{
@@ -66,11 +65,11 @@ impl Records for StandInRecords {
 }
 
 impl SpaceRecords for StandInRecords {
-    fn ensure_accepts_links(&self, _: &Connection, _: &SpaceId) -> Result<()> {
+    fn ensure_accepts_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn accepts_links(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+    fn accepts_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
         Ok(true)
     }
 

@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
@@ -16,7 +15,7 @@ use shoal_protocol::executions::{Restorer, Stage};
 use shoal_store::among::Among;
 use shoal_store::claims::ClaimsKind;
 use shoal_store::kinds::{Index, Lifecycle, Reference};
-use shoal_store::{Key, Read, State, Write, exists};
+use shoal_store::{Key, Read, State, Write};
 
 use super::stored::{AgentDetails, SavedDetails};
 use crate::execution::recovery::{SavedEntry, SavedStage, SavedValue};
@@ -336,8 +335,8 @@ fn remove(tx: &Write<'_>, execution: &ExecutionId) -> bool {
     tx.remove(&SavedWriter::new(), &Key::new(execution.as_str()))
 }
 
-fn space_exists(db: &Connection, space: &SpaceId) -> Result<bool> {
-    exists(db, "SELECT 1 FROM spaces WHERE id=?1", [space])
+fn space_exists(db: &Read<'_>, space: &SpaceId) -> Result<bool> {
+    shoal_store::spaces::exists(db, space)
 }
 
 #[cfg(test)]

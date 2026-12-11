@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension};
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_ids::execution_ids::ExecutionId;
@@ -304,22 +303,18 @@ impl RepositoryRecords for DaemonRecords {
         if store::repository_moving(db.state(), id) {
             return Ok(Some(Unborrowable::Move));
         }
-        let worktree = "SELECT 1 FROM workspaces WHERE path=?1";
-        Ok(store::exists(db, worktree, [path])?.then_some(Unborrowable::Worktree))
+        Ok(store::spaces::has_worktree_at(db, Path::new(path))?.then_some(Unborrowable::Worktree))
     }
 }
 
 impl SpaceRecords for DaemonRecords {
-    fn space_name(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>> {
         super::spaces::space_name(db, id)
     }
 
-    fn space_repository(&self, db: &Connection, id: &SpaceId) -> Result<Option<RepositoryId>> {
-        let repository = "SELECT repository_id FROM spaces WHERE id=?1";
-        let found = db
-            .query_row(repository, [id], |row| row.get(0))
-            .optional()?;
-        Ok(found.flatten())
+    fn space_repository(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
+        let named = store::spaces::named(db, id)?;
+        Ok(named.and_then(|named| named.repository))
     }
 }
 

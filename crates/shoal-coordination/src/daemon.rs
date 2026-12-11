@@ -8,7 +8,6 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_daemon_base::alerts::NewAlert;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::notifications::{Coordinators, Recorded};
@@ -430,7 +429,7 @@ pub trait Records: Send + Sync {
 pub trait SpaceRecords: Send + Sync {
     /// Refuse new work, such as a thread, for the space `id` while a
     /// removal holds it or it is not ready.
-    fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()>;
 
     /// Place the hold the approved hold `request` asks for.
     fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;

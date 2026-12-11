@@ -1,7 +1,6 @@
 //! Acquiring a resource lease: claiming it in one transaction, renewing one
 //! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::collections::BTreeSet;
@@ -155,7 +154,7 @@ impl Leases {
 /// `; held by a, b` naming the workspaces with leases in the pool, for the
 /// busy message and the notification the user sees.
 pub(super) fn holders(
-    db: &Connection,
+    db: &shoal_store::Read<'_>,
     records: &dyn Records,
     active: &[ResourceLease],
 ) -> Result<String> {
@@ -238,7 +237,7 @@ pub(super) fn acquire_lease(
         acquirer,
         ahead,
     } = claimant;
-    store::require_ready(&tx, &workspace_id)?;
+    store::require_ready(&tx.read(), &workspace_id)?;
     let state = tx.state();
     if let Some(existing) = named_lease(&state, &workspace_id, &request.pool, &request.name) {
         return renew_lease(tx, &existing, &scope, request, &acquirer).map(Claim::from);
@@ -302,7 +301,7 @@ pub(super) fn acquire_lease(
             "no compatible capacity for {} in pool {}{}",
             request.resource.as_deref().unwrap_or("any resource"),
             request.pool,
-            holders(&tx, records, &active)?
+            holders(&tx.read(), records, &active)?
         )))
     };
     let Some((resource, settings, mode)) = selected else {

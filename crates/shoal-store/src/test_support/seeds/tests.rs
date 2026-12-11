@@ -19,10 +19,10 @@ fn seeded_spaces_read_back_as_their_records() -> Result<()> {
     talk.number = chat(&db, &talk)?;
     parent(&db, &seeded.id, &talk.id)?;
 
-    let read = spaces::find_workspace(&db, &seeded.id)?.expect("the workspace is recorded");
+    let read = spaces::find_workspace(&db.read(), &seeded.id)?.expect("the workspace is recorded");
     assert_eq!(serde_json::to_value(read)?, serde_json::to_value(&seeded)?);
     assert_ne!(seeded.number, talk.number);
-    let facts = spaces::facts(&db, &talk.id)?.expect("the chat is recorded");
+    let facts = spaces::facts(&db.read(), &talk.id)?.expect("the chat is recorded");
     assert!(!facts.worktree);
     let parent = crate::parent_records::parent_id(&db.state(), &seeded.id);
     assert_eq!(parent, Some(talk.id.clone()));

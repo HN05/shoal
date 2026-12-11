@@ -106,7 +106,7 @@ fn end_launch(
 /// the space it starts its agent in, replacing the one it had, returning
 /// whether that space is recorded.
 fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) -> Result<bool> {
-    if shoal_store::spaces::facts(tx, space)?.is_none() {
+    if shoal_store::spaces::facts(&tx.read(), space)?.is_none() {
         return Ok(false);
     }
     let Some(StoredQueued::Launch(launch)) = record::get(tx, id)? else {
@@ -145,7 +145,7 @@ pub fn keep_carried(
     kept: &KeptLaunch,
     env: std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
-    let facts = shoal_store::spaces::facts(tx, space)?
+    let facts = shoal_store::spaces::facts(&tx.read(), space)?
         .with_context(|| format!("space {space} was removed"))?;
     replace(tx, space);
     let ended = match &kept.failed {
@@ -410,7 +410,7 @@ fn requeue(
     let state = tx.state();
     let failed = stored::get(&state, id).context("the launch no longer waits to be restored")?;
     let space = failed.space_id.clone();
-    (shoal_store::spaces::facts(tx, &space)?)
+    (shoal_store::spaces::facts(&tx.read(), &space)?)
         .context("the launch no longer waits to be restored")?;
     let launch = Launch {
         id: QueueEntryId::generate(),

@@ -431,7 +431,7 @@ pub fn record_merge_runs(
     superseded: bool,
 ) -> Result<()> {
     // A space being removed takes no links; its lookup goes with it.
-    if !links.records.spaces().accepts_links(tx, id)? {
+    if !links.records.spaces().accepts_links(&tx.read(), id)? {
         return Ok(());
     }
     link_new_runs(links, tx, id, &mut lookup, &listed.runs)?;

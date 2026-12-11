@@ -221,7 +221,7 @@ fn release_attended_decisions(
     id: &ExecutionId,
 ) -> Result<Option<Released>> {
     match execution_space(&tx.state(), id) {
-        Some(space) if shoal_store::spaces::is_chat(tx, &space)? => {
+        Some(space) if shoal_store::spaces::is_chat(&tx.read(), &space)? => {
             records.approvals().release_decided_by(tx, &space).map(Some)
         }
         _ => Ok(None),

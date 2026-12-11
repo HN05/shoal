@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_coordination::daemon::{
     Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, Links, Merges,
     Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
@@ -521,7 +520,7 @@ impl Records for CoordinationRecords {
 }
 
 impl SpaceRecords for CoordinationRecords {
-    fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         self.0.require_taking_work(db, id)
     }
 

@@ -28,3 +28,15 @@ fn a_new_space_skips_the_number_a_removed_space_s_proposal_keeps() -> Result<()>
     assert_eq!(free_number(&db)?, SpaceNumber::new(proposer.get() + 1));
     Ok(())
 }
+
+#[test]
+fn a_repository_s_spaces_are_read_through_their_index() -> Result<()> {
+    let db = crate::test_support::queries::populated_database()?;
+    crate::test_support::queries::check_query_growth(
+        &db,
+        &repository_facts_query(),
+        "s",
+        "repository_id",
+        "owner-0",
+    )
+}

@@ -303,7 +303,7 @@ fn assign(
         return Ok(());
     }
     if let Some(current) = &current
-        && shoal_store::spaces::is_workspace(tx, current)?
+        && shoal_store::spaces::is_workspace(&tx.read(), current)?
     {
         return Ok(());
     }

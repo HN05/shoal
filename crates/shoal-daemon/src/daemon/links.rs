@@ -27,15 +27,15 @@ mod states;
 pub mod wait;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 
 use crate::state::WorkspaceState;
 
 /// Refuse changes while the workspace is removed or otherwise in transition,
 /// so a removal record taken during removal holds its final links; a chat
 /// takes them whenever it runs.
-pub(crate) fn ensure_accepts_links(db: &Connection, id: &SpaceId) -> Result<()> {
+pub(crate) fn ensure_accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<()> {
     if space::is_chat(db, id)? {
         return Ok(());
     }
@@ -44,24 +44,17 @@ pub(crate) fn ensure_accepts_links(db: &Connection, id: &SpaceId) -> Result<()> 
 
 /// Whether the workspace still exists and its state takes link changes now,
 /// or the chat still runs.
-pub(crate) fn accepts_links(db: &Connection, id: &SpaceId) -> Result<bool> {
+pub(crate) fn accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     if space::is_chat(db, id)? {
         return Ok(true);
     }
-    let state: Option<WorkspaceState> = db
-        .query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?;
+    let state = shoal_store::spaces::workspace_state(db, id)?;
     Ok(state.is_some_and(WorkspaceState::accepts_links))
 }
 
-fn state(db: &Connection, id: &SpaceId) -> Result<WorkspaceState> {
-    Ok(
-        db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })?,
-    )
+fn state(db: &Read<'_>, id: &SpaceId) -> Result<WorkspaceState> {
+    let state = shoal_store::spaces::workspace_state(db, id)?;
+    state.ok_or_else(|| anyhow::anyhow!("no workspace {id}"))
 }
 
 #[cfg(test)]

@@ -10,7 +10,6 @@ use std::{
 };
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 
 use crate::{model::Space, state::WorkspaceState};
 
@@ -51,7 +50,7 @@ impl Removing {
     /// removal holds the space, and for a workspace while its worktree is
     /// not ready. A reservation precedes the removal's next read on the
     /// store's one thread, so that read sees what this lets through.
-    pub fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    pub fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         ensure!(!self.reserved(id), "the space is being removed");
         crate::store::require_ready_space(db, id)
     }

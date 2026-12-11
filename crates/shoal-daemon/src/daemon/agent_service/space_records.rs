@@ -8,7 +8,7 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::{Read, State, Write};
@@ -24,13 +24,8 @@ impl SpaceRecords for AgentRecords {
     }
 
     fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
-        let present: Option<bool> = db
-            .query_row(
-                "SELECT state IS NOT ?2 FROM spaces LEFT JOIN workspaces USING(id) WHERE id=?1",
-                params![id, WorkspaceState::Removing],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let present = (shoal_store::spaces::facts(db, id)?)
+            .map(|space| space.state != Some(WorkspaceState::Removing));
         ensure!(present.is_some(), "no space {id}");
         ensure!(present == Some(true), "the workspace is being removed");
         Ok(())

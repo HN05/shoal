@@ -159,7 +159,7 @@ fn start_followed(
     starting: &Starting,
 ) -> Result<(Started, FollowUps)> {
     // A workspace links its issue while it is set up.
-    records.spaces().ensure_accepts_links(tx, id)?;
+    records.spaces().ensure_accepts_links(&tx.read(), id)?;
     let (mut started, mut queued) = (Started::default(), false);
     for (url, snapshot) in reads {
         if !follows(&tx.state(), id, &url)? {

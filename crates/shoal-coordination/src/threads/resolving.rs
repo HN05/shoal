@@ -91,7 +91,9 @@ impl Coordination {
                 // A reopened thread that waits keeps the space that opened
                 // it, which a space reserved for removal takes no more.
                 if thread.is_waiting() && thread.opener == Sender::Space {
-                    outside.spaces().require_taking_work(tx, &thread.space_id)?;
+                    outside
+                        .spaces()
+                        .require_taking_work(&tx.read(), &thread.space_id)?;
                 }
                 let follow_ups = tell_resolution(tx, &*outside, &thread, side, &by)?;
                 Ok((thread, follow_ups))

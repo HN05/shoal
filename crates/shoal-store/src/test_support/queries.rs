@@ -27,8 +27,8 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
     for n in start..end {
         let owner = format!("owner-{n}");
         db.execute(
-            "INSERT INTO spaces(id,repository_id,record) VALUES (?1,?1,?2)",
-            rusqlite::params![owner, super::seeds::space_record(&owner)],
+            "INSERT INTO spaces(id,repository_id,record,number) VALUES (?1,?1,?2,?3)",
+            rusqlite::params![owner, super::seeds::space_record(&owner), n + 1],
         )?;
         db.execute(
             "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number) VALUES (?1,?1,'main','ready','abc','/admin',(SELECT COALESCE(MAX(worktree_number),0)+1 FROM workspaces))",

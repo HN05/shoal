@@ -40,7 +40,7 @@ pub fn save_agent(
     restore: Option<Restore>,
     at: UnixTime,
 ) -> Result<FollowUps> {
-    if !space_exists(tx, space)? {
+    if !space_exists(&tx.read(), space)? {
         return Ok(FollowUps::default());
     }
     let record = match record.session {
@@ -106,7 +106,7 @@ pub fn save_last_session(
     last: LastSession,
     at: UnixTime,
 ) -> Result<FollowUps> {
-    if !space_exists(tx, space)? {
+    if !space_exists(&tx.read(), space)? {
         return Ok(FollowUps::default());
     }
     let execution = last.execution.clone();
@@ -127,7 +127,7 @@ pub fn save_command(
     argv: Vec<String>,
     at: UnixTime,
 ) -> Result<FollowUps> {
-    if !space_exists(tx, space)? {
+    if !space_exists(&tx.read(), space)? {
         return Ok(FollowUps::default());
     }
     let details = SavedDetails::Command { argv, saved_at: at };

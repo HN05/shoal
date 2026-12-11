@@ -83,7 +83,7 @@ impl Links {
         if relation == Relation::Assigned {
             bail!("assigned items are linked through their issue or PR watch");
         }
-        self.records.spaces().ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         ensure_unassigned(&db.state(), id, kind, url)?;
         insert_recorded(db, id, relation, kind, url, title)
     }
@@ -98,7 +98,7 @@ impl Links {
         kind: Option<LinkKind>,
         url: Option<&str>,
     ) -> Result<usize> {
-        self.records.spaces().ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         let removed = items::remove(db, id, |recorded, recorded_kind, recorded_url| {
             recorded == relation
                 && kind.is_none_or(|kind| kind == recorded_kind)

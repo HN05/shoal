@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
@@ -43,13 +42,13 @@ impl SpaceRecords for Stored {
         Absent.changing_branch(state, id)
     }
 
-    fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
         Absent.chats_in(db, id)
     }
 
     fn workspace_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &RepositoryId,
     ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
         Absent.workspace_states(db, id)
@@ -105,13 +104,13 @@ impl SpaceRecords for Unused {
         false
     }
 
-    fn chats_in(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+    fn chats_in(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
         Ok(false)
     }
 
     fn workspace_states(
         &self,
-        _: &Connection,
+        _: &Read<'_>,
         _: &RepositoryId,
     ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
         Ok(BTreeMap::new())

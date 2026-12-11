@@ -134,7 +134,7 @@ fn write(
     (space, execution): (&SpaceId, &ExecutionId),
     details: SessionDetails,
 ) -> Result<()> {
-    if !shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])? {
+    if !shoal_store::spaces::exists(&tx.read(), space)? {
         return Ok(());
     }
     let session = StoredSession {

@@ -653,7 +653,7 @@ pub fn ended(pid: u32) -> bool {
 pub async fn chat_launches(manager: &Manager) -> Vec<crate::protocol::operations::QueuedLaunch> {
     let planned = crate::daemon::agent_queue::store::queued_start;
     let starts = (manager.store)
-        .write(move |db| shoal_agents::queue::store::seeds::chat_launches(db, planned))
+        .write(move |db| shoal_agents::queue::store::seeds::chat_launches(&db.read(), planned))
         .await
         .unwrap();
     starts.into_iter().map(|start| start.launch).collect()

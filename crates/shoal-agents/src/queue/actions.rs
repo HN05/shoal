@@ -358,14 +358,18 @@ impl Agents {
 /// preparation of the workspace a launch waited to open then waits for its
 /// stopped agent.
 pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) -> Result<bool> {
-    let opens: Option<SpaceId> = db
+    let waits_in: Option<SpaceId> = db
         .query_row(
-            "SELECT q.space_id FROM agent_queue q JOIN workspaces w ON w.id=q.space_id
-                WHERE q.id=?1 AND q.state=?2",
+            "SELECT space_id FROM agent_queue WHERE id=?1 AND state=?2",
             params![id, QueueState::Queued],
             |row| row.get(0),
         )
-        .optional()?;
+        .optional()?
+        .flatten();
+    let opens = match waits_in {
+        Some(space) if shoal_store::spaces::is_workspace(&db.read(), &space)? => Some(space),
+        _ => None,
+    };
     let deleted = super::store::delete_entries(
         db,
         "DELETE FROM agent_queue WHERE id=?1 AND state=?2 RETURNING execution_id",

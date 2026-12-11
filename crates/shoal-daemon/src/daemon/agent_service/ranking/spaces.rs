@@ -16,7 +16,7 @@ use crate::{
     forge::{items::link::LinkKind, updates::SnapshotState},
 };
 use shoal_forge::updates::Snapshot;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_schedule::snapshot::{Space, Steps};
 
@@ -44,26 +44,16 @@ pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
 }
 
 fn rows(db: &Read) -> Result<Vec<Row>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT s.id,s.number,s.record AS space_record,
-                s.id NOT IN (SELECT id FROM workspaces)
-             FROM spaces s WHERE NOT {}",
-            shoal_store::spaces::built_in("s.id")
-        ))?
-        .query_map([], |row| {
-            let stored = shoal_store::space_records::stored(row, "space_record")?;
-            let id: SpaceId = row.get(0)?;
-            Ok(Row {
-                priority: priority::set_on(db.state(), &id),
-                id,
-                number: row.get(1)?,
-                name: stored.name.to_string(),
-                started: row.get(3)?,
-                created_at: stored.created_at,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((shoal_store::spaces::all_facts(db)?.into_iter())
+        .map(|space| Row {
+            priority: priority::set_on(db.state(), &space.id),
+            number: Some(space.number),
+            started: !space.worktree,
+            created_at: space.created_at,
+            name: space.name,
+            id: space.id,
+        })
+        .collect())
 }
 
 /// The space `row` records, with its PRs and plan steps.
@@ -88,13 +78,8 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
 /// The spaces without a priority set whose issues have labels, each with
 /// the labels of all its issues.
 pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
-    let rows = db
-        .prepare(
-            "SELECT id,repository_id FROM spaces s
-             WHERE repository_id IS NOT NULL",
-        )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(SpaceId, RepositoryId)>>>()?;
+    let rows = (shoal_store::spaces::all_facts(db)?.into_iter())
+        .filter_map(|space| Some((space.id, space.repository?)));
     let mut labelled = Vec::new();
     let unset = rows
         .into_iter()

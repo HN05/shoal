@@ -108,7 +108,7 @@ impl Spaces {
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
             .write(move |tx| {
-                store::require_ready(tx, &workspace.id)?;
+                store::require_ready(&tx.read(), &workspace.id)?;
                 ensure!(
                     (records.executions().other_executions(
                         &tx.state(),

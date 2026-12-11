@@ -226,7 +226,9 @@ pub fn record_post(
     match poster.side {
         Some(Side::Holder) => records::ensure_held_by(&thread, &poster.seen)?,
         Some(Side::Opener) if thread.opener == Sender::Space => {
-            outside.spaces().require_taking_work(tx, &thread.space_id)?;
+            outside
+                .spaces()
+                .require_taking_work(&tx.read(), &thread.space_id)?;
         }
         Some(Side::Opener) => {}
         None => {

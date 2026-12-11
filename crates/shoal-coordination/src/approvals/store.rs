@@ -194,7 +194,7 @@ pub fn current(
 /// The caller holds the allocation transaction (or simulator gate). The exact
 /// specification includes effective policy, so a changed policy cannot reuse a grant.
 pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
-    shoal_store::require_ready_space(tx, &request.space_id)?;
+    shoal_store::require_ready_space(&tx.read(), &request.space_id)?;
     let read = tx.read();
     if let Some(existing) = current(&read, &request.space_id, &request.target, &request.name)? {
         ensure!(

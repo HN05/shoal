@@ -2,8 +2,7 @@
 //! that they refuse. See `docs/design/links.md`.
 use std::collections::HashSet;
 
-use anyhow::Result;
-use rusqlite::OptionalExtension;
+use anyhow::{Context, Result};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
@@ -89,11 +88,7 @@ fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>
 
 /// The space `id` as the workers of an issue name it, with its PRs.
 pub fn space_worker(read: &Read, id: &SpaceId) -> Result<Worker> {
-    let worker = read.query_row(
-        "SELECT id,number,record AS space_record FROM spaces WHERE id=?1",
-        [id],
-        unlinked_worker,
-    )?;
+    let worker = unlinked_worker(read, id)?.with_context(|| format!("no space {id}"))?;
     let prs = crate::pr::watched_prs(read.state(), id);
     Ok(Worker { prs, ..worker })
 }
@@ -101,16 +96,12 @@ pub fn space_worker(read: &Read, id: &SpaceId) -> Result<Worker> {
 /// The spaces that link `url` as assigned and are not done, without their
 /// PRs, by number.
 fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Worker>> {
-    let mut statement = read.prepare_cached(
-        "SELECT s.id,s.number,s.record AS space_record FROM spaces s WHERE s.id=?1",
-    )?;
     let mut workers = Vec::new();
     for linked in details::of_issue(read.state(), url) {
         if records.spaces().space_done(read.state(), &linked.key) {
             continue;
         }
-        let worker = statement.query_row([&linked.key], unlinked_worker);
-        workers.extend(worker.optional()?);
+        workers.extend(unlinked_worker(read, &linked.key)?);
     }
     workers.sort_by(|a, b| (a.number, &a.id).cmp(&(b.number, &b.id)));
     Ok(workers)
@@ -118,14 +109,15 @@ fn assigned_to(read: &Read, records: &dyn Records, url: &str) -> Result<Vec<Work
 
 /// A worker of this machine from its space's ID, number and name, before
 /// its PRs are read.
-fn unlinked_worker(row: &rusqlite::Row<'_>) -> rusqlite::Result<Worker> {
-    Ok(Worker {
-        id: row.get(0)?,
-        number: row.get(1)?,
-        name: shoal_store::space_records::name(row, "space_record")?,
+/// The space `id` as a worker, without its PRs, while it exists.
+fn unlinked_worker(read: &Read, id: &SpaceId) -> Result<Option<Worker>> {
+    Ok(shoal_store::spaces::named(read, id)?.map(|named| Worker {
+        id: id.clone(),
+        number: named.number,
+        name: named.name,
         machine: None,
         prs: Vec::new(),
-    })
+    }))
 }
 
 #[cfg(test)]

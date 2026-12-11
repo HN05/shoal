@@ -81,10 +81,12 @@ impl SpaceRecords for RepositoryRecords {
         {
             return Ok(true);
         }
+        if !store::spaces::facts_of_repository(db, id)?.is_empty() {
+            return Ok(true);
+        }
         store::exists(
             db,
-            "SELECT 1 FROM spaces WHERE repository_id=?1
-            UNION ALL SELECT 1 FROM removed_spaces
+            "SELECT 1 FROM removed_spaces
                 WHERE repository_id=?1 AND expires_at > unixepoch()
             UNION ALL SELECT 1 FROM removed_space_files JOIN space_files USING(space_id)
                 WHERE repository_id=?1 AND expires_at > unixepoch()",
@@ -100,23 +102,19 @@ impl SpaceRecords for RepositoryRecords {
         workspace::changing_branch(state, id)
     }
 
-    fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        let chats =
-            "SELECT 1 FROM spaces WHERE repository_id=?1 AND id NOT IN (SELECT id FROM workspaces)";
-        store::exists(db, chats, [id])
+    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
+        let spaces = store::spaces::facts_of_repository(db, id)?;
+        Ok(spaces.iter().any(|space| !space.worktree))
     }
 
     fn workspace_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &RepositoryId,
     ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-        Ok(db
-            .prepare(
-                "SELECT id,state FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1",
-            )?
-            .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?)
+        Ok((store::spaces::facts_of_repository(db, id)?.into_iter())
+            .filter_map(|space| Some((space.id, space.state?)))
+            .collect())
     }
 
     fn rebase_workspace_paths(

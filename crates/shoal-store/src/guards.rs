@@ -66,7 +66,7 @@ pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
 /// Refuse a change to the records of the space `id`, such as its links or
 /// threads, while it is a workspace that is not ready; a chat takes one
 /// whenever it is recorded.
-pub fn require_ready_space(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn require_ready_space(db: &Read<'_>, id: &SpaceId) -> Result<()> {
     if crate::spaces::is_chat(db, id)? {
         return Ok(());
     }
@@ -74,7 +74,7 @@ pub fn require_ready_space(db: &Connection, id: &SpaceId) -> Result<()> {
 }
 
 /// Fail unless the workspace is ready; resources may only change then.
-pub fn require_ready(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
+pub fn require_ready(db: &Read<'_>, workspace_id: &SpaceId) -> Result<()> {
     let (number, name, state): (SpaceNumber, SpaceName, WorkspaceState) = db.query_row(
         "SELECT s.number, s.record AS space_record, w.state FROM workspaces w
              JOIN spaces s ON s.id=w.id WHERE w.id=?1",

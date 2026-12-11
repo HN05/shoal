@@ -163,7 +163,9 @@ async fn recording(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> Re
         backend
             .run(metrics.clone(), move |db| {
                 let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-                require_ready(&tx, &id)?;
+                // The guard reads only tables, so no records load into the
+                // measured write.
+                require_ready(&crate::Read::new(&tx, crate::State::empty(&[])), &id)?;
                 let updated = tx.execute(
                     "UPDATE spaces SET record=?2 WHERE id=?1",
                     rusqlite::params![id, record],

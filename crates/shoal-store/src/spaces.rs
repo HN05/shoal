@@ -1,5 +1,8 @@
 //! The reads of a space's own row and its workspace's that the subsystems
 //! share.
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
@@ -8,6 +11,7 @@ use shoal_ids::{
     worktree_ids::{WorktreeId, WorktreeNumber},
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::time::UnixTime;
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
 use crate::{Read, WORKSPACE_COLUMNS};
@@ -21,6 +25,7 @@ pub struct SpaceFacts {
     pub worktree: bool,
     pub repository: Option<RepositoryId>,
     pub name: String,
+    pub created_at: UnixTime,
     /// A workspace's lifecycle state; none for a chat.
     pub state: Option<WorkspaceState>,
     pub setup_finished: bool,
@@ -41,12 +46,14 @@ const SPACE_FACTS: &str = "SELECT s.id,s.number,w.id IS NOT NULL,s.repository_id
     FROM spaces s LEFT JOIN workspaces w USING(id)";
 
 fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
+    let stored = crate::space_records::stored(row, "space_record")?;
     Ok(SpaceFacts {
         id: row.get(0)?,
         number: row.get(1)?,
         worktree: row.get(2)?,
         repository: row.get(3)?,
-        name: crate::space_records::name(row, "space_record")?.to_string(),
+        name: stored.name.to_string(),
+        created_at: stored.created_at,
         state: row.get(5)?,
         setup_finished: row.get(6)?,
     })
@@ -61,7 +68,7 @@ pub fn built_in(column: &str) -> String {
 
 /// The facts of every space but the built-in ones, in the order the spaces
 /// were recorded.
-pub fn all_facts(db: &Connection) -> Result<Vec<SpaceFacts>> {
+pub fn all_facts(db: &Read<'_>) -> Result<Vec<SpaceFacts>> {
     Ok(db
         .prepare(&format!(
             "{SPACE_FACTS} WHERE NOT {} ORDER BY s.rowid",
@@ -72,10 +79,71 @@ pub fn all_facts(db: &Connection) -> Result<Vec<SpaceFacts>> {
 }
 
 /// The facts of the space `id`, while it exists.
-pub fn facts(db: &Connection, id: &SpaceId) -> Result<Option<SpaceFacts>> {
+pub fn facts(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceFacts>> {
     Ok(db
         .query_row(&format!("{SPACE_FACTS} WHERE s.id=?1"), [id], space_facts)
         .optional()?)
+}
+
+/// The facts of each space of the repository `repository`, in the order
+/// the spaces were recorded.
+pub fn facts_of_repository(db: &Read<'_>, repository: &RepositoryId) -> Result<Vec<SpaceFacts>> {
+    Ok(db
+        .prepare_cached(&repository_facts_query())?
+        .query_map([repository], space_facts)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The numbers the spaces here hold.
+pub fn numbers_held(db: &Read<'_>) -> Result<HashSet<SpaceNumber>> {
+    Ok(db
+        .prepare("SELECT number FROM spaces WHERE number IS NOT NULL")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether a workspace's worktree is at `path`.
+pub fn has_worktree_at(db: &Read<'_>, path: &Path) -> Result<bool> {
+    crate::exists(
+        db,
+        "SELECT 1 FROM workspaces WHERE path=?1",
+        [path.to_string_lossy()],
+    )
+}
+
+/// The workspace the workspace `id` builds on, while it builds on one.
+pub fn base_workspace(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
+    let base = db
+        .query_row(
+            "SELECT base_workspace_id FROM workspaces WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(base.flatten())
+}
+
+/// Each workspace that builds on another, with that base workspace.
+pub fn bases(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
+    Ok(db
+        .prepare("SELECT id,base_workspace_id FROM workspaces WHERE base_workspace_id IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// What [`facts_of_repository`] reads, which the index of the spaces'
+/// repositories serves.
+fn repository_facts_query() -> String {
+    format!("{SPACE_FACTS} WHERE s.repository_id=?1 ORDER BY s.rowid")
+}
+
+/// The path of each workspace's worktree.
+pub fn worktree_paths(db: &Read<'_>) -> Result<Vec<PathBuf>> {
+    let paths = db
+        .prepare("SELECT path FROM workspaces")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(paths.into_iter().map(PathBuf::from).collect())
 }
 
 /// Whether this machine has the space `id`.
@@ -168,7 +236,7 @@ pub fn worktree_number(db: &Connection, id: &WorktreeId) -> Result<Option<Worktr
 }
 
 /// The workspace `id`, while it exists.
-pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>> {
+pub fn find_workspace(db: &Read<'_>, id: &SpaceId) -> Result<Option<Workspace>> {
     Ok(db
         .query_row(
             &format!(
@@ -180,11 +248,20 @@ pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>
         .optional()?)
 }
 
-pub fn is_workspace(db: &Connection, id: &SpaceId) -> Result<bool> {
+/// The lifecycle state of the workspace `id`, while it exists.
+pub fn workspace_state(db: &Read<'_>, id: &SpaceId) -> Result<Option<WorkspaceState>> {
+    Ok(db
+        .query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+pub fn is_workspace(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     crate::exists(db, "SELECT 1 FROM workspaces WHERE id=?1", [id])
 }
 
-pub fn is_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
+pub fn is_chat(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     crate::exists(
         db,
         "SELECT 1 FROM spaces WHERE id=?1 AND id NOT IN (SELECT id FROM workspaces)",

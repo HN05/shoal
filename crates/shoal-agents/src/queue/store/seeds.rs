@@ -9,6 +9,7 @@ use shoal_ids::{
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::state::{QueueKind, QueueState};
 use shoal_protocol::time::UnixTime;
+use shoal_store::Read;
 use shoal_store::jobs::JobColumns;
 
 use std::collections::BTreeMap;
@@ -129,17 +130,24 @@ pub fn queue_entry_with(
 /// What `read` reads of each launch queued in a chat, oldest first, while
 /// it waits or starts.
 pub fn chat_launches<T>(
-    db: &Connection,
-    read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    db: &Read<'_>,
+    mut read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Vec<T>> {
-    Ok(db
-        .prepare(
-            "SELECT q.*,(SELECT record FROM queue_entries WHERE entry_id=q.id) AS record
-             FROM agent_queue q JOIN spaces s ON s.id=q.space_id
-             WHERE q.kind='launch' AND s.id NOT IN (SELECT id FROM workspaces) ORDER BY q.seq",
-        )?
-        .query_map([], read)?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut statement = db.prepare(
+        "SELECT q.*,(SELECT record FROM queue_entries WHERE entry_id=q.id) AS record
+         FROM agent_queue q WHERE q.kind='launch' ORDER BY q.seq",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut launches = Vec::new();
+    while let Some(row) = rows.next()? {
+        let space: Option<SpaceId> = row.get("space_id")?;
+        if let Some(space) = space
+            && shoal_store::spaces::is_chat(db, &space)?
+        {
+            launches.push(read(row)?);
+        }
+    }
+    Ok(launches)
 }
 
 /// What `read` reads of the queue entry `id`, while it waits or starts.

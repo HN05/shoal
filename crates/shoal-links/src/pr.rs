@@ -360,7 +360,7 @@ impl Links {
         id: &SpaceId,
         change: RegistrationChange,
     ) -> anyhow::Result<FollowUps> {
-        shoal_store::require_ready_space(tx, id)?;
+        shoal_store::require_ready_space(&tx.read(), id)?;
         change.apply(self, tx, id)?;
         let follow_ups = FollowUps::wake(Wake::Cleanup);
         Ok(match change.added.is_empty() {

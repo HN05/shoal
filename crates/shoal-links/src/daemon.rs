@@ -2,7 +2,6 @@
 //! of the subsystem that provides it.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, NewAlert, Unread},
@@ -441,10 +440,10 @@ pub trait Records: Send + Sync {
 pub trait SpaceRecords: Send + Sync {
     /// Refuse a change to the space `id`'s links while it takes none, as
     /// while a workspace is removed.
-    fn ensure_accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn ensure_accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<()>;
 
     /// Whether the space `id` still exists and takes link changes now.
-    fn accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
 
     /// Whether `shoal done` recorded the work of the space `id` complete.
     fn space_done(&self, state: &State, id: &SpaceId) -> bool;
@@ -463,7 +462,7 @@ pub trait ReadyMarkRecords: Send + Sync {
 pub trait BaseRecords: Send + Sync {
     /// Whether the workspace `id` is `base` or a workspace whose branch the
     /// branch of `base` builds on.
-    fn builds_on(&self, db: &Connection, base: &SpaceId, id: &SpaceId) -> Result<bool>;
+    fn builds_on(&self, db: &Read<'_>, base: &SpaceId, id: &SpaceId) -> Result<bool>;
 
     /// Have the workspace `id` build on `new_base`, or the default branch
     /// without one, in place of `base`, journaled for `cause`; false once it

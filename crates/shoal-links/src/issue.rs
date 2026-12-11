@@ -297,7 +297,7 @@ impl Links {
         issue: &ItemRef,
         (assignment, line): (&Assignment, &HashSet<SpaceId>),
     ) -> Result<(bool, FollowUps)> {
-        self.records.spaces().ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         let new = !crate::linked::assigned_urls(&db.state(), id)?.contains(issue);
         let shared = match new {
             true => {
@@ -365,7 +365,7 @@ impl Links {
         id: &SpaceId,
         selected: Option<&str>,
     ) -> Result<(Unlinked, FollowUps)> {
-        self.records.spaces().ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         let mut removed = crate::linked::assigned_urls(&db.state(), id)?;
         if let Some(url) = selected {
             removed.retain(|issue| issue.url() == url);

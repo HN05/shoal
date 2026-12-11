@@ -413,7 +413,7 @@ fn record_restack(
     let id = &stacked.id;
     if let Some(new_base) = &stacked.new_base {
         ensure!(
-            !records.bases().builds_on(tx, new_base, id)?,
+            !records.bases().builds_on(&tx.read(), new_base, id)?,
             "the workspace's new base builds on it; stacking it there would make a cycle"
         );
     }

@@ -4,7 +4,6 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_store::{Read, State};
 use std::collections::BTreeSet;
-use std::collections::HashMap;
 
 use crate::{
     daemon::{
@@ -156,29 +155,22 @@ fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 /// on only a priority of its own, so that its children compete with every
 /// other worker.
 fn children(db: &Read<'_>) -> Result<Vec<Edge>> {
-    let chats = chat_or_not(db)?;
-    Ok((shoal_store::parent_records::links(db.state()))
-        .filter_map(|link| {
-            let chat = *chats.get(&link.parent_id)?;
-            Some(Edge {
-                waiting: Node::Space(link.parent_id.clone()),
-                on: Node::Space(link.space_id.clone()),
-                dependency: Dependency::Parent,
-                carries: match chat {
-                    true => Carries::SetPriority,
-                    false => Carries::Rank,
-                },
-            })
-        })
-        .collect())
-}
-
-/// Whether each space here is a chat, without a worktree.
-fn chat_or_not(db: &Connection) -> Result<HashMap<SpaceId, bool>> {
-    Ok(db
-        .prepare("SELECT s.id,w.id IS NULL FROM spaces s LEFT JOIN workspaces w USING(id)")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut edges = Vec::new();
+    for link in shoal_store::parent_records::links(db.state()) {
+        if !shoal_store::spaces::exists(db, &link.parent_id)? {
+            continue;
+        }
+        edges.push(Edge {
+            waiting: Node::Space(link.parent_id.clone()),
+            on: Node::Space(link.space_id.clone()),
+            dependency: Dependency::Parent,
+            carries: match shoal_store::spaces::is_chat(db, &link.parent_id)? {
+                true => Carries::SetPriority,
+                false => Carries::Rank,
+            },
+        });
+    }
+    Ok(edges)
 }
 
 /// Each space with a thread it opened that waits, on that thread's holder.
@@ -194,18 +186,15 @@ fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
 }
 
 /// Each stacked workspace on the workspace it builds on.
-fn bases(db: &Connection) -> Result<Vec<Edge>> {
-    Ok(db
-        .prepare("SELECT id,base_workspace_id FROM workspaces WHERE base_workspace_id IS NOT NULL")?
-        .query_map([], |row| {
-            Ok(Edge {
-                waiting: Node::Space(row.get(0)?),
-                on: Node::Space(row.get(1)?),
-                dependency: Dependency::Stacked,
-                carries: Carries::Rank,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+fn bases(db: &Read<'_>) -> Result<Vec<Edge>> {
+    Ok((shoal_store::spaces::bases(db)?.into_iter())
+        .map(|(stacked, base)| Edge {
+            waiting: Node::Space(stacked),
+            on: Node::Space(base),
+            dependency: Dependency::Stacked,
+            carries: Carries::Rank,
+        })
+        .collect())
 }
 
 /// Each space queued for a lease on the other spaces holding one of it.

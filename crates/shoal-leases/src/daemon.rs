@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -223,10 +222,10 @@ pub trait RepositoryRecords: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// The name of the space `id`, while it exists.
-    fn space_name(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>>;
+    fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>>;
 
     /// The repository of the space `id`, while it exists and has one.
-    fn space_repository(&self, db: &Connection, id: &SpaceId) -> Result<Option<RepositoryId>>;
+    fn space_repository(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>>;
 }
 
 /// Why a registered repository cannot be borrowed, in the order the checks

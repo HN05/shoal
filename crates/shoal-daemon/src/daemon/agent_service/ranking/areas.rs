@@ -41,13 +41,11 @@ pub(super) fn labels(db: &Read) -> Result<Labels> {
 
 /// Every workspace with the labels of its assigned issues and PRs.
 fn workspaces(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
-    let rows = db
-        .prepare(
-            "SELECT id,repository_id FROM spaces JOIN workspaces USING(id)
-             ORDER BY number IS NULL,number,id",
-        )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(SpaceId, RepositoryId)>>>()?;
+    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(db)?.into_iter())
+        .filter(|space| space.worktree)
+        .collect();
+    workspaces.sort_by(|a, b| (a.number, &a.id).cmp(&(b.number, &b.id)));
+    let rows = (workspaces.into_iter()).filter_map(|space| Some((space.id, space.repository?)));
     (rows.into_iter())
         .map(|(id, repository)| {
             Ok(Labelled {

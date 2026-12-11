@@ -63,7 +63,7 @@ impl Spaces {
         let removing = self.space_removals.clone();
         let hold = (self.store)
             .write(move |tx| {
-                removing.require_taking_work(tx, &id)?;
+                removing.require_taking_work(&tx.read(), &id)?;
                 place(tx, &id, &name, reason.as_deref(), placed_by, authority)
             })
             .await?;
@@ -294,7 +294,7 @@ pub fn place_approved(
     let Target::Hold(name) = &request.target else {
         return Ok(());
     };
-    removing.require_taking_work(tx, &request.space_id)?;
+    removing.require_taking_work(&tx.read(), &request.space_id)?;
     let reason = Some(request.reason.as_str()).filter(|reason| !reason.is_empty());
     records::insert(tx, &request.space_id, name, reason, HoldPlacer::Agent);
     Ok(())

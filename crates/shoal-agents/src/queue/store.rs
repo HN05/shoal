@@ -625,7 +625,7 @@ pub fn insert_launch(
     launch: &Launch,
 ) -> Result<()> {
     let waits_for_setup = ensure_recordable(&tx.read(), removals, launch)?;
-    let workspace = launch_workspace(tx, launch)?;
+    let workspace = launch_workspace(&tx.read(), launch)?;
     if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && waits_for_setup
     {
@@ -690,7 +690,7 @@ pub fn insert_launch(
 /// The space `launch` starts its agent in when that space has a worktree,
 /// whose setup the launch may wait for.
 fn launch_workspace<'a>(
-    db: &rusqlite::Connection,
+    db: &shoal_store::Read<'_>,
     launch: &'a Launch,
 ) -> Result<Option<&'a SpaceId>> {
     Ok(match &launch.space {
@@ -716,7 +716,7 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     }
     if let Some(space) = &launch.space {
         ensure!(
-            shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])?,
+            shoal_store::spaces::exists(tx, space)?,
             "space {space} was removed"
         );
     }

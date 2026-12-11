@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::open_items::Following;
@@ -658,14 +658,15 @@ impl SpaceRecords for HubRecords {
         tree::first_absent_above(db, id)
     }
 
-    fn reserved_numbers(&self, db: &Connection) -> Result<Vec<SpaceNumber>> {
-        let mut statement = db.prepare(
-            "SELECT DISTINCT number FROM space_numbers
-                WHERE number NOT IN (SELECT number FROM spaces WHERE number IS NOT NULL)
-                ORDER BY number",
-        )?;
+    fn reserved_numbers(&self, db: &Read<'_>) -> Result<Vec<SpaceNumber>> {
+        let held = shoal_store::spaces::numbers_held(db)?;
+        let mut statement =
+            db.prepare("SELECT DISTINCT number FROM space_numbers ORDER BY number")?;
         let numbers = statement.query_map([], |row| row.get(0))?;
-        Ok(numbers.collect::<rusqlite::Result<_>>()?)
+        let numbers = numbers.collect::<rusqlite::Result<Vec<SpaceNumber>>>()?;
+        Ok((numbers.into_iter())
+            .filter(|number| !held.contains(number))
+            .collect())
     }
 
     fn kept_removed(&self, db: &Connection) -> Result<KeptRemoved> {
@@ -675,27 +676,17 @@ impl SpaceRecords for HubRecords {
         })
     }
 
-    fn space_ids(&self, db: &Connection) -> Result<HashSet<SpaceId>> {
+    fn space_ids(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>> {
         shoal_spaces::spaces::space_ids(db)
     }
 
     fn space_number(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
     ) -> Result<Option<(SpaceName, SpaceNumber)>> {
-        Ok(db
-            .query_row(
-                "SELECT record, number FROM spaces WHERE id=?1",
-                [id],
-                |row| {
-                    Ok((
-                        shoal_store::space_records::name(row, "record")?,
-                        row.get(1)?,
-                    ))
-                },
-            )
-            .optional()?)
+        let named = shoal_store::spaces::named(db, id)?;
+        Ok(named.and_then(|named| Some((named.name, named.number?))))
     }
 
     fn renumber_space(

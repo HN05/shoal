@@ -425,7 +425,7 @@ impl Repositories {
         self.store
             .write(move |tx| {
                 ensure!(
-                    !crate::contents::repository_has_spaces(tx, &id)?,
+                    !crate::contents::repository_has_spaces(&tx.read(), &id)?,
                     "repository still has spaces"
                 );
                 records.leases().forget_repository_pools(tx, &id)?;

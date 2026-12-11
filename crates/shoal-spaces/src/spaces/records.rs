@@ -171,7 +171,7 @@ fn ensure_worktree_has_repository(
     id: &SpaceId,
     repository: Option<&RepositoryId>,
 ) -> Result<()> {
-    if repository.is_none() && store::spaces::is_workspace(tx, id)? {
+    if repository.is_none() && store::spaces::is_workspace(&tx.read(), id)? {
         let space = store::spaces::shown(tx, id)?;
         anyhow::bail!("space {space} has no repository, so it has no worktree");
     }

@@ -236,7 +236,7 @@ async fn a_machine_reserves_the_numbers_it_holds_without_a_space() -> Result<()>
                 )?;
             }
             spaces::records::remove(tx, &SpaceId::from("gone"))?;
-            super::super::HubRecords.reserved_numbers(tx)
+            super::super::HubRecords.reserved_numbers(&tx.read())
         })
         .await?;
     assert_eq!(reserved, [SpaceNumber::new(1)]);

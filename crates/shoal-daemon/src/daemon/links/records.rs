@@ -3,7 +3,6 @@
 //! holds, the bases workspaces build on, their conflict checks, the space
 //! tree, approval requests and queued alerts.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{
     AlertRecords, ApprovalRecords, BaseRecords, ConflictRecords, ProposalKind, ReadyMarkRecords,
@@ -58,11 +57,11 @@ impl Records for LinkRecords {
 }
 
 impl SpaceRecords for LinkRecords {
-    fn ensure_accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn ensure_accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
         super::ensure_accepts_links(db, id)
     }
 
-    fn accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+    fn accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
         super::accepts_links(db, id)
     }
 
@@ -78,15 +77,16 @@ impl ReadyMarkRecords for LinkRecords {
 }
 
 impl BaseRecords for LinkRecords {
-    fn builds_on(&self, db: &Connection, base: &SpaceId, id: &SpaceId) -> Result<bool> {
-        Ok(db.query_row(
-            "WITH RECURSIVE up(id) AS (SELECT ?1
-                UNION SELECT workspaces.base_workspace_id FROM workspaces JOIN up USING(id)
-                    WHERE workspaces.base_workspace_id IS NOT NULL)
-             SELECT EXISTS(SELECT 1 FROM up WHERE id=?2)",
-            rusqlite::params![base, id],
-            |row| row.get(0),
-        )?)
+    fn builds_on(&self, db: &Read<'_>, base: &SpaceId, id: &SpaceId) -> Result<bool> {
+        let mut seen = vec![base.clone()];
+        while seen.last() != Some(id) {
+            let at = seen.last().expect("the walk starts at the base");
+            match shoal_store::spaces::base_workspace(db, at)? {
+                Some(next) if !seen.contains(&next) => seen.push(next),
+                _ => return Ok(false),
+            }
+        }
+        Ok(true)
     }
 
     fn change_base(

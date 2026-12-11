@@ -142,7 +142,7 @@ fn selected(
 }
 
 /// Whether the space `id` belongs to `repository`, or exists for none.
-fn space_of(db: &Connection, id: &SpaceId, repository: Option<&RepositoryId>) -> Result<bool> {
+fn space_of(db: &Read<'_>, id: &SpaceId, repository: Option<&RepositoryId>) -> Result<bool> {
     Ok(shoal_store::spaces::facts(db, id)?
         .is_some_and(|space| repository.is_none_or(|own| space.repository.as_ref() == Some(own))))
 }

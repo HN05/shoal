@@ -1,5 +1,4 @@
 //! The launches waiting for the setup of a workspace.
-use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::{Read, State, Write};
@@ -131,12 +130,18 @@ pub(crate) fn give_launches(
     failed: Vec<(QueueEntryId, PermissionsConfig)>,
 ) -> Result<()> {
     for (id, given) in given_keys(waiting) {
-        let opens = shoal_store::exists(
-            tx,
-            "SELECT 1 FROM agent_queue
-             WHERE id=?1 AND state=?2 AND space_id IN (SELECT id FROM workspaces)",
-            params![id, QueueState::Queued],
-        )?;
+        let waits_in: Option<SpaceId> = tx
+            .query_row(
+                "SELECT space_id FROM agent_queue WHERE id=?1 AND state=?2",
+                params![id, QueueState::Queued],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        let opens = match waits_in {
+            Some(space) => shoal_store::spaces::is_workspace(&tx.read(), &space)?,
+            None => false,
+        };
         let mut given = Some(given);
         let updated = opens
             && super::store::record::update_queued(tx, &id, |queued| {
@@ -204,7 +209,7 @@ fn return_failed_starts(
     preparing: &HashSet<SpaceId>,
 ) -> Result<Vec<(QueueEntryId, SpaceId)>> {
     let mut returned = Vec::new();
-    for start in failed_starts(tx)? {
+    for start in failed_starts(&tx.read())? {
         if !preparing.contains(&start.workspace) {
             returned.push(return_start(tx, start)?);
         }
@@ -213,7 +218,7 @@ fn return_failed_starts(
 }
 
 /// The starting launches in workspaces whose setup failed.
-fn failed_starts(tx: &Connection) -> Result<Vec<FailedStart>> {
+fn failed_starts(tx: &Read<'_>) -> Result<Vec<FailedStart>> {
     let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(tx)?.into_iter())
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
         .map(|space| space.id)

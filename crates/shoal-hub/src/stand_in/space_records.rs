@@ -30,7 +30,7 @@ impl SpaceRecords for NoSpaceRecords {
         Ok(None)
     }
 
-    fn reserved_numbers(&self, _: &Connection) -> Result<Vec<SpaceNumber>> {
+    fn reserved_numbers(&self, _: &Read<'_>) -> Result<Vec<SpaceNumber>> {
         Ok(Vec::new())
     }
 
@@ -38,15 +38,11 @@ impl SpaceRecords for NoSpaceRecords {
         Ok(KeptRemoved::default())
     }
 
-    fn space_ids(&self, _: &Connection) -> Result<HashSet<SpaceId>> {
+    fn space_ids(&self, _: &Read<'_>) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
-    fn space_number(
-        &self,
-        _: &Connection,
-        _: &SpaceId,
-    ) -> Result<Option<(SpaceName, SpaceNumber)>> {
+    fn space_number(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<(SpaceName, SpaceNumber)>> {
         Ok(None)
     }
 

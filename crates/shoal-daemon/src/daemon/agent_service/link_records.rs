@@ -10,10 +10,8 @@ use crate::{
     model::Workspace,
 };
 use anyhow::Result;
-use rusqlite::{OptionalExtension, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
-use shoal_store::WORKSPACE_COLUMNS;
 use shoal_store::{Read, Write};
 
 impl LinkRecords for AgentRecords {
@@ -50,15 +48,12 @@ impl LinkRecords for AgentRecords {
         repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>> {
-        let mut statement = read.prepare(&format!(
-            "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
-             WHERE (?1 IS NULL OR repository_id=?1) AND id=?2"
-        ))?;
         let mut workspaces = Vec::new();
         for linked in shoal_links::issue::details::of_issue(read.state(), url) {
-            let found =
-                statement.query_row(params![repository, linked.key], shoal_store::workspace);
-            workspaces.extend(found.optional()?);
+            let found = shoal_store::spaces::find_workspace(read, &linked.key)?;
+            workspaces.extend(found.filter(|workspace| {
+                repository.is_none_or(|repository| workspace.repository.id == *repository)
+            }));
         }
         workspaces.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(workspaces)

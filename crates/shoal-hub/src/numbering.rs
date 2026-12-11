@@ -352,7 +352,7 @@ fn renumber(
 ) -> Result<Vec<Renumbered>> {
     let mut done = Vec::new();
     for Renumbering { space, number } in renumbered {
-        let Some((name, from)) = records.spaces().space_number(tx, space)? else {
+        let Some((name, from)) = records.spaces().space_number(&tx.read(), space)? else {
             continue;
         };
         if from == *number {

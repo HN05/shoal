@@ -27,7 +27,7 @@ pub type Recorded = (ApprovalRequest, bool);
 /// or return the identical one the space proposed before and the user has
 /// not decided.
 pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Recorded> {
-    shoal_store::require_ready_space(tx, &request.space_id)?;
+    shoal_store::require_ready_space(&tx.read(), &request.space_id)?;
     let repository = match request.repository_id.clone() {
         Some(repository) => repository,
         None => (space_record(&tx.read(), &request.space_id)?.1)
@@ -55,7 +55,7 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
 /// workspace branch, for the same head, commit and head repository, is
 /// returned with the user's edits; any other is outdated.
 pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
-    store::require_ready(tx, &request.space_id)?;
+    store::require_ready(&tx.read(), &request.space_id)?;
     if let Some(existing) = current(&tx.read(), &request.space_id, &Target::PrOpen, PR)? {
         if existing.status == DecisionStatus::Pending && same_pull(&existing, &request) {
             return Ok((existing, false));
@@ -100,7 +100,7 @@ pub(super) fn same_pull(one: &ApprovalRequest, other: &ApprovalRequest) -> bool 
 /// push is returned, as is a pending PR proposal that pushes it; any other
 /// request for the ref is outdated.
 pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
-    store::require_ready(tx, &request.space_id)?;
+    store::require_ready(&tx.read(), &request.space_id)?;
     let push = request
         .pending_push()
         .context("the push request has no push")?;

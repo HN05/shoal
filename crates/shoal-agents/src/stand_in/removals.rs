@@ -1,6 +1,5 @@
 //! The removals, which hold no space the service's store calls ready.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 
@@ -12,7 +11,7 @@ impl Removals for Recorded {
         false
     }
 
-    fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         Absent.require_taking_work(db, id)
     }
 }

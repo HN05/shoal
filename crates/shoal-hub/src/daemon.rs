@@ -645,21 +645,18 @@ pub trait SpaceRecords: Send + Sync {
 
     /// The numbers this machine holds without a space, as for a removed
     /// space's issue proposals.
-    fn reserved_numbers(&self, db: &Connection) -> Result<Vec<SpaceNumber>>;
+    fn reserved_numbers(&self, db: &Read<'_>) -> Result<Vec<SpaceNumber>>;
 
     /// The removed spaces whose removal records or attached files this
     /// machine keeps.
     fn kept_removed(&self, db: &Connection) -> Result<KeptRemoved>;
 
     /// The spaces this machine has.
-    fn space_ids(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
+    fn space_ids(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>>;
 
     /// The name and number of the space `id`, while this machine has it.
-    fn space_number(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-    ) -> Result<Option<(SpaceName, SpaceNumber)>>;
+    fn space_number(&self, db: &Read<'_>, id: &SpaceId)
+    -> Result<Option<(SpaceName, SpaceNumber)>>;
 
     /// Give the space `id` the number `to` instead of `from`, and its
     /// threads and approval requests with it.

@@ -230,7 +230,7 @@ impl ExecutionKindExt for ExecutionKind {
         match self {
             Self::Command | Self::Merge | Self::Unmerge => {
                 reservation::ensure_unreserved(tx, workspace_id)?;
-                shoal_store::require_ready(tx, workspace_id)?
+                shoal_store::require_ready(&tx.read(), workspace_id)?
             }
             Self::Setup => {
                 let blocking = other_executions(&tx.state(), Some(workspace_id), parent_execution);

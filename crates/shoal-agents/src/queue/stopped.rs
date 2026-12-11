@@ -124,8 +124,8 @@ impl Restore {
 /// ready workspace or a chat. Its execution must have ended, since a recorded
 /// one runs or is unresolved, unless its wrapper waits to restore it.
 fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
-    if !shoal_store::spaces::is_chat(tx, &restore.target.id)? {
-        shoal_store::require_ready(tx, &restore.target.id)
+    if !shoal_store::spaces::is_chat(&tx.read(), &restore.target.id)? {
+        shoal_store::require_ready(&tx.read(), &restore.target.id)
             .context("restore agents in a ready workspace")?;
     }
     if restore.state == QueueState::Queued && keep_wrapper_restore(tx, restore)? {
