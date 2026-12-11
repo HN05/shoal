@@ -1,0 +1,185 @@
+use shoal_protocol::item_numbers::ItemNumber;
+
+use crate::ui::{Drawn, Palette, Tick};
+
+/// What the terminal client keeps that the core does not: where the keys
+/// go, and which part of each view shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shell {
+    pub focus: Focus,
+    pub sidebar: SidebarState,
+    pub thread: ThreadState,
+    pub panel: PanelState,
+    pub items: ItemsState,
+    /// Which of the settings the cursor is on, while they show.
+    pub settings_cursor: usize,
+    pub requests: RequestsState,
+    /// What tells the thread the main view shows apart from another.
+    pub shown: Option<String>,
+    pub help: bool,
+    /// Why what the user last asked of the terminal or the desktop failed,
+    /// until the next key.
+    pub failure: Option<String>,
+    /// Which frame of its animations the next draw shows.
+    pub tick: Tick,
+    /// Whether the last frame showed work under way.
+    pub animated: bool,
+    pub palette: Palette,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Focus {
+    #[default]
+    Sidebar,
+    Thread,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidebarState {
+    pub shown: bool,
+    /// The row the cursor is on, among the rows the sidebar lists.
+    pub cursor: usize,
+    /// Whether the keys edit the filter.
+    pub filtering: bool,
+    /// Whether a `g` waits for the key that completes it.
+    pub pending_g: bool,
+}
+
+impl Default for SidebarState {
+    fn default() -> Self {
+        Self {
+            shown: true,
+            cursor: 0,
+            filtering: false,
+            pending_g: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThreadState {
+    /// How many lines the timeline is scrolled up from its end.
+    pub scroll: usize,
+    /// Whether the last frame showed the timeline's first line.
+    pub at_top: bool,
+    /// Where the cursor is in the field the user types in.
+    pub cursor: usize,
+    /// The option the cursor is on in the request that waits.
+    pub choice: usize,
+    /// Whether the user writes a message while a request waits.
+    pub composing: bool,
+    /// Which of the thread's tabs shows.
+    pub tab: Tab,
+    /// Whether the keys move about the thread or type into it.
+    pub mode: Mode,
+    /// Whether a `g` waits for the key that completes it.
+    pub pending_g: bool,
+    /// Whether the plan shows every step.
+    pub plan_open: bool,
+    pub draft_field: DraftField,
+}
+
+/// What the keys do in a thread, as in vi.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// The keys scroll, switch tabs and choose.
+    #[default]
+    Normal,
+    /// The keys type into the field.
+    Insert,
+}
+
+/// A part of a thread that shows on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Tab {
+    /// The agent's session, with the messages to the agent.
+    #[default]
+    Session,
+    /// One of the space's threads.
+    Thread(ItemNumber),
+}
+
+impl ThreadState {
+    /// Show `tab` from its end, with the cursor at its field's end.
+    pub fn show(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.scroll = 0;
+        self.cursor = usize::MAX;
+    }
+}
+
+/// Whether the requests no thread shows lie over the view, and which
+/// option of the first the cursor is on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RequestsState {
+    pub open: bool,
+    pub choice: usize,
+}
+
+/// Where the user is among a repository's open issues and PRs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ItemsState {
+    pub cursor: usize,
+    pub pending_g: bool,
+}
+
+/// Where the user is in the panel that shows in the thread's place.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PanelState {
+    /// How many lines lie above what shows.
+    pub scroll: usize,
+    /// Which of the rows that open the cursor is on.
+    pub cursor: usize,
+    /// The tab the last frame showed, which the scroll and cursor are in.
+    pub shown: Option<&'static str>,
+    pub pending_g: bool,
+}
+
+/// The field of a new thread's draft the user types in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DraftField {
+    #[default]
+    Task,
+    Branch,
+}
+
+impl Shell {
+    /// Keep what the last frame could not show within what it drew.
+    pub fn fit(&mut self, drawn: Drawn) {
+        self.thread.at_top = self.thread.scroll >= drawn.timeline_overflow;
+        self.thread.scroll = self.thread.scroll.min(drawn.timeline_overflow);
+        self.panel.scroll = self.panel.scroll.min(drawn.panel_overflow);
+        self.panel.cursor = (self.panel.cursor).min(drawn.panel_rows.saturating_sub(1));
+        self.items.cursor = (self.items.cursor).min(drawn.item_rows.saturating_sub(1));
+        self.sidebar.cursor = (self.sidebar.cursor).min(drawn.sidebar_rows.saturating_sub(1));
+        self.animated = drawn.animated;
+    }
+
+    /// Show the panel's `tab` from its start, when it is another than the
+    /// last frame showed.
+    pub fn follow_panel(&mut self, tab: Option<&'static str>) {
+        if self.panel.shown != tab {
+            self.panel = PanelState {
+                shown: tab,
+                ..PanelState::default()
+            };
+        }
+    }
+
+    /// Show `thread` from its end with the cursor at its field's end, when
+    /// it is another thread than the last frame showed.
+    pub fn follow(&mut self, thread: Option<String>) {
+        if self.shown == thread {
+            return;
+        }
+        self.thread = ThreadState {
+            cursor: usize::MAX,
+            ..ThreadState::default()
+        };
+        self.items = ItemsState::default();
+        if thread.is_none() {
+            self.focus = Focus::Sidebar;
+        }
+        self.shown = thread;
+    }
+}

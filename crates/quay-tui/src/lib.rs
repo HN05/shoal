@@ -3,5 +3,8 @@
 //! describes Quay.
 mod input;
 mod markdown;
+mod pane;
+mod panel;
+mod shell;
 mod terminal;
 mod ui;
