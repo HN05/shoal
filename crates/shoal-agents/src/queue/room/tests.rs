@@ -86,6 +86,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
         memory_room: Some(32 << 30),
         disk: None,
         outside_room: None,
+        reserve_short: 0,
     };
     let running = Activity::Running {
         age: Duration::from_secs(3600),

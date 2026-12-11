@@ -8,6 +8,7 @@ fn sample(memory_room: u64) -> HostSample {
         memory_room: Some(memory_room),
         disk: None,
         outside_room: None,
+        reserve_short: 0,
     }
 }
 
@@ -631,6 +632,52 @@ fn a_granted_start_holds_back_starts_but_leaves_its_memory_to_the_target_set() {
     let agent = granted.agent_memory();
     assert_eq!(free(starting), 20 * GIB - agent);
     assert_eq!(free(granted), 20 * GIB, "admission claims its start itself");
+}
+
+#[test]
+fn a_reserve_past_free_ram_counts_toward_the_budget_s_deficit() {
+    let settings = Overload::default();
+    let short = HostSample {
+        reserve_short: 5 * GIB,
+        ..sample(0)
+    };
+    let budget = budget(&short, Agents::default(), &settings);
+    assert_eq!(
+        budget.map(|budget| (budget.free, budget.deficit)),
+        Some((0, 5 * GIB))
+    );
+}
+
+#[test]
+fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
+    let settings = Overload::default();
+    let reading = load::MemoryReading {
+        memory: load::Memory {
+            total: 100 * GIB,
+            available: 40 * GIB,
+        },
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work: None,
+        pressure: load::MemoryPressure {
+            critical: false,
+            stalled: false,
+            warning: false,
+            safe: true,
+        },
+        native: None,
+    };
+    let room = memory_room(reading.memory, &settings);
+    let reserve = |outside| Reserve {
+        outside,
+        ..covered(GIB)
+    };
+    assert_eq!(reserve_short(&reading, &settings, reserve(room)), 0);
+    assert_eq!(
+        reserve_short(&reading, &settings, reserve(room + 4 * GIB)),
+        3 * GIB
+    );
 }
 
 #[test]

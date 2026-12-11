@@ -179,9 +179,12 @@ and outside memory counts at what it reads.
 
 Admission keeps the margin free in the machine's RAM below the warning
 threshold, at every point of [the timeline](#bookings): the room for new work,
-the target set's budget and each booking count without it. Swap never holds
-it, since outside memory grows into RAM and protection reads RAM. The work's
-own limit leaves it out, since outside memory never counts toward it.
+the target set's budget and each booking count without it. Where the margin
+passes what RAM leaves, the budget counts the difference as a deficit, which
+the memory of displaced work covers before any waiting work gets it. Swap
+never holds it, since outside memory grows into RAM and protection reads RAM.
+The work's own limit leaves it out, since outside memory never counts toward
+it.
 
 The first job, command or seed build where none of them runs starts whatever
 Shoal's own work holds, but only where its estimate fits what outside memory

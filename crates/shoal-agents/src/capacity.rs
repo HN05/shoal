@@ -35,6 +35,9 @@ pub struct HostSample {
     /// work leaves at its reading plus its margin, which the work's own
     /// memory leaves out; `None` without a reading of the work.
     pub outside_room: Option<u64>,
+    /// The bytes by which the reserve passes what the machine's RAM
+    /// leaves, which `memory_room` counts as none.
+    pub reserve_short: u64,
 }
 
 impl HostSample {
@@ -174,7 +177,8 @@ pub fn budget(sample: &HostSample, agents: Agents, settings: &Overload) -> Optio
     let free = sample.memory_room?;
     let agent = agents.agent_memory();
     let claimed = agent.saturating_mul(u64::from(agents.granted));
-    let reserved = agents.reserved_memory(agent).saturating_sub(claimed);
+    let reserved = (agents.reserved_memory(agent).saturating_sub(claimed))
+        .saturating_add(sample.reserve_short);
     Some(Budget {
         free: free.saturating_sub(reserved),
         deficit: reserved.saturating_sub(free),
@@ -509,9 +513,12 @@ pub fn sample(
     (memory, reserve): (&MemoryRead, Reserve),
     free_space: &FreeSpace,
 ) -> HostSample {
-    let outside_room = match memory {
-        MemoryRead::Read(reading) => outside_room(reading, settings, reserve.outside),
-        MemoryRead::Off | MemoryRead::Failed => None,
+    let (outside_room, reserve_short) = match memory {
+        MemoryRead::Read(reading) => (
+            outside_room(reading, settings, reserve.outside),
+            reserve_short(reading, settings, reserve),
+        ),
+        MemoryRead::Off | MemoryRead::Failed => (None, 0),
     };
     let (memory, memory_room) = match memory {
         MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
@@ -523,6 +530,7 @@ pub fn sample(
         memory_room,
         disk: free_space.least(paths, settings),
         outside_room,
+        reserve_short,
     }
 }
 
@@ -595,6 +603,13 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Res
         Some(load::WorkMemory::Unread) | None => None,
     };
     work.map_or(machine, |work| work.min(machine))
+}
+
+/// The bytes by which `reserve` passes what the machine's RAM leaves below
+/// the warning threshold under `reading`.
+fn reserve_short(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
+    let room = memory_room(reading.memory, settings).saturating_add(reserve.covered);
+    reserve.outside.saturating_sub(room)
 }
 
 /// The bytes below the machine's warning threshold that memory outside

@@ -15,6 +15,7 @@ fn sample(memory: MemoryState, free: Option<u64>) -> HostSample {
             free,
         }),
         outside_room: None,
+        reserve_short: 0,
     }
 }
 
