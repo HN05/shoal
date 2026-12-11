@@ -8,7 +8,7 @@ use crate::{
         Manager,
         executions::ExecutionKind,
         scope,
-        test_support::{commit, commit_as, git, install_test_script, manager, repository},
+        test_support::{commit, commit_as, git, manager, repository},
         workspace::NewWorktreeOptions,
     },
     paths::Paths,
@@ -176,19 +176,11 @@ fn require_merge_review(f: &Fixture, holds: &str) {
 
 impl Manager {
     async fn merge_workspace(&self, selector: &str) -> anyhow::Result<crate::model::MergedBranch> {
-        self.merge_and_push(selector, false).await
-    }
-
-    async fn merge_and_push(
-        &self,
-        selector: &str,
-        push: bool,
-    ) -> anyhow::Result<crate::model::MergedBranch> {
         let selector = self.named(selector).await;
         let workspace = self.spaces.workspace(&selector).await?;
         let _guard = self.gates.lock_git(workspace.repository_id()).await;
         let options = crate::model::MergeOptions {
-            push: Some(push),
+            push: Some(false),
             method: None,
             message: None,
             confirmed: None,
@@ -717,26 +709,6 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
 }
 
 #[tokio::test]
-async fn merge_refuses_dirty_checkouts_and_other_branches() {
-    let f = Fixture::new().await;
-    let workspace = f.add("worker").await;
-    f.add("caller").await;
-    fs::write(workspace.path.join("feature"), "work\n").unwrap();
-    commit(&workspace.path, "feature");
-    let main = git(&f.repo, &["rev-parse", "main"]);
-    fs::write(f.repo.join("scratch"), "").unwrap();
-    f.manager.merge_workspace("worker").await.unwrap_err();
-    fs::remove_file(f.repo.join("scratch")).unwrap();
-    fs::write(workspace.path.join("scratch"), "").unwrap();
-    f.manager.merge_workspace("worker").await.unwrap_err();
-    fs::remove_file(workspace.path.join("scratch")).unwrap();
-    git(&workspace.path, &["switch", "--detach"]);
-    f.manager.merge_workspace("worker").await.unwrap_err();
-    git(&workspace.path, &["switch", "worker"]);
-    assert_eq!(git(&f.repo, &["rev-parse", "main"]), main);
-}
-
-#[tokio::test]
 async fn scoped_merge_waits_for_approval_of_its_commit() {
     use crate::daemon::approvals::{ApprovalRequest, DecisionStatus, Specification};
     let f = Fixture::new().await;
@@ -1246,91 +1218,6 @@ async fn all_refuses_the_users_merge_before_asking_about_it() {
     .unwrap_err();
     f.manager.merge_workspace("worker").await.unwrap_err();
     assert_eq!(git(&f.repo, &["rev-parse", "main"]), main);
-}
-
-#[tokio::test]
-async fn merge_refreshes_the_default_branch_and_needs_it_outside_workspaces() {
-    let f = Fixture::new().await;
-    let workspace = f.add("worker").await;
-    let author = f.remote();
-    let upstream = git(&author, &["rev-parse", "HEAD"]);
-    fs::write(workspace.path.join("feature"), "work\n").unwrap();
-    commit(&workspace.path, "feature");
-    let merged = f.manager.merge_workspace("worker").await.unwrap();
-    assert!(merged.default_refresh.updated);
-    assert_eq!(merged.default_refresh.commit, upstream.trim());
-    assert!(merged.updated && !merged.fast_forward);
-    assert_eq!(
-        git(&f.repo, &["rev-parse", "main^1"]).trim(),
-        upstream.trim()
-    );
-    assert_eq!(
-        fs::read_to_string(f.repo.join("feature")).unwrap(),
-        "work\n"
-    );
-    assert_eq!(
-        fs::read_to_string(f.repo.join("upstream")).unwrap(),
-        "remote\n"
-    );
-    assert_eq!(git(&f.repo, &["for-each-ref", "refs/shoal/"]), "");
-    // Without a checkout of the default branch the merge commit is made
-    // aside and the default branch moves to it.
-    git(&f.repo, &["switch", "-c", "side"]);
-    let main = git(&f.repo, &["rev-parse", "main"]);
-    fs::write(workspace.path.join("feature"), "diverged\n").unwrap();
-    commit(&workspace.path, "feature");
-    let merged = f.manager.merge_workspace("worker").await.unwrap();
-    assert!(merged.updated && !merged.fast_forward);
-    assert_eq!(
-        git(&f.repo, &["rev-parse", "main"]).trim(),
-        merged.commit.as_str()
-    );
-    assert_eq!(git(&f.repo, &["rev-parse", "main^1"]), main);
-    // A branch that has the default branch fast-forwards it.
-    git(&workspace.path, &["merge", "--no-edit", "main"]);
-    fs::write(workspace.path.join("feature"), "ahead\n").unwrap();
-    commit(&workspace.path, "feature");
-    let expected = git(&workspace.path, &["rev-parse", "HEAD"]);
-    let merged = f.manager.merge_workspace("worker").await.unwrap();
-    assert!(merged.updated && merged.fast_forward);
-    assert_eq!(git(&f.repo, &["rev-parse", "main"]), expected);
-    // A managed workspace holding the default branch blocks merging.
-    let holder = f.add("holder").await;
-    git(&holder.path, &["switch", "main"]);
-    fs::write(workspace.path.join("feature"), "held\n").unwrap();
-    commit(&workspace.path, "feature");
-    f.manager.merge_workspace("worker").await.unwrap_err();
-    assert!(f.manager.merge_workspace("holder").await.is_err());
-    assert_eq!(git(&f.repo, &["rev-parse", "main"]), expected);
-}
-
-#[tokio::test]
-async fn merge_pushes_the_default_branch_to_its_upstream() {
-    let f = Fixture::new().await;
-    let workspace = f.add("worker").await;
-    fs::write(workspace.path.join("feature"), "work\n").unwrap();
-    commit(&workspace.path, "feature");
-    let main = git(&f.repo, &["rev-parse", "main"]);
-    f.manager.merge_and_push("worker", true).await.unwrap_err();
-    assert_eq!(git(&f.repo, &["rev-parse", "main"]), main);
-    f.remote();
-    let origin = f.root.path().join("origin.git");
-    let merged = f.manager.merge_and_push("worker", true).await.unwrap();
-    assert_eq!(merged.pushed_to.as_deref(), Some("origin"));
-    assert_eq!(git(&origin, &["rev-parse", "main"]).trim(), merged.commit);
-    assert_eq!(
-        git(&f.repo, &["rev-parse", "origin/main"]).trim(),
-        merged.commit
-    );
-    // A rejected push keeps the merge and says so.
-    let hook = origin.join("hooks/pre-receive");
-    install_test_script(&hook, "#!/bin/sh\nexit 1\n");
-    fs::write(workspace.path.join("feature"), "more\n").unwrap();
-    commit(&workspace.path, "feature");
-    let expected = git(&workspace.path, &["rev-parse", "HEAD"]);
-    f.manager.merge_and_push("worker", true).await.unwrap_err();
-    assert_eq!(git(&f.repo, &["rev-parse", "main^2"]), expected);
-    assert_eq!(git(&origin, &["rev-parse", "main"]).trim(), merged.commit);
 }
 
 #[tokio::test]

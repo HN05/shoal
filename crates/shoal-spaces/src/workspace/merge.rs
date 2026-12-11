@@ -458,3 +458,6 @@ async fn push_target(repo: &Repository, default: &BranchName) -> Result<MergePus
         .with_context(|| format!("{default} has no upstream to push to"))?;
     Ok(MergePush { remote, reference })
 }
+
+#[cfg(test)]
+mod tests;
