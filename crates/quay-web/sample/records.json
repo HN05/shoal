@@ -4,10 +4,10 @@
   "record": {
    "id": "r1",
    "number": 1,
-   "path": "/home/dev/src/harbor",
-   "source": "/home/dev/src/harbor",
+   "path": "/home/dev/src/acme-app",
+   "source": "/home/dev/src/acme-app",
    "last_used": 1799999970,
-   "name": "harbor",
+   "name": "acme-app",
    "workspaces_dir": "/home/dev"
   }
  },
@@ -16,10 +16,10 @@
   "record": {
    "id": "r2",
    "number": 2,
-   "path": "/home/dev/src/harbor-api",
-   "source": "/home/dev/src/harbor-api",
+   "path": "/home/dev/src/search-api",
+   "source": "/home/dev/src/search-api",
    "last_used": 1799996000,
-   "name": "harbor-api",
+   "name": "search-api",
    "workspaces_dir": "/home/dev"
   }
  },
@@ -28,10 +28,10 @@
   "record": {
    "id": "r3",
    "number": 3,
-   "path": "/home/dev/src/fieldnotes",
-   "source": "/home/dev/src/fieldnotes",
+   "path": "/home/dev/src/docs-site",
+   "source": "/home/dev/src/docs-site",
    "last_used": 1799910000,
-   "name": "fieldnotes",
+   "name": "docs-site",
    "workspaces_dir": "/home/dev"
   }
  },
@@ -575,7 +575,7 @@
    "id": "pr-512",
    "space_id": "s1",
    "kind": "pr",
-   "url": "https://git.example.com/harbor/harbor/pulls/512",
+   "url": "https://git.example.com/acme/acme-app/pulls/512",
    "relation": "assigned",
    "title": "Sync offline edits on reconnect",
    "state": "open",
@@ -607,7 +607,7 @@
    "id": "pr-508",
    "space_id": "s3",
    "kind": "pr",
-   "url": "https://git.example.com/harbor/harbor/pulls/508",
+   "url": "https://git.example.com/acme/acme-app/pulls/508",
    "relation": "assigned",
    "title": "Fix the flaky checkout test",
    "state": "open",
@@ -634,7 +634,7 @@
    "id": "pr-497",
    "space_id": "s4",
    "kind": "pr",
-   "url": "https://git.example.com/harbor/harbor/pulls/497",
+   "url": "https://git.example.com/acme/acme-app/pulls/497",
    "relation": "assigned",
    "title": "Dark mode for the notes editor",
    "state": "merged",
@@ -656,7 +656,7 @@
    "id": "pr-88",
    "space_id": "s9",
    "kind": "pr",
-   "url": "https://git.example.com/harbor/harbor/pulls/88",
+   "url": "https://git.example.com/acme/acme-app/pulls/88",
    "relation": "assigned",
    "title": "Rewrite the quickstart guide",
    "state": "merged",
