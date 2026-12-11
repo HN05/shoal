@@ -1,4 +1,3 @@
-//! Sending a write to the daemon, as the client operation it names.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -19,8 +18,6 @@ use tokio::sync::mpsc;
 
 use crate::reason;
 
-/// Send each write `queued` receives, one after another in the order the
-/// user made them, reporting each answer to `messages`.
 pub(crate) async fn send_in_order(
     connector: Connector,
     mut queued: mpsc::UnboundedReceiver<(WriteId, Write)>,
@@ -33,7 +30,6 @@ pub(crate) async fn send_in_order(
     }
 }
 
-/// Send `write`, answering with whether the daemon accepted it.
 async fn send(connector: &Connector, id: WriteId, write: Write) -> Msg {
     match accepted(connector, write).await {
         Ok(accepted) => Msg::WriteAccepted { id, accepted },
@@ -99,7 +95,6 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
     Ok(Accepted::default())
 }
 
-/// What `shoal start <repository> [--branch <branch>] -- <task>` sends.
 fn launch(start: Start) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(start.repository.to_string())),

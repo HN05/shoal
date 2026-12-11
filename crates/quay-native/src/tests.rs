@@ -9,12 +9,8 @@ use shoal_protocol::{env::Environment, paths::Paths, time::UnixTime};
 
 use crate::{App, Runtime};
 
-/// A generous bound on a wait that should end at once, so a regression
-/// fails instead of hanging.
 const HANG_GUARD: Duration = Duration::from_secs(60);
 
-/// A connector to a daemon that is not running, in a state directory of its
-/// own.
 fn absent_daemon(state: &tempfile::TempDir) -> Connector {
     Connector {
         paths: Paths::new(
@@ -26,7 +22,6 @@ fn absent_daemon(state: &tempfile::TempDir) -> Connector {
     }
 }
 
-/// Apply the runtime's reports until `done` holds of the app.
 async fn until(app: &mut App, done: impl Fn(&App) -> bool) {
     let wait = async {
         while !done(app) {

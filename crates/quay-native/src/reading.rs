@@ -1,4 +1,3 @@
-//! Reading what the right panel and the terminal drawer show of a space.
 use anyhow::{Result, bail};
 use shoal_client::{connection::Connector, demos, diffs, files};
 use shoal_ids::space_ids::SpaceId;
@@ -11,7 +10,6 @@ use shoal_protocol::{
 
 use crate::reason;
 
-/// The diff of `space`'s workspace, as Git writes it without colour.
 pub(crate) async fn diff(connector: &Connector, space: &SpaceId) -> Result<String, String> {
     read_diff(connector, space)
         .await

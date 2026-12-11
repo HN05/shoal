@@ -1,5 +1,3 @@
-//! Forwarding another machine's demo to a port of this one while the core
-//! keeps it, through `shoal-client`.
 use anyhow::{Context as _, Result};
 use quay_core::Msg;
 use shoal_client::{
@@ -13,8 +11,6 @@ use tokio::sync::mpsc;
 
 use crate::reason;
 
-/// Forward `space`'s demo `name` until the task is aborted, reporting
-/// where it serves, or why it failed, as `Msg::DemoForwarded`.
 pub(crate) async fn run(
     connector: Connector,
     space: SpaceId,

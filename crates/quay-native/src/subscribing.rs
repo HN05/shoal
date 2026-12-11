@@ -1,5 +1,3 @@
-//! Following the daemon's records through a subscription, again after each
-//! loss.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -26,16 +24,13 @@ fn subscribes_again() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// What a subscription follows.
 #[derive(Debug, Clone)]
 pub(crate) enum Followed {
     Topics(Vec<Topic>),
-    /// A repository's open issues and PRs.
     OpenItems(RepositoryId),
 }
 
 impl Followed {
-    /// The source its records come from.
     fn source(&self) -> Source {
         match self {
             Self::Topics(_) => Source::local(),
@@ -53,9 +48,6 @@ impl Followed {
     }
 }
 
-/// Report each update of a subscription to `followed` until the receiver
-/// of `messages` goes, and each loss of its connection, subscribing again
-/// after each.
 pub(crate) async fn follow(
     connector: Connector,
     followed: Followed,
@@ -79,8 +71,6 @@ pub(crate) async fn follow(
     }
 }
 
-/// Report each update of `subscription` as coming from `source`, and each
-/// loss of its connection while it reconnects, returning why it ended. A
 /// gone receiver ends it too. An update starts `delays` over.
 async fn report(
     mut subscription: Subscription<Connector>,

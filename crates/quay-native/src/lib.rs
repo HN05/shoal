@@ -1,7 +1,6 @@
 //! Quay's native runtime: it runs the core's daemon effects with tokio and
-//! `shoal-client` against the local daemon's socket, as the user, and
-//! reports each result as a message. The terminal client, the Linux app and
-//! the Apple apps' bindings run the core through it.
+//! `shoal-client` against the local daemon, reporting each result as a
+//! message.
 mod app;
 mod forwarding;
 mod reading;
@@ -22,28 +21,21 @@ use tokio::{sync::mpsc, task::AbortHandle};
 
 pub use app::App;
 
-/// What runs the core's daemon effects, each in a task of its own.
 pub struct Runtime {
     connector: Connector,
     messages: mpsc::UnboundedSender<Msg>,
-    /// The running subscription, which a new one replaces.
     subscription: Option<AbortHandle>,
-    /// The writes to send, which one task sends in order, so a later write
-    /// never lands before an earlier one, such as two renames of a space.
+    // One task sends the writes in order, so a later write never lands
+    // before an earlier one, such as two renames of a space.
     writes: mpsc::UnboundedSender<(WriteId, Write)>,
     writer: AbortHandle,
-    /// The running forward of each demo, by its space and name.
     forwards: BTreeMap<(SpaceId, String), AbortHandle>,
-    /// The running subscription to each repository's open items.
     open_items: BTreeMap<RepositoryId, AbortHandle>,
     /// The running follow of a space's session, which a new one replaces.
     session: Option<AbortHandle>,
 }
 
 impl Runtime {
-    /// A runtime against `connector`'s daemon, with the receiver of the
-    /// messages its effects report. It spawns onto the current tokio
-    /// runtime.
     pub fn new(connector: Connector) -> (Self, mpsc::UnboundedReceiver<Msg>) {
         let (messages, received) = mpsc::unbounded_channel();
         let (writes, queued) = mpsc::unbounded_channel();
@@ -65,7 +57,6 @@ impl Runtime {
         (runtime, received)
     }
 
-    /// Run `effect`, or return it when the shell runs it.
     pub fn run(&mut self, effect: Effect) -> Option<ShellEffect> {
         match effect {
             Effect::Daemon(effect) => {
@@ -189,7 +180,6 @@ impl Drop for Runtime {
     }
 }
 
-/// The text of `error` with its causes, as the core shows a reason.
 fn reason(error: &anyhow::Error) -> String {
     format!("{error:#}")
 }
