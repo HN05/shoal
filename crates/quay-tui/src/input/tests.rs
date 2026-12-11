@@ -1,0 +1,449 @@
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use quay_core::{
+    Model, Msg,
+    fixtures::{
+        NOW, REPOSITORY, approval, model_with, open_item, open_items, post, pr, space, thread,
+        workspace,
+    },
+    messages::PanelTab,
+    views::panel::Content,
+};
+use shoal_protocol::subscriptions::records::Record;
+
+use super::{Outcome, handle};
+use crate::shell::{Focus, Mode, Shell, Tab};
+
+/// A model that shows the thread of a space with a question that waits
+/// and a thread that does not.
+fn shown() -> Model {
+    let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
+    let quiet = thread("w1", 1, 2, false, Vec::new());
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(asked)),
+        Record::Thread(Box::new(quiet)),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model
+}
+
+fn in_thread() -> Shell {
+    Shell {
+        focus: Focus::Thread,
+        ..Shell::default()
+    }
+}
+
+/// Press `keys` one after another, applying what each sends, and return
+/// what the last one did.
+fn press(shell: &mut Shell, model: &mut Model, keys: &[KeyEvent]) -> Outcome {
+    let mut outcome = Outcome::Send(Vec::new());
+    for key in keys {
+        outcome = handle(shell, &model.screen(), Event::Key(*key));
+        if let Outcome::Send(msgs) = &outcome {
+            for msg in msgs {
+                model.update(msg.clone());
+            }
+        }
+    }
+    outcome
+}
+
+fn typed(text: &str) -> Vec<KeyEvent> {
+    (text.chars())
+        .map(|character| KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE))
+        .collect()
+}
+
+fn key(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+fn control(character: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(character), KeyModifiers::CONTROL)
+}
+
+fn composed(model: &Model) -> String {
+    match model.screen().main {
+        quay_core::views::Main::Thread(view) => view.composer.text,
+        main => panic!("expected a thread: {main:?}"),
+    }
+}
+
+#[test]
+fn a_thread_types_only_in_insert_mode() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("jk"));
+    assert_eq!(composed(&model), "");
+    press(&mut shell, &mut model, &typed("ijk"));
+    assert_eq!(
+        (shell.thread.mode, composed(&model).as_str()),
+        (Mode::Insert, "jk")
+    );
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    press(&mut shell, &mut model, &typed("G"));
+    assert_eq!(
+        (shell.thread.mode, composed(&model).as_str()),
+        (Mode::Normal, "jk")
+    );
+}
+
+#[test]
+fn normal_mode_scrolls_by_lines_half_pages_and_to_either_end() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("kkj"));
+    assert_eq!(shell.thread.scroll, 1);
+    press(&mut shell, &mut model, &[control('u')]);
+    assert_eq!(shell.thread.scroll, 11);
+    press(&mut shell, &mut model, &[control('d'), control('d')]);
+    assert_eq!(shell.thread.scroll, 0);
+    press(&mut shell, &mut model, &typed("gg"));
+    assert_eq!(shell.thread.scroll, usize::MAX);
+    press(&mut shell, &mut model, &typed("G"));
+    assert_eq!(shell.thread.scroll, 0);
+}
+
+#[test]
+fn gt_and_g_capital_t_go_around_the_tabs_and_escape_returns_to_the_session() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    let threads: Vec<_> = match model.screen().main {
+        quay_core::views::Main::Thread(view) => view
+            .threads
+            .iter()
+            .map(|tab| Tab::Thread(tab.thread))
+            .collect(),
+        main => panic!("expected a thread: {main:?}"),
+    };
+    press(&mut shell, &mut model, &typed("gt"));
+    assert_eq!(shell.thread.tab, threads[0]);
+    press(&mut shell, &mut model, &typed("gtgt"));
+    assert_eq!(shell.thread.tab, Tab::Session);
+    press(&mut shell, &mut model, &typed("gT"));
+    assert_eq!(shell.thread.tab, threads[1]);
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    assert_eq!(shell.thread.tab, Tab::Session);
+}
+
+#[test]
+fn a_g_that_nothing_completes_is_forgotten() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("gkt"));
+    assert_eq!((shell.thread.tab, shell.thread.scroll), (Tab::Session, 1));
+}
+
+#[test]
+fn an_answer_goes_to_the_thread_whose_tab_shows() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    let mut keys = typed("gtiB");
+    keys.push(key(KeyCode::Enter));
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &keys) else {
+        panic!("expected the answer to be sent");
+    };
+    assert!(matches!(&sent[..], [Msg::SubmitAnswer { .. }]), "{sent:?}");
+    assert_eq!(composed(&model), "");
+}
+
+#[test]
+fn an_approval_that_waits_takes_the_keys_that_decide_it_until_the_user_writes() {
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Approval(Box::new(approval("w1", 1, 2))),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    let mut shell = in_thread();
+    press(&mut shell, &mut model, &typed("j"));
+    assert_eq!((shell.thread.choice, shell.thread.scroll), (1, 0));
+    press(&mut shell, &mut model, &typed("iy"));
+    assert_eq!(composed(&model), "y");
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &typed("y")) else {
+        panic!("expected a decision");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::Decide { approve: true, .. }]),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn normal_mode_leaves_for_the_threads_their_filter_and_the_shell() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("h"));
+    assert_eq!(shell.focus, Focus::Sidebar);
+    let mut shell = in_thread();
+    press(&mut shell, &mut model, &typed("/"));
+    assert!(shell.sidebar.filtering && shell.focus == Focus::Sidebar);
+    let mut shell = in_thread();
+    assert!(matches!(
+        press(&mut shell, &mut model, &typed("q")),
+        Outcome::Quit
+    ));
+    assert!(!matches!(
+        press(&mut shell, &mut model, &typed("iq")),
+        Outcome::Quit
+    ));
+}
+
+#[test]
+fn the_threads_move_as_in_vi_and_l_opens_one_in_normal_mode() {
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        space(workspace("w2", 2, "other", 0)),
+    ]);
+    let mut shell = Shell::default();
+    press(&mut shell, &mut model, &typed("G"));
+    assert_eq!(shell.sidebar.cursor, 2);
+    press(&mut shell, &mut model, &typed("gg"));
+    assert_eq!(shell.sidebar.cursor, 0);
+    press(&mut shell, &mut model, &typed("jl"));
+    assert_eq!(
+        (shell.focus, shell.thread.mode),
+        (Focus::Thread, Mode::Normal)
+    );
+    assert!(
+        matches!(model.screen().main, quay_core::views::Main::Thread(_)),
+        "the thread under the cursor opens"
+    );
+}
+
+/// A model that shows the PRs of a space that links two.
+fn with_prs() -> Model {
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Link(Box::new(pr("w1", 12, "open", serde_json::json!([])))),
+        Record::Link(Box::new(pr("w1", 13, "open", serde_json::json!([])))),
+    ]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model.update(Msg::OpenPanel(PanelTab::Pr));
+    model
+}
+
+#[test]
+fn a_panel_s_rows_open_from_the_cursor_which_stays_among_them() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    press(&mut shell, &mut model, &typed("j"));
+    assert_eq!((shell.panel.cursor, shell.panel.scroll), (1, 0));
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &[key(KeyCode::Enter)]) else {
+        panic!("expected the PR to open");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::OpenUrl(url)] if url.ends_with("/pulls/12")),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn a_panel_without_rows_that_open_scrolls() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    model.update(Msg::OpenPanel(PanelTab::Diff));
+    press(&mut shell, &mut model, &typed("jj"));
+    press(&mut shell, &mut model, &[control('d')]);
+    press(&mut shell, &mut model, &typed("k"));
+    assert_eq!((shell.panel.cursor, shell.panel.scroll), (0, 11));
+    press(&mut shell, &mut model, &typed("gg"));
+    assert_eq!(shell.panel.scroll, 0);
+}
+
+#[test]
+fn gt_goes_around_a_panel_s_tabs_and_escape_closes_it() {
+    let (mut shell, mut model) = (in_thread(), with_prs());
+    press(&mut shell, &mut model, &typed("gt"));
+    assert!(
+        matches!(model.screen().panel.unwrap().content, Content::Diff(_)),
+        "the tab after the last is the first"
+    );
+    press(&mut shell, &mut model, &typed("gT"));
+    assert!(matches!(
+        model.screen().panel.unwrap().content,
+        Content::Pr(_)
+    ));
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    assert!(model.screen().panel.is_none());
+}
+
+#[test]
+fn normal_mode_opens_the_diff_the_prs_and_the_agent_s_terminal() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &typed("d"));
+    assert!(matches!(
+        model.screen().panel.unwrap().content,
+        Content::Diff(_)
+    ));
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    press(&mut shell, &mut model, &typed("p"));
+    assert!(matches!(
+        model.screen().panel.unwrap().content,
+        Content::Pr(_)
+    ));
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &typed("t")) else {
+        panic!("expected the terminal to open");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::OpenTerminal(target)] if target.space() == "w1"),
+        "{sent:?}"
+    );
+}
+
+/// A model that shows the open items of a repository with two issues.
+fn with_items() -> Model {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    let items = vec![
+        open_item("issue", 3, "Old bug"),
+        open_item("issue", 7, "New bug"),
+    ];
+    model.update(open_items(items, Some(NOW), None));
+    model.update(Msg::ShowItems(REPOSITORY.parse().unwrap()));
+    model
+}
+
+#[test]
+fn an_item_opens_on_its_forge_from_the_cursor_which_stays_among_the_items() {
+    let (mut shell, mut model) = (in_thread(), with_items());
+    press(&mut shell, &mut model, &typed("jjj"));
+    assert_eq!(shell.items.cursor, 1);
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &typed("o")) else {
+        panic!("expected the issue to open");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::OpenUrl(url)] if url.ends_with("/3")),
+        "{sent:?}"
+    );
+    press(&mut shell, &mut model, &typed("gg"));
+    assert_eq!(shell.items.cursor, 0);
+    press(&mut shell, &mut model, &typed("h"));
+    assert_eq!(shell.focus, Focus::Sidebar);
+}
+
+#[test]
+fn o_on_a_project_shows_its_open_items() {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    let mut shell = Shell::default();
+    press(&mut shell, &mut model, &typed("o"));
+    assert_eq!(shell.focus, Focus::Thread);
+    assert!(
+        matches!(model.screen().main, quay_core::views::Main::Items(_)),
+        "the project's open items show"
+    );
+}
+
+#[test]
+fn the_settings_change_from_the_cursor_and_close_on_escape() {
+    use quay_core::views::settings::Control;
+    let (mut shell, mut model) = (in_thread(), shown());
+    model.update(Msg::OpenSettings);
+    let value =
+        |model: &Model, row: usize| match &model.screen().settings.unwrap().rows[row].control {
+            Control::Toggle { on, .. } => on.to_string(),
+            Control::Choice { options } => {
+                let selected = options.iter().position(|option| option.selected);
+                format!("{selected:?}")
+            }
+        };
+    let (theme, shows_done) = (value(&model, 0), value(&model, 1));
+    press(&mut shell, &mut model, &typed("l"));
+    assert_ne!(value(&model, 0), theme);
+    press(&mut shell, &mut model, &typed("h"));
+    assert_eq!(value(&model, 0), theme);
+    press(&mut shell, &mut model, &typed("jjj"));
+    press(&mut shell, &mut model, &[key(KeyCode::Enter)]);
+    assert_ne!(value(&model, 1), shows_done);
+    press(&mut shell, &mut model, &typed("i"));
+    assert_eq!(composed(&model), "", "the settings take the keys");
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    assert!(model.screen().settings.is_none());
+}
+
+/// A model with a proposal whose space is gone, so no thread shows it.
+fn with_orphaned_request() -> Model {
+    use quay_core::fixtures::{at, issue_proposal};
+    let proposal = Record::Approval(Box::new(issue_proposal("w1", 1, 3)));
+    let gone = space(workspace("w1", 1, "fix", 0));
+    let mut model = model_with(vec![gone.clone(), proposal]);
+    model.update(Msg::Records {
+        source: quay_core::replica::Source::local(),
+        update: shoal_protocol::subscriptions::Update::Removed(gone.key()),
+        at: at(NOW),
+    });
+    model
+}
+
+#[test]
+fn a_request_without_a_thread_is_decided_over_the_view() {
+    let (mut shell, mut model) = (Shell::default(), with_orphaned_request());
+    press(&mut shell, &mut model, &[control('r')]);
+    assert!(shell.requests.open);
+    press(&mut shell, &mut model, &typed("j"));
+    assert_eq!((shell.requests.choice, shell.sidebar.cursor), (1, 0));
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &typed("y")) else {
+        panic!("expected a decision");
+    };
+    assert!(
+        matches!(&sent[..], [Msg::Decide { approve: true, .. }]),
+        "{sent:?}"
+    );
+    press(&mut shell, &mut model, &[key(KeyCode::Esc)]);
+    assert!(!shell.requests.open);
+}
+
+#[test]
+fn ctrl_r_shows_nothing_where_no_request_waits_without_a_thread() {
+    let (mut shell, mut model) = (in_thread(), shown());
+    press(&mut shell, &mut model, &[control('r')]);
+    assert!(!shell.requests.open);
+}
+
+/// A model that shows the thread of a space whose session it holds from
+/// its second page on.
+fn holding_the_end_of_a_session() -> Model {
+    use quay_core::fixtures::{followed_session, replied, session_end};
+    let mut model = shown();
+    model.update(followed_session("w1", "one"));
+    model.update(Msg::SessionEvents {
+        space: "w1".into(),
+        events: session_end(vec![replied("end")]),
+    });
+    model
+}
+
+#[test]
+fn scrolling_up_from_the_top_of_the_session_reads_earlier_in_it() {
+    let (mut shell, mut model) = (in_thread(), holding_the_end_of_a_session());
+    let sends = |outcome: Outcome| match outcome {
+        Outcome::Send(sent) => sent,
+        Outcome::Quit => panic!("expected to go on"),
+    };
+    assert!(sends(press(&mut shell, &mut model, &typed("k"))).is_empty());
+    shell.thread.at_top = true;
+    assert!(sends(press(&mut shell, &mut model, &typed("j"))).is_empty());
+    let sent = sends(press(&mut shell, &mut model, &typed("k")));
+    assert!(
+        matches!(&sent[..], [Msg::ReadEarlierSession(space)] if space.as_str() == "w1"),
+        "{sent:?}"
+    );
+    let again = sends(press(&mut shell, &mut model, &typed("gg")));
+    assert!(again.is_empty(), "the read is under way: {again:?}");
+}
+
+#[test]
+fn a_threads_tab_reads_nothing_of_the_session() {
+    let (mut shell, mut model) = (in_thread(), holding_the_end_of_a_session());
+    press(&mut shell, &mut model, &typed("gt"));
+    shell.thread.at_top = true;
+    let Outcome::Send(sent) = press(&mut shell, &mut model, &typed("k")) else {
+        panic!("expected to go on");
+    };
+    assert!(sent.is_empty(), "{sent:?}");
+}
+
+#[test]
+fn n_on_a_project_drafts_a_thread_and_types_into_it() {
+    let (mut shell, mut model) = (Shell::default(), shown());
+    press(&mut shell, &mut model, &typed("gg"));
+    press(&mut shell, &mut model, &typed("nFix it"));
+    assert_eq!(shell.focus, Focus::Thread);
+    let quay_core::views::Main::Draft(draft) = model.screen().main else {
+        panic!("expected a draft");
+    };
+    assert_eq!(draft.composer.text, "Fix it");
+}
