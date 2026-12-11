@@ -1,6 +1,3 @@
-/// Defines `$name` as an ID held as text, serialized and stored as that text.
-/// It does not dereference to `str`: code that uses it as text says so with
-/// `as_str()` or an `AsRef` impl.
 macro_rules! text_id {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
@@ -59,15 +56,12 @@ macro_rules! text_id {
             }
         }
 
-        /// Text Shoal recorded or passed itself, such as an environment
-        /// variable, so the conversion checks nothing.
         impl From<String> for $name {
             fn from(id: String) -> Self {
                 Self(id)
             }
         }
 
-        /// An argument Shoal passes itself, as clap parses it.
         impl std::str::FromStr for $name {
             type Err = std::convert::Infallible;
 
@@ -76,7 +70,6 @@ macro_rules! text_id {
             }
         }
 
-        /// IDs tests write as literals.
         #[cfg(any(test, feature = "test-support"))]
         impl From<&str> for $name {
             fn from(value: &str) -> Self {
@@ -152,8 +145,6 @@ macro_rules! text_id {
 
 pub(crate) use text_id;
 
-/// Defines `$name` as a number that counts things of one kind, held as the
-/// unsigned integer `$inner` and stored as SQLite's integer.
 macro_rules! number {
     ($(#[$meta:meta])* $name:ident($inner:ty)) => {
         $(#[$meta])*
@@ -183,7 +174,6 @@ macro_rules! number {
                 self.0
             }
 
-            /// The smallest number from 1 that `held` lacks.
             pub fn smallest_free(held: impl IntoIterator<Item = Self>) -> Self {
                 let free = crate::numbers::smallest_free(held.into_iter().map(|number| u64::from(number.0)));
                 Self(<$inner>::try_from(free).expect("a number is free below the type's limit"))
@@ -198,7 +188,6 @@ macro_rules! number {
             }
         }
 
-        /// Numbers tests write as literals.
         #[cfg(any(test, feature = "test-support"))]
         impl From<$inner> for $name {
             fn from(number: $inner) -> Self {
@@ -240,8 +229,6 @@ macro_rules! number {
 
 pub(crate) use number;
 
-/// Prints `$name`, a [`number`], as its digits, for a number that no
-/// selector names.
 macro_rules! digits_display {
     ($name:ident) => {
         impl std::fmt::Display for $name {
