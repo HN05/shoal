@@ -1,0 +1,29 @@
+[package]
+name = "quay-tui"
+version = "0.1.0"
+description = "Quay's terminal client: a ratatui shell over the core's view models"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crossterm = { workspace = true, features = ["event-stream"] }
+futures-util.workspace = true
+pulldown-cmark.workspace = true
+quay-core.workspace = true
+quay-native.workspace = true
+ratatui.workspace = true
+rustix = { workspace = true, features = ["event", "stdio"] }
+shoal-client.workspace = true
+shoal-protocol.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+unicode-width.workspace = true
+
+[dev-dependencies]
+quay-core = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true

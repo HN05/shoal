@@ -16,6 +16,7 @@ arc-swap = "1"
 backon = { version = "1.7", default-features = false, features = ["std", "tokio-sleep"] }
 base64 = "0.23"
 clap = "4"
+crossterm = "0.29"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 hex = "0.4"
 jsonschema = { version = "0.65", default-features = false }
@@ -25,8 +26,12 @@ libc = "0.2"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-io-kit = { version = "0.3.2", default-features = false }
 percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }
+quay-native = { path = "crates/quay-native" }
+quay-tui = { path = "crates/quay-tui" }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
 rmp-serde = "1"
 rmpv = "1"
 rusqlite = "0.43.0"
