@@ -2,13 +2,14 @@ use serde_json::{Value, json};
 use shoal_acp::{Field, Input};
 
 /// The checks of the input for `field`, labelled `label`, whose value is
-/// at `path`: that a required one is filled, and that a value entered
-/// keeps to the field's bounds, pattern and format.
+/// at `path`: that a required one is filled where its schema refuses an
+/// empty value, and that a value entered keeps to the field's bounds,
+/// pattern and format.
 pub(super) fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
     let required = field.required;
     let filled = json!({"@call": "required", "args": {"value": path}});
     let mut checks = Vec::new();
-    if required && !matches!(field.input, Input::Boolean { .. }) {
+    if required && !accepts_empty(&field.input) {
         checks.push(json!({"condition": filled, "message": format!("{label} is required.")}));
     }
     for (condition, problem) in constraints(&field.input, path) {
@@ -22,6 +23,19 @@ pub(super) fn checks(field: &Field, label: &str, path: &Value) -> Vec<Value> {
         checks.push(json!({"condition": condition, "message": format!("{label} {problem}.")}));
     }
     checks
+}
+
+/// Whether the schema of `input` accepts the empty value an untouched input
+/// gives, as a box that stays unticked, a text without a least length and a
+/// multi-select without a least count do. A required field still has to be
+/// present, which an untouched input is.
+fn accepts_empty(input: &Input) -> bool {
+    match input {
+        Input::Boolean { .. } => true,
+        Input::Text { min_length, .. } => min_length.unwrap_or(0) == 0,
+        Input::Choices { min_items, .. } => min_items.unwrap_or(0) == 0,
+        Input::Number { .. } | Input::Integer { .. } | Input::Choice { .. } => false,
+    }
 }
 
 /// The calls that check what `input` constrains of a value at `path`,

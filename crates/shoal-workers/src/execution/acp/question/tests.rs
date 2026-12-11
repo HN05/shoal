@@ -289,3 +289,33 @@ fn a_form_whose_pattern_shoal_cannot_run_is_not_asked() {
     let reply = answer_to(&long, answers.iter(), false, 4);
     assert_eq!(reply, Some(ElicitationAnswer::Decline));
 }
+
+#[test]
+fn a_required_field_whose_schema_allows_it_may_be_empty() {
+    let text = Input::Text {
+        min_length: None,
+        max_length: None,
+        pattern: None,
+        email: false,
+        default: None,
+    };
+    let tags = Input::Choices {
+        options: choices(),
+        min_items: None,
+        max_items: None,
+        default: Vec::new(),
+    };
+    let form = form(vec![field("note", true, text), field("tags", true, tags)]);
+    let (_, post) = question("Anything?", &form);
+    let surface = post.ui.expect("the question offers a surface");
+    let given = json!({"note": "", "tags": []});
+    let resolved = surface.resolve(SUBMIT, given.as_object().cloned().unwrap_or_default());
+    assert!(resolved.is_ok(), "{resolved:?}");
+    let answers = [answer(4, SUBMIT, given)];
+    let reply = answer_to(&form, answers.iter(), false, 4);
+    let expected = [
+        ("note".to_owned(), Given::Text(String::new())),
+        ("tags".to_owned(), Given::Texts(Vec::new())),
+    ];
+    assert_eq!(reply, Some(ElicitationAnswer::Accept(expected.into())));
+}

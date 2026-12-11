@@ -238,7 +238,10 @@ fn answered(
     }
     let mut entered = BTreeMap::new();
     for field in &form.fields {
-        let given = (values.get(&field.key)).filter(|given| !left_empty(given));
+        let given = (values.get(&field.key)).filter(|given| match field.required {
+            true => !given.is_null(),
+            false => !left_empty(given),
+        });
         match given.map(|given| value(&field.input, given)) {
             Some(Some(value)) => {
                 entered.insert(field.key.clone(), value);
