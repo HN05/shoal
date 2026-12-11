@@ -2,7 +2,13 @@ use shoal_acp::{Handler as _, PermissionKind, PermissionOption};
 
 use shoal_protocol::tool_calls::ToolCallVerdict;
 
-use super::{super::asks::stand_in::Scripted, *};
+use super::{
+    super::{
+        answers::Interrupt,
+        asks::stand_in::{Asked, Scripted},
+    },
+    *,
+};
 
 type Received = tokio::sync::mpsc::UnboundedReceiver<(Report, std::time::SystemTime)>;
 
@@ -129,4 +135,59 @@ async fn the_agent_waits_until_its_last_request_is_answered() {
     later.await;
     let working = received.recv().await.map(|(report, _)| report);
     assert_eq!(working, Some(Report::State(AgentState::Working)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_of_an_earlier_turn_keeps_no_later_one_waiting() {
+    let directory = tempfile::tempdir().unwrap();
+    let (reports, mut received) = Reports::to_test();
+    let (asks, mut asked) = Scripted::new();
+    let second = std::time::Duration::from_secs(1);
+    let asks = (asks.with_late_verdict(second * 10, ToolCallVerdict::Allow))
+        .with_late_verdict(second * 2, ToolCallVerdict::Allow);
+    let (interrupts, unsettled) = (Interrupts::new(), Unsettled::new());
+    let conversation = Conversation::new(
+        directory.path(),
+        reports,
+        Arc::new(asks),
+        interrupts.clone(),
+        unsettled,
+    );
+    let request = |id: &str| Permission {
+        session_id: "s1".into(),
+        tool_call_id: id.into(),
+        title: None,
+        kind: None,
+        input: None,
+        options: vec![PermissionOption {
+            id: "once".into(),
+            kind: Some(PermissionKind::AllowOnce),
+        }],
+    };
+    let earlier = conversation.permission(request("call-1"));
+    // The earlier request asks the daemon before its turn ends, so that
+    // what it withdraws overlaps the later turn.
+    let first = asked.recv().await;
+    assert_eq!(first, Some(Asked::ToolCall("call-1".into())));
+    interrupts.interrupt(Interrupt::TurnEnded);
+    interrupts.begin();
+    let later = conversation.permission(request("call-2"));
+    later.await;
+    let mut states = Vec::new();
+    while let Ok((report, _)) = received.try_recv() {
+        states.push(report);
+    }
+    assert_eq!(
+        states,
+        [
+            Report::State(AgentState::Waiting),
+            Report::State(AgentState::Waiting),
+            Report::State(AgentState::Working)
+        ]
+    );
+    earlier.await;
+    assert!(
+        received.try_recv().is_err(),
+        "the earlier turn reported again"
+    );
 }

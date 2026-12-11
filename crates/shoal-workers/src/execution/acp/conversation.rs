@@ -25,6 +25,7 @@ pub(super) struct Conversation {
     asks: Arc<dyn Asks>,
     interrupts: Interrupts,
     unsettled: Unsettled,
+    awaiting: Awaiting,
     /// The agent's message in the running turn so far.
     message: Mutex<String>,
 }
@@ -47,6 +48,7 @@ impl Conversation {
             asks,
             interrupts,
             unsettled,
+            awaiting: Awaiting::default(),
             message: Mutex::default(),
         }
     }
@@ -68,8 +70,8 @@ impl Conversation {
     }
 
     /// `answer`, or `failed` where it fails, while which the agent waits,
-    /// and after which it works on once no other request waits, unless an
-    /// interrupt came first, which ends its turn.
+    /// and after which it works on once no other request of its turn waits,
+    /// unless an interrupt came first, which ends its turn.
     fn waiting<T: Send + 'static>(
         &self,
         answer: impl std::future::Future<Output = T> + Send + 'static,
@@ -77,16 +79,46 @@ impl Conversation {
     ) -> BoxFuture<'static, T> {
         self.reports.send(Report::State(AgentState::Waiting));
         let (reports, interrupts) = (self.reports.clone(), self.interrupts.clone());
-        let interrupted = interrupts.count();
-        let unsettled = self.unsettled.clone();
-        let answer = unsettled.answer(answer, failed);
+        let turn = interrupts.count();
+        let awaiting = self.awaiting.clone();
+        awaiting.begin(turn);
+        let answer = self.unsettled.answer(answer, failed);
         Box::pin(async move {
             let answer = answer.await;
-            if interrupts.count() == interrupted && unsettled.count() == 0 {
+            if awaiting.answered(turn) && interrupts.count() == turn {
                 reports.send(Report::State(AgentState::Working));
             }
             answer
         })
+    }
+}
+
+/// How many requests of the agent's latest turn wait for their answers,
+/// with that turn, named by how many interrupts came before it. A request
+/// of an earlier turn, which still withdraws what it left open, waits for
+/// no input.
+#[derive(Clone, Default)]
+struct Awaiting(Arc<Mutex<(usize, usize)>>);
+
+impl Awaiting {
+    /// A request of the turn `turn` waits.
+    fn begin(&self, turn: usize) {
+        let mut awaiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if awaiting.0 != turn {
+            *awaiting = (turn, 0);
+        }
+        awaiting.1 += 1;
+    }
+
+    /// A request of the turn `turn` is answered; whether none of that turn,
+    /// still the latest, waits now.
+    fn answered(&self, turn: usize) -> bool {
+        let mut awaiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if awaiting.0 != turn {
+            return false;
+        }
+        awaiting.1 = awaiting.1.saturating_sub(1);
+        awaiting.1 == 0
     }
 }
 
