@@ -813,6 +813,7 @@ async fn prepare_agent_launch(
         push_gate,
         secrets,
         output: has_agent.then(|| env::agent_output(caller.env)).flatten(),
+        python: has_agent.then(|| paths.state.clone()),
         integration: agent.map(|agent| settings.integration(&agent.name)),
         environment: agent
             .map(|agent| settings.launch(&agent.name).environment_with(&agent.model))
@@ -848,6 +849,7 @@ async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<A
         push_gate: prepare_push_gate(caller.paths, workspace, None).await?,
         secrets: Default::default(),
         output: None,
+        python: None,
         integration: None,
         environment: Default::default(),
         home: caller.paths.home.clone(),

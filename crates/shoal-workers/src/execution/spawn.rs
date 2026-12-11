@@ -20,6 +20,7 @@ use crate::{
     paths::Paths,
 };
 use shoal_core::execution::Terminal;
+use shoal_core::python::SEARCH_PATH;
 use shoal_protocol::transcripts::AgentEnvironment;
 use shoal_protocol::{
     config::value::{Value, ValueKey},
@@ -36,6 +37,8 @@ pub(super) struct AgentLaunch {
     pub(super) push_gate: super::agent_git::push_gate::Launch,
     pub(super) secrets: shoal_core::secrets::Launch,
     pub(super) output: Option<(&'static str, &'static str)>,
+    /// The state directory whose Python package the agent imports.
+    pub(super) python: Option<PathBuf>,
     /// The agent's integration, which launch profiles share with their base.
     pub(super) integration: Option<crate::ai::IntegrationKind>,
     /// What the agent's `[agents.<name>]` entry changes in its environment, last.
@@ -310,9 +313,24 @@ impl AgentLaunch {
     /// default and, when its proxy runs, the defaults that go with it.
     fn apply_defaults(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         command.envs(self.output);
+        if let Some(state) = &self.python {
+            command.env(SEARCH_PATH, self.python_search_path(state, environment));
+        }
         if self.proxy.is_some() {
             command.envs(self.proxy_defaults(environment));
         }
+    }
+
+    /// The search path that imports Shoal's Python package last, after what
+    /// the workspace's `environment` names, else what the wrapper inherited.
+    fn python_search_path(
+        &self,
+        state: &Path,
+        environment: &BTreeMap<String, OsString>,
+    ) -> OsString {
+        let current = (environment.get(SEARCH_PATH).map(OsString::as_os_str))
+            .or_else(|| self.inherited.var_os(SEARCH_PATH));
+        shoal_core::python::search_path(current, state)
     }
 
     /// Give `command` the key its running proxy wants.
