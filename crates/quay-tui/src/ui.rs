@@ -1,3 +1,4 @@
+mod markdown;
 mod text;
 mod theme;
 
