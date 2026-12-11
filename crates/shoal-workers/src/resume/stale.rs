@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::{client::connection::CommandPaths, state::ExecutionState};
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_protocol::recovery::ReconcileOptions;
+use shoal_protocol::recovery::{ExecutionReport, ReconcileOptions};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::Inspection;
 
@@ -54,12 +54,19 @@ pub async fn reconcile(
         .next()
         .context("daemon returned no reconciliation report")?;
     ensure!(
-        report
-            .executions
-            .iter()
-            .find(|execution| execution.id == *selected)
-            .is_some_and(|execution| execution.cleared),
+        resolved(&report.executions, selected),
         "selected execution is still unresolved; stop what remains of it with shoal stop, then restore again"
     );
     Ok(())
 }
+
+/// Whether the repair resolved `selected`: it cleared it, or the daemon's
+/// own reconciliation after a restart had already forgotten it.
+fn resolved(executions: &[ExecutionReport], selected: &ExecutionId) -> bool {
+    (executions.iter())
+        .find(|execution| execution.id == *selected)
+        .is_none_or(|execution| execution.cleared)
+}
+
+#[cfg(test)]
+mod tests;
