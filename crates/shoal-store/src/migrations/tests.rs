@@ -186,6 +186,7 @@ fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
 }
 
 mod repository_numbers;
+mod run_ends;
 mod schema;
 mod step_numbers;
 mod system_space;

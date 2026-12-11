@@ -463,6 +463,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "end": {
+          "$ref": "#/$defs/RunEnd"
+        },
         "estimate": {
           "anyOf": [
             {
@@ -480,16 +483,13 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
-        },
-        "whole": {
-          "type": "boolean"
         }
       },
       "required": [
         "command",
         "peak",
         "duration_ms",
-        "whole"
+        "end"
       ],
       "type": "object"
     },
@@ -2564,6 +2564,13 @@
         "url"
       ],
       "type": "object"
+    },
+    "RunEnd": {
+      "enum": [
+        "finished",
+        "stopped"
+      ],
+      "type": "string"
     },
     "SessionCopy": {
       "properties": {

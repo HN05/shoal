@@ -3248,9 +3248,9 @@
         "named": "test"
       },
       "duration_ms": 61000,
+      "end": "finished",
       "oom_killed": true,
-      "peak": 2147483648,
-      "whole": true
+      "peak": 2147483648
     },
     "created_at": 1795900244,
     "error": null,
@@ -3275,8 +3275,8 @@
         ]
       },
       "duration_ms": 5000,
-      "peak": 1073741824,
-      "whole": false
+      "end": "stopped",
+      "peak": 1073741824
     },
     "created_at": 1795900245,
     "error": null,
@@ -3298,12 +3298,12 @@
         "named": "build"
       },
       "duration_ms": 30000,
+      "end": "finished",
       "estimate": {
         "memory": 1073741824,
         "source": "own"
       },
-      "peak": 1610612736,
-      "whole": true
+      "peak": 1610612736
     },
     "created_at": 1795900246,
     "error": null,
@@ -3325,12 +3325,12 @@
         "named": "build"
       },
       "duration_ms": 30000,
+      "end": "finished",
       "estimate": {
         "memory": 1073741824,
         "source": "family"
       },
-      "peak": 1610612736,
-      "whole": true
+      "peak": 1610612736
     },
     "created_at": 1795900247,
     "error": null,
@@ -3352,12 +3352,12 @@
         "named": "build"
       },
       "duration_ms": 30000,
+      "end": "finished",
       "estimate": {
         "memory": 1073741824,
         "source": "repository"
       },
-      "peak": 1610612736,
-      "whole": true
+      "peak": 1610612736
     },
     "created_at": 1795900248,
     "error": null,
@@ -3379,6 +3379,7 @@
         "named": "build"
       },
       "duration_ms": 30000,
+      "end": "finished",
       "estimate": {
         "duration": {
           "errors": "family",
@@ -3393,8 +3394,7 @@
         "memory": 1342177280,
         "source": "own"
       },
-      "peak": 1610612736,
-      "whole": true
+      "peak": 1610612736
     },
     "created_at": 1795900249,
     "error": null,

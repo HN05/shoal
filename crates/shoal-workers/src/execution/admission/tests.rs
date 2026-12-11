@@ -5,6 +5,7 @@ use shoal_protocol::{
     model::HeldBy,
     paths::Paths,
     protocol::{self, Body, Method, Operation, QueueMethod, Request, Response},
+    runs::RunEnd,
 };
 use tokio::{io::BufReader, net::UnixListener};
 
@@ -46,7 +47,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
             report: "run".into(),
             peak: ByteCount(1),
             duration_ms: 1,
-            whole: true,
+            end: RunEnd::Finished,
             succeeded: true,
             oom_killed: false,
         };

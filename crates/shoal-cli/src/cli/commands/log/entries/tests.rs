@@ -218,7 +218,7 @@ fn a_command_s_run_names_the_estimate_it_was_admitted_at() {
     let gib = 1u64 << 30;
     let ran = |estimate: serde_json::Value| {
         let mut command = serde_json::json!({"command": {"argv": ["cargo", "nextest", "run"]},
-            "peak": 7 * gib, "duration_ms": 192_000, "whole": true});
+            "peak": 7 * gib, "duration_ms": 192_000, "end": "finished"});
         if !estimate.is_null() {
             command["estimate"] = estimate;
         }

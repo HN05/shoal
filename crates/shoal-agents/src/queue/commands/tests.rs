@@ -11,7 +11,7 @@ use shoal_protocol::{
     model::Workspace,
     protocol::{Body, Response},
     runs::{
-        AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, EstimateSource, Margin,
+        AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, EstimateSource, Margin, RunEnd,
         RunReport,
     },
     space_names::SpaceSelector,
@@ -126,7 +126,7 @@ fn reported_run(report: &str, peak: u64) -> RunReport {
         report: report.into(),
         peak: ByteCount(peak),
         duration_ms: 60_000,
-        whole: true,
+        end: RunEnd::Finished,
         succeeded: true,
         oom_killed: false,
     }

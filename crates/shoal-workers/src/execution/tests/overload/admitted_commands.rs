@@ -4,7 +4,7 @@ use super::*;
 use shoal_protocol::{
     events::SpaceEvent,
     log::{LogEntry, LogFilter},
-    runs::CommandKey,
+    runs::{CommandKey, RunEnd},
 };
 
 use crate::execution::CommandRun;
@@ -78,7 +78,10 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
     assert_eq!(bounded(command).await.unwrap().unwrap(), 0);
     assert_eq!(runs(&workspace), 2);
     // The space's log keeps both runs, the stopped one cut short.
-    assert_eq!(command_runs(&manager, &workspace).await, [false, true]);
+    assert_eq!(
+        command_runs(&manager, &workspace).await,
+        [RunEnd::Stopped, RunEnd::Finished]
+    );
     serving.abort();
 }
 
@@ -104,9 +107,8 @@ async fn nested_command_child() {
     std::process::exit(code);
 }
 
-/// The `Command ran` entries of `workspace`'s log, by whether each ran
-/// whole.
-async fn command_runs(manager: &Manager, workspace: &crate::model::Workspace) -> Vec<bool> {
+/// How each `Command ran` entry of `workspace`'s log ended.
+async fn command_runs(manager: &Manager, workspace: &crate::model::Workspace) -> Vec<RunEnd> {
     let user = crate::client::connection::Connector {
         paths: manager.paths.clone(),
         scope: None,
@@ -116,7 +118,7 @@ async fn command_runs(manager: &Manager, workspace: &crate::model::Workspace) ->
     (log.await.unwrap().into_iter())
         .filter_map(|entry| match entry {
             LogEntry::Event(event) => match event.details.event {
-                SpaceEvent::CommandRan { command } => Some(command.whole),
+                SpaceEvent::CommandRan { command } => Some(command.end),
                 _ => None,
             },
             _ => None,

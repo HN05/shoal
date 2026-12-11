@@ -537,9 +537,7 @@ pub struct CommandRanEvent {
     pub command: crate::runs::CommandKey,
     pub peak: ByteCount,
     pub duration_ms: u64,
-    /// Whether it ran to its own end, rather than being stopped or
-    /// interrupted.
-    pub whole: bool,
+    pub end: crate::runs::RunEnd,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub oom_killed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

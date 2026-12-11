@@ -178,15 +178,14 @@ pub enum RunReport {
         memory: ByteCount,
         swapped: ByteCount,
     },
-    /// `whole` says the run ended on its own rather than being stopped or
-    /// interrupted, `succeeded` that it exited with status 0. `report`
-    /// names this report, which the daemon records once however often the
-    /// wrapper sends it.
+    /// `succeeded` says it exited with status 0. `report` names this
+    /// report, which the daemon records once however often the wrapper
+    /// sends it.
     Ran {
         report: ReportId,
         peak: ByteCount,
         duration_ms: u64,
-        whole: bool,
+        end: RunEnd,
         #[serde(default)]
         succeeded: bool,
         oom_killed: bool,
@@ -204,6 +203,13 @@ impl RunReport {
             }
         )
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunEnd {
+    Finished,
+    Stopped,
 }
 
 fn is_zero(bytes: &ByteCount) -> bool {

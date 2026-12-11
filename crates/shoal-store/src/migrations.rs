@@ -18,6 +18,7 @@ mod records;
 mod removal_parents;
 mod removed_worktrees;
 mod repository_records;
+mod run_ends;
 mod step_numbers;
 
 /// The core schema.
@@ -45,7 +46,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 470;
+pub const SCHEMA_VERSION: i64 = 471;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -196,6 +197,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         470,
         include_str!("migrations/0470_parent_records.sql"),
         Some(Step::Before(records::move_parent_links)),
+    ),
+    (
+        471,
+        include_str!("migrations/0471_run_ends.sql"),
+        Some(Step::Before(run_ends::name_run_ends)),
     ),
 ];
 

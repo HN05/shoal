@@ -15,6 +15,7 @@ use shoal_protocol::{
     },
     log::LogEntry,
     progress::Progress,
+    runs::RunEnd,
 };
 
 pub(super) const LABEL_WIDTH: usize = "Approval requested".len();
@@ -472,7 +473,7 @@ fn command(ran: &CommandRanEvent) -> String {
     );
     if ran.oom_killed {
         text += ", the OOM killer killed a process of it";
-    } else if !ran.whole {
+    } else if ran.end == RunEnd::Stopped {
         text += ", stopped";
     }
     if let Some(estimate) = &ran.estimate {

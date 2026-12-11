@@ -433,20 +433,20 @@ fn work(log: &mut Log) {
         "duration_ms": 61000,
         "oom_killed": true,
         "peak": 2147483648_u64,
-        "whole": true,
+        "end": "finished",
     }}));
     log.event(json!({"kind": "command_ran", "command": {
         "command": {"argv": ["cargo", "build"]},
         "duration_ms": 5000,
         "peak": 1073741824,
-        "whole": false,
+        "end": "stopped",
     }}));
     for source in ["own", "family", "repository"] {
         log.event(json!({"kind": "command_ran", "command": {
             "command": {"named": "build"},
             "duration_ms": 30000,
             "peak": 1610612736,
-            "whole": true,
+            "end": "finished",
             "estimate": {"memory": 1073741824, "source": source},
         }}));
     }
@@ -454,7 +454,7 @@ fn work(log: &mut Log) {
         "command": {"named": "build"},
         "duration_ms": 30000,
         "peak": 1610612736,
-        "whole": true,
+        "end": "finished",
         "estimate": {"memory": 1342177280, "source": "own",
             "margin": {"memory": 268435456, "errors": "family"},
             "duration": {"seconds": 40, "margin": 10, "source": "own", "errors": "family"}},

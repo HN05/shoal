@@ -17,7 +17,7 @@ use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunEnd, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -369,7 +369,7 @@ impl Agents {
             report,
             peak,
             duration_ms,
-            whole,
+            end,
             oom_killed,
             ..
         } = ran
@@ -380,7 +380,7 @@ impl Agents {
             ended_at: UnixTime::now(),
             peak_memory: peak.0,
             duration: Duration::from_millis(duration_ms),
-            whole,
+            whole: end == RunEnd::Finished,
             oom_killed,
             estimate: kept.estimate,
             pauses: kept.pauses,
@@ -390,7 +390,7 @@ impl Agents {
             command: command.clone(),
             peak,
             duration_ms,
-            whole,
+            end,
             oom_killed,
             estimate: admitting.estimate,
         };

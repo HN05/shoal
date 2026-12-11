@@ -319,6 +319,7 @@
         "named": "test"
       },
       "duration_ms": 1200,
+      "end": "finished",
       "estimate": {
         "duration": {
           "errors": "repository",
@@ -334,8 +335,7 @@
         "source": "own"
       },
       "oom_killed": true,
-      "peak": 4096,
-      "whole": true
+      "peak": 4096
     },
     "error": null,
     "kind": "command_ran",
@@ -357,8 +357,8 @@
         ]
       },
       "duration_ms": 900,
-      "peak": 2048,
-      "whole": false
+      "end": "stopped",
+      "peak": 2048
     },
     "error": null,
     "kind": "command_ran",
@@ -1816,12 +1816,12 @@
         "named": "lint"
       },
       "duration_ms": 300,
+      "end": "finished",
       "estimate": {
         "memory": 2000,
         "source": "family"
       },
-      "peak": 1024,
-      "whole": true
+      "peak": 1024
     },
     "error": null,
     "kind": "command_ran",
@@ -1840,12 +1840,12 @@
         "named": "lint"
       },
       "duration_ms": 300,
+      "end": "finished",
       "estimate": {
         "memory": 2000,
         "source": "repository"
       },
-      "peak": 1024,
-      "whole": true
+      "peak": 1024
     },
     "error": null,
     "kind": "command_ran",

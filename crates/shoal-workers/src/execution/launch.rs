@@ -40,7 +40,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::approvals::Undecided;
 use shoal_protocol::byte_counts::ByteCount;
 use shoal_protocol::protocol::ScopeMemory;
-use shoal_protocol::runs::RunReport;
+use shoal_protocol::runs::{RunEnd, RunReport};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A tracked execution the daemon recorded, with the command it runs next and
@@ -85,15 +85,19 @@ pub(super) async fn run_tracked(
 }
 
 /// The end of an admitted command's run that ended with `outcome` after
-/// `took`, its scope or tree having recorded `memory`: whole only when the
-/// command ended on its own.
+/// `took`, its scope or tree having recorded `memory`: finished only when
+/// the command ended on its own.
 fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunReport {
     let memory = memory.unwrap_or_default();
     RunReport::Ran {
         report: ReportId::generate(),
         peak: ByteCount(memory.peak),
         duration_ms: took.as_millis().try_into().unwrap_or(u64::MAX),
-        whole: matches!(outcome, Outcome::Exited(_)),
+        end: if matches!(outcome, Outcome::Exited(_)) {
+            RunEnd::Finished
+        } else {
+            RunEnd::Stopped
+        },
         succeeded: matches!(outcome, Outcome::Exited(0)),
         oom_killed: memory.oom_kills > 0,
     }

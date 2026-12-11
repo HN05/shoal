@@ -106,7 +106,7 @@ fn space_events() -> Vec<Value> {
         ),
         workspace(
             json!({"kind": "command_ran", "command": {"command": {"named": "test"},
-            "duration_ms": 1200, "peak": 4096, "whole": true, "oom_killed": true,
+            "duration_ms": 1200, "peak": 4096, "end": "finished", "oom_killed": true,
             "estimate": {"memory": 4000, "source": "own",
             "margin": {"memory": 500, "errors": "family"},
             "duration": {"seconds": 90, "margin": 30, "source": "family",
@@ -114,7 +114,7 @@ fn space_events() -> Vec<Value> {
         ),
         workspace(json!({"kind": "command_ran", "command": {
             "command": {"argv": ["cargo", "build"]}, "duration_ms": 900, "peak": 2048,
-            "whole": false}})),
+            "end": "stopped"}})),
         workspace(json!({"kind": "no_merge_runs", "merge": {"commit": "abc",
             "pr": "https://forge.example/team/repo/pulls/12"}})),
         workspace(json!({"kind": "no_merge_runs", "merge": {"commit": "def"}})),
@@ -305,7 +305,7 @@ fn space_events() -> Vec<Value> {
     events.extend(["family", "repository"].map(|source| {
         workspace(
             json!({"kind": "command_ran", "command": {"command": {"named": "lint"},
-            "duration_ms": 300, "peak": 1024, "whole": true,
+            "duration_ms": 300, "peak": 1024, "end": "finished",
             "estimate": {"memory": 2000, "source": source}}}),
         )
     }));

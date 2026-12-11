@@ -1033,7 +1033,7 @@ class CommandRanEvent:
     command: CommandKey
     peak: int
     duration_ms: int
-    whole: bool
+    end: RunEnd
     oom_killed: Optional[bool] = _runtime.field(absent=None)
     estimate: Optional[Estimate] = _runtime.field(absent=None)
 
@@ -8117,6 +8117,7 @@ ReviewState = Literal["pending", "finished", "cancelled"]
 ReviewState2 = Literal["none", "commented", "approved", "changes_requested"]
 ReviewTarget = Union[ReviewTargetWorkspace, ReviewTargetPr]
 Route = Union[RouteUrl, RouteCommand]
+RunEnd = Literal["finished", "stopped"]
 RunOrigin = Literal["source", "manual"]
 RunOutcome = Literal[
     "started",
