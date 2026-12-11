@@ -14,10 +14,25 @@ macro_rules! text_ref {
             Ord,
             serde::Serialize,
             serde::Deserialize,
-            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(String);
+
+        // By hand: schemars' derive inlines a transparent newtype without a doc, and the
+        // output schemas, with the Python package built from them, name this type.
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn schema_id() -> std::borrow::Cow<'static, str> {
+                concat!(module_path!(), "::", stringify!($name)).into()
+            }
+
+            fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                <String as schemars::JsonSchema>::json_schema(generator)
+            }
+        }
 
         impl $name {
             pub fn as_str(&self) -> &str {

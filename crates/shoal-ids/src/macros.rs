@@ -1,3 +1,25 @@
+// By hand: schemars' derive inlines a transparent newtype without a doc, and the
+// output schemas, with the Python package built from them, name each ID type.
+macro_rules! named_schema {
+    ($name:ident, $inner:ty) => {
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn schema_id() -> std::borrow::Cow<'static, str> {
+                concat!(module_path!(), "::", stringify!($name)).into()
+            }
+
+            fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                <$inner as schemars::JsonSchema>::json_schema(generator)
+            }
+        }
+    };
+}
+
+pub(crate) use named_schema;
+
 macro_rules! text_id {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
@@ -11,10 +33,11 @@ macro_rules! text_id {
             Ord,
             serde::Serialize,
             serde::Deserialize,
-            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(String);
+
+        crate::macros::named_schema!($name, String);
 
         impl $name {
             pub fn generate() -> Self {
@@ -160,10 +183,11 @@ macro_rules! number {
             Ord,
             serde::Serialize,
             serde::Deserialize,
-            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name($inner);
+
+        crate::macros::named_schema!($name, $inner);
 
         impl $name {
             pub const fn new(number: $inner) -> Self {
