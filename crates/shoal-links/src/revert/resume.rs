@@ -4,6 +4,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::log;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::Space;
 use shoal_refs::BranchName;
 
 use super::decide::Event;
@@ -51,16 +52,24 @@ impl Links {
     }
 }
 
-/// The workspace on the branch of `revert`, where a restart cut its
-/// creation off: the branch was free when the revert began, so a workspace
-/// on it is the one the creation made.
+/// The workspace on the branch of `revert` below the space it was opened
+/// from, where a restart cut its creation off: the branch was free when
+/// the revert began, so such a workspace is the one the creation made.
 async fn created_workspace(daemon: &dyn Daemon, revert: &Revert) -> Result<Option<SpaceId>> {
     let (RevertState::Creating, Some(git)) = (revert.state, &revert.record.git) else {
         return Ok(None);
     };
     let branch = BranchName::from(git.name.as_str());
-    daemon
-        .spaces()
-        .branch_owner(&revert.repository, &branch)
-        .await
+    let spaces = daemon.spaces();
+    let Some(owner) = spaces.branch_owner(&revert.repository, &branch).await? else {
+        return Ok(None);
+    };
+    let space = spaces.find_space(&owner).await?;
+    let below = |space: &Space| {
+        space
+            .parent
+            .as_ref()
+            .is_some_and(|parent| parent.id == revert.record.from)
+    };
+    Ok(space.filter(below).map(|space| space.id))
 }
