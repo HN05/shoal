@@ -34,43 +34,6 @@ async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> 
 }
 
 #[tokio::test]
-async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
-    let (_root, manager, parent) = with_workspace().await;
-    let repo = manager
-        .repositories
-        .repository(parent.repository_id())
-        .await
-        .unwrap();
-    let removed = chat(&manager, "notes", "plan", Some(&repo), Some(&parent.id)).await;
-    let selector = SpaceSelector::id(&removed.id);
-    manager
-        .spaces
-        .remove_selected(
-            &*manager,
-            &selector,
-            UnsavedWork::default(),
-            InspectionPolicy::GitOnly,
-        )
-        .await
-        .unwrap();
-
-    let restored = restore_chat(&manager, &removed.id).await;
-    let chat = restored.space;
-    assert_eq!(chat.id, removed.id);
-    assert_eq!(chat.name, removed.name);
-    assert_eq!(chat.mode, removed.mode);
-    assert!(!chat.space_state.runs());
-    assert_eq!(chat.parent.map(|parent| parent.id), Some(parent.id));
-    assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
-    let id = chat.id.clone();
-    let kinds = (manager.store)
-        .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
-        .await
-        .unwrap();
-    assert_eq!(kinds.last().map(String::as_str), Some("restored"));
-}
-
-#[tokio::test]
 async fn a_removed_chat_keeps_its_running_agent_with_its_session() {
     let (_root, manager, parent) = with_workspace().await;
     let repo = manager

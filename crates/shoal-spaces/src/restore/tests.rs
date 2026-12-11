@@ -1432,3 +1432,71 @@ async fn a_workspace_restores_only_with_permissions_the_caller_holds() {
         "{refused:#}"
     );
 }
+
+/// A registered repository with the workspace `parent`, and its chat
+/// `notes` in the `plan` mode below that workspace.
+async fn chat_below_workspace(
+    manager: &Fixture,
+) -> (crate::model::Repository, SpaceId, crate::model::Space) {
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let parent = manager.create_workspace(&repo.id, "parent".into(), None, None, None);
+    let parent = parent.await.unwrap().id;
+    let chat = manager
+        .chat("notes", "plan", Some(&repo), Some(&parent))
+        .await;
+    (repo, parent, chat)
+}
+
+#[tokio::test]
+async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
+    let manager = Fixture::new().await;
+    let (_, parent, removed) = chat_below_workspace(&manager).await;
+    remove(&manager, &removed.id).await;
+
+    let chat = restore_chat(&manager, &removed.id).await.space;
+    assert_eq!(chat.id, removed.id);
+    assert_eq!(chat.name, removed.name);
+    assert_eq!(chat.mode, removed.mode);
+    assert!(!chat.space_state.runs());
+    assert_eq!(chat.parent.map(|parent| parent.id), Some(parent));
+    assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
+    let id = chat.id.clone();
+    let kinds = (manager.store)
+        .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
+        .await
+        .unwrap();
+    assert_eq!(kinds.last().map(String::as_str), Some("restored"));
+}
+
+#[tokio::test]
+async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
+    let manager = Fixture::new().await;
+    let (repo, parent, removed_chat) = chat_below_workspace(&manager).await;
+    remove(&manager, &removed_chat.id).await;
+
+    let removed = manager.spaces.removed_spaces().await.unwrap();
+    let [record] = removed.as_slice() else {
+        panic!("{removed:?}");
+    };
+    assert_eq!(record.space_id, removed_chat.id);
+    assert_eq!(record.repository_id, Some(repo.id.clone()));
+    assert_eq!(
+        record.parent.as_ref().map(|parent| &parent.id),
+        Some(&parent)
+    );
+    assert_eq!(record.cause, EventCause::Manual);
+    assert!(record.expires_at > crate::time::UnixTime::now());
+    assert!(record.worktree.is_none(), "{record:?}");
+    assert_eq!(record.mode.as_ref().map(|mode| mode.as_str()), Some("plan"));
+    // A chat is no workspace to open, export or copy.
+    assert!(
+        manager
+            .spaces
+            .removed_workspaces()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
