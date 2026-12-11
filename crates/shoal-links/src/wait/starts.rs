@@ -38,7 +38,13 @@ pub enum CursorRead {
 struct Latest {
     own: Option<PollStart>,
     taken: Option<UnixTime>,
+    /// Where the daemon's reads stood when the cursor last took one.
+    noted: ReadMark,
 }
+
+/// A point in the daemon's sequence of reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReadMark(u64);
 
 impl Latest {
     fn took(&mut self, read: CursorRead) {
@@ -82,15 +88,25 @@ impl WatchStarts {
         self.reads.fetch_add(1, Ordering::SeqCst)
     }
 
+    /// A mark that every read noted before it is below, and every read
+    /// noted after it is at or above.
+    pub fn mark(&self) -> ReadMark {
+        ReadMark(self.reads.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    fn current(&self) -> ReadMark {
+        ReadMark(self.reads.load(Ordering::SeqCst))
+    }
+
     /// Note that the cursors of the space `id` took each read of an item
     /// in `reads`, as a watch's start or a poll.
     pub fn took<'a>(&self, id: &SpaceId, reads: impl Iterator<Item = (&'a String, CursorRead)>) {
         let mut latest = self.lock();
+        let noted = self.current();
         for (url, read) in reads {
-            latest
-                .entry((id.to_owned(), url.clone()))
-                .or_default()
-                .took(read);
+            let entry = latest.entry((id.to_owned(), url.clone())).or_default();
+            entry.took(read);
+            entry.noted = noted;
         }
     }
 
@@ -118,10 +134,12 @@ impl WatchStarts {
         .collect()
     }
 
-    /// Forget the reads of the spaces other than `spaces`.
-    pub fn keep_spaces(&self, spaces: &[Space]) {
-        let kept = |id: &SpaceId| spaces.iter().any(|space| space.id == *id);
-        self.lock().retain(|(id, _), _| kept(id));
+    /// Forget the reads of the spaces other than `spaces`, which were
+    /// present at `listed`, except those noted since: a space created after
+    /// the list may have taken a read already.
+    pub fn keep_spaces(&self, spaces: &[Space], listed: ReadMark) {
+        let present = |id: &SpaceId| spaces.iter().any(|space| space.id == *id);
+        (self.lock()).retain(|(id, _), latest| present(id) || latest.noted >= listed);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), Latest>> {

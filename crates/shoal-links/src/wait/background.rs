@@ -48,10 +48,11 @@ impl Links {
     pub async fn poll_linked_item_activity(self: &Arc<Self>, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
         let hosts = self.announce_polled_hosts(now);
+        let listed = self.watch_starts().mark();
         let present = daemon.spaces().present_spaces().await?;
         // A space busy for a while, such as one updating, keeps its guard.
         self.observed.keep_spaces(&present);
-        self.watch_starts().keep_spaces(&present);
+        self.watch_starts().keep_spaces(&present, listed);
         let mut polls = stream::iter(polled(present)?)
             .map(|space| async move {
                 let polled = self.poll_space_item_activity(daemon, &space).await;

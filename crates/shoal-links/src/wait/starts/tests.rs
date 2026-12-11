@@ -110,8 +110,27 @@ fn a_space_that_is_gone_forgets_its_reads() {
         read: starts.begin(),
     };
     took(&starts, &space.id, CursorRead::Own(later));
-    starts.keep_spaces(std::slice::from_ref(&space));
+    let listed = starts.mark();
+    starts.keep_spaces(std::slice::from_ref(&space), listed);
     assert!(stale(&starts, &space.id, earlier, &[]));
-    starts.keep_spaces(&[]);
+    starts.keep_spaces(&[], listed);
     assert!(!stale(&starts, &space.id, earlier, &[]));
+}
+
+#[test]
+fn a_space_that_took_a_read_after_the_list_keeps_it() {
+    let starts = WatchStarts::default();
+    let id = SpaceId::from("new");
+    let earlier = PollStart {
+        at: at(10),
+        read: starts.begin(),
+    };
+    let listed = starts.mark();
+    let later = PollStart {
+        at: at(10),
+        read: starts.begin(),
+    };
+    took(&starts, &id, CursorRead::Own(later));
+    starts.keep_spaces(&[], listed);
+    assert!(stale(&starts, &id, earlier, &[]));
 }
