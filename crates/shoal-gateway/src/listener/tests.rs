@@ -1,34 +1,14 @@
-use shoal_protocol::{
-    gateway::{Provider, Settings},
-    paths::Paths,
-};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::*;
-use crate::{daemon::Credentialed, provider, sign_in::SignIns};
+use crate::sign_in::SignIns;
 
 /// The address of a gateway that answers no request it needs a daemon or
 /// a provider for.
 async fn gateway(state: &std::path::Path) -> std::net::SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let settings = Settings {
-        listen: address,
-        url: format!("http://{address}").parse().unwrap(),
-        accounts: Vec::new(),
-        provider: Provider {
-            issuer: "http://127.0.0.1:9".parse().unwrap(),
-            client_id: "shoal".into(),
-            client_secret: "secret".to_owned().into(),
-        },
-    };
-    let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
-    let gateway = Gateway {
-        daemon: Credentialed::new(Paths::for_test(state), "credential".to_owned().into()),
-        provider: provider::Provider::new(http, settings.provider.clone()),
-        settings,
-        sign_ins: SignIns::default(),
-    };
+    let gateway = Gateway::alone(state, address, SignIns::default());
     tokio::spawn(serve(Arc::new(gateway), listener));
     address
 }

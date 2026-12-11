@@ -49,10 +49,17 @@ struct Approving {
 
 impl Default for SignIns {
     fn default() -> Self {
+        Self::with_room(pending::MOST_KEPT)
+    }
+}
+
+impl SignIns {
+    /// Sign-ins that keep at most `most` steps of each kind.
+    fn with_room(most: usize) -> Self {
         Self {
-            started: Pending::lasting(STEP_LIFETIME),
-            approving: Pending::lasting(STEP_LIFETIME),
-            codes: Pending::lasting(CODE_LIFETIME),
+            started: Pending::lasting(STEP_LIFETIME, most),
+            approving: Pending::lasting(STEP_LIFETIME, most),
+            codes: Pending::lasting(CODE_LIFETIME, most),
         }
     }
 }
@@ -191,32 +198,33 @@ impl Gateway {
 
     /// The page that asks `account` whether the new client may act as them.
     fn ask_approval(&self, authorization: Authorization, account: String) -> Answer {
-        let client = authorization.client.clone();
-        let shown = account.clone();
-        let token = self.sign_ins.approving.keep(Approving {
-            authorization,
-            account,
+        let kept = self.sign_ins.approving.keep(Approving {
+            authorization: authorization.clone(),
+            account: account.clone(),
         });
-        let token = match token {
+        let token = match kept {
             Ok(token) => token,
-            Err(error) => return problem(StatusCode::SERVICE_UNAVAILABLE, &format!("{error:#}")),
+            Err(error) => {
+                return failed(&authorization, Failure::ServerError, &format!("{error:#}"));
+            }
         };
         let action = self.settings.url.join(paths::APPROVE);
-        let page = pages::approval(&client, &shown, &token, &action);
+        let page = pages::approval(&authorization.client, &account, &token, &action);
         responses::page(StatusCode::OK, page)
     }
 
     /// The app's return with a code for `account`.
     fn grant(&self, authorization: Authorization, account: String) -> Answer {
-        let redirect = authorization.redirect.clone();
-        let state = authorization.state.clone();
-        let code = self.sign_ins.codes.keep(Granted {
-            authorization,
+        let kept = self.sign_ins.codes.keep(Granted {
+            authorization: authorization.clone(),
             account,
         });
-        match code {
-            Ok(code) => responses::redirect(&redirect.with(&[("code", &code), ("state", &state)])),
-            Err(error) => problem(StatusCode::SERVICE_UNAVAILABLE, &format!("{error:#}")),
+        match kept {
+            Ok(code) => {
+                let parameters = [("code", code.as_str()), ("state", &authorization.state)];
+                responses::redirect(&authorization.redirect.with(&parameters))
+            }
+            Err(error) => failed(&authorization, Failure::ServerError, &format!("{error:#}")),
         }
     }
 }
@@ -249,3 +257,6 @@ fn expired() -> Answer {
 fn problem(status: StatusCode, message: &str) -> Answer {
     responses::page(status, pages::problem(message))
 }
+
+#[cfg(test)]
+mod tests;

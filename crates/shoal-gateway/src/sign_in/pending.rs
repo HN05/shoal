@@ -7,19 +7,22 @@ use crate::random;
 
 /// The most steps of one kind the gateway keeps at once, so a flood of
 /// sign-ins it never finishes cannot fill its memory.
-const MOST_KEPT: usize = 4096;
+pub(super) const MOST_KEPT: usize = 4096;
 
 /// The steps of sign-ins under way of one kind, each under a random token,
 /// until it is taken or expires.
 pub(super) struct Pending<T> {
     lifetime: Duration,
+    /// The most steps it keeps at once.
+    most: usize,
     kept: Mutex<HashMap<String, (Instant, T)>>,
 }
 
 impl<T> Pending<T> {
-    pub(super) fn lasting(lifetime: Duration) -> Self {
+    pub(super) fn lasting(lifetime: Duration, most: usize) -> Self {
         Self {
             lifetime,
+            most,
             kept: Mutex::default(),
         }
     }
@@ -31,7 +34,7 @@ impl<T> Pending<T> {
         let mut kept = self.kept.lock().unwrap();
         kept.retain(|_, (expires, _)| now < *expires);
         ensure!(
-            kept.len() < MOST_KEPT,
+            kept.len() < self.most,
             "the gateway has too many sign-ins under way; try again later"
         );
         kept.insert(token.clone(), (now + self.lifetime, value));

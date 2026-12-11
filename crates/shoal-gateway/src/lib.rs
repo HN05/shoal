@@ -86,4 +86,37 @@ fn log(message: &str) {
 }
 
 #[cfg(test)]
+impl Gateway {
+    /// A gateway at `address` whose daemon's state is `state` and whose
+    /// provider nobody serves, for what needs neither.
+    fn alone(
+        state: &std::path::Path,
+        address: std::net::SocketAddr,
+        sign_ins: sign_in::SignIns,
+    ) -> Self {
+        let settings = shoal_protocol::gateway::Settings {
+            listen: address,
+            url: shoal_protocol::gateway::WebUrl::of_listener(address),
+            accounts: Vec::new(),
+            provider: shoal_protocol::gateway::Provider {
+                issuer: "http://127.0.0.1:9".parse().expect("a URL"),
+                client_id: "shoal".into(),
+                client_secret: "secret".to_owned().into(),
+            },
+        };
+        let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None))
+            .expect("an HTTP client");
+        Self {
+            daemon: daemon::Credentialed::new(
+                Paths::for_test(state),
+                "credential".to_owned().into(),
+            ),
+            provider: provider::Provider::new(http, settings.provider.clone()),
+            settings,
+            sign_ins,
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests;
