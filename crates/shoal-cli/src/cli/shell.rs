@@ -38,13 +38,28 @@ fn is_init_line(line: &str) -> bool {
 }
 
 /// The integration the calling shell loads: none in a process that
-/// `inherits_scope`, such as an agent's, whose shell never moves and whose
-/// agent tool may replay its startup functions in another shell.
-pub fn init_script(inherits_scope: bool) -> &'static str {
+/// `inherits_scope`, such as an agent's, whose shell never moves, whose
+/// agent tool may replay its startup functions in another shell, and whose
+/// launch already imports the Python package under `state`.
+pub fn init_script(inherits_scope: bool, state: &Path) -> String {
     match inherits_scope {
-        true => "",
-        false => INIT,
+        true => String::new(),
+        false => format!("{INIT}{}", python_search_path(state)),
     }
+}
+
+/// Put the Python package under `state` last on the shell's `PYTHONPATH`,
+/// once however often the shell loads the integration.
+fn python_search_path(state: &Path) -> String {
+    let directory = shoal_core::python::directory(state);
+    let directory = shoal_core::shell::quote(&[directory.to_string_lossy()]);
+    let variable = shoal_core::python::SEARCH_PATH;
+    format!(
+        "case \":${{{variable}-}}:\" in\n  \
+         *:{directory}:*) ;;\n  \
+         *) export {variable}=\"${{{variable}:+${variable}:}}\"{directory} ;;\n\
+         esac\n"
+    )
 }
 
 /// Directory changes use a private data file, never shell code evaluated from
@@ -182,3 +197,6 @@ pub fn not_integrated(json: bool) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

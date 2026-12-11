@@ -59,7 +59,7 @@ pub(in crate::cli::commands) async fn run(
         IntegrationCommand::Shell {
             command: ShellCommand::Init(_),
         } => {
-            out!("{}", shell::init_script(ctx.inherits_scope()));
+            out!("{}", shell::init_script(ctx.inherits_scope(), &ctx.paths.state));
             Ok(0)
         }
         IntegrationCommand::Shell {
