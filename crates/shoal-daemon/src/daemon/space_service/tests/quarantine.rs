@@ -67,7 +67,7 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
 /// Each workspace's and execution's state, and each clean request's
 /// status, as rows of text.
 fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
-    let mut rows = shoal_store::test_support::workspace_states(db)?;
+    let mut rows = shoal_store::test_support::workspace_states(db.state())?;
     rows.extend(shoal_store::test_support::execution_states(db.state())?);
     let requests = shoal_leases::sim::recorded_clean_requests(db.state());
     rows.extend((requests.iter()).map(|request| serde_json::json!([request.status]).to_string()));

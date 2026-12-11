@@ -3,7 +3,7 @@
 //! writes the columns of another subsystem's table itself.
 use std::path::Path;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
@@ -12,18 +12,17 @@ use shoal_ids::{
 };
 use shoal_protocol::{
     events::EventDetails,
-    model::{Checkout, Execution, Head, Repository, Space, Workspace},
+    model::{Checkout, Execution, Repository, Space, Workspace},
     state::ExecutionState,
     test_support,
 };
 
-use crate::Write;
 use crate::executions::{ExecutionWriter, RecordedExecution};
 use crate::records::Json;
 use crate::repositories::{RegisteredRepositoryWriter, StoredRepository};
-use crate::space_records::SpaceWriter;
-use crate::workspace_records::WorkspaceWriter;
-use crate::{made_for_column, narrowing_column};
+use crate::space_records::{SpaceRow, SpaceWriter};
+use crate::workspace_records::{StoredCheckout, StoredHead, WorkspaceRow, WorkspaceWriter};
+use crate::{Key, Write};
 
 /// Record `repository`, unless a repository of its ID is recorded, under
 /// the smallest number free in place of the record's.
@@ -71,39 +70,31 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
     let Checkout::Created { base, git_dir } = &workspace.checkout else {
         bail!("a seeded workspace has its worktree");
     };
-    let (branch, start_commit, made_for) = match &workspace.head {
-        Head::Branch(branch) => (Some(branch), None, None),
-        Head::Commit(start) => (None, Some(&start.commit), start.made_for.as_ref()),
-    };
     let record = crate::workspace_records::StoredWorkspace {
         error: workspace.error.clone(),
-        observed_branch: branch.cloned(),
+        observed_branch: workspace.branch().cloned(),
         ..Default::default()
     };
-    in_savepoint(db, || {
-        db.execute(
-            "INSERT INTO workspaces(id,path,branch,start_commit,made_for,state,
-            record,base_commit,base_ref,git_dir,setup_skipped,worktree_number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-            params![
-                workspace.repository.worktree.id,
-                workspace.path.to_str(),
-                branch,
-                start_commit,
-                made_for_column(made_for),
-                workspace.state,
-                Json::<crate::workspace_records::WorkspaceRecord>::new(record),
-                base.commit,
-                base.reference,
-                git_dir.to_str(),
-                workspace.setup_skipped,
-                crate::spaces::free_worktree_number(&db.state()),
-            ],
-        )?;
-        let number = space(db, workspace, None)?;
-        accesses(workspace)?;
-        Ok(number)
-    })
+    let row = WorkspaceRow {
+        id: workspace.id.clone(),
+        path: workspace.path.clone(),
+        worktree_number: crate::spaces::free_worktree_number(&db.state()),
+        state: workspace.state,
+        head: StoredHead::from(workspace.head.clone()),
+        checkout: StoredCheckout::Created {
+            base: base.clone().into(),
+            git_dir: git_dir.clone(),
+        },
+        base_workspace_id: None,
+        setup_finished: false,
+        setup_skipped: workspace.setup_skipped,
+        builds_on: None,
+        record,
+    };
+    db.put(&WorkspaceWriter::new(), row);
+    let number = space(db, workspace, None)?;
+    accesses(workspace)?;
+    Ok(number)
 }
 
 /// Record a ready workspace `id` on the branch `branch` at `/work/<id>`, of
@@ -126,37 +117,33 @@ pub fn ready_workspace(
 
 /// The number the store gave the worktree of `workspace`, which a seed
 /// numbers as the smallest free.
-pub fn worktree_number(db: &Connection, workspace: &Workspace) -> Result<WorktreeNumber> {
-    Ok(db.query_row(
-        "SELECT worktree_number FROM workspaces WHERE id=?1",
-        [&workspace.repository.worktree.id],
-        |row| row.get(0),
-    )?)
+pub fn worktree_number(db: &Write<'_>, workspace: &Workspace) -> Result<WorktreeNumber> {
+    let row = crate::spaces::workspace_row(&db.state(), &workspace.id).cloned();
+    Ok(row.context("the workspace is recorded")?.worktree_number)
 }
 
 /// Record `chat` and return the number the store gives it in place of the
 /// record's.
 pub fn chat(db: &Write<'_>, chat: &Space) -> Result<SpaceNumber> {
-    in_savepoint(db, || {
-        let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
-        let number = space(db, chat, root_dir)?;
-        accesses(chat)?;
-        Ok(number)
-    })
+    let number = space(db, chat, chat.workdir.root_dir())?;
+    accesses(chat)?;
+    Ok(number)
 }
 
 /// Record a chat `id`, named by its ID, with nothing besides its row in
 /// `spaces`, for a test whose rows in other tables name it.
 pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT INTO spaces(id,record,number) VALUES (?1,?2,?3)",
-        params![
-            id,
-            space_record(id.as_str()),
-            crate::spaces::free_number(&db.read())?
-        ],
-    )?;
-    put_row_records(db, id)?;
+    let row = SpaceRow {
+        id: id.clone(),
+        repository_id: None,
+        number: Some(crate::spaces::free_number(&db.read())?),
+        narrowing: Default::default(),
+        root_dir: None,
+        disposable: false,
+        task: None,
+        record: space_record(id.as_str()).into_inner(),
+    };
+    db.put(&SpaceWriter::new(), row);
     crate::journal::created(db, id)
 }
 
@@ -170,20 +157,6 @@ pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
     })
 }
 
-/// Run `record` in a savepoint of its own, which on a connection outside a
-/// transaction is one: a space's kind row goes in before its `spaces` row,
-/// whose creation the journal records from both, so the key between them
-/// holds only at its end.
-fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Result<T> {
-    db.execute_batch("SAVEPOINT seed")?;
-    let recorded = record();
-    match &recorded {
-        Ok(_) => db.execute_batch("RELEASE seed")?,
-        Err(_) => db.execute_batch("ROLLBACK TO seed; RELEASE seed")?,
-    }
-    recorded
-}
-
 /// Refuse a seeded space that lists accesses to worktrees, which
 /// shoal-spaces records as its own records: a test records them through
 /// it.
@@ -195,33 +168,30 @@ fn accesses<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Resul
     Ok(())
 }
 
-/// The row in `spaces`, with the `root_dir` of a space without a
+/// The record of `space`, with the `root_dir` of a space without a
 /// repository.
 fn space<P: shoal_protocol::model::RepositoryPart>(
     db: &Write<'_>,
     space: &Space<P>,
-    root_dir: Option<&str>,
+    root_dir: Option<&Path>,
 ) -> Result<SpaceNumber> {
     let number = crate::spaces::free_number(&db.read())?;
-    db.execute(
-        "INSERT INTO spaces(id,repository_id,record,narrowing,root_dir,disposable,number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            space.id,
-            space.repository.repository_id(),
-            Json::<crate::space_records::SpaceRecord>::new(crate::space_records::StoredSpace {
-                name: space.name.clone(),
-                mode: space.mode.clone(),
-                created_at: shoal_protocol::time::UnixTime::from_seconds(0),
-                hidden: space.hidden,
-            }),
-            narrowing_column(&space.narrowing),
-            root_dir,
-            space.disposable,
-            number,
-        ],
-    )?;
-    put_row_records(db, &space.id)?;
+    let row = SpaceRow {
+        id: space.id.clone(),
+        repository_id: space.repository.repository_id().cloned(),
+        number: Some(number),
+        narrowing: crate::narrowings::narrowing_keys(&space.narrowing),
+        root_dir: root_dir.map(Path::to_path_buf),
+        disposable: space.disposable,
+        task: None,
+        record: crate::space_records::StoredSpace {
+            name: space.name.clone(),
+            mode: space.mode.clone(),
+            created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+            hidden: space.hidden,
+        },
+    };
+    db.put(&SpaceWriter::new(), row);
     crate::journal::created(db, &space.id)?;
     Ok(number)
 }
@@ -365,68 +335,56 @@ pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result
 
 /// Give the workspace `id` the error `error`, or none.
 pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
-    let mut stored = crate::workspace_records::stored(&db.state(), id).unwrap_or_default();
-    stored.error = error.map(str::to_owned);
-    db.execute(
-        "UPDATE workspaces SET record=?2 WHERE id=?1",
-        params![
-            id,
-            Json::<crate::workspace_records::WorkspaceRecord>::new(stored)
-        ],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| row.record.error = error.map(str::to_owned))
 }
 
 /// Forget the space `id` and its workspace, as a removal that keeps no
 /// removal record leaves them.
 pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-    put_row_records(db, id)
+    db.remove(&SpaceWriter::new(), &Key::new(id.as_str()));
+    Ok(())
 }
 
 /// Record that the workspace `id` builds on the workspace `base`.
 pub fn stack(db: &Write<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
-        params![id, base],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| row.base_workspace_id = Some(base.clone()))
 }
 
 /// Record that the workspace `id` builds on no workspace.
 pub fn unstack(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET base_workspace_id=NULL WHERE id=?1",
-        [id],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| row.base_workspace_id = None)
 }
 
 /// Record the worktree of the workspace `id` at `path`.
 pub fn worktree_path(db: &Write<'_>, id: &SpaceId, path: &Path) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET path=?2 WHERE id=?1",
-        params![id, path.to_string_lossy()],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| row.path = path.to_owned())
 }
 
 /// Record whether the setup of the workspace `id` finished.
 pub fn setup_finished(db: &Write<'_>, id: &SpaceId, finished: bool) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET setup_finished=?2 WHERE id=?1",
-        params![id, finished],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| row.setup_finished = finished)
 }
 
 /// Record `reference` as the ref the workspace `id` took its base from.
 pub fn base_ref(db: &Write<'_>, id: &SpaceId, reference: &str) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
-        params![id, reference],
-    )?;
-    put_row_records(db, id)
+    update_workspace(db, id, |row| {
+        if let Some(base) = row.base_mut() {
+            base.reference = Some(reference.to_owned());
+        }
+    })
+}
+
+/// Change the record of the workspace `id` as `change` does.
+fn update_workspace(
+    db: &Write<'_>,
+    id: &SpaceId,
+    change: impl FnOnce(&mut WorkspaceRow),
+) -> Result<()> {
+    let row = crate::spaces::workspace_row(&db.state(), id).cloned();
+    let mut row = row.with_context(|| format!("no workspace {id}"))?;
+    change(&mut row);
+    db.put(&WorkspaceWriter::new(), row);
+    Ok(())
 }
 
 /// Put the records of every row of `spaces` and `workspaces`, for a test

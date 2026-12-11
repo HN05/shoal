@@ -1,18 +1,15 @@
 use anyhow::Result;
 
 use super::*;
-use crate::test_support::{migrated, seeded, seeds};
 
 #[test]
 fn the_condition_names_only_the_spaces_bound() -> Result<()> {
-    let mut db = migrated()?;
+    let db = rusqlite::Connection::open_in_memory()?;
     let ids = ["first", "second", "third"].map(SpaceId::from);
-    seeded(&mut db, |tx| {
-        for id in &ids {
-            seeds::bare_space(tx, id)?;
-        }
-        Ok(())
-    })?;
+    db.execute("CREATE TABLE spaces(id TEXT)", [])?;
+    for id in &ids {
+        db.execute("INSERT INTO spaces(id) VALUES (?1)", [id])?;
+    }
     let among = Among::new([&ids[0], &ids[2]]);
     let sql = format!(
         "SELECT id FROM spaces WHERE {} ORDER BY id",

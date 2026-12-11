@@ -132,10 +132,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     let id = workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::forget_space(db, &id))
         .await
         .unwrap();
     assert_eq!(state_events(&manager).await.len(), 4);

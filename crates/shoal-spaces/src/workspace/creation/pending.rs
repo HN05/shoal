@@ -482,6 +482,16 @@ pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
     Ok(rows::read(state, id)?.is_some_and(|plan| plan.source.takes_seed()))
 }
 
+/// The workspace a copy pending in the workspace `id` copies, while it
+/// waits for its worktree.
+#[cfg(any(test, feature = "test-support"))]
+pub fn pending_copy_source(state: &State, id: &SpaceId) -> Result<Option<SpaceId>> {
+    Ok(rows::read(state, id)?.and_then(|plan| match plan.source {
+        PendingSource::Copy { workspace, .. } => Some(workspace),
+        _ => None,
+    }))
+}
+
 impl PendingSource {
     /// Whether the worktree it creates starts from the seed. A copy of a
     /// live worktree, or of one outside Shoal, takes that worktree's files

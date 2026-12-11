@@ -160,16 +160,16 @@ pub fn execution_states(state: &crate::State) -> Result<Vec<String>> {
 
 /// Each workspace's ID, state and error, each as `text_rows` prints a row
 /// of them.
-pub fn workspace_states(db: &Connection) -> Result<Vec<String>> {
-    let mut statement = db.prepare("SELECT id,state,record FROM workspaces")?;
-    let rows = statement.query_map([], |row| {
-        let stored = row
-            .get::<_, crate::records::Json<crate::workspace_records::WorkspaceRecord>>(2)?
-            .into_inner();
-        let values = [row.get::<_, Option<String>>(0)?, row.get(1)?, stored.error];
-        Ok(values)
-    })?;
-    rows.map(|values| Ok(serde_json::to_string(&values?)?))
+pub fn workspace_states(state: &crate::State) -> Result<Vec<String>> {
+    (crate::spaces::workspace_rows(state))
+        .map(|workspace| {
+            let values = [
+                Some(workspace.id.to_string()),
+                Some(workspace.state.to_string()),
+                workspace.record.error.clone(),
+            ];
+            Ok(serde_json::to_string(&values)?)
+        })
         .collect()
 }
 

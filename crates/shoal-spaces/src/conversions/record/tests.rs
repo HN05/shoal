@@ -80,17 +80,16 @@ async fn a_chat_s_row_kept_by_a_conversion_gives_back_where_it_ran() {
             let chat = shoal_protocol::test_support::chat("c", None, "chat", root);
             seeds::chat(tx, &chat)?;
             let id = "c".into();
-            type Columns = (String, Option<String>);
-            let read = |tx: &rusqlite::Connection| -> rusqlite::Result<Columns> {
-                tx.query_row("SELECT id,root_dir FROM spaces WHERE id='c'", [], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
+            let read = |tx: &shoal_store::Write<'_>| {
+                let state = tx.state();
+                let space = shoal_store::spaces::space(&state, &id).cloned();
+                space.map(|space| (space.id, space.root_dir))
             };
-            let before = read(tx)?;
+            let before = read(tx);
             let kept = super::chat_row(&tx.state(), &id)?;
-            tx.execute("UPDATE spaces SET root_dir=NULL WHERE id='c'", [])?;
+            crate::spaces::records::update_space(tx, &id, |row| row.root_dir = None);
             super::give_back_chat_row(tx, &id, &kept)?;
-            Ok((serde_json::to_value(&kept)?, before, read(tx)?))
+            Ok((serde_json::to_value(&kept)?, before, read(tx)))
         })
         .await
         .unwrap();

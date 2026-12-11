@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
-use rusqlite::params;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
@@ -69,34 +68,24 @@ fn rebase_worktrees(
     source: &Path,
     destination: &Path,
 ) -> Result<()> {
-    let state = tx.state();
-    let recorded: Vec<(SpaceId, PathBuf, Option<PathBuf>)> =
-        (shoal_store::spaces::workspace_rows_of(&state, id).into_iter())
-            .map(|workspace| {
-                let git_dir = workspace.git_dir().cloned();
-                (workspace.id.clone(), workspace.path.clone(), git_dir)
-            })
-            .collect();
-    for (workspace, path, git_dir) in recorded {
-        tx.execute(
-            "UPDATE workspaces SET path=?2,git_dir=?3 WHERE id=?1",
-            params![
-                workspace,
-                rebased(&path.to_string_lossy(), source, destination),
-                git_dir.map(|git_dir| rebased(&git_dir.to_string_lossy(), source, destination)),
-            ],
-        )?;
-        crate::spaces::records::put_records(tx, &workspace)?;
+    for workspace in workspace_ids(tx, id) {
+        crate::spaces::records::update_workspace(tx, &workspace, |row| {
+            row.path = rebased(&row.path, source, destination);
+            if let Some(git_dir) = row.git_dir() {
+                let git_dir = rebased(git_dir, source, destination);
+                row.set_git_dir(git_dir);
+            }
+        });
     }
     Ok(())
 }
 
 /// `path` at the same place inside `destination` as it lies inside
 /// `source`, or unchanged when it lies outside.
-fn rebased(path: &str, source: &Path, destination: &Path) -> String {
-    match Path::new(path).strip_prefix(source) {
-        Ok(inside) if inside.as_os_str().is_empty() => destination.to_string_lossy().into_owned(),
-        Ok(inside) => destination.join(inside).to_string_lossy().into_owned(),
+fn rebased(path: &Path, source: &Path, destination: &Path) -> PathBuf {
+    match path.strip_prefix(source) {
+        Ok(inside) if inside.as_os_str().is_empty() => destination.to_owned(),
+        Ok(inside) => destination.join(inside),
         Err(_) => path.to_owned(),
     }
 }

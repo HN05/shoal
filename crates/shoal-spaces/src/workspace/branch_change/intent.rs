@@ -1,11 +1,12 @@
 use crate::Spaces;
 use anyhow::{Result, ensure};
-use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::workspace_records::StoredHead;
 use shoal_store::{Key, State, Write};
 
 use crate::{
@@ -113,32 +114,16 @@ impl Spaces {
         intent: BranchIntent,
     ) -> Result<()> {
         let id = workspace.id.clone();
-        let repository_id = Some(workspace.repository_id().clone());
+        let repository_id = workspace.repository_id().clone();
         let old_base = git::local_ref(workspace.require_branch("renaming a branch")?);
         self.store
             .write(move |tx| {
                 let before = branch(tx, &id);
-                tx.execute(
-                    "UPDATE workspaces SET branch=?2 WHERE id=?1",
-                    params![id, intent.branch],
-                )?;
-                crate::spaces::records::put_records(tx, &id)?;
+                let renamed = StoredHead::Branch(intent.branch.clone());
+                crate::spaces::records::update_workspace(tx, &id, |row| row.head = renamed);
                 journal_renamed(tx, &id, before)?;
-                let rebased = tx
-                    .prepare(
-                        "UPDATE workspaces SET base_ref=?3
-                         WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)
-                            AND base_ref=?2
-                         RETURNING id",
-                    )?
-                    .query_map(
-                        params![repository_id, old_base, git::local_ref(&intent.branch)],
-                        |row| row.get::<_, SpaceId>(0),
-                    )?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                for rebased in &rebased {
-                    crate::spaces::records::put_records(tx, rebased)?;
-                }
+                let new_base = git::local_ref(&intent.branch);
+                rebase_refs(tx, &repository_id, &old_base, &new_base);
                 release(tx, &id);
                 Ok(())
             })
@@ -169,12 +154,10 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 let before = branch(tx, &id);
-                tx.execute(
-                    "UPDATE workspaces SET branch=?2,start_commit=NULL,made_for=NULL,builds_on=?3
-                     WHERE id=?1",
-                    params![id, intent.branch, builds_on],
-                )?;
-                crate::spaces::records::put_records(tx, &id)?;
+                crate::spaces::records::update_workspace(tx, &id, |row| {
+                    row.head = StoredHead::Branch(intent.branch.clone());
+                    row.builds_on = builds_on;
+                });
                 journal_renamed(tx, &id, before)?;
                 if relates {
                     records.links().relate_assigned_prs(tx, &id)?;
@@ -210,6 +193,26 @@ impl Spaces {
 
 fn release(tx: &Write<'_>, workspace_id: &SpaceId) {
     tx.remove(&IntentWriter::new(), &Key::new(workspace_id.as_str()));
+}
+
+/// Have the workspaces of the repository `repository` whose base came
+/// from the ref `old` name the ref `new` instead.
+fn rebase_refs(tx: &Write<'_>, repository: &RepositoryId, old: &str, new: &str) {
+    let state = tx.state();
+    let rebased: Vec<SpaceId> = (shoal_store::spaces::workspace_rows_of(&state, repository))
+        .into_iter()
+        .filter(|workspace| {
+            workspace.base().and_then(|base| base.reference.as_deref()) == Some(old)
+        })
+        .map(|workspace| workspace.id.clone())
+        .collect();
+    for id in &rebased {
+        crate::spaces::records::update_workspace(tx, id, |row| {
+            if let Some(base) = row.base_mut() {
+                base.reference = Some(new.to_owned());
+            }
+        });
+    }
 }
 
 /// The branch the workspace `id` records, while it has one.

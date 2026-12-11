@@ -37,9 +37,9 @@ pub fn declared<L: LifecycleColumn>(schema: &'static Schema) -> Result<()> {
 /// test does to start there. `shoal-spaces` declares the moves its own code
 /// makes, which tests of the crates below it cannot name.
 pub fn put_workspace(db: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()> {
-    store(db, ("workspaces", "state", "id"), id, &state)?;
-    let (_, workspace) = crate::spaces::row_records(db, id)?;
-    let workspace = workspace.context("no workspace row")?;
+    let workspace = crate::spaces::workspace_row(&db.state(), id).cloned();
+    let mut workspace = workspace.context("no workspace record")?;
+    workspace.state = state;
     db.put_in_any_state(&crate::workspace_records::WorkspaceWriter::new(), workspace);
     Ok(())
 }
@@ -51,8 +51,6 @@ pub fn put_workspace_with(
     state: WorkspaceState,
     error: Option<&str>,
 ) -> Result<()> {
-    // Before the state: the triggers that journal a move read the error
-    // in the record with it.
     super::seeds::set_workspace_error(db, id, error)?;
     put_workspace(db, id, state)
 }

@@ -33,8 +33,8 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
 }
 
 fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
-    let mut rows = crate::test_support::workspace_states(db)?;
     let read = crate::test_support::read_with(db, &[])?;
+    let mut rows = crate::test_support::workspace_states(read.state())?;
     rows.extend(crate::test_support::execution_states(read.state())?);
     rows.sort();
     Ok(rows)

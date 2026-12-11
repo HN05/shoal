@@ -1,13 +1,13 @@
 //! The record that keeps a pending worktree's plan, which goes with its
 //! workspace.
 use anyhow::{Context as _, Result, bail};
-use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_refs::CommitId;
 use shoal_store::kinds::{OnRemove, Reference};
-use shoal_store::records::Json;
+#[cfg(test)]
+use shoal_store::workspace_records::StoredBase;
 use shoal_store::workspace_records::WorkspaceKind;
 use shoal_store::{Key, State, Write};
 use std::path::PathBuf;
@@ -67,14 +67,6 @@ shoal_states::states!(
     }
 );
 
-/// The column value that keeps `plan`; none for a workspace whose worktree
-/// exists.
-pub(in crate::workspace) fn plan_column(
-    plan: Option<&PendingWorktree>,
-) -> Option<Json<PendingPlanRecord>> {
-    Some(Json::new(StoredPendingPlan::of(plan?)))
-}
-
 /// The plan of the pending worktree of the workspace `id`; none once the
 /// worktree exists or the workspace is gone.
 pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree>> {
@@ -94,19 +86,21 @@ pub(super) fn of_repository(
 
 /// Keep `plan` as the plan of the pending worktree of the workspace `id`.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
-        params![id, plan_column(Some(plan))],
-    )?;
-    crate::spaces::records::put_records(db, id)?;
     put(db, id, plan);
     Ok(())
 }
 
 /// Give the workspace `id` the plan of a new worktree without a base, as
-/// a creation cut short leaves it.
+/// a creation cut short before Git made its admin directory leaves it,
+/// with the base `base` it recorded, if any.
 #[cfg(test)]
-pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId, base: Option<StoredBase>) -> Result<()> {
+    crate::spaces::records::update_workspace(db, id, |row| {
+        row.checkout = shoal_store::workspace_records::StoredCheckout::Pending {
+            base,
+            git_dir: None,
+        };
+    });
     let plan = PendingWorktree {
         source: PendingSource::New {
             base: None,

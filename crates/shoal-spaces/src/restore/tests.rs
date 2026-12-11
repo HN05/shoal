@@ -867,7 +867,9 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("UPDATE workspaces SET builds_on=5 WHERE id=?1", [id])?;
+            crate::spaces::records::update_workspace(db, &id, |row| {
+                row.builds_on = Some(crate::forge::numbers::PullNumber::new(5))
+            });
             Ok(())
         })
         .await

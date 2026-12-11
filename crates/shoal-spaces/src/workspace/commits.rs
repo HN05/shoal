@@ -10,6 +10,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
 use std::path::PathBuf;
 
+use shoal_store::workspace_records::{StoredBase, StoredHead};
+
 use super::super::workspace::{
     NewWorkspace,
     checkpoints::RestoredFiles,
@@ -418,11 +420,14 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE workspaces SET start_commit=?2,base_commit=?2 WHERE id=?1",
-                    rusqlite::params![id, commit],
-                )?;
-                crate::spaces::records::put_records(db, &id)
+                crate::spaces::records::update_workspace(db, &id, |row| {
+                    if let StoredHead::Commit { commit: start, .. } = &mut row.head {
+                        *start = commit.clone();
+                    }
+                    let reference = row.base().and_then(|base| base.reference.clone());
+                    row.set_base(StoredBase { commit, reference });
+                });
+                Ok(())
             })
             .await
     }
@@ -433,11 +438,11 @@ impl Spaces {
         self.store
             .write(move |db| {
                 let before = crate::spaces::records::base_ref(db, &id);
-                db.execute(
-                    "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
-                    rusqlite::params![id, reference],
-                )?;
-                crate::spaces::records::put_records(db, &id)?;
+                crate::spaces::records::update_workspace(db, &id, |row| {
+                    if let Some(base) = row.base_mut() {
+                        base.reference = Some(reference);
+                    }
+                });
                 crate::spaces::records::journal_base_ref(db, &id, before)
             })
             .await

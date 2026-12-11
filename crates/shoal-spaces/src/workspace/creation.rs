@@ -20,9 +20,10 @@ use crate::{
     {spaces, store},
 };
 use anyhow::{Context, Result, bail, ensure};
+#[cfg(any(test, feature = "test-support"))]
+pub use pending::pending_copy_source;
 pub(super) use pending::{PendingWorktree, start_on_space_branch};
 pub use pending::{awaits_seeded_worktree, pending_revisions};
-use rusqlite::params;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
@@ -33,6 +34,7 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::workspace_records::StoredBase;
 
 #[derive(Debug, Default)]
 pub struct NewWorkspace<'a> {
@@ -649,11 +651,12 @@ impl Spaces {
         self.store
             .write(move |db| {
                 let before = crate::spaces::records::base_ref(db, &id);
-                db.execute(
-                    "UPDATE workspaces SET base_commit=?2,base_ref=?3 WHERE id=?1",
-                    params![id, recorded_commit, reference],
-                )?;
-                crate::spaces::records::put_records(db, &id)?;
+                crate::spaces::records::update_workspace(db, &id, |row| {
+                    row.set_base(StoredBase {
+                        commit: recorded_commit.into(),
+                        reference,
+                    });
+                });
                 crate::spaces::records::journal_base_ref(db, &id, before)
             })
             .await?;
@@ -692,13 +695,13 @@ impl Spaces {
                     Transition::Stale(current) => bail!("workspace is {current}"),
                     Transition::Gone => bail!("workspace no longer exists"),
                 }
-                db.execute(
-                    "UPDATE workspaces SET setup_finished=?2 AND NOT setup_skipped,
-                        pending_plan=NULL WHERE id=?1",
-                    params![id, !needs_setup],
-                )?;
+                let mut created = Ok(());
+                crate::spaces::records::update_workspace(db, &id, |row| {
+                    row.setup_finished = !needs_setup && !row.setup_skipped;
+                    created = row.created();
+                });
                 pending::rows::forget(db, &id);
-                crate::spaces::records::put_records(db, &id)
+                created
             })
             .await
     }
@@ -868,7 +871,6 @@ pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName)
     )
 }
 
-mod columns;
 pub(crate) mod pending;
 mod worktree_row;
 

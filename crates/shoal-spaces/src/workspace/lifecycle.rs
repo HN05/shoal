@@ -6,27 +6,11 @@ use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Lifecycle, Reservation, lifecycle};
-use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
-use shoal_store::workspace_records::{StoredWorkspace, WorkspaceRecord};
+use shoal_store::workspace_records::StoredWorkspace;
 
 use crate::state::WorkspaceState;
 use shoal_protocol::events::SpaceEvent;
-
-shoal_store::lifecycle! {
-    /// Where a workspace's lifecycle stands. An operation that holds it in a
-    /// transient state does so through a [`Reservation`].
-    pub WorkspaceLifecycle(WorkspaceState) in workspaces.state by id: SpaceId {
-        Preparing => Ready, Failed, Removing;
-        Ready => Preparing, Stopping, Removing, Reconciling, Restoring, Updating, Failed;
-        Failed => Preparing, Stopping, Removing, Reconciling, Restoring, Updating, Ready;
-        Stopping => Ready, Failed;
-        Removing => Preparing, Ready, Failed;
-        Reconciling => Ready, Failed;
-        Restoring => Ready, Failed;
-        Updating => Ready, Failed;
-    }
-}
 
 /// Move the workspace `id` to `to` with `error` while it holds one of
 /// `from`. A conversion into the workspace learns in the same transaction
@@ -70,18 +54,20 @@ fn transition(
     let Some(Lifecycle { state, .. }) = lifecycle(&tx.state(), id) else {
         return Ok(Transition::Gone);
     };
+    if !from.contains(&state) {
+        return Ok(Transition::Stale(state));
+    }
     let stored = shoal_store::workspace_records::stored(&tx.state(), id).unwrap_or_default();
     let stored = moved(stored, state, to, change);
     let error = stored.error.clone();
-    let record = Json::<WorkspaceRecord>::new(stored);
-    let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])?;
-    crate::spaces::records::put_records(tx, id)?;
-    if moved == Transition::Moved
-        && let Some(event) = journaled(state, to, error.as_deref())
-    {
+    crate::spaces::records::update_workspace(tx, id, |row| {
+        row.state = to;
+        row.record = stored;
+    });
+    if let Some(event) = journaled(state, to, error.as_deref()) {
         shoal_store::journal::append_caused(tx, id, event, None, error.as_deref())?;
     }
-    Ok(moved)
+    Ok(Transition::Moved)
 }
 
 /// The event a move from `from` to `to` journals, which ends with `error`:

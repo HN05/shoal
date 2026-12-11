@@ -6,13 +6,13 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::daemon::{NumberRecords, Records};
-use rusqlite::params;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::records::Json;
-use shoal_store::space_records::{SpaceRecord, SpaceWriter, StoredSpace};
-use shoal_store::workspace_records::WorkspaceWriter;
+use shoal_store::narrowings::narrowing_keys;
+use shoal_store::space_records::{SpaceRow, SpaceWriter, StoredSpace};
+use shoal_store::workspace_records::{WorkspaceRow, WorkspaceWriter};
 use shoal_store::{Key, State, Write};
 
 use crate::{
@@ -67,7 +67,7 @@ fn new_number(
     }
 }
 
-/// Inserts the row of `space` under `number`.
+/// Puts the record of `space` under `number`.
 fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<()> {
     let record = StoredSpace {
         name: space.name.clone(),
@@ -75,22 +75,18 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<(
         created_at: space.created_at,
         hidden: space.hidden,
     };
-    tx.execute(
-        "INSERT INTO spaces(id,repository_id,record,number,narrowing,root_dir,disposable)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            space.id,
-            space.repository_id,
-            Json::<SpaceRecord>::new(record),
-            number,
-            store::narrowing_column(space.narrowing),
-            space
-                .root_dir
-                .map(|root| root.to_string_lossy().into_owned()),
-            space.disposable,
-        ],
-    )?;
-    put_records(tx, space.id)
+    let row = SpaceRow {
+        id: space.id.clone(),
+        repository_id: space.repository_id.cloned(),
+        number: Some(number),
+        narrowing: narrowing_keys(space.narrowing),
+        root_dir: space.root_dir.map(Path::to_path_buf),
+        disposable: space.disposable,
+        task: None,
+        record,
+    };
+    tx.put(&SpaceWriter::new(), row);
+    Ok(())
 }
 
 /// The space takes or loses its worktree, starting in `mode` there. Runs
@@ -104,22 +100,12 @@ pub fn convert(
 ) -> Result<()> {
     let repository = shoal_store::spaces::repository_of(&tx.state(), id);
     ensure_worktree_has_repository(tx, id, repository.as_ref())?;
-    super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
-    tx.execute(
-        "UPDATE spaces SET narrowing=?2,root_dir=?3 WHERE id=?1",
-        params![
-            id,
-            store::narrowing_column(narrowing),
-            root_dir.map(|root| root.to_string_lossy().into_owned()),
-        ],
-    )?;
-    put_records(tx, id)?;
-    tx.query_row(
-        "SELECT journal_append('converted', ?1, json_object())",
-        [id],
-        |_| Ok(()),
-    )?;
-    Ok(())
+    update_space(tx, id, |row| {
+        row.record.mode = Some(mode.clone());
+        row.narrowing = narrowing_keys(narrowing);
+        row.root_dir = root_dir.map(Path::to_path_buf);
+    });
+    shoal_store::journal::append(tx, id, SpaceEvent::Converted { handoff: None })
 }
 
 /// The space `id` runs its agents in `mode`, narrowed by `narrowing`.
@@ -129,12 +115,11 @@ pub fn record_mode(
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
-    super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
-    tx.execute(
-        "UPDATE spaces SET narrowing=?2 WHERE id=?1",
-        params![id, store::narrowing_column(narrowing)],
-    )?;
-    put_records(tx, id)
+    update_space(tx, id, |row| {
+        row.record.mode = Some(mode.clone());
+        row.narrowing = narrowing_keys(narrowing);
+    });
+    Ok(())
 }
 
 /// Give the space `id` the mode `mode`, or none, leaving its narrowing.
@@ -158,8 +143,8 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
 }
 
 fn set_number(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
-    tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
-    put_records(tx, id)
+    update_space(tx, id, |row| row.number = Some(to));
+    Ok(())
 }
 
 /// Refuses a worktree for a space without a repository, which has none to
@@ -200,15 +185,13 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     Ok(true)
 }
 
-/// Deletes the row of the space `id`, which its rows in other tables
-/// follow, and has the workspaces built on it build on its base. Returns
-/// whether it had one.
+/// Removes the record of the space `id`, which the records and rows that
+/// name it follow, and has the workspaces built on it build on its base.
+/// Returns whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::workspace::stack::pass_on_base(tx, id)?;
     shoal_store::journal::leaving(tx, id)?;
-    let deleted = tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1;
-    put_records(tx, id)?;
-    Ok(deleted)
+    Ok(tx.remove(&SpaceWriter::new(), &Key::new(id.as_str())))
 }
 
 /// The ref the base of the workspace `id` came from, while it records one.
@@ -227,21 +210,34 @@ pub(crate) fn journal_base_ref(tx: &Write<'_>, id: &SpaceId, before: Option<Stri
     }
 }
 
-/// Put the records of the space `id` and its workspace as their rows now
-/// hold them, and remove those whose rows went. Each write of the rows
-/// does so until the records alone keep the spaces.
-pub(crate) fn put_records(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let (space, workspace) = shoal_store::spaces::row_records(tx, id)?;
-    let key = Key::new(id.as_str());
-    match space {
-        Some(space) => tx.put(&SpaceWriter::new(), space),
-        None => _ = tx.remove(&SpaceWriter::new(), &key),
-    }
-    match workspace {
-        Some(workspace) => tx.put(&WorkspaceWriter::new(), workspace),
-        None => _ = tx.remove(&WorkspaceWriter::new(), &key),
-    }
-    Ok(())
+/// Change the record of the space `id` as `change` does. Returns whether
+/// it has one.
+pub(crate) fn update_space(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    change: impl FnOnce(&mut SpaceRow),
+) -> bool {
+    let Some(mut row) = shoal_store::spaces::space(&tx.state(), id).cloned() else {
+        return false;
+    };
+    change(&mut row);
+    tx.put(&SpaceWriter::new(), row);
+    true
+}
+
+/// Change the record of the workspace `id` as `change` does. Returns
+/// whether it has one.
+pub(crate) fn update_workspace(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    change: impl FnOnce(&mut WorkspaceRow),
+) -> bool {
+    let Some(mut row) = shoal_store::spaces::workspace_row(&tx.state(), id).cloned() else {
+        return false;
+    };
+    change(&mut row);
+    tx.put(&WorkspaceWriter::new(), row);
+    true
 }
 
 /// Whether the space `id` has its record here.

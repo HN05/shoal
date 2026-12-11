@@ -149,17 +149,8 @@ async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
 
 /// The number the space `id` has now.
 async fn space_number(manager: &Fixture, id: &SpaceId) -> u32 {
-    let id = id.clone();
-    (manager.store)
-        .read(move |db| {
-            Ok(
-                db.query_row("SELECT number FROM spaces WHERE id=?1", [&id], |row| {
-                    row.get(0)
-                })?,
-            )
-        })
-        .await
-        .unwrap()
+    let number = shoal_store::spaces::number(&manager.store.state(), id);
+    number.unwrap().get()
 }
 
 /// A chat without a repository that asked the user a question, then was

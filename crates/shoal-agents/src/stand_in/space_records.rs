@@ -16,7 +16,7 @@ impl SpaceRecords for Recorded {
         let Some(id) = selector.given_id() else {
             return Ok(None);
         };
-        let exists = shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])?;
+        let exists = shoal_store::spaces::exists(db.state(), id);
         Ok(exists.then(|| id.to_owned()))
     }
 
@@ -27,7 +27,7 @@ impl SpaceRecords for Recorded {
     }
 
     fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
-        let present = shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])?;
+        let present = shoal_store::spaces::exists(db.state(), id);
         anyhow::ensure!(present, "no space {id}");
         Ok(())
     }

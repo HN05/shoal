@@ -551,15 +551,9 @@ async fn a_blocked_copy_takes_its_source_as_it_is_once_its_blockers_clear() {
     let selector = SpaceSelector::parse(&Selector::from(source.number).to_string()).unwrap();
     let copy = start_copy(&manager, &repo, (selector, &api), None).await;
     assert!(copy.checkout.is_pending() && !copy.path.exists());
-    let id = copy.id.clone();
-    let plan: String = (manager.store)
-        .read(move |db| {
-            let sql = "SELECT pending_plan FROM workspaces WHERE id=?1";
-            Ok(db.query_row(sql, [&id], |row| row.get(0))?)
-        })
-        .await
-        .unwrap();
-    assert!(plan.contains(source.id.as_str()), "{plan}");
+    let state = manager.store.state();
+    let copied = shoal_spaces::workspace::pending_copy_source(&state, &copy.id).unwrap();
+    assert_eq!(copied, Some(source.id.clone()));
     // The source's work goes on while the copy waits.
     std::fs::write(source.path.join("later"), "later\n").unwrap();
     done(&manager, &api).await;

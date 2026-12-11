@@ -6,11 +6,10 @@ use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
-use shoal_store::workspace_records::StoredCopy;
+use shoal_store::workspace_records::{StoredCopy, StoredHead};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::params;
 use shoal_refs::{BranchName, CommitId};
 
 use super::super::workspace::{
@@ -660,12 +659,13 @@ impl Spaces {
         self.store
             .write(move |db| {
                 super::record::update(db, &id, |stored| stored.copy = Some(copy))?;
-                db.execute(
-                    "UPDATE workspaces SET start_commit=iif(start_commit IS NULL, NULL, ?2)
-                        WHERE id=?1",
-                    params![id, head],
-                )?;
-                crate::spaces::records::put_records(db, &id)
+                // A copy at a commit starts at the source's head.
+                crate::spaces::records::update_workspace(db, &id, |row| {
+                    if let StoredHead::Commit { commit, .. } = &mut row.head {
+                        *commit = head;
+                    }
+                });
+                Ok(())
             })
             .await
     }

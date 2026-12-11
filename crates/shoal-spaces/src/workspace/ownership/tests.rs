@@ -52,12 +52,10 @@ async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
         .store
         .write(move |db| {
             shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
-            db.execute(
-                r#"UPDATE workspaces SET git_dir=NULL,
-                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [&id],
-            )?;
-            crate::workspace::creation::pending::rows::cut_short(db, &id)
+            let state = db.state();
+            let workspace = shoal_store::spaces::workspace_row(&state, &id);
+            let base = workspace.and_then(|workspace| workspace.base().cloned());
+            crate::workspace::creation::pending::rows::cut_short(db, &id, base)
         })
         .await?;
     let workspace = manager.spaces.workspace_by_id(&workspace.id).await?;

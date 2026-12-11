@@ -19,11 +19,7 @@ fn a_stopped_removal_retains_only_a_workspace_it_still_holds() {
         retain(&tx, &id.into(), EventCause::Manual, "the daemon stopped").unwrap();
     }
     let outcome = |id: &str| {
-        let state: WorkspaceState = tx
-            .query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-                row.get(0)
-            })
-            .unwrap();
+        let state = shoal_store::spaces::workspace_state(&tx.state(), &id.into()).unwrap();
         let retained = events::newest_of(&tx, &id.into(), &[EventKind::Retained]).unwrap();
         (state, retained.and_then(|event| event.error))
     };

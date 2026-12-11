@@ -208,11 +208,8 @@ fn stopping() -> (Connection, SpaceId, Reservation) {
     (db, workspace.id, reservation)
 }
 
-fn state(db: &Connection, id: &SpaceId) -> WorkspaceState {
-    let state = db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-        row.get(0)
-    });
-    state.unwrap()
+fn state(tx: &shoal_store::Write<'_>, id: &SpaceId) -> WorkspaceState {
+    shoal_store::spaces::workspace_state(&tx.state(), id).unwrap()
 }
 
 #[test]

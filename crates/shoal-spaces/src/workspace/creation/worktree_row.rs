@@ -1,12 +1,12 @@
 //! Recording a new workspace's worktree: its row, under the next free
 //! number, and its space's write access to it, which the space holds.
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::workspace_records::{
+    StoredCheckout, StoredHead, StoredWorkspace, WorkspaceRow, WorkspaceWriter,
+};
 
-use super::columns;
 use super::pending::{PendingWorktree, rows};
 use crate::model::{Access, Workspace};
 use crate::state::WorkspaceState;
@@ -23,35 +23,25 @@ pub(super) fn record_worktree(
     pending: Option<&PendingWorktree>,
 ) -> Result<()> {
     record.identify_worktree(store::spaces::free_worktree_number(&tx.state()));
-    let (branch, start_commit, made_for) = columns::head_columns(&record.head);
-    let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
     // The worktree starts on its branch, which it has observed.
-    let observed = shoal_store::workspace_records::StoredWorkspace {
-        observed_branch: branch.cloned(),
+    let observed = StoredWorkspace {
+        observed_branch: record.branch().cloned(),
         ..Default::default()
     };
-    let observed = Json::<shoal_store::workspace_records::WorkspaceRecord>::new(observed);
-    tx.execute(
-        "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,record,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,worktree_number) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
-        params![
-            record.repository.worktree.id,
-            record.path.to_str(),
-            branch,
-            record.state,
-            git_dir,
-            base_commit,
-            base_ref,
-            record.state == WorkspaceState::Ready,
-            observed,
-            base,
-            start_commit,
-            made_for,
-            record.setup_skipped,
-            rows::plan_column(pending),
-            record.repository.worktree.number,
-        ],
-    )?;
-    crate::spaces::records::put_records(tx, &record.id)?;
+    let row = WorkspaceRow {
+        id: record.id.clone(),
+        path: record.path.clone(),
+        worktree_number: record.repository.worktree.number,
+        state: record.state,
+        head: StoredHead::from(record.head.clone()),
+        checkout: StoredCheckout::from(record.checkout.clone()),
+        base_workspace_id: base.cloned(),
+        setup_finished: record.state == WorkspaceState::Ready,
+        setup_skipped: record.setup_skipped,
+        builds_on: None,
+        record: observed,
+    };
+    tx.put(&WorkspaceWriter::new(), row);
     if let Some(plan) = pending {
         rows::put(tx, &record.id, plan);
     }

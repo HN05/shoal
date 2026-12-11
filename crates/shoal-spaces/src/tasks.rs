@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
@@ -194,8 +193,7 @@ pub fn remove_job_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// parent, and shows as the workspace it now is. Returns its number.
 pub(crate) fn take_for_workspace(tx: &Write<'_>, id: &SpaceId) -> Result<SpaceNumber> {
     decide::taking(task(&tx.state(), id), id)?;
-    tx.execute("UPDATE spaces SET task=NULL WHERE id=?1", [id])?;
-    crate::spaces::records::put_records(tx, id)?;
+    crate::spaces::records::update_space(tx, id, |row| row.task = None);
     crate::spaces::record::update(tx, id, |stored| stored.hidden = false)?;
     let named = shoal_store::spaces::named(&tx.state(), id);
     (named.and_then(|named| named.number))
@@ -244,8 +242,8 @@ fn record(
 }
 
 fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
-    tx.execute("UPDATE spaces SET task=?2 WHERE id=?1", params![id, task])?;
-    crate::spaces::records::put_records(tx, id)
+    crate::spaces::records::update_space(tx, id, |row| row.task = Some(task));
+    Ok(())
 }
 
 /// The task of the space `id`: none for a space that is gone, and an

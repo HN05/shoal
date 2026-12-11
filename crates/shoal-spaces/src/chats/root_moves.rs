@@ -235,11 +235,7 @@ fn outside_file_homes(
 /// Rewrites the chat's record, its removal record and the paths of its
 /// attached files, which named the root it ran in before.
 fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
-    tx.execute(
-        "UPDATE spaces SET root_dir=?2 WHERE id=?1",
-        params![id, root_dir.to_string_lossy()],
-    )?;
-    crate::spaces::records::put_records(tx, id)?;
+    crate::spaces::records::update_space(tx, id, |row| row.root_dir = Some(root_dir.to_owned()));
     crate::restore::rehome_removed_chat(tx, id, root_dir)?;
     let recorded: Vec<(i64, Option<String>, String)> = tx
         .prepare(

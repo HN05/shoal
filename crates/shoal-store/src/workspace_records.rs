@@ -160,6 +160,42 @@ impl WorkspaceRow {
             StoredCheckout::Created { base, .. } => Some(base),
         }
     }
+
+    /// Its base, once known, to change.
+    pub fn base_mut(&mut self) -> Option<&mut StoredBase> {
+        match &mut self.checkout {
+            StoredCheckout::Pending { base, .. } => base.as_mut(),
+            StoredCheckout::Created { base, .. } => Some(base),
+        }
+    }
+
+    /// Give it the base `to`.
+    pub fn set_base(&mut self, to: StoredBase) {
+        match &mut self.checkout {
+            StoredCheckout::Pending { base, .. } => *base = Some(to),
+            StoredCheckout::Created { base, .. } => *base = to,
+        }
+    }
+
+    /// Give its worktree the admin directory `to`.
+    pub fn set_git_dir(&mut self, to: PathBuf) {
+        match &mut self.checkout {
+            StoredCheckout::Pending { git_dir, .. } => *git_dir = Some(to),
+            StoredCheckout::Created { git_dir, .. } => *git_dir = to,
+        }
+    }
+
+    /// Record that Git created its worktree, which has its base and admin
+    /// directory by then.
+    pub fn created(&mut self) -> anyhow::Result<()> {
+        if let StoredCheckout::Pending { base, git_dir } = &self.checkout {
+            let (Some(base), Some(git_dir)) = (base.clone(), git_dir.clone()) else {
+                anyhow::bail!("a created worktree records its base and admin directory");
+            };
+            self.checkout = StoredCheckout::Created { base, git_dir };
+        }
+        Ok(())
+    }
 }
 
 /// A workspace's branch, or the commit it started at without one.

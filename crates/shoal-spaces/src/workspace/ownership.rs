@@ -9,7 +9,6 @@ use crate::{
     model::{Checkout, Workspace},
 };
 use anyhow::{Context, Result, ensure};
-use rusqlite::params;
 use shoal_daemon_base::ownership::{
     clear_owner, mark_owner, marked_owner, paths::matches_recorded_worktree_path, verify_owner,
 };
@@ -450,11 +449,7 @@ impl Spaces {
         let id = workspace.id.clone();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE workspaces SET git_dir=?2 WHERE id=?1",
-                    params![id, git_dir.to_str()],
-                )?;
-                crate::spaces::records::put_records(db, &id)?;
+                crate::spaces::records::update_workspace(db, &id, |row| row.set_git_dir(git_dir));
                 Ok(true)
             })
             .await

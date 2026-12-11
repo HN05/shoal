@@ -15,13 +15,7 @@ pub(super) struct Stored;
 
 impl SpaceRecords for Stored {
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
-        let query = format!(
-            "SELECT {} FROM spaces JOIN workspaces USING(id)",
-            shoal_store::WORKSPACE_COLUMNS
-        );
-        let mut statement = db.prepare(&query)?;
-        let rows = statement.query_map([], shoal_store::workspace)?;
-        let mut workspaces: Vec<Workspace> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut workspaces = shoal_store::spaces::workspaces_among(db.state(), None)?;
         workspaces.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(workspaces)
     }

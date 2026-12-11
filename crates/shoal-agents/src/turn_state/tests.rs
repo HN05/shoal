@@ -240,10 +240,7 @@ async fn a_chat_stopped_or_removed_before_the_write_takes_no_report() {
     type End = fn(&shoal_store::Write<'_>, &SpaceId) -> anyhow::Result<()>;
     let ends: [(&str, End); 2] = [
         ("stopped", |tx, id| seeds::ended_space_executions(tx, id)),
-        ("removed", |tx, id| {
-            tx.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-            Ok(())
-        }),
+        ("removed", |tx, id| seeds::forget_space(tx, id)),
     ];
     for (ended, end) in ends {
         let id = chat.clone();

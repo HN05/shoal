@@ -333,10 +333,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     let id = workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::forget_space(db, &id))
         .await
         .unwrap();
     assert_eq!(review_events(&manager).await.len(), 8);

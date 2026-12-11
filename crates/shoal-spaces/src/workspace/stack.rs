@@ -11,7 +11,6 @@ use std::path::Path;
 use crate::refusal::{Reason, Refusal};
 use crate::space_operations::SpaceOperations;
 use anyhow::{Result, ensure};
-use rusqlite::params;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::SpaceOperationKind;
@@ -96,14 +95,10 @@ fn change_base(
         ensure_base(&tx.state(), repository_id, base, base.as_str())?;
         ensure_acyclic(&tx.state(), id, base)?;
     }
-    let changed = tx.execute(
-        "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1 AND base_workspace_id IS NOT ?2",
-        params![id, base],
-    )?;
-    crate::spaces::records::put_records(tx, id)?;
+    let changed = rebase_if(tx, id, |current| current != base, base);
     match &base {
-        Some(_) => ensure!(changed > 0, "the workspace already builds on that base"),
-        None => ensure!(changed > 0, "the workspace has no base workspace"),
+        Some(_) => ensure!(changed, "the workspace already builds on that base"),
+        None => ensure!(changed, "the workspace has no base workspace"),
     }
     record_base_changed(tx, id, EventCause::Manual)?;
     Ok(())
@@ -121,11 +116,7 @@ fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
 /// caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(&tx.state(), id, base)?;
-    tx.execute(
-        "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
-        params![id, base],
-    )?;
-    crate::spaces::records::put_records(tx, id)?;
+    rebase_if(tx, id, |_| true, Some(base));
     record_base_changed(tx, id, cause)
 }
 
@@ -155,33 +146,44 @@ pub fn replace_base(
     new_base: Option<&SpaceId>,
     cause: EventCause,
 ) -> Result<bool> {
-    let changed = tx.execute(
-        "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
-        params![id, base, new_base],
-    )?;
-    crate::spaces::records::put_records(tx, id)?;
-    if changed > 0 {
+    let changed = rebase_if(tx, id, |current| current == Some(base), new_base);
+    if changed {
         record_base_changed(tx, id, cause)?;
     }
-    Ok(changed > 0)
+    Ok(changed)
 }
 
 /// The workspaces that build on the workspace `id`, which is going, build
 /// on its own base instead, or on none.
 pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let stacked = tx
-        .prepare(
-            "UPDATE workspaces SET base_workspace_id=(
-                SELECT base_workspace_id FROM workspaces WHERE id=?1
-            ) WHERE base_workspace_id=?1 RETURNING id",
-        )?
-        .query_map([id], |row| row.get::<_, SpaceId>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let state = tx.state();
+    let base = shoal_store::spaces::base_workspace(&state, id);
+    let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, id).into_iter())
+        .map(|stacked| stacked.id.clone())
+        .collect();
     for stacked in &stacked {
-        crate::spaces::records::put_records(tx, stacked)?;
+        rebase_if(tx, stacked, |_| true, base.as_ref());
         record_base_changed(tx, stacked, EventCause::Removed)?;
     }
     Ok(())
+}
+
+/// Have the workspace `id` build on `base`, or on none, while the base it
+/// builds on now is one `from` takes. Returns whether it did.
+fn rebase_if(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    from: impl FnOnce(Option<&SpaceId>) -> bool,
+    base: Option<&SpaceId>,
+) -> bool {
+    let mut moved = false;
+    crate::spaces::records::update_workspace(tx, id, |row| {
+        if from(row.base_workspace_id.as_ref()) {
+            row.base_workspace_id = base.cloned();
+            moved = true;
+        }
+    });
+    moved
 }
 
 fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {

@@ -87,11 +87,7 @@ fn setup_finished_reads_the_workspace_s_record() -> Result<()> {
         })?;
     }
     shoal_store::test_support::seeded(&mut db, |tx| {
-        tx.execute(
-            "UPDATE workspaces SET setup_finished=1 WHERE id='finished'",
-            [],
-        )?;
-        crate::spaces::records::put_records(tx, &"finished".into())
+        seeds::setup_finished(tx, &"finished".into(), true)
     })?;
     let read = shoal_store::test_support::read_with(&db, crate::migrations::TESTED)?;
     assert!(setup_finished(read.state(), &"finished".into())?);

@@ -157,6 +157,7 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
              INSERT INTO spaces(id,repository_id,record)
                  VALUES ('w','repo','{\"name\":\"fix\",\"created_at\":0}');",
         )?;
+        seeds::rows_recorded(tx)?;
         crate::journal::created(tx, &SpaceId::from("w"))
     })?;
     crate::journal::amend_created_base(&db, &SpaceId::from("w"), "refs/heads/main")?;

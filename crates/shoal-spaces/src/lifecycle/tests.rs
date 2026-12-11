@@ -266,12 +266,10 @@ async fn failed_checkout() -> (Fixture, Workspace) {
         .store
         .write(move |db| {
             shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
-            db.execute(
-                r#"UPDATE workspaces SET git_dir=NULL,
-                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [&id],
-            )?;
-            crate::workspace::creation::pending::rows::cut_short(db, &id)
+            let state = db.state();
+            let workspace = shoal_store::spaces::workspace_row(&state, &id);
+            let base = workspace.and_then(|workspace| workspace.base().cloned());
+            crate::workspace::creation::pending::rows::cut_short(db, &id, base)
         })
         .await
         .unwrap();
@@ -519,12 +517,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
                 &id,
                 WorkspaceState::Preparing,
             )?;
-            db.execute(
-                r#"UPDATE workspaces SET base_ref=NULL,base_commit=NULL,
-                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
-                [&id],
-            )?;
-            crate::workspace::creation::pending::rows::cut_short(db, &id)
+            crate::workspace::creation::pending::rows::cut_short(db, &id, None)
         })
         .await
         .unwrap();
@@ -555,10 +548,9 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE workspaces SET base_ref=?2,base_commit=?3 WHERE id=?1",
-                rusqlite::params![id, recorded.reference, recorded.commit],
-            )?;
+            crate::spaces::records::update_workspace(db, &id, |row| {
+                row.set_base(recorded.into());
+            });
             Ok(())
         })
         .await

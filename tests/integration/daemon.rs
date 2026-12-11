@@ -372,8 +372,10 @@ fn failed_startup_recovery_never_serves() {
             shoal_store::test_support::lifecycles::put_workspace(tx, &workspace.id, state)
         })
         .unwrap();
+        // The recovery's move of the workspace appends its record to the log.
         db.execute_batch(
-            "CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
+            "CREATE TRIGGER block_recovery BEFORE INSERT ON log
+                WHEN NEW.class='state' AND NEW.kind='workspaces' AND NEW.key='workspace'
                 BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;",
         )
         .unwrap();

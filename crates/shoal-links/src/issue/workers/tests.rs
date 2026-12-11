@@ -62,11 +62,9 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
 
     let error = refused.unwrap_err();
     assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));
-    let other_number: u32 = db
-        .query_row("SELECT number FROM spaces WHERE id=?1", [&other], |row| {
-            row.get(0)
-        })
-        .unwrap();
+    let other_number = shoal_store::spaces::number(&db.state(), &other)
+        .unwrap()
+        .get();
     let message = error.to_string();
     assert!(
         message.contains(&format!("space s{other_number} \"other\"")),

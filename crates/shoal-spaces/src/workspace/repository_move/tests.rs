@@ -67,9 +67,10 @@ fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
 /// Record the workspace `id` of `repository` with its worktree at `path`.
 fn worktree(db: &Write<'_>, repository: &str, id: &str, path: &str) {
     seeds::ready_workspace(db, repository, id, id).unwrap();
-    let paths = "UPDATE workspaces SET path=?2,git_dir=?2||'/.git' WHERE id=?1";
-    db.execute(paths, (id, path)).unwrap();
-    crate::spaces::records::put_records(db, &id.into()).unwrap();
+    crate::spaces::records::update_workspace(db, &id.into(), |row| {
+        row.path = path.into();
+        row.set_git_dir(Path::new(path).join(".git"));
+    });
 }
 
 #[test]
@@ -82,9 +83,10 @@ fn a_rebase_moves_only_the_repository_s_paths_inside_the_moved_directory() {
     let (source, destination) = (Path::new("/work/inside"), Path::new("/moved"));
     rebase_paths(&tx, &"repo".into(), source, destination).unwrap();
     let recorded = |id: &str| -> (String, String) {
-        let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-        let query = "SELECT path,git_dir FROM workspaces WHERE id=?1";
-        tx.query_row(query, [id], row).unwrap()
+        let state = tx.state();
+        let row = shoal_store::spaces::workspace_row(&state, &id.into()).unwrap();
+        let git_dir = row.git_dir().unwrap().to_string_lossy().into_owned();
+        (row.path.to_string_lossy().into_owned(), git_dir)
     };
     let paths = |path: &str| (path.to_owned(), format!("{path}/.git"));
     assert_eq!(
