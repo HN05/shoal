@@ -53,3 +53,43 @@ async fn a_name_is_cleaned_up_kept_on_the_record_and_returned_with_the_previous_
         "Plan: summary with shoal done"
     );
 }
+
+#[tokio::test]
+async fn a_request_cannot_create_a_space_under_a_name_no_one_could_set() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    // Requests read names verbatim, as stored records do.
+    for name in ["   ", "two\nlines", "a\u{202e}b", &"x".repeat(41)] {
+        let options = crate::protocol::CreationOptions {
+            name: Some(name.to_owned().into()),
+            ..Default::default()
+        };
+        let new = crate::workspace::NewWorkspace {
+            options,
+            ..Default::default()
+        };
+        let created =
+            (manager.spaces).create_workspace_with(&*manager, &repo.id, "topic".into(), None, new);
+        assert!(created.await.is_err(), "{name:?}");
+        let chat = crate::chats::NewSpaceRecord {
+            pooled: None,
+            disposable: false,
+            priority: None,
+            narrowing: Default::default(),
+            mode: "chat".into(),
+            name: name.to_owned().into(),
+            agent: "claude".into(),
+            origin: None,
+            parent: None,
+        };
+        let recorded = (manager.spaces).record_space_without_worktree(
+            &*manager,
+            Some(repo.id.clone().into()),
+            chat,
+        );
+        assert!(recorded.await.is_err(), "{name:?}");
+    }
+    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
+}

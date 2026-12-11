@@ -1,6 +1,5 @@
 use crate::daemon::Manager;
 use crate::daemon::scope::Access;
-use crate::daemon::scope::Caller;
 use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
@@ -21,7 +20,6 @@ use crate::{
 };
 use shoal_agents::queue::store::seeds;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::BranchName;
 
 /// Chat creations and renames, and workspace parent changes, in journal
 /// order.
@@ -271,52 +269,6 @@ async fn a_chat_shows_its_agents_turn_state_until_it_stops() {
     assert_eq!(shown().await, None);
     report(crate::state::AgentState::Working).await.unwrap();
     assert_eq!(shown().await, None);
-}
-
-#[tokio::test]
-async fn chats_and_workspaces_may_share_a_name() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let worker = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let start =
-        |name: &str| manager.start_chat(repo.id.clone().into(), name.into(), "claude".into(), None);
-
-    // A chat takes a workspace's name or another chat's, unchanged.
-    let first = start("worker").await.unwrap();
-    let second = start("worker").await.unwrap();
-    assert_eq!(
-        (first.name.as_str(), second.name.as_str()),
-        ("worker", "worker")
-    );
-    assert_ne!(first.id, second.id);
-
-    // A workspace on another branch keeps the name its branch gives, and a
-    // branch rename leaves the name as it was.
-    let talk = manager
-        .create_workspace(&repo.id, "talk".into(), None, None, None)
-        .await
-        .unwrap();
-    assert_eq!(talk.name, "talk");
-    let renamed = manager
-        .spaces
-        .rename_branch(&*manager, &SpaceSelector::id(&worker.id), "renamed", None)
-        .await
-        .unwrap();
-    assert_eq!(
-        (
-            renamed.name.as_str(),
-            renamed.branch().map(BranchName::as_str)
-        ),
-        ("worker", Some("renamed"))
-    );
 }
 
 #[tokio::test]
@@ -670,102 +622,6 @@ async fn removing_a_chat_stops_its_processes_outside_its_executions() {
 }
 
 #[tokio::test]
-async fn a_workspace_whose_creation_fails_stays_below_the_chat_that_opened_it() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat(repo.id.clone().into(), "talk".into(), "claude".into(), None)
-        .await
-        .unwrap();
-    // A base that does not resolve fails the worktree after the record.
-    manager
-        .spaces
-        .create_workspace_below(
-            &*manager,
-            repo.id.clone().into(),
-            "broken".into(),
-            Some("does-not-exist".into()),
-            Default::default(),
-            Some(chat.id.clone()),
-        )
-        .await
-        .unwrap_err();
-    // It is the chat's to inspect and remove, and goes with the chat.
-    let broken = manager
-        .spaces
-        .workspace(&manager.named("broken").await)
-        .await
-        .unwrap();
-    assert_eq!(broken.state, crate::state::WorkspaceState::Failed);
-    assert_eq!(broken.parent.map(|parent| parent.id), Some(chat.id));
-}
-
-#[tokio::test]
-async fn a_chat_being_removed_takes_no_new_space() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat(repo.id.clone().into(), "talk".into(), "claude".into(), None)
-        .await
-        .unwrap();
-    // A creation that reaches its record after the removal began is refused,
-    // rather than leaving a space below the chat that the removal missed.
-    let _removal = manager.spaces.space_removals.reserve(&chat.id).unwrap();
-    manager
-        .spaces
-        .create_workspace_below(
-            &*manager,
-            repo.id.clone().into(),
-            "late".into(),
-            None,
-            Default::default(),
-            Some(chat.id.clone()),
-        )
-        .await
-        .unwrap_err();
-    manager
-        .spaces
-        .create_commit_workspace(
-            &*manager,
-            repo.id.clone().into(),
-            (Some(chat.id.clone()), Caller::root()),
-            crate::protocol::CommitStart::Revision(None),
-            Default::default(),
-        )
-        .await
-        .unwrap_err();
-    let start = crate::daemon::chats::NewSpaceRecord {
-        pooled: None,
-        disposable: false,
-        priority: None,
-        narrowing: Default::default(),
-        mode: "chat".into(),
-        name: "late-chat".into(),
-        agent: "claude".into(),
-        origin: None,
-        parent: Some(chat.id.clone()),
-    };
-    manager
-        .spaces
-        .record_space_without_worktree(&*manager, Some(repo.id.clone().into()), start)
-        .await
-        .unwrap_err();
-    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
-    let chats = manager.spaces.chats().await.unwrap();
-    assert_eq!(chats.len(), 1, "{chats:?}");
-}
-
-#[tokio::test]
 async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
     use crate::{
         daemon::scope::{Caller, authorize},
@@ -866,36 +722,6 @@ async fn a_reader_runs_in_its_checkout_and_lists_the_worktree_it_reads() {
     // The reader is no child of the workspace, whose agent it is not.
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert!(recorded.children.is_empty());
-}
-
-#[tokio::test]
-async fn a_chat_records_the_mode_its_agent_started_in() {
-    let (root, manager) = manager().await;
-    let checkout = repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let start = crate::daemon::chats::NewSpaceRecord {
-        pooled: None,
-        disposable: false,
-        priority: None,
-        narrowing: Default::default(),
-        mode: "plan".into(),
-        name: "repo-plan-7".into(),
-        agent: "claude".into(),
-        origin: None,
-        parent: None,
-    };
-    let chat = manager
-        .spaces
-        .record_space_without_worktree(&*manager, Some(repo.id.clone().into()), start)
-        .await
-        .unwrap();
-    assert_eq!(chat.agent_mode(), "plan");
-    let chats = manager.spaces.chats().await.unwrap();
-    assert_eq!(chats[0].agent_mode(), "plan");
 }
 
 #[tokio::test]

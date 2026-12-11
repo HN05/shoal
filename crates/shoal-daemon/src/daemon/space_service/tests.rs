@@ -44,7 +44,6 @@ mod spaces_export;
 mod spaces_following;
 mod spaces_following_events;
 mod spaces_location;
-mod spaces_naming;
 mod spaces_offers;
 mod spaces_priority;
 mod spaces_scopes;

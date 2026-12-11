@@ -138,3 +138,55 @@ fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
     let refusal = format!("{refused:#}");
     assert!(refusal.contains("space s9 is a seed build"), "{refusal}");
 }
+
+#[tokio::test]
+async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let worker = manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    let number = SpaceSelector::Number;
+
+    let selected = manager
+        .spaces
+        .workspace(&number(worker.number))
+        .await
+        .unwrap();
+    assert_eq!(selected.id, worker.id);
+    assert_eq!(
+        manager.spaces.space(&number(chat.number)).await.unwrap().id,
+        chat.id
+    );
+    assert_eq!(
+        manager
+            .spaces
+            .space(&manager.named("talk").await)
+            .await
+            .unwrap()
+            .id,
+        chat.id
+    );
+
+    let refused = manager
+        .spaces
+        .workspace(&number(chat.number))
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("has no worktree"), "{refused}");
+    assert!(
+        refused.to_string().contains(&format!(
+            "{} (talk)",
+            shoal_selectors::Selector::from(chat.number)
+        )),
+        "{refused}"
+    );
+    let missing = manager.spaces.space(&number(99.into())).await.unwrap_err();
+    assert!(missing.to_string().contains("no space s99"), "{missing}");
+}

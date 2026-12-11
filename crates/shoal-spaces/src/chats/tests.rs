@@ -75,3 +75,139 @@ async fn a_space_reads_only_a_ready_workspace_with_its_worktree() {
     assert!(start("failed").await.is_err());
     assert!(manager.spaces.chats().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn chats_and_workspaces_may_share_a_name() {
+    let manager = Fixture::new().await;
+    let (repo, worker) = workspace(manager.root.path(), &manager).await;
+
+    // A chat takes a workspace's name or another chat's, unchanged.
+    let first = manager.chat("worker", "chat", Some(&repo), None).await;
+    let second = manager.chat("worker", "chat", Some(&repo), None).await;
+    let names = (first.name.as_str(), second.name.as_str());
+    assert_eq!(names, ("worker", "worker"));
+    assert_ne!(first.id, second.id);
+
+    // A workspace on another branch keeps the name its branch gives, and a
+    // branch rename leaves the name as it was.
+    let talk = manager.create_workspace(&repo.id, "talk".into(), None, None, None);
+    assert_eq!(talk.await.unwrap().name, "talk");
+    let selector = SpaceSelector::id(&worker.id);
+    let renamed = manager
+        .spaces
+        .rename_branch(&*manager, &selector, "renamed", None);
+    let renamed = renamed.await.unwrap();
+    let branch = renamed.branch().map(shoal_refs::BranchName::as_str);
+    assert_eq!((renamed.name.as_str(), branch), ("worker", Some("renamed")));
+}
+
+/// A registered repository with the chat `talk`.
+async fn chat(manager: &Fixture) -> (Repository, crate::model::Space) {
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    (repo, chat)
+}
+
+#[tokio::test]
+async fn a_workspace_whose_creation_fails_stays_below_the_chat_that_opened_it() {
+    let manager = Fixture::new().await;
+    let (repo, chat) = chat(&manager).await;
+    // A base that does not resolve fails the worktree after the record.
+    manager
+        .spaces
+        .create_workspace_below(
+            &*manager,
+            repo.id.clone().into(),
+            "broken".into(),
+            Some("does-not-exist".into()),
+            Default::default(),
+            Some(chat.id.clone()),
+        )
+        .await
+        .unwrap_err();
+    // It is the chat's to inspect and remove, and goes with the chat.
+    let selector = manager.named("broken").await;
+    let broken = manager.spaces.workspace(&selector).await.unwrap();
+    assert_eq!(broken.state, WorkspaceState::Failed);
+    assert_eq!(broken.parent.map(|parent| parent.id), Some(chat.id));
+}
+
+/// A chat recorded in `mode` as `name`, below `parent`.
+fn new_chat(
+    name: &str,
+    mode: &str,
+    parent: Option<&shoal_ids::space_ids::SpaceId>,
+) -> crate::chats::NewSpaceRecord {
+    crate::chats::NewSpaceRecord {
+        pooled: None,
+        disposable: false,
+        priority: None,
+        narrowing: Default::default(),
+        mode: mode.into(),
+        name: name.into(),
+        agent: "claude".into(),
+        origin: None,
+        parent: parent.cloned(),
+    }
+}
+
+#[tokio::test]
+async fn a_chat_being_removed_takes_no_new_space() {
+    let manager = Fixture::new().await;
+    let (repo, chat) = chat(&manager).await;
+    // A creation that reaches its record after the removal began is refused,
+    // rather than leaving a space below the chat that the removal missed.
+    let _removal = manager.spaces.space_removals.reserve(&chat.id).unwrap();
+    manager
+        .spaces
+        .create_workspace_below(
+            &*manager,
+            repo.id.clone().into(),
+            "late".into(),
+            None,
+            Default::default(),
+            Some(chat.id.clone()),
+        )
+        .await
+        .unwrap_err();
+    manager
+        .spaces
+        .create_commit_workspace(
+            &*manager,
+            repo.id.clone().into(),
+            (Some(chat.id.clone()), crate::scope::Caller::root()),
+            crate::protocol::CommitStart::Revision(None),
+            Default::default(),
+        )
+        .await
+        .unwrap_err();
+    let start = new_chat("late-chat", "chat", Some(&chat.id));
+    let recorded = (manager.spaces).record_space_without_worktree(
+        &*manager,
+        Some(repo.id.clone().into()),
+        start,
+    );
+    recorded.await.unwrap_err();
+    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
+    let chats = manager.spaces.chats().await.unwrap();
+    assert_eq!(chats.len(), 1, "{chats:?}");
+}
+
+#[tokio::test]
+async fn a_chat_records_the_mode_its_agent_started_in() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
+    let repo = repo.await.unwrap();
+    let start = new_chat("repo-plan-7", "plan", None);
+    let recorded = (manager.spaces).record_space_without_worktree(
+        &*manager,
+        Some(repo.id.clone().into()),
+        start,
+    );
+    assert_eq!(recorded.await.unwrap().agent_mode(), "plan");
+    let chats = manager.spaces.chats().await.unwrap();
+    assert_eq!(chats[0].agent_mode(), "plan");
+}
