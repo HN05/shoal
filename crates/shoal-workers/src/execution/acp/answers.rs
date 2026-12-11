@@ -115,6 +115,11 @@ impl Unsettled {
         async move { task.await.unwrap_or(failed) }
     }
 
+    /// How many requests are being answered.
+    pub(super) fn count(&self) -> usize {
+        *self.0.borrow()
+    }
+
     /// Once no request is being answered.
     pub(super) async fn settled(&self) {
         let mut count = self.0.subscribe();

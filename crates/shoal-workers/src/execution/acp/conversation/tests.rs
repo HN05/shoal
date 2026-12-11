@@ -84,3 +84,49 @@ async fn the_turns_message_gathers_its_text() {
     assert_eq!(conversation.take_message(), "Fixed it.");
     assert_eq!(conversation.take_message(), "");
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_agent_waits_until_its_last_request_is_answered() {
+    let directory = tempfile::tempdir().unwrap();
+    let (reports, mut received) = Reports::to_test();
+    let (asks, _) = Scripted::new();
+    let second = std::time::Duration::from_secs(1);
+    let asks = (asks.with_late_verdict(second, ToolCallVerdict::Allow))
+        .with_late_verdict(second * 2, ToolCallVerdict::Allow);
+    let (interrupts, unsettled) = (Interrupts::new(), Unsettled::new());
+    let conversation = Conversation::new(
+        directory.path(),
+        reports,
+        Arc::new(asks),
+        interrupts,
+        unsettled,
+    );
+    let request = |id: &str| Permission {
+        session_id: "s1".into(),
+        tool_call_id: id.into(),
+        title: None,
+        kind: None,
+        input: None,
+        options: vec![PermissionOption {
+            id: "once".into(),
+            kind: Some(PermissionKind::AllowOnce),
+        }],
+    };
+    let first = conversation.permission(request("call-1"));
+    let later = conversation.permission(request("call-2"));
+    first.await;
+    let mut states = Vec::new();
+    while let Ok((report, _)) = received.try_recv() {
+        states.push(report);
+    }
+    assert_eq!(
+        states,
+        [
+            Report::State(AgentState::Waiting),
+            Report::State(AgentState::Waiting)
+        ]
+    );
+    later.await;
+    let working = received.recv().await.map(|(report, _)| report);
+    assert_eq!(working, Some(Report::State(AgentState::Working)));
+}

@@ -68,8 +68,8 @@ impl Conversation {
     }
 
     /// `answer`, or `failed` where it fails, while which the agent waits,
-    /// and after which it works on, unless an interrupt came first, which
-    /// ends its turn.
+    /// and after which it works on once no other request waits, unless an
+    /// interrupt came first, which ends its turn.
     fn waiting<T: Send + 'static>(
         &self,
         answer: impl std::future::Future<Output = T> + Send + 'static,
@@ -78,10 +78,11 @@ impl Conversation {
         self.reports.send(Report::State(AgentState::Waiting));
         let (reports, interrupts) = (self.reports.clone(), self.interrupts.clone());
         let interrupted = interrupts.count();
-        let answer = self.unsettled.answer(answer, failed);
+        let unsettled = self.unsettled.clone();
+        let answer = unsettled.answer(answer, failed);
         Box::pin(async move {
             let answer = answer.await;
-            if interrupts.count() == interrupted {
+            if interrupts.count() == interrupted && unsettled.count() == 0 {
                 reports.send(Report::State(AgentState::Working));
             }
             answer
