@@ -51,8 +51,9 @@ const LEFT_OUT: [&str; 2] = ["json", "follow"];
 
 impl Function {
     /// The function of `command`, at `path`, which returns `output`, or
-    /// what it passes through where `passthrough` says. `root` holds the
-    /// arguments every command takes, which it leaves out.
+    /// what it passes through where `passthrough` says. It leaves out the
+    /// root's global arguments, which every command takes, by their ids in
+    /// `root`; a command's own argument may share an id with one.
     pub(super) fn of(
         command: &Command,
         path: &[&str],
@@ -72,7 +73,8 @@ impl Function {
             output,
         };
         let arguments = (command.get_arguments())
-            .filter(|arg| !arg.is_hide_set() && !root.contains(arg.get_id().as_str()))
+            .filter(|arg| !arg.is_hide_set())
+            .filter(|arg| !(arg.is_global_set() && root.contains(arg.get_id().as_str())))
             .filter(|arg| !LEFT_OUT.contains(&arg.get_long().unwrap_or_default()))
             .filter(|arg| !matches!(arg.get_action(), ArgAction::Help | ArgAction::Version));
         for arg in arguments {
@@ -123,9 +125,9 @@ impl Function {
                 .get(*id)
                 .with_context(|| format!("no argument {id}"))?;
             conditions.push(match value {
-                None => format!("{name} is not None"),
+                None => format!("_runtime.given({name})"),
                 Some(value) => format!(
-                    "{name} is not None and str({name}) == {}",
+                    "_runtime.given({name}) and str({name}) == {}",
                     Value::from(*value)
                 ),
             });

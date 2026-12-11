@@ -105,6 +105,11 @@ fn each_call_runs_the_arguments_it_names() -> Result<()> {
             absent: &[],
         },
         Call {
+            call: json!(["update", [], {"version": "0.40.2"}]),
+            given: &[("version", &["0.40.2"])],
+            absent: &[],
+        },
+        Call {
             call: json!(["view", ["ci2765"], {}]),
             given: &[("item", &["ci2765"])],
             absent: &[],
@@ -150,7 +155,8 @@ fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, 
     let mut root = Cli::command();
     // Subcommands are deferred until their command is built.
     root.build();
-    let shared: BTreeSet<String> = (root.get_arguments())
+    let globals: BTreeSet<String> = (root.get_arguments())
+        .filter(|arg| arg.is_global_set())
         .map(|arg| arg.get_id().as_str().to_owned())
         .collect();
     let mut commands = Vec::new();
@@ -181,7 +187,7 @@ fn generated(outputs: Vec<Output>) -> Result<std::collections::BTreeMap<String, 
         };
         let path: Vec<String> = output.path.iter().map(ToString::to_string).collect();
         let returns = (returned, output.passthrough);
-        let function = Function::of(command, output.path, &shared, returns)
+        let function = Function::of(command, output.path, &globals, returns)
             .with_context(|| format!("the function of `shoal {}`", path.join(" ")))?;
         each.push((path.join(" "), py, streamed));
         functions.push((path, function));

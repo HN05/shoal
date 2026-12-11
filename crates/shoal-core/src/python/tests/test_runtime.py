@@ -125,6 +125,7 @@ class Calls(unittest.TestCase):
     def test_without_a_passthrough_the_command_reads_its_output(self):
         self.prints(json.dumps(sample("output/run")))
         self.assertIsInstance(shoal.run(), list)
+        self.assertIsInstance(shoal.run(args=[]), list)
 
     def test_a_positional_after_a_missing_one_is_refused(self):
         with self.assertRaises(TypeError):

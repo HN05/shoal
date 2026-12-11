@@ -34,7 +34,7 @@ def download(url: Text, *, output: PathArg, repo: Optional[Text] = None) -> Unio
         "forge download",
         [_runtime.value("--output", output), _runtime.value("--repo", repo)],
         [url],
-        passthrough=output is not None and str(output) == "-",
+        passthrough=_runtime.given(output) and str(output) == "-",
     )
 
 

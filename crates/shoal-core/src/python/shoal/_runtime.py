@@ -178,6 +178,12 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
                   ran.stderr.decode("utf-8", "replace"))
 
 
+def given(value: Any) -> bool:
+    """Whether an argument puts anything on the command line: an empty list
+    puts nothing, as leaving it out does."""
+    return bool(_each(value))
+
+
 def _positionals(given: Any, missing: bool) -> List[str]:
     words = []
     skipped = False

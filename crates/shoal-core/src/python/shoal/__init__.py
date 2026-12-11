@@ -710,7 +710,7 @@ def run(
         [name],
         trailing=args,
         separated=False,
-        passthrough=name is not None or args is not None,
+        passthrough=_runtime.given(name) or _runtime.given(args),
     )
 
 
@@ -942,8 +942,8 @@ def unread(*reads: Text, space: Optional[Text] = None) -> Reads:
     return _runtime.call("unread", [_runtime.value("--space", space)], [*reads])
 
 
-def update() -> Update:
-    return _runtime.call("update", [])
+def update(*, version: Optional[Text] = None) -> Update:
+    return _runtime.call("update", [_runtime.value("--version", version)])
 
 
 def view(
