@@ -138,6 +138,30 @@ fn move_turn_retries(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each space's link to a parent besides space 0,
+/// before the table goes: a space without one is top-level.
+pub(super) fn move_parent_links(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT space_id,parent_id,record FROM space_parents
+            WHERE parent_id<>'00000000-0000-0000-0000-000000000000'",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, parent): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut link = object(&row.get::<_, String>(2)?)?;
+        link.insert("space_id".into(), Value::from(space.as_str()));
+        link.insert("parent_id".into(), Value::from(parent));
+        put_moved(
+            db,
+            "space_parents",
+            &Key::new(space.as_str()),
+            Some(&SpaceId::from(space)),
+            &link,
+        )?;
+    }
+    Ok(())
+}
+
 /// The JSON object `text` holds.
 fn object(text: &str) -> Result<Map<String, Value>> {
     match serde_json::from_str(text).context("read a stored record")? {

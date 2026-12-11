@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
@@ -33,7 +33,7 @@ pub fn workers(
     claimant: Claimant<'_>,
     beyond: &HashSet<SpaceId>,
 ) -> Result<Vec<Worker>> {
-    let mut line = ancestor_line(read, claimant)?;
+    let mut line = ancestor_line(read.state(), claimant);
     line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
     for worker in assigned_to(read, records, url)? {
@@ -71,22 +71,20 @@ pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
 
 /// The spaces of `claimant`'s line: an existing space, those above it and
 /// those below it; for a new space, its parent and those above.
-fn ancestor_line(db: &Connection, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>> {
+fn ancestor_line(state: &shoal_store::State, claimant: Claimant<'_>) -> HashSet<SpaceId> {
     let (top, below) = match claimant {
         Claimant::Space(id) => (Some(id), true),
         Claimant::Below(parent) => (parent, false),
     };
     let Some(top) = top else {
-        return Ok(HashSet::new());
+        return HashSet::new();
     };
-    let mut line: HashSet<SpaceId> = (db
-        .prepare(&format!("{} SELECT id FROM up", tree::up("true")))?)
-    .query_map([top], |row| row.get(0))?
-    .collect::<rusqlite::Result<_>>()?;
+    let mut line: HashSet<SpaceId> = tree::above(state, top).into_iter().collect();
+    line.insert(top.clone());
     if below {
-        line.extend(tree::subtree(db, top)?);
+        line.extend(tree::subtree(state, top));
     }
-    Ok(line)
+    line
 }
 
 /// The space `id` as the workers of an issue name it, with its PRs.

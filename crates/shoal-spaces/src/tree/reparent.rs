@@ -94,7 +94,7 @@ fn reparent(
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
     let placement = placement(&tx.read(), id, wanted, held)?;
-    let from = shoal_store::parent_records::named_parent(tx, id)?;
+    let from = shoal_store::parent_records::named_parent(tx, &tx.state(), id)?;
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
         match wanted {
@@ -106,7 +106,7 @@ fn reparent(
         space: shoal_store::tree::space_ref_of(tx, id)?
             .ok_or_else(|| anyhow::anyhow!("space {id} no longer exists"))?,
         from: from.or_else(|| placement.current.map(named_by_id)),
-        to: shoal_store::parent_records::named_parent(tx, id)?,
+        to: shoal_store::parent_records::named_parent(tx, &tx.state(), id)?,
         changed: change == Change::Reparent,
     };
     let follow_ups = report::follow_ups(&reparented, by);
@@ -130,7 +130,7 @@ fn placement(
     let wanted = wanted.map(|parent| &parent.id);
     let above = shoal_store::tree::ancestors(db, id)?;
     let machine_work = above.iter().any(|space| space.id.is_system());
-    let current = super::parent_id(db, id)?;
+    let current = super::parent_id(db.state(), id);
     let involved = [Some(id), current.as_ref(), wanted];
     let mut holds = Vec::new();
     if super::reserved_by_removal(held, involved.into_iter().flatten()) {

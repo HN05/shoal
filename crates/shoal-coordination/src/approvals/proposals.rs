@@ -123,7 +123,7 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
 }
 
 fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
-    ensure_asks(tx, &request.space_id)?;
+    ensure_asks(&tx.read(), &request.space_id)?;
     request.space = Some(space_record(tx, &request.space_id)?.0);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(&tx.read(), &request.space_id)?;

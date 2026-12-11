@@ -1,9 +1,14 @@
 [
-  {},
+  {
+    "parent_id": "parent",
+    "space_id": "space-0"
+  },
   {
     "elsewhere": {
       "name": "Plan the release"
-    }
+    },
+    "parent_id": "away",
+    "space_id": "space-1"
   },
   {
     "elsewhere": {
@@ -11,12 +16,16 @@
       "worktree": {
         "branch": "fix-login"
       }
-    }
+    },
+    "parent_id": "away",
+    "space_id": "space-2"
   },
   {
     "elsewhere": {
       "name": "Review a commit",
       "worktree": {}
-    }
+    },
+    "parent_id": "away",
+    "space_id": "space-3"
   }
 ]

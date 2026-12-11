@@ -8,6 +8,7 @@ use crate::applied_reports::AppliedKind;
 use crate::executions::RecordedExecutionKind;
 use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
+use crate::parent_records::ParentKind;
 use crate::repositories::{RepositoryKind, table_reference};
 use crate::schema::{EACH, FieldEdit, LOG, Migration, Schema, Step, TableReference};
 use crate::turn_retries::TurnRetryKind;
@@ -38,12 +39,13 @@ pub static CORE: Schema = Schema {
         TurnRetryKind::INFO,
         RecordedExecutionKind::INFO,
         crate::claims::ClaimsKind::INFO,
+        ParentKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 469;
+pub const SCHEMA_VERSION: i64 = 470;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -190,6 +192,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         Some(Step::Fields(TRIGGER_FIRING_FIELDS)),
     ),
     (469, include_str!("migrations/0469_family_events.sql"), None),
+    (
+        470,
+        include_str!("migrations/0470_parent_records.sql"),
+        Some(Step::Before(records::move_parent_links)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from

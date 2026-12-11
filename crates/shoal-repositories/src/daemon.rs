@@ -284,7 +284,7 @@ pub trait SpaceRecords: Send + Sync {
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>>;
 
     /// How many spaces the removal of the space `id` takes before it.
-    fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32>;
+    fn removal_depth(&self, state: &State, id: &SpaceId) -> u32;
 
     /// Whether the repository `id` still has a space, a kept branch, or an
     /// unexpired checkpoint, removal record or removed space's files.

@@ -201,9 +201,11 @@ the base's types as fields.
 
 `shoal-store` holds the store: its schema, its migrations and the row mappers,
 reads and guards that every subsystem shares, such as what a space records of
-its worktree and that worktree's state. It also walks the tree
-of spaces up and down and tells whether a space on the way has an agent. Every
-subsystem that follows the tree takes these walks in its own transactions.
+its worktree and that worktree's state. It keeps the parent links of the
+tree of spaces as records, which `shoal-spaces` alone writes, walks the tree
+up and down over them and tells whether a space on the way has an agent.
+Every subsystem that follows the tree takes these walks in its own
+transactions.
 
 ## Interfaces
 

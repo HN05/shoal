@@ -1,7 +1,6 @@
 //! The store of approval requests.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::transitions::Transition;
@@ -63,14 +62,8 @@ pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
         };
         row::write(tx, &held)?;
     }
-    let above = tx
-        .query_row(
-            "SELECT parent_id FROM space_parents WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or_else(SpaceId::root);
+    let above =
+        shoal_store::parent_records::parent_id(&tx.state(), id).unwrap_or_else(SpaceId::root);
     Ok(Released { above, requests })
 }
 
@@ -220,7 +213,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     }
     ensure!(!request.reason.trim().is_empty(), ReasonRequired);
     crate::validate::reason("approval", Some(&request.reason))?;
-    ensure_asks(tx, &request.space_id)?;
+    ensure_asks(&tx.read(), &request.space_id)?;
     let space = shoal_store::space_records::name_of(tx, &request.space_id)?;
     request.space = Some(space.context("the space that asks is gone")?);
     request.key = uuid::Uuid::new_v4().to_string();
@@ -232,7 +225,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
 
 /// Refuse a request of the space `id` below the system space: the
 /// machine's own work runs with no permissions and asks no one for any.
-pub(super) fn ensure_asks(db: &Connection, id: &SpaceId) -> Result<()> {
+pub(super) fn ensure_asks(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
     let above = shoal_store::tree::ancestors(db, id)?;
     ensure!(
         !above.iter().any(|space| space.id.is_system()),

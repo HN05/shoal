@@ -1,4 +1,5 @@
 //! The workspace records the daemon reads.
+use shoal_store::among::Among;
 use shoal_store::{Read, State};
 mod adoption;
 mod availability;
@@ -194,9 +195,12 @@ pub fn workspaces_within(
     records: &dyn Records,
     root: Option<&SpaceId>,
 ) -> Result<Vec<Workspace>> {
+    let among = root.map(|root| Among::new(&super::tree::subtree(db.state(), root)));
     let mut workspaces = db
-        .prepare_cached(&super::tree::subtree_query(store::WORKSPACE_COLUMNS))?
-        .query_map([root], store::workspace)?
+        .prepare_cached(&super::tree::workspaces_among_query(
+            store::WORKSPACE_COLUMNS,
+        ))?
+        .query_map([among], store::workspace)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     workspaces.sort_by(|a, b| a.name.cmp(&b.name));
     let repositories = store::repositories(db.state());

@@ -4,6 +4,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_store::{Read, State};
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 
 use crate::{
     daemon::{
@@ -154,25 +155,29 @@ fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 /// Each space on its children, whose work its own waits on. A chat passes
 /// on only a priority of its own, so that its children compete with every
 /// other worker.
-fn children(db: &Connection) -> Result<Vec<Edge>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT p.parent_id,p.space_id,w.id IS NULL
-             FROM {} p JOIN spaces s ON s.id=p.parent_id
-                LEFT JOIN workspaces w ON w.id=p.parent_id",
-            shoal_store::tree::parent_links()
-        ))?
-        .query_map([], |row| {
-            Ok(Edge {
-                waiting: Node::Space(row.get(0)?),
-                on: Node::Space(row.get(1)?),
+fn children(db: &Read<'_>) -> Result<Vec<Edge>> {
+    let chats = chat_or_not(db)?;
+    Ok((shoal_store::parent_records::links(db.state()))
+        .filter_map(|link| {
+            let chat = *chats.get(&link.parent_id)?;
+            Some(Edge {
+                waiting: Node::Space(link.parent_id.clone()),
+                on: Node::Space(link.space_id.clone()),
                 dependency: Dependency::Parent,
-                carries: match row.get(2)? {
+                carries: match chat {
                     true => Carries::SetPriority,
                     false => Carries::Rank,
                 },
             })
-        })?
+        })
+        .collect())
+}
+
+/// Whether each space here is a chat, without a worktree.
+fn chat_or_not(db: &Connection) -> Result<HashMap<SpaceId, bool>> {
+    Ok(db
+        .prepare("SELECT s.id,w.id IS NULL FROM spaces s LEFT JOIN workspaces w USING(id)")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

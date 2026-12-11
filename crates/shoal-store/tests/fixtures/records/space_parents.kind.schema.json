@@ -39,6 +39,9 @@
       },
       "type": "object"
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "SpaceName": {
       "type": "string"
     }
@@ -54,8 +57,18 @@
           "type": "null"
         }
       ]
+    },
+    "parent_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
-  "title": "StoredParent",
+  "required": [
+    "space_id",
+    "parent_id"
+  ],
+  "title": "ParentLink",
   "type": "object"
 }

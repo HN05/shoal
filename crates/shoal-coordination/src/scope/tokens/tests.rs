@@ -24,8 +24,8 @@ fn the_agent_s_token_and_the_issued_ones_are_told_apart() {
 fn a_token_s_record_is_found_by_the_token_but_never_keyed_by_it() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let space = SpaceId::from("work");
-    shoal_store::test_support::seeds::bare_space(&db, &space)?;
     let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    shoal_store::test_support::seeds::bare_space(&tx, &space)?;
     let token = issue(&tx, &space)?;
     let state = tx.state();
     assert_eq!(super::space(&state, &token), Some(space));

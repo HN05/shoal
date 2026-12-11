@@ -114,7 +114,7 @@ impl Links {
     /// The tree of spaces across machines: this machine's parents and
     /// those `directory` lists.
     async fn tree(&self, directory: &Directory) -> Result<Tree> {
-        let local = self.store.read(|db| local_parents(db)).await?;
+        let local = local_parents(&self.store.state());
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
         parents.extend(
             (directory.spaces.iter().chain(&directory.pooled)).filter_map(|listed| {
@@ -207,14 +207,10 @@ impl Owned {
 
 /// Each space of this machine below another with the space above it, which
 /// may run on another machine.
-fn local_parents(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT space_id,parent_id FROM {}",
-            shoal_store::tree::parent_links()
-        ))?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+fn local_parents(state: &shoal_store::State) -> Vec<(SpaceId, SpaceId)> {
+    (shoal_store::parent_records::links(state))
+        .map(|link| (link.space_id.clone(), link.parent_id.clone()))
+        .collect()
 }
 
 /// `listed` as a refusal names it, with its machine's name in `directory`.

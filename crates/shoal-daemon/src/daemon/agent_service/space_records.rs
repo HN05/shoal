@@ -19,8 +19,8 @@ impl SpaceRecords for AgentRecords {
         spaces::selected(db, selector)
     }
 
-    fn parent_ids(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, SpaceId>> {
-        tree::parent_ids(db)
+    fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId> {
+        tree::parent_ids(state)
     }
 
     fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {

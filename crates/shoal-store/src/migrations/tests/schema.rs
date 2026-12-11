@@ -2,6 +2,7 @@
 //! spaces' events in the transaction that changes them, which removal
 //! keeps.
 use super::*;
+use crate::test_support::read_with;
 use shoal_ids::space_ids::SpaceId;
 
 #[test]
@@ -18,7 +19,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
             VALUES ('w','/work','worker','preparing','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');",
     )?;
-    crate::journal::created(&tx, &SpaceId::from("w"))?;
+    crate::journal::created(&read_with(&tx, &[])?, &SpaceId::from("w"))?;
     tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
     tx.rollback()?;
     assert_eq!(journal_records(&db)?.len(), 0);
@@ -30,7 +31,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
          INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');
          COMMIT;",
     )?;
-    crate::journal::created(&db, &SpaceId::from("w"))?;
+    crate::journal::created(&read_with(&db, &[])?, &SpaceId::from("w"))?;
     db.execute(
         r#"UPDATE workspaces SET state='failed',record='{"error":"setup error"}' WHERE id='w'"#,
         [],
@@ -65,31 +66,42 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
     use shoal_protocol::events::{EventKind, SpaceEvent};
     let mut db = Connection::open_in_memory()?;
     migrate(&mut db)?;
-    let tx = db.transaction()?;
-    let created = |id: &str, rows: &str| -> Result<()> {
+    let tx = crate::test_support::write(&mut db)?;
+    let repository =
+        shoal_protocol::test_support::repository("repo", std::path::Path::new("/repo"));
+    crate::test_support::seeds::repository(&tx, &repository)?;
+    let created = |id: &str, parent: Option<&str>, rows: &str| -> Result<()> {
         tx.execute_batch(rows)?;
-        crate::journal::created(&tx, &SpaceId::from(id))
+        if let Some(parent) = parent {
+            let link = crate::parent_records::ParentLink {
+                space_id: id.into(),
+                parent_id: parent.into(),
+                elsewhere: None,
+            };
+            crate::test_support::seeds::link(&tx, link);
+        }
+        crate::journal::created(&tx.read(), &SpaceId::from(id))
     };
     created(
         "parent",
-        "INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
-         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
+        None,
+        "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('parent','/plan','plan','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record)
              VALUES ('parent','repo','{\"name\":\"plan\",\"created_at\":0}');",
     )?;
     created(
         "child",
-        "INSERT INTO space_parents(space_id,parent_id) VALUES ('child','parent');
-         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
+        Some("parent"),
+        "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('child','/fix','fix','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record)
              VALUES ('child','repo','{\"name\":\"fix\",\"created_at\":0}');",
     )?;
     created(
         "chat",
-        "INSERT INTO space_parents(space_id,parent_id) VALUES ('chat','parent');
-         INSERT INTO spaces(id,repository_id,record)
+        Some("parent"),
+        "INSERT INTO spaces(id,repository_id,record)
              VALUES ('chat','repo','{\"name\":\"helper\",\"mode\":\"chat\",\"created_at\":0}');",
     )?;
     tx.execute_batch(
@@ -97,7 +109,7 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
          UPDATE workspaces SET branch='fix/login' WHERE id='child';",
     )?;
     for id in ["chat", "child"] {
-        crate::journal::leaving(&tx, &SpaceId::from(id))?;
+        crate::journal::leaving(&tx.read(), &SpaceId::from(id))?;
         tx.execute("DELETE FROM spaces WHERE id=?1", [id])?;
     }
     tx.commit()?;
@@ -152,7 +164,7 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
              VALUES ('w','repo','{\"name\":\"fix\",\"created_at\":0}');
          COMMIT;",
     )?;
-    crate::journal::created(&db, &SpaceId::from("w"))?;
+    crate::journal::created(&read_with(&db, &[])?, &SpaceId::from("w"))?;
     db.execute_batch(
         "UPDATE workspaces SET base_commit='abc',base_ref='refs/heads/main' WHERE id='w';
          UPDATE workspaces SET base_ref='refs/heads/other' WHERE id='w';",

@@ -43,7 +43,7 @@ impl PullRequests for Recorded {
         Box::pin(async move {
             let owned = id.to_owned();
             let subtree = (self.store)
-                .read(move |db| shoal_store::tree::subtree(db, &owned))
+                .read(move |db| Ok(shoal_store::tree::subtree(db.state(), &owned)))
                 .await?;
             let ids = subtree.iter().chain(others.iter().copied());
             self.claims.space_items(ids).await

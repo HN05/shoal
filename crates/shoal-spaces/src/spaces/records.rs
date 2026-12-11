@@ -44,8 +44,7 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     let number = new_number(tx, records.numbers(), space)?;
     insert(tx, space, number)?;
-    shoal_store::journal::created(tx, space.id)?;
-    below_root(tx, space.id)?;
+    shoal_store::journal::created(&tx.read(), space.id)?;
     // A restored space's threads outlived its record.
     threads::number_space(tx, space.id, number)?;
     Ok(number)
@@ -88,21 +87,6 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<(
                 .root_dir
                 .map(|root| root.to_string_lossy().into_owned()),
             space.disposable,
-        ],
-    )?;
-    Ok(())
-}
-
-/// Every space has a parent: until one is recorded, space 0, which stands
-/// for the user. A creation may record the parent first.
-fn below_root(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let record = shoal_store::parent_records::StoredParent::default();
-    tx.execute(
-        "INSERT OR IGNORE INTO space_parents(space_id,parent_id,record) VALUES (?1,?2,?3)",
-        params![
-            id,
-            SpaceId::root(),
-            Json::<shoal_store::parent_records::ParentRecord>::new(record)
         ],
     )?;
     Ok(())
@@ -223,7 +207,7 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 /// whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::workspace::stack::pass_on_base(tx, id)?;
-    shoal_store::journal::leaving(tx, id)?;
+    shoal_store::journal::leaving(&tx.read(), id)?;
     Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }
 

@@ -1,10 +1,10 @@
 //! The tree of spaces, for the tests whose spaces are all at its top.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::SpaceRef;
 use shoal_store::tree::OwnAgents;
+use shoal_store::{Read, State};
 
 use crate::daemon::TreeRecords;
 
@@ -13,27 +13,17 @@ use crate::daemon::TreeRecords;
 pub struct Apart;
 
 impl TreeRecords for Apart {
-    fn delegated(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-        agents: &OwnAgents,
-    ) -> Result<Vec<SpaceRef>> {
+    fn delegated(&self, db: &Read<'_>, id: &SpaceId, agents: &OwnAgents) -> Result<Vec<SpaceRef>> {
         Absent.delegated(db, id, agents)
     }
 
-    fn receiving_paths(
-        &self,
-        _: &Connection,
-        id: &SpaceId,
-        _: &OwnAgents,
-    ) -> Result<Vec<Vec<SpaceId>>> {
-        Ok(vec![vec![id.clone()]])
+    fn receiving_paths(&self, _: &State, id: &SpaceId, _: &OwnAgents) -> Vec<Vec<SpaceId>> {
+        vec![vec![id.clone()]]
     }
 
     fn delegated_elsewhere(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         agents: &OwnAgents,
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
         Absent.delegated_elsewhere(db, agents)

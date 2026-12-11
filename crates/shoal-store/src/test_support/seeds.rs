@@ -65,7 +65,7 @@ pub fn agent_state(tx: &Write<'_>, id: &SpaceId, state: shoal_protocol::state::A
 /// Record `workspace`, whose worktree Git created and whose setup has yet
 /// to finish, and return the number the store gives it in place of the
 /// record's.
-pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> {
+pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
     let Checkout::Created { base, git_dir } = &workspace.checkout else {
         bail!("a seeded workspace has its worktree");
     };
@@ -134,7 +134,7 @@ pub fn worktree_number(db: &Connection, workspace: &Workspace) -> Result<Worktre
 
 /// Record `chat` and return the number the store gives it in place of the
 /// record's.
-pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
+pub fn chat(db: &Write<'_>, chat: &Space) -> Result<SpaceNumber> {
     in_savepoint(db, || {
         let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
         let number = space(db, chat, root_dir)?;
@@ -145,7 +145,7 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
 
 /// Record a chat `id`, named by its ID, with nothing besides its row in
 /// `spaces`, for a test whose rows in other tables name it.
-pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "INSERT INTO spaces(id,record,number) VALUES (?1,?2,?3)",
         params![
@@ -154,8 +154,7 @@ pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
             crate::spaces::free_number(db)?
         ],
     )?;
-    crate::journal::created(db, id)?;
-    top_level(db, id)
+    crate::journal::created(&db.read(), id)
 }
 
 /// The record of a space named `name`, without a mode, created at 0.
@@ -166,15 +165,6 @@ pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
         created_at: shoal_protocol::time::UnixTime::from_seconds(0),
         hidden: false,
     })
-}
-
-/// Record the space `id` below space 0, as each new space starts.
-fn top_level(db: &Connection, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
-        [id, &SpaceId::root()],
-    )?;
-    Ok(())
 }
 
 /// Run `record` in a savepoint of its own, which on a connection outside a
@@ -205,7 +195,7 @@ fn accesses<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Resul
 /// The row in `spaces`, with the `root_dir` of a space without a
 /// repository.
 fn space<P: shoal_protocol::model::RepositoryPart>(
-    db: &Connection,
+    db: &Write<'_>,
     space: &Space<P>,
     root_dir: Option<&str>,
 ) -> Result<SpaceNumber> {
@@ -228,8 +218,7 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             number,
         ],
     )?;
-    crate::journal::created(db, &space.id)?;
-    top_level(db, &space.id)?;
+    crate::journal::created(&db.read(), &space.id)?;
     Ok(number)
 }
 
@@ -271,16 +260,34 @@ pub fn bare_execution(
     execution(tx, &recorded)
 }
 
-/// Record the space `child` below `parent`, which the journal records as
-/// a move when the space had another.
-pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> {
-    let before = crate::journal::parent_id(db, child)?;
-    db.execute(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
-            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
-        [child, parent],
-    )?;
-    crate::journal::relinked(db, child, before.as_ref())
+/// Record the space `child` below `parent`, or top-level below space 0,
+/// which the journal records as a move when the space had another.
+pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
+    let before = crate::parent_records::parent_id(&db.state(), child);
+    match parent.is_root() {
+        true => unlink(db, child),
+        false => link(
+            db,
+            crate::parent_records::ParentLink {
+                space_id: child.clone(),
+                parent_id: parent.clone(),
+                elsewhere: None,
+            },
+        ),
+    }
+    crate::journal::relinked(&db.read(), child, before.as_ref())
+}
+
+/// Record `link` as it is, which journals nothing, for a test of what the
+/// journal makes of a link.
+pub fn link(db: &Write<'_>, link: crate::parent_records::ParentLink) {
+    db.put(&crate::parent_records::ParentWriter::new(), link);
+}
+
+/// Make the space `id` top-level, which journals nothing.
+pub fn unlink(db: &Write<'_>, id: &SpaceId) {
+    let writer = crate::parent_records::ParentWriter::new();
+    db.remove(&writer, &crate::Key::new(id.as_str()));
 }
 
 /// Have the request `request` of the repository `repository`, as a proposed

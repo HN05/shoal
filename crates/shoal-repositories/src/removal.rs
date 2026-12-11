@@ -363,7 +363,7 @@ impl Repositories {
             .read(move |tx| {
                 let mut ordered = crate::contents::repository_spaces(tx, &id)?
                     .into_iter()
-                    .map(|space| Ok((records.spaces().removal_depth(tx, &space)?, space)))
+                    .map(|space| Ok((records.spaces().removal_depth(tx.state(), &space), space)))
                     .collect::<Result<Vec<_>>>()?;
                 ordered.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
                 Ok(ordered.into_iter().map(|(_, space)| space).collect())

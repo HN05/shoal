@@ -46,7 +46,8 @@ workspace's. The record stays, so the space stays restorable here.
 ### The spaces below
 
 Removing a space takes the spaces below it, whatever their kind. So its
-package carries them. One walk down `space_parents` gives them parents first.
+package carries them. One walk down the parent links gives them parents
+first.
 Each then opens below its parent again.
 
 `--no-recursive` leaves the spaces below here instead, so they keep running as

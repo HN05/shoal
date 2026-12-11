@@ -1,15 +1,18 @@
 use anyhow::Result;
 
 use super::*;
-use crate::test_support::{migrated, seeds};
+use crate::test_support::{migrated, seeded, seeds};
 
 #[test]
 fn the_condition_names_only_the_spaces_bound() -> Result<()> {
-    let db = migrated()?;
+    let mut db = migrated()?;
     let ids = ["first", "second", "third"].map(SpaceId::from);
-    for id in &ids {
-        seeds::bare_space(&db, id)?;
-    }
+    seeded(&mut db, |tx| {
+        for id in &ids {
+            seeds::bare_space(tx, id)?;
+        }
+        Ok(())
+    })?;
     let among = Among::new([&ids[0], &ids[2]]);
     let sql = format!(
         "SELECT id FROM spaces WHERE {} ORDER BY id",

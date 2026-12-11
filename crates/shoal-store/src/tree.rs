@@ -1,4 +1,4 @@
-//! The walks of the tree of spaces in `space_parents`, and the reads of it
+//! The walks of the tree of spaces that the parent links make, and the reads of it
 //! that more than one subsystem shares. Every subsystem that follows the
 //! tree builds its queries on these walks.
 use std::collections::{HashMap, HashSet};
@@ -41,6 +41,15 @@ impl TrackedAgents {
 pub struct AgentSpaces(Vec<SpaceId>);
 
 impl AgentSpaces {
+    /// Whether the space `id` has an agent, as [`has_agent`] counts one.
+    pub fn has(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        crate::exists(
+            db,
+            &format!("SELECT 1 WHERE {}", has_agent("?1")),
+            params![id, self.parameter()],
+        )
+    }
+
     /// The JSON array of IDs that [`has_agent`] reads as `?2`.
     pub fn parameter(&self) -> String {
         ids_parameter(&self.0)
@@ -90,71 +99,57 @@ impl OwnAgents {
     }
 }
 
-/// The parent links that lead to a space, as `space_id, parent_id`: each
-/// but those of the top-level spaces, whose parent is space 0. Space 0
-/// stands for the user, whom callers still name as no party, so every read
-/// of a space's parent takes these links.
-pub fn parent_links() -> String {
-    format!(
-        "(SELECT space_id,parent_id FROM space_parents WHERE parent_id<>'{}')",
-        SpaceId::ROOT
-    )
+/// The spaces above the space `id`, nearest first, up to the top-level
+/// one. A link that leads back into the line ends the walk.
+pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
+    let mut line: Vec<SpaceId> = Vec::new();
+    let mut at = id;
+    while let Some(link) = crate::parent_records::link(state, at) {
+        if link.parent_id == *id || line.contains(&link.parent_id) {
+            break;
+        }
+        line.push(link.parent_id.clone());
+        at = &link.parent_id;
+    }
+    line
 }
 
-/// The one walk up: a recursive query `up(id, depth)` of the space `?1` at
-/// depth 0 and the spaces above it, nearest first, going on above a space
-/// only while `climb`, an SQL condition on `up.id`, holds. It ends below
-/// space 0, as [`parent_links`] says.
-pub fn up(climb: &str) -> String {
-    walk_up(&parent_links(), climb)
+/// The path from the space `id` down to each space below it, `id`'s own
+/// first, nearest first and those of one depth by ID. The walk enters a
+/// space only while `enter` holds for it.
+pub fn below(
+    state: &State,
+    id: &SpaceId,
+    mut enter: impl FnMut(&SpaceId) -> bool,
+) -> Vec<Vec<SpaceId>> {
+    let mut paths = vec![vec![id.clone()]];
+    let mut level = 0;
+    while level < paths.len() {
+        let end = paths.len();
+        let mut next: Vec<Vec<SpaceId>> = Vec::new();
+        for path in &paths[level..end] {
+            let at = path.last().expect("a path holds its space");
+            for link in crate::parent_records::children(state, at) {
+                if path.contains(&link.space_id) || !enter(&link.space_id) {
+                    continue;
+                }
+                let mut deeper = path.clone();
+                deeper.push(link.space_id.clone());
+                next.push(deeper);
+            }
+        }
+        next.sort_by(|a, b| a.last().cmp(&b.last()));
+        paths.extend(next);
+        level = end;
+    }
+    paths
 }
 
-/// [`up`] from each of the spaces an [`Among`] binds as `?1`: a recursive
-/// query `up(space, id, depth)` of each `space` at depth 0 and the spaces
-/// above it.
-pub fn up_from_each() -> String {
-    format!(
-        "WITH RECURSIVE up(space, id, depth) AS (
-            SELECT value, value, 0 FROM json_each(?1)
-            UNION ALL SELECT up.space, link.parent_id, up.depth + 1 FROM up
-                JOIN {} AS link ON link.space_id=up.id
-        )",
-        parent_links()
-    )
-}
-
-/// The walk up of a party: [`up`], going on to space 0, which ends every
-/// walk for a party above.
-pub fn up_to_root(climb: &str) -> String {
-    walk_up("space_parents", climb)
-}
-
-/// The walk up over `links`, a table or query of `space_id, parent_id`.
-fn walk_up(links: &str, climb: &str) -> String {
-    format!(
-        "WITH RECURSIVE up(id, depth) AS (
-            SELECT ?1, 0
-            UNION ALL SELECT link.parent_id, up.depth + 1 FROM up
-                JOIN {links} AS link ON link.space_id=up.id
-                WHERE {climb}
-        )"
-    )
-}
-
-/// The one walk down: a recursive query `down(id, depth, path)` of the
-/// space `?1` at depth 0 and the spaces below it, each with the IDs from
-/// `?1` down to it joined by commas, entering a space below only while
-/// `descend`, an SQL condition on its `space_parents.space_id`, holds.
-pub fn down(descend: &str) -> String {
-    format!(
-        "WITH RECURSIVE down(id, depth, path) AS (
-            SELECT ?1, 0, ?1
-            UNION ALL SELECT space_parents.space_id, down.depth + 1,
-                    down.path || ',' || space_parents.space_id
-                FROM down JOIN space_parents ON space_parents.parent_id=down.id
-                WHERE {descend}
-        )"
-    )
+/// `id` and every space below it, `id` first.
+pub fn subtree(state: &State, id: &SpaceId) -> Vec<SpaceId> {
+    (below(state, id, |_| true).into_iter())
+        .filter_map(|mut path| path.pop())
+        .collect()
 }
 
 /// SQL true when the space in `column` has an agent: one among the
@@ -190,43 +185,25 @@ fn among_agents(column: &str) -> String {
 /// The first space above the space `id` that this machine does not have,
 /// as when its parent runs on another joined machine. Every machine has
 /// space 0, so this is never space 0.
-pub fn first_absent_above(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "{} SELECT id FROM up WHERE depth > 0
-                    AND NOT EXISTS (SELECT 1 FROM spaces WHERE spaces.id=up.id)
-                    ORDER BY depth LIMIT 1",
-                up("true")
-            ),
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-/// `id` and every space below it, `id` first.
-pub fn subtree(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "{} SELECT id FROM down ORDER BY depth, id",
-            down("true")
-        ))?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn first_absent_above(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
+    for space in above(db.state(), id) {
+        if !crate::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&space])? {
+            return Ok(Some(space));
+        }
+    }
+    Ok(None)
 }
 
 /// The spaces above the space `id` that have an agent, nearest first.
 pub fn spaces_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
     let agents = agents.with_reporting(db.state());
-    Ok(db
-        .prepare(&format!(
-            "{} SELECT id FROM up WHERE depth > 0 AND {} ORDER BY depth",
-            up("true"),
-            has_agent("up.id")
-        ))?
-        .query_map(params![id, agents.parameter()], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut found = Vec::new();
+    for space in above(db.state(), id) {
+        if agents.has(db, &space)? {
+            found.push(space);
+        }
+    }
+    Ok(found)
 }
 
 /// Where an event a space passes up goes.
@@ -253,29 +230,22 @@ pub fn receiver_from(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Res
     receiver(db, id, agents, 0)
 }
 
-/// The receiver from the space `id` up, from the depth `from`. A space this
-/// machine no longer has leads nowhere but to space 0.
-fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: u32) -> Result<Receiver> {
+/// The receiver from the space `id` up, from the depth `from`: the first
+/// space there with an agent, or above `id` that this machine has not. A
+/// space this machine no longer has leads nowhere but to space 0.
+fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: usize) -> Result<Receiver> {
     let agents = agents.with_reporting(db.state());
-    let found = db
-        .query_row(
-            &format!(
-                "{} SELECT up.id, spaces.id IS NOT NULL FROM up LEFT JOIN spaces USING(id)
-                    WHERE depth >= ?3 AND (up.id='{}' OR {} OR (depth > 0 AND spaces.id IS NULL))
-                    ORDER BY depth LIMIT 1",
-                up_to_root("true"),
-                SpaceId::ROOT,
-                has_agent("up.id")
-            ),
-            params![id, agents.parameter(), from],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    Ok(match found {
-        Some((id, true)) => Receiver::Here(id),
-        Some((id, false)) => Receiver::Elsewhere(id),
-        None => Receiver::Here(SpaceId::root()),
-    })
+    let line = std::iter::once(id.clone()).chain(above(db.state(), id));
+    for (depth, space) in line.enumerate().skip(from) {
+        let here = crate::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&space])?;
+        if agents.has(db, &space)? || (depth > 0 && !here) {
+            return Ok(match here {
+                true => Receiver::Here(space),
+                false => Receiver::Elsewhere(space),
+            });
+        }
+    }
+    Ok(Receiver::Here(SpaceId::root()))
 }
 
 /// The space `id` as a record names another space; none once it is gone.
@@ -312,29 +282,39 @@ pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
 }
 
 /// The spaces above the space `id`, nearest first.
-pub fn ancestors(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
+pub fn ancestors(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
     let mut ancestors = ancestors_among(db, &Among::new([id]))?;
     Ok(ancestors.remove(id).unwrap_or_default())
 }
 
 /// The spaces above each space `among` covers, nearest first, as
-/// [`ancestors`] lists them; none for a space without any.
-pub fn ancestors_among(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Vec<SpaceRef>>> {
+/// [`ancestors`] lists them; none for a space without any. One query reads
+/// them all.
+pub fn ancestors_among(db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Vec<SpaceRef>>> {
+    let lines: Vec<(SpaceId, Vec<SpaceId>)> = (among.ids().iter())
+        .map(|id| (id.clone(), above(db.state(), id)))
+        .collect();
+    let refs = space_refs(db, &Among::new(lines.iter().flat_map(|(_, line)| line)))?;
+    Ok((lines.into_iter())
+        .map(|(id, line)| {
+            let named = line.iter().filter_map(|space| refs.get(space).cloned());
+            (id, named.collect::<Vec<_>>())
+        })
+        .filter(|(_, named)| !named.is_empty())
+        .collect())
+}
+
+/// Each space `among` covers that this machine has, as a record names it.
+pub fn space_refs(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, SpaceRef>> {
     let mut statement = db.prepare_cached(&format!(
-        "{} SELECT {SPACE_REF_COLUMNS}, up.space FROM up
-            JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
-            WHERE depth > 0 ORDER BY up.space, depth",
-        up_from_each()
+        "SELECT {SPACE_REF_COLUMNS} FROM spaces LEFT JOIN workspaces USING(id)
+            WHERE {}",
+        Among::condition("spaces.id")
     ))?;
-    let rows = statement.query_map([among], |row| {
-        Ok((row.get::<_, SpaceId>(4)?, space_ref(row)?))
-    })?;
-    let mut ancestors: HashMap<SpaceId, Vec<SpaceRef>> = HashMap::new();
-    for row in rows {
-        let (space, ancestor) = row?;
-        ancestors.entry(space).or_default().push(ancestor);
-    }
-    Ok(ancestors)
+    let refs = statement.query_map([among], space_ref)?;
+    (refs.map(|space| space.map(|space| (space.id.clone(), space))))
+        .collect::<rusqlite::Result<_>>()
+        .map_err(Into::into)
 }
 
 #[cfg(test)]

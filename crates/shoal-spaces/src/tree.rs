@@ -1,4 +1,4 @@
-//! The tree of spaces, which `space_parents` records. See
+//! The tree of spaces, which the store's parent links record. See
 //! `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -11,30 +11,29 @@ use std::collections::HashMap;
 use crate::removing::Removing;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
-use shoal_store::parent_records::{ListedParent, ParentRecord, StoredParent};
-use shoal_store::records::Json;
+use rusqlite::{Connection, OptionalExtension};
+use shoal_store::Read;
+use shoal_store::parent_records::{ListedParent, ParentLink, ParentWriter};
 
 use crate::{
     model::{RepositoryPart, Space, SpaceRef, SpaceTask},
     state::WorkspaceState,
 };
-use reads::taken;
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
-    parent_id, parent_ids, receiving_paths, removal_depth, subtree_query, with_agents,
+    parent_id, parent_ids, receiving_paths, removal_depth, with_agents, workspaces_among_query,
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::tree::space_refs;
 pub use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, first_absent_above, receiver_above, receiver_from, subtree,
 };
-use shoal_store::tree::{parent_links, space_ref};
 
 impl Spaces {
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         let (ancestor, id) = (ancestor.to_owned(), id.to_owned());
         self.store
-            .read(move |db| Ok(subtree(db, &ancestor)?.contains(&id)))
+            .read(move |db| Ok(subtree(db.state(), &ancestor).contains(&id)))
             .await
     }
 
@@ -42,7 +41,9 @@ impl Spaces {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
-        self.store.read(move |db| subtree(db, &id)).await
+        self.store
+            .read(move |db| Ok(subtree(db.state(), &id)))
+            .await
     }
 
     /// The spaces below it, nearest first.
@@ -50,15 +51,11 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
-                    .prepare(&format!(
-                        "{} SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
-                            FROM taken JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
-                            WHERE depth > 0 ORDER BY depth, spaces.id",
-                        taken()
-                    ))?
-                    .query_map([id], space_ref)?
-                    .collect::<rusqlite::Result<_>>()?)
+                let below = subtree(db.state(), &id).split_off(1);
+                let mut refs = space_refs(db, &Among::new(&below))?;
+                Ok((below.iter())
+                    .filter_map(|space| refs.remove(space))
+                    .collect())
             })
             .await
     }
@@ -69,17 +66,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let mut spaces: Vec<SpaceRef> = db
-                    .prepare(&format!(
-                        "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
-                            FROM {} AS first
-                            JOIN spaces ON spaces.id=first.space_id
-                            LEFT JOIN workspaces ON workspaces.id=spaces.id
-                            WHERE first.parent_id=?1",
-                        parent_links()
-                    ))?
-                    .query_map([id], space_ref)?
-                    .collect::<rusqlite::Result<_>>()?;
+                let mut spaces = children(db, &id)?;
                 spaces.sort_by(|a, b| {
                     (a.worktree.is_some(), &a.name).cmp(&(b.worktree.is_some(), &b.name))
                 });
@@ -179,7 +166,7 @@ impl Spaces {
     /// [`Self::parent_listed`] for the parent the space `id` has now.
     pub(crate) async fn own_parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let held = id.clone();
-        let parent = self.store.read(move |db| parent_id(db, &held)).await?;
+        let parent = parent_id(&self.store.state(), &held);
         self.parent_listed(daemon, parent.as_ref()).await
     }
 
@@ -281,20 +268,15 @@ impl Parent {
 /// reserves the parent first and rechecks its children afterwards, so a
 /// child either precedes that recheck or is refused here.
 pub fn ensure_parent(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: Option<&RepositoryId>,
     space: &SpaceId,
     parent: &SpaceId,
 ) -> Result<()> {
     let name = ready_parent(db, repository_id, parent)?;
     ensure_not_machine_work(db, parent, &name)?;
-    let taken: bool = db.query_row(
-        &format!("{} SELECT EXISTS(SELECT 1 FROM taken WHERE id=?2)", taken()),
-        [space, parent],
-        |row| row.get(0),
-    )?;
     ensure!(
-        !taken,
+        !subtree(db.state(), space).contains(parent),
         "{name} is below or in the space it would take as a child"
     );
     Ok(())
@@ -303,7 +285,7 @@ pub fn ensure_parent(
 /// Refuses the space `parent`, named `name`, when it lies below the system
 /// space: the machine's own work starts no spaces of its own, so none
 /// escapes its restrictions, here or on another machine.
-fn ensure_not_machine_work(db: &Connection, parent: &SpaceId, name: &str) -> Result<()> {
+fn ensure_not_machine_work(db: &Read<'_>, parent: &SpaceId, name: &str) -> Result<()> {
     let above = shoal_store::tree::ancestors(db, parent)?;
     ensure!(
         !above.iter().any(|space| space.id.is_system()),
@@ -391,43 +373,36 @@ impl ParentRow {
 /// link keeps what `parent` names of a parent elsewhere only while this
 /// machine has no record of it.
 pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&Parent>) -> Result<()> {
-    let elsewhere = match parent {
-        Some(parent)
-            if !crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&parent.id])? =>
-        {
-            parent.elsewhere.clone()
+    let before = parent_id(&db.state(), space);
+    match parent {
+        Some(parent) => {
+            let elsewhere = match crate::spaces::records::exists(db, &parent.id)? {
+                true => None,
+                false => parent.elsewhere.clone(),
+            };
+            let link = ParentLink {
+                space_id: space.clone(),
+                parent_id: parent.id.clone(),
+                elsewhere,
+            };
+            db.put(&ParentWriter::new(), link);
         }
-        _ => None,
-    };
-    let record = StoredParent { elsewhere };
-    let before = shoal_store::journal::parent_id(db, space)?;
-    let after = SpaceId::or_root(parent.map(|parent| &parent.id));
-    db.execute(
-        "INSERT INTO space_parents(space_id,parent_id,record) VALUES (?1,?2,?3)
-            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id,
-                record=excluded.record",
-        params![space, after, Json::<ParentRecord>::new(record)],
-    )?;
-    shoal_store::journal::relinked(db, space, before.as_ref())
+        None => {
+            db.remove(&ParentWriter::new(), &shoal_store::Key::new(space.as_str()));
+        }
+    }
+    shoal_store::journal::relinked(&db.read(), space, before.as_ref())
 }
 
 /// Makes the spaces below `parent`, which goes, top-level. Their links name
-/// it without a foreign key, since a parent may run on another machine.
+/// it without a reference, since a parent may run on another machine.
 pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
-    let children: Vec<SpaceId> = db
-        .prepare("SELECT space_id FROM space_parents WHERE parent_id=?1")?
-        .query_map([parent], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    db.execute(
-        "UPDATE space_parents SET parent_id=?2,record=?3 WHERE parent_id=?1",
-        params![
-            parent,
-            SpaceId::root(),
-            Json::<ParentRecord>::new(StoredParent::default())
-        ],
-    )?;
+    let children: Vec<SpaceId> = (shoal_store::parent_records::children(&db.state(), parent))
+        .map(|link| link.space_id.clone())
+        .collect();
     for child in &children {
-        shoal_store::journal::relinked(db, child, Some(parent))?;
+        db.remove(&ParentWriter::new(), &shoal_store::Key::new(child.as_str()));
+        shoal_store::journal::relinked(&db.read(), child, Some(parent))?;
     }
     Ok(())
 }
@@ -443,7 +418,7 @@ pub fn place_below(
 ) -> Result<()> {
     let here = crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [&parent.id])?;
     if here {
-        ensure_parent(db, repository_id, space, &parent.id)?;
+        ensure_parent(&db.read(), repository_id, space, &parent.id)?;
     }
     set_parent(db, space, Some(parent))
 }

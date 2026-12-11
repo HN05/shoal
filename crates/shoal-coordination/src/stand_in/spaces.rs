@@ -55,7 +55,7 @@ impl Spaces for Recorded {
             };
             let root = root.clone();
             let below = (self.0.store)
-                .read(move |db| shoal_store::tree::subtree(db, &root))
+                .read(move |db| Ok(shoal_store::tree::subtree(db.state(), &root)))
                 .await?;
             Ok(spaces
                 .into_iter()

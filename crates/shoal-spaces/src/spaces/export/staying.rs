@@ -6,7 +6,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use rusqlite::OptionalExtension;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State, Write, operation_kinds};
@@ -99,7 +98,7 @@ fn move_up(
     above: Option<&SpaceId>,
     held: &[Removing; 2],
 ) -> Result<()> {
-    for (space, _) in staying(tx, leaving, above, held)? {
+    for (space, _) in staying(&tx.read(), leaving, above, held)? {
         let repository: Option<RepositoryId> = tx
             .query_row(
                 "SELECT repository_id FROM spaces WHERE id=?1",
@@ -109,7 +108,7 @@ fn move_up(
             .optional()?
             .flatten();
         let takes = |above: &&SpaceId| {
-            crate::tree::ensure_parent(tx, repository.as_ref(), &space.id, above).is_ok()
+            crate::tree::ensure_parent(&tx.read(), repository.as_ref(), &space.id, above).is_ok()
         };
         let above = above.filter(takes).cloned().map(Parent::by_id);
         crate::tree::set_parent(tx, &space.id, above.as_ref())?;
@@ -119,7 +118,7 @@ fn move_up(
 
 /// Records the space each was below. [`staying`] finds them.
 fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
-    for (space, parent) in staying(tx, leaving, None, held)? {
+    for (space, parent) in staying(&tx.read(), leaving, None, held)? {
         crate::tree::set_parent(tx, &space.id, None)?;
         moved::record(tx, &space.id, &parent);
     }
@@ -175,7 +174,7 @@ fn relink(tx: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
 /// removed: a removal that listed the spaces below one of those would
 /// otherwise miss it.
 fn staying(
-    tx: &Connection,
+    tx: &Read<'_>,
     leaving: &[SpaceId],
     above: Option<&SpaceId>,
     held: &[Removing; 2],

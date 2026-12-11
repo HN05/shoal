@@ -61,7 +61,7 @@ fn each_mark_and_its_withdrawal_reach_the_space_s_journal() -> anyhow::Result<()
     use shoal_store::test_support::{journal, seeds, write_with};
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let id = SpaceId::from("work");
-    seeds::bare_space(&db, &id)?;
+    shoal_store::test_support::seeded(&mut db, |tx| seeds::bare_space(tx, &id))?;
     let url: ItemRef = "https://forge.example/o/r/pulls/1".parse()?;
     // The same mark made again journals again.
     for _ in 0..2 {

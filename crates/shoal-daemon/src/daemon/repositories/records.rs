@@ -57,8 +57,8 @@ impl SpaceRecords for RepositoryRecords {
         workspace::workspaces_within(db, &*self.0, None)
     }
 
-    fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32> {
-        super::super::tree::removal_depth(db, id)
+    fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {
+        super::super::tree::removal_depth(state, id)
     }
 
     fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {

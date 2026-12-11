@@ -10,7 +10,7 @@ use crate::{
     model::Workspace,
 };
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
 use shoal_store::WORKSPACE_COLUMNS;
@@ -67,7 +67,7 @@ impl LinkRecords for AgentRecords {
 
 /// The space `id` and the spaces below it whose activity its agent receives
 /// while the spaces `own` have agents of their own.
-fn received(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
+fn received(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
     let children = tree::delegated(db, id, own)?.into_iter();
     Ok(std::iter::once(id.to_owned())
         .chain(children.map(|child| child.id))

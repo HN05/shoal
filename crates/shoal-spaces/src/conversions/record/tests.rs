@@ -123,8 +123,8 @@ fn a_chat_s_completion_given_back_replaces_the_workspace_s_without_a_withdrawal(
     use shoal_store::test_support::{migrated_with, read_with, write_with};
     let mut db = migrated_with(TESTED)?;
     let id = shoal_ids::space_ids::SpaceId::from("w");
-    seeds::bare_space(&db, &id)?;
     let tx = write_with(&mut db, TESTED)?;
+    seeds::bare_space(&tx, &id)?;
     crate::spaces::done::record_done(&tx, &id)?;
     tx.commit()?;
     let kept: super::KeptCompletion = serde_json::from_value(serde_json::json!({

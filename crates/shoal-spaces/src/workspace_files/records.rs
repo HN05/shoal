@@ -3,7 +3,7 @@
 //! stay.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -102,7 +102,7 @@ pub fn record(
     attacher: &Attacher,
     copies: &[Copy],
 ) -> Result<()> {
-    let Some(home) = home(tx, space_id)? else {
+    let Some(home) = home(&tx.read(), space_id)? else {
         return Ok(());
     };
     let attached = Attached {
@@ -173,23 +173,29 @@ struct Home {
     root_dir: Option<String>,
 }
 
-fn home(db: &Connection, id: &SpaceId) -> Result<Option<Home>> {
+fn home(db: &Read<'_>, id: &SpaceId) -> Result<Option<Home>> {
+    let parent_id = parent_or_root(db.state(), id);
     Ok(db
         .query_row(
-            "SELECT spaces.record,spaces.repository_id,spaces.root_dir,
-                (SELECT parent_id FROM space_parents WHERE space_id=?1) AS parent_id
+            "SELECT spaces.record,spaces.repository_id,spaces.root_dir
                 FROM spaces WHERE spaces.id=?1",
             [id],
             |row| {
                 Ok(Home {
                     name: shoal_store::space_records::name(row, "record")?,
-                    parent_id: row.get("parent_id")?,
+                    parent_id,
                     repository_id: row.get("repository_id")?,
                     root_dir: row.get("root_dir")?,
                 })
             },
         )
         .optional()?)
+}
+
+/// The parent of the space `id`, which a file records: space 0 for a
+/// top-level space.
+fn parent_or_root(state: &State, id: &SpaceId) -> SpaceId {
+    shoal_store::parent_records::parent_id(state, id).unwrap_or_else(SpaceId::root)
 }
 
 /// The record of the copy at `path`, by its ID.
@@ -479,9 +485,8 @@ pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         rename(tx, id, &name)?;
     }
     tx.execute(
-        "UPDATE space_files SET parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
-            WHERE space_id=?1",
-        [id],
+        "UPDATE space_files SET parent_id=?2 WHERE space_id=?1",
+        params![id, parent_or_root(&tx.state(), id)],
     )?;
     tx.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
     Ok(())
@@ -498,10 +503,8 @@ pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -
 
 fn reparent(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
-        "UPDATE space_files
-            SET parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
-            WHERE parent_id=?1",
-        [id],
+        "UPDATE space_files SET parent_id=?2 WHERE parent_id=?1",
+        params![id, parent_or_root(&tx.state(), id)],
     )?;
     Ok(())
 }

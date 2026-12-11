@@ -1,7 +1,7 @@
 //! What the hub needs of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_daemon_base::callers::reach::Question;
-use shoal_store::{Write, tree::OwnAgents};
+use shoal_store::{Read, State, Write, tree::OwnAgents};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -632,16 +632,16 @@ pub trait LinkRecords: Send + Sync {
 /// The spaces' records.
 #[interface]
 pub trait SpaceRecords: Send + Sync {
-    fn parent_id(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>>;
+    fn parent_id(&self, state: &State, id: &SpaceId) -> Option<SpaceId>;
 
     /// Every space with a parent, with that parent.
-    fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>>;
+    fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId>;
 
     /// The spaces whose parent this machine has not, each with its parent.
-    fn below_elsewhere(&self, db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>>;
+    fn below_elsewhere(&self, db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>>;
 
     /// The first space above the space `id` that this machine has not.
-    fn first_absent_above(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>>;
+    fn first_absent_above(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>>;
 
     /// The numbers this machine holds without a space, as for a removed
     /// space's issue proposals.

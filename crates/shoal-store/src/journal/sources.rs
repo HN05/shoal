@@ -84,7 +84,7 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
 
 /// The creation of the space `id`, which names its base and parent as
 /// they are recorded now.
-pub(super) fn created(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
+pub(super) fn created(db: &crate::Read<'_>, id: &SpaceId) -> Result<SpaceEvent> {
     let base_ref: Option<String> = db
         .query_row("SELECT base_ref FROM workspaces WHERE id=?1", [id], |row| {
             row.get(0)
@@ -94,7 +94,7 @@ pub(super) fn created(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
     Ok(SpaceEvent::Created {
         base_ref,
         base_workspace: super::base_of(db, id)?,
-        parent: crate::parent_records::named_parent(db, id)?,
+        parent: crate::parent_records::named_parent(db, db.state(), id)?,
     })
 }
 

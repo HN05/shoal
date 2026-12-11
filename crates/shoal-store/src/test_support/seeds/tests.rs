@@ -24,12 +24,8 @@ fn seeded_spaces_read_back_as_their_records() -> Result<()> {
     assert_ne!(seeded.number, talk.number);
     let facts = spaces::facts(&db, &talk.id)?.expect("the chat is recorded");
     assert!(!facts.worktree);
-    let parent: SpaceId = db.query_row(
-        "SELECT parent_id FROM space_parents WHERE space_id=?1",
-        [&seeded.id],
-        |row| row.get(0),
-    )?;
-    assert_eq!(parent, talk.id);
+    let parent = crate::parent_records::parent_id(&db.state(), &seeded.id);
+    assert_eq!(parent, Some(talk.id.clone()));
 
     let mut run = test_support::execution("run", "work");
     run.state = ExecutionState::Unknown;

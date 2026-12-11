@@ -4,11 +4,14 @@ use serde_json::{Value, json};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{created, leaving, relinked};
+use crate::Write;
+use crate::parent_records::{ListedParent, ParentLink};
+use crate::test_support::{migrated, seeded, write};
 
 /// The workspaces `base` and `work`, which builds on `base` and is below
 /// the chat `chat`, with nothing journaled yet.
 fn fixture() -> Result<Connection> {
-    let db = crate::test_support::migrated()?;
+    let mut db = migrated()?;
     db.execute_batch(
         "BEGIN;
          INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
@@ -16,14 +19,28 @@ fn fixture() -> Result<Connection> {
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('base','repo','{\"name\":\"api\",\"created_at\":0}');
-         INSERT INTO space_parents(space_id,parent_id) VALUES ('work','chat');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id)
              VALUES ('work','/work','fix','ready','abc','/admin','base');
          INSERT INTO spaces(id,repository_id,record) VALUES ('work','repo','{\"name\":\"fix\",\"created_at\":0}');
          COMMIT;",
     )?;
+    seeded(&mut db, |tx| {
+        link(tx, "work", "chat", None);
+        Ok(())
+    })?;
     crate::test_support::journal::clear(&db)?;
     Ok(db)
+}
+
+/// Link the space `space` below `parent`, which `elsewhere` names when
+/// another machine runs it.
+fn link(tx: &Write<'_>, space: &str, parent: &str, elsewhere: Option<ListedParent>) {
+    let link = ParentLink {
+        space_id: space.into(),
+        parent_id: parent.into(),
+        elsewhere,
+    };
+    crate::test_support::seeds::link(tx, link);
 }
 
 /// Each journaled event as JSON, without the fields every event has and
@@ -44,22 +61,21 @@ fn journaled(db: &Connection) -> Result<Vec<Value>> {
 
 #[test]
 fn a_creation_records_itself_its_readiness_and_its_parent_s_new_child() -> Result<()> {
-    let db = fixture()?;
-    db.execute_batch(
-        "BEGIN;
-         INSERT INTO space_parents(space_id,parent_id) VALUES ('next','work');
-         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id,
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute_batch(
+        "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id,
              base_ref)
              VALUES ('next','/next','next','ready','abc','/admin','work','refs/heads/fix');
          INSERT INTO spaces(id,repository_id,record)
-             VALUES ('next','repo','{\"name\":\"next\",\"created_at\":0}');
-         COMMIT;",
+             VALUES ('next','repo','{\"name\":\"next\",\"created_at\":0}');",
     )?;
+    link(&tx, "next", "work", None);
 
-    created(&db, &SpaceId::from("next"))?;
+    created(&tx.read(), &SpaceId::from("next"))?;
 
     assert_eq!(
-        journaled(&db)?,
+        journaled(&tx)?,
         [
             json!({"space_id": "next", "kind": "created", "base_ref": "refs/heads/fix",
                 "base_workspace": {"id": "work", "name": "fix", "branch": "fix"},
@@ -73,17 +89,42 @@ fn a_creation_records_itself_its_readiness_and_its_parent_s_new_child() -> Resul
 }
 
 #[test]
-fn a_space_below_space_0_tells_no_parent() -> Result<()> {
-    let db = fixture()?;
-    db.execute(
+fn a_creation_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute(
+        "INSERT INTO spaces(id,record) VALUES ('next','{\"name\":\"next\",\"created_at\":0}')",
+        [],
+    )?;
+    let listed = ListedParent {
+        name: "Plan the release".to_owned().into(),
+        worktree: None,
+    };
+    link(&tx, "next", "away", Some(listed));
+
+    created(&tx.read(), &SpaceId::from("next"))?;
+
+    assert_eq!(
+        journaled(&tx)?,
+        [json!({"space_id": "next", "kind": "created",
+            "parent": {"id": "away", "name": "Plan the release"}})]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_top_level_space_tells_no_parent() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute(
         "INSERT INTO spaces(id,record) VALUES ('top','{\"name\":\"top\",\"created_at\":0}')",
         [],
     )?;
 
-    created(&db, &SpaceId::from("top"))?;
+    created(&tx.read(), &SpaceId::from("top"))?;
 
     assert_eq!(
-        journaled(&db)?,
+        journaled(&tx)?,
         [json!({"space_id": "top", "kind": "created"})]
     );
     Ok(())
@@ -91,12 +132,13 @@ fn a_space_below_space_0_tells_no_parent() -> Result<()> {
 
 #[test]
 fn a_space_that_leaves_tells_its_parent() -> Result<()> {
-    let db = fixture()?;
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
 
-    leaving(&db, &SpaceId::from("work"))?;
+    leaving(&tx.read(), &SpaceId::from("work"))?;
 
     assert_eq!(
-        journaled(&db)?,
+        journaled(&tx)?,
         [json!({"space_id": "chat", "kind": "child_removed",
             "child": {"id": "work", "name": "fix", "worktree": {"branch": "fix"}}})]
     );
@@ -112,48 +154,34 @@ fn moves(db: &Connection) -> Result<Vec<Value>> {
 }
 
 #[test]
-fn a_first_link_below_another_space_records_the_move() -> Result<()> {
-    let db = fixture()?;
-    db.execute(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES ('base','chat')",
-        [],
-    )?;
+fn a_first_link_records_the_move() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    link(&tx, "base", "chat", None);
 
-    relinked(&db, &SpaceId::from("base"), None)?;
+    relinked(&tx.read(), &SpaceId::from("base"), None)?;
 
     assert_eq!(
-        moves(&db)?,
+        moves(&tx)?,
         [json!({"space_id": "base", "parent": {"id": "chat", "name": "planner"}})]
     );
     Ok(())
 }
 
 #[test]
-fn a_first_link_below_space_0_records_nothing() -> Result<()> {
-    let db = fixture()?;
-    db.execute(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
-        [&SpaceId::from("base"), &SpaceId::root()],
-    )?;
-
-    relinked(&db, &SpaceId::from("base"), None)?;
-
-    assert!(moves(&db)?.is_empty());
-    Ok(())
-}
-
-#[test]
 fn a_link_to_another_parent_records_the_move() -> Result<()> {
-    let db = fixture()?;
-    db.execute(
-        "UPDATE space_parents SET parent_id='base' WHERE space_id='work'",
-        [],
-    )?;
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    link(&tx, "work", "base", None);
 
-    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(
+        &tx.read(),
+        &SpaceId::from("work"),
+        Some(&SpaceId::from("chat")),
+    )?;
 
     assert_eq!(
-        moves(&db)?,
+        moves(&tx)?,
         [json!({"space_id": "work",
             "parent": {"id": "base", "name": "api", "worktree": {"branch": "api"}}})]
     );
@@ -161,25 +189,64 @@ fn a_link_to_another_parent_records_the_move() -> Result<()> {
 }
 
 #[test]
-fn a_link_to_space_0_records_a_move_to_no_parent() -> Result<()> {
-    let db = fixture()?;
-    db.execute(
-        "UPDATE space_parents SET parent_id=?1 WHERE space_id='work'",
-        [&SpaceId::root()],
+fn a_move_below_a_parent_elsewhere_names_it_as_its_link_keeps_it() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    let listed = ListedParent {
+        name: "Plan the release".to_owned().into(),
+        worktree: None,
+    };
+    link(&tx, "work", "away", Some(listed));
+    relinked(
+        &tx.read(),
+        &SpaceId::from("work"),
+        Some(&SpaceId::from("chat")),
+    )?;
+    // A link that keeps nothing of a parent elsewhere leaves it unnamed.
+    link(&tx, "work", "far", None);
+    relinked(
+        &tx.read(),
+        &SpaceId::from("work"),
+        Some(&SpaceId::from("away")),
     )?;
 
-    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    assert_eq!(
+        moves(&tx)?,
+        [
+            json!({"space_id": "work", "parent": {"id": "away", "name": "Plan the release"}}),
+            json!({"space_id": "work", "parent": null}),
+        ]
+    );
+    Ok(())
+}
 
-    assert_eq!(moves(&db)?, [json!({"space_id": "work", "parent": null})]);
+#[test]
+fn a_link_that_goes_records_a_move_to_no_parent() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    crate::test_support::seeds::unlink(&tx, &SpaceId::from("work"));
+
+    relinked(
+        &tx.read(),
+        &SpaceId::from("work"),
+        Some(&SpaceId::from("chat")),
+    )?;
+
+    assert_eq!(moves(&tx)?, [json!({"space_id": "work", "parent": null})]);
     Ok(())
 }
 
 #[test]
 fn a_link_that_stays_records_nothing() -> Result<()> {
-    let db = fixture()?;
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
 
-    relinked(&db, &SpaceId::from("work"), Some(&SpaceId::from("chat")))?;
+    relinked(
+        &tx.read(),
+        &SpaceId::from("work"),
+        Some(&SpaceId::from("chat")),
+    )?;
 
-    assert!(moves(&db)?.is_empty());
+    assert!(moves(&tx)?.is_empty());
     Ok(())
 }

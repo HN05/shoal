@@ -743,7 +743,7 @@ async fn a_scoped_caller_restores_only_below_a_parent_in_its_scope() {
     let id = child.id.clone();
     let below = manager
         .store
-        .read(move |tx| crate::tree::parent_id(tx, &id))
+        .read(move |tx| Ok(crate::tree::parent_id(tx.state(), &id)))
         .await
         .unwrap();
     assert_eq!(below, Some(parent.id));
@@ -791,7 +791,7 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
         let manager = manager.daemon.clone();
         async move {
             (manager.store)
-                .read(move |tx| crate::tree::parent_id(tx, &id))
+                .read(move |tx| Ok(crate::tree::parent_id(tx.state(), &id)))
                 .await
                 .unwrap()
         }

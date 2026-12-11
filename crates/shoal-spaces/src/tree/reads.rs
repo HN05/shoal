@@ -3,29 +3,18 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::State;
+use shoal_store::among::Among;
+use shoal_store::parent_records::{self, links};
 use shoal_store::tree::{
-    OwnAgents, TrackedAgents, down, has_agent, has_own_agent, parent_links, runs_agent, space_ref,
-    up,
+    OwnAgents, TrackedAgents, above, below, has_agent, has_own_agent, runs_agent, space_ref_of,
+    space_refs,
 };
 
 use crate::model::SpaceRef;
 use shoal_store::Read;
-
-/// The recursive query `taken(id, depth)` of the space `?1` and each space
-/// its removal takes before it: the spaces below it. The parents a space
-/// may take keep it free of cycles.
-pub fn taken() -> String {
-    format!(
-        "WITH RECURSIVE taken(id, depth) AS (
-            SELECT ?1, 0
-            UNION ALL SELECT first.space_id, taken.depth + 1
-                FROM taken JOIN {} AS first ON first.parent_id=taken.id
-        )",
-        parent_links()
-    )
-}
 
 /// In any turn state.
 pub fn agent_runs(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<bool> {
@@ -46,52 +35,42 @@ pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
 }
 
 /// None for a top-level space.
-pub fn parent_id(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
-    Ok(db
-        .prepare_cached(&format!(
-            "SELECT parent_id FROM {} WHERE space_id=?1",
-            parent_links()
-        ))?
-        .query_row([id], |row| row.get(0))
-        .optional()?)
+pub fn parent_id(state: &State, id: &SpaceId) -> Option<SpaceId> {
+    parent_records::parent_id(state, id)
 }
 
 /// By the ID of the space below, which a top-level space is not. The parent
 /// may run on another machine.
-pub fn parent_ids(db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT space_id, parent_id FROM {}",
-            parent_links()
-        ))?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn parent_ids(state: &State) -> HashMap<SpaceId, SpaceId> {
+    (links(state))
+        .map(|link| (link.space_id.clone(), link.parent_id.clone()))
+        .collect()
 }
 
 /// Each with that parent, which runs on another machine.
-pub fn below_elsewhere(db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id, parent_id FROM space_parents
-                WHERE NOT EXISTS (SELECT 1 FROM spaces WHERE spaces.id=space_parents.parent_id)",
-        )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn below_elsewhere(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
+    let mut elsewhere = Vec::new();
+    for link in links(db.state()) {
+        if !crate::spaces::records::exists(db, &link.parent_id)? {
+            elsewhere.push((link.space_id.clone(), link.parent_id.clone()));
+        }
+    }
+    Ok(elsewhere)
 }
 
 /// By the space above them there: each space without an agent of its own
 /// whose parent runs elsewhere, then those below it whose activity it would
 /// receive, as [`delegated`] walks them.
 pub fn delegated_elsewhere(
-    db: &Connection,
+    db: &Read<'_>,
     own: &OwnAgents,
 ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
     let mut groups = Vec::new();
     for (space, above) in below_elsewhere(db)? {
-        if has_own(db, &space, own)? {
+        if own.has(&space) {
             continue;
         }
-        let Some(first) = shoal_store::tree::space_ref_of(db, &space)? else {
+        let Some(first) = space_ref_of(db, &space)? else {
             continue;
         };
         let spaces = [first].into_iter().chain(delegated(db, &space, own)?);
@@ -114,62 +93,44 @@ pub fn with_agents(db: &Read<'_>, agents: &TrackedAgents) -> Result<HashSet<Spac
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// A query of `columns` from the workspace whose ID is parameter 1 and the
-/// workspaces below it, through spaces of either kind, or from every
-/// workspace when the parameter is NULL.
-pub fn subtree_query(columns: &str) -> String {
+/// A query of `columns` from the workspaces among those bound as `?1`, or
+/// from every workspace when it is NULL.
+pub fn workspaces_among_query(columns: &str) -> String {
     format!(
-        "{} SELECT {columns} FROM spaces JOIN workspaces USING(id)
-            WHERE ?1 IS NULL OR id IN (SELECT id FROM down)",
-        down("true")
+        "SELECT {columns} FROM spaces JOIN workspaces USING(id)
+            WHERE ?1 IS NULL OR {}",
+        Among::condition("id")
     )
 }
 
 /// By name.
-pub fn children(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    let children = db
-        .prepare_cached(
-            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
-                FROM space_parents
-                JOIN spaces ON spaces.id=space_parents.space_id
-                LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE space_parents.parent_id=?1",
-        )?
-        .query_map([id], space_ref)?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(super::by_name(children))
+pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
+    let ids: Vec<SpaceId> = (parent_records::children(db.state(), id))
+        .map(|link| link.space_id.clone())
+        .collect();
+    let refs = space_refs(db, &Among::new(&ids))?;
+    Ok(super::by_name(refs.into_values().collect()))
 }
 
 /// None for a top-level space.
-pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    Ok(db
-        .prepare_cached(&format!(
-            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
-                FROM {} AS link
-                JOIN spaces ON spaces.id=link.parent_id
-                LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE link.space_id=?1",
-            parent_links()
-        ))?
-        .query_row([id], space_ref)
-        .optional()?)
+pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
+    match parent_id(db.state(), id) {
+        Some(parent) => space_ref_of(db, &parent),
+        None => Ok(None),
+    }
 }
 
 /// Nearest first, those at one depth by name.
-pub fn delegated(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
-    let mut delegated: Vec<(i64, SpaceRef)> = db
-        .prepare(&format!(
-            "{} SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch,
-                depth
-                FROM down
-                JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE depth > 0",
-            down(&format!("NOT {}", has_own_agent("space_parents.space_id")))
-        ))?
-        .query_map(params![id, own.parameter()], |row| {
-            Ok((row.get("depth")?, space_ref(row)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
+    let paths = below(db.state(), id, |space| !own.has(space));
+    let depths: HashMap<SpaceId, usize> = (paths.into_iter())
+        .filter_map(|mut path| Some((path.pop()?, path.len())))
+        .filter(|(_, depth)| *depth > 0)
+        .collect();
+    let refs = space_refs(db, &Among::new(depths.keys()))?;
+    let mut delegated: Vec<(usize, SpaceRef)> = (refs.into_values())
+        .map(|space| (depths[&space.id], space))
+        .collect();
     delegated.sort_by(|(a_depth, a), (b_depth, b)| (a_depth, &a.name).cmp(&(b_depth, &b.name)));
     Ok(delegated.into_iter().map(|(_, space)| space).collect())
 }
@@ -177,56 +138,30 @@ pub fn delegated(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<S
 /// Each as the path of spaces down to it from the topmost space that
 /// receives `id`'s own activity: `id` itself when it has an agent of its
 /// own, otherwise the nearest ancestor that has one, or the root.
-pub fn receiving_paths(
-    db: &Connection,
-    id: &SpaceId,
-    own: &OwnAgents,
-) -> Result<Vec<Vec<SpaceId>>> {
-    let receivers = receiving_ancestors(db, id, own)?;
-    Ok(delegation_paths(db, id, own)?
-        .into_iter()
+pub fn receiving_paths(state: &State, id: &SpaceId, own: &OwnAgents) -> Vec<Vec<SpaceId>> {
+    let receivers = receiving_ancestors(state, id, own);
+    (below(state, id, |space| !own.has(space)).into_iter())
         .map(|path| receivers.iter().cloned().chain(path).collect())
-        .collect())
+        .collect()
 }
 
 /// Topmost first: each parent while the space below it has no agent of its
 /// own.
-fn receiving_ancestors(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "{} SELECT id FROM up WHERE depth > 0 ORDER BY depth DESC",
-            up(&format!("NOT {}", has_own_agent("up.id")))
-        ))?
-        .query_map(params![id, own.parameter()], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Each as the path of spaces from `id` down to it.
-fn delegation_paths(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Vec<SpaceId>>> {
-    db.prepare(&format!(
-        "{} SELECT path FROM down ORDER BY depth, id",
-        down(&format!("NOT {}", has_own_agent("space_parents.space_id")))
-    ))?
-    .query_map(params![id, own.parameter()], |row| row.get::<_, String>(0))?
-    .map(|path| {
-        Ok(path?
-            .split(',')
-            .map(|id| SpaceId::from(id.to_owned()))
-            .collect())
-    })
-    .collect()
+fn receiving_ancestors(state: &State, id: &SpaceId, own: &OwnAgents) -> Vec<SpaceId> {
+    let line = std::iter::once(id)
+        .chain(&above(state, id))
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut receivers: Vec<SpaceId> = (line.windows(2))
+        .take_while(|pair| !own.has(&pair[0]))
+        .map(|pair| pair[1].clone())
+        .collect();
+    receivers.reverse();
+    receivers
 }
 
 /// The longest chain of spaces whose removals take the space first, each
 /// the next one's parent.
-pub fn removal_depth(db: &Connection, id: &SpaceId) -> Result<u32> {
-    let sql = format!(
-        "WITH RECURSIVE taking(id, depth) AS (
-            SELECT ?1, 0
-            UNION ALL SELECT first.parent_id, taking.depth + 1
-                FROM taking JOIN {} AS first ON first.space_id=taking.id
-        ) SELECT MAX(depth) FROM taking",
-        parent_links()
-    );
-    Ok(db.query_row(&sql, [id], |row| row.get(0))?)
+pub fn removal_depth(state: &State, id: &SpaceId) -> u32 {
+    u32::try_from(above(state, id).len()).unwrap_or(u32::MAX)
 }

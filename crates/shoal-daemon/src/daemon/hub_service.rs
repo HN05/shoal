@@ -1,7 +1,7 @@
 //! What the hub needs of the rest of the daemon, which [`Manager`] gives
 //! it.
 use shoal_daemon_base::callers::reach::Question;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -642,19 +642,19 @@ impl Records for HubRecords {
 }
 
 impl SpaceRecords for HubRecords {
-    fn parent_id(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
-        tree::parent_id(db, id)
+    fn parent_id(&self, state: &State, id: &SpaceId) -> Option<SpaceId> {
+        tree::parent_id(state, id)
     }
 
-    fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
-        tree::parent_ids(db)
+    fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId> {
+        tree::parent_ids(state)
     }
 
-    fn below_elsewhere(&self, db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
+    fn below_elsewhere(&self, db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
         tree::below_elsewhere(db)
     }
 
-    fn first_absent_above(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
+    fn first_absent_above(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceId>> {
         tree::first_absent_above(db, id)
     }
 

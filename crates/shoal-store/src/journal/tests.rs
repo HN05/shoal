@@ -2,7 +2,6 @@ use super::*;
 use crate::test_support::migrated;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 
-mod parents_elsewhere;
 mod triggers;
 
 /// A repository with the workspaces `base` and `work`, which builds on

@@ -76,8 +76,8 @@ fn completion(error: Option<&str>) -> Completion {
 fn a_completion_round_trips_through_its_record() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let id = SpaceId::from("space");
-    shoal_store::test_support::seeds::bare_space(&db, &id)?;
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    shoal_store::test_support::seeds::bare_space(db, &id)?;
     let failed = completion(Some("cleanup failed"));
     write(db, &id, &failed, EventCause::Idle)?;
     assert_eq!(
@@ -109,8 +109,8 @@ fn a_completion_and_its_withdrawal_reach_the_space_s_journal() -> Result<()> {
     use shoal_store::test_support::{migrated_with, seeds, write_with};
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let id = SpaceId::from("space");
-    seeds::bare_space(&db, &id)?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    seeds::bare_space(&tx, &id)?;
     write(&tx, &id, &completion(None), EventCause::Manual)?;
     tx.commit()?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;

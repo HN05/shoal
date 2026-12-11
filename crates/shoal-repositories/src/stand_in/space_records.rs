@@ -27,8 +27,8 @@ impl SpaceRecords for Stored {
         Ok(workspaces)
     }
 
-    fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32> {
-        Absent.removal_depth(db, id)
+    fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {
+        Absent.removal_depth(state, id)
     }
 
     fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
@@ -89,8 +89,8 @@ impl SpaceRecords for Unused {
         Stored.workspaces(db)
     }
 
-    fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32> {
-        Absent.removal_depth(db, id)
+    fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {
+        Absent.removal_depth(state, id)
     }
 
     fn spaces_kept(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {

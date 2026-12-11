@@ -330,7 +330,7 @@ fn insert(
     )?;
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
     if parent.is_some() {
-        chat.parent = super::tree::parent(tx, &chat.id)?;
+        chat.parent = super::tree::parent(&tx.read(), &chat.id)?;
     }
     Ok(chat)
 }
@@ -424,7 +424,7 @@ fn recorded_rows(
     rows: Rows<'_>,
 ) -> Result<Vec<Space>> {
     let reached = match rows {
-        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db, root)?),
+        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db.state(), root)),
         Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
     };
     let repositories: HashMap<RepositoryId, Repository> = (store::repositories(db.state()))
@@ -536,7 +536,7 @@ fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
         && crate::executions::execution_count(&tx.state(), id, None) == 0;
     if unstarted {
         let cause = crate::model::EventCause::StartFailed;
-        let removal = shoal_store::journal::removal(tx, id)?;
+        let removal = shoal_store::journal::removal(&tx.read(), id)?;
         events::record(tx, id, removal, cause, Some(error))?;
         spaces::records::remove(tx, id)?;
     }

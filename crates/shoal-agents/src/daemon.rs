@@ -946,7 +946,7 @@ pub trait SpaceRecords: Send + Sync {
     /// The ID of the space `selector` names, while it exists.
     fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
 
-    fn parent_ids(&self, db: &Read<'_>) -> Result<std::collections::HashMap<SpaceId, SpaceId>>;
+    fn parent_ids(&self, state: &State) -> std::collections::HashMap<SpaceId, SpaceId>;
 
     /// Refuse an alert for the agent of the space `id` once the space is
     /// gone or being removed, since its removal decides from the alerts it

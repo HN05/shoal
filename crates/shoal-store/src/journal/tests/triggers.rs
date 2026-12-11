@@ -103,7 +103,6 @@ fn fixture() -> Result<Connection> {
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('base','repo','{\"name\":\"api\",\"created_at\":0}');
-         INSERT INTO space_parents(space_id,parent_id) VALUES ('work','chat');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id)
              VALUES ('work','/work','fix','ready','abc','/admin','base');
          INSERT INTO spaces(id,repository_id,record) VALUES ('work','repo','{\"name\":\"fix\",\"created_at\":0}');

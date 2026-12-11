@@ -128,12 +128,14 @@ impl Agents {
     /// counts as a leaf.
     async fn space_parents(&self) -> HashMap<SpaceId, SpaceId> {
         let records = self.records.clone();
-        (self.store.read(move |db| records.spaces().parent_ids(db)))
-            .await
-            .unwrap_or_else(|error| {
-                log!("space tree unavailable to the stop order: {error:#}");
-                HashMap::new()
-            })
+        (self
+            .store
+            .read(move |db| Ok(records.spaces().parent_ids(db.state()))))
+        .await
+        .unwrap_or_else(|error| {
+            log!("space tree unavailable to the stop order: {error:#}");
+            HashMap::new()
+        })
     }
 }
 

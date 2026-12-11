@@ -363,15 +363,16 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
     let (moved, link) = (manager.spaces.store)
         .write(move |tx| {
             let (moved, _) = super::reparent(tx, &id, Some(&parent), &held, SpaceId::root())?;
-            Ok((moved, shoal_store::parent_records::link(tx, &id)?))
+            let link = shoal_store::parent_records::link(&tx.state(), &id).cloned();
+            Ok((moved, link))
         })
         .await
         .unwrap();
 
     assert_eq!(moved.to, Some(far.clone()));
-    let (parent, record) = link.expect("the space links its parent elsewhere");
-    assert_eq!(parent, far.id);
-    assert_eq!(record.elsewhere.map(|listed| listed.name), Some(far.name));
+    let link = link.expect("the space links its parent elsewhere");
+    assert_eq!(link.parent_id, far.id);
+    assert_eq!(link.elsewhere.map(|listed| listed.name), Some(far.name));
     assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id));
 }
 

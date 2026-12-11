@@ -53,13 +53,6 @@ CREATE TABLE "workspaces" (
     CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
     CHECK (json_valid(record)), worktree_number INTEGER);
 
-CREATE TABLE "space_parents" (
-    space_id TEXT PRIMARY KEY,
-    parent_id TEXT NOT NULL, record TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_completion" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -345,8 +338,6 @@ CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, las
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 
-CREATE INDEX space_parents_parent ON space_parents(parent_id);
-
 CREATE UNIQUE INDEX access_request_name
     ON access_requests(space_id,target_key,name) WHERE active=1;
 
@@ -429,8 +420,6 @@ CREATE VIEW space_numbers AS
     UNION ALL SELECT number FROM space_number_holds;
 
 INSERT INTO "journal_pruned" VALUES (0);
-
-INSERT INTO "space_parents" VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000', '{}');
 
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 

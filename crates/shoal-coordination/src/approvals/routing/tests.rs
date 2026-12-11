@@ -255,13 +255,15 @@ async fn a_released_request_passes_on_to_a_party_above_on_another_machine() {
 fn a_request_past_a_leaving_decider_keeps_the_parties_above_a_stopped_requester()
 -> anyhow::Result<()> {
     use shoal_store::test_support::{migrated, seeds};
-    let db = migrated()?;
+    let mut db = migrated()?;
     let [top, leaving, requester] = ["top", "leaving", "requester"].map(SpaceId::from);
-    for space in [&top, &leaving, &requester] {
-        seeds::bare_space(&db, space)?;
-    }
-    seeds::parent(&db, &leaving, &top)?;
-    seeds::parent(&db, &requester, &leaving)?;
+    shoal_store::test_support::seeded(&mut db, |tx| {
+        for space in [&top, &leaving, &requester] {
+            seeds::bare_space(tx, space)?;
+        }
+        seeds::parent(tx, &leaving, &top)?;
+        seeds::parent(tx, &requester, &leaving)
+    })?;
     // The requester's agent stopped since it made the request.
     let agents = TrackedAgents::of(&[top.clone(), leaving.clone()]);
     let walk = Walk {

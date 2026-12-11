@@ -108,27 +108,22 @@ impl ConflictRecords for LinkRecords {
 }
 
 impl TreeRecords for LinkRecords {
-    fn delegated(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-        agents: &OwnAgents,
-    ) -> Result<Vec<SpaceRef>> {
+    fn delegated(&self, db: &Read<'_>, id: &SpaceId, agents: &OwnAgents) -> Result<Vec<SpaceRef>> {
         tree::delegated(db, id, agents)
     }
 
     fn receiving_paths(
         &self,
-        db: &Connection,
+        state: &State,
         id: &SpaceId,
         agents: &OwnAgents,
-    ) -> Result<Vec<Vec<SpaceId>>> {
-        tree::receiving_paths(db, id, agents)
+    ) -> Vec<Vec<SpaceId>> {
+        tree::receiving_paths(state, id, agents)
     }
 
     fn delegated_elsewhere(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         agents: &OwnAgents,
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
         tree::delegated_elsewhere(db, agents)

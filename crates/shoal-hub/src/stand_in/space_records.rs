@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{hub::directory::KeptRemoved, space_names::SpaceName};
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 
 use crate::daemon::SpaceRecords;
 
@@ -14,19 +14,19 @@ use crate::daemon::SpaceRecords;
 pub(super) struct NoSpaceRecords;
 
 impl SpaceRecords for NoSpaceRecords {
-    fn parent_id(&self, _: &Connection, _: &SpaceId) -> Result<Option<SpaceId>> {
-        Ok(None)
+    fn parent_id(&self, _: &State, _: &SpaceId) -> Option<SpaceId> {
+        None
     }
 
-    fn parent_ids(&self, _: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
-        Ok(HashMap::new())
+    fn parent_ids(&self, _: &State) -> HashMap<SpaceId, SpaceId> {
+        HashMap::new()
     }
 
-    fn below_elsewhere(&self, _: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
+    fn below_elsewhere(&self, _: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
         Ok(Vec::new())
     }
 
-    fn first_absent_above(&self, _: &Connection, _: &SpaceId) -> Result<Option<SpaceId>> {
+    fn first_absent_above(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<SpaceId>> {
         Ok(None)
     }
 

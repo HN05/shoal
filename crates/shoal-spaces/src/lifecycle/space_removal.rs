@@ -393,11 +393,11 @@ fn delete_record(
 ) -> Result<Deleted> {
     // No child may outlive its parent.
     ensure!(
-        crate::tree::children(tx, id)?.is_empty(),
+        crate::tree::children(&tx.read(), id)?.is_empty(),
         "spaces were opened below it during removal; retaining it"
     );
     let (_, unblocking) = crate::progress::remove_blockers(tx, id, now)?;
-    let removal = shoal_store::journal::removal(tx, id)?;
+    let removal = shoal_store::journal::removal(&tx.read(), id)?;
     events::record(tx, id, removal, cause, None)?;
     let notification = records.alerts().hand_alerts_to_user(tx, id)?;
     workspace_files::keep_removed(tx, id, expires_at)?;

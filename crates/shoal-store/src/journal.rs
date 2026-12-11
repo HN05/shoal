@@ -27,7 +27,7 @@ mod pruning;
 mod record;
 mod sources;
 
-pub use family::{created, leaving, parent_id, relinked};
+pub use family::{created, leaving, relinked};
 pub use functions::register;
 pub(crate) use functions::register_quiet;
 pub use pruning::{BATCH, forget_shoal_before, forget_space, gone_spaces};
@@ -112,9 +112,9 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
 }
 
 /// The removal of the space `id`, which names the parent it has as it goes.
-pub fn removal(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
+pub fn removal(db: &crate::Read<'_>, id: &SpaceId) -> Result<SpaceEvent> {
     Ok(SpaceEvent::Removed {
-        parent: crate::parent_records::named_parent(db, id)?,
+        parent: crate::parent_records::named_parent(db, db.state(), id)?,
     })
 }
 

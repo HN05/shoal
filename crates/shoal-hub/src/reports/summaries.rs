@@ -79,7 +79,7 @@ impl Hub {
         let running = running_agents(daemon.agents().running_agents().await?);
         let records = self.records.clone();
         let parents = (self.store)
-            .read(move |db| records.spaces().parent_ids(db))
+            .read(move |db| Ok(records.spaces().parent_ids(db.state())))
             .await?;
         let with_agents = daemon.spaces().with_agents().await?;
         let around = Around {

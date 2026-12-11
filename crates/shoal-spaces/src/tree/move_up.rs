@@ -41,8 +41,9 @@ impl Spaces {
 /// removal that listed the spaces below one of them would otherwise miss
 /// it.
 fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<SpaceRef>> {
-    let parent = super::parent_id(tx, id)?.context("the space has no parent to move up from")?;
-    let above = super::parent_id(tx, &parent)?;
+    let state = tx.state();
+    let parent = super::parent_id(&state, id).context("the space has no parent to move up from")?;
+    let above = super::parent_id(&state, &parent);
     let involved = [Some(id), Some(&parent), above.as_ref()];
     ensure!(
         !super::reserved_by_removal(held, involved.into_iter().flatten()),
@@ -56,14 +57,16 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
         )
         .optional()?
         .flatten();
-    let takes = |above: &&SpaceId| super::ensure_parent(tx, repository.as_ref(), id, above).is_ok();
+    let read = tx.read();
+    let takes =
+        |above: &&SpaceId| super::ensure_parent(&read, repository.as_ref(), id, above).is_ok();
     let above = above
         .as_ref()
         .filter(takes)
         .cloned()
         .map(super::Parent::by_id);
     super::set_parent(tx, id, above.as_ref())?;
-    super::parent(tx, id)
+    super::parent(&tx.read(), id)
 }
 
 #[cfg(test)]

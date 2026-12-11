@@ -1,26 +1,28 @@
 use anyhow::Result;
 
 use super::*;
-use crate::test_support::{migrated, seeds};
+use crate::test_support::{migrated, seeded, seeds};
 
 /// A read of `db`'s tables and records.
 fn read(db: &Connection) -> Read<'_> {
     crate::test_support::read_with(db, &[]).unwrap()
 }
 
-/// The spaces `child` below `parent`, which is below space 0.
-fn child_below_parent(db: &Connection) -> Result<(SpaceId, SpaceId)> {
+/// The spaces `child` below `parent`, which is top-level.
+fn child_below_parent(db: &mut Connection) -> Result<(SpaceId, SpaceId)> {
     let (parent, child) = (SpaceId::from("parent"), SpaceId::from("child"));
-    seeds::bare_space(db, &parent)?;
-    seeds::bare_space(db, &child)?;
-    seeds::parent(db, &child, &parent)?;
+    seeded(db, |tx| {
+        seeds::bare_space(tx, &parent)?;
+        seeds::bare_space(tx, &child)?;
+        seeds::parent(tx, &child, &parent)
+    })?;
     Ok((parent, child))
 }
 
 #[test]
 fn what_a_space_sends_up_reaches_the_nearest_agent_or_else_space_0() -> Result<()> {
-    let db = migrated()?;
-    let (parent, child) = child_below_parent(&db)?;
+    let mut db = migrated()?;
+    let (parent, child) = child_below_parent(&mut db)?;
     let none = TrackedAgents::default();
     assert_eq!(
         receiver_above(&read(&db), &child, &none)?,
@@ -42,7 +44,7 @@ fn what_a_space_sends_up_reaches_the_nearest_agent_or_else_space_0() -> Result<(
 #[test]
 fn an_agent_reporting_its_turn_state_receives_what_a_space_sends_up() -> Result<()> {
     let mut db = migrated()?;
-    let (parent, child) = child_below_parent(&db)?;
+    let (parent, child) = child_below_parent(&mut db)?;
     let tx = crate::test_support::write_with(&mut db, &[])?;
     seeds::agent_state(&tx, &parent, shoal_protocol::state::AgentState::Idle);
     let none = TrackedAgents::default();
@@ -55,10 +57,10 @@ fn an_agent_reporting_its_turn_state_receives_what_a_space_sends_up() -> Result<
 
 #[test]
 fn the_walk_up_stops_at_the_first_space_another_machine_runs() -> Result<()> {
-    let db = migrated()?;
-    let (parent, child) = child_below_parent(&db)?;
+    let mut db = migrated()?;
+    let (parent, child) = child_below_parent(&mut db)?;
     let elsewhere = SpaceId::from("elsewhere");
-    seeds::parent(&db, &parent, &elsewhere)?;
+    seeded(&mut db, |tx| seeds::parent(tx, &parent, &elsewhere))?;
     let none = TrackedAgents::default();
     assert_eq!(
         receiver_above(&read(&db), &child, &none)?,
@@ -84,12 +86,14 @@ fn a_space_this_machine_no_longer_has_reaches_space_0() -> Result<()> {
 
 #[test]
 fn each_space_s_ancestors_come_nearest_first() -> Result<()> {
-    let db = migrated()?;
-    let (parent, child) = child_below_parent(&db)?;
+    let mut db = migrated()?;
+    let (parent, child) = child_below_parent(&mut db)?;
     let grandchild = SpaceId::from("grandchild");
-    seeds::bare_space(&db, &grandchild)?;
-    seeds::parent(&db, &grandchild, &child)?;
-    let ancestors = ancestors_among(&db, &Among::new([&grandchild, &child, &parent]))?;
+    seeded(&mut db, |tx| {
+        seeds::bare_space(tx, &grandchild)?;
+        seeds::parent(tx, &grandchild, &child)
+    })?;
+    let ancestors = ancestors_among(&read(&db), &Among::new([&grandchild, &child, &parent]))?;
     let ids = |space: &SpaceId| -> Vec<SpaceId> {
         (ancestors.get(space).into_iter().flatten())
             .map(|ancestor| ancestor.id.clone())

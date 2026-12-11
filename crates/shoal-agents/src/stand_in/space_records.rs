@@ -20,14 +20,10 @@ impl SpaceRecords for Recorded {
         Ok(exists.then(|| id.to_owned()))
     }
 
-    fn parent_ids(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, SpaceId>> {
-        Ok(db
-            .prepare(&format!(
-                "SELECT space_id, parent_id FROM {}",
-                shoal_store::tree::parent_links()
-            ))?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?)
+    fn parent_ids(&self, state: &State) -> HashMap<SpaceId, SpaceId> {
+        (shoal_store::parent_records::links(state))
+            .map(|link| (link.space_id.clone(), link.parent_id.clone()))
+            .collect()
     }
 
     fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {

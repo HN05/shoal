@@ -297,7 +297,7 @@ fn assign(
         !crate::store::lifecycle::in_state(tx, workspace, crate::state::WorkspaceState::Removing)?,
         "the workspace is being removed"
     );
-    let current = crate::tree::parent_id(tx, workspace)?;
+    let current = crate::tree::parent_id(&tx.state(), workspace);
     let wanted = parent.map(|parent| &parent.id);
     if wanted.is_some() && wanted == current.as_ref() {
         return Ok(());

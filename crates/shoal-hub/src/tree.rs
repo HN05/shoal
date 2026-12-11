@@ -202,7 +202,7 @@ impl Hub {
         let owned = id.clone();
         let records = self.records.clone();
         let parent = (self.store)
-            .read(move |db| records.spaces().parent_id(db, &owned))
+            .read(move |db| Ok(records.spaces().parent_id(db.state(), &owned)))
             .await?;
         let Some(parent) = parent else {
             return Ok(None);

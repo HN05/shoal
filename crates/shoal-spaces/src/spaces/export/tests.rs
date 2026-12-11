@@ -579,7 +579,7 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
     // It stays below the worker, which runs on the other machine now.
     let id = child.id.clone();
     let parent = (manager.store)
-        .read(move |db| crate::tree::parent_id(db, &id))
+        .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
         .await
         .unwrap();
     assert_eq!(parent, Some(worker.id));
@@ -635,7 +635,7 @@ async fn a_space_left_detached_links_again_once_no_move_takes_its_parent() {
     let parent = async || {
         let id = child.id.clone();
         (manager.store)
-            .read(move |db| crate::tree::parent_id(db, &id))
+            .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
             .await
             .unwrap()
     };

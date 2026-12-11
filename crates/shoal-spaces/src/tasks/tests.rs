@@ -30,7 +30,7 @@ async fn a_task_space_takes_no_children() {
     let parent = task.id().clone();
     let ensured = (manager.spaces.store)
         .write(move |db| {
-            crate::tree::ensure_parent(db, Some(&repo.id), &SpaceId::from("child"), &parent)
+            crate::tree::ensure_parent(&db.read(), Some(&repo.id), &SpaceId::from("child"), &parent)
         })
         .await;
     let refusal = format!("{:#}", ensured.unwrap_err());
@@ -75,7 +75,7 @@ async fn a_task_space_is_recorded_below_the_system_space() {
         .unwrap();
     let id = task.id().clone();
     let parent = (manager.spaces.store)
-        .read(move |db| crate::tree::parent_id(db, &id))
+        .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
         .await
         .unwrap();
     assert_eq!(parent, Some(SpaceId::system()));
@@ -106,7 +106,7 @@ async fn a_waiting_job_s_space_is_named_for_it_and_hidden_below_the_system_space
     assert!(read.hidden);
     assert!(read.number.get() > 0, "{:?}", read.number);
     let parent = (manager.spaces.store)
-        .read(move |db| crate::tree::parent_id(db, &id))
+        .read(move |db| Ok(crate::tree::parent_id(db.state(), &id)))
         .await
         .unwrap();
     assert_eq!(parent, Some(SpaceId::system()));
