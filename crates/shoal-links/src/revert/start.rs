@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::file_copies::keep_copies;
+use shoal_daemon_base::log;
 use shoal_forge::items::{
     attach,
     revert::{RevertRequests, revert_options},
@@ -90,19 +91,24 @@ impl Links {
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<String> {
-        let spec = OperationSpec::Revert { revert: id.into() };
-        let worker = (self.operations.spawn(from.clone(), spec, env, caller)).await?;
+        // Claim the revert before its worker starts, so that no step the
+        // worker takes runs without a claim this daemon run holds.
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [format!("revert:{id}")]);
-        let assigned = worker.clone();
-        let claimed = self.claims.try_take_recorded(wanted, move |tx, claim| {
-            operation::assign(tx, id, &assigned, claim.into()).map(Some)
-        });
-        let Some((claim, ())) = claimed.await? else {
-            if let Some(entry) = self.operations.get(&worker) {
-                entry.interrupt();
-            }
+        let claimed = (self.claims)
+            .try_take_recorded(wanted, move |tx, claim| {
+                operation::claim(tx, id, claim.into()).map(Some)
+            })
+            .await?;
+        let Some((claim, ())) = claimed else {
             bail!("another worker carries out the revert {id}");
         };
+        let spec = OperationSpec::Revert { revert: id.into() };
+        let worker = (self.operations.spawn(from.clone(), spec, env, caller)).await?;
+        let assigned = worker.clone();
+        let assigning = (self.store).write(move |tx| operation::assign(tx, id, &assigned));
+        if let Err(error) = assigning.await {
+            log!("revert {id} not given its worker {worker} before its first report: {error:#}");
+        }
         let operations = self.operations.clone();
         let ended = worker.clone();
         tokio::spawn(async move {

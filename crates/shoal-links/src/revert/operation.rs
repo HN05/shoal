@@ -106,16 +106,42 @@ pub(super) fn begin(
     ))
 }
 
-/// Record that the worker operation `worker` carries out the revert `id`
-/// under `claim`, a claim of this daemon run.
-pub(super) fn assign(tx: &Write<'_>, id: OperationId, worker: &str, claim: i64) -> Result<()> {
+/// Record that this daemon run carries out the revert `id` under `claim`,
+/// before it starts the revert's worker.
+pub(super) fn claim(tx: &Write<'_>, id: OperationId, claim: i64) -> Result<()> {
+    LinkOperations::claim(tx, id, claim)
+}
+
+/// Record that the worker operation `worker` carries out the revert `id`,
+/// unless the worker's first report recorded it already.
+pub(super) fn assign(tx: &Write<'_>, id: OperationId, worker: &str) -> Result<()> {
     let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
+    with_worker(tx, &revert, worker).map(drop)
+}
+
+/// `revert` carried out by the worker operation `worker`, which it records
+/// where the revert has no worker yet. Refuses another worker, such as one
+/// an earlier daemon run started, and any worker of a revert this run has
+/// not claimed.
+fn with_worker(tx: &Write<'_>, revert: &Revert, worker: &str) -> Result<Revert> {
+    let id = revert.id;
+    if let Some(recorded) = &revert.record.worker {
+        ensure!(
+            recorded == worker,
+            "the revert {id} is carried out by operation {recorded}, not {worker}"
+        );
+        return Ok(revert.clone());
+    }
+    ensure!(revert.claimed, "no worker carries out the revert {id}");
     let record = RevertRecord {
         worker: Some(worker.to_owned()),
-        ..revert.record
+        ..revert.record.clone()
     };
-    LinkOperations::rewrite(tx, id, LinkOperation::Revert(record))?;
-    LinkOperations::claim(tx, id, claim)
+    LinkOperations::rewrite(tx, id, LinkOperation::Revert(record.clone()))?;
+    Ok(Revert {
+        record,
+        ..revert.clone()
+    })
 }
 
 /// Decide what `event` from the worker `worker` changes of the revert `id`,
@@ -128,12 +154,7 @@ pub(super) fn step(
     event: &Event<'_>,
 ) -> Result<Stepped> {
     let revert = recorded(&tx.state(), id)?.with_context(|| format!("no revert {id} runs"))?;
-    if let Some(recorded) = &revert.record.worker {
-        ensure!(
-            recorded == worker,
-            "the revert {id} is carried out by operation {recorded}, not {worker}"
-        );
-    }
+    let revert = with_worker(tx, &revert, worker)?;
     let decision = decide::decide(revert.state, &revert.record, event)?;
     apply(tx, &revert, decision)
 }

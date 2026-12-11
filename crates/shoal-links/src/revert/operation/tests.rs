@@ -14,7 +14,8 @@ fn begun(tx: &Write<'_>) -> OperationId {
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(tx, &repository).unwrap();
     let id = begin(tx, &repository.id, git_revert()).unwrap();
-    assign(tx, id, "worker-1", 1).unwrap();
+    claim(tx, id, 1).unwrap();
+    assign(tx, id, "worker-1").unwrap();
     id
 }
 
@@ -110,4 +111,19 @@ fn a_revert_never_takes_a_branch_another_revert_holds() {
     let error = begin(&tx, &repository, git_revert()).unwrap_err();
     assert!(error.to_string().contains("revert-4"), "{error}");
     assert!(begin(&tx, &repository, crate::revert::tests::forge_revert()).is_ok());
+}
+
+#[test]
+fn a_claimed_revert_takes_the_worker_that_reports_first_and_an_unclaimed_one_none() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let repository = test_support::repository("repo", Path::new("/repo"));
+    seeds::repository(&tx, &repository).unwrap();
+    let id = begin(&tx, &repository.id, git_revert()).unwrap();
+    let error = report(&tx, id, "worker-1", RevertEvent::Begun).unwrap_err();
+    assert!(error.to_string().contains("no worker"), "{error}");
+    claim(&tx, id, 1).unwrap();
+    assert!(report(&tx, id, "worker-1", RevertEvent::Begun).is_ok());
+    assign(&tx, id, "worker-1").unwrap();
+    assert!(assign(&tx, id, "worker-2").is_err());
 }
