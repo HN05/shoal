@@ -226,7 +226,7 @@ async fn picker_entries(ctx: &Context, waiting: &[Waiting]) -> Result<ui::Entrie
         .filter_map(Waiting::pooled)
         .cloned()
         .collect();
-    let mut entry_rows = queued_agents::rows(ctx, &entries, &pooled).await?;
+    let mut entry_rows = queued_agents::rows(ctx, &entries, &pooled, false).await?;
     let pooled_rows = entry_rows.split_off(entries.len().min(entry_rows.len()));
     Ok(labelled(waiting, entry_rows, pooled_rows))
 }

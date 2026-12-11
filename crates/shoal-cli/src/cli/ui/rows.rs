@@ -10,6 +10,7 @@ use super::Entries;
 
 mod found;
 mod machines;
+mod queue_groups;
 mod remote;
 mod statuses;
 mod tree;
@@ -17,6 +18,7 @@ mod tree;
 pub use found::found_lines;
 pub(in crate::cli::ui) use found::judged_found_lines;
 pub use machines::Machines;
+pub use queue_groups::{group_queue, queue_lines};
 pub use remote::{judged_remote_rows, remote_rows};
 pub use statuses::Statuses;
 pub use tree::{Elsewhere, Listing, space_tree_rows};
@@ -326,7 +328,9 @@ fn title_limit(width: Option<usize>) -> Option<WidthLimit> {
     })
 }
 
-fn queue_status_cell(entry: &QueueEntry) -> Cell {
+/// `hold_shown` leaves out a hold of the entry's whole machine that the
+/// listing names above it.
+fn queue_status_cell(entry: &QueueEntry, hold_shown: bool) -> Cell {
     let status = ListStatus::of_entry(entry);
     let label = status.label().to_owned();
     let mut text = match entry.position {
@@ -336,17 +340,22 @@ fn queue_status_cell(entry: &QueueEntry) -> Cell {
     if let Some(rank) = (entry.rank.as_ref()).filter(|_| entry.state == QueueState::Queued) {
         text += &format!(", {}", rank_label(rank));
     }
-    (text + &waiting_reasons(entry), Some(status.style()))
+    (
+        text + &waiting_reasons(entry, hold_shown),
+        Some(status.style()),
+    )
 }
 
-fn waiting_reasons(entry: &QueueEntry) -> String {
+/// Why the `entry` waits; `hold_shown` leaves out a hold of its whole
+/// machine that the listing names above it.
+fn waiting_reasons(entry: &QueueEntry, hold_shown: bool) -> String {
     if let Some(error) = &entry.error {
         return format!(": {error}");
     }
     let mut text = String::new();
     text += &blocked_by(entry);
     let wait = (entry.wait.as_ref()).filter(|_| entry.state == QueueState::Queued);
-    if let Some(label) = wait.and_then(wait_label) {
+    if let Some(label) = wait.and_then(|wait| wait_label(wait, hold_shown)) {
         text += &format!(", {label}");
     }
     if let Some(estimate) = (entry.estimate.as_ref()).filter(|_| entry.state == QueueState::Queued)
@@ -480,13 +489,15 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
 }
 
 /// A row for each of `entries`, then for each start waiting in the hub's
-/// pool, in one table.
+/// pool, in one table. `holds_shown` leaves out each hold of a whole
+/// machine, which the listing names above the rows.
 pub fn queue_rows(
     entries: &[MachineEntry],
     pooled: &[PooledEntry],
     repositories: &[Repository],
     numbers: &SpaceNumbers,
     palette: Palette,
+    holds_shown: bool,
 ) -> Vec<String> {
     let names = (entries.iter()).map(|listed| queue_repository(listed, repositories));
     let pooled_names = (pooled.iter()).map(|space| Some(pooled_repository(space)));
@@ -502,7 +513,7 @@ pub fn queue_rows(
                 (names.next().unwrap_or_default(), None),
                 (machines.next().unwrap_or_default(), None),
                 mode_cell(entry.mode.as_ref(), &ModeName::DEFAULT),
-                queue_status_cell(entry),
+                queue_status_cell(entry, holds_shown),
                 (queue_subject(entry), None),
             ]
         })

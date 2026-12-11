@@ -209,3 +209,65 @@ fn a_build_behind_a_booking_names_when_it_would_end() {
     let label = held_by_label(&unbooked);
     assert!(label.contains("unknown length"), "{label}");
 }
+
+fn memory_hold(stall_percent: Option<u8>) -> HoldCause {
+    HoldCause::Memory {
+        used_percent: 95,
+        stall_percent,
+        recovery: shoal_protocol::model::MemoryLevel {
+            used_percent: 80,
+            stall_percent: 5,
+        },
+        stop: shoal_protocol::model::MemoryLevel {
+            used_percent: 98,
+            stall_percent: 40,
+        },
+    }
+}
+
+#[test]
+fn a_memory_hold_names_its_reading_levels_and_entries() {
+    assert_eq!(
+        machine_hold_label(&memory_hold(Some(2)), 18),
+        "admission held: memory 95% in use (opens below 80%, stops work at 98%), 18 entries waiting"
+    );
+    let stalled = machine_hold_label(&memory_hold(Some(12)), 1);
+    assert!(
+        stalled.contains("in use, tasks stalled 12% of the time (")
+            && stalled.ends_with("1 entry waiting"),
+        "{stalled}"
+    );
+}
+
+#[test]
+fn a_disk_hold_names_what_is_free_and_where_it_opens() {
+    let disk = HoldCause::Disk {
+        free: 3 << 30,
+        warning: 10 << 30,
+    };
+    assert_eq!(
+        machine_hold_label(&disk, 2),
+        "admission held: 3.0 GiB disk free (opens at 10.0 GiB), 2 entries waiting"
+    );
+}
+
+#[test]
+fn an_entry_the_shown_hold_holds_says_only_held() {
+    let wait = EntryWait::Held {
+        held_by: HeldBy::Disk,
+        machine: Some(HoldCause::Reading),
+    };
+    assert_eq!(wait_label(&wait, true).as_deref(), Some("held"));
+    assert_eq!(
+        wait_label(&wait, false).as_deref(),
+        Some("held by low disk space")
+    );
+    let own = EntryWait::Held {
+        held_by: HeldBy::MaxJobs,
+        machine: None,
+    };
+    assert_eq!(
+        wait_label(&own, true).as_deref(),
+        Some("held by machine.max_jobs")
+    );
+}

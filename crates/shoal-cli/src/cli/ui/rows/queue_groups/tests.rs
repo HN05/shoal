@@ -1,0 +1,126 @@
+use super::*;
+use crate::model::HeldBy;
+
+fn listed(name: &str, state: &str, wait: Option<EntryWait>, machine: Option<&str>) -> MachineEntry {
+    let mut entry: QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": name, "kind": "launch", "repository_id": "a", "name": name,
+        "agent": "claude", "issue_title": null, "state": state,
+        "position": null, "created_at": 0, "space_id": null,
+    }))
+    .expect("a queue entry");
+    entry.wait = wait;
+    MachineEntry {
+        machine: machine.map(|name| shoal_protocol::hub::Machine {
+            id: name.into(),
+            name: name.into(),
+        }),
+        here: machine.is_none_or(|name| name == "laptop"),
+        repository: None,
+        entry,
+    }
+}
+
+fn held(held_by: HeldBy, machine: Option<HoldCause>) -> Option<EntryWait> {
+    Some(EntryWait::Held { held_by, machine })
+}
+
+const DISK: HoldCause = HoldCause::Disk {
+    free: 1 << 30,
+    warning: 2 << 30,
+};
+
+#[test]
+fn the_listing_groups_entries_by_state_keeping_their_order() {
+    let mut queues = Queues {
+        entries: vec![
+            listed("blocked", "queued", Some(EntryWait::Blocked), None),
+            listed("held", "queued", held(HeldBy::MaxJobs, None), None),
+            listed("failed", "failed", None, None),
+            listed("first", "queued", Some(EntryWait::Next), None),
+            listed("asleep", "queued", Some(EntryWait::WaitsForUpdate), None),
+            listed("second", "queued", Some(EntryWait::Next), None),
+            listed("starting", "starting", None, None),
+        ],
+        ..Queues::default()
+    };
+    group_queue(&mut queues);
+    let names: Vec<&str> = (queues.entries.iter())
+        .map(|listed| listed.entry.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "starting", "first", "second", "held", "asleep", "blocked", "failed"
+        ]
+    );
+    let rows = names.iter().map(|name| format!("row {name}")).collect();
+    assert_eq!(
+        queue_lines(&queues, rows),
+        [
+            "Starting",
+            "row starting",
+            "Next",
+            "row first",
+            "row second",
+            "Held",
+            "row held",
+            "Waiting for an update",
+            "row asleep",
+            "Blocked",
+            "row blocked",
+            "Failed",
+            "row failed",
+        ]
+    );
+}
+
+#[test]
+fn a_machine_wide_hold_heads_the_listing_once_with_the_entries_it_holds() {
+    let queues = Queues {
+        entries: vec![
+            listed("a", "queued", held(HeldBy::Disk, Some(DISK)), None),
+            listed("b", "queued", held(HeldBy::Recovery, Some(DISK)), None),
+            listed("c", "queued", held(HeldBy::MaxJobs, None), None),
+        ],
+        ..Queues::default()
+    };
+    let rows = vec!["a".into(), "b".into(), "c".into()];
+    let lines = queue_lines(&queues, rows);
+    assert_eq!(
+        lines[..2],
+        [
+            "admission held: 1.0 GiB disk free (opens at 2.0 GiB), 2 entries waiting",
+            "Held"
+        ]
+    );
+}
+
+#[test]
+fn each_machines_hold_names_its_machine_where_several_are_listed() {
+    let queues = Queues {
+        entries: vec![
+            listed(
+                "a",
+                "queued",
+                held(HeldBy::Disk, Some(DISK)),
+                Some("laptop"),
+            ),
+            listed(
+                "b",
+                "queued",
+                held(HeldBy::Reading, Some(HoldCause::Reading)),
+                Some("fedora"),
+            ),
+        ],
+        ..Queues::default()
+    };
+    let lines = queue_lines(&queues, vec!["a".into(), "b".into()]);
+    assert!(
+        lines[0].starts_with("laptop: admission held: 1.0 GiB"),
+        "{lines:?}"
+    );
+    assert_eq!(
+        lines[1],
+        "fedora: admission held: a memory or disk reading is missing, 1 entry waiting"
+    );
+}

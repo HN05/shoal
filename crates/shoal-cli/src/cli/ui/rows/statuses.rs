@@ -56,5 +56,5 @@ fn place_label(entry: &QueueEntry) -> String {
         Some(position) => format!("{label} ({position})"),
         None => label.to_owned(),
     };
-    place + &waiting_reasons(entry)
+    place + &waiting_reasons(entry, false)
 }

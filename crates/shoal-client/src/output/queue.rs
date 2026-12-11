@@ -1,6 +1,6 @@
 use shoal_protocol::{
     executions::ServiceLimit,
-    model::{EntryWait, HeldBy, QueueEntry, Queues},
+    model::{EntryWait, HeldBy, HoldCause, QueueEntry, Queues},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
     time::UnixTime,
@@ -14,13 +14,57 @@ pub fn blocked_by(entry: &QueueEntry) -> String {
 }
 
 /// What a waiting entry waits for besides its blockers, which
-/// [`blocked_by`] names, such as `held by low disk space`.
-pub fn wait_label(wait: &EntryWait) -> Option<String> {
+/// [`blocked_by`] names, such as `held by low disk space`. Where its
+/// machine's `hold_shown` above it, a hold of the whole machine says only
+/// `held`.
+pub fn wait_label(wait: &EntryWait, hold_shown: bool) -> Option<String> {
     match wait {
         EntryWait::Next => Some("next".into()),
+        EntryWait::Held {
+            machine: Some(_), ..
+        } if hold_shown => Some("held".into()),
         EntryWait::Held { held_by, .. } => Some(format!("held by {}", held_by_label(held_by))),
         EntryWait::WaitsForUpdate => Some("waits for an update".into()),
         EntryWait::Blocked => None,
+    }
+}
+
+/// The line that names the hold of every heavy start on a machine once,
+/// above the `entries` it holds, such as `admission held: memory 95% in use
+/// (opens below 80%, stops work at 98%), 18 entries waiting`.
+pub fn machine_hold_label(cause: &HoldCause, entries: usize) -> String {
+    let entries = match entries {
+        1 => "1 entry".to_owned(),
+        entries => format!("{entries} entries"),
+    };
+    format!(
+        "admission held: {}, {entries} waiting",
+        hold_cause_label(cause)
+    )
+}
+
+fn hold_cause_label(cause: &HoldCause) -> String {
+    match cause {
+        HoldCause::Memory {
+            used_percent,
+            stall_percent,
+            recovery,
+            stop,
+        } => {
+            let stalled = (stall_percent.filter(|stall| *stall >= recovery.stall_percent))
+                .map(|stall| format!(", tasks stalled {stall}% of the time"))
+                .unwrap_or_default();
+            format!(
+                "memory {used_percent}% in use{stalled} (opens below {}%, stops work at {}%)",
+                recovery.used_percent, stop.used_percent
+            )
+        }
+        HoldCause::Disk { free, warning } => format!(
+            "{} disk free (opens at {})",
+            size_label(*free),
+            size_label(*warning)
+        ),
+        HoldCause::Reading => "a memory or disk reading is missing".into(),
     }
 }
 

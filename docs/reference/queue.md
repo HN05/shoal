@@ -591,6 +591,18 @@ machine, and:
   margin and whose errors set it; then, where its runs predict it, how long
   it is expected to take, with the same parts.
 
+The listing groups the entries by their state: starting, next, held,
+waiting for an update, blocked and failed, each in rank order.
+
+When memory, disk or a missing reading holds every heavy start on a machine,
+the listing names that hold once, above the entries, with its reading and
+the entries it holds, such as `admission held: memory 95% in use (opens below
+80%, stops work at 98%), 18 entries waiting`. A memory hold names the share
+of memory in use, of the machine or of Shoal's work under its limit, whichever
+is higher, and how often tasks stalled on memory where that passed its
+recovery level. A disk hold names the least free space and the space at
+which admission opens again. The entries it holds then say only `held`.
+
 ### Why an entry waits
 
 Each waiting entry is in one of four states:
@@ -656,7 +668,8 @@ cancels it.
 machine reports, and the `entry` itself. `unreachable` lists the machines
 without a listing, each with its `error`, and `hub_unreachable` says why the
 hub could not be asked. `pooled` lists the spaces of the starts that wait in
-the hub's pool for a machine, and leaves out the stopped ones.
+the hub's pool for a machine, and leaves out the stopped ones. `entries`
+come in the order of the listing's groups.
 
 Each `entry` gives:
 

@@ -354,7 +354,7 @@ fn render_jobs(out: &mut Text, status: &SpaceStatus, palette: Palette) {
             .map(ui::job_subject)
             .unwrap_or_default();
         let held = (entry.wait.as_ref())
-            .and_then(ui::wait_label)
+            .and_then(|wait| ui::wait_label(wait, false))
             .unwrap_or_default();
         writeln!(
             out,

@@ -50,12 +50,14 @@ pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues>
     Ok(queues)
 }
 
-/// Text rows for `entries`, then for the starts in the hub's `pooled`;
-/// JSON output needs none.
+/// Text rows for `entries`, then for the starts in the hub's `pooled`,
+/// leaving out the holds of whole machines where the listing shows them,
+/// `holds_shown`; JSON output needs none.
 pub(super) async fn rows(
     ctx: &Context,
     entries: &[MachineEntry],
     pooled: &[PooledEntry],
+    holds_shown: bool,
 ) -> Result<Vec<String>> {
     if ctx.json || (entries.is_empty() && pooled.is_empty()) {
         return Ok(Vec::new());
@@ -68,6 +70,7 @@ pub(super) async fn rows(
         &repositories,
         &numbers,
         Palette::stdout(ctx.json),
+        holds_shown,
     ))
 }
 

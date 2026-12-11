@@ -65,10 +65,10 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         rank: None,
         error: None,
     };
-    assert_eq!(queue_status_cell(&entry).0, "queued, position 2");
+    assert_eq!(queue_status_cell(&entry, false).0, "queued, position 2");
     entry.wait = Some(held(HeldBy::Unestimated));
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 2, held by a waiting build ranked above it, since it has no estimate yet"
     );
     entry.wait = None;
@@ -83,13 +83,13 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         duration: None,
     });
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 2, estimate 3.0 GiB: 2.0 GiB from its own runs, 1.0 GiB margin from the repository's errors"
     );
     entry.estimate = None;
     entry.blockers = vec!["api".into(), "https://forge.example/o/r/issues/7".into()];
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 2, blocked by api and https://forge.example/o/r/issues/7"
     );
     entry.blockers.clear();
@@ -97,7 +97,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     entry.position = None;
     entry.error = Some("the place did not open".into());
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "failed: the place did not open"
     );
     entry.state = crate::state::QueueState::Queued;
@@ -111,7 +111,8 @@ fn queue_status_names_the_work_a_launch_waits_for() {
             &[],
             &[],
             &SpaceNumbers::new(),
-            plain
+            plain,
+            false
         ),
         ["○ ui  review  queued, position 2"]
     );
@@ -131,7 +132,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         last: None,
     });
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 2, priority urgent (from 7, its parent), finishing (from 12, blocked on this)"
     );
     let mut conflicting = entry.clone();
@@ -139,7 +140,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     rank.tier = Tier::Conflicting;
     rank.tier_from = None;
     assert!(
-        queue_status_cell(&conflicting)
+        queue_status_cell(&conflicting, false)
             .0
             .ends_with("priority urgent (from 7, its parent), conflicting"),
     );
@@ -155,14 +156,14 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         },
     ];
     assert!(
-        queue_status_cell(&entry)
+        queue_status_cell(&entry, false)
             .0
             .ends_with("(from 12, blocked on this), sharing area/daemon: 12, 15; area/cli: 3"),
     );
     let mut seed = entry.clone();
     seed.rank.as_mut().unwrap().last = Some(Last::SeedBuild);
     assert_eq!(
-        queue_status_cell(&seed).0,
+        queue_status_cell(&seed, false).0,
         "queued, position 2, after every priority, as a seed build no waiting work needs"
     );
     entry.rank = None;
@@ -172,7 +173,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         whole_machine: false,
     }));
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 2, held by memory: needs 4.0 GiB, 1.5 GiB left"
     );
     entry.wait = Some(held(HeldBy::Cpu {
@@ -180,7 +181,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         level: 95,
     }));
     assert!(
-        queue_status_cell(&entry)
+        queue_status_cell(&entry, false)
             .0
             .ends_with("97% busy, 95% level")
     );
@@ -220,7 +221,7 @@ fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     let alone = [here(Some("laptop"), waiting("ui"))];
     let none = SpaceNumbers::new();
     assert_eq!(
-        queue_rows(&alone, &[], &[], &none, plain),
+        queue_rows(&alone, &[], &[], &none, plain, false),
         ["○ ui  queued, position 1"]
     );
     // Another machine's repository is named as that machine tells it.
@@ -239,7 +240,7 @@ fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     };
     let both = [here(Some("laptop"), waiting("ui")), away];
     assert_eq!(
-        queue_rows(&both, &[], &[], &none, plain),
+        queue_rows(&both, &[], &[], &none, plain, false),
         [
             "○ ui   unknown repository  laptop  queued, position 1",
             "○ api  shoal               fedora  queued, position 1",
@@ -261,7 +262,7 @@ fn queue_rows_lead_with_the_number_of_their_space() {
     ];
     let numbers = SpaceNumbers::from([("ui-space".into(), 12.into())]);
     assert_eq!(
-        queue_rows(&entries, &[], &[], &numbers, plain),
+        queue_rows(&entries, &[], &[], &numbers, plain, false),
         [
             "○ s12  ui   queued, position 1",
             "○      api  queued, position 1",
@@ -277,7 +278,7 @@ fn a_seed_build_s_row_leads_with_its_task_space_s_number() {
     seed.kind = QueueKind::SeedBuild;
     seed.space_id = Some("task".into());
     let numbers = SpaceNumbers::from([("task".into(), 9.into())]);
-    let rows = queue_rows(&[here(None, seed)], &[], &[], &numbers, plain);
+    let rows = queue_rows(&[here(None, seed)], &[], &[], &numbers, plain, false);
     assert_eq!(rows, ["○ s9  seed build  queued, position 1  Seed build"]);
 }
 
@@ -288,7 +289,7 @@ fn a_waiting_ci_job_s_row_leads_with_its_space_s_number() {
     job.kind = QueueKind::Job;
     job.space_id = Some("job".into());
     let numbers = SpaceNumbers::from([("job".into(), 7.into())]);
-    let rows = queue_rows(&[here(None, job)], &[], &[], &numbers, plain);
+    let rows = queue_rows(&[here(None, job)], &[], &[], &numbers, plain, false);
     let row = rows.join("\n");
     assert!(row.starts_with("○ s7  rust"), "{row}");
 }
@@ -308,6 +309,7 @@ fn a_pooled_ci_job_lists_with_its_space_number_and_task() {
         &[],
         &SpaceNumbers::default(),
         Palette::stdout(true),
+        false,
     );
     assert_eq!(
         rows,
@@ -356,7 +358,8 @@ fn a_pooled_start_lists_in_the_queue_s_table_with_the_pool_as_its_machine() {
             &[pooled],
             &[],
             &numbers,
-            plain
+            plain,
+            false
         ),
         [
             "○ s12  ui    laptop  queued, position 1",
@@ -420,12 +423,12 @@ fn queue_status_names_a_restore_that_waits_for_an_update() {
         error: None,
     };
     assert_eq!(
-        queue_status_cell(&entry).0,
+        queue_status_cell(&entry, false).0,
         "queued, position 1, waits for an update"
     );
     entry.state = crate::state::QueueState::Starting;
     entry.position = None;
-    let cell = queue_status_cell(&entry).0;
+    let cell = queue_status_cell(&entry, false).0;
     assert!(!cell.contains("update"), "{cell}");
 }
 
