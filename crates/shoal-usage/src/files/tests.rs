@@ -304,6 +304,25 @@ fn a_file_written_anew_forgets_what_its_earlier_records_gained() -> Result<()> {
 }
 
 #[test]
+fn a_restart_judges_no_response_it_took_up_after_its_first_block() -> Result<()> {
+    let directory = Directory::new();
+    directory.append(&(prompt() + &block(Some("m1"), 1)));
+    let mut counted = Counted::default();
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(Step::Read, &mut counted)?;
+    directory.append(&block(Some("m1"), 1));
+    let restarted = directory.reading(first.ends);
+    let settled = restarted.advance(Step::Settle { ended: LATER }, &mut counted)?;
+    let gained = settled.gained.expect("a turn's end judges the session");
+    assert_eq!(
+        crate::drift::judge(gained, false),
+        crate::drift::Judged::Metered
+    );
+    Ok(())
+}
+
+#[test]
 fn a_file_written_anew_counts_its_reports_without_an_id() -> Result<()> {
     let directory = Directory::new();
     let earlier = prompt() + &block(None, 1) + &block(None, 2) + &prompt();

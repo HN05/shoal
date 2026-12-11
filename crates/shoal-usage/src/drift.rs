@@ -80,6 +80,11 @@ pub(crate) struct Pending {
 struct Turn {
     /// When its tool wrote its prompt.
     began: Option<UnixTime>,
+    /// Whether the reading took it up after its prompt, as what came
+    /// before the first prompt it read, which judges nothing: a reading
+    /// that a restart started where the last one ended may have left out
+    /// a response's usage, which its tool does not repeat.
+    taken_up: bool,
     gained: Gained,
 }
 
@@ -90,7 +95,10 @@ impl Pending {
         Self {
             main,
             earlier: Vec::new(),
-            latest: Turn::default(),
+            latest: Turn {
+                taken_up: true,
+                ..Turn::default()
+            },
         }
     }
 
@@ -102,7 +110,7 @@ impl Pending {
                     let began = (event.timestamp.as_deref()).and_then(UnixTime::from_rfc3339);
                     let next = Turn {
                         began,
-                        gained: Gained::default(),
+                        ..Turn::default()
                     };
                     self.earlier.push(std::mem::replace(&mut self.latest, next));
                 }
@@ -146,9 +154,10 @@ impl Pending {
 
 impl Gained {
     fn of(turns: &[Turn]) -> Self {
+        let judged = || turns.iter().filter(|turn| !turn.taken_up);
         Self {
-            assistant: turns.iter().any(|turn| turn.gained.assistant),
-            usage: turns.iter().any(|turn| turn.gained.usage),
+            assistant: judged().any(|turn| turn.gained.assistant),
+            usage: judged().any(|turn| turn.gained.usage),
         }
     }
 }

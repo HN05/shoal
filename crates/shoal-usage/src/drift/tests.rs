@@ -124,7 +124,7 @@ fn a_tool_call_alone_is_an_assistant_message() {
         },
     });
     assert_eq!(
-        judge(gained(&[call]), false),
+        judge(gained(&[prompt(), call]), false),
         Judged::Unmetered { alert: true }
     );
 }
@@ -201,4 +201,9 @@ fn a_subagents_messages_wait_for_no_turn_of_its_caller() {
     pending.read(&[at(9, prompt()), at(10, prompt()), subagent]);
     let judged = judge(pending.take_until(UnixTime::from_seconds(15)), false);
     assert_eq!(judged, Judged::Metered);
+}
+
+#[test]
+fn what_came_before_the_first_prompt_read_judges_nothing() {
+    assert_eq!(judge(gained(&[text(), prompt()]), false), Judged::Metered);
 }
