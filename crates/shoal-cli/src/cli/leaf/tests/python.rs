@@ -7,7 +7,7 @@ use std::{
     process::Command,
 };
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use clap::CommandFactory;
 use serde_json::Value;
 use shoal_protocol::{hub::routing::Queued, test_support::pins::schema};
@@ -43,19 +43,10 @@ fn the_python_package_is_what_the_pinned_commands_give() -> Result<()> {
 #[test]
 fn the_python_package_reads_every_sample() -> Result<()> {
     let tests = python_dir()?.join("tests");
-    let ran = Command::new("python3")
-        .arg("-B")
-        .args(["-m", "unittest", "discover", "-s"])
-        .arg(&tests)
-        .args(["-p", "test_samples.py"])
-        .output()
-        .context("run python3")?;
-    ensure!(
-        ran.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&ran.stdout),
-        String::from_utf8_lossy(&ran.stderr)
-    );
+    let mut command = Command::new("python3");
+    command.args(["-B", "-m", "unittest", "discover", "-s"]);
+    command.arg(&tests).args(["-p", "test_samples.py"]);
+    shoal_subprocess::checked_output("python3", command.output())?;
     Ok(())
 }
 

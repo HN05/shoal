@@ -80,6 +80,7 @@ dependencies = [
     "shoal-text",
     "shoal-workers",
 ]
+dev-dependencies = ["shoal-subprocess"]
 
 [shoal-client]
 dependencies = [

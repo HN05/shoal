@@ -4130,6 +4130,7 @@ dependencies = [
  "shoal-protocol",
  "shoal-refs",
  "shoal-selectors",
+ "shoal-subprocess",
  "shoal-text",
  "shoal-workers",
  "tempfile",
