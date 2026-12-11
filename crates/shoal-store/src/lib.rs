@@ -56,10 +56,9 @@ pub use guards::{
 };
 pub use kinds::Key;
 pub use migrations::CORE;
-pub use narrowings::{narrowing, narrowing_column};
 pub use read::Read;
 pub use repositories::{free_repository_number, repositories, repository};
-pub use rows::{MadeForRecord, WORKSPACE_COLUMNS, made_for_column, workspace};
+pub use rows::MadeForRecord;
 pub use schema::{Schema, Schemas, state_version};
 pub use sql::{exists, json_column};
 pub use state::State;

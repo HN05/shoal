@@ -1,4 +1,5 @@
 use anyhow::Result;
+use rusqlite::Connection;
 use shoal_selectors::Selector;
 
 use super::*;

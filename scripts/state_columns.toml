@@ -22,4 +22,7 @@ observations = [
     # Core keeps the spaces' operations table, unwritten, until the floor
     # passes the spaces' migration that moved its rows into records.
     "space_operations.state",
+    # Core keeps the workspaces table, unwritten, until the floor passes
+    # core migration 474, which moved its rows into records.
+    "workspaces.state",
 ]

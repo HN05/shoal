@@ -48,6 +48,8 @@ shoal-spaces = [
     "removed_space_files",
     "removed_spaces",
     "space_files",
+    # Unread: core migration 474 moved their rows into records, and core
+    # drops them once the floor passes it (#5137).
     "spaces",
     "workspaces",
     # Unread: spaces migrations 25, 26 and 28 moved their rows into records, and

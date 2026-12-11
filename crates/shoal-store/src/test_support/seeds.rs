@@ -1,10 +1,10 @@
 //! The rows of the shared tables a test records, each holding what its
 //! record gives and else the least the schema accepts, so that no test
 //! writes the columns of another subsystem's table itself.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
     space_ids::{SpaceId, SpaceNumber},
@@ -12,11 +12,13 @@ use shoal_ids::{
 };
 use shoal_protocol::{
     events::EventDetails,
-    model::{Checkout, Execution, Repository, Space, Workspace},
+    model::{Base, Checkout, Execution, Head, Repository, Space, StartingCommit, Workspace},
     state::ExecutionState,
     test_support,
 };
+use shoal_refs::CommitId;
 
+use crate::MadeForRecord;
 use crate::executions::{ExecutionWriter, RecordedExecution};
 use crate::records::Json;
 use crate::repositories::{RegisteredRepositoryWriter, StoredRepository};
@@ -388,8 +390,7 @@ fn update_workspace(
 }
 
 /// Put the records of every row of `spaces` and `workspaces`, for a test
-/// that writes the rows in SQL, as the journal's triggers need until they
-/// move to the writers.
+/// that writes the rows in SQL, as an earlier version kept them.
 pub fn rows_recorded(db: &Write<'_>) -> Result<()> {
     // Number the worktrees a test left unnumbered, as migration 462 does.
     db.execute(
@@ -410,7 +411,7 @@ pub fn rows_recorded(db: &Write<'_>) -> Result<()> {
 /// them, as `shoal-spaces` does after each write of the rows until the
 /// records alone keep the spaces.
 pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let (space, workspace) = crate::spaces::row_records(db, id)?;
+    let (space, workspace) = row_records(db, id)?;
     let key = crate::Key::new(id.as_str());
     match space {
         Some(space) => db.put(&SpaceWriter::new(), space),
@@ -421,4 +422,108 @@ pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
         None => _ = db.remove(&WorkspaceWriter::new(), &key),
     }
     Ok(())
+}
+
+/// The records the rows of the space `id` and its workspace hold, as a
+/// test that writes the rows in SQL reads them: none for a row that is
+/// gone.
+fn row_records(
+    db: &Connection,
+    id: &SpaceId,
+) -> Result<(
+    Option<crate::space_records::SpaceRow>,
+    Option<crate::workspace_records::WorkspaceRow>,
+)> {
+    let space = db
+        .query_row(
+            "SELECT repository_id,number,narrowing,root_dir,disposable,task,record
+                FROM spaces WHERE id=?1",
+            [id],
+            |row| {
+                let narrowing: Option<Json<crate::narrowings::NarrowingRecord>> = row.get(2)?;
+                Ok(crate::space_records::SpaceRow {
+                    id: id.clone(),
+                    repository_id: row.get(0)?,
+                    number: row.get(1)?,
+                    narrowing: narrowing.map(Json::into_inner).unwrap_or_default(),
+                    root_dir: row.get::<_, Option<String>>(3)?.map(PathBuf::from),
+                    disposable: row.get(4)?,
+                    task: row.get(5)?,
+                    record: crate::space_records::stored(row, "record")?,
+                })
+            },
+        )
+        .optional()?;
+    let workspace = db
+        .query_row(
+            "SELECT path,worktree_number,state,branch,start_commit,made_for,base_commit,
+                base_ref,git_dir,base_workspace_id,pending_plan,setup_finished,
+                setup_skipped,builds_on,record
+                FROM workspaces WHERE id=?1",
+            [id],
+            |row| {
+                let stored: Json<crate::workspace_records::WorkspaceRecord> = row.get("record")?;
+                Ok(crate::workspace_records::WorkspaceRow {
+                    id: id.clone(),
+                    path: PathBuf::from(row.get::<_, String>("path")?),
+                    worktree_number: row.get("worktree_number")?,
+                    state: row.get("state")?,
+                    head: head(row)?.into(),
+                    checkout: checkout(row)?.into(),
+                    base_workspace_id: row.get("base_workspace_id")?,
+                    setup_finished: row.get("setup_finished")?,
+                    setup_skipped: row.get("setup_skipped")?,
+                    builds_on: row.get("builds_on")?,
+                    record: stored.into_inner(),
+                })
+            },
+        )
+        .optional()?;
+    Ok((space, workspace))
+}
+
+/// A workspace's branch, or the commit it started at without one, from its
+/// row, which holds exactly one of them.
+fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
+    let conversion = |error: Box<dyn std::error::Error + Send + Sync>| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error)
+    };
+    let made_for = (row.get::<_, Option<Json<MadeForRecord>>>("made_for")?)
+        .map(|made_for| made_for.into_inner().into());
+    match (
+        row.get("branch")?,
+        row.get::<_, Option<String>>("start_commit")?,
+    ) {
+        (Some(branch), None) if made_for.is_none() => Ok(Head::Branch(branch)),
+        (None, Some(commit)) => Ok(Head::Commit(StartingCommit {
+            commit: commit.into(),
+            made_for,
+        })),
+        _ => Err(conversion(
+            "a workspace row holds exactly one of a branch and a starting commit".into(),
+        )),
+    }
+}
+
+/// What a workspace's row records of its worktree: pending while it holds
+/// the plan of its creation, else created, which the table refuses without
+/// a base and admin directory.
+fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
+    let base = match row.get::<_, Option<CommitId>>("base_commit")? {
+        Some(commit) => Some(Base {
+            commit,
+            reference: row.get("base_ref")?,
+        }),
+        None => None,
+    };
+    let git_dir = row.get::<_, Option<String>>("git_dir")?.map(PathBuf::from);
+    match (row.get::<_, Option<String>>("pending_plan")?, base, git_dir) {
+        (Some(_), base, git_dir) => Ok(Checkout::Pending { base, git_dir }),
+        (None, Some(base), Some(git_dir)) => Ok(Checkout::Created { base, git_dir }),
+        (None, ..) => Err(rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Null,
+            "a created workspace's row holds its base and admin directory".into(),
+        )),
+    }
 }

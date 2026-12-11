@@ -262,15 +262,18 @@ It frees a few MiB in each write, so other operations run between them.
 
 ### Spaces
 
-Every space has one row in `spaces`, and every worktree one row in
-`workspaces`, which keeps the worktree's number. A space reaches a worktree
-through a record of the spaces' `worktree_accesses` kind, as [Worktree
-access](spaces.md#worktree-access) says. A worktree's row still takes the
-ID of the space that created it, so a query that needs a space's worktree
-joins on that ID. A space without a worktree runs in its repository's
-checkout, or else in the `root_dir` its `spaces` row records, which a
-`CHECK` keeps from a space with a repository. The writer of `spaces`
-refuses a worktree for a space without a repository.
+Every space has one record of core's `spaces` kind, and every worktree one
+record of its `workspaces` kind, which keeps the worktree's number. Core
+keeps both kinds, which most subsystems' records name, and `shoal-spaces`
+alone writes them. A space reaches a worktree through a record of the
+spaces' `worktree_accesses` kind, as [Worktree
+access](spaces.md#worktree-access) says. A worktree's record still takes
+the ID of the space that created it, so a space's worktree is the
+workspace of its ID. A space without a worktree runs in its repository's
+checkout, or else in the `root_dir` its record keeps. The writer of a
+space refuses a worktree for a space without a repository. A pending
+worktree's plan is a record of the spaces' `pending_plans` kind until Git
+creates the worktree.
 
 A column that names a party, such as an alert's recipient, records the user
 as [space 0](spaces.md#space-0)'s ID, never as `NULL`, so a query compares it

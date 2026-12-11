@@ -10,7 +10,6 @@ pub mod journal;
 pub mod lifecycles;
 pub mod queries;
 pub mod records;
-pub mod rows;
 pub mod schemas;
 pub mod seeds;
 

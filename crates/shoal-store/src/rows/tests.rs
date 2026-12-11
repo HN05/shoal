@@ -1,35 +1,7 @@
-use anyhow::Result;
-
 use super::*;
-use crate::test_support::rows::{check_columns, mapped_rows};
 
 /// What workspaces at a commit were made for, which take every part of its
 /// shape.
 pub(super) fn made_for() -> Vec<StoredMadeFor> {
     serde_json::from_value(serde_json::json!([{"ref": "v1.0"}, {"pr": 7}])).unwrap()
-}
-
-#[test]
-fn the_workspace_mapper_uses_named_columns() -> Result<()> {
-    let db = mapped_rows()?;
-    check_columns(
-        &db,
-        "spaces JOIN workspaces USING(id)",
-        WORKSPACE_COLUMNS,
-        workspace,
-        serde_json::json!({
-            "id": "workspace", "number": 1, "repository_id": "repo",
-            "name": "worker", "path": "/work",
-            "space_state": {"presence": {"state": "failed"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-            "started_at": 0, "worktree_id": "workspace", "worktree_number": 1,
-            "workdir": {"kind": "worktree", "path": "/work", "id": "workspace", "number": 1,
-                        "branch": "feature"},
-            "branch": "feature", "state": "failed", "error": "setup error",
-            "checkout": {"state": "created",
-                         "base": {"commit": "abc", "reference": "refs/heads/main"},
-                         "git_dir": "/git/worktrees/worker"},
-            "base_workspace": null, "parent": null, "links": {"issues": [], "prs": [], "opened": [], "related": []},
-            "setup_skipped": false, "disposable": false
-        }),
-    )
 }

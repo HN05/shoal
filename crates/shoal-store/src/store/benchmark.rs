@@ -1,7 +1,6 @@
 //! Opt-in storage benchmark: cargo test --release connection_setup -- --ignored --nocapture
 use super::*;
 use crate::schema::migrate::migrate;
-use crate::{WORKSPACE_COLUMNS, workspace};
 use shoal_core::outln;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -135,14 +134,12 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
     let selector = id.clone();
     backend
         .run(metrics.clone(), move |db| {
-            let workspace = db.query_row(
-                &format!(
-                    "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id) WHERE id=?1"
-                ),
+            let found: SpaceId = db.query_row(
+                "SELECT id FROM spaces JOIN workspaces USING(id) WHERE id=?1",
                 [&selector],
-                workspace,
+                |row| row.get(0),
             )?;
-            assert_eq!(workspace.id, selector);
+            assert_eq!(found, selector);
             Ok(())
         })
         .await?;

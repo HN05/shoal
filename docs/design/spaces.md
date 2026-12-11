@@ -201,11 +201,11 @@ Everything a space sends up goes to the nearest party above it that takes
 it, and that walk ends at space 0. The user's inbox and alerts show what
 reaches space 0.
 
-Every space has one row in `spaces`, with what every space has. A
-`workspaces` row extends it with its worktree, as
+Every space has one record of the `spaces` kind, with what every space
+has. A `workspaces` record extends it with its worktree, as
 [Spaces](daemon.md#spaces) in the daemon's design says. A conversion keeps
-the `spaces` row. Deleting it removes the space with what each table of
-spaces holds for it.
+the space's record. Removing it removes the space with what each record and
+table of spaces holds for it.
 
 ### The system space
 
@@ -1072,8 +1072,8 @@ keep a meaningless directory name.
 
 ### The same space
 
-One transaction adds or deletes the space's `workspaces` row and keeps its
-`spaces` row, with its ID, number and name. What belongs to
+One transaction adds or removes the space's `workspaces` record and keeps
+its `spaces` record, with its ID, number and name. What belongs to
 the space by ID thus stays: its links, tree, threads, files, progress and the
 places Shoal opened for it. The agent carries on in the place it ran in, where
 the user may be watching it.

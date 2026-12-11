@@ -1,6 +1,7 @@
-//! The row each space has in `spaces`, which a `workspaces` row extends for
-//! a space with a worktree. That row goes in first, in the same
-//! transaction, so that the journal's record of the creation reads both.
+//! The record each space has of core's `spaces` kind, which a `workspaces`
+//! record extends for a space with a worktree. That record goes in first,
+//! in the same transaction, so that the journal's record of the creation
+//! reads both.
 use std::path::Path;
 
 use anyhow::Result;
@@ -39,7 +40,7 @@ pub struct NewSpace<'a> {
     pub hidden: bool,
 }
 
-/// The `workspaces` row of a space with a worktree is already recorded.
+/// The `workspaces` record of a space with a worktree is already put.
 /// Returns its number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
@@ -90,7 +91,7 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<(
 }
 
 /// The space takes or loses its worktree, starting in `mode` there. Runs
-/// once its `workspaces` row is recorded or gone, which the journal reads.
+/// once its `workspaces` record is put or gone, which the journal reads.
 pub fn convert(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -161,7 +162,7 @@ fn ensure_worktree_has_repository(
     Ok(())
 }
 
-/// Removes its kind's row and what the tables of spaces hold for it too,
+/// Removes its record and what the records and tables of spaces hold for it,
 /// linking the spaces a move left below it to it again.
 /// Its threads, changes and handoffs stay while it has a removal record,
 /// though its threads lose its number. Returns whether it was recorded.
