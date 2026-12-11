@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use shoal_ids::space_ids::SpaceId;
+
 use super::*;
 use crate::packages::{
     dark::{PlannedRestart, ProvenRefusals, dark_at, refusals},
@@ -22,10 +24,11 @@ fn laptop() -> MemberId {
     MemberId::from("laptop".to_owned())
 }
 
-/// A laptop proven refused at risk at 100, and away for a restart it
-/// dropped at 200 at risk, as `restart` says.
+/// A laptop whose link ended at 50, proven refused at risk at 100, and
+/// away for a restart it dropped at 200 at risk, as `restart` says.
 fn refused(restart: bool) -> StoredMember {
     StoredMember {
+        last_seen: Some(at(50)),
         refused: Some(ProvenRefusals {
             last_at: at(100),
             at_risk: true,
@@ -42,8 +45,16 @@ fn refused(restart: bool) -> StoredMember {
 #[test]
 fn a_silent_member_goes_dark_once_from_the_start_of_its_silence() {
     let late = moment(at(10_000));
-    assert_eq!(dark_since(&refused(false), late), Some(at(100)));
-    assert_eq!(dark_since(&refused(true), late), Some(at(200)));
+    let refusals = Darkening {
+        at: at(100),
+        unsent: Unsent::Since(Some(at(50))),
+    };
+    assert_eq!(dark_since(&refused(false), late), Some(refusals));
+    let restart = Darkening {
+        at: at(200),
+        unsent: Unsent::Reported,
+    };
+    assert_eq!(dark_since(&refused(true), late), Some(restart));
     let dark = StoredMember {
         dark_at: Some(at(300)),
         ..refused(true)
@@ -51,6 +62,42 @@ fn a_silent_member_goes_dark_once_from_the_start_of_its_silence() {
     assert_eq!(dark_since(&dark, late), None);
     let quiet = StoredMember::new("laptop", at(1));
     assert_eq!(dark_since(&quiet, late), None);
+}
+
+fn lag(space: &str, since: Option<i64>) -> Lagging {
+    Lagging {
+        space: SpaceId::from(space.to_owned()),
+        since: since.map(at),
+    }
+}
+
+fn spaces() -> Vec<SpaceId> {
+    ["current", "lagging", "unknown"]
+        .map(|space| SpaceId::from(space.to_owned()))
+        .to_vec()
+}
+
+#[test]
+fn a_member_refused_lags_from_its_link_s_end_at_the_latest() {
+    let reported = vec![lag("lagging", Some(30)), lag("unknown", None)];
+    let since = |unsent| lagging(reported.clone(), spaces(), unsent);
+    assert_eq!(since(Unsent::Reported), reported);
+    assert_eq!(
+        since(Unsent::Since(Some(at(50)))),
+        vec![
+            lag("current", Some(50)),
+            lag("lagging", Some(30)),
+            lag("unknown", None)
+        ]
+    );
+    assert_eq!(
+        since(Unsent::Since(None)),
+        vec![
+            lag("current", None),
+            lag("lagging", None),
+            lag("unknown", None)
+        ]
+    );
 }
 
 /// Record that the laptop proved its key in answer to a refusal at `at`,

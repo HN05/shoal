@@ -1404,7 +1404,11 @@ earlier refusals. A refused machine tries its link again at most the longest
 wait of its link's backoff after its last try. Once the hub has heard no proof
 for that wait and a grace, 15 minutes in all, a machine it knew at risk went
 dark at its last proof. The silence counts from the hub's own start when that
-came later, so a hub that was down takes over no live machine's spaces.
+came later, so a hub that was down takes over no live machine's spaces. A
+refused machine works on while the hub takes none of its packages, so each of
+its spaces lags from its link's end at the latest. A machine refused for
+longer than the lag limit thus keeps its spaces, for the alert and a manual
+restore.
 
 Each machine sets its own wait, since only its user knows how long its
 absences last. It tells the hub the value with its availability, and the hub
