@@ -92,7 +92,7 @@ impl Spaces {
             .with_workspaces(|usages| usages.sampled(id, now))?;
         Some(WorkspaceSample {
             usage: sampled.usage,
-            programs: shoal_core::process::programs::programs(sampled.pids),
+            programs: sampled.programs,
             sampled_at: sampled.taken_at,
         })
     }

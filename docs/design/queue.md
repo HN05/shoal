@@ -1078,7 +1078,8 @@ that the wrapper and the daemon make for the peak. A command's CPU and
 programs are its scope's where it runs in a scope of its own, and its process
 tree's elsewhere, as its memory is. A CI job's step is 10 seconds, from its
 workspace's usage samples, and counts from its claim. Each sample joins the
-curve once, at the time it was read.
+curve once, at the time it was read, with the programs its processes ran
+then.
 
 A curve holds at most 720 steps, whatever the run's length. Once a reading
 falls past the last step, the step doubles and each pair of steps merges into

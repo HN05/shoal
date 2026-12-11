@@ -52,6 +52,7 @@ fn sample(
     Sample {
         time,
         taken_at: shoal_protocol::time::UnixTime::from_seconds(1_700_000_000),
+        programs: HashMap::new(),
         processes: processes.into_iter().collect(),
         unreaped: HashSet::new(),
         in_work_slice: HashSet::new(),
@@ -69,17 +70,40 @@ fn own_process() -> Identity {
     }
 }
 #[tokio::test(start_paused = true)]
-async fn each_read_of_a_sample_tells_the_time_it_was_taken() {
-    let taken = sample(Instant::now(), [process(10, 1, "a", SECOND)]);
+async fn each_read_of_a_sample_tells_what_it_found_when_taken() {
+    let mut taken = sample(
+        Instant::now(),
+        [
+            process(10, 1, "a", SECOND),
+            process(11, 10, "a", SECOND),
+            process(12, 10, "a", SECOND),
+            process(20, 1, "b", SECOND),
+        ],
+    );
+    // 12 exited, unreaped.
+    taken.unreaped.insert(Identity {
+        pid: 12,
+        birth: "birth-12".into(),
+        unique: None,
+    });
+    // Each process runs a program named for its PID's tens.
+    taken.count_programs(|pids| {
+        let mut programs = std::collections::BTreeMap::new();
+        for pid in pids {
+            *programs.entry(format!("p{}", pid / 10)).or_default() += 1;
+        }
+        programs
+    });
     let taken_at = taken.taken_at;
     let mut usages = WorkspaceUsages::default();
     usages.record(Ok(taken), Ok(Vec::new()));
     let read = |after| {
         let now = Instant::now() + Duration::from_millis(after);
         let sampled = usages.sampled(&"a".into(), now);
-        sampled.map(|sampled| (sampled.pids, sampled.taken_at))
+        sampled.map(|sampled| (sampled.programs, sampled.taken_at))
     };
-    assert_eq!(read(900), Some((vec![10], taken_at)));
+    let programs = [("p1".to_owned(), 2)].into();
+    assert_eq!(read(900), Some((programs, taken_at)));
     assert_eq!(read(1_300), read(900));
 }
 

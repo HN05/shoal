@@ -4,7 +4,7 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     time::Duration,
 };
 
@@ -69,6 +69,9 @@ pub struct Sample {
     /// When it was taken, as the clock on the wall tells it, read once so
     /// that every read of the sample tells the same time.
     pub taken_at: UnixTime,
+    /// How many of each workspace's live processes ran each program when
+    /// it was taken.
+    pub programs: HashMap<SpaceId, BTreeMap<String, u32>>,
     pub processes: HashMap<Identity, (SpaceId, Reading)>,
     /// Processes that exited but whose parent has not reaped them, so their
     /// time has not reached it yet. They use no memory and are not counted.
@@ -112,6 +115,22 @@ impl Oneshots {
 }
 
 impl Sample {
+    /// Count the programs each workspace's live processes run, as `count`
+    /// counts those of a set of PIDs.
+    pub fn count_programs(&mut self, count: impl Fn(Vec<u32>) -> BTreeMap<String, u32>) {
+        let mut pids: HashMap<SpaceId, Vec<u32>> = HashMap::new();
+        for (identity, (workspace, _)) in &self.processes {
+            if !self.unreaped.contains(identity) {
+                pids.entry(workspace.clone())
+                    .or_default()
+                    .push(identity.pid);
+            }
+        }
+        self.programs = (pids.into_iter())
+            .map(|(workspace, pids)| (workspace, count(pids)))
+            .collect();
+    }
+
     /// `holds` tells the work slice's processes by PID.
     pub fn mark_work_slice(&mut self, holds: impl Fn(u32) -> bool) {
         self.in_work_slice = (self.processes.keys())
@@ -289,14 +308,9 @@ impl WorkspaceUsages {
     /// has no processes or containers, or once sampling stalled.
     pub fn sampled(&self, id: &SpaceId, now: Instant) -> Option<Sampled> {
         let latest = self.fresh(now)?;
-        let pids = (latest.processes.iter())
-            .filter(|(identity, (workspace, _))| {
-                workspace == id && !latest.unreaped.contains(*identity)
-            })
-            .map(|(identity, _)| identity.pid);
         Some(Sampled {
             usage: self.usage.get(id)?.clone(),
-            pids: pids.collect(),
+            programs: latest.programs.get(id).cloned().unwrap_or_default(),
             taken_at: latest.taken_at,
         })
     }
@@ -311,8 +325,8 @@ impl WorkspaceUsages {
 /// What a sample found of one workspace.
 pub struct Sampled {
     pub usage: WorkspaceUsage,
-    /// Its live processes.
-    pub pids: Vec<u32>,
+    /// How many of its live processes ran each program.
+    pub programs: BTreeMap<String, u32>,
     /// When it was taken.
     pub taken_at: UnixTime,
 }
@@ -323,7 +337,7 @@ pub struct WorkspaceSample {
     pub usage: WorkspaceUsage,
     /// As [`programs`](shoal_core::process::programs::programs) counts
     /// them.
-    pub programs: std::collections::BTreeMap<String, u32>,
+    pub programs: BTreeMap<String, u32>,
     pub sampled_at: UnixTime,
 }
 
@@ -566,6 +580,7 @@ pub async fn sample(
         let holds = crate::process::work_slice::holds;
         sample.mark_work_slice(holds);
         sample.oneshots = Oneshots::read(&oneshots, usage::read, holds)?;
+        sample.count_programs(shoal_core::process::programs::programs);
         Ok(sample)
     };
     tokio::task::spawn_blocking(reading)
@@ -625,6 +640,7 @@ pub fn read(
     Ok(Sample {
         time: Instant::now(),
         taken_at: UnixTime::now(),
+        programs: HashMap::new(),
         processes,
         unreaped,
         in_work_slice: HashSet::new(),
