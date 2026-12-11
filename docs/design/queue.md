@@ -180,9 +180,11 @@ The margin is the growth that nine origins in ten stayed within, the target
 overrun rate of [calibrated estimates](#expected-memory). A machine the user
 works at learns a wide margin, and one that only runs Shoal a narrow one. One
 rise of outside memory, such as a single build outside Shoal, reaches only the
-origins of the fifteen minutes before it. The margin waits for enough origins
-that those few stay within the tenth it leaves uncovered, so a one-off spike
-never sets it alone; one that recurs in more than a tenth of the day does.
+origins that start in the fifteen minutes before it ends. The margin waits for
+enough origins that those few stay within the tenth it leaves uncovered, for a
+rise that lasts up to a build's typical length. A one-off spike, sudden or
+gradual, thus never sets it alone; one that recurs in more than a tenth of the
+day does.
 Until then, or without a reading of the work, the margin is nothing and
 outside memory counts at what it reads. A spike counts in full while it lasts,
 since admission reads outside memory now as well.
