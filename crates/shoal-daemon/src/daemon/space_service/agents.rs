@@ -291,7 +291,7 @@ impl shoal_spaces::daemon::Queue for Manager {
         repository: Option<&'a RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.check_blockers(repository, blockers))
+        Box::pin(self.agents.check_blockers(self, repository, blockers))
     }
 
     fn cleared_locally<'a>(

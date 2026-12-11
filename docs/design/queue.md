@@ -877,10 +877,19 @@ default branch or from that base, as any start's does.
 A launch that blocks another becomes its workspace once it opens one. Removed
 work clears, since nothing is left to wait for.
 
-A machine's queue waits only for its own spaces, so a start held on spaces of
-another machine goes to that machine by the rules of
-[Placement](hub.md#placement), which refuse blockers on several machines. A
-move refuses to take a space a launch here waits for, as [Agents during a
+A machine's queue waits for a space of any machine of the network, and for
+one that waits in the hub's [pool](hub.md#the-pool). The hub's directory
+says how a space this machine does not hold stands: it is done once its
+machine records it done, a pooled one is not, and one the directory lists
+nowhere was removed. Admission reads the directory once a pass, and the
+blocker poll wakes it, so such a blocker clears within that poll. While the
+hub cannot be reached, it blocks. A start held on a space therefore goes
+wherever [Placement](hub.md#placement) sends it, and the blocker goes along
+by the space's ID or number. A queued agent's entry ID means something only
+on its machine, so a start that leaves that machine waits for the entry's
+space instead.
+
+A move refuses to take a space a launch here waits for, as [Agents during a
 move](moves.md#agents-during-a-move) says.
 
 ## Order

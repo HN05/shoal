@@ -18,7 +18,11 @@ use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
 
+pub(crate) mod elsewhere;
 pub(crate) mod records;
+
+use elsewhere::Directory;
+pub use elsewhere::SpacesElsewhere;
 
 /// What Shoal tells an agent it stops because its space is blocked, which
 /// waits for the agent's restore and so starts its turn there. The restore
@@ -46,13 +50,14 @@ struct Recorded {
 }
 
 /// Record `blockers` as what blocks `entry`, a launch in `repository`, or
-/// in none.
+/// in none, finding the spaces of other machines they name in
+/// `elsewhere`.
 pub fn record(
     db: &Write<'_>,
     records: &dyn Records,
-    entry: &QueueEntryId,
-    repository: Option<&RepositoryId>,
+    (entry, repository): (&QueueEntryId, Option<&RepositoryId>),
     blockers: &[Blocker],
+    elsewhere: &SpacesElsewhere,
 ) -> Result<()> {
     for blocker in blockers {
         let (kind, target) = match blocker {
@@ -60,7 +65,8 @@ pub fn record(
             Blocker::Pr(url) => (BlockerKind::Pr, url.to_string()),
             Blocker::CiRun(url) => (BlockerKind::CiRun, url.to_string()),
             Blocker::Space(selector) => {
-                space(&db.read(), records, Some(entry), repository, selector)?
+                let found = space(&db.read(), records, Some(entry), repository, selector);
+                found.or_else(|error| space_elsewhere(elsewhere, selector).ok_or(error))?
             }
         };
         records::add(db, entry, kind, &target);
@@ -68,20 +74,32 @@ pub fn record(
     Ok(())
 }
 
-/// Refuse the workspaces and queued launches of `blockers` that `repository`
-/// lacks, or that do not exist for a launch in none.
-fn ensure_spaces_exist(
+/// The space selectors of `blockers` that name no workspace or queued
+/// launch here that a launch in `repository`, or in none, could wait for,
+/// each with why.
+fn unheld_spaces(
     db: &Read<'_>,
     records: &dyn Records,
     repository: Option<&RepositoryId>,
     blockers: &[Blocker],
-) -> Result<()> {
-    for blocker in blockers {
-        if let Blocker::Space(selector) = blocker {
-            space(db, records, None, repository, selector)?;
-        }
-    }
-    Ok(())
+) -> Vec<(String, anyhow::Error)> {
+    (blockers.iter())
+        .filter_map(|blocker| match blocker {
+            Blocker::Space(selector) => Some(selector),
+            _ => None,
+        })
+        .filter_map(|selector| {
+            let refused = space(db, records, None, repository, selector).err()?;
+            Some((selector.clone(), refused))
+        })
+        .collect()
+}
+
+/// The blocker on the space of another machine that `selector` names, as
+/// `elsewhere` found it.
+fn space_elsewhere(elsewhere: &SpacesElsewhere, selector: &str) -> Option<(BlockerKind, String)> {
+    let id = elsewhere.get(selector)?;
+    Some((BlockerKind::Space, id.to_string()))
 }
 
 /// The space or queued launch of `repository`, other than `entry`, that
@@ -169,13 +187,43 @@ impl Agents {
     /// `repository`, or in none, could not wait for.
     pub async fn check_blockers(
         &self,
+        daemon: &dyn Daemon,
         repository: Option<&RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> Result<()> {
-        let (repository, records) = (repository.cloned(), self.records.clone());
-        self.store
-            .read(move |db| ensure_spaces_exist(db, &*records, repository.as_ref(), &blockers))
+        self.spaces_elsewhere(daemon, repository, &blockers)
             .await
+            .map(drop)
+    }
+
+    /// The spaces `blockers` name that this machine does not hold, as the
+    /// hub's directory lists them on other machines or in its pool. A
+    /// launch here waits for any space of the hub, since the directory
+    /// says how each stands. Refused where it lists one nowhere either, as
+    /// that blocker names no work a launch in `repository` could wait for.
+    pub async fn spaces_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<&RepositoryId>,
+        blockers: &[Blocker],
+    ) -> Result<SpacesElsewhere> {
+        let (repository, records, read) =
+            (repository.cloned(), self.records.clone(), blockers.to_vec());
+        let unheld = (self.store)
+            .read(move |db| Ok(unheld_spaces(db, &*records, repository.as_ref(), &read)))
+            .await?;
+        let directory = Directory::new(daemon);
+        let mut elsewhere = SpacesElsewhere::default();
+        for (named, refused) in unheld {
+            let Ok(selector) = SpaceSelector::parse(&named) else {
+                return Err(refused);
+            };
+            let Some(listed) = directory.listed(&selector).await? else {
+                return Err(refused);
+            };
+            elsewhere.insert(named, listed.space.id.clone());
+        }
+        Ok(elsewhere)
     }
 
     /// The readiness of each waiting launch with blockers, by entry ID.
@@ -204,9 +252,10 @@ impl Agents {
         let Some(recorded) = recorded else {
             return Ok(None);
         };
+        let directory = Directory::new(daemon);
         let mut progress = Vec::new();
         for blocker in &recorded {
-            progress.push(self.progress(daemon, blocker).await?);
+            progress.push(self.progress(daemon, &directory, blocker).await?);
         }
         Ok(Some(readiness_of(progress)))
     }
@@ -234,13 +283,14 @@ impl Agents {
         daemon: &dyn Daemon,
         recorded: Vec<(QueueEntryId, Recorded)>,
     ) -> Result<HashMap<QueueEntryId, Vec<Progress>>> {
+        let directory = Directory::new(daemon);
         let mut known = HashMap::new();
         let mut entries: HashMap<QueueEntryId, Vec<Progress>> = HashMap::new();
         for (entry, blocker) in recorded {
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
-                    let found = self.progress(daemon, &blocker).await?;
+                    let found = self.progress(daemon, &directory, &blocker).await?;
                     known.entry(blocker).or_insert(found)
                 }
             };
@@ -249,7 +299,12 @@ impl Agents {
         Ok(entries)
     }
 
-    async fn progress(&self, daemon: &dyn Daemon, blocker: &Recorded) -> Result<Progress> {
+    async fn progress(
+        &self,
+        daemon: &dyn Daemon,
+        directory: &Directory<'_>,
+        blocker: &Recorded,
+    ) -> Result<Progress> {
         let Recorded {
             repository,
             kind,
@@ -265,7 +320,7 @@ impl Agents {
                 let query = id.clone();
                 match shoal_store::spaces::find_workspace(&self.store.state(), &query)? {
                     Some(workspace) => self.workspace_progress(daemon, workspace).await,
-                    None => self.chat_progress(daemon, &id).await,
+                    None => self.space_progress_elsewhere(daemon, directory, &id).await,
                 }
             }
             // The row goes once the setup is done. Its workspace is the one
@@ -317,13 +372,21 @@ impl Agents {
         }))
     }
 
-    /// A chat is done once it records completion; one removed leaves
-    /// nothing to wait for.
-    async fn chat_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Progress> {
+    /// A chat here is done once it records completion. A space this
+    /// machine does not hold stands as the hub's `directory` lists it.
+    async fn space_progress_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        directory: &Directory<'_>,
+        id: &SpaceId,
+    ) -> Result<Progress> {
         Ok(match daemon.spaces().find_space(id).await? {
             Some(chat) if chat.completion.is_some() => Progress::Complete,
             Some(chat) => Progress::Waiting(chat.name.into()),
-            None => Progress::Complete,
+            None => {
+                let selector = SpaceSelector::id(id);
+                elsewhere::progress(id, directory.listed(&selector).await)
+            }
         })
     }
 
@@ -347,7 +410,8 @@ impl Agents {
             kind,
             target: target.to_owned(),
         };
-        Ok(match self.progress(daemon, &recorded).await? {
+        let directory = Directory::new(daemon);
+        Ok(match self.progress(daemon, &directory, &recorded).await? {
             Progress::Complete => Some("it is done or removed".into()),
             Progress::Done(name) => Some(format!("{name} is done")),
             Progress::Waiting(_) => None,

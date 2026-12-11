@@ -35,6 +35,7 @@ use shoal_protocol::{
         modes::ModeName,
         permissions::{PermissionChange, PermissionsConfig},
     },
+    hub::directory::Listed,
     hub::packages::{Handed, Handing, Leaving},
     item_numbers::ItemNumber,
     model::{
@@ -857,6 +858,10 @@ pub trait Elsewhere: Send + Sync {
     /// Whether this machine reaches the other machines now: as the hub, or
     /// through its open link to one.
     fn reaches_other_machines(&self) -> bool;
+
+    /// The spaces of the other machines and of the hub's pool, as the hub's
+    /// directory lists them; none on a machine in no hub.
+    fn spaces_elsewhere(&self) -> BoxFuture<'_, Result<Option<Vec<Listed>>>>;
 }
 
 /// The hub's pool of unplaced starts and CI jobs, which this machine's

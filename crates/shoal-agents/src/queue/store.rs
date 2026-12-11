@@ -277,6 +277,8 @@ pub struct LaunchRequest {
     pub start: QueuedStart,
     pub env: std::collections::BTreeMap<String, String>,
     pub blockers: Vec<shoal_protocol::progress::Blocker>,
+    /// The spaces of other machines that `blockers` name.
+    pub elsewhere: blockers::SpacesElsewhere,
     pub priority: Option<shoal_protocol::priority::Priority>,
 }
 
@@ -287,6 +289,7 @@ impl From<QueueRequest> for LaunchRequest {
             start: request.start,
             env: request.env,
             blockers: request.blockers,
+            elsewhere: blockers::SpacesElsewhere::default(),
             priority: None,
         }
     }
@@ -585,7 +588,8 @@ pub fn insert_launch(
         super::firings::record(tx, firing, space, now);
     }
     let repository = launch.repository.as_ref();
-    blockers::record(tx, records, &launch.id, repository, &request.blockers)?;
+    let blocked = (&launch.id, repository);
+    blockers::record(tx, records, blocked, &request.blockers, &request.elsewhere)?;
     if let Some(workspace) = workspace
         && waits_for_setup
     {

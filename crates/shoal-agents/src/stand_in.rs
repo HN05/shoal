@@ -149,6 +149,9 @@ pub(crate) struct State {
     pub(crate) reached_elsewhere: Mutex<HashMap<SpaceId, Vec<SpaceId>>>,
     /// Whether the machine does not reach the hub.
     pub(crate) hub_out_of_reach: std::sync::atomic::AtomicBool,
+    /// The spaces the hub's directory lists on other machines and in its
+    /// pool; none while the machine is in no hub.
+    pub(crate) listed_elsewhere: Mutex<Option<Vec<shoal_protocol::hub::directory::Listed>>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
     /// The spaces with a request that waits for a decision.
