@@ -88,10 +88,31 @@ fn a_steady_series_gives_a_smaller_margin_than_a_growing_one() {
 }
 
 #[test]
+fn a_one_off_rise_sets_no_margin() {
+    let hours = |count: u64| Duration::from_secs(count * 60 * 60);
+    // Outside memory holds 4 GiB but for a build outside Shoal that takes
+    // 6 GiB more for ten minutes, once in six hours.
+    let once = |seconds: u64| match seconds {
+        10_800..11_400 => 10 * GIB,
+        _ => 4 * GIB,
+    };
+    // The same build every hour.
+    let hourly = |seconds: u64| match seconds % 3600 {
+        1800..2400 => 10 * GIB,
+        _ => 4 * GIB,
+    };
+    let once = follow(&mut Series::default(), hours(6), once);
+    let hourly = follow(&mut Series::default(), hours(6), hourly);
+    assert!(once.len() >= enough_origins(), "{}", once.len());
+    assert_eq!(margin_of(once.iter().map(Origin::growth)), 0);
+    assert_eq!(margin_of(hourly.iter().map(Origin::growth)), 6 * GIB);
+}
+
+#[test]
 fn too_few_origins_keep_no_margin() {
-    let growths = std::iter::repeat_n(GIB, ENOUGH_ERRORS - 1);
+    let growths = std::iter::repeat_n(GIB, enough_origins() - 1);
     assert_eq!(margin_of(growths), 0);
-    let growths = std::iter::repeat_n(GIB, ENOUGH_ERRORS);
+    let growths = std::iter::repeat_n(GIB, enough_origins());
     assert_eq!(margin_of(growths), GIB);
 }
 
@@ -99,7 +120,7 @@ fn too_few_origins_keep_no_margin() {
 async fn kept_origins_set_the_margin_until_they_expire() -> Result<(), anyhow::Error> {
     let fixture = Fixture::new().await;
     let store = &fixture.agents.store;
-    let origins: Vec<Origin> = (0..ENOUGH_ERRORS as u64)
+    let origins: Vec<Origin> = (0..enough_origins() as u64)
         .map(|index| Origin {
             at: at(index * EVERY.as_secs()),
             outside: 4 * GIB,
@@ -126,6 +147,6 @@ async fn kept_origins_set_the_margin_until_they_expire() -> Result<(), anyhow::E
         })
         .await?;
     let kept = store.state().all::<OriginKind>().count();
-    assert_eq!(kept, ENOUGH_ERRORS - 1);
+    assert_eq!(kept, enough_origins() - 1);
     Ok(())
 }

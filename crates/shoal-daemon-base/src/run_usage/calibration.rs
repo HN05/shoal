@@ -10,11 +10,11 @@ pub(super) const OBSERVED_RUNS: usize = 40;
 
 /// How many prediction errors a key needs before its margin reads its own
 /// rather than its family's or its repository's.
-pub const ENOUGH_ERRORS: usize = 10;
+pub(super) const ENOUGH_ERRORS: usize = 10;
 
 /// The share of a key's prediction errors its margin covers: about one run
 /// in ten overruns its estimate.
-const COVERED: f64 = 0.9;
+pub const COVERED: f64 = 0.9;
 
 /// What a run tells its key's estimate.
 #[derive(Debug, Clone, Copy, PartialEq)]

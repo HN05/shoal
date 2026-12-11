@@ -2,7 +2,7 @@ use std::{collections::VecDeque, time::Duration};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_daemon_base::run_usage::{ENOUGH_ERRORS, overrun_bound};
+use shoal_daemon_base::run_usage::{COVERED, overrun_bound};
 use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
@@ -12,6 +12,10 @@ const HORIZON: Duration = Duration::from_secs(15 * 60);
 
 /// How long after one origin the next starts.
 const EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// How many origins see one rise of memory outside Shoal: those whose
+/// horizon reaches it.
+const SEEING_ONE_RISE: u64 = HORIZON.as_secs() / EVERY.as_secs();
 
 /// How long an origin counts toward the margin: a day, so that the hours
 /// the user works count however long ago they were.
@@ -134,10 +138,17 @@ pub(crate) fn origins(state: &State) -> Vec<Origin> {
 /// The margin that the `growths` of the kept origins set.
 fn margin_of(growths: impl Iterator<Item = u64>) -> u64 {
     let growths: Vec<f64> = growths.map(|growth| growth as f64).collect();
-    if growths.len() < ENOUGH_ERRORS {
+    if growths.len() < enough_origins() {
         return 0;
     }
     overrun_bound(growths).map_or(0, |bound| bound as u64)
+}
+
+/// How many origins the margin needs: enough that those which see one
+/// rise stay within the share it leaves uncovered, so a one-off spike,
+/// such as a single build outside Shoal, never sets it alone.
+fn enough_origins() -> usize {
+    (SEEING_ONE_RISE as f64 / (1.0 - COVERED)).round() as usize + 1
 }
 
 /// Whether `origin` no longer counts at `now`.
