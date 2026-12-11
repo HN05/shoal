@@ -49,6 +49,11 @@ module pool {
   // its way to the hub, which takes it later.
   type Report = NoReport | HeldRead(Written) | Sent(Written)
 
+  // The workspace a pooled copy copies (`PooledTask::follows`): none for
+  // any other start, one that waits in the pool too, one a machine
+  // records, or one the network no longer lists.
+  type Source = NoSource | SourcePooled | SourceOn(str) | SourceGone
+
   type State = {
     row: Row,
     // The start's blockers hold it, as each machine judges them.
@@ -56,6 +61,8 @@ module pool {
     // The machines whose own reads found the blockers clear: a space by
     // the hub's directory, an item by their forge (`pooled_readiness`).
     clearedOn: Set[str],
+    // The workspace the start copies.
+    source: Source,
     // The machines the pool keeps a receipt of a send from.
     receipts: Set[str],
     // The machine the hub keeps the space's number for, once it confirmed
@@ -130,11 +137,13 @@ module pool {
 
   var st: State
 
-  // The start as it enters the pool, held by `blocked`.
-  def entering(blocked: bool): State = {
+  // The start as it enters the pool, held by `blocked` and copying
+  // `source`.
+  def entering(blocked: bool, source: Source): State = {
     row: Waiting,
     blocked: blocked,
     clearedOn: Set(),
+    source: source,
     receipts: Set(CALLER),
     keptFor: NONE,
     claimFor: NONE,
@@ -166,16 +175,18 @@ module pool {
     startedNow: false,
   }
 
-  // Any start: one held by blockers or not.
+  // Any start: one held by blockers or not, which copies a workspace or
+  // not.
   action init = {
     nondet blocked = Set(true, false).oneOf()
-    st' = entering(blocked)
+    nondet source = Set(NoSource, SourcePooled, SourceOn("m1")).oneOf()
+    st' = entering(blocked, source)
   }
 
-  action initWith(blocked: bool): bool = st' = entering(blocked)
+  action initWith(blocked: bool, source: Source): bool = st' = entering(blocked, source)
 
-  // A start that nothing holds.
-  action initFree = initWith(false)
+  // A start that nothing holds and that copies nothing.
+  action initFree = initWith(false, NoSource)
 
   def grantedTo(m: str): bool = st.row == Granted(m)
 
@@ -269,9 +280,23 @@ module pool {
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
 
-  // Whether `m` bids for the start: `m` found its blockers clear
-  // (`hold_back_blocked`).
-  def mayBid(s: State, m: str): bool = not(s.blocked) or s.clearedOn.contains(m)
+  // Whether `m` may run the start by the workspace it copies: the machine
+  // that records that workspace, none while it waits in the pool too, and
+  // any once the network lists it nowhere (`decide::offers`,
+  // `decide::following_machine`).
+  def copiesOn(s: State, m: str): bool = match s.source {
+    | NoSource => true
+    | SourcePooled => false
+    | SourceOn(o) => o == m
+    | SourceGone => true
+  }
+
+  // Whether `m` bids for the start: the hub offers it to `m`, and `m`
+  // found its blockers clear (`hold_back_blocked`).
+  def mayBid(s: State, m: str): bool = and {
+    copiesOn(s, m),
+    not(s.blocked) or s.clearedOn.contains(m),
+  }
 
   // `m`'s own reads find the start's blockers clear: the hub's directory
   // lists a space done, or its forge an item closed. Each machine reads
@@ -280,6 +305,19 @@ module pool {
     st.blocked,
     not(st.clearedOn.contains(m)),
     st' = { ...st, clearedOn: st.clearedOn.union(Set(m)) },
+  }
+
+  // A machine claims the workspace the start copies from the pool.
+  action sourceClaimed(m: str): bool = all {
+    st.source == SourcePooled,
+    st' = { ...st, source: SourceOn(m) },
+  }
+
+  // The workspace the start copies leaves the network.
+  action sourceGone = all {
+    st.source != NoSource,
+    st.source != SourceGone,
+    st' = { ...st, source: SourceGone },
   }
 
   // Whether the start waits in the pool ungranted, stopped or not.
@@ -330,6 +368,7 @@ module pool {
   // `m`, which starts it regardless of its limits.
   action startNow(m: str): bool = all {
     st.row == Waiting,
+    copiesOn(st, m),
     st' = { ...granted(st, m), startedNow: true },
   }
 
@@ -672,10 +711,12 @@ module pool {
     stop,
     resumeStopped,
     callerSent,
+    sourceGone,
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
       clearBlockers(m),
+      sourceClaimed(m),
       bid(m),
       grant(m),
       startNow(m),
@@ -796,11 +837,16 @@ module pool {
   val moveKeepsClaim = st.moved implies st.claimFor == DEST
 
   // A machine bids for a blocked start only once its own reads cleared
-  // the blockers.
+  // the blockers, and for a copy only where the workspace it copies runs.
   val bidsHeld = MACHINES.forall(m => st.step.get(m) == Bidding implies mayBid(st, m))
+
+  // A copy's agent runs only on the machine of the workspace it copies,
+  // unless that workspace left the network.
+  val copyFollows = MACHINES.forall(m => st.launch.get(m) == Admitted implies copiesOn(st, m))
 
   val invariants = and {
     bidsHeld,
+    copyFollows,
     slotKept,
     lostBidPausedNothing,
     numberKept,
@@ -824,9 +870,20 @@ module pool {
   // A blocked start waits unbid until a machine's own reads find its
   // blockers clear, and that machine claims it.
   run aBlockedStartGoesWhereItsBlockersClearedTest =
-    initWith(true)
+    initWith(true, NoSource)
       .expect(MACHINES.forall(m => not(mayBid(st, m))))
       .then(clearBlockers("m2"))
+      .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(st.row == Granted("m2"))
+
+  // A copy of a workspace that waits in the pool waits too, then goes
+  // only to the machine that claims the workspace.
+  run aCopyFollowsItsWorkspaceOutOfThePoolTest =
+    initWith(false, SourcePooled)
+      .expect(MACHINES.forall(m => not(mayBid(st, m))))
+      .then(sourceClaimed("m2"))
       .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
       .then(bid("m2"))
       .then(grant("m2"))

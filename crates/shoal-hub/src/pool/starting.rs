@@ -83,8 +83,13 @@ impl Hub {
         named: Option<(&MachineSelector, &Member)>,
         members: &'a [Member],
     ) -> Result<&'a Member> {
-        let named =
+        let mut named =
             (named.map(|(machine, from)| named_machine(directory, machine, from))).transpose()?;
+        if let Some(source) = entry.task.follows() {
+            let followed = decide::followed(directory, source);
+            named = decide::following_machine(&followed, named, directory)
+                .map_err(|message| Refusal::new(Reason::NotReady, message))?;
+        }
         let machines = placed_machines(members.iter(), entry.task.request.origin.as_deref());
         let labels = self.runner_labels.current();
         let machine = decide::starting_machine(&entry.task, &machines, (named, &labels))

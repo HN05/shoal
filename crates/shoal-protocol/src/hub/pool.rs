@@ -20,7 +20,7 @@ use crate::{
     launches::Launch,
     list_status::ListStatus,
     model::{QueuedJob, SpaceTask},
-    space_names::SpaceName,
+    space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
 };
 
@@ -68,6 +68,15 @@ impl PooledTask {
         }
         self.name = name;
         self
+    }
+
+    /// The space whose machine alone may run the start: the workspace a
+    /// copy copies, which waited in the pool too as the copy was made.
+    pub fn follows(&self) -> Option<&SpaceSelector> {
+        match &self.work {
+            PooledWork::Start { launch, .. } => launch.copy.as_ref()?.named(),
+            PooledWork::CiJob { .. } => None,
+        }
     }
 
     fn launch_mut(&mut self) -> Option<&mut Launch> {

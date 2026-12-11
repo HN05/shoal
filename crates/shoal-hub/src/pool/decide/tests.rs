@@ -1,14 +1,19 @@
 use shoal_protocol::model::RunnerLabels;
 use shoal_protocol::{
-    hub::pool::{Grant, PoolEntry, PooledWork},
+    hub::{
+        Member,
+        directory::{Directory, Listed},
+        pool::{Grant, PoolEntry, PooledWork},
+    },
+    launches::SpaceChoice,
     placement::snapshot::{Capacity, Machine, Registered},
     priority::Priority,
     test_support::pooled_task,
 };
 
 use super::{
-    RecordJob, Settle, SettleJob, admits, forgotten_without_hub, offers, record_job, replayed_by,
-    settle, settle_job, started_now, starting_machine,
+    Followed, RecordJob, Settle, SettleJob, admits, followed, following_machine, forgotten_without_hub,
+    offers, record_job, replayed_by, settle, settle_job, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -114,7 +119,7 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         machine("desk", true),
     ];
     let entries = vec![entry("open", false), entry("granted", true)];
-    let offers = offers(entries, Some(&joined[0]), (&joined, &Labels::default()));
+    let offers = offers(entries, Some(&joined[0]), (&joined, &Labels::default()), &Directory::default());
     let offered: Vec<_> = (offers.iter())
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
         .collect();
@@ -132,6 +137,7 @@ fn a_stopped_start_is_no_offer() {
         vec![stopped],
         Some(&joined[0]),
         (&joined, &Labels::default()),
+        &Directory::default(),
     );
     assert!(offers.is_empty(), "{offers:?}");
 }
@@ -140,8 +146,9 @@ fn a_stopped_start_is_no_offer() {
 fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
     let joined = [machine("server", true), machine("mac", false)];
     let unlabelled = (&joined[..], &Labels::default());
-    assert!(offers(vec![entry("open", false)], Some(&joined[1]), unlabelled).is_empty());
-    assert!(offers(vec![entry("open", false)], None, unlabelled).is_empty());
+    let none = Directory::default();
+    assert!(offers(vec![entry("open", false)], Some(&joined[1]), unlabelled, &none).is_empty());
+    assert!(offers(vec![entry("open", false)], None, unlabelled, &none).is_empty());
 }
 
 /// A pooled CI job of the tasks' repository that runs on `labels`.
@@ -186,7 +193,7 @@ fn a_ci_job_is_offered_to_the_machines_whose_runners_poll_for_its_labels() {
     ]);
     let entries = || vec![job_entry("job", &["shoal"])];
     let offered = |at: usize| {
-        let offers = offers(entries(), Some(&joined[at]), (&joined, &labels));
+        let offers = offers(entries(), Some(&joined[at]), (&joined, &labels), &Directory::default());
         (offers.iter())
             .map(|offer| offer.scarcity)
             .collect::<Vec<_>>()
@@ -204,6 +211,7 @@ fn a_machine_that_never_reported_a_repository_is_offered_none_of_its_jobs() {
         vec![job_entry("job", &["shoal"])],
         Some(&joined[1]),
         (&joined, &labels),
+        &Directory::default(),
     );
     assert!(offers.is_empty(), "{offers:?}");
 }
@@ -483,4 +491,113 @@ fn a_job_started_now_fails_while_its_entry_waits_or_where_it_stands_nowhere() {
     assert_eq!(waits.to_string(), "blocked");
     let gone = started_now(Ok(()), (false, ClaimedJob::Gone)).unwrap_err();
     assert!(gone.to_string().contains("did not queue"), "{gone}");
+}
+
+/// A pooled start that copies the space `source`.
+fn copying(space: &str, source: &str) -> PoolEntry {
+    let mut copying = entry(space, false);
+    if let PooledWork::Start { launch, .. } = &mut copying.task.work {
+        launch.copy = Some(SpaceChoice::Space(source.parse().unwrap()));
+    }
+    copying
+}
+
+/// A directory that lists `space` with the number 7 on `machine`, or in
+/// the pool where `machine` is none.
+fn listing(space: &str, machine: Option<&str>) -> Directory {
+    let listed: Listed = serde_json::from_value(serde_json::json!({
+        "machine": machine.unwrap_or("hub"), "id": space, "number": 7, "name": space,
+        "status": "queued", "pooled": machine.is_none(), "reported_at": 0,
+    }))
+    .unwrap();
+    let members = ["desk", "server"].map(|id| Member {
+        name: format!("{id}-name"),
+        ..Member::unlisted(id.to_owned().into())
+    });
+    let (spaces, pooled) = match machine {
+        Some(_) => (vec![listed], Vec::new()),
+        None => (Vec::new(), vec![listed]),
+    };
+    Directory {
+        machines: members.into(),
+        spaces,
+        pooled,
+        ..Directory::default()
+    }
+}
+
+fn offered(offers: &[shoal_protocol::hub::pool::Offer]) -> Vec<(&str, u32)> {
+    (offers.iter())
+        .map(|offer| (offer.task.space.as_str(), offer.scarcity))
+        .collect()
+}
+
+#[test]
+fn a_copy_is_offered_only_to_the_machine_that_runs_its_source() {
+    let joined = [machine("server", true), machine("desk", true)];
+    let directory = listing("source", Some("desk"));
+    let entries = || vec![copying("copy", "s7"), entry("open", false)];
+    let on_desk = offers(entries(), Some(&joined[1]), (&joined, &Labels::default()), &directory);
+    assert_eq!(offered(&on_desk), [("copy", 1), ("open", 2)]);
+    let on_server = offers(entries(), Some(&joined[0]), (&joined, &Labels::default()), &directory);
+    assert_eq!(offered(&on_server), [("open", 2)]);
+}
+
+#[test]
+fn a_copy_of_a_pooled_space_is_offered_to_no_machine() {
+    let joined = [machine("server", true), machine("desk", true)];
+    let directory = listing("source", None);
+    for machine in &joined {
+        let offers = offers(
+            vec![copying("copy", "s7")],
+            Some(machine),
+            (&joined, &Labels::default()),
+            &directory,
+        );
+        assert!(offers.is_empty(), "{offers:?}");
+    }
+}
+
+#[test]
+fn a_copy_of_a_space_listed_nowhere_is_offered_as_any_start() {
+    let joined = [machine("server", true), machine("desk", true)];
+    let offers = offers(
+        vec![copying("copy", "s7")],
+        Some(&joined[0]),
+        (&joined, &Labels::default()),
+        &Directory::default(),
+    );
+    assert_eq!(offered(&offers), [("copy", 2)]);
+}
+
+#[test]
+fn a_copy_starts_now_on_its_sources_machine_alone() {
+    let directory = listing("source", Some("desk"));
+    let followed = followed(&directory, &"s7".parse().unwrap());
+    let owner = following_machine(&followed, None, &directory).unwrap();
+    assert_eq!(owner.map(|owner| owner.id.as_str()), Some("desk"));
+    let server = directory.machine(&"server".to_owned().into());
+    let elsewhere = following_machine(&followed, server, &directory).unwrap_err();
+    assert!(elsewhere.contains("of machine desk-name"), "{elsewhere}");
+}
+
+#[test]
+fn a_copy_of_a_pooled_space_does_not_start_now() {
+    let directory = listing("source", None);
+    let followed = followed(&directory, &"s7".parse().unwrap());
+    assert_eq!(followed, Followed::Pooled);
+    let refused = following_machine(&followed, None, &directory).unwrap_err();
+    assert!(refused.contains("once a machine claims"), "{refused}");
+}
+
+#[test]
+fn a_copy_of_a_space_listed_nowhere_starts_where_it_is_named() {
+    let directory = Directory::default();
+    let followed = followed(&directory, &"s7".parse().unwrap());
+    assert_eq!(followed, Followed::Gone);
+    assert!(
+        following_machine(&followed, None, &directory)
+            .unwrap()
+            .is_none()
+    );
 }

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Result, anyhow, bail};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
+    directory::Directory,
     link::{Call, Reply},
     pool::{Offer, PoolChanged},
 };
@@ -128,7 +129,11 @@ impl Hub {
         let own = connected.iter().find(|placed| &placed.id == machine);
         let joined = self.last_reported(&members, None);
         let labels = self.runner_labels.current();
-        Ok(decide::offers(entries, own, (&joined, &labels)))
+        let directory = match entries.iter().any(|entry| entry.task.follows().is_some()) {
+            true => self.local_directory(daemon).await?,
+            false => Directory::default(),
+        };
+        Ok(decide::offers(entries, own, (&joined, &labels), &directory))
     }
 
     /// As the hub: count a change to its pool, which the machines that

@@ -12,12 +12,16 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::pool::CarriedLogin;
 use shoal_protocol::hub::{
     Member,
+    directory::{Directory, Listed},
     pool::{Offer, PoolEntry, PooledTask},
     routing::Vouched,
 };
 use shoal_protocol::placement::snapshot::{Capacity, Machine, Snapshot};
 use shoal_protocol::priority::Priority;
-use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
+use shoal_protocol::{
+    model::QueuedJob,
+    space_names::{SpaceName, SpaceSelector},
+};
 use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
 
 use super::{
@@ -252,12 +256,14 @@ pub(super) fn admits(room: &Capacity) -> bool {
 
 /// The ungranted tasks of `entries` that no stop holds and `machine`, as
 /// it last reported, takes, each with how many of the `joined` machines
-/// take it, as [`takes`] says by the runners' `labels`. A machine that has
-/// not reported takes none.
+/// take it, as [`takes`] says by the runners' `labels`, and by the space
+/// each follows, as `directory` lists it. A machine that has not reported
+/// takes none.
 pub(super) fn offers(
     entries: Vec<PoolEntry>,
     machine: Option<&Machine>,
     (joined, labels): (&[Machine], &Labels),
+    directory: &Directory,
 ) -> Vec<Offer> {
     let Some(machine) = machine else {
         return Vec::new();
@@ -267,9 +273,12 @@ pub(super) fn offers(
     };
     (entries.into_iter())
         .filter(offered)
-        .map(|entry| Offer {
-            scarcity: scarcity(&entry.task, joined, labels),
-            task: entry.task,
+        .filter_map(|entry| {
+            let scarcity = offered_scarcity(&entry.task, machine, (joined, labels), directory)?;
+            Some(Offer {
+                scarcity,
+                task: entry.task,
+            })
         })
         .collect()
 }
@@ -289,6 +298,76 @@ fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
             .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))
     };
     task.request.fits_registered(machine) && task.job().is_none_or(polled)
+}
+
+/// How many of the `joined` machines fit `task`, where `machine` may run it
+/// by the space it follows: one for the machine that runs that space, and
+/// none elsewhere or while that space waits in the pool too.
+fn offered_scarcity(
+    task: &PooledTask,
+    machine: &Machine,
+    (joined, labels): (&[Machine], &Labels),
+    directory: &Directory,
+) -> Option<u32> {
+    match task.follows().map(|source| followed(directory, source)) {
+        None | Some(Followed::Gone) => Some(scarcity(task, joined, labels)),
+        Some(Followed::On(owner)) if owner == machine.id => Some(1),
+        Some(Followed::On(_) | Followed::Pooled) => None,
+    }
+}
+
+/// Where the space a pooled start follows stands, as the hub's directory
+/// lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Followed {
+    /// A machine records it, which alone runs the start.
+    On(MemberId),
+    /// It waits in the pool too, so no machine runs the start yet.
+    Pooled,
+    /// The directory lists it nowhere. Any machine may claim the start,
+    /// whose copy then fails as the start's coordinator hears.
+    Gone,
+}
+
+/// Where the space `source` names stands in `directory`.
+pub(super) fn followed(directory: &Directory, source: &SpaceSelector) -> Followed {
+    let selects = |listed: &&Listed| source.selects(&listed.space.id, listed.space.number);
+    if directory.pooled.iter().any(|listed| selects(&listed)) {
+        return Followed::Pooled;
+    }
+    match directory.spaces.iter().find(selects) {
+        Some(listed) => Followed::On(listed.machine.clone()),
+        None => Followed::Gone,
+    }
+}
+
+/// The machine a start that follows a space starts on now, as `followed`
+/// says where that space runs: its machine, which `named`, where given,
+/// must be. Refused while no machine records that space.
+pub(super) fn following_machine<'a>(
+    followed: &Followed,
+    named: Option<&'a Member>,
+    directory: &'a Directory,
+) -> Result<Option<&'a Member>, String> {
+    let owner = match followed {
+        Followed::Gone => return Ok(named),
+        Followed::Pooled => {
+            return Err(
+                "it copies a space that waits in the hub's pool, so it starts once a machine claims that space"
+                    .to_owned(),
+            );
+        }
+        Followed::On(owner) => owner,
+    };
+    let owner = (directory.machine(owner))
+        .ok_or_else(|| "the machine that runs the space it copies left the network".to_owned())?;
+    match named {
+        Some(named) if named.id != owner.id => Err(format!(
+            "it copies a workspace of machine {}, which starts it",
+            owner.name
+        )),
+        _ => Ok(Some(owner)),
+    }
 }
 
 /// The machine the pooled `task` starts on now: the one the directory
