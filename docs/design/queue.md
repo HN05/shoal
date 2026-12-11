@@ -1086,7 +1086,8 @@ the mean CPU of both. A curve thus keeps every peak a step held.
 
 A step without a reading holds none. A [paused command](#paused-commands)
 takes no reading, and its next reading counts its CPU from its resume, so its
-curve stays comparable with those of runs that were never paused.
+curve stays comparable with those of runs that were never paused. The CPU it
+used between its last reading and its pause counts in no step.
 
 `scripts/run_curves.py` writes one key's runs, with their curves, from a copy
 of a machine's store, as a fixture for tests that replay them.

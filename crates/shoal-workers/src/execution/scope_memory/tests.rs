@@ -146,6 +146,8 @@ fn a_paused_scope_s_curve_holds_no_reading_while_paused() {
     };
     write_scope(scope.path(), 0, 1_000_000_000);
     read.update(SECOND);
+    // It used two more seconds of CPU before it froze, between two reads.
+    std::fs::write(scope.path().join("cpu.stat"), "usage_usec 3000000\n").unwrap();
     read.paused = true;
     std::fs::write(
         scope.path().join("memory.stat"),
@@ -154,17 +156,17 @@ fn a_paused_scope_s_curve_holds_no_reading_while_paused() {
     .unwrap();
     std::fs::write(scope.path().join("memory.current"), "0\n").unwrap();
     read.update(SECOND * 9);
-    // Resumed, it used the next second fully: what it used while paused
-    // counts over none of the paused time.
+    // Resumed, it used the next second fully: what it used before its
+    // pause counts over none of the paused time.
     read.paused = false;
-    write_scope(scope.path(), 0, 2_000_000_000);
+    write_scope(scope.path(), 0, 4_000_000_000);
     read.update(SECOND * 10);
     assert_eq!(
         steps(&read),
         [
             Some((1_000_000_000, Some(1000))),
             None,
-            Some((2_000_000_000, Some(1000)))
+            Some((4_000_000_000, Some(1000)))
         ]
     );
 }

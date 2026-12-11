@@ -329,10 +329,10 @@ impl Read {
         let Some(scope) = &self.scope else {
             return;
         };
-        if self.paused {
-            return self.curve.skip(at);
-        }
         let cpu_time = control_group::cpu_time(scope).ok().flatten();
+        if self.paused {
+            return self.curve.skip(at, cpu_time);
+        }
         let processes = oom::scope_processes(scope).unwrap_or_default();
         self.curve
             .read(at, self.held, cpu_time, programs(processes));

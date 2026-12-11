@@ -136,6 +136,14 @@ fn a_reading_past_the_last_step_doubles_the_step() {
 }
 
 #[test]
+fn a_counter_counts_none_of_the_time_it_skipped() {
+    let mut counter = CpuCounter::default();
+    counter.used(SECOND);
+    counter.skip(SECOND * 4);
+    assert_eq!(counter.used(SECOND * 5), Cpu::Used(SECOND));
+}
+
+#[test]
 fn a_counter_that_went_back_adds_nothing() {
     let mut counter = CpuCounter::default();
     counter.used(SECOND * 5);

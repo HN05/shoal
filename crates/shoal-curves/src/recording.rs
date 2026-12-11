@@ -204,6 +204,12 @@ impl CpuCounter {
         self.counted = total;
         Cpu::Used(used)
     }
+
+    /// Count none of the CPU time its counter shows up to `total`, as a run
+    /// paused since its previous reading used before it froze.
+    pub fn skip(&mut self, total: Duration) {
+        self.counted = total;
+    }
 }
 
 #[cfg(test)]

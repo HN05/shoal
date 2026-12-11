@@ -53,8 +53,12 @@ impl CurveReads {
     }
 
     /// Count nothing over the time until `at` after the command started,
-    /// while it is paused.
-    pub(super) fn skip(&mut self, at: Duration) {
+    /// while it is paused, nor of the CPU time up to `cpu_time` where that
+    /// reads: what it used between its previous read and its pause.
+    pub(super) fn skip(&mut self, at: Duration, cpu_time: Option<Duration>) {
+        if let Some(total) = cpu_time {
+            self.cpu.skip(total);
+        }
         self.recording.skip(at);
     }
 
