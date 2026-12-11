@@ -104,7 +104,7 @@ pub(super) async fn item_repository(
     let mut repos = crate::client::repositories::list(&ctx.paths).await?;
     let repository = match repository {
         Some(repository) => {
-            let selector = ui::repository_selector(repository)?;
+            let selector = ui::named_repository(ctx, repository).await?;
             match super::repositories::offer_unregistered(ctx, &selector).await? {
                 Some(repo) => {
                     let id = repo.id.clone();

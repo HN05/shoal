@@ -33,6 +33,7 @@ fn a_number_a_url_or_pr_names_a_pr() -> Result<()> {
     assert_eq!(merged(&["12"])?, Merged::Pr(Some(ItemInput::Number(12))));
     assert_eq!(merged(&["pr12"])?, Merged::Pr(Some(ItemInput::Number(12))));
     assert_eq!(merged(&["pr"])?, Merged::Pr(None));
+    assert_eq!(merged(&["pr."])?, Merged::CurrentPr);
     let Merged::Pr(Some(ItemInput::Url(url))) = merged(&[PULL])? else {
         panic!("{PULL} names no PR");
     };

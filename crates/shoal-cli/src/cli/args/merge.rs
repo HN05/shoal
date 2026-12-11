@@ -59,6 +59,8 @@ pub enum Merged {
     Work,
     /// The PR a number or URL names, else the space's linked one.
     Pr(Option<ItemInput>),
+    /// The current space's PR, `pr.`, which the daemon resolves.
+    CurrentPr,
 }
 
 impl MergeArgs {
@@ -73,6 +75,7 @@ impl MergeArgs {
                 Ok(Merged::Work)
             }
             Some(ItemWord::Kind(LinkKind::Pr)) => Ok(Merged::Pr(None)),
+            Some(ItemWord::Current(shoal_selectors::Current::Pr)) => Ok(Merged::CurrentPr),
             Some(ItemWord::Item(item)) if item.kind == LinkKind::Pr => {
                 ensure!(
                     item.repository.is_none(),

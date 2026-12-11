@@ -274,7 +274,7 @@ pub(in crate::cli::commands) async fn named_repository(
     ctx: &Context,
     repo: &str,
 ) -> Result<Repository> {
-    let selector = ui::repository_selector(repo.to_owned())?;
+    let selector = ui::named_repository(ctx, repo.to_owned()).await?;
     let repos = crate::client::repositories::list(&ctx.paths).await?;
     Ok(
         repository::select(&repos, selector, &crate::cli::checkouts::origins())

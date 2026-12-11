@@ -37,6 +37,13 @@ pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selecti
             kind: Some(item.kind),
             input: Some(item_input(ctx, item).await?),
         },
+        Some(ItemWord::Current(current)) => {
+            let url = ui::current_item(ctx, *current).await?;
+            Selection {
+                kind: Some(url.kind()),
+                input: Some(ItemInput::Url(url)),
+            }
+        }
         Some(ItemWord::Review(_)) => bail!("a review is not an issue, PR or CI run"),
         Some(ItemWord::Thread(_)) => bail!("a thread is not an issue, PR or CI run"),
     })

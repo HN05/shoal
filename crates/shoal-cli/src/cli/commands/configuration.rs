@@ -145,7 +145,7 @@ async fn edit_local<C: Prints<LocalConfigEdit>>(
     changes: Vec<Change>,
     repository: String,
 ) -> Result<i32> {
-    let repository = crate::cli::ui::repository_selector(repository)?;
+    let repository = crate::cli::ui::named_repository(ctx, repository).await?;
     let edit =
         crate::client::repositories::edit_local_config(&ctx.paths, repository, changes).await?;
     ctx.emit(&format!("Updated {}", edit.config.display()), edit)?;
@@ -203,7 +203,7 @@ pub(super) async fn show(
     repository: Option<String>,
 ) -> Result<i32> {
     let target = match repository {
-        Some(repository) => ConfigTarget::Repository(ui::repository_selector(repository)?),
+        Some(repository) => ConfigTarget::Repository(ui::named_repository(ctx, repository).await?),
         None => target(ctx, workspace).await?,
     };
     let report = crate::client::config::report(&ctx.paths, target).await?;

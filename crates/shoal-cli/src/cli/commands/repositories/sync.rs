@@ -30,7 +30,7 @@ pub(super) async fn sync(
 
 async fn sync_target(ctx: &Context, repository: Option<String>) -> Result<repository::Selector> {
     Ok(match repository {
-        Some(repository) => ui::repository_selector(repository)?,
+        Some(repository) => ui::named_repository(ctx, repository).await?,
         None => super::super::issues::current_repository(
             ctx,
             crate::client::repositories::list(&ctx.paths).await?,

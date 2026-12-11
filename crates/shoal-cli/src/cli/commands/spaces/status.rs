@@ -180,7 +180,8 @@ fn status_target(first: Option<&str>, item: Option<String>) -> Result<Option<Spa
         let input = ItemInput::Url(url);
         return Ok(Some(SpaceTarget::Item { kind, input }));
     }
-    if first == SpaceSelector::PREVIOUS || uuid::Uuid::try_parse(first).is_ok() {
+    let current = shoal_selectors::Current::parse(first).is_some();
+    if current || first == SpaceSelector::PREVIOUS || uuid::Uuid::try_parse(first).is_ok() {
         return Ok(None);
     }
     const TARGETS: Position = Position::of(&[Kind::Space, Kind::Issue, Kind::Pr, Kind::Ci]);

@@ -12,7 +12,7 @@ pub(super) async fn chosen(
     repository: Option<String>,
 ) -> Result<repository::Selector> {
     match repository {
-        Some(repository) => ui::repository_selector(repository),
+        Some(repository) => ui::named_repository(ctx, repository).await,
         None => {
             let repos = crate::client::repositories::list(&ctx.paths).await?;
             Ok(issues::current_repository(ctx, repos, REPOSITORY)

@@ -211,7 +211,7 @@ fn reached_label(reached: &ReachedSpace) -> String {
 
 async fn chosen_repository(ctx: &Context, repository: Option<String>) -> Result<Selector> {
     match repository {
-        Some(repository) => ui::repository_selector(repository),
+        Some(repository) => ui::named_repository(ctx, repository).await,
         None => {
             let repos = crate::client::repositories::list(&ctx.paths).await?;
             Ok(

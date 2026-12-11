@@ -83,6 +83,10 @@ impl Spaces {
                 "space {selector} is the system space, which holds the machine's own work, and no \
                  command takes it as a space"
             ),
+            Ok(None) if matches!(selector, SpaceSelector::Current(_)) => format!(
+                "`{selector}` reached the daemon unresolved: the command names a space by its \
+                 number instead"
+            ),
             Ok(None) => format!("no space {selector}"),
             Err(error) => return error,
         };
@@ -219,7 +223,7 @@ pub(crate) fn found(state: &State, selector: &SpaceSelector) -> Option<Found> {
     let space = match selector {
         SpaceSelector::Number(number) => shoal_store::spaces::with_number(state, *number),
         SpaceSelector::Id(id) => shoal_store::spaces::space(state, id),
-        SpaceSelector::Previous => None,
+        SpaceSelector::Previous | SpaceSelector::Current(_) => None,
     };
     let space = space.filter(|space| !space.id.is_built_in())?;
     Some(Found {

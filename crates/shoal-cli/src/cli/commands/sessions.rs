@@ -203,6 +203,12 @@ async fn resolve(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chosen> {
     if name.as_ref().is_some_and(recent::is_previous) {
         return previous(ctx).await;
     }
+    let name = match name {
+        Some(SpaceSelector::Current(current)) => {
+            Some(SpaceSelector::Id(ui::current_space(ctx, current).await?))
+        }
+        name => name,
+    };
     if let Some(selector) = &name
         && let Located::Elsewhere { space, machine, .. } =
             crate::client::spaces::locate(&ctx.paths, selector.clone()).await?

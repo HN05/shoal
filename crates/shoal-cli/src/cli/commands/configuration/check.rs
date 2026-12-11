@@ -26,7 +26,7 @@ pub(in crate::cli::commands) async fn check(
     let files = match (file, repository) {
         (Some(file), _) => crate::config::check::files_at(&ctx.paths, &absolute(&file)?)?,
         (None, Some(repository)) => {
-            let target = ConfigTarget::Repository(ui::repository_selector(repository)?);
+            let target = ConfigTarget::Repository(ui::named_repository(ctx, repository).await?);
             crate::client::config::files(&ctx.paths, target).await?
         }
         (None, None) => current_files(ctx).await?,

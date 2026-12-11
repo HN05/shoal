@@ -13,7 +13,7 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -160,6 +160,9 @@ pub enum ItemWord {
     Review(Option<ReviewId>),
     Thread(ThreadNumber),
     Item(NamedItem),
+    /// The current entity of a kind the argument takes, `pr.`, which the
+    /// daemon resolves.
+    Current(Current),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -296,6 +299,9 @@ impl ItemWords {
                 );
             }
             return Ok(url.into());
+        }
+        if let Some(current) = self.position.parse_current(word) {
+            return Ok(ItemWord::Current(current?));
         }
         let named = |kind, item: shoal_selectors::RepositoryItem| {
             ItemWord::Item(NamedItem {

@@ -92,6 +92,25 @@ fn digits_select_a_number_and_other_text_an_id() {
 }
 
 #[test]
+fn the_current_space_s_selectors_select_it_and_another_kind_s_is_refused() {
+    let parse = |text: &str| text.parse::<SpaceSelector>();
+    assert_eq!(
+        parse(".").unwrap(),
+        SpaceSelector::Current(Current::Innermost)
+    );
+    assert_eq!(parse("s.").unwrap(), SpaceSelector::Current(Current::Space));
+    assert_eq!(
+        parse("..").unwrap(),
+        SpaceSelector::Current(Current::Parent)
+    );
+    let refused = parse("r.").unwrap_err().to_string();
+    assert!(refused.contains("say s."), "{refused}");
+    let current = parse("s.").unwrap();
+    assert_eq!(current.given_id(), None);
+    assert!(!current.selects(&SpaceId::from("own"), 3.into()));
+}
+
+#[test]
 fn space_zero_is_selected_by_its_number_or_its_id() {
     assert!(SpaceSelector::Number(0.into()).selects_root());
     assert!(SpaceSelector::id(&SpaceId::root()).selects_root());

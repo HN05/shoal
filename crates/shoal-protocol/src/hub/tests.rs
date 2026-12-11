@@ -204,9 +204,10 @@ fn a_forwarded_path_prefix_starts_and_ends_with_a_slash() {
 }
 
 #[test]
-fn an_empty_machine_selector_names_this_machine() {
+fn an_empty_machine_selector_or_m_dot_names_this_machine() {
     let parsed = |text: &str| text.parse::<MachineSelector>().expect("a selector");
     assert_eq!(parsed(""), MachineSelector::This);
+    assert_eq!(parsed("m."), MachineSelector::This);
     assert_eq!(parsed("desk"), MachineSelector::Named("desk".into()));
 }
 

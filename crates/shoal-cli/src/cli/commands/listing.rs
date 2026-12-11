@@ -36,7 +36,7 @@ impl ListFilter {
         let (repository, origin) = match repository {
             Some(selector) => {
                 let repos = crate::client::repositories::list(&ctx.paths).await?;
-                let selector = ui::repository_selector(selector)?;
+                let selector = ui::named_repository(ctx, selector).await?;
                 let repository =
                     crate::repository::select(&repos, selector, &crate::cli::checkouts::origins())
                         .await?;

@@ -2,7 +2,7 @@ use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 use crate::validate::MAX_NAME_LEN;
 
@@ -237,6 +237,9 @@ pub enum SpaceSelector {
     Number(SpaceNumber),
     Id(SpaceId),
     Previous,
+    /// `.`, `..` or `s.`, which the CLI asks the daemon to resolve, from
+    /// its working directory, before a request names the space.
+    Current(Current),
 }
 
 impl SpaceSelector {
@@ -247,6 +250,9 @@ impl SpaceSelector {
     pub fn parse(text: &str) -> Result<Self> {
         if text == Self::PREVIOUS {
             return Ok(Self::Previous);
+        }
+        if let Some(current) = Self::POSITION.parse_current(text) {
+            return Ok(Self::Current(current?));
         }
         if uuid::Uuid::try_parse(text).is_ok() {
             return Ok(Self::Id(SpaceId::from(text.to_owned())));
@@ -274,7 +280,7 @@ impl SpaceSelector {
     pub fn given_id(&self) -> Option<&SpaceId> {
         match self {
             Self::Id(id) => Some(id),
-            Self::Number(_) | Self::Previous => None,
+            Self::Number(_) | Self::Previous | Self::Current(_) => None,
         }
     }
 
@@ -282,7 +288,7 @@ impl SpaceSelector {
         match self {
             Self::Number(selected) => *selected == number,
             Self::Id(selected) => selected == id,
-            Self::Previous => false,
+            Self::Previous | Self::Current(_) => false,
         }
     }
 
@@ -297,6 +303,7 @@ impl std::fmt::Display for SpaceSelector {
             Self::Number(number) => Selector::from(*number).fmt(f),
             Self::Id(id) => f.write_str(id.as_str()),
             Self::Previous => f.write_str(Self::PREVIOUS),
+            Self::Current(current) => current.fmt(f),
         }
     }
 }
@@ -358,6 +365,7 @@ impl PartialEq<str> for SpaceSelector {
             Self::Number(number) => other.parse() == Ok(*number),
             Self::Id(id) => id == other,
             Self::Previous => other == Self::PREVIOUS,
+            Self::Current(current) => other == current.to_string(),
         }
     }
 }

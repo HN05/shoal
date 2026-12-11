@@ -284,6 +284,9 @@ pub struct LookedUp(Target);
 /// space, or several without a terminal.
 async fn look_up(ctx: &Context, space: SpaceArg) -> Result<LookedUp> {
     Ok(LookedUp(match space {
+        SpaceArg::Space(SpaceSelector::Current(current)) => {
+            Target::Named(SpaceSelector::Id(super::current_space(ctx, current).await?))
+        }
         SpaceArg::Space(selector) => Target::Named(selector),
         SpaceArg::Set(set) => Target::Set(space_sets::resolve(ctx, set).await?.named()?),
         SpaceArg::Item(item) => {
@@ -420,7 +423,7 @@ pub async fn space_targets(ctx: &Context, targets: SpaceTargetArgs) -> Result<Sp
 
 pub async fn space_of(ctx: &Context, space: SpaceArg) -> Result<SpaceSelector> {
     match space {
-        SpaceArg::Space(selector) => Ok(selector),
+        SpaceArg::Space(selector) => super::named_space(ctx, selector).await,
         SpaceArg::Set(set) => Ok(SpaceSelector::Id(
             set_space(ctx, space_sets::resolve(ctx, set).await?).await?,
         )),

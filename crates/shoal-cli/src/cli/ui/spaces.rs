@@ -88,11 +88,10 @@ async fn named_workspaces(ctx: &Context, names: Vec<SpaceSelector>) -> Result<Ve
     let context = WorkspaceContext::from_directory(&workspaces, None);
     let mut selected = Vec::new();
     for name in names {
-        let workspace = match recent::is_previous(&name) {
-            true => SpaceSelector::Id(recent::previous(ctx).await?),
-            false => (context.resolve(Some(&name), Scoping::Unscoped, ScopeOrder::AfterDirectory))
-                .map_or(name, |workspace| SpaceSelector::id(&workspace.id)),
-        };
+        let name = super::named_space(ctx, name).await?;
+        let workspace =
+            (context.resolve(Some(&name), Scoping::Unscoped, ScopeOrder::AfterDirectory))
+                .map_or(name, |workspace| SpaceSelector::id(&workspace.id));
         if !selected.contains(&workspace) {
             selected.push(workspace);
         }

@@ -29,6 +29,10 @@ impl LeafCommand for MergeArgs {
 pub(super) async fn run(ctx: &CommandContext<MergeArgs>, args: MergeArgs) -> Result<i32> {
     match args.merged()? {
         Merged::Pr(item) => merge_named(ctx, &args, item).await,
+        Merged::CurrentPr => {
+            let url = ui::current_item(ctx, shoal_selectors::Current::Pr).await?;
+            merge_named(ctx, &args, Some(ItemInput::Url(url))).await
+        }
         Merged::Work => merge_work(ctx, &args).await,
     }
 }
@@ -38,6 +42,7 @@ pub(super) async fn run(ctx: &CommandContext<MergeArgs>, args: MergeArgs) -> Res
 pub(super) fn acting(args: &MergeArgs) -> Option<Acting> {
     Some(match args.merged().ok()? {
         Merged::Pr(item) => merging_pr(item, args),
+        Merged::CurrentPr => merging_pr(None, args),
         Merged::Work => merging_work(),
     })
 }

@@ -4,6 +4,7 @@
 //! caller names with [`require_argument`] or [`require_one_of`].
 mod acting;
 mod answers;
+mod current;
 mod elsewhere;
 mod fzf;
 mod item_spaces;
@@ -26,6 +27,7 @@ mod workspaces;
 
 pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
+pub use current::{current_item, current_space, named_repository, named_space};
 use elsewhere::elsewhere_entries;
 pub use item_spaces::{
     LookedUp, given_space, given_spaces, given_spaces_among, given_spaces_here,

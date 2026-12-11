@@ -51,8 +51,10 @@ impl FromStr for MachineSelector {
     type Err = std::convert::Infallible;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let this = shoal_selectors::Current::Machine.to_string();
         Ok(match text {
             "" => Self::This,
+            text if text == this => Self::This,
             named => Self::Named(named.to_owned()),
         })
     }

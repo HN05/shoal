@@ -74,11 +74,7 @@ pub async fn choose_workspace(
 }
 
 pub async fn explicit_workspace(ctx: &Context, selector: SpaceSelector) -> Result<SpaceSelector> {
-    if recent::is_previous(&selector) {
-        Ok(SpaceSelector::Id(recent::previous(ctx).await?))
-    } else {
-        Ok(selector)
-    }
+    super::named_space(ctx, selector).await
 }
 
 /// `Some(workspace)` unless `--all` was passed or picked; the picker offers

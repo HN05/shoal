@@ -92,3 +92,18 @@ fn each_command_offers_only_the_kinds_it_takes() {
     assert_eq!(offered("watch"), ["i", "pr", "ci", "review"]);
     assert_eq!(offered("view"), ["i", "pr", "ci", "review"]);
 }
+
+#[test]
+fn pr_dot_names_the_current_pr_and_a_current_of_no_item_kind_is_refused() {
+    assert_eq!(
+        word(&["pr."]).unwrap(),
+        Some(ItemWord::Current(Current::Pr))
+    );
+    for refused in [".", "s.", "i."] {
+        let error = word(&[refused]).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("`{refused}`")),
+            "{refused}: {error}"
+        );
+    }
+}
