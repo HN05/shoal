@@ -2,7 +2,7 @@
 //! cadence, with what of it its commands hold, and the memory of one-shot
 //! agent runs, which belong to no space.
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -66,6 +66,9 @@ impl MissedReading {
 
 pub struct Sample {
     pub time: Instant,
+    /// When it was taken, as the clock on the wall tells it, read once so
+    /// that every read of the sample tells the same time.
+    pub taken_at: UnixTime,
     pub processes: HashMap<Identity, (SpaceId, Reading)>,
     /// Processes that exited but whose parent has not reaped them, so their
     /// time has not reached it yet. They use no memory and are not counted.
@@ -294,7 +297,7 @@ impl WorkspaceUsages {
         Some(Sampled {
             usage: self.usage.get(id)?.clone(),
             pids: pids.collect(),
-            time: latest.time,
+            taken_at: latest.taken_at,
         })
     }
 
@@ -310,8 +313,8 @@ pub struct Sampled {
     pub usage: WorkspaceUsage,
     /// Its live processes.
     pub pids: Vec<u32>,
-    /// When it was read.
-    pub time: Instant,
+    /// When it was taken.
+    pub taken_at: UnixTime,
 }
 
 /// What a sample found of one workspace, with the programs its processes
@@ -321,7 +324,7 @@ pub struct WorkspaceSample {
     /// As [`programs`](shoal_core::process::programs::programs) counts
     /// them.
     pub programs: std::collections::BTreeMap<String, u32>,
-    pub sampled_at: shoal_protocol::time::UnixTime,
+    pub sampled_at: UnixTime,
 }
 
 /// CPU nanoseconds an ended process had counted, waiting to be found in the
@@ -621,6 +624,7 @@ pub fn read(
     }
     Ok(Sample {
         time: Instant::now(),
+        taken_at: UnixTime::now(),
         processes,
         unreaped,
         in_work_slice: HashSet::new(),

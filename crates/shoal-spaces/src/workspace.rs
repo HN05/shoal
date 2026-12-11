@@ -90,11 +90,10 @@ impl Spaces {
         let sampled = self
             .usage
             .with_workspaces(|usages| usages.sampled(id, now))?;
-        let age = now.duration_since(sampled.time);
         Some(WorkspaceSample {
             usage: sampled.usage,
             programs: shoal_core::process::programs::programs(sampled.pids),
-            sampled_at: shoal_protocol::time::UnixTime::now() - age,
+            sampled_at: sampled.taken_at,
         })
     }
 

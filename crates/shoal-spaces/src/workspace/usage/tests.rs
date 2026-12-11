@@ -51,6 +51,7 @@ fn sample(
 ) -> Sample {
     Sample {
         time,
+        taken_at: shoal_protocol::time::UnixTime::from_seconds(1_700_000_000),
         processes: processes.into_iter().collect(),
         unreaped: HashSet::new(),
         in_work_slice: HashSet::new(),
@@ -67,6 +68,21 @@ fn own_process() -> Identity {
         unique: None,
     }
 }
+#[tokio::test(start_paused = true)]
+async fn each_read_of_a_sample_tells_the_time_it_was_taken() {
+    let taken = sample(Instant::now(), [process(10, 1, "a", SECOND)]);
+    let taken_at = taken.taken_at;
+    let mut usages = WorkspaceUsages::default();
+    usages.record(Ok(taken), Ok(Vec::new()));
+    let read = |after| {
+        let now = Instant::now() + Duration::from_millis(after);
+        let sampled = usages.sampled(&"a".into(), now);
+        sampled.map(|sampled| (sampled.pids, sampled.taken_at))
+    };
+    assert_eq!(read(900), Some((vec![10], taken_at)));
+    assert_eq!(read(1_300), read(900));
+}
+
 #[tokio::test(start_paused = true)]
 async fn cpu_counts_new_and_reaped_processes_once() {
     let start = Instant::now();
