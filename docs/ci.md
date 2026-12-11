@@ -16,7 +16,7 @@ these jobs:
   with cargo-zigbuild, which also checks the shipped code against musl's libc
   types. It checks that each crate whose manifest sets `wasm32 = true` under
   `[package.metadata.shoal]` builds for `wasm32-unknown-unknown`, as a browser
-  runs it. It runs the ownership module's tests and the binary's allocator
+  runs it. It runs the ownership module's tests and each binary's allocator
   tests on musl.
 
 `crates` runs only what a change needs, which `scripts/crates_checks.py`

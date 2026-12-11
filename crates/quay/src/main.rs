@@ -4,6 +4,12 @@ use std::process::ExitCode;
 use clap::Parser;
 use shoal_protocol::env::Environment;
 
+/// libc's allocator keeps what it frees; `docs/design/distribution.md` says
+/// why this one replaces it.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// Quay, Shoal's client, in the terminal. It shares Shoal's version.
 #[derive(Debug, Parser)]
 #[command(name = "quay", version)]
@@ -19,3 +25,6 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(all(test, target_env = "musl"))]
+mod tests;

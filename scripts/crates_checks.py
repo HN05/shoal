@@ -5,8 +5,8 @@ per line:
   target.
 - `wasm <package>`: the same for wasm32-unknown-unknown, for a package whose
   manifest sets `wasm32 = true` under `[package.metadata.shoal]`.
-- `ownership` and `allocator`: the musl tests of the ownership module and of
-  the binary's allocator.
+- `ownership` and `allocator <package>`: the musl tests of the ownership
+  module and of the allocator of the package's binary.
 
 docs/ci.md says which steps a PR and a push to main run."""
 import argparse
@@ -32,7 +32,8 @@ JOB = (
 # Each musl test, with the paths of the code it tests.
 MUSL_TESTS = {
     "ownership": ("crates/shoal-daemon-base/src/ownership.rs", "crates/shoal-daemon-base/src/ownership/"),
-    "allocator": ("src/",),
+    "allocator shoal": ("src/",),
+    "allocator quay": ("crates/quay/src/",),
 }
 # What `cargo check` leaves out of a package: a `tests` directory, at its top
 # or among its modules, and a module's sibling `tests.rs`.

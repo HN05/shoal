@@ -22,6 +22,7 @@ METADATA = {"workspace_root": "/work", "workspace_members": [package["id"] for p
             "packages": PACKAGES + [marked("vendored")]}
 WORKSPACE = Workspace.from_metadata(METADATA)
 WASM = wasm_packages(METADATA)
+MUSL_TESTS = ["ownership", "allocator shoal", "allocator quay"]
 EVERY_CHECK = ["check ids", "check odd", "check shoal", "check shoal-daemon-base", "check web", "wasm web"]
 
 
@@ -43,11 +44,11 @@ class StepsTests(unittest.TestCase):
         for mode in (True, False):
             with self.subTest(pull_request=mode):
                 self.assertEqual(steps(WORKSPACE, WASM, None, mode),
-                                 EVERY_CHECK + ["ownership", "allocator"])
+                                 EVERY_CHECK + MUSL_TESTS)
 
     def test_a_change_to_the_job_runs_every_step(self):
         self.assertEqual(pull_request(".forgejo/workflows/ci.yml"),
-                         EVERY_CHECK + ["ownership", "allocator"])
+                         EVERY_CHECK + MUSL_TESTS)
 
     def test_a_pull_request_checks_only_the_packages_it_changes(self):
         self.assertEqual(pull_request("crates/ids/src/lib.rs", "crates/web/Cargo.toml", "docs/ci.md"),
@@ -70,11 +71,12 @@ class StepsTests(unittest.TestCase):
         for path in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml"):
             with self.subTest(path):
                 self.assertEqual(pull_request(path), EVERY_CHECK)
-                self.assertEqual(push(path), EVERY_CHECK + ["ownership", "allocator"])
+                self.assertEqual(push(path), EVERY_CHECK + MUSL_TESTS)
 
     def test_the_tested_code_runs_its_musl_test(self):
         self.assertEqual(pull_request("crates/shoal-daemon-base/src/ownership/tests.rs"), ["ownership"])
-        self.assertEqual(pull_request("src/main.rs"), ["check shoal", "allocator"])
+        self.assertEqual(pull_request("src/main.rs"), ["check shoal", "allocator shoal"])
+        self.assertEqual(pull_request("crates/quay/src/main.rs"), ["allocator quay"])
         self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), EVERY_CHECK + ["ownership"])
 
 

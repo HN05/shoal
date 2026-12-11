@@ -22,6 +22,10 @@ hex = "0.4"
 jsonschema = { version = "0.65", default-features = false }
 imbl = "7"
 libc = "0.2"
+# Huge pages would give each idle process megabytes of arena it never uses.
+# `override` gives C code, such as SQLite, mimalloc's `malloc` in place of
+# libc's.
+mimalloc = { version = "0.1", features = ["no_thp", "override"] }
 # Apple's frameworks, generated from their headers; each header is a feature.
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-io-kit = { version = "0.3.2", default-features = false }
@@ -116,11 +120,8 @@ workspace = true
 shoal-cli.workspace = true
 shoal-daemon.workspace = true
 
-# Huge pages would give each idle process megabytes of arena it never uses.
-# `override` gives C code, such as SQLite, mimalloc's `malloc` in place of
-# libc's.
 [target.'cfg(target_env = "musl")'.dependencies]
-mimalloc = { version = "0.1", features = ["no_thp", "override"] }
+mimalloc.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

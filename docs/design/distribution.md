@@ -34,10 +34,11 @@ and as a place watcher's polls do, then keeps its peak and grows past it.
 
 mimalloc replaces that `malloc` too, so C code such as SQLite and zstd
 allocates where Rust code does. mimalloc runs on normal pages, since huge
-pages give each idle process megabytes it never uses. Tests of the binary,
+pages give each idle process megabytes it never uses. Tests of `shoal`,
 which CI's `crates` job runs on musl, check that C's `malloc` hands out
 mimalloc's memory, and that polling a host the way a watcher does holds memory
-under a fixed bound.
+under a fixed bound. A test of `quay` checks there that its allocations are
+mimalloc's.
 
 ## Package managers
 

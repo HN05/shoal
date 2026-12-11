@@ -14,3 +14,6 @@ workspace = true
 clap = { workspace = true, features = ["derive"] }
 quay-tui.workspace = true
 shoal-protocol.workspace = true
+
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true

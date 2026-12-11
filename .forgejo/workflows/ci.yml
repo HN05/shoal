@@ -391,10 +391,9 @@ jobs:
               # GNU-only tests cannot catch musl's unsupported
               # Metadata::created().
               ownership) cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership ;;
-              # Only on musl does the binary's allocator decide whether a
-              # place watcher's memory stays bounded
-              # (docs/design/distribution.md).
-              allocator) cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal ;;
+              # Only on musl does a binary's allocator decide whether its
+              # memory stays bounded (docs/design/distribution.md).
+              allocator) cargo-zigbuild test --locked --target "$musl_target" -p "$package" --bin "$package" ;;
               *) echo "unknown step: $step" >&2; exit 1 ;;
             esac
           done 3<<< "$steps"
