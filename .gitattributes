@@ -1,1 +1,3 @@
 *.schema.json linguist-generated=true
+crates/shoal-core/src/python/shoal/**/*.py linguist-generated=true
+crates/shoal-core/src/python/shoal/_runtime.py -linguist-generated

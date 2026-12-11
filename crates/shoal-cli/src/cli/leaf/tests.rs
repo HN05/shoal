@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use clap::CommandFactory;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use shoal_protocol::test_support::pins::pin;
+use shoal_protocol::test_support::pins::{pin, schema};
 
 use super::LeafCommand;
 use crate::cli::{
@@ -20,6 +20,7 @@ use crate::cli::{
     },
 };
 
+mod python;
 mod samples;
 
 /// Pin each command's output under `output/` and its path, in a test named
@@ -36,6 +37,10 @@ macro_rules! pins {
 
         fn pinned() -> BTreeSet<String> {
             paths![$($command),*]
+        }
+
+        fn outputs() -> Vec<python::Output> {
+            vec![$(output_of::<$command>()),*]
         }
     };
 }
@@ -253,6 +258,15 @@ fn wire() -> BTreeSet<String> {
     ]
 }
 
+/// Commands that print a stream of JSON lines, each of the pinned type.
+fn lines() -> BTreeSet<String> {
+    paths![
+        internal::EventsArgs,
+        service::DaemonDumpArgs,
+        space::LogArgs
+    ]
+}
+
 fn text() -> BTreeSet<String> {
     paths![
         integration::ShellCompletionsArgs,
@@ -294,6 +308,14 @@ fn text() -> BTreeSet<String> {
         space::OpenArgs,
         workspace::EditArgs,
     ]
+}
+
+fn output_of<C: LeafCommand>() -> python::Output {
+    python::Output {
+        path: C::PATH,
+        schema: schema::<C::Output>(),
+        lines: lines().contains(&path_of::<C>()),
+    }
 }
 
 fn pin_output<C: LeafCommand>(samples: &[C::Output]) -> Result<()> {

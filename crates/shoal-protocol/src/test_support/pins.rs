@@ -64,7 +64,7 @@ impl Pins {
         samples: &[T],
     ) -> Result<()> {
         ensure!(!samples.is_empty(), "pin {name} has no samples");
-        let schema = schema_of::<T>();
+        let schema = schema::<T>();
         let samples = encoded(samples)?;
         read_back::<T>(&samples)?;
         let shape = Shape::new(&schema)?;
@@ -85,7 +85,7 @@ impl Pins {
 
 /// The JSON Schema of what `T` writes: a field `skip_serializing_if` leaves
 /// out is optional, and one it always writes is required.
-fn schema_of<T: JsonSchema>() -> Value {
+pub fn schema<T: JsonSchema>() -> Value {
     SchemaSettings::draft2020_12()
         .for_serialize()
         .with_transform(WithoutDescriptions)

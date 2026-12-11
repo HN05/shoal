@@ -277,6 +277,35 @@ declaration: the JSON error, an approval the command waits for or was denied,
 and a request the hub holds for an offline machine. A test walks the command
 tree and refuses a leaf command that is neither pinned, wire nor text.
 
+### The Python package
+
+The Python package `shoal` scripts Shoal with the pinned commands' arguments
+and output types. Each pinned command that is not hidden is a function at its
+path, such as `shoal.ci.ls(pr=12)`. A group that runs without a subcommand,
+such as `shoal release`, is a module that is called as a function as well.
+Positional arguments stay positional, and each flag becomes a keyword-only
+parameter of its name. An optional positional argument before a required one
+becomes keyword-only too, as in `shoal.branch.rename("next", workspace=3)`.
+Hidden flags and `--follow` are left out, since a function returns once.
+
+A call runs `shoal <path> --json` with its arguments as an argument array and
+reads what it prints. The package never speaks the daemon's protocol, so
+selectors, scope, the hub and approvals keep one code path, the CLI's. Each
+object is a frozen dataclass, an optional field reads as `None`, a closed set
+of values is a `Literal`, and each variant of a tagged enum is a class of its
+own. Reading is strict: the package and the binary come from one release, so
+a field the package does not know raises at once, naming both releases. The
+JSON error raises `ShoalError`, an approval the command waits for or that was
+denied raises `ApprovalPending` or `ApprovalDenied`, and a request the hub
+holds raises `Held`.
+
+A test in `shoal-cli` generates the package's modules from the same commands
+and types the output pins hold, and compares them with the package's files as
+golden files. A change to a pinned command's arguments or output therefore
+regenerates the package in the same commit, with `SHOAL_WRITE_PINS=1`. Its
+runtime, which runs `shoal` and reads JSON, is handwritten. The package runs
+on Python 3.9, the version macOS ships.
+
 `shoal shell` prints text in every format, because a shell reads it, not a
 program.
 
