@@ -61,5 +61,15 @@ pub fn apply_theme(theme: Theme) {
 /// Whether the user types on a screen, where Enter starts a new line and
 /// only the button sends.
 pub fn types_on_screen() -> bool {
-    (window().match_media("(pointer: coarse)").ok().flatten()).is_some_and(|query| query.matches())
+    matches("(pointer: coarse)")
+}
+
+/// Whether the page is as narrow as a phone's, where `style/layout.css`
+/// draws the sidebar as a sheet over the thread.
+pub fn is_narrow() -> bool {
+    matches("(max-width: 48rem)")
+}
+
+fn matches(media: &str) -> bool {
+    (window().match_media(media).ok().flatten()).is_some_and(|query| query.matches())
 }

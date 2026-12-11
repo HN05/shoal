@@ -131,9 +131,9 @@ pub fn ActionButton(action: Action) -> impl IntoView {
 #[component]
 pub fn NavToggle() -> impl IntoView {
     let shell = Shell::expect();
-    let toggle = move |_| {
-        shell.nav_hidden.update(|hidden| *hidden = !*hidden);
-        shell.nav_sheet.update(|shown| *shown = !*shown);
+    let toggle = move |_| match browser::is_narrow() {
+        true => shell.nav_sheet.update(|shown| *shown = !*shown),
+        false => shell.nav_hidden.update(|hidden| *hidden = !*hidden),
     };
     view! {
         <button class="icon-button nav-toggle" title="Toggle the sidebar" on:click=toggle>
