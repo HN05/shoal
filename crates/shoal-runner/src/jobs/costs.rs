@@ -38,7 +38,8 @@ impl Runner {
     }
 
     /// Record that `cause` cut the run of the claimed job `id` short, so
-    /// its estimate leaves it out.
+    /// its estimate counts it above its peak where it passed the estimate
+    /// and leaves it out otherwise.
     pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId, cause: JobStop) -> Result<()> {
         let (id, stop) = (id.clone(), RunStop::of_job(cause));
         self.store

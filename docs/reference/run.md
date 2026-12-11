@@ -89,7 +89,8 @@ for healthy readings and its memory, and runs again, so its caller sees a slow
 command rather than a failure. Build tools such as Cargo keep what they
 finished, so the rerun redoes only what was being built. The stop raises the
 command's estimate above what the stopped run reached, so it runs again only
-where that much fits, however often it was stopped.
+where that much fits, however often it was stopped. Any stop of a run past its
+estimate does the same, such as a pause past its limit or `shoal stop`.
 
 A stopped command runs again only once Shoal has verified that no process of
 the stopped run survives. Otherwise it exits non-zero, saying so, and

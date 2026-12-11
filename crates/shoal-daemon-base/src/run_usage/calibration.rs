@@ -1,7 +1,5 @@
 use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration, Margin};
 
-use super::RunStop;
-
 /// How many of a key's latest whole runs its central prediction reads.
 pub(super) const CENTRAL_RUNS: usize = 20;
 
@@ -23,23 +21,23 @@ const COVERED: f64 = 0.9;
 pub(super) enum Observation {
     /// A whole run, which needed what it reached.
     Exact(u64),
-    /// A run protection stopped or the OOM killer hit past the estimate
-    /// it was admitted at, which needed more than it reached.
+    /// A run cut short or hit by the OOM killer past the estimate it was
+    /// admitted at, which needed more than it reached.
     AtLeast(u64),
 }
 
 impl Observation {
-    /// What the memory of `ran` tells. A protection stop or an OOM kill
-    /// tells that it needed more only where its peak passed the estimate
-    /// it was admitted at, or where it had none: protection stops by rank,
-    /// not by who overran, so a run within its estimate tells nothing, as
-    /// one something else cut short does.
+    /// What the memory of `ran` tells. A run cut short or hit by the OOM
+    /// killer, whatever stopped it, tells that it needed more only where
+    /// its peak passed the estimate it was admitted at, or where it had
+    /// none: Shoal stops by rank, not by who overran, so a run within its
+    /// estimate tells nothing.
     fn of(ran: &Ran) -> Option<Self> {
-        if ran.oom_killed || ran.stop == Some(RunStop::Protection) {
-            let overran = ran.estimate.is_none_or(|estimate| ran.peak > estimate);
-            return overran.then_some(Self::AtLeast(ran.peak));
+        if ran.whole && !ran.oom_killed {
+            return Some(Self::Exact(ran.peak));
         }
-        ran.whole.then_some(Self::Exact(ran.peak))
+        let overran = ran.estimate.is_none_or(|estimate| ran.peak > estimate);
+        overran.then_some(Self::AtLeast(ran.peak))
     }
 
     /// What a run that took `seconds` of its own time tells of how long
@@ -157,7 +155,6 @@ pub(super) struct Ran {
     pub(super) active: Option<u64>,
     pub(super) whole: bool,
     pub(super) oom_killed: bool,
-    pub(super) stop: Option<RunStop>,
 }
 
 impl Measure {

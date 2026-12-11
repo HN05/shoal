@@ -80,28 +80,28 @@ async fn a_job_counts_at_what_its_kept_runs_estimate() {
 }
 
 #[tokio::test]
-async fn a_run_cut_short_leaves_the_cost_and_a_protection_stop_raises_it() {
+async fn a_run_cut_short_within_the_cost_leaves_it_and_one_past_it_raises_it() {
     let fixture = Fixture::new("").await;
     let rust = queued("ci.yml", "rust");
     end_runs(&fixture, 0, &rust, &[10 * GIB, 10 * GIB]).await;
 
-    let stopped = claimed(&fixture, 2, &rust, 20 * GIB).await;
-    fixture
-        .runner
-        .mark_job_cut_short(&stopped.id, JobStop::Stop)
-        .await
-        .unwrap();
-    fixture.runner.record_job_usage(&stopped).await.unwrap();
-    assert_eq!(cost(&fixture, &rust).await, Some(10 << 30));
-
-    let overloaded = claimed(&fixture, 3, &rust, 14 * GIB).await;
+    let within = claimed(&fixture, 2, &rust, 8 * GIB).await;
     let protection = JobStop::Overload(shoal_protocol::agent_ends::Load::Memory);
     fixture
         .runner
-        .mark_job_cut_short(&overloaded.id, protection)
+        .mark_job_cut_short(&within.id, protection)
         .await
         .unwrap();
-    fixture.runner.record_job_usage(&overloaded).await.unwrap();
+    fixture.runner.record_job_usage(&within).await.unwrap();
+    assert_eq!(cost(&fixture, &rust).await, Some(10 << 30));
+
+    let past = claimed(&fixture, 3, &rust, 14 * GIB).await;
+    fixture
+        .runner
+        .mark_job_cut_short(&past.id, JobStop::Stop)
+        .await
+        .unwrap();
+    fixture.runner.record_job_usage(&past).await.unwrap();
     let raised = cost(&fixture, &rust).await;
     assert!(raised > Some(14 << 30), "{raised:?}");
 }

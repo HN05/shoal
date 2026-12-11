@@ -23,7 +23,6 @@ impl RunHistory {
             active: Some(active(run.duration.as_secs(), &pauses)),
             whole: run.whole,
             oom_killed: run.oom_killed,
-            stop: run.stop,
         };
         if Measure::Memory.observe(ran).is_some() {
             self.0.push((key.clone(), ran));

@@ -507,20 +507,18 @@ every running build to end instead would never end beside a long-lived build,
 such as a server run through `shoal run`. `shoal queue` names each waiting
 build's estimate, its margin, and whose runs and errors set them.
 
-A stop past the estimate is a misprediction. A run that protection stopped,
-or whose process the kernel's OOM killer killed, after its peak passed the
-estimate it was admitted at, needed more than it reached, so its peak is a
-lower bound on what the job needs. So did one admitted without an estimate,
-whose peak is the only evidence. A run stopped within its estimate tells
-nothing: protection stops by rank, not by who overran, so it may have been
-stopped for work beside it. Until a later whole run says what it needs,
-the central prediction is at least the highest such peak. The margin comes
-from the job's errors as for any run, and the stop's error joins them, so it
-stays higher after a whole run follows. The next admission then waits for
-more than the stopped run reached, rather than admitting the job where it was
-stopped again. A run cut short for
-any other reason, such as `shoal stop` or the machine's sleep, says nothing of
-what the job needs, and the estimate leaves it out.
+A stop past the estimate is a misprediction. A run whose peak passed the
+estimate it was admitted at needed more than it reached, whatever ended it:
+protection, higher-ranked work, a pause past its limit, the kernel's OOM
+killer, `shoal stop` or the machine's sleep. Its peak is a lower bound on what
+the job needs. So is the peak of one admitted without an estimate, the only
+evidence it leaves. A run stopped within its estimate tells nothing: Shoal
+stops by rank, not by who overran, so it may have been stopped for work beside
+it. Until a later whole run says what it needs, the central prediction is at
+least the highest such peak. The margin comes from the job's errors as for any
+run, and the stop's miss joins them, so it stays higher after a whole run
+follows. The next admission then waits for the stopped peak plus the margin,
+rather than admitting the job where it was stopped again.
 
 A peak counts what the job swapped out at full size. Without the pressure that
 swapped it out, it would have stayed in memory.
@@ -618,8 +616,8 @@ change a test filter on almost every run, and a narrow filter uses about what
 the whole package does, since the filter applies after the build. A median
 rather than a high percentile lets the narrow runs that agents mostly make set
 the price, so one run of the whole workspace does not hold back every new
-filter. Protection stops a run that turns out bigger, which raises its
-estimate and runs again.
+filter. A run that turns out bigger and is stopped past its estimate raises
+the estimate and runs again.
 
 A configured command without runs, and arguments whose family has no whole
 runs, take the median of the central predictions of the repository's commands

@@ -107,50 +107,42 @@ fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
 }
 
 /// A run that reached 5 bytes, admitted at `estimate`.
-fn ran(estimate: Option<u64>, whole: bool, oom_killed: bool, stop: Option<RunStop>) -> Ran {
+fn ran(estimate: Option<u64>, whole: bool, oom_killed: bool) -> Ran {
     Ran {
         peak: 5,
         estimate,
         active: None,
         whole,
         oom_killed,
-        stop,
     }
 }
 
 #[test]
-fn a_run_tells_by_how_it_ended() {
-    let protection = Some(RunStop::Protection);
-    assert_eq!(
-        Observation::of(&ran(Some(5), true, false, None)),
-        Some(Observation::Exact(5))
-    );
-    assert_eq!(
-        Observation::of(&ran(Some(4), false, true, None)),
-        Some(Observation::AtLeast(5))
-    );
-    assert_eq!(
-        Observation::of(&ran(Some(4), false, false, protection)),
-        Some(Observation::AtLeast(5))
-    );
-    for stop in [RunStop::Displaced, RunStop::LongPause, RunStop::Other] {
+fn a_whole_run_tells_what_it_reached_within_its_estimate_or_past_it() {
+    for estimate in [Some(5), Some(4), None] {
         assert_eq!(
-            Observation::of(&ran(Some(4), false, false, Some(stop))),
-            None
+            Observation::of(&ran(estimate, true, false)),
+            Some(Observation::Exact(5))
+        );
+    }
+}
+
+#[test]
+fn a_run_cut_short_or_oom_killed_past_its_estimate_needed_more() {
+    for (whole, oom_killed) in [(false, false), (false, true), (true, true)] {
+        assert_eq!(
+            Observation::of(&ran(Some(4), whole, oom_killed)),
+            Some(Observation::AtLeast(5))
         );
     }
 }
 
 #[test]
 fn a_stop_within_the_estimate_tells_nothing_and_one_without_an_estimate_overran() {
-    let protection = Some(RunStop::Protection);
+    assert_eq!(Observation::of(&ran(Some(5), false, false)), None);
+    assert_eq!(Observation::of(&ran(Some(8), false, true)), None);
     assert_eq!(
-        Observation::of(&ran(Some(5), false, false, protection)),
-        None
-    );
-    assert_eq!(Observation::of(&ran(Some(8), false, true, None)), None);
-    assert_eq!(
-        Observation::of(&ran(None, false, false, protection)),
+        Observation::of(&ran(None, false, false)),
         Some(Observation::AtLeast(5))
     );
 }
@@ -240,6 +232,26 @@ proptest::proptest! {
         };
         let past = errors.iter().filter(|error| **error > share).count();
         proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {share}");
+    }
+
+    /// A run past the estimate it was admitted at, however it ended
+    /// short, never leaves the next estimate below its peak.
+    #[test]
+    fn a_run_past_its_estimate_never_leaves_the_next_below_its_peak(
+        mut history in histories(),
+        over in 1..16 * GIB,
+        oom_killed in proptest::bool::ANY,
+    ) {
+        let admitted = own_estimate(&history).map(|estimate| estimate.memory);
+        let peak = admitted.unwrap_or(0) + over;
+        let ran = Ran { peak, estimate: admitted, active: None, whole: oom_killed, oom_killed };
+        let observed = Measure::Memory.observe(ran);
+        proptest::prop_assert_eq!(observed, Some(Observation::AtLeast(peak)));
+        history.0.extend(observed);
+        let Some(next) = own_estimate(&history) else {
+            return Ok(());
+        };
+        proptest::prop_assert!(next.memory >= peak, "{next:?} below {peak}");
     }
 }
 

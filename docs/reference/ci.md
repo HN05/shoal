@@ -433,13 +433,14 @@ workflow and job name:
   as a share of it. The margin covers nine in ten of the job's latest such
   errors, and at least nothing. A job with fewer than 10 errors borrows those
   of every job and command of its repository.
-- A run that load protection stopped, or whose process the kernel's OOM killer
-  killed, needed more than it reached. Until a whole run follows, the central
-  prediction is at least its peak, and the margin at least the share by which
-  it passed its prediction. Its error stays among the job's errors. A
-  stopped job thus waits for more than it reached before it starts again.
-- A run that another stop cut short counts for nothing, such as a stop by
-  `shoal stop`, a sleep or a shutdown.
+- A run stopped or killed by the kernel's OOM killer after its peak passed the
+  estimate it started at needed more than it reached, whatever stopped it,
+  such as load protection, `shoal stop`, a sleep or a shutdown. Until a whole
+  run follows, the central prediction is at least its peak, and the margin at
+  least the share by which it passed its prediction. Its error stays among the
+  job's errors. A stopped job thus waits for more than it reached before it
+  starts again.
+- A run stopped within its estimate counts for nothing.
 - A runner that ends without taking its job records no run: one GitHub
   registered whose hook reported no job, or a `forgejo-runner` whose job's log
   names no runner of this machine.

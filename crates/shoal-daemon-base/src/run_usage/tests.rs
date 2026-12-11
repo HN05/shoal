@@ -212,17 +212,42 @@ fn a_run_the_oom_killer_hit_bounds_the_estimate_from_below() {
 }
 
 #[test]
-fn a_run_another_stop_cut_short_counts_for_nothing() {
+fn a_run_cut_short_within_its_estimate_counts_for_nothing() {
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (0..3).map(|at| run(at, 4 * GIB)));
     let cut_short = RunUsage {
         whole: false,
+        estimate: Some(32 * GIB),
         stop: Some(RunStop::Other),
         ..run(3, 30 * GIB)
     };
     record(db, [cut_short]);
     assert_eq!(memory(db), Some(4 * GIB));
+}
+
+#[test]
+fn every_stop_past_the_estimate_raises_the_next_above_its_peak() {
+    const MIB: u64 = 1 << 20;
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    record(db, (0..4).map(|at| run(at, 6_861 * MIB)));
+    let stops = [
+        (RunStop::Displaced, 10_957 * MIB),
+        (RunStop::LongPause, 11_162 * MIB),
+        (RunStop::Other, 10_650 * MIB),
+    ];
+    for (at, (stop, peak)) in (10..).zip(stops) {
+        let stopped = RunUsage {
+            whole: false,
+            estimate: Some(6_861 * MIB),
+            stop: Some(stop),
+            ..run(at, peak)
+        };
+        record(db, [stopped]);
+        let next = memory(db);
+        assert!(next > Some(peak), "after {stop:?} at {peak}: {next:?}");
+    }
 }
 
 #[test]
@@ -378,8 +403,9 @@ pub(super) fn runs() -> Vec<StoredRuns> {
     serde_json::from_value(runs).unwrap()
 }
 
-/// A run that ended at `ended_at` seconds, which an estimate reads when
-/// `observed`, as a whole run, and a median when `timed` too.
+/// A run that ended at `ended_at` seconds, within its estimate, which an
+/// estimate reads when `observed`, as a whole run, and a median when
+/// `timed` too.
 fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
     StoredRun {
         ended_at: UnixTime::from_seconds(ended_at),
@@ -387,7 +413,7 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         duration: timed.then_some(1),
         whole: observed,
         oom_killed: false,
-        estimate: None,
+        estimate: Some(GIB),
         pauses: Vec::new(),
         stop: None,
     }

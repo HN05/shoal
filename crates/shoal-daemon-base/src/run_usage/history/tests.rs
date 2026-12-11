@@ -52,15 +52,15 @@ enum Ended {
 }
 
 /// The run that ended at `ended_at` seconds, reaching `gib` GiB, as `ended`
-/// says.
-fn run(ended_at: i64, gib: u64, ended: Ended) -> RunUsage {
+/// says, admitted at `estimate` GiB.
+fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage {
     RunUsage {
         ended_at: UnixTime::from_seconds(1_000_000 + ended_at),
         peak_memory: gib * GIB / 4,
         duration: Duration::from_secs(60),
         whole: matches!(ended, Ended::Whole),
         oom_killed: matches!(ended, Ended::OomKilled),
-        estimate: None,
+        estimate: estimate.map(|estimate| estimate * GIB / 4),
         pauses: Vec::new(),
         stop: match ended {
             Ended::Protection => Some(RunStop::Protection),
@@ -79,10 +79,15 @@ fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
         1 => Just(Ended::OomKilled),
         1 => Just(Ended::Cut),
     ];
-    let generated = (0..7usize, 0..64u64, ended);
+    let generated = (0..7usize, 0..64u64, ended, proptest::option::of(0..64u64));
     proptest::collection::vec(generated, 0..60).prop_map(|runs| {
         (runs.into_iter().enumerate())
-            .map(|(at, (key, gib, ended))| (keys()[key].clone(), run(at as i64 * 60, gib, ended)))
+            .map(|(at, (key, gib, ended, estimate))| {
+                (
+                    keys()[key].clone(),
+                    run(at as i64 * 60, gib, ended, estimate),
+                )
+            })
             .collect()
     })
 }

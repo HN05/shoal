@@ -129,7 +129,6 @@ impl StoredRun {
             active: (self.duration).map(|duration| active(duration, &self.pauses)),
             whole: self.whole,
             oom_killed: self.oom_killed,
-            stop: self.stop,
         })
     }
 
