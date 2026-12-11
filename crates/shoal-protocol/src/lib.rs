@@ -82,6 +82,7 @@ pub mod time;
 pub mod transcripts;
 pub mod transfer;
 pub mod triggers;
+pub mod usage;
 pub mod validate;
 pub mod views;
 

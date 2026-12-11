@@ -1,12 +1,12 @@
 //! A usage record is the body of its entry of the change log's usage class,
 //! and never holds the time or space that the entry's header gives.
-use agent_sessions::TokenUsage;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
 };
+use shoal_protocol::usage::Tokens;
 
 shoal_store::stored_record! {
     /// One model response's usage, as the body of its usage entry keeps it.
@@ -105,38 +105,6 @@ pub enum Login {
     Subscription,
     ApiKey,
     Gateway,
-}
-
-/// The tokens of one response, each counted once: the input splits into
-/// what the cache did not hold, what it read and what it wrote for each
-/// lifetime.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Tokens {
-    pub uncached: u64,
-    pub cache_read: u64,
-    pub cache_write_5m: u64,
-    pub cache_write_1h: u64,
-    /// Every output token, reasoning included.
-    pub output: u64,
-    pub reasoning: u64,
-}
-
-impl Tokens {
-    /// The tokens `usage` reports, whose input counts the cache's reads and
-    /// writes too.
-    pub fn of(usage: &TokenUsage) -> Self {
-        let cache_write_1h = usage.cache_write_1h.min(usage.cache_write);
-        Self {
-            uncached: (usage.input)
-                .saturating_sub(usage.cache_read)
-                .saturating_sub(usage.cache_write),
-            cache_read: usage.cache_read,
-            cache_write_5m: usage.cache_write - cache_write_1h,
-            cache_write_1h,
-            output: usage.output,
-            reasoning: usage.reasoning,
-        }
-    }
 }
 
 #[cfg(test)]

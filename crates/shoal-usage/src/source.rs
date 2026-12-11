@@ -1,11 +1,12 @@
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, member_ids::MemberId,
 };
+use shoal_protocol::usage::Tokens;
 use shoal_time::UnixTime;
 
 use crate::entries::Made;
 use crate::reading::Response;
-use crate::record::{Account, Tokens, Tool, Usage};
+use crate::record::{Account, Tool, Usage};
 
 /// What each record of one session holds beside its response, which its
 /// reader knows rather than its files.

@@ -109,7 +109,7 @@ async fn a_turn_end_records_each_response_of_the_agents_session() {
         mode: "worker".to_owned(),
         origin: Some(fixture.root.path().join("app").display().to_string()),
         account: None,
-        tokens: crate::record::Tokens {
+        tokens: shoal_protocol::usage::Tokens {
             uncached: 5,
             output: 21,
             ..Default::default()
