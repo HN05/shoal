@@ -380,3 +380,21 @@ fn a_claim_that_does_not_fit_leaves_the_runs_it_kept_to_later_claims() {
     );
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
 }
+
+#[test]
+fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
+    let (low, between, normal, urgent) = (
+        band(Priority::LOW, Tier::New),
+        band(Priority::LOW, Tier::Checking),
+        band(Priority::NORMAL, Tier::New),
+        band(Priority::URGENT, Tier::New),
+    );
+    let givers = vec![run("large", normal, 4 * GIB), run("small", low, GIB)];
+    let mut budget = Budget::new((2 * GIB, 0), givers);
+    assert_eq!(budget.claim(between, 2 * GIB), Ok(()));
+    assert_eq!(displaced(budget.clone()), vec![Giving::Run("small".into())]);
+    assert_eq!(
+        budget.claim_displaces((urgent, 2 * GIB), None, false),
+        Ok(true)
+    );
+}

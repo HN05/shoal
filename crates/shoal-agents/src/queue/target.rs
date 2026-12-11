@@ -4,7 +4,10 @@
 //! `docs/design/queue.md` gives the rules and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::rank::Band;
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 /// Running work that gives its memory back when it falls out of the target
 /// set.
@@ -209,9 +212,10 @@ impl Budget {
 
     /// Whether the claim of `cost` for work of `band` expected to take
     /// `runs_for` that a won pooled task makes would have running work give
-    /// its memory back: it claims as [`Self::claim_guarded`] does, or takes
-    /// all that is left where `first` lets work that does not fit start.
-    /// Fails with what is left where neither holds. Changes nothing.
+    /// its memory back that keeps it without the claim: it claims as
+    /// [`Self::claim_guarded`] does, or takes all that is left where `first`
+    /// lets work that does not fit start. Fails with what is left where
+    /// neither holds. Changes nothing.
     pub fn claim_displaces(
         &self,
         (band, cost): (Band, u64),
@@ -226,7 +230,10 @@ impl Budget {
             won.guard(runs_for);
             won.claim_all(band);
         }
-        Ok(won.displaced().len() > self.clone().displaced().len())
+        let without: HashSet<Giving> = (self.clone().displaced().into_iter())
+            .map(|giver| giver.work)
+            .collect();
+        Ok((won.displaced().iter()).any(|giver| !without.contains(&giver.work)))
     }
 
     /// The givers that fall out of the target set, which give their memory
