@@ -299,7 +299,6 @@ impl ForgeRepo {
         Ok(fetched.decoded())
     }
 
-    /// [`Self::within_limit`]'s response with its body kept as bytes.
     async fn fetch_within_limit(&self, account: &Account, request: &Request) -> Result<Fetched> {
         if request.changes {
             account.require_login(self)?;

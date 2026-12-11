@@ -19,8 +19,6 @@ fn diff_reply() -> Reply {
     (200, vec!["Content-Type: text/plain".into()], DIFF.to_vec())
 }
 
-/// PR 12's diff as `kind`'s forge, which `server` stands in for, serves
-/// it.
 async fn read(server: &Server, kind: ForgeKind) -> Result<Vec<u8>> {
     let repo = repo_on(server, kind, "team/repo");
     let pull = ItemRef::in_repository(&repo, LinkKind::Pr, &ItemInput::Number(12))?;
