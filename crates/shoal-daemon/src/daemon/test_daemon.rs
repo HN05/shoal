@@ -72,6 +72,11 @@ impl TestDaemon {
         self.accepting = accept(&self.manager);
     }
 
+    /// The credential this daemon run gives its gateway.
+    pub fn gateway_credential(&self) -> shoal_protocol::devices::GatewayCredential {
+        self.manager.gateway.clone()
+    }
+
     pub async fn scope_token(&self, workspace: &Workspace) -> ScopeToken {
         self.manager
             .spaces

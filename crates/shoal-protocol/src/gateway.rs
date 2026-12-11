@@ -1,13 +1,58 @@
-//! What the daemon gives the gateway it starts, as
-//! `docs/design/gateway.md` describes.
+//! What the daemon gives the gateway it starts, and the gateway's API as an
+//! app reads it, as `docs/design/gateway.md` describes.
 use std::{fmt, net::SocketAddr, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::device_ids::DeviceId;
 use shoal_states::text_key;
 
-use crate::devices::{GatewayCredential, secret};
+use crate::{
+    devices::{AccessToken, DeviceTokens, GatewayCredential, RenewalToken, secret},
+    time::UnixTime,
+};
+
+/// Where the gateway serves each part of its API.
+pub mod paths {
+    /// Where an app starts a sign-in, in a popup or a web authentication
+    /// session.
+    pub const AUTHORIZE: &str = "/authorize";
+    /// Where the provider returns a sign-in.
+    pub const CALLBACK: &str = "/callback";
+    /// Where the approval page posts the user's decision.
+    pub const APPROVE: &str = "/approve";
+    /// Where an app exchanges its code, or its renewal token, for tokens.
+    pub const TOKEN: &str = "/token";
+    /// Where an app opens a WebSocket that carries one connection to Shoal.
+    pub const RELAY: &str = "/relay";
+}
+
+/// The tokens the gateway's token endpoint answers with, as OAuth names
+/// them, with the device they belong to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TokenAnswer {
+    pub access_token: AccessToken,
+    /// Always `Bearer`.
+    pub token_type: String,
+    /// The seconds the access token lasts.
+    pub expires_in: u64,
+    pub refresh_token: RenewalToken,
+    pub device: DeviceId,
+}
+
+impl TokenAnswer {
+    /// `tokens` as answered at `now`.
+    pub fn of(tokens: DeviceTokens, now: UnixTime) -> Self {
+        Self {
+            expires_in: tokens.access_expires_at.duration_since(now).as_secs(),
+            access_token: tokens.access,
+            token_type: "Bearer".into(),
+            refresh_token: tokens.renewal,
+            device: tokens.device,
+        }
+    }
+}
 
 /// An `http` or `https` URL without a query or fragment, such as the
 /// gateway's public address or its provider's issuer.

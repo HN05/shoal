@@ -353,6 +353,10 @@ dependencies = [
     "shoal-text",
 ]
 
+[shoal-gateway]
+dependencies = ["shoal-client", "shoal-http", "shoal-protocol"]
+dev-dependencies = ["shoal-core", "shoal-daemon"]
+
 [shoal-resolver]
 dependencies = [
     "shoal-daemon-base",

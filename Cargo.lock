@@ -5201,6 +5201,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-gateway"
+version = "0.27.4"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "proptest",
+ "ring",
+ "serde",
+ "serde_json",
+ "shoal-client",
+ "shoal-core",
+ "shoal-daemon",
+ "shoal-http",
+ "shoal-protocol",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "shoal-git"
 version = "0.1.0"
 dependencies = [

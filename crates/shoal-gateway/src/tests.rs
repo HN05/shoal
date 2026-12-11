@@ -1,0 +1,251 @@
+//! The gateway end to end: an app on another origin signs in through it,
+//! with a stand-in provider.
+use std::collections::HashMap;
+
+use shoal_daemon::test_daemon::TestDaemon;
+use shoal_http::{Method, header};
+use shoal_protocol::gateway::{Settings, TokenAnswer, WebUrl};
+
+use super::*;
+
+mod provider;
+
+const ORIGIN: &str = "https://quay.example.com";
+const REDIRECT: &str = "https://quay.example.com/signed-in";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+/// A daemon, the provider and a gateway between them and an app.
+struct Fixture {
+    daemon: TestDaemon,
+    provider: provider::StandIn,
+    gateway: String,
+    http: shoal_http::Client,
+}
+
+/// Where a step of the sign-in sent the browser.
+enum Step {
+    Redirected(String),
+    Page(String),
+}
+
+impl Fixture {
+    /// A gateway that lets `HN05` in, whose provider signs `account` in.
+    async fn start(account: &str) -> Self {
+        let daemon = TestDaemon::start().await;
+        let provider = provider::StandIn::start(account).await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let gateway = format!("http://{}", listener.local_addr().unwrap());
+        let settings = Settings {
+            listen: listener.local_addr().unwrap(),
+            url: gateway.parse::<WebUrl>().unwrap(),
+            accounts: vec!["HN05".into()],
+            provider: shoal_protocol::gateway::Provider {
+                issuer: provider.issuer.parse().unwrap(),
+                client_id: provider::CLIENT_ID.into(),
+                client_secret: provider::CLIENT_SECRET.to_owned().into(),
+            },
+        };
+        let startup = Startup {
+            credential: daemon.gateway_credential(),
+            settings,
+        };
+        let http = shoal_http::Client::new(&shoal_http::Proxies::from_variables(|_| None)).unwrap();
+        let paths = daemon.manager.paths.clone();
+        tokio::spawn(serve(paths, http.clone(), startup, listener));
+        Self {
+            daemon,
+            provider,
+            gateway,
+            http,
+        }
+    }
+
+    /// Where a GET of `url` sends the browser.
+    async fn get(&self, url: &str) -> Step {
+        let request = self.http.request(Method::GET, url).build().unwrap();
+        self.step(request).await
+    }
+
+    /// Where posting `form` to `url` from `origin` sends the browser.
+    async fn post(
+        &self,
+        url: &str,
+        form: &[(&str, &str)],
+        origin: Option<&str>,
+    ) -> shoal_http::Response {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form)
+            .finish();
+        let mut request = (self.http.request(Method::POST, url))
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(body);
+        if let Some(origin) = origin {
+            request = request.header(header::ORIGIN, origin);
+        }
+        self.http.send(request.build().unwrap()).await.unwrap()
+    }
+
+    async fn step(&self, request: shoal_http::Request) -> Step {
+        let response = self.http.send(request).await.unwrap();
+        if let Some(location) = response.headers().get(header::LOCATION) {
+            return Step::Redirected(location.to_str().unwrap().to_owned());
+        }
+        let body = shoal_http::read_body(response, 1 << 20).await.unwrap();
+        Step::Page(String::from_utf8(body).unwrap())
+    }
+
+    /// Start a sign-in from the app and follow it through the provider back
+    /// to the gateway, to where the gateway then sends the browser.
+    async fn sign_in(&self) -> Step {
+        let mut authorize = url::Url::parse(&format!("{}/authorize", self.gateway)).unwrap();
+        authorize.query_pairs_mut().extend_pairs([
+            ("client_id", ORIGIN),
+            ("redirect_uri", REDIRECT),
+            ("response_type", "code"),
+            ("code_challenge", &random::challenge_of(VERIFIER)),
+            ("code_challenge_method", "S256"),
+            ("state", "app-state"),
+            ("device_name", "Quay in Firefox"),
+        ]);
+        let Step::Redirected(to_provider) = self.get(authorize.as_str()).await else {
+            panic!("the gateway sent the browser nowhere");
+        };
+        assert!(
+            to_provider.starts_with(&self.provider.issuer),
+            "{to_provider}"
+        );
+        let Step::Redirected(back) = self.get(&to_provider).await else {
+            panic!("the provider sent the browser nowhere");
+        };
+        self.get(&back).await
+    }
+
+    /// Decide `decision` on the approval `page` shows.
+    async fn decide(&self, page: &str, decision: &str) -> String {
+        let token = page
+            .split(r#"name="approval" value=""#)
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("no approval form in {page}"));
+        let approve = format!("{}/approve", self.gateway);
+        let form = [("approval", token), ("decision", decision)];
+        let response = self.post(&approve, &form, None).await;
+        let location = &response.headers()[header::LOCATION];
+        location.to_str().unwrap().to_owned()
+    }
+
+    /// The tokens the code `redirect` carries buys from the app's origin.
+    async fn tokens(&self, redirect: &str) -> TokenAnswer {
+        let code = returned(redirect)["code"].clone();
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("code_verifier", VERIFIER),
+            ("redirect_uri", REDIRECT),
+            ("client_id", ORIGIN),
+        ];
+        let response = self
+            .post(&format!("{}/token", self.gateway), &form, Some(ORIGIN))
+            .await;
+        let allowed = &response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN];
+        assert_eq!(allowed, ORIGIN);
+        let body = shoal_http::read_body(response, 1 << 20).await.unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+}
+
+/// The query the app's redirect `location` carries back.
+fn returned(location: &str) -> HashMap<String, String> {
+    assert!(location.starts_with(REDIRECT), "{location}");
+    let url = url::Url::parse(location).unwrap();
+    url.query_pairs().into_owned().collect()
+}
+
+#[tokio::test]
+async fn an_app_on_another_origin_signs_in_and_approves_its_client() {
+    let fixture = Fixture::start("HN05").await;
+
+    let Step::Page(approval) = fixture.sign_in().await else {
+        panic!("a new client's sign-in asks for approval");
+    };
+    assert!(approval.contains("Allow quay.example.com"), "{approval}");
+    let redirect = fixture.decide(&approval, "allow").await;
+    assert_eq!(returned(&redirect)["state"], "app-state");
+    let tokens = fixture.tokens(&redirect).await;
+
+    let devices = fixture.daemon.manager.devices.list();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].devices[0].id, tokens.device);
+}
+
+#[tokio::test]
+async fn a_second_sign_in_from_an_approved_client_asks_nothing() {
+    let fixture = Fixture::start("HN05").await;
+    let Step::Page(approval) = fixture.sign_in().await else {
+        panic!("a new client's sign-in asks for approval");
+    };
+    fixture.decide(&approval, "allow").await;
+
+    let Step::Redirected(redirect) = fixture.sign_in().await else {
+        panic!("an approved client's sign-in asks again");
+    };
+    let first = fixture.tokens(&redirect).await;
+    let renewal = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", first.refresh_token.expose()),
+    ];
+    let token = format!("{}/token", fixture.gateway);
+    let renewed = fixture.post(&token, &renewal, Some(ORIGIN)).await;
+    assert_eq!(renewed.status(), 200);
+}
+
+#[tokio::test]
+async fn an_account_outside_the_list_is_refused() {
+    let fixture = Fixture::start("intruder").await;
+
+    let Step::Redirected(redirect) = fixture.sign_in().await else {
+        panic!("the refusal returns to the app");
+    };
+
+    let returned = returned(&redirect);
+    assert_eq!(returned["error"], "access_denied");
+    assert!(
+        returned["error_description"].contains("intruder"),
+        "{returned:?}"
+    );
+    assert!(fixture.daemon.manager.devices.list().is_empty());
+}
+
+#[tokio::test]
+async fn a_client_the_user_denies_is_recorded_nowhere_and_asked_again() {
+    let fixture = Fixture::start("HN05").await;
+    let Step::Page(approval) = fixture.sign_in().await else {
+        panic!("a new client's sign-in asks for approval");
+    };
+
+    let redirect = fixture.decide(&approval, "deny").await;
+
+    assert_eq!(returned(&redirect)["error"], "access_denied");
+    assert!(fixture.daemon.manager.devices.list().is_empty());
+    assert!(matches!(fixture.sign_in().await, Step::Page(_)));
+}
+
+#[tokio::test]
+async fn a_page_of_an_unapproved_origin_reads_no_tokens() {
+    let fixture = Fixture::start("HN05").await;
+    let token = format!("{}/token", fixture.gateway);
+    let form = [("grant_type", "refresh_token"), ("refresh_token", "x")];
+
+    let refused = fixture
+        .post(&token, &form, Some("https://evil.example.com"))
+        .await;
+
+    assert_eq!(refused.status(), 403);
+    assert!(
+        refused
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+}
