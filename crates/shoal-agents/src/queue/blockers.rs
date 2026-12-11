@@ -359,10 +359,9 @@ impl Agents {
             }
             BlockerKind::Space => {
                 let id = SpaceId::from(target);
-                let query = id.clone();
-                match shoal_store::spaces::find_workspace(&self.store.state(), &query)? {
-                    Some(workspace) => self.workspace_progress(daemon, workspace).await,
-                    None => self.space_progress_elsewhere(daemon, directory, &id).await,
+                match self.held_space_progress(daemon, &id).await? {
+                    Some(progress) => Ok(progress),
+                    None => Ok(self.space_progress_elsewhere(daemon, directory, &id).await),
                 }
             }
             // The row goes once the setup is done. Its workspace is the one
@@ -414,22 +413,58 @@ impl Agents {
         }))
     }
 
-    /// A chat here is done once it records completion. A space this
-    /// machine does not hold stands as the hub's `directory` lists it.
+    /// How the space `id` stands as a blocker, where this machine holds
+    /// it: a workspace done at its current HEAD, and a chat once it
+    /// records completion. None for a space this machine does not hold.
+    async fn held_space_progress(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Option<Progress>> {
+        let workspace = shoal_store::spaces::find_workspace(&self.store.state(), id)?;
+        if let Some(workspace) = workspace {
+            return Ok(Some(self.workspace_progress(daemon, workspace).await?));
+        }
+        Ok(daemon
+            .spaces()
+            .find_space(id)
+            .await?
+            .map(|chat| match chat.completion {
+                Some(_) => Progress::Complete,
+                None => Progress::Waiting(chat.name.into()),
+            }))
+    }
+
+    /// Whether the space `id`, which a launch of another machine waits for,
+    /// is done here, as [`Self::held_space_progress`] judges it.
+    pub async fn done_here(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
+        let progress = self.held_space_progress(daemon, id).await?;
+        Ok(matches!(
+            progress,
+            Some(Progress::Done(_) | Progress::Complete)
+        ))
+    }
+
+    /// A space this machine does not hold stands as the hub's `directory`
+    /// lists it, but is done only once its machine says it is done at its
+    /// current HEAD, which the directory does not show.
     async fn space_progress_elsewhere(
         &self,
         daemon: &dyn Daemon,
         directory: &Directory<'_>,
         id: &SpaceId,
-    ) -> Result<Progress> {
-        Ok(match daemon.spaces().find_space(id).await? {
-            Some(chat) if chat.completion.is_some() => Progress::Complete,
-            Some(chat) => Progress::Waiting(chat.name.into()),
-            None => {
-                let selector = SpaceSelector::id(id);
-                elsewhere::progress(id, directory.listed(&selector).await)
+    ) -> Progress {
+        let found = directory.listed(&SpaceSelector::id(id)).await;
+        let listed = found.as_ref().ok().copied().flatten().cloned();
+        match (elsewhere::progress(id, found), listed) {
+            (Progress::Done(name), Some(listed)) => {
+                match daemon.elsewhere().done_elsewhere(&listed).await {
+                    Ok(true) => Progress::Done(name),
+                    _ => Progress::Waiting(name),
+                }
             }
-        })
+            (progress, _) => progress,
+        }
     }
 
     /// What cleared the space or issue blocker `target` of a space in

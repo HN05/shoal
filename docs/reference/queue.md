@@ -569,11 +569,11 @@ blockers.
 
 On a machine joined to a hub, a blocker may be a space of any machine, or one
 that waits in the hub's pool, by its number or ID. Blockers do not decide
-where the start runs. A space of another machine clears once that machine
-records it done, and a pooled one is not done. Shoal reads how such spaces
-stand every 30 seconds, and they block while the hub cannot be reached. A
-start that goes to another machine waits for a queued agent of this one as
-the space the agent's entry starts in.
+where the start runs. A space of another machine clears once that machine says
+it is done at its current HEAD, and a pooled one is not done. Shoal reads how
+such spaces stand every 30 seconds, and they block while the hub cannot be
+reached. A start that goes to another machine waits for a queued agent of this
+one as the space the agent's entry starts in.
 
 ## List the queue
 

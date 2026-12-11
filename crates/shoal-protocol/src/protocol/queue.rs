@@ -118,6 +118,13 @@ pub enum QueueMethod {
     CancelPooled {
         space: SpaceSelector,
     },
+    /// Whether `space`, which a launch of another machine waits for, is
+    /// done: a workspace while its completion holds at its current HEAD,
+    /// which only its own machine reads. Answers with
+    /// [`super::Body::BlockerDone`].
+    BlockerDone {
+        space: SpaceSelector,
+    },
     /// Grant the start or CI job of `space`, while it waits in the hub's
     /// pool, to the machine `machine` names, else to the one the hub's
     /// placement policy picks among those that take it, which records it
@@ -129,6 +136,12 @@ pub enum QueueMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<crate::hub::MachineSelector>,
     },
+}
+
+/// How a space's machine answers [`QueueMethod::BlockerDone`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockerDone {
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -168,7 +181,8 @@ impl QueueMethod {
             | Self::QueueRetry { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::GrantPooled { .. } => Lifetime::Reply,
+            | Self::GrantPooled { .. }
+            | Self::BlockerDone { .. } => Lifetime::Reply,
             Self::AdmitCommand { .. } => Lifetime::Open,
         }
     }
@@ -177,7 +191,10 @@ impl QueueMethod {
 impl QueueMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListQueue | Self::ListQueueEverywhere | Self::QueuedPlan { .. } => true,
+            Self::ListQueue
+            | Self::ListQueueEverywhere
+            | Self::QueuedPlan { .. }
+            | Self::BlockerDone { .. } => true,
             Self::QueueAgent { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -197,7 +214,10 @@ impl QueueMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListQueue | Self::ListQueueEverywhere | Self::QueuedPlan { .. } => true,
+            Self::ListQueue
+            | Self::ListQueueEverywhere
+            | Self::QueuedPlan { .. }
+            | Self::BlockerDone { .. } => true,
             Self::QueueAgent { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -236,7 +256,8 @@ impl QueueMethod {
             | Self::AdmitCommand { .. }
             | Self::SetPriority { .. }
             | Self::CancelPooled { .. }
-            | Self::GrantPooled { .. } => None,
+            | Self::GrantPooled { .. }
+            | Self::BlockerDone { .. } => None,
         }
     }
 
@@ -259,6 +280,7 @@ impl QueueMethod {
             Self::SetPriority { .. }
             | Self::CancelPooled { .. }
             | Self::GrantPooled { .. }
+            | Self::BlockerDone { .. }
             | Self::ListQueue
             | Self::QueueRemove { .. }
             | Self::QueueStart { .. } => Forwarding::Online,
@@ -282,6 +304,7 @@ impl QueueMethod {
             Self::SetPriority { space, .. }
             | Self::CancelPooled { space }
             | Self::GrantPooled { space, .. }
+            | Self::BlockerDone { space }
             | Self::AdmitCommand { space, .. } => Some(Target::Space(space)),
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }

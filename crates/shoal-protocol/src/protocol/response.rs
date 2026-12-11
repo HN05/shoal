@@ -264,6 +264,7 @@ response_bodies! {
     PlaceOwnership(crate::sessions::PlaceOwnership),
     QueueEntry(crate::model::QueueEntry),
     StartedLaunch(Option<shoal_ids::space_ids::SpaceId>),
+    BlockerDone(super::BlockerDone),
     QueuedPlan(crate::model::QueuedPlan),
     Holds(Vec<crate::model::SpaceHold>),
     AttachedFiles(Vec<crate::files::AttachedFile>),

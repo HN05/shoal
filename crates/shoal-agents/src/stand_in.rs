@@ -152,6 +152,9 @@ pub(crate) struct State {
     /// The spaces the hub's directory lists on other machines and in its
     /// pool; none while the machine is in no hub.
     pub(crate) listed_elsewhere: Mutex<Option<Vec<shoal_protocol::hub::directory::Listed>>>,
+    /// The spaces the directory lists done on other machines whose machine
+    /// says they moved past their completion's HEAD.
+    pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
     /// The spaces with a request that waits for a decision.

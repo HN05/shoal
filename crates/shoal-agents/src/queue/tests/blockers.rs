@@ -192,6 +192,27 @@ async fn a_launch_waits_for_a_space_of_another_machine_until_the_directory_lists
 }
 
 #[tokio::test]
+async fn a_launch_waits_for_a_space_of_another_machine_listed_done_until_its_machine_confirms() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    let done = crate::queue::blockers::elsewhere::tests::listed("desk work", false, true);
+    let id = done.space.id.clone();
+    list_elsewhere(&fixture, vec![done]);
+    fixture
+        .recorded
+        .moved_past_done
+        .lock()
+        .unwrap()
+        .insert(id.clone());
+    let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(id.to_string())]).await;
+    dispatch(&fixture).await;
+    assert!(!started(&blocked.id), "a commit followed its completion");
+    fixture.recorded.moved_past_done.lock().unwrap().remove(&id);
+    dispatch(&fixture).await;
+    assert!(started(&blocked.id));
+}
+
+#[tokio::test]
 async fn a_launch_takes_a_space_another_machine_runs_by_its_number() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 1000);

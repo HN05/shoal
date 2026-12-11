@@ -89,7 +89,7 @@ pub use operations::OperationMethod;
 pub use permissions::PermissionMethod;
 pub use places::PlaceMethod;
 pub use ports::PortMethod;
-pub use queue::{QueueMethod, RetryStart};
+pub use queue::{BlockerDone, QueueMethod, RetryStart};
 pub use recovery::{RecoveryMethod, SavedPiece};
 pub use removal::{HeldPackageOf, QueuedLaunches, RemovalMethod, UntrackedProcesses};
 pub use repositories::RepositoryMethod;
