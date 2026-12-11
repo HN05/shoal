@@ -1,7 +1,7 @@
 use std::{any::TypeId, collections::BTreeSet, path::PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
-use clap::{Arg, ArgAction};
+use clap::{Arg, ArgAction, Command};
 use serde_json::Value;
 
 use super::py::{LINE, Names, Py, identifier};
@@ -41,7 +41,7 @@ impl Function {
     /// The function of `command`, at `path`, which returns `output`. `root`
     /// holds the arguments every command takes, which it leaves out.
     pub(super) fn of(
-        command: &clap::Command,
+        command: &Command,
         path: &[&str],
         root: &BTreeSet<String>,
         output: Py,
@@ -304,7 +304,9 @@ fn value_type(arg: &Arg) -> Py {
         .filter(|value| !value.is_hide_set())
         .map(|value| Value::from(value.get_name()))
         .collect();
-    if !possible.is_empty() {
+    if let Some(Value::String(first)) = possible.first()
+        && closed(arg, first)
+    {
         return Py::Literal(possible);
     }
     let id = arg.get_value_parser().type_id();
@@ -329,6 +331,17 @@ fn value_type(arg: &Arg) -> Py {
     } else {
         Py::Runtime("Text")
     }
+}
+
+/// Whether the values `arg` lists, of which `first` is one, are all it
+/// takes. A parser that lists only some, such as a selector's kinds for
+/// completion, takes a selector of that kind or a number too.
+fn closed(arg: &Arg, first: &str) -> bool {
+    let probing = Arg::new("probe").value_parser(arg.get_value_parser().clone());
+    let probing = Command::new("probe").no_binary_name(true).arg(probing);
+    [format!("{first}2765"), "1".to_owned()]
+        .iter()
+        .all(|probe| probing.clone().try_get_matches_from([probe]).is_err())
 }
 
 /// `open`, `items` and `close` on one line when it fits, else each item on
@@ -361,3 +374,6 @@ fn list(items: &[String], depth: usize) -> String {
         .collect();
     format!("[\n{}{}]", lines.concat(), "    ".repeat(depth))
 }
+
+#[cfg(test)]
+mod tests;

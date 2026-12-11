@@ -38,7 +38,7 @@ def set(*assignments: Text, repo: Optional[Text] = None, shared: bool = False) -
 def setup(
     *,
     here: bool = False,
-    agent: Optional[Literal["codex", "claude", "opencode", "pi", "grok", "happy-claude", "happy-codex"]] = None,
+    agent: Optional[Text] = None,
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
     args: Optional[List[Text]] = None,

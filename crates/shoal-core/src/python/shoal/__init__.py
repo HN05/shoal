@@ -202,7 +202,7 @@ def contribute(
     focus: bool = False,
     wait: bool = False,
     branch: Optional[Text] = None,
-    agent: Optional[Literal["codex", "claude", "opencode", "pi", "grok", "happy-claude", "happy-codex"]] = None,
+    agent: Optional[Text] = None,
     now: bool = False,
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
@@ -391,7 +391,7 @@ def log(
 
 
 def merge(
-    pr: Optional[Literal["pr"]] = None,
+    pr: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
@@ -513,7 +513,7 @@ def read(*reads: Text, space: Optional[Text] = None) -> Reads:
 
 
 def ready(
-    item: Optional[Literal["i", "pr", "ci"]] = None,
+    item: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     undo: bool = False,
@@ -575,7 +575,7 @@ def restart(
     issue: Optional[Text] = None,
     all: bool = False,
     machine: Optional[List[Union[bool, Text]]] = None,
-    agent: Optional[Literal["codex", "claude", "opencode", "pi", "grok", "happy-claude", "happy-codex"]] = None,
+    agent: Optional[Text] = None,
     wait: bool = False,
     sequential: bool = False,
     in_place: bool = False,
@@ -820,7 +820,7 @@ def start(
     path: Optional[PathArg] = None,
     base: Optional[Text] = None,
     git_profile: Optional[Text] = None,
-    agent: Optional[Literal["codex", "claude", "opencode", "pi", "grok", "happy-claude", "happy-codex"]] = None,
+    agent: Optional[Text] = None,
     fork: bool = False,
     now: bool = False,
     add_blocker: Optional[List[Text]] = None,
@@ -940,7 +940,7 @@ def update() -> Update:
 
 
 def view(
-    item: Optional[Literal["i", "pr", "ci", "review"]] = None,
+    item: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,
@@ -964,7 +964,7 @@ def view(
 
 
 def watch(
-    item: Optional[Literal["i", "pr", "ci", "review"]] = None,
+    item: Optional[Text] = None,
     *,
     space: Optional[Text] = None,
     repo: Optional[Text] = None,

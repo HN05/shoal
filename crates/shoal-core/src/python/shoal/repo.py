@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import List, Literal, Optional, Union
+from typing import List, Optional, Union
 from ._runtime import PathArg, Text
 from . import _runtime
 from .types import (
@@ -87,7 +87,7 @@ def setup(
     repository: Optional[Text] = None,
     *,
     here: bool = False,
-    agent: Optional[Literal["codex", "claude", "opencode", "pi", "grok", "happy-claude", "happy-codex"]] = None,
+    agent: Optional[Text] = None,
     model: Optional[Text] = None,
     effort: Optional[Text] = None,
     args: Optional[List[Text]] = None,
