@@ -85,7 +85,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     (
         "Configuration and installation",
         &[
-            "repo", "config", "update", "daemon", "network", "shell", "skill",
+            "repo", "config", "update", "daemon", "network", "shell", "skill", "python",
         ],
     ),
 ];

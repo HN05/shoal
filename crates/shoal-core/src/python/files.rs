@@ -3,7 +3,7 @@
 
 /// Each file of the package, by its path below the package.
 #[rustfmt::skip]
-pub(super) const FILES: [(&str, &str); 29] = [
+pub(super) const FILES: [(&str, &str); 30] = [
     ("__init__.py", include_str!("shoal/__init__.py")),
     ("_outputs.py", include_str!("shoal/_outputs.py")),
     ("_runtime.py", include_str!("shoal/_runtime.py")),
@@ -25,6 +25,7 @@ pub(super) const FILES: [(&str, &str); 29] = [
     ("issue.py", include_str!("shoal/issue.py")),
     ("network.py", include_str!("shoal/network.py")),
     ("pr.py", include_str!("shoal/pr.py")),
+    ("python.py", include_str!("shoal/python.py")),
     ("queue.py", include_str!("shoal/queue.py")),
     ("release.py", include_str!("shoal/release.py")),
     ("repo.py", include_str!("shoal/repo.py")),

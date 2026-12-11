@@ -17,7 +17,21 @@ pub enum IntegrationCommand {
         #[command(subcommand)]
         command: ShellCommand,
     },
+    /// Find Shoal's Python package, which scripts Shoal's commands.
+    Python {
+        #[command(subcommand)]
+        command: PythonCommand,
+    },
 }
+
+#[derive(Debug, Subcommand)]
+pub enum PythonCommand {
+    /// Print the directory to put on PYTHONPATH to `import shoal`.
+    Path(PythonPathArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct PythonPathArgs {}
 
 // `shoal skill`, which prints the skill. A doc comment here would replace
 // the command's description.

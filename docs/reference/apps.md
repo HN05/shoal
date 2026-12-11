@@ -28,6 +28,52 @@ the types they carry. It also holds the logic over them that needs no
 connection, such as where a space's agent sessions keep their files on this
 machine.
 
+## Python
+
+A Python script uses Shoal through the package `shoal`, which runs the CLI
+with `--json` and reads what it prints as typed values. It never speaks the
+daemon's protocol, so the CLI's rules, scope and approvals apply as they do in
+a terminal. A call from an agent acts as that agent, and one from the user's
+own terminal as the user.
+
+```python
+import shoal
+
+runs = shoal.ci.ls(pr=12)
+issues = shoal.issue.ls("flaky", label=["area/cli"], limit=5)
+shoal.view("ci2765")
+```
+
+The daemon installs the package of its release in `<state>/python/shoal` when
+it starts and before each agent launch. An agent's launch puts that directory
+last on its `PYTHONPATH`, and so does a shell that loads `shoal shell init`.
+Elsewhere, put the directory that `shoal python path` prints on `PYTHONPATH`.
+The package runs on Python 3.9 and later.
+
+Each command is a function at its path, and a group that runs on its own, such
+as `shoal.release()`, is called as one. Positional arguments stay positional,
+and each flag is a keyword argument of the flag's name: a repeatable flag takes
+a list and a switch a bool. Hidden flags and `--follow` have none.
+
+A call returns frozen dataclasses: an optional field reads as `None`, a closed
+set of values is a `Literal`, and each variant of a choice is a class of its
+own, told apart with `isinstance`. A command that prints lines, such as
+`shoal.log()`, returns a list of them. A mode that prints what the command
+runs or fetches, such as `shoal.run("test")`, returns a `shoal.Passed` with
+the exit status and both streams as bytes.
+
+| Outcome | Raises |
+| --- | --- |
+| The JSON error | `shoal.ShoalError`, with its `code` and `message` |
+| An approval the command waits for | `shoal.ApprovalPending`, with its `request` |
+| A denied approval | `shoal.ApprovalDenied`, with its `request` when it has one |
+| A request the hub holds for an offline machine | `shoal.Held`, with what it holds |
+| Output this release's package cannot read | `shoal.OutputMismatch`, naming both releases |
+
+The package and the binary come from one release. A field or value the
+package does not know raises `OutputMismatch` at once, which names the
+package's release and the binary's `shoal --version`.
+
 ## Connect
 
 `connection` sends each request to the daemon a `Connector` names. Without a

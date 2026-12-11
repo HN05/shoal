@@ -1419,6 +1419,27 @@ each space went. Only the user's own terminal pauses or unpauses a machine.
 config says, until `--for` or `--until` gives, or else until the machine next
 wakes. Only the user's own terminal caffeinates a machine.
 
+## Python
+
+Python that an agent runs can `import shoal`, which runs these commands and
+returns typed values:
+
+```python
+import shoal
+
+for run in shoal.ci.ls(pr=12):
+    print(run.url, run.state)
+shoal.issue.comment(42, body="Fixed in pr51")
+```
+
+Each command is a function at its path. Its positional arguments stay
+positional, and each flag is a keyword argument of the flag's name. A failure
+raises `shoal.ShoalError` with its `code` and `message`, an approval the command
+waits for raises `shoal.ApprovalPending` with the request, and a denial
+`shoal.ApprovalDenied`. `shoal run <name>` returns a `shoal.Passed` with the
+exit status and what the command printed. `shoal python path` prints the
+directory to put on `PYTHONPATH` elsewhere.
+
 ## Skill
 
 `shoal skill` prints this skill. The daemon keeps the running version

@@ -5165,6 +5165,11 @@ class PushSpecification:
 
 
 @dataclass(frozen=True)
+class PythonPath:
+    path: str
+
+
+@dataclass(frozen=True)
 class QueueEntry:
     id: QueueEntryId
     kind: QueueKind

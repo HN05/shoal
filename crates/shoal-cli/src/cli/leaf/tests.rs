@@ -176,6 +176,7 @@ pins! {
     pr_update: changes::PrUpdateArgs,
     priority: coordination::PriorityArgs,
     progress: coordination::ProgressArgs,
+    python_path: integration::PythonPathArgs,
     queue: sessions::QueueArgs,
     queue_cancel: sessions::QueueCancelArgs,
     queue_start: sessions::QueueStartArgs,

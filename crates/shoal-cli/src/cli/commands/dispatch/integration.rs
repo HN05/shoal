@@ -2,10 +2,10 @@ use anyhow::Result;
 
 use crate::cli::{
     args::integration::{
-        IntegrationCommand, ShellCommand, ShellCompletionsArgs, ShellInitArgs, ShellRecoverArgs,
-        SkillCommand,
+        IntegrationCommand, PythonCommand, ShellCommand, ShellCompletionsArgs, ShellInitArgs,
+        ShellRecoverArgs, SkillCommand,
     },
-    commands::skill,
+    commands::{python, skill},
     context::Context,
     leaf::{Effect, LeafCommand},
     shell,
@@ -59,11 +59,17 @@ pub(in crate::cli::commands) async fn run(
         IntegrationCommand::Shell {
             command: ShellCommand::Init(_),
         } => {
-            out!("{}", shell::init_script(ctx.inherits_scope(), &ctx.paths.state));
+            out!(
+                "{}",
+                shell::init_script(ctx.inherits_scope(), &ctx.paths.state)
+            );
             Ok(0)
         }
         IntegrationCommand::Shell {
             command: ShellCommand::Recover(_),
         } => unreachable!("shell recovery is handled before loading paths"),
+        IntegrationCommand::Python {
+            command: PythonCommand::Path(args),
+        } => python::path(&ctx.typed(&args)),
     }
 }
