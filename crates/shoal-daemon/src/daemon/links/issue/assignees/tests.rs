@@ -1,21 +1,7 @@
 use crate::daemon::links::issue::test_support::{Fixture, Refuse, USER};
-use crate::daemon::scope::Access;
-use crate::daemon::scope::Caller;
-use crate::{
-    model::Workspace,
-    removal::{InspectionPolicy, UnsavedWork},
-};
+use crate::removal::{InspectionPolicy, UnsavedWork};
 use serde_json::json;
 use shoal_protocol::{alerts::AlertKind, space_names::SpaceSelector};
-
-#[tokio::test]
-async fn an_assignee_shoal_did_not_add_stays() {
-    let fixture = Fixture::new(&["fix"], &["shoal-user"], USER).await;
-    let workspace = &fixture.workspaces[0];
-    fixture.link(workspace).await;
-    fixture.unlink(workspace).await;
-    assert!(fixture.changes().is_empty());
-}
 
 #[tokio::test]
 async fn the_assignee_stays_while_another_space_of_the_login_links_the_issue() {
@@ -118,59 +104,4 @@ async fn a_restored_space_takes_back_the_assignee_shoal_added_before() {
         fixture.changes(),
         [json!(["shoal-user"]), json!([]), json!([])]
     );
-}
-
-#[tokio::test]
-async fn a_scoped_relink_checks_its_related_items_as_links_do() {
-    let fixture = Fixture::new(&["fix"], &[], USER).await;
-    let workspace = &fixture.workspaces[0];
-    let elsewhere = crate::model::LinkedItem {
-        url: "https://github.com/other/repo/issues/9".parse().unwrap(),
-        title: None,
-    };
-    let links = crate::model::SpaceLinks {
-        related: vec![elsewhere],
-        ..Default::default()
-    };
-    let caller = crate::daemon::scope::Caller {
-        space_id: workspace.id.clone(),
-        execution: None,
-        granted: None,
-        access: Access::Full,
-        vouched: None,
-        device: None,
-    };
-    let manager = &fixture.manager;
-    let warnings = (manager
-        .links
-        .relink_space(&**manager, &workspace.id, &links, &caller))
-    .await;
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    let related = |workspace: Workspace| workspace.links.related.len();
-    assert_eq!(
-        related(manager.spaces.workspace_by_id(&workspace.id).await.unwrap()),
-        0
-    );
-    // The user's relink, as a restore makes, records it as it was.
-    assert!(
-        (manager
-            .links
-            .relink_space(&**manager, &workspace.id, &links, Caller::root()))
-        .await
-        .is_empty()
-    );
-    assert_eq!(
-        related(manager.spaces.workspace_by_id(&workspace.id).await.unwrap()),
-        1
-    );
-}
-
-#[tokio::test]
-async fn linking_an_issue_others_are_assigned_names_them() {
-    let fixture = Fixture::new(&["fix"], &["ann", "bob"], USER).await;
-    let workspace = &fixture.workspaces[0];
-    let warnings = fixture.link(workspace).await;
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contains("ann, bob"), "{warnings:?}");
-    assert_eq!(fixture.changes(), [json!(["ann", "bob", "shoal-user"])]);
 }

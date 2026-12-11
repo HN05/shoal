@@ -70,3 +70,6 @@ impl Links {
         Ok((target.into_forge()?, self.forges.account(caller.actor())))
     }
 }
+
+#[cfg(test)]
+mod tests;

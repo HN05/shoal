@@ -1,11 +1,9 @@
 //! What the daemon keeps of the issues, PRs and CI runs spaces link until
 //! it moves into `shoal-links`, and whether a space takes link changes.
-mod actions;
 mod approvals;
 mod elsewhere;
 mod interfaces;
 pub mod issue;
-mod listing;
 mod merge_path;
 mod merge_review;
 mod merge_warning;
@@ -15,7 +13,6 @@ pub mod pr;
 pub mod proposals;
 mod pushes;
 mod raw;
-mod reads;
 pub(crate) mod records;
 mod repositories;
 mod revert;
@@ -56,6 +53,3 @@ fn state(db: &Read<'_>, id: &SpaceId) -> Result<WorkspaceState> {
     let state = shoal_store::spaces::workspace_state(db, id)?;
     state.ok_or_else(|| anyhow::anyhow!("no workspace {id}"))
 }
-
-#[cfg(test)]
-mod tests;

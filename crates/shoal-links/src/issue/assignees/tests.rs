@@ -210,6 +210,51 @@ async fn unlinking_takes_back_the_assignee_shoal_added() {
 }
 
 #[tokio::test]
+async fn an_assignee_shoal_did_not_add_stays() {
+    let fixture = Fixture::new(&["shoal-user"], USER).await;
+    fixture.link().await;
+    fixture.unlink().await;
+    assert!(fixture.changes().is_empty());
+}
+
+#[tokio::test]
+async fn linking_an_issue_others_are_assigned_names_them() {
+    let fixture = Fixture::new(&["ann", "bob"], USER).await;
+    let warnings = fixture.link().await;
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("ann, bob"), "{warnings:?}");
+    assert_eq!(fixture.changes(), [json!(["ann", "bob", "shoal-user"])]);
+}
+
+#[tokio::test]
+async fn a_scoped_relink_checks_its_related_items_as_links_do() {
+    use shoal_protocol::model::{LinkedItem, SpaceLinks};
+    let fixture = Fixture::new(&[], USER).await;
+    let elsewhere = LinkedItem {
+        url: "https://github.com/other/repo/issues/9".parse().unwrap(),
+        title: None,
+    };
+    let carried = SpaceLinks {
+        related: vec![elsewhere],
+        ..Default::default()
+    };
+    let id = &fixture.workspace.id;
+    let related = || {
+        let linked = crate::linked::space_links(&fixture.links.store.state(), id);
+        linked.unwrap().related.len()
+    };
+    let caller = Caller::of_space(id.clone());
+    let warnings = (fixture.links).relink_space(&fixture.daemon, id, &carried, &caller);
+    let warnings = warnings.await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(related(), 0);
+    // The user's relink, as a restore makes, records it as it was.
+    let relinked = (fixture.links).relink_space(&fixture.daemon, id, &carried, Caller::root());
+    assert!(relinked.await.is_empty());
+    assert_eq!(related(), 1);
+}
+
+#[tokio::test]
 async fn a_refused_assignment_warns_and_keeps_the_link() {
     let fixture = Fixture::new(&[], USER).await;
     fixture.refuse(Refuse::Adding);
@@ -280,7 +325,68 @@ async fn a_scoped_relink_takes_on_no_assignment() {
 
 /// A fixture whose agent account has a token, assigning it by default.
 async fn agents() -> Fixture {
-    Fixture::start(&[], "", AGENT_TOKEN).await
+    agents_with(&[], "").await
+}
+
+/// A fixture whose agent account has a token, whose issue starts with
+/// `assignees`, under `config`.
+async fn agents_with(assignees: &[&str], config: &str) -> Fixture {
+    Fixture::start(assignees, config, AGENT_TOKEN).await
+}
+
+#[tokio::test]
+async fn an_agents_assignment_puts_the_agent_account_on() {
+    let fixture = agents_with(&["ann"], "").await;
+    let warnings = fixture.link_as(Actor::Agent).await;
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("ann"), "{warnings:?}");
+    assert_eq!(fixture.changes(), [json!(["ann", "shoal-agent"])]);
+    assert_eq!(fixture.change_tokens(), ["token agent"]);
+}
+
+#[tokio::test]
+async fn the_users_assignment_names_the_other_assignees_before_an_agent_works_it() {
+    let fixture = agents_with(&["ann"], "").await;
+    let warnings = fixture.link().await;
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("ann"), "{warnings:?}");
+    assert!(fixture.changes().is_empty());
+}
+
+#[tokio::test]
+async fn the_user_hears_nothing_of_their_own_assignment() {
+    let fixture = agents_with(&["shoal-user"], "").await;
+    let warnings = fixture.link_as(Actor::Agent).await;
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(fixture.changes(), [json!(["shoal-user", "shoal-agent"])]);
+}
+
+#[tokio::test]
+async fn the_users_assignment_to_a_space_without_an_agent_assigns_nobody() {
+    let fixture = agents().await;
+    assert!(fixture.link().await.is_empty());
+    assert!(fixture.changes().is_empty());
+}
+
+#[tokio::test]
+async fn both_assigns_the_user_and_the_agent_and_takes_both_back() {
+    let fixture = agents_with(&[], "[issue]\nassign = \"both\"\n").await;
+    assert!(fixture.link_as(Actor::Agent).await.is_empty());
+    fixture.unlink().await;
+    let changes = [
+        json!(["shoal-user"]),
+        json!(["shoal-user", "shoal-agent"]),
+        json!(["shoal-agent"]),
+        json!([]),
+    ];
+    assert_eq!(fixture.changes(), changes);
+}
+
+#[tokio::test]
+async fn under_user_the_agent_account_is_never_assigned() {
+    let fixture = agents_with(&[], USER).await;
+    fixture.link_as(Actor::Agent).await;
+    assert_eq!(fixture.change_tokens(), ["token user"]);
 }
 
 #[tokio::test]
@@ -390,4 +496,25 @@ async fn the_agent_account_an_agents_start_puts_on_is_the_spaces_own_change() {
     };
     assert_eq!(edited.kind, UpdateKind::Edited);
     assert!(edited.message.contains("ann"), "{}", edited.message);
+}
+
+#[tokio::test]
+async fn a_poll_while_shoal_changes_an_issues_assignees_reports_none_of_it() {
+    use shoal_forge_types::updates::UpdateKind;
+    let fixture = agents().await;
+    fixture.link().await;
+    assert!(observe_issue(&fixture, &[], 1).await.is_empty());
+    let url = format!("http://{}/team/repo/issues/7", fixture.server.host);
+    let changing = fixture.links.claim_assignee_change(&url).await.unwrap();
+    // It may read the change before Shoal records it.
+    let read = observe_issue(&fixture, &["shoal-agent"], 2).await;
+    assert!(read.is_empty(), "{read:?}");
+    changing.release().await.unwrap();
+    // A change Shoal never recorded is someone else's.
+    let updates = observe_issue(&fixture, &["shoal-agent"], 3).await;
+    let [edited] = &updates[..] else {
+        panic!("{updates:?}");
+    };
+    assert_eq!(edited.kind, UpdateKind::Edited);
+    assert!(edited.message.contains("shoal-agent"), "{}", edited.message);
 }

@@ -338,3 +338,6 @@ fn nothing(kind: Option<LinkKind>) -> String {
         None => "nothing is".into(),
     }
 }
+
+#[cfg(test)]
+mod tests;

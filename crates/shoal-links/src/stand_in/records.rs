@@ -1,5 +1,6 @@
 //! The records of other subsystems that the links' tests stand in for:
-//! every space takes link changes.
+//! every space takes link changes but a workspace whose recorded state
+//! refuses them.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
@@ -65,12 +66,17 @@ impl Records for StandInRecords {
 }
 
 impl SpaceRecords for StandInRecords {
-    fn ensure_accepts_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<()> {
+    fn ensure_accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
+        anyhow::ensure!(
+            self.accepts_links(db, id)?,
+            "the workspace takes no link changes in its state"
+        );
         Ok(())
     }
 
-    fn accepts_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
-        Ok(true)
+    fn accepts_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
+        let workspace = shoal_store::spaces::find_workspace(db, id)?;
+        Ok(workspace.is_none_or(|workspace| workspace.state.accepts_links()))
     }
 
     fn space_done(&self, _: &State, id: &SpaceId) -> bool {

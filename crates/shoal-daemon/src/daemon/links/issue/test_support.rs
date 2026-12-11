@@ -185,15 +185,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// The token of each assignee edit the forge received, in order.
-    pub(crate) fn change_tokens(&self) -> Vec<String> {
-        let received = self.server.received();
-        (received.iter())
-            .filter(|request| request.line.starts_with("PATCH"))
-            .map(|request| request.header("Authorization").unwrap().to_owned())
-            .collect()
-    }
-
     /// Each set of assignees the forge was asked to change to, in order.
     pub(crate) fn changes(&self) -> Vec<Value> {
         let received = self.server.received();

@@ -1,5 +1,5 @@
 //! The workspaces the test records.
-use anyhow::Result;
+use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_forge_types::{
@@ -13,46 +13,57 @@ use shoal_protocol::{
 };
 use shoal_refs::BranchName;
 
-use super::StandIn;
+use super::{NOT_RECORDED, StandIn};
 use crate::{daemon::Spaces, space::LinkSpace};
 
 impl Spaces for StandIn {
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        let space = self.selected(selector).map(Space::from);
+        let space = self.selected_space(selector);
         Box::pin(async { space })
     }
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        let found = self.workspaces.iter().find(|workspace| workspace.id == *id);
-        let space = found.cloned().map(Space::from);
+        let space = self.recorded_space(id);
         Box::pin(async { Ok(space) })
     }
 
-    /// Every recorded worktree is the workspace's own.
-    fn verify_space<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+    /// Every recorded worktree is the workspace's own, unless it moved.
+    fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
+        let verified = self.ensure_in_place(&space.id);
+        Box::pin(async { verified })
     }
 
+    /// A selection takes none of a space's items.
     fn select_items<'a>(
         &'a self,
         space: &'a LinkSpace,
-        selection: &'a Selection,
-        elsewhere: bool,
+        _: &'a Selection,
+        _: bool,
     ) -> BoxFuture<'a, Result<Selected>> {
-        Absent.select_items(space, selection, elsewhere)
+        let path = space.origin_path().to_path_buf();
+        Box::pin(async move {
+            Ok(Selected {
+                path: Some(path),
+                items: Vec::new(),
+            })
+        })
     }
 
     fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>> {
-        let spaces = self.workspaces.iter().cloned().map(Space::from).collect();
+        let workspaces = self.workspaces.iter().cloned().map(Space::from);
+        let spaces = workspaces.chain(self.chats.iter().cloned()).collect();
         Box::pin(async { Ok(spaces) })
     }
 
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
-        Absent.workspace(selector)
+        let id = selector.given_id().context(NOT_RECORDED);
+        Box::pin(async move { self.workspace_by_id(id?).await })
     }
 
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>> {
-        Absent.workspace_by_id(id)
+        let found = self.workspaces.iter().find(|workspace| workspace.id == *id);
+        let workspace = found.cloned().context(NOT_RECORDED);
+        Box::pin(async { workspace })
     }
 
     fn workspaces_within<'a>(
@@ -62,8 +73,10 @@ impl Spaces for StandIn {
         Absent.workspaces_within(root)
     }
 
+    /// Every recorded worktree is the workspace's own, unless it moved.
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Absent.verify_worktree(workspace)
+        let verified = self.ensure_in_place(&workspace.id);
+        Box::pin(async { verified })
     }
 
     fn branch_owner<'a>(

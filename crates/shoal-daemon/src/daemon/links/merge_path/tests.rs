@@ -1,7 +1,6 @@
 use crate::daemon::scope::Caller;
 use std::sync::Arc;
 
-use anyhow::Result;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -9,7 +8,7 @@ use crate::{
         Manager,
         test_support::{configure, git, manager, repository},
     },
-    model::{MergePath, Workspace},
+    model::Workspace,
 };
 
 /// A workspace on `topic` whose repository's forge serves PR 1 in `state`,
@@ -19,8 +18,6 @@ struct Fixture {
     _server: shoal_forge::test_support::Server,
     manager: Arc<Manager>,
     workspace: Workspace,
-    repo: std::path::PathBuf,
-    host: String,
 }
 
 impl Fixture {
@@ -61,8 +58,6 @@ impl Fixture {
             _server: server,
             manager,
             workspace,
-            repo,
-            host,
         };
         f.link(&format!("{origin}/pulls/1")).await;
         f
@@ -79,27 +74,11 @@ impl Fixture {
         };
         self.manager.store.write(link).await.unwrap();
     }
-
-    async fn path(&self) -> Result<MergePath> {
-        let selector = SpaceSelector::id(&self.workspace.id);
-        self.manager
-            .links
-            .merge_path(&*self.manager, &selector)
-            .await
-    }
 }
 
 #[tokio::test]
-async fn an_open_linked_pr_takes_the_merge_and_refuses_a_local_one() {
+async fn an_open_linked_pr_refuses_a_local_merge() {
     let f = Fixture::new("open").await;
-    let Ok(MergePath::Pr { pr }) = f.path().await else {
-        panic!("the open PR does not take the merge");
-    };
-    assert_eq!(
-        pr.to_string(),
-        format!("http://{}/team/repo/pulls/1", f.host)
-    );
-    // A local merge asked of the daemon directly is refused too.
     let selector = SpaceSelector::id(&f.workspace.id);
     let refused = f
         .manager
@@ -116,19 +95,4 @@ async fn an_open_linked_pr_takes_the_merge_and_refuses_a_local_one() {
         .await;
     let refused = refused.unwrap_err().to_string();
     assert!(refused.contains("is open"), "{refused}");
-}
-
-#[tokio::test]
-async fn a_closed_linked_pr_leaves_the_workspace_to_merge_locally() {
-    let f = Fixture::new("closed").await;
-    assert_eq!(f.path().await.unwrap(), MergePath::Local);
-}
-
-#[tokio::test]
-async fn a_linked_pr_of_another_repository_than_origin_is_refused() {
-    let f = Fixture::new("closed").await;
-    let other = format!("http://{}/team/other", f.host);
-    git(&f.repo, &["remote", "set-url", "origin", &other]);
-    let refused = f.path().await.unwrap_err().to_string();
-    assert!(refused.contains("different repository"), "{refused}");
 }

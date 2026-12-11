@@ -64,3 +64,6 @@ pub async fn ensure_branch_head(workspace: &Workspace, item: &Item) -> Result<()
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

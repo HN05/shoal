@@ -36,3 +36,79 @@ fn several_open_prs_are_refused_naming_each() {
     assert!(refused.contains("/pulls/12"), "{refused}");
     assert!(refused.contains("/pulls/14"), "{refused}");
 }
+
+/// A workspace on `topic` whose repository's forge serves PR 1 in `state`,
+/// linked to it as assigned, and the links' service over a stand-in daemon
+/// with it.
+struct Fixture {
+    fixture: crate::stand_in::fixture::Fixture,
+    _server: shoal_forge::test_support::Server,
+    selector: SpaceSelector,
+    host: String,
+}
+
+impl Fixture {
+    async fn new(state: &'static str) -> Self {
+        let server = shoal_forge::test_support::Server::start(move |_| {
+            let pull = serde_json::json!({
+                "number": 1, "title": "Fix", "state": state, "merged": false,
+                "draft": false,
+                "head": {"ref": "topic", "sha": "c0ffee", "repo": {"full_name": "team/repo"}},
+                "base": {"ref": "main"}, "labels": [],
+            });
+            (200, Vec::new(), pull.to_string().into())
+        });
+        let host = server.host.clone();
+        let config = format!(
+            "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\n\
+             user_token = \"user\"\nagent_token = \"agent\"\n"
+        );
+        let mut fixture = crate::stand_in::fixture::Fixture::new(&config).await;
+        let origin = format!("http://{host}/team/repo");
+        fixture.origin(&origin);
+        let id = fixture.workspace("workspace", "topic").await.id;
+        let (recorded, url) = (id.clone(), format!("{origin}/pulls/1"));
+        let link = move |tx: &shoal_store::Write<'_>| {
+            crate::pr::record::put_json(tx, &recorded, serde_json::json!({"urls": [url]}))
+        };
+        fixture.store.write(link).await.unwrap();
+        Self {
+            fixture,
+            _server: server,
+            selector: SpaceSelector::id(&id),
+            host,
+        }
+    }
+
+    async fn path(&self) -> Result<MergePath> {
+        (self.fixture.links)
+            .merge_path(&self.fixture.daemon, &self.selector)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn an_open_linked_pr_takes_the_merge() {
+    let f = Fixture::new("open").await;
+    let Ok(MergePath::Pr { pr }) = f.path().await else {
+        panic!("the open PR does not take the merge");
+    };
+    let linked = format!("http://{}/team/repo/pulls/1", f.host);
+    assert_eq!(pr.to_string(), linked);
+}
+
+#[tokio::test]
+async fn a_closed_linked_pr_leaves_the_workspace_to_merge_locally() {
+    let f = Fixture::new("closed").await;
+    assert_eq!(f.path().await.unwrap(), MergePath::Local);
+}
+
+#[tokio::test]
+async fn a_linked_pr_of_another_repository_than_origin_is_refused() {
+    let f = Fixture::new("closed").await;
+    let other = format!("http://{}/team/other", f.host);
+    let checkout = &f.fixture.checkout;
+    shoal_core::test_support::git(checkout, &["remote", "set-url", "origin", &other]);
+    let refused = f.path().await.unwrap_err().to_string();
+    assert!(refused.contains("different repository"), "{refused}");
+}

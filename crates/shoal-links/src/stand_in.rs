@@ -15,7 +15,7 @@ use shoal_daemon_base::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::directory::Directory,
-    model::{Repository, Workspace},
+    model::{Repository, Space, Workspace},
     paths::Paths,
     space_names::SpaceSelector,
 };
@@ -33,7 +33,11 @@ use crate::{
 mod agents;
 mod conflicts;
 mod coordinators;
+pub mod fixture;
 mod hub;
+mod leftovers;
+mod messages;
+mod permissions;
 pub mod ready_marks;
 mod records;
 mod repositories;
@@ -41,6 +45,7 @@ mod reviews;
 mod settings;
 mod spaces;
 pub mod tree;
+mod usage;
 
 pub use records::StandInRecords;
 
@@ -105,6 +110,8 @@ pub async fn record(store: &Store, workspace: &Workspace) {
 pub struct StandIn {
     /// The workspaces requests come from.
     pub workspaces: Vec<Workspace>,
+    /// The chats requests come from.
+    pub chats: Vec<Space>,
     pub repositories: Vec<Repository>,
     /// The config every space's settings resolve under.
     pub config: Option<Config>,
@@ -118,14 +125,28 @@ pub struct StandIn {
     /// The hub's directory of the other machines' spaces; none for a
     /// machine that joined no network, an error for a hub it cannot reach.
     pub hub: Option<Result<Directory, String>>,
+    /// The workspaces whose worktree moved away from its recorded path.
+    pub moved: HashSet<SpaceId>,
 }
 
 impl StandIn {
-    /// The workspace `selector` names by its ID.
-    fn selected(&self, selector: &SpaceSelector) -> Result<Workspace> {
+    /// The workspace or chat `selector` names by its ID.
+    fn selected_space(&self, selector: &SpaceSelector) -> Result<Space> {
         let id = selector.given_id().context(NOT_RECORDED)?;
-        let found = self.workspaces.iter().find(|workspace| workspace.id == *id);
-        found.cloned().context(NOT_RECORDED)
+        self.recorded_space(id).context(NOT_RECORDED)
+    }
+
+    /// Refuses a workspace whose worktree moved away from its recorded path.
+    fn ensure_in_place(&self, id: &SpaceId) -> Result<()> {
+        anyhow::ensure!(!self.moved.contains(id), "the worktree moved");
+        Ok(())
+    }
+
+    /// The recorded workspace or chat `id`.
+    fn recorded_space(&self, id: &SpaceId) -> Option<Space> {
+        let workspace = self.workspaces.iter().find(|workspace| workspace.id == *id);
+        let chat = || self.chats.iter().find(|chat| chat.id == *id).cloned();
+        workspace.cloned().map(Space::from).or_else(chat)
     }
 
     /// The settings under the config the test gave.
@@ -164,11 +185,11 @@ impl Daemon for StandIn {
     }
 
     fn leftovers(&self) -> &dyn Leftovers {
-        &Absent
+        self
     }
 
     fn usage(&self) -> &dyn Usage {
-        &Absent
+        self
     }
 
     fn repositories(&self) -> &dyn Repositories {
@@ -184,7 +205,7 @@ impl Daemon for StandIn {
     }
 
     fn messages(&self) -> &dyn Messages {
-        &Absent
+        self
     }
 
     fn hub(&self) -> &dyn Hub {
@@ -204,7 +225,7 @@ impl Daemon for StandIn {
     }
 
     fn permissions(&self) -> &dyn Permissions {
-        &Absent
+        self
     }
 
     fn approvals(&self) -> &dyn Approvals {

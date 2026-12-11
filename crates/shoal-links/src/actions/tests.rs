@@ -73,3 +73,97 @@ async fn a_merge_naming_no_method_takes_the_configured_one() {
         Some(MergeMethod::Merge)
     );
 }
+
+#[tokio::test]
+async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked() {
+    use shoal_forge_types::items::{
+        create::{NewIssue, PullOptions},
+        item::{Item, ItemState},
+        link::ItemKind,
+    };
+    use shoal_protocol::{
+        events::SpaceEvent, model::Actor, protocol::ItemContext, space_names::SpaceSelector,
+        state::WorkspaceState,
+    };
+
+    use crate::stand_in::fixture::Fixture;
+
+    let mut fixture = Fixture::new("").await;
+    let id = fixture.workspace("workspace", "topic").await.id;
+    let item = |number: u64| Item {
+        kind: ItemKind::Issue,
+        number,
+        url: format!("https://forge.example/team/repo/issues/{number}")
+            .parse()
+            .unwrap(),
+        title: "Follow-up".into(),
+        state: ItemState::Open,
+        labels: Vec::new(),
+        assignees: Vec::new(),
+        milestone: None,
+        pr: None,
+    };
+    let keep = async |fixture: &Fixture, item: Item| {
+        let (links, daemon) = (&fixture.links, &fixture.daemon);
+        (links.keep_created(daemon, &id, ItemKind::Issue, &item, true, Actor::User)).await
+    };
+
+    // A link failing for another reason still fails, after the record.
+    keep(&fixture, item(1)).await.unwrap_err();
+    assert_eq!(fixture.space_links(&id).opened.len(), 1);
+
+    let removed = id.clone();
+    let removing = move |tx: &shoal_store::Write<'_>| {
+        shoal_store::test_support::lifecycles::put_workspace(tx, &removed, WorkspaceState::Removing)
+    };
+    fixture.store.write(removing).await.unwrap();
+    fixture.daemon.workspaces[0].state = WorkspaceState::Removing;
+    // Refused before the forge is consulted: the repository has no origin.
+    let issue = NewIssue {
+        title: "Follow-up".into(),
+        ..NewIssue::default()
+    };
+    // Naming its own repository as the one it acts in changes nothing.
+    let contexts = [
+        ItemContext::space(SpaceSelector::id(&id)),
+        ItemContext::Space {
+            space: SpaceSelector::id(&id),
+            repository: Some("repo".into()),
+        },
+    ];
+    let (links, daemon) = (&fixture.links, &fixture.daemon);
+    for context in contexts {
+        let target = context.into();
+        let opened = links.open_issue(daemon, &target, issue.clone(), false, Caller::root());
+        let error = opened.await.unwrap_err();
+        assert!(
+            format!("{error:#}").contains("cannot accept an issue"),
+            "{error:#}"
+        );
+    }
+    let selector = SpaceSelector::id(&id);
+    let opened = links.open_pull(
+        daemon,
+        &selector,
+        PullOptions::default(),
+        false,
+        Caller::root(),
+    );
+    let error = opened.await.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("cannot accept a PR"),
+        "{error:#}"
+    );
+
+    // An item created after the check but before removal reserved the
+    // workspace keeps its creation event and comes back with a warning.
+    let (linked, warning) = keep(&fixture, item(2)).await.unwrap();
+    assert!(!linked);
+    assert!(!warning.is_empty());
+    assert_eq!(fixture.space_links(&id).opened.len(), 1);
+    let events = fixture.events(&id).await;
+    let created = (events.iter())
+        .filter(|details| matches!(details.event, SpaceEvent::ItemChanged { .. }))
+        .count();
+    assert_eq!(created, 2);
+}

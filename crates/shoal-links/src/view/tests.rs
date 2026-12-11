@@ -91,3 +91,26 @@ async fn a_view_a_space_reads_in_a_registered_checkout_never_counts_a_space_belo
 async fn a_view_from_no_space_counts_every_worker() {
     assert_eq!(seen_from(From::User).await, ["child"]);
 }
+
+#[tokio::test]
+async fn a_view_of_nothing_needs_no_forge_behind_a_local_origin() {
+    use shoal_core::test_support::git;
+    use shoal_daemon_base::callers::Caller;
+    use shoal_forge_types::items::link::Selection;
+    use shoal_protocol::{protocol::ItemContext, space_names::SpaceSelector};
+
+    use crate::stand_in::fixture::Fixture;
+
+    let mut fixture = Fixture::new("").await;
+    let bare = fixture.root.path().join("origin.git");
+    git(
+        fixture.root.path(),
+        &["init", "--bare", bare.to_str().unwrap()],
+    );
+    fixture.origin(bare.to_str().unwrap());
+    let workspace = fixture.workspace("workspace", "local").await;
+    let target = ItemContext::space(SpaceSelector::id(&workspace.id)).into();
+    let all = Selection::default();
+    let viewed = (fixture.links).view_items(&fixture.daemon, &target, &all, false, Caller::root());
+    assert!(viewed.await.unwrap().items.is_empty());
+}

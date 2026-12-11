@@ -93,3 +93,34 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
     );
     assert!(lines.iter().all(|line| !line.contains("ref=")), "{lines:?}");
 }
+
+#[tokio::test]
+async fn only_a_chat_without_a_repository_watches_runs_beyond_its_own_repository() {
+    use shoal_forge_types::items::link::Selection;
+    use shoal_protocol::space_names::SpaceSelector;
+
+    use crate::stand_in::fixture::Fixture;
+
+    // Settled in config, the forge's type needs no probe of the network.
+    let mut fixture = Fixture::new("[machine.forges.\"codeberg.org\"]\ntype = \"forgejo\"\n").await;
+    fixture.origin("https://codeberg.org/team/repo");
+    let workspace = fixture.workspace("workspace", "fix").await;
+    let master = fixture.chat("master", None, "orchestrate").await;
+    let run = Selection {
+        kind: Some(LinkKind::Ci),
+        input: Some(
+            "https://codeberg.org/team/other/actions/runs/7"
+                .parse()
+                .unwrap(),
+        ),
+    };
+    let watch = |space| (fixture.links).ensure_own_repository_run(&fixture.daemon, space, &run);
+    let (workspace, master) = (
+        SpaceSelector::id(&workspace.id),
+        SpaceSelector::id(&master.id),
+    );
+    let refused = watch(&workspace).await.unwrap_err();
+    assert_eq!(refused.to_string(), place::ELSEWHERE);
+    // The chat's watch reads registered repositories alone, each its own.
+    watch(&master).await.unwrap();
+}

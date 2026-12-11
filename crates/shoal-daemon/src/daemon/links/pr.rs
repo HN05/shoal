@@ -331,6 +331,3 @@ pub(crate) fn origin<'a>(
         Err(error) => Err(anyhow::anyhow!("{error:#}")),
     }
 }
-
-#[cfg(test)]
-mod tests;

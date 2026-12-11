@@ -252,69 +252,6 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
     );
 }
 
-#[tokio::test]
-async fn agents_download_from_their_forge_as_their_account() {
-    let (root, manager) = manager().await;
-    let path = repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(path.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let workspace = manager
-        .create_workspace(&repo.id, "download".into(), None, None, None)
-        .await
-        .unwrap();
-    let server = Server::start(|_| {
-        let png = vec!["Content-Type: image/png".to_owned()];
-        (200, png, b"PNG".to_vec())
-    });
-    let host = &server.host;
-    let origin = format!("http://{host}/team/repo");
-    git(&path, &["remote", "add", "origin", &origin]);
-    configure(
-        &manager,
-        &format!("[machine.forges.\"{host}\"]\ntype = \"github\"\nagent_token = \"agent\"\n"),
-    )
-    .await;
-    let caller = Caller {
-        space_id: workspace.id.clone(),
-        execution: None,
-        granted: None,
-        access: Access::Full,
-        vouched: None,
-        device: None,
-    };
-    let url = &format!("http://{host}/user-attachments/assets/abc");
-
-    let download = manager
-        .links
-        .forge_download(
-            &*manager,
-            &ItemContext::space(SpaceSelector::id(&workspace.id)).into(),
-            url,
-            &caller,
-        )
-        .await
-        .unwrap();
-    assert_eq!(download.content_type.as_deref(), Some("image/png"));
-    assert_eq!(download.bytes, b"PNG");
-    manager
-        .links
-        .forge_download(
-            &*manager,
-            &ItemContext::space(SpaceSelector::id(&workspace.id)).into(),
-            "https://example.com/shot.png",
-            &caller,
-        )
-        .await
-        .unwrap_err();
-    let received = server.received();
-    assert_eq!(received.len(), 1, "{received:?}");
-    assert_eq!(received[0].line, "GET /user-attachments/assets/abc");
-    assert_eq!(received[0].header("Authorization"), Some("Bearer agent"));
-}
-
 /// `context` naming the repository `team/tool` on its forge.
 fn tool(context: &RepoTarget) -> RepoTarget {
     RepoTarget {

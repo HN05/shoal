@@ -33,3 +33,6 @@ impl Links {
         target.await?.into_forge()
     }
 }
+
+#[cfg(test)]
+mod tests;

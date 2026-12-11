@@ -32,40 +32,6 @@ async fn remove(fixture: &Fixture, workspace: &Workspace) {
 }
 
 #[tokio::test]
-async fn an_agents_assignment_puts_the_agent_account_on() {
-    let fixture = agents(&["fix"], &["ann"], "").await;
-    let warnings = fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contains("ann"), "{warnings:?}");
-    assert_eq!(fixture.changes(), [json!(["ann", "shoal-agent"])]);
-    assert_eq!(fixture.change_tokens(), ["token agent"]);
-}
-
-#[tokio::test]
-async fn the_users_assignment_names_the_other_assignees_before_an_agent_works_it() {
-    let fixture = agents(&["fix"], &["ann"], "").await;
-    let warnings = fixture.link(&fixture.workspaces[0]).await;
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contains("ann"), "{warnings:?}");
-    assert!(fixture.changes().is_empty());
-}
-
-#[tokio::test]
-async fn the_user_hears_nothing_of_their_own_assignment() {
-    let fixture = agents(&["fix"], &["shoal-user"], "").await;
-    let warnings = fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
-    assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(fixture.changes(), [json!(["shoal-user", "shoal-agent"])]);
-}
-
-#[tokio::test]
-async fn the_users_assignment_to_a_space_without_an_agent_assigns_nobody() {
-    let fixture = agents(&["fix"], &[], "").await;
-    assert!(fixture.link(&fixture.workspaces[0]).await.is_empty());
-    assert!(fixture.changes().is_empty());
-}
-
-#[tokio::test]
 async fn the_agent_account_stays_while_another_agent_works_the_issue() {
     let fixture = agents(&["first", "second"], &[], "").await;
     let [first, second] = &fixture.workspaces[..] else {
@@ -87,30 +53,6 @@ async fn the_agent_account_another_shoal_put_on_stays_once_no_agent_here_works_t
     assert!(fixture.link(workspace).await.is_empty());
     remove(&fixture, workspace).await;
     assert!(fixture.changes().is_empty());
-}
-
-#[tokio::test]
-async fn both_assigns_the_user_and_the_agent_and_takes_both_back() {
-    let fixture = agents(&["fix"], &[], "[issue]\nassign = \"both\"\n").await;
-    let workspace = &fixture.workspaces[0];
-    assert!(fixture.link_as(workspace, Actor::Agent).await.is_empty());
-    fixture.unlink(workspace).await;
-    assert_eq!(
-        fixture.changes(),
-        [
-            json!(["shoal-user"]),
-            json!(["shoal-user", "shoal-agent"]),
-            json!(["shoal-agent"]),
-            json!([]),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn under_user_the_agent_account_is_never_assigned() {
-    let fixture = agents(&["fix"], &[], "[issue]\nassign = \"user\"\n").await;
-    fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
-    assert_eq!(fixture.change_tokens(), ["token user"]);
 }
 
 #[tokio::test]
