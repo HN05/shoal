@@ -252,6 +252,13 @@ blocks it and how to drop a blocker that no longer applies. Once its turn ends
 with the space still blocked, Shoal stops it again as a blocked stop, so a
 conversation with a space below takes one restore per turn.
 
+The user's engagement holds a blocked stop back. An agent the user is
+[engaged](agent-lifecycle.md#interaction) with, such as one they woke to read
+it, waits for them as an idle agent they are engaged with does, and then
+stops. Stopping it at once would put it to sleep while the user reads it. A
+turn whose wait passes without the user ends their engagement, so the next
+turns stop at once again.
+
 An idle agent in a blocked space stops only once no waking alert is unread
 for it, Shoal's own notices included. A restored agent reports itself idle
 before its first prompt delivers its alerts, and a stop in between would only
@@ -260,7 +267,8 @@ anyway.
 
 Whether a blocked stop's restore is due, and whether an idle agent in a
 blocked space stops, are pure decisions over whether the space is blocked and
-whether a waking alert is unread.
+whether a waking alert is unread. Whether the agent stops also takes whether
+an engaged user's wait still runs.
 
 `shoal done` removes the blockers and cancels the restore.
 

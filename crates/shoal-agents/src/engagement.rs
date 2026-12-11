@@ -99,6 +99,29 @@ impl Engagement {
         let max_wait = max_wait.max(FLOOR);
         from + reply.map_or(max_wait, |reply| (reply * MARGIN).clamp(FLOOR, max_wait))
     }
+
+    /// Whether an agent idle since `idle_since` still waits at `now` for a
+    /// user engaged with it, as [`Self::wait_ends`] counts the wait; never
+    /// for one they are not engaged with.
+    pub fn waits_for_user(
+        &self,
+        idle_since: UnixTime,
+        reply: Option<Duration>,
+        max_wait: Duration,
+        now: UnixTime,
+    ) -> bool {
+        self.engaged() && now < self.wait_ends(idle_since, reply, max_wait)
+    }
+}
+
+/// What an idle agent's wait for the user depends on: whether the space's
+/// `[sleep]` settings put idle agents to sleep, the most they let it wait,
+/// and the user's engagement with it and reply time.
+struct UserWait {
+    sleeps: bool,
+    max_wait: Duration,
+    engagement: Engagement,
+    reply: Option<Duration>,
 }
 
 shoal_store::stored_record! {
@@ -341,6 +364,29 @@ impl Agents {
         id: &SpaceId,
         idle_since: UnixTime,
     ) -> Result<Option<UnixTime>> {
+        let wait = self.user_wait(daemon, id).await?;
+        let ends = || (wait.engagement).wait_ends(idle_since, wait.reply, wait.max_wait);
+        Ok(wait.sleeps.then(ends))
+    }
+
+    /// Whether the idle agent of the space `id`, idle since `idle_since`,
+    /// still waits at `now` for a user engaged with it. The space's
+    /// `[sleep]` settings bound the wait, whether or not they put idle
+    /// agents to sleep.
+    pub async fn waits_for_engaged_user(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        idle_since: UnixTime,
+        now: UnixTime,
+    ) -> Result<bool> {
+        let wait = self.user_wait(daemon, id).await?;
+        Ok((wait.engagement).waits_for_user(idle_since, wait.reply, wait.max_wait, now))
+    }
+
+    /// What the wait of the idle agent of the space `id` for the user
+    /// depends on.
+    async fn user_wait(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<UserWait> {
         let space = daemon.spaces().space_by_id(id).await?;
         let sleep = daemon
             .settings()
@@ -348,13 +394,14 @@ impl Agents {
             .await?
             .sleep
             .clone();
-        if !sleep.enabled {
-            return Ok(None);
-        }
         let max_wait = Duration::from_secs(sleep.max_wait_minutes.saturating_mul(60));
         let state = self.store.state();
-        let (engagement, reply) = (get(&state, id), reply_time(&state, id, max_wait));
-        Ok(Some(engagement.wait_ends(idle_since, reply, max_wait)))
+        Ok(UserWait {
+            sleeps: sleep.enabled,
+            max_wait,
+            engagement: get(&state, id),
+            reply: reply_time(&state, id, max_wait),
+        })
     }
 
     /// Whether the user is engaged with the agent of the space `id`.

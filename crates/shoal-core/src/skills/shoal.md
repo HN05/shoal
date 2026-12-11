@@ -413,7 +413,8 @@ undoes it.
 
 A space is blocked while it has a blocker of its own, or while every step not
 done has one. Lists show it as `blocked`, and its coordinator hears of it
-once. Once a blocked agent's turn ends, Shoal stops it. Shoal
+once. Once a blocked agent's turn ends, Shoal stops it, first waiting for
+the user while they are engaged with it, such as after they woke it. Shoal
 restores it once nothing blocks the space, and its first message names what
 cleared. An alert that wakes it, such as a thread post, a message or a ready
 mark, completion or blocked notice of a space below, restores it for one turn

@@ -115,9 +115,13 @@ until a lookup succeeds.
 ### A blocked agent
 
 Once a blocked space's agent ends a turn, with no work of its own still
-running, Shoal stops it as an [idle stop](sleep.md#idle-sleep) does. Shoal
-does not wait for you first. It keeps the agent's session and queues its
-restore.
+running, Shoal stops it as an [idle stop](sleep.md#idle-sleep) does. It keeps
+the agent's session and queues its restore.
+
+Shoal waits for you first only while you are
+[engaged](sleep.md#engagement) with the agent, such as after you wake it on
+its sleep screen or attach to it. It then waits as long as an idle agent you
+are engaged with does. Otherwise it stops the agent at once.
 
 - The restore waits until nothing blocks the space, or until an alert that
   wakes the agent arrives: a thread post, a message from you or its

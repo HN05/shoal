@@ -40,10 +40,10 @@ pub struct Chosen {
 }
 
 impl Chosen {
-    /// The user's interaction as it was chosen, for a stop the user keeps
-    /// the agent from, which is every one but a blocked space's.
-    fn kept_by(&self) -> Option<super::stops::Interacted> {
-        (!self.protection.is_blocked()).then_some(super::stops::Interacted(self.interacted_at))
+    /// The user's interaction as it was chosen, which a later one makes
+    /// stale and so keeps the agent from its stop.
+    fn kept_by(&self) -> super::stops::Interacted {
+        super::stops::Interacted(self.interacted_at)
     }
 }
 
@@ -122,8 +122,9 @@ impl Agents {
     }
 
     /// Why the `candidate` agent sleeps at `now`, if it does: its space is
-    /// blocked and no alert waits to start its turn; or, for a heavy agent
-    /// in a space nothing blocks, its wait for the user has passed.
+    /// blocked and neither an alert nor an engaged user waits for it; or,
+    /// for a heavy agent in a space nothing blocks, its wait for the user
+    /// has passed.
     async fn idle_stop(
         &self,
         daemon: &dyn Daemon,
@@ -131,9 +132,9 @@ impl Agents {
         now: UnixTime,
     ) -> Result<Option<Chosen>> {
         let id = &candidate.workspace_id;
-        let protection = match self.blocked_stop(daemon, id).await? {
+        let protection = match self.blocked_stop(daemon, candidate, now).await? {
             BlockedStop::Stops => Protection::idle(EndCause::Blocked),
-            BlockedStop::Answers => return Ok(None),
+            BlockedStop::Answers | BlockedStop::WaitsForUser => return Ok(None),
             BlockedStop::Unblocked
                 if !candidate.light
                     && (self.sleeps_at(daemon, id, candidate.turn.since).await?)
@@ -150,15 +151,25 @@ impl Agents {
         }))
     }
 
-    /// What the idle agent of the space `id` does while the space is
-    /// blocked, by whether it is and whether an alert that wakes the agent
-    /// is unread, Shoal's notices included.
-    async fn blocked_stop(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<BlockedStop> {
+    /// What the idle `candidate` agent does at `now` while its space is
+    /// blocked, by whether it is, whether an alert that wakes the agent is
+    /// unread, Shoal's notices included, and whether a user engaged with it
+    /// still waits for it.
+    async fn blocked_stop(
+        &self,
+        daemon: &dyn Daemon,
+        candidate: &Candidate,
+        now: UnixTime,
+    ) -> Result<BlockedStop> {
+        let id = &candidate.workspace_id;
         let blocked = daemon.completions().space_blocked(id).await?;
         let waking = self.waking_alerts(id).await?;
+        let user_waits =
+            blocked && (self.waits_for_engaged_user(daemon, id, candidate.turn.since, now)).await?;
         Ok(BlockedStop::decide(
             blocked,
             waking != WakingUnread::Nothing,
+            user_waits,
         ))
     }
 
@@ -191,8 +202,7 @@ impl Agents {
 
     /// Stop the `chosen` agents that `turns` still shows idle, with no work in
     /// flight outside their process group, in the turn they were chosen in. One
-    /// the user interacted with since stays running, unless its space is
-    /// blocked.
+    /// the user interacted with since stays running.
     pub async fn stop_idle(
         &self,
         daemon: &dyn Daemon,
@@ -204,7 +214,8 @@ impl Agents {
             if !turns.get(&id).is_some_and(Turn::idle) {
                 continue;
             }
-            let protected = self.protect(&id, &stop.protection, Some(stop.turn), stop.kept_by());
+            let protected =
+                self.protect(&id, &stop.protection, Some(stop.turn), Some(stop.kept_by()));
             stopped.extend(protected.await);
         }
         for agent in &stopped {
