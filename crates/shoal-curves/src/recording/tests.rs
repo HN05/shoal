@@ -44,7 +44,7 @@ fn a_step_keeps_the_highest_memory_and_the_mean_cpu_of_its_reads() {
     let mut counter = CpuCounter::default();
     // A second of CPU time each second, then three seconds in one.
     for (second, memory, total) in [(1, 10, 1), (2, 40, 2), (3, 20, 3), (4, 30, 6)] {
-        let cpu = counter.used(SECOND * total);
+        let cpu = counter.used(Duration::from_secs(second), SECOND * total);
         recording.record(read(second, memory, Some(cpu)));
     }
     let curve = recording.curve();
@@ -146,17 +146,29 @@ fn a_recording_tells_when_its_latest_reading_was() {
 #[test]
 fn a_counter_counts_none_of_the_time_it_skipped() {
     let mut counter = CpuCounter::default();
-    counter.used(SECOND);
-    counter.skip(SECOND * 4);
-    assert_eq!(counter.used(SECOND * 5), Cpu::Used(SECOND));
+    counter.used(SECOND, SECOND);
+    counter.skip(SECOND * 9, SECOND * 4);
+    assert_eq!(counter.used(SECOND * 10, SECOND * 5), Cpu::Cores(1.0));
 }
 
 #[test]
 fn a_counter_that_went_back_adds_nothing() {
     let mut counter = CpuCounter::default();
-    counter.used(SECOND * 5);
-    assert_eq!(counter.used(SECOND * 2), Cpu::Used(Duration::ZERO));
-    assert_eq!(counter.used(SECOND * 3), Cpu::Used(SECOND));
+    counter.used(SECOND, SECOND * 5);
+    assert_eq!(counter.used(SECOND * 2, SECOND * 2), Cpu::Cores(0.0));
+    assert_eq!(counter.used(SECOND * 3, SECOND * 3), Cpu::Cores(1.0));
+}
+
+#[test]
+fn a_reading_whose_cpu_did_not_read_leaves_the_cpu_around_it_as_it_was() {
+    let mut recording = Recording::new(READ_STEP);
+    let mut counter = CpuCounter::default();
+    recording.record(read(1, 10, Some(counter.used(SECOND, SECOND))));
+    recording.record(read(6, 10, None));
+    // A core over the six seconds since the counter last read.
+    recording.record(read(7, 10, Some(counter.used(SECOND * 7, SECOND * 7))));
+    let cores = each_step(&recording.curve(), |step| step.millicores);
+    assert_eq!(cores, [Some(Some(1000)), Some(Some(1000))]);
 }
 
 /// Readings of a run of up to a few days, each `(seconds, memory, cores)`.

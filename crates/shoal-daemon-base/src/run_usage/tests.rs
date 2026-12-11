@@ -427,7 +427,8 @@ fn curve() -> Curve {
     let mut recording = Recording::new(READ_STEP);
     let mut counter = CpuCounter::default();
     for (second, memory) in [(1, 60), (2, 100), (11, 80)] {
-        let cpu = counter.used(Duration::from_secs(second));
+        let at = Duration::from_secs(second);
+        let cpu = counter.used(at, at);
         recording.record(Reading {
             at: Duration::from_secs(second),
             memory,

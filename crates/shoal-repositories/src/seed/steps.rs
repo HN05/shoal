@@ -131,10 +131,11 @@ impl<'a> BuildMemory<'a> {
     fn add_read(&self, usage: TreeUsage, cpu: &mut CpuCounter) {
         self.peak.fetch_max(usage.memory, Ordering::Relaxed);
         self.admission.using(usage.memory);
+        let at = self.started.elapsed();
         let reading = Reading {
-            at: self.started.elapsed(),
+            at,
             memory: usage.memory,
-            cpu: Some(cpu.used(usage.cpu)),
+            cpu: Some(cpu.used(at, usage.cpu)),
             concurrency: None,
             programs: usage.programs,
         };

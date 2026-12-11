@@ -194,27 +194,38 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Turns a counter of a run's CPU time since its start into the CPU each
-/// reading adds.
+/// Turns a counter of a run's CPU time since its start into the cores each
+/// reading of it shows. It keeps when it last read the counter, so a
+/// reading that could not read it, between two that could, changes nothing
+/// of what they show.
 #[derive(Debug, Default)]
 pub struct CpuCounter {
     counted: Duration,
+    /// How long after the run started it last read the counter.
+    at: Duration,
 }
 
 impl CpuCounter {
-    /// The CPU the run used since the previous reading, its counter showing
-    /// `total` now. A counter that went back, as a process tree's does when
-    /// a process leaves it, adds nothing this time, and counts from there.
-    pub fn used(&mut self, total: Duration) -> Cpu {
+    /// The cores the run used on average since this last read its counter,
+    /// which shows `total` now, `at` after the run started. A counter that
+    /// went back, as a process tree's does when a process leaves it, adds
+    /// nothing this time, and counts from there.
+    pub fn used(&mut self, at: Duration, total: Duration) -> Cpu {
         let used = total.saturating_sub(self.counted);
-        self.counted = total;
-        Cpu::Used(used)
+        let over = at.saturating_sub(self.at);
+        self.skip(at, total);
+        match over.is_zero() {
+            true => Cpu::Used(used),
+            false => Cpu::Cores(used.as_secs_f64() / over.as_secs_f64()),
+        }
     }
 
-    /// Count none of the CPU time its counter shows up to `total`, as a run
-    /// paused since its previous reading used before it froze.
-    pub fn skip(&mut self, total: Duration) {
+    /// Count none of the CPU time its counter shows up to `total`, `at`
+    /// after the run started, as a run paused since its previous reading
+    /// used before it froze.
+    pub fn skip(&mut self, at: Duration, total: Duration) {
         self.counted = total;
+        self.at = self.at.max(at);
     }
 }
 

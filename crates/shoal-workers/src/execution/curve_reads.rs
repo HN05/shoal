@@ -41,7 +41,7 @@ impl CurveReads {
         cpu_time: Option<Duration>,
         programs: Programs,
     ) {
-        let cpu = cpu_time.map(|total| self.cpu.used(total));
+        let cpu = cpu_time.map(|total| self.cpu.used(at, total));
         let reading = Reading {
             at,
             memory,
@@ -57,7 +57,7 @@ impl CurveReads {
     /// reads: what it used between its previous read and its pause.
     pub(super) fn skip(&mut self, at: Duration, cpu_time: Option<Duration>) {
         if let Some(total) = cpu_time {
-            self.cpu.skip(total);
+            self.cpu.skip(at, total);
         }
         self.recording.skip(at);
     }
