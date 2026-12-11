@@ -179,14 +179,14 @@ fn running_on_server(machines: &Machines, name: &str) {
 }
 
 #[test]
-fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
+fn a_start_refuses_a_blocker_no_machine_lists_without_naming_where_others_run() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     let child = child_on_server(&machines);
-    let outside = workspace(&machines.hub, "outside");
     let args = ["--branch", "later", "--add-blocker", &child];
+    let nowhere = "00000000-0000-0000-0000-00000000beef";
     let started = started(
         &machines,
-        &[&args[..], &["--add-blocker", &outside]].concat(),
+        &[&args[..], &["--add-blocker", nowhere]].concat(),
     );
     assert!(!started.status.success(), "{}", printed(&started));
     let refusal = printed(&started).to_string();
@@ -195,17 +195,9 @@ fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
 }
 
 #[test]
-fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
+fn a_blocked_start_in_a_mode_only_another_machine_has_goes_there() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
     let child = child_on_server(&machines);
-    let named = Launch {
-        mode: Some("remote".into()),
-        blockers: vec![child.clone()],
-        ..terminal_launch(&machines, "later", false)
-    };
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let settled = settled(&runtime, &machines, named, Answers::Nothing);
-    assert_eq!(settled.mode, "remote");
     let args = ["--branch", "later", "--mode", "remote"];
     placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     created_on_server(&machines, "later");
@@ -263,23 +255,22 @@ fn a_heavy_start_in_a_mode_another_machine_defines_otherwise_goes_there() {
 }
 
 #[test]
-fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
-    let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
+fn a_start_that_reopens_a_workspace_here_stays_and_waits_for_its_blocker_elsewhere() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
     let child = child_on_server(&machines);
     let repo = machines.hub.repo.to_str().unwrap();
     let parent = ["--parent", &machines.coordinator];
     machines
         .hub
         .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
-    let args = ["--branch", "topic", "--mode", "remote"];
-    let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
-    assert!(!started.status.success(), "{}", printed(&started));
-    let refusal = printed(&started).to_string();
-    assert!(
-        refusal.contains("it reopens runs on this machine")
-            && refusal.contains("runs on machine server"),
-        "{refusal}"
-    );
+    let topic = machines.hub.id("topic");
+    placed(&machines, &["--branch", "topic", "--add-blocker", &child]);
+    let queue = queued_entries(machines.hub.ok(&["queue"]));
+    let entry = (queue.as_array().unwrap().iter())
+        .find(|entry| entry["space_id"] == topic.as_str())
+        .unwrap_or_else(|| panic!("{queue}"));
+    let blockers = entry["blockers"].as_array().unwrap();
+    assert!(blockers.iter().any(|blocker| blocker == "child"), "{entry}");
 }
 
 #[test]
@@ -299,7 +290,7 @@ fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blocke
 }
 
 #[test]
-fn a_start_follows_its_blocking_spaces_with_a_git_profile_only_their_machine_has() {
+fn a_blocked_start_with_a_git_profile_only_another_machine_has_goes_there() {
     let profile = "[machine.git_profiles.remote]\nuser.email = 'remote@example.invalid'\n";
     let machines = machines(&format!("machine.max_heavy_agents = 2\n{profile}"));
     let child = child_on_server(&machines);
@@ -341,7 +332,7 @@ fn created_on_server(machines: &Machines, name: &str) -> String {
 }
 
 #[test]
-fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
+fn a_start_that_waits_for_a_space_on_another_machine_waits_in_the_pool_until_it_is_done() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     let child = child_on_server(&machines);
     let blocked = Launch {
@@ -361,14 +352,14 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     };
     let round = runtime.block_on(launches::settle(&app(&machines), unsettled, dialogue));
     round.unwrap();
-    placed(&machines, &["--branch", "later", "--add-blocker", &child]);
-    let later = created_on_server(&machines, "later");
-    let queue = queued_entries(machines.server.ok(&["queue"]));
-    let entry = (queue.as_array().unwrap().iter())
-        .find(|entry| entry["space_id"] == later.as_str())
-        .unwrap_or_else(|| panic!("{queue}"));
-    let blockers = entry["blockers"].as_array().unwrap();
-    assert!(blockers.iter().any(|blocker| blocker == "child"), "{entry}");
+    let placement = placed(&machines, &["--branch", "later", "--add-blocker", &child]);
+    assert!(placement["machine"].is_null(), "{placement}");
+    machines.hub.ok(&["done", &child]);
+    wait_for("the start claimed", || {
+        let listed = machines.hub.ok(&["list"]);
+        let later = (listed.as_array().unwrap().iter()).find(|space| space["name"] == "later")?;
+        (later["pooled"] != true).then_some(())
+    });
 }
 
 #[test]

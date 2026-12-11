@@ -23,6 +23,9 @@ module pool {
 
   type State = {
     row: Row,
+    blocked: bool,
+    // Models `pooled_readiness`.
+    clearedOn: Set[str],
     receipts: Set[str],
     // Models `keep_number_for_claim`.
     keptFor: str,
@@ -61,40 +64,49 @@ module pool {
 
   var st: State
 
-  action init = all {
-    st' = {
-      row: Waiting,
-      receipts: Set(CALLER),
-      keptFor: NONE,
-      claimFor: NONE,
-      claimedIn: 0,
-      revision: 0,
-      owed: NONE,
-      heard: MACHINES.mapBy(_ => UNHEARD),
-      report: MACHINES.mapBy(_ => NoReport),
-      removalRecord: MACHINES.mapBy(_ => false),
-      listedOn: Set(),
-      step: MACHINES.mapBy(_ => NoClaim),
-      space: MACHINES.mapBy(_ => false),
-      launch: MACHINES.mapBy(_ => NoLaunch),
-      paused: MACHINES.mapBy(_ => false),
-      kept: MACHINES.mapBy(_ => false),
-      assigned: true,
-      owners: Set(HUB),
-      callerSending: true,
-      cancelled: false,
-      refused: false,
-      ended: false,
-      endedUnrecorded: false,
-      moved: false,
-      local: MACHINES.mapBy(_ => false),
-      displaced: MACHINES.mapBy(_ => false),
-      freeBid: MACHINES.mapBy(_ => false),
-      grantedEver: Set(),
-      lapsed: MACHINES.mapBy(_ => false),
-      startedNow: false,
-    },
+  def entering(blocked: bool): State = {
+    row: Waiting,
+    blocked: blocked,
+    clearedOn: Set(),
+    receipts: Set(CALLER),
+    keptFor: NONE,
+    claimFor: NONE,
+    claimedIn: 0,
+    revision: 0,
+    owed: NONE,
+    heard: MACHINES.mapBy(_ => UNHEARD),
+    report: MACHINES.mapBy(_ => NoReport),
+    removalRecord: MACHINES.mapBy(_ => false),
+    listedOn: Set(),
+    step: MACHINES.mapBy(_ => NoClaim),
+    space: MACHINES.mapBy(_ => false),
+    launch: MACHINES.mapBy(_ => NoLaunch),
+    paused: MACHINES.mapBy(_ => false),
+    kept: MACHINES.mapBy(_ => false),
+    assigned: true,
+    owners: Set(HUB),
+    callerSending: true,
+    cancelled: false,
+    refused: false,
+    ended: false,
+    endedUnrecorded: false,
+    moved: false,
+    local: MACHINES.mapBy(_ => false),
+    displaced: MACHINES.mapBy(_ => false),
+    freeBid: MACHINES.mapBy(_ => false),
+    grantedEver: Set(),
+    lapsed: MACHINES.mapBy(_ => false),
+    startedNow: false,
   }
+
+  action init = {
+    nondet blocked = Set(true, false).oneOf()
+    st' = entering(blocked)
+  }
+
+  action initWith(blocked: bool): bool = st' = entering(blocked)
+
+  action initFree = initWith(false)
 
   def grantedTo(m: str): bool = st.row == Granted(m)
 
@@ -167,6 +179,16 @@ module pool {
     if (abandons(s, m, r))
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
+
+  // Models `hold_back_blocked`.
+  def mayBid(s: State, m: str): bool = not(s.blocked) or s.clearedOn.contains(m)
+
+  // Models `pooled_readiness`.
+  action clearBlockers(m: str): bool = all {
+    st.blocked,
+    not(st.clearedOn.contains(m)),
+    st' = { ...st, clearedOn: st.clearedOn.union(Set(m)) },
+  }
 
   def inPool(s: State): bool = s.row == Waiting or s.row == Stopped
 
@@ -274,6 +296,7 @@ module pool {
   // Models `Target::bid`.
   action bid(m: str): bool = all {
     st.row == Waiting,
+    mayBid(st, m),
     st.step.get(m) == NoClaim,
     not(st.paused.get(m)),
     not(startHolds(st, m)),
@@ -494,6 +517,7 @@ module pool {
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
+      clearBlockers(m),
       bid(m),
       grant(m),
       startNow(m),
@@ -583,7 +607,10 @@ module pool {
 
   val moveKeepsClaim = st.moved implies st.claimFor == DEST
 
+  val bidsHeld = MACHINES.forall(m => st.step.get(m) == Bidding implies mayBid(st, m))
+
   val invariants = and {
+    bidsHeld,
     slotKept,
     lostBidPausedNothing,
     numberKept,
@@ -603,8 +630,17 @@ module pool {
   }
 
 
+  run aBlockedStartGoesWhereItsBlockersClearedTest =
+    initWith(true)
+      .expect(MACHINES.forall(m => not(mayBid(st, m))))
+      .then(clearBlockers("m2"))
+      .expect(mayBid(st, "m2") and not(mayBid(st, "m1")))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .expect(st.row == Granted("m2"))
+
   run aClaimedStartRunsWhereItIsClaimedTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -616,7 +652,7 @@ module pool {
       .expect(st.row == NoRow and st.launch.get("m1") == Admitted and st.owners == Set("m1"))
 
   run aResumedStartIsClaimedTest =
-    init
+    initFree
       .then(stop)
       .then(resumeStopped)
       .then(bid("m1"))
@@ -624,25 +660,25 @@ module pool {
       .expect(st.row == Granted("m1"))
 
   run aStopOvertakesABidTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(stop)
       .then(dropBid("m1"))
       .expect(st.row == Stopped and st.step.get("m1") == NoClaim)
 
   run aRemovedStoppedStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(stop)
       .then(cancel)
       .expect(not(st.assigned) and st.row == NoRow)
 
   run aCancelledStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(cancel)
       .expect(not(st.assigned))
 
   run aRefusedStartTakesItsAssigneeOffTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -650,7 +686,7 @@ module pool {
       .expect(not(st.assigned) and st.owners == Set())
 
   run aCancelledLaunchStaysCancelledTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -663,7 +699,7 @@ module pool {
       .expect(st.row == NoRow and st.launch.get("m1") == NoLaunch)
 
   run aKeptSpaceIsNotRecordedAgainTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -674,7 +710,7 @@ module pool {
       .expect(st.space.get("m1") and st.row == NoRow and st.step.get("m1") == NoClaim)
 
   run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -694,7 +730,7 @@ module pool {
       .expect(st.keptFor == NONE and st.claimFor == NONE)
 
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -711,7 +747,7 @@ module pool {
       .expect(st.keptFor == "m1" and st.claimFor == "m1")
 
   run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -734,7 +770,7 @@ module pool {
       .expect(st.keptFor == "m1" and st.claimFor == "m1")
 
   run aWonStartPreparesInTheSlotItsBidHeldTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -747,7 +783,7 @@ module pool {
       .expect(used(st, "m1") == 1 and st.row == NoRow)
 
   run aBidBesideRunningWorkLosesToAFreeSlotAndPausesNothingTest =
-    init
+    initFree
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(bid("m2"))
@@ -757,7 +793,7 @@ module pool {
       .expect(runs(st, "m1") and not(st.displaced.get("m1")))
 
   run aWonStartMakesRoomThenStartsTest =
-    init
+    initFree
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
@@ -770,7 +806,7 @@ module pool {
       .expect(st.launch.get("m1") == Admitted and not(runs(st, "m1")))
 
   run aLostBidFreesItsSlotTest =
-    init
+    initFree
       .then(bid("m1"))
       .then(bid("m2"))
       .then(grant("m2"))

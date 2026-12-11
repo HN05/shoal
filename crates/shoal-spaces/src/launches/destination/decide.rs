@@ -52,8 +52,6 @@ pub(crate) struct Facts {
     pub in_workspace: Option<Located>,
     /// The workspace the start would reopen, by its branch or issue.
     pub reopened: Option<Located>,
-    /// The spaces and queued agents the start waits for.
-    pub blockers: Vec<Located>,
     /// The workspaces whose worktrees the start's space reads.
     pub reads: Vec<Located>,
 }
@@ -120,9 +118,6 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
     if let Some(workspace) = facts.reopened.as_ref().filter(reached) {
         let said = format!("the workspace {} it reopens", workspace.space);
         pointing.push(located(workspace, said));
-    }
-    for blocker in facts.blockers.iter().filter(reached) {
-        pointing.push(located(blocker, format!("blocker {}", blocker.space)));
     }
     for read in facts.reads.iter().filter(reached) {
         let said = format!("the workspace {} that --read names", read.space);

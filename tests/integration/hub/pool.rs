@@ -336,3 +336,16 @@ fn a_start_goes_on_on_the_callers_machine_while_its_hub_does_not_answer() {
     let alone = (listed.as_array().unwrap().iter()).find(|space| space["name"] == "alone");
     assert!(alone.is_some(), "{listed}");
 }
+
+#[test]
+fn a_pooled_start_blocked_on_a_space_of_a_machine_without_heavy_agents_is_claimed_once_it_is_done()
+{
+    let machines = machines();
+    let blocker = ["--branch", "child", "--add-blocker", &machines.coordinator];
+    pooled_start(&started(&machines, &blocker));
+    listed_pooled(&machines, "child");
+    machines.hub.ok(&["done", &machines.coordinator]);
+    let claimed = running_on_server(&machines, "child");
+    let status = machines.server.ok(&["status", &claimed]);
+    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+}
