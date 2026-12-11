@@ -2,6 +2,7 @@ mod field;
 mod markdown;
 mod text;
 mod theme;
+mod thread;
 
 pub use theme::Palette;
 
