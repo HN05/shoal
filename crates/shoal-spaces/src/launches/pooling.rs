@@ -175,7 +175,7 @@ impl Spaces {
             issue: issue.as_ref().map(|(url, _)| url),
         };
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
-        launch.blockers = self.blockers_by_id(daemon, blockers).await;
+        launch.blockers = self.blockers_by_id(daemon, blockers).await?;
         let title = issue.as_ref().and_then(|(_, title)| title.as_deref());
         let name = pooled_name(named, title)?;
         // The claimer records the space under the name the pool lists, and
