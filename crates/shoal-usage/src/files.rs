@@ -264,12 +264,12 @@ impl SessionFiles {
     /// event does not name. A start whose rollout it does not find yet
     /// waits for the next reading.
     fn placed(&mut self, mut event: Event) -> Result<Event> {
-        if let EventKind::Subagent { id, file, .. } = &mut event.kind
-            && file.is_none()
+        if let EventKind::Subagent { id, transcript, .. } = &mut event.kind
+            && transcript.is_none()
             && !id.is_empty()
         {
-            *file = self.subagent_rollout(id)?;
-            if file.is_none() {
+            *transcript = self.subagent_rollout(id)?;
+            if transcript.is_none() {
                 self.unplaced.push(event.clone());
             }
         }
@@ -282,7 +282,13 @@ impl SessionFiles {
         let mut placed = Vec::new();
         for event in std::mem::take(&mut self.unplaced) {
             let event = self.placed(event)?;
-            if matches!(&event.kind, EventKind::Subagent { file: Some(_), .. }) {
+            if matches!(
+                &event.kind,
+                EventKind::Subagent {
+                    transcript: Some(_),
+                    ..
+                }
+            ) {
                 placed.push(event);
             }
         }
