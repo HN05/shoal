@@ -24,6 +24,7 @@ pub struct FirstTurn {
 }
 
 pub(crate) fn latest(records: &[Recorded]) -> Option<Turn> {
+    debug_assert_oldest_first(records);
     let newest = records.iter().rev().find_map(main_turn)?;
     summed(records, &newest)
 }
@@ -32,6 +33,7 @@ pub(crate) fn first_turns(
     records: &[Recorded],
     executions: &HashSet<ExecutionId>,
 ) -> HashMap<ExecutionId, FirstTurn> {
+    debug_assert_oldest_first(records);
     let mut firsts: HashMap<ExecutionId, (TurnKey, &Recorded)> = HashMap::new();
     for record in records {
         let Some(key) = main_turn(record) else {
@@ -100,6 +102,13 @@ fn summed(records: &[Recorded], key: &TurnKey) -> Option<Turn> {
         cache_hit: first.tokens.cache_read > 0,
         context: last.tokens.input().saturating_add(last.tokens.output),
     })
+}
+
+fn debug_assert_oldest_first(records: &[Recorded]) {
+    debug_assert!(
+        records.is_sorted_by_key(|record| record.sequence),
+        "usage records read oldest first"
+    );
 }
 
 #[cfg(test)]
