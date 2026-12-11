@@ -356,6 +356,30 @@ fn a_pooled_start_blocked_on_a_space_of_a_machine_without_heavy_agents_is_claime
 }
 
 #[test]
+fn a_pooled_start_blocked_on_spaces_of_two_machines_is_claimed_once_both_are_done() {
+    let machines = machines();
+    let far = workspace(&machines.server, "far");
+    listed_on(&machines, "far", &machines.server_id);
+    let blockers = [
+        "--add-blocker",
+        &machines.coordinator,
+        "--add-blocker",
+        &far,
+    ];
+    pooled_start(&started(
+        &machines,
+        &[&["--branch", "child"][..], &blockers].concat(),
+    ));
+    listed_pooled(&machines, "child");
+    machines.hub.ok(&["done", &machines.coordinator]);
+    listed_pooled(&machines, "child");
+    machines.server.ok(&["done", &far]);
+    let claimed = running_on_server(&machines, "child");
+    let status = machines.server.ok(&["status", &claimed]);
+    assert_eq!(status["workspace"]["state"], "ready", "{status}");
+}
+
+#[test]
 fn a_pooled_start_blocked_on_a_space_removed_while_it_waits_is_claimed() {
     let machines = machines();
     let sibling = workspace(&machines.hub, "sibling");
