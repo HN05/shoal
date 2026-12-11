@@ -463,9 +463,9 @@ what it deletes before it deletes anything, since the volumes and networks
 carry no label and only the containers name them. The record goes once the
 job has ended and its containers are gone. A removal fails while the API
 does not answer, or once a request outlasts a generous limit, and the record
-keeps the job's containers for a later pass. Removals run one at a time,
-each from the job's record as it stands then, so a stop's removal and the
-job's end never forget what the other recorded.
+keeps the job's containers for a later pass. A job's removals run one at a
+time under a claim, each from its record as it stands then, so a stop's
+removal and the job's end never forget what the other recorded.
 
 Each pass of the runner also removes the containers of every job no claim
 holds: those of each record a failed or cut-short removal left, and those a

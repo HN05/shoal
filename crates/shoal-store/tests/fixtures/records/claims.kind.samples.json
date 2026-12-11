@@ -260,5 +260,14 @@
     "subjects": [
       "saved_work"
     ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 30,
+    "kind": "job_containers",
+    "mode": "shared",
+    "subjects": [
+      "job_containers"
+    ]
   }
 ]

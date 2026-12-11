@@ -1,12 +1,13 @@
 //! The containers of CI jobs the runner runs in containers. A job's record
 //! names the API it starts them on before they start, and what their removal
 //! deletes before it deletes anything, so a removal cut short finishes on
-//! a later pass, also after the job's claim and workspace went. Removals run
-//! one at a time, each from the record as it stands then, so none forgets
-//! what another recorded.
+//! a later pass, also after the job's claim and workspace went. A job's
+//! removals run one at a time under a stored claim, each from the record as
+//! it stands then, so none forgets what another recorded.
 use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 
 use super::ClaimedJob;
@@ -46,7 +47,7 @@ impl Runner {
     }
 
     async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
-        let _removing = self.jobs.container_removals().await;
+        let _removing = self.claim_removal(&job.workspace_id).await?;
         let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
             return Ok(());
         };
@@ -65,7 +66,7 @@ impl Runner {
         daemon: &dyn Daemon,
         job: &ClaimedJob,
     ) -> Result<()> {
-        let _removing = self.jobs.container_removals().await;
+        let _removing = self.claim_removal(&job.workspace_id).await?;
         let Some(recorded) = records::get(&self.store.state(), &job.workspace_id) else {
             return Ok(());
         };
@@ -81,10 +82,7 @@ impl Runner {
                 "runner: removing the containers the ended CI job in {} left",
                 job.space
             );
-            let _removing = self.jobs.container_removals().await;
-            // Another removal may have recorded or finished one meanwhile.
-            let job = records::get(&self.store.state(), &job.space).unwrap_or(job);
-            if let Err(error) = self.finish_containers(daemon, &job).await {
+            if let Err(error) = self.finish_unclaimed(daemon, job.clone()).await {
                 log!(
                     "runner: the containers of the ended CI job in {}: {error:#}",
                     job.space
@@ -104,6 +102,21 @@ impl Runner {
             .cloned()
             .collect();
         unclaimed(records::all(&state), listed, &claimed)
+    }
+
+    /// Finish the removal of `job`'s containers, from its record as it
+    /// stands once no other removal of them runs.
+    async fn finish_unclaimed(&self, daemon: &dyn Daemon, job: ContainerJob) -> Result<()> {
+        let _removing = self.claim_removal(&job.space).await?;
+        let job = records::get(&self.store.state(), &job.space).unwrap_or(job);
+        self.finish_containers(daemon, &job).await
+    }
+
+    /// Wait until no other removal of the containers of the job in `space`
+    /// runs, and keep them from starting until the claim drops.
+    async fn claim_removal(&self, space: &SpaceId) -> Result<Claim> {
+        let wanted = Wanted::exclusive(ClaimKind::JobContainers, [space]);
+        self.claims.take(wanted).await
     }
 
     async fn finish_containers(&self, daemon: &dyn Daemon, job: &ContainerJob) -> Result<()> {

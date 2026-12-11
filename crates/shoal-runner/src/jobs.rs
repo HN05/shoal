@@ -146,9 +146,6 @@ pub struct Runners {
     /// Held while a claim writes a job's files and while the sweep of
     /// unclaimed directories decides on one.
     job_files: tokio::sync::Mutex<()>,
-    /// Held while a removal of a job's containers reads its record and
-    /// acts on it.
-    container_removals: tokio::sync::Mutex<()>,
     /// A repository's settings changed since the runners were checked.
     changed: std::sync::atomic::AtomicBool,
     /// The `PATH` tests find the runner's program on instead of the process's.
@@ -270,11 +267,6 @@ impl Runners {
     /// The lock over the runner's job directories.
     pub async fn job_files(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.job_files.lock().await
-    }
-
-    /// The lock over the removals of jobs' containers.
-    pub async fn container_removals(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.container_removals.lock().await
     }
 
     /// Run the runner's pass now.

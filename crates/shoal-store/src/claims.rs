@@ -135,6 +135,9 @@ shoal_states::states! {
         /// Restoring what an execution saved for `shoal resume`, from the
         /// restore's claim until its agent starts, by execution ID.
         SavedWork => "saved_work",
+        /// Removing a CI job's containers, from reading its record to
+        /// recording what the removal left, by the job's space ID.
+        JobContainers => "job_containers",
     }
 }
 

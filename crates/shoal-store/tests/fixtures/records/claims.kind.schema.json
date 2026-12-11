@@ -34,7 +34,8 @@
         "shared_round",
         "package_upload",
         "operation_step",
-        "saved_work"
+        "saved_work",
+        "job_containers"
       ],
       "type": "string"
     },

@@ -13,8 +13,8 @@
 // lost. The API may stop answering at any time, or a request outlast its
 // limit, and forgejo-runner's own cleanup at the job's end deletes the
 // container and its volume in one step. The runner's removals of a job's
-// containers run one at a time under its lock, each from the record as it
-// stands then, so one pass stands for them all.
+// containers run one at a time under a stored claim, each from the record as
+// it stands then, so one pass stands for them all.
 module job_containers {
   // Where the runner's pass stands for the job's containers.
   type Pass = Idle | Listed | Removing
