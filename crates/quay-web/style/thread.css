@@ -255,3 +255,40 @@ summary.work-head:hover .work-verb {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+
+.tabs.thread-tabs {
+  flex: none;
+  padding: 0 var(--gutter) 0.5rem;
+  scrollbar-width: none;
+}
+
+.thread-tabs .tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tab-waits {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--attention);
+}
+
+.tab-number {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-title {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-title.resolved {
+  color: var(--faint);
+}
+
+.in-thread .said-context {
+  display: none;
+}

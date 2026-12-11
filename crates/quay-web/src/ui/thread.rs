@@ -3,6 +3,7 @@
 mod composer;
 mod plan;
 mod requests;
+mod tabs;
 mod timeline;
 mod work;
 
@@ -18,6 +19,7 @@ use quay_core::{
 };
 
 pub use composer::Composer;
+use tabs::{TabBar, Tabs};
 
 use super::{
     icons,
@@ -45,8 +47,10 @@ fn step_class(state: StepState) -> &'static str {
 
 #[component]
 pub fn Thread() -> impl IntoView {
+    provide_context(Tabs::new(Shell::expect()));
     view! {
         <Top />
+        <TabBar />
         <timeline::Timeline />
         <TerminalDrawer />
         <div class="dock">

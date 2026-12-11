@@ -6,7 +6,10 @@ use quay_core::views::{
     thread::{Author, Content, Said, TimelineItem},
 };
 
-use super::{thread, work};
+use super::{
+    tabs::{Tab, Tabs},
+    thread, work,
+};
 use crate::{
     markdown,
     ui::shell::{Shell, fingerprint},
@@ -19,16 +22,22 @@ const FOLLOWS_WITHIN_PIXELS: i32 = 120;
 #[component]
 pub fn Timeline() -> impl IntoView {
     let shell = Shell::expect();
-    let items = shell.memo(|screen| {
-        thread(screen)
-            .map(|view| view.timeline.clone())
-            .unwrap_or_default()
+    let tabs = Tabs::expect();
+    let items = shell.memo(move |screen| {
+        let tab = tabs.shown.get();
+        let Some(view) = thread(screen) else {
+            return Vec::new();
+        };
+        (view.timeline.iter().filter(|item| tab.shows(item)).cloned()).collect()
     });
-    let shown = shell.memo(|screen| thread(screen).map(|view| view.header.number.clone()));
+    let shown = shell.memo(move |screen| {
+        thread(screen).map(|view| (view.header.number.clone(), tabs.shown.get()))
+    });
+    let session = move || tabs.shown.get() == Tab::Session;
     let scroller = NodeRef::<Div>::new();
     let on_scroll = keep_at_end(scroller, items, shown);
     view! {
-        <div class="timeline" node_ref=scroller on:scroll=on_scroll>
+        <div class="timeline" class:in-thread=move || !session() node_ref=scroller on:scroll=on_scroll>
             <div class="column">
                 <For
                     each=move || items.get()
@@ -38,21 +47,26 @@ pub fn Timeline() -> impl IntoView {
                         view! { <article class="item" title=time>{content(item)}</article> }
                     }
                 />
-                <Working />
-                <SessionLost />
+                <Show when=session>
+                    <Working />
+                    <SessionLost />
+                </Show>
             </div>
         </div>
     }
 }
 
 /// Keeps `scroller` at its end while the user reads there: when `items`
-/// change, when the window changes size, and from the end again when another
-/// thread is `shown`. Returns what the scroller runs on a scroll.
-fn keep_at_end(
+/// change, when the window changes size, and from the end again when
+/// something else is `shown`. Returns what the scroller runs on a scroll.
+fn keep_at_end<Shown>(
     scroller: NodeRef<Div>,
     items: Memo<Vec<TimelineItem>>,
-    shown: Memo<Option<String>>,
-) -> impl Fn(ev::Event) + 'static {
+    shown: Memo<Shown>,
+) -> impl Fn(ev::Event) + 'static
+where
+    Shown: Clone + PartialEq + Send + Sync + 'static,
+{
     let follows = StoredValue::new(true);
     let follow = move || {
         let Some(scroller) = scroller.get() else {
@@ -62,7 +76,7 @@ fn keep_at_end(
             request_animation_frame(move || scroller.set_scroll_top(scroller.scroll_height()));
         }
     };
-    Effect::new(move |before: Option<Option<String>>| {
+    Effect::new(move |before: Option<Shown>| {
         items.track();
         let now = shown.get();
         if before.as_ref() != Some(&now) {
