@@ -63,6 +63,12 @@ impl Rooms {
         self.measured.fits_measured(expected)
     }
 
+    /// Whether a job, command or seed build expected to use `memory`, where
+    /// it is known, fits beside memory outside Shoal's work.
+    pub(super) fn fits_beside_outside(&self, memory: Option<u64>) -> Result<(), Unfit> {
+        self.measured.fits_beside_outside(memory)
+    }
+
     /// Take a start expected to use `memory`, or an agent's start without
     /// it, from both rooms. `slotted` says it is an agent or a job.
     pub(super) fn start(&mut self, memory: Option<u64>, slotted: bool) {

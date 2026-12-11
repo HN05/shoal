@@ -7,6 +7,7 @@ fn sample(memory_room: u64) -> HostSample {
         memory: MemoryState::Healthy,
         memory_room: Some(memory_room),
         disk: None,
+        outside_room: None,
     }
 }
 
@@ -304,8 +305,14 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
     // An idle machine starts one whatever healthy memory and disk leave, and
     // stopped agents run nothing. Unhealthy memory starts none there either.
     for idle in [Agents::default(), Agents::count([Activity::Stopped])] {
-        assert_eq!(room(&low_disk, idle, &settings), Room::Idle);
-        assert_eq!(room(&sample(0), idle, &settings), Room::Idle);
+        assert_eq!(
+            room(&low_disk, idle, &settings),
+            Room::Idle { beside: None }
+        );
+        assert_eq!(
+            room(&sample(0), idle, &settings),
+            Room::Idle { beside: None }
+        );
         assert_eq!(
             room(&unhealthy, idle, &settings).fits_agent(),
             Err(Some(HeldBy::Memory {
@@ -559,7 +566,10 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
     let warning = settings.warning.disk_free_bytes();
     let low_disk = on_disk(warning - 1, 20 * GIB);
     assert_eq!(room(&low_disk, recent, &settings), Room::Held(HeldBy::Disk));
-    assert_eq!(room(&low_disk, Agents::default(), &settings), Room::Idle);
+    assert_eq!(
+        room(&low_disk, Agents::default(), &settings),
+        Room::Idle { beside: None }
+    );
 }
 
 #[test]
@@ -574,7 +584,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     };
     // Agents alone free nothing by its waiting, however recent their start.
     let agents = [Activity::Starting(Duration::ZERO), running(WARM_UP, None)];
-    assert_eq!(room(&agents[..]), Room::Idle);
+    assert_eq!(room(&agents[..]), Room::Idle { beside: None });
     // Unhealthy memory holds back even the first.
     let unhealthy = HostSample {
         memory: MemoryState::Unhealthy,
@@ -645,7 +655,7 @@ fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
             &settings,
         )
     };
-    assert_eq!(room(&[Activity::GrantedJob]), Room::Idle);
+    assert_eq!(room(&[Activity::GrantedJob]), Room::Idle { beside: None });
     let beside_a_job = [Activity::GrantedJob, job(MINUTE, Some(GIB), Some(GIB))];
     assert!(
         matches!(room(&beside_a_job), Room::Free { .. }),
@@ -660,4 +670,59 @@ fn covered(bytes: u64) -> Reserve {
         covered: bytes,
         outside: 0,
     }
+}
+
+#[test]
+fn an_idle_machine_starts_a_build_only_where_it_fits_beside_outside_memory() {
+    let settings = Overload::default();
+    let gib = |count: u64| count << 30;
+    let pressure = load::MemoryPressure {
+        critical: false,
+        stalled: false,
+        warning: false,
+        safe: true,
+    };
+    let reading = |work| load::MemoryReading {
+        memory: load::Memory {
+            total: gib(100),
+            available: gib(40),
+        },
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work,
+        pressure,
+        native: None,
+    };
+    let work = load::WorkMemory::Read {
+        memory: load::Memory {
+            total: gib(50),
+            available: gib(20),
+        },
+        stall: None,
+    };
+    let warning = gib(100) * u64::from(settings.warning.memory_used_percent) / 100;
+    let beside = outside_room(&reading(Some(work)), &settings, gib(5));
+    assert_eq!(beside, Some(warning - gib(30) - gib(5)));
+    assert_eq!(outside_room(&reading(None), &settings, gib(5)), None);
+
+    let idle = HostSample {
+        outside_room: beside,
+        ..sample(0)
+    };
+    let room = measured_room(&idle, Agents::default(), &settings);
+    assert_eq!(room, Room::Idle { beside });
+    let left = beside.unwrap_or_default();
+    assert_eq!(room.fits_beside_outside(Some(left)), Ok(()));
+    assert_eq!(
+        room.fits_beside_outside(Some(left + 1)),
+        Err(Some(HeldBy::Memory {
+            needed: left + 1,
+            left,
+            whole_machine: false,
+        }))
+    );
+    assert_eq!(room.fits_beside_outside(None), Ok(()));
+    let unknown = Room::Idle { beside: None };
+    assert_eq!(unknown.fits_beside_outside(Some(gib(100))), Ok(()));
 }

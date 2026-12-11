@@ -537,6 +537,7 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
             memory,
             memory_room: Some(20 * GIB),
             disk: None,
+            outside_room: None,
         };
         let agents = capacity::Agents::count([capacity::Activity::Running {
             age: capacity::WARM_UP,
@@ -704,7 +705,7 @@ fn idle_agents_give_memory_back_while_no_command_or_job_runs() {
         4 * GIB,
     );
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..one_gib_beside(vec![idle])
     };
     let queue = [ranked(
@@ -720,7 +721,7 @@ fn idle_agents_give_memory_back_while_no_command_or_job_runs() {
 #[test]
 fn the_first_command_starts_whatever_its_estimate_and_takes_all_that_is_left() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..one_gib_beside(Vec::new())
     };
     let queue = [command("huge", 100 * GIB), command("tiny", 1)];
@@ -728,11 +729,48 @@ fn the_first_command_starts_whatever_its_estimate_and_takes_all_that_is_left() {
     assert_eq!(pass.admitted, ["huge"]);
 }
 
+/// A first build that fits only while memory outside Shoal stays flat
+/// waits, and takes no memory from the idle agent it would displace.
+#[test]
+fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
+    let idle = Giver::new(
+        Giving::Agent("idle".into()),
+        band(Priority::NORMAL, Tier::New),
+        4 * GIB,
+    );
+    let limits = Limits {
+        measured: capacity::Room::Idle {
+            beside: Some(8 * GIB),
+        },
+        ..one_gib_beside(vec![idle])
+    };
+    let queue = [ranked(
+        job("rust", 12 * GIB),
+        Priority::NORMAL,
+        Tier::Finishing,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty());
+    assert!(pass.displaced.is_empty());
+    let held = pass.held.get(&QueueEntryId::from("rust"));
+    assert!(
+        matches!(held, Some(HeldBy::Booked { needed, .. }) if *needed == 12 * GIB),
+        "{held:?}"
+    );
+    let fits = [ranked(
+        job("lint", 6 * GIB),
+        Priority::NORMAL,
+        Tier::Finishing,
+    )];
+    let pass = super::admit(&[], &fits, &limits, false);
+    assert_eq!(pass.admitted, ["lint"]);
+}
+
 #[test]
 fn a_job_beside_agents_and_no_build_starts_whatever_its_estimate() {
     // Agents run, but no job, command or seed build.
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..one_gib_beside(Vec::new())
     };
     let queue = [
@@ -766,7 +804,7 @@ fn the_first_command_takes_the_exception_even_where_it_fits() {
         4 * GIB,
     );
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         budget: Some(capacity::Budget {
             free: 4 * GIB,
             deficit: 0,
@@ -788,7 +826,7 @@ fn the_first_command_takes_the_exception_even_where_it_fits() {
 #[test]
 fn a_job_its_count_holds_leaves_the_exception_to_the_first_command() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         jobs: JobLimits {
             running: 1,
             fixed: Some(1),
@@ -843,7 +881,7 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
 #[test]
 fn the_first_command_starts_where_reservations_leave_no_budget() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         budget: Some(capacity::Budget {
             free: 0,
             deficit: 2 * GIB,
@@ -912,7 +950,7 @@ fn a_claim_leaves_the_room_its_admission_needs() {
 #[test]
 fn an_idle_machine_starts_its_first_agent_whatever_the_budget() {
     let limits = Limits {
-        room: capacity::Room::Idle,
+        room: capacity::Room::Idle { beside: None },
         ..one_gib_beside(Vec::new())
     };
     let queue = waiting(&[("agent", "a")]);
@@ -1015,7 +1053,7 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
 #[test]
 fn an_idle_machine_starts_one_command_whatever_it_needs() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..limits(None, &[])
     };
     let waiting = [command("huge", 100 * GIB), command("tiny", 1)];
@@ -1089,6 +1127,7 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
         memory,
         memory_room: Some(20 * GIB),
         disk: None,
+        outside_room: None,
     };
     let measured = |memory| Limits {
         room: capacity::room(
@@ -1313,7 +1352,7 @@ fn a_won_start_of_the_running_works_band_displaces_nothing() {
 #[test]
 fn a_build_without_an_estimate_starts_as_the_first_whatever_it_needs() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..limits(None, &[])
     };
     assert_eq!(admit(&[], &[unestimated("new")], &limits, false), ["new"]);
@@ -1549,7 +1588,7 @@ fn a_pooled_job_bids_for_memory_only_its_win_frees() {
 fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
     let low = band(Priority::LOW, Tier::New);
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         givers: vec![Giver::new(Giving::Agent("idle".into()), low, 4 * GIB)],
         budget: Some(capacity::Budget {
             free: 2 * GIB,
@@ -1573,7 +1612,7 @@ fn a_won_job_its_bid_took_the_idle_machine_s_exception_for_starts_whatever_its_e
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
         won: vec![won_job("won", new, 4 * GIB)],
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         ..jobs_beside(Vec::new(), (1, None))
     };
     let queue = [job("won", 4 * GIB), job("local", 4 * GIB)];
@@ -1907,7 +1946,7 @@ fn a_build_above_the_machine_claims_only_the_machine() {
 #[test]
 fn the_first_build_above_the_machine_starts_whatever_is_left() {
     let limits = Limits {
-        measured: capacity::Room::Idle,
+        measured: capacity::Room::Idle { beside: None },
         cap: MachineCap::at(16 * GIB),
         ..one_gib_beside(Vec::new())
     };

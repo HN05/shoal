@@ -31,6 +31,19 @@ pub struct HostSample {
     /// The filesystem with the least free space, none with disk protection
     /// off or where no filesystem could be read.
     pub disk: Option<DiskFree>,
+    /// The bytes below the warning threshold that memory outside Shoal's
+    /// work leaves at its reading plus its margin, which the work's own
+    /// memory leaves out; `None` without a reading of the work.
+    pub outside_room: Option<u64>,
+}
+
+impl HostSample {
+    /// The room of a machine where nothing that admission waits for runs.
+    fn idle(&self) -> Room {
+        Room::Idle {
+            beside: self.outside_room,
+        }
+    }
 }
 
 /// The free space of the filesystem that holds `path`.
@@ -177,8 +190,10 @@ pub enum Room {
     /// Nothing starts: memory is critical or unread, or disk is past its
     /// warning.
     Held(HeldBy),
-    /// Nothing runs or starts, so one starts whatever memory is in use.
-    Idle,
+    /// Nothing runs or starts, so one starts whatever Shoal's work holds:
+    /// a build only where it fits in what memory outside the work leaves,
+    /// `beside`, none where that is unknown.
+    Idle { beside: Option<u64> },
     /// The bytes of memory left below the warning threshold once each
     /// warming agent uses what it is expected to and each job what it has
     /// yet to use, and what an agent's start is expected to use.
@@ -236,7 +251,7 @@ impl Room {
         match self {
             Self::Staggered => Err(None),
             Self::Held(held) => Err(Some(held.clone())),
-            Self::Idle | Self::Free { .. } => Ok(()),
+            Self::Idle { .. } | Self::Free { .. } => Ok(()),
         }
     }
 
@@ -244,6 +259,16 @@ impl Room {
     /// agent's start while its estimate is unknown, fits.
     pub fn fits_measured(&self, expected: Option<u64>) -> Result<(), Unfit> {
         self.fits(expected)
+    }
+
+    /// Whether a build expected to use `memory`, where it is known, fits
+    /// beside memory outside Shoal's work, which an idle machine's start
+    /// leaves no more room than any other.
+    pub fn fits_beside_outside(&self, memory: Option<u64>) -> Result<(), Unfit> {
+        match *self {
+            Self::Idle { beside } => beside_outside(memory, beside),
+            _ => Ok(()),
+        }
     }
 
     /// What is left once a start expected to use `memory`, or an agent's
@@ -258,7 +283,7 @@ impl Room {
                 memory: left.saturating_sub(memory.unwrap_or(agent)),
                 agent,
             },
-            Self::Idle => Self::Staggered,
+            Self::Idle { .. } => Self::Staggered,
             room => room,
         }
     }
@@ -268,7 +293,7 @@ impl Room {
         match *self {
             Self::Staggered => Err(None),
             Self::Held(ref held) => Err(Some(held.clone())),
-            Self::Idle => Ok(()),
+            Self::Idle { .. } => Ok(()),
             Self::Free {
                 memory: left,
                 agent,
@@ -284,6 +309,19 @@ impl Room {
                 }
             }
         }
+    }
+}
+
+/// Whether a start using `memory`, where it is known, fits in what memory
+/// outside Shoal's work leaves, `beside`, where that is known.
+fn beside_outside(memory: Option<u64>, beside: Option<u64>) -> Result<(), Unfit> {
+    match (memory, beside) {
+        (Some(needed), Some(left)) if needed > left => Err(Some(HeldBy::Memory {
+            needed,
+            left,
+            whole_machine: false,
+        })),
+        _ => Ok(()),
     }
 }
 
@@ -471,6 +509,10 @@ pub fn sample(
     (memory, reserve): (&MemoryRead, Reserve),
     free_space: &FreeSpace,
 ) -> HostSample {
+    let outside_room = match memory {
+        MemoryRead::Read(reading) => outside_room(reading, settings, reserve.outside),
+        MemoryRead::Off | MemoryRead::Failed => None,
+    };
     let (memory, memory_room) = match memory {
         MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
         MemoryRead::Failed => (MemoryState::Unavailable(MissingReading::Memory), None),
@@ -480,6 +522,7 @@ pub fn sample(
         memory,
         memory_room,
         disk: free_space.least(paths, settings),
+        outside_room,
     }
 }
 
@@ -552,6 +595,14 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Res
         Some(load::WorkMemory::Unread) | None => None,
     };
     work.map_or(machine, |work| work.min(machine))
+}
+
+/// The bytes below the machine's warning threshold that memory outside
+/// Shoal's work leaves under `reading`, where it grows by `margin`; none
+/// without a reading of the work.
+fn outside_room(reading: &load::MemoryReading, settings: &Overload, margin: u64) -> Option<u64> {
+    let outside = reading.outside_work()?.saturating_add(margin);
+    Some(below_warning(reading.memory.total, settings).saturating_sub(outside))
 }
 
 /// The bytes new work may use before `memory` in use reaches the warning
@@ -636,12 +687,12 @@ pub fn room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
         // Low disk holds a start only beside running work, so an idle
         // machine still starts one.
         return match idle && disk_low(sample.disk.as_ref(), settings) {
-            true => Room::Idle,
+            true => sample.idle(),
             false => free_room(sample, agents, settings),
         };
     }
     if idle && sample.memory == MemoryState::Healthy {
-        return Room::Idle;
+        return sample.idle();
     }
     if agents.newest.is_some_and(|age| age < STAGGER) {
         return Room::Staggered;
@@ -670,7 +721,7 @@ pub fn measured_room(sample: &HostSample, agents: Agents, settings: &Overload) -
     }
     let running = agents.jobs - agents.granted_jobs + agents.commands;
     if running == 0 && sample.memory == MemoryState::Healthy {
-        return Room::Idle;
+        return sample.idle();
     }
     free_room(sample, agents, settings)
 }

@@ -136,8 +136,8 @@ nothing.
 
 An idle machine admits one agent, and the first job, command or seed build
 where none of them runs starts whatever its estimate, only while memory is
-healthy. Critical readings admit
-none.
+healthy and it fits beside [memory outside Shoal](#memory-outside-shoal).
+Critical readings admit none.
 
 A light agent starts past a warning too: its memory is small, and the user
 usually starts one to decide something. Critical readings hold it as they
@@ -180,6 +180,12 @@ threshold, at every point of [the timeline](#bookings): the room for new work,
 the target set's budget and each booking count without it. Swap never holds
 it, since outside memory grows into RAM and protection reads RAM. The work's
 own limit leaves it out, since outside memory never counts toward it.
+
+The first job, command or seed build where none of them runs starts whatever
+Shoal's own work holds, but only where its estimate fits what outside memory
+leaves at its reading plus its margin. Shoal's agents free nothing by its
+waiting, but outside memory may, and a build that does not fit beside it would
+be stopped once it grows.
 
 ## The target set
 
@@ -612,8 +618,10 @@ from the latest usage sample adds to that working set.
 A job meets the rules of a [command](#reservation-of-a-command). It reserves
 its whole expected memory from its start, so it waits for no stagger. With no
 job, command or seed build running and memory healthy, one starts whatever its
-estimate. The agents beside it free no memory by its waiting, so on a machine
-that always runs agents a job larger than its free memory would wait for good.
+estimate, where it fits beside [memory outside
+Shoal](#memory-outside-shoal). The agents beside it free no memory by its
+waiting, so on a machine that always runs agents a job larger than its free
+memory would wait for good.
 
 ### Busy CPU
 
@@ -677,10 +685,11 @@ its own reports of what it holds. Its reservation counts its whole estimate
 from its start, so it needs no stagger. It holds no slot, since no count of
 builds fits every machine.
 
-With no job, command or seed build running, one starts whatever its estimate.
-The agents beside it free no memory by its waiting, so it would wait for good.
-A pooled CI job the hub granted this machine runs nothing until it starts, so
-it keeps that exception, which its bid took.
+With no job, command or seed build running, one starts whatever its estimate,
+where it fits beside [memory outside Shoal](#memory-outside-shoal). The agents
+beside it free no memory by its waiting, so it would wait for good. A pooled
+CI job the hub granted this machine runs nothing until it starts, so it keeps
+that exception, which its bid took.
 
 Admission counts a job, command or seed build, waiting or running, at no more
 than the machine's work may use: the memory below the warning threshold, of

@@ -846,6 +846,7 @@ fn measured_fit(
         job: false,
     };
     let pass = builds.fits(build)?;
+    rooms.fits_beside_outside(expected)?;
     claimed(target, entry, expected)?;
     (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(pass)
@@ -876,6 +877,7 @@ fn job_fits(
             };
             let pass = builds.fits(build)?;
             job_fit(limits, running)?;
+            rooms.fits_beside_outside(cost.memory())?;
             (pass, claim_job(target, entry, cost)?)
         }
     };
@@ -941,7 +943,7 @@ struct Target {
 
 impl Target {
     fn new(limits: &Limits) -> Self {
-        let idle = |room: &capacity::Room| *room == capacity::Room::Idle;
+        let idle = |room: &capacity::Room| matches!(room, capacity::Room::Idle { .. });
         let budget = limits.budget.map(|budget| {
             let givers = limits.givers.clone();
             (

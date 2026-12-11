@@ -426,7 +426,9 @@ starts agents. A job's start delays the next agent's by the spacing between
 starts, but a job waits for no spacing, since it reserves its whole expected
 memory from its start. With no job, command or seed build running and memory
 healthy, one starts whatever it is expected to use, since the agents beside it
-free no memory by its waiting. Low disk holds back every job, the first too.
+free no memory by its waiting. It still waits where memory outside Shoal, with
+the [margin](queue.md#memory-and-rank) kept for its growth, leaves too little
+for it. Low disk holds back every job, the first too.
 
 A job is expected to use a central prediction of the resident memory it
 reaches, plus a margin for how far its predictions miss, by repository,

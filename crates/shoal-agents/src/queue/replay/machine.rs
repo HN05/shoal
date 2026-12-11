@@ -503,6 +503,7 @@ impl Machine {
             },
             memory_room: Some(self.memory.work.saturating_sub(used)),
             disk: None,
+            outside_room: None,
         };
         let overload = Overload::default();
         let counted = || capacity::Agents::count(activities.iter().copied());

@@ -85,6 +85,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
         memory: MemoryState::Unhealthy,
         memory_room: Some(32 << 30),
         disk: None,
+        outside_room: None,
     };
     let running = Activity::Running {
         age: Duration::from_secs(3600),
@@ -98,7 +99,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
     // memory leaves room.
     let fixed = |room| Limits {
         global: Some(4),
-        ..Limits::new(room, Room::Idle)
+        ..Limits::new(room, Room::Idle { beside: None })
     };
     let ample = Room::Free {
         memory: 32 << 30,
@@ -133,13 +134,13 @@ fn a_machine_without_memory_readings_reports_each_start_its_count_leaves() {
                 memory: u64::MAX,
                 agent: 2 << 30,
             },
-            Room::Idle,
+            Room::Idle { beside: None },
         )
     };
     assert_eq!(free(MemoryState::Healthy, &[None], &unpaced), (3, true));
     // Low disk on an idle machine lets one start through.
     let low_disk = Limits {
-        room: Room::Idle,
+        room: Room::Idle { beside: None },
         ..unpaced
     };
     assert_eq!(free(MemoryState::Healthy, &[], &low_disk), (1, true));
