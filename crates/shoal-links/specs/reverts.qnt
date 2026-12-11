@@ -208,6 +208,23 @@ module reverts {
     }),
   }
 
+  // The creation records the workspace, then fails, as when its
+  // preparation cannot start.
+  action creationFailsAfterRecording = all {
+    mayTakeStep,
+    recorded == Creating,
+    report' = StepFailed,
+    reportedAt' = recorded,
+    unchangedRecord,
+    working' = working,
+    git' = git,
+    workspaces' = workspaces + 1,
+    committed' = committed,
+    prs' = prs,
+    done' = done,
+    asked' = asked,
+  }
+
   // A step fails before its effect. A failed removal, which ends the
   // revert with its workspace left, is the decisions' tests' to cover.
   action stepFails = all {
@@ -227,8 +244,9 @@ module reverts {
   // revert to, as `decide::reported` decides it.
   pure def nextAfter(at: Recorded, did: bool, isCancelled: bool, hasFailed: bool): (Recorded, Ending) =
     if (not(did)) {
-      if (at == Asking or at == Creating) (NoRevert, if (isCancelled) Cancelled else Failed)
-      else if (at == Preparing or at == Reverting) (Removing, NotEnded)
+      if (at == Asking) (NoRevert, Failed)
+      // A failed creation may have recorded its workspace, which goes.
+      else if (at == Creating or at == Preparing or at == Reverting) (Removing, NotEnded)
       else if (at == Opening) (NoRevert, Unopened)
       // Finishing: the PR opened, and only marking the workspace done
       // failed.
@@ -242,14 +260,19 @@ module reverts {
     else if (at == Finishing) (NoRevert, Opened)
     else (NoRevert, if (hasFailed) Failed else Cancelled)
 
+  // Whether a failure of the step of `at` before the revert commit leaves
+  // the reason its removal ends with; a cancel's removal ends cancelled.
+  pure def failsBeforeTheCommit(at: Recorded, isCancelled: bool): bool =
+    at == Preparing or at == Reverting or (at == Creating and not(isCancelled))
+
   // `step_revert`: the daemon records what the worker reported about the
   // step the revert waits for, and the worker ends with the revert.
   action reportDecided = all {
     reportedAt == recorded,
     recorded' = nextAfter(recorded, report == Did, cancelled, failure)._1,
     ending' = nextAfter(recorded, report == Did, cancelled, failure)._2,
-    knowsWorkspace' = (knowsWorkspace or (report == Did and recorded == Creating)),
-    failure' = (failure or (report == StepFailed and (recorded == Preparing or recorded == Reverting))),
+    knowsWorkspace' = (knowsWorkspace or recorded == Creating),
+    failure' = (failure or (report == StepFailed and failsBeforeTheCommit(recorded, cancelled))),
     working' = (nextAfter(recorded, report == Did, cancelled, failure)._1 != NoRevert),
   }
 
@@ -341,6 +364,7 @@ module reverts {
     begin,
     forgeReverts,
     workspaceCreated,
+    creationFailsAfterRecording,
     workspacePrepared,
     mergeReverted,
     prOpened,

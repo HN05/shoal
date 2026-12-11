@@ -68,8 +68,13 @@ fn a_revert_that_ends_is_forgotten() {
         step: shoal_protocol::links::revert::RevertStep::Create,
         message: "no room".to_owned(),
     };
-    let Stepped::Ended { ending, .. } = report(&tx, id, "worker-1", failed).unwrap() else {
-        panic!("a revert whose workspace was not created ends");
+    let Stepped::Next(RevertAction::Remove { .. }) = report(&tx, id, "worker-1", failed).unwrap()
+    else {
+        panic!("a failed creation removes any workspace it made");
+    };
+    let removed = report(&tx, id, "worker-1", RevertEvent::Removed).unwrap();
+    let Stepped::Ended { ending, .. } = removed else {
+        panic!("a revert whose workspace is gone ends");
     };
     assert_eq!(
         ending,

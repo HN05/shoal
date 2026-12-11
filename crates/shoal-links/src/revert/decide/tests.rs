@@ -126,9 +126,8 @@ fn the_forges_revert_ends_with_its_answer() {
 
 #[test]
 fn a_failure_before_the_revert_commit_removes_the_workspace() {
-    let failed = failing(Creating, RevertStep::Create);
-    assert!(matches!(failed.next, Next::End(Ending::Failed { .. })));
     for (state, step) in [
+        (Creating, RevertStep::Create),
         (Preparing, RevertStep::Prepare),
         (Reverting, RevertStep::Revert),
     ] {
@@ -211,7 +210,11 @@ fn a_cancel_while_the_workspace_is_created_removes_it_once_it_exists() {
         message: "interrupted".to_owned(),
     };
     let failed = reported(Creating, &record, failed);
-    assert_eq!(failed.next, Next::End(Ending::Cancelled));
+    assert_eq!(moved(&failed), Some(Removing));
+    let record = failed.record.unwrap();
+    assert_eq!(record.workspace, Some(workspace()));
+    let removed = reported(Removing, &record, RevertEvent::Removed);
+    assert_eq!(removed.next, Next::End(Ending::Cancelled));
 }
 
 #[test]

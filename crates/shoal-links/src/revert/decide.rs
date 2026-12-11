@@ -230,8 +230,7 @@ fn failed(state: RevertState, record: &RevertRecord, message: &str) -> Decision 
     let message = message.to_owned();
     match state {
         Asking => Decision::end(Ending::Failed { message }),
-        Creating if record.cancelled => Decision::end(Ending::Cancelled),
-        Creating => Decision::end(Ending::Failed { message }),
+        Creating => created_or_not(record, message),
         Preparing | Reverting => Decision::to(Next::Move(Removing)).with(RevertRecord {
             failure: Some(message),
             ..record.clone()
@@ -247,6 +246,20 @@ fn failed(state: RevertState, record: &RevertRecord, message: &str) -> Decision 
             ),
         }),
     }
+}
+
+/// A creation that failed may have recorded its workspace before it
+/// failed, so the revert removes any workspace by the ID it recorded. A
+/// cancel that came first makes the removal end the revert as cancelled.
+fn created_or_not(record: &RevertRecord, message: String) -> Decision {
+    let Some(git) = &record.git else {
+        return Decision::end(Ending::Failed { message });
+    };
+    Decision::to(Next::Move(RevertState::Removing)).with(RevertRecord {
+        workspace: Some(git.id.clone()),
+        failure: (!record.cancelled).then_some(message),
+        ..record.clone()
+    })
 }
 
 /// What the PR opening left: the PR's URL, or the approval request that

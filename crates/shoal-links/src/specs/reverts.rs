@@ -24,12 +24,16 @@ pub fn replay() -> Replay<Code, Spec> {
 }
 
 /// Each of the spec's actions, by name.
-pub fn actions() -> [(&'static str, Action<Code>); 14] {
+pub fn actions() -> [(&'static str, Action<Code>); 15] {
     [
         ("init", init),
         ("begin", begin),
         ("forgeReverts", forge_reverts),
         ("workspaceCreated", workspace_created),
+        (
+            "creationFailsAfterRecording",
+            creation_fails_after_recording,
+        ),
         ("workspacePrepared", workspace_prepared),
         ("mergeReverted", merge_reverted),
         ("prOpened", pr_opened),
@@ -167,6 +171,14 @@ fn workspace_created(code: &mut Code, _: &Picks) -> Result<()> {
     code.workspaces += 1;
     code.took(RevertEvent::Created {
         workspace: workspace(),
+    })
+}
+
+fn creation_fails_after_recording(code: &mut Code, _: &Picks) -> Result<()> {
+    code.workspaces += 1;
+    code.took(RevertEvent::Failed {
+        step: RevertStep::Create,
+        message: "no preparation".to_owned(),
     })
 }
 
