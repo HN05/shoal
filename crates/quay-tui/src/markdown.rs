@@ -216,24 +216,39 @@ fn raw_text(events: &mut Events) -> String {
     text
 }
 
+/// Reads the rest of a list item whose start was consumed. A loose
+/// item, one a blank line parts from the next, holds its task marker
+/// inside its first paragraph.
+fn list_item(events: &mut Events) -> ListItem {
+    let mut checked = task_marker(events);
+    let mut first = Vec::new();
+    if checked.is_none() && matches!(events.peek(), Some(Event::Start(Tag::Paragraph))) {
+        events.next();
+        checked = task_marker(events);
+        first.push(Block::Paragraph(inlines_until_end(events)));
+    }
+    first.extend(blocks(events));
+    ListItem {
+        checked,
+        blocks: first,
+    }
+}
+
+/// Takes the task marker that comes next, if one does.
+fn task_marker(events: &mut Events) -> Option<bool> {
+    let Some(Event::TaskListMarker(checked)) = events.peek() else {
+        return None;
+    };
+    let checked = *checked;
+    events.next();
+    Some(checked)
+}
+
 fn list_items(events: &mut Events) -> Vec<ListItem> {
     let mut items = Vec::new();
     while let Some(event) = events.next() {
         match event {
-            Event::Start(Tag::Item) => {
-                let checked = match events.peek() {
-                    Some(Event::TaskListMarker(checked)) => {
-                        let checked = *checked;
-                        events.next();
-                        Some(checked)
-                    }
-                    _ => None,
-                };
-                items.push(ListItem {
-                    checked,
-                    blocks: blocks(events),
-                });
-            }
+            Event::Start(Tag::Item) => items.push(list_item(events)),
             Event::End(_) => break,
             _ => {}
         }

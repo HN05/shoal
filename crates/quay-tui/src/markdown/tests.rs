@@ -68,3 +68,14 @@ fn parses_tables() {
         }]
     );
 }
+
+#[test]
+fn a_loose_task_list_keeps_its_marks() {
+    let blocks = parse("- [x] done\n\n- [ ] open");
+    let [Block::List { items, .. }] = &blocks[..] else {
+        panic!("expected a list: {blocks:?}");
+    };
+    let checked: Vec<_> = items.iter().map(|item| item.checked).collect();
+    assert_eq!(checked, [Some(true), Some(false)]);
+    assert_eq!(items[1].blocks, [Block::Paragraph(vec![text("open")])]);
+}
