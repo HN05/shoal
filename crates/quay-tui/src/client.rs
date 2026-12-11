@@ -10,6 +10,7 @@ use quay_core::{
 };
 use quay_native::App;
 use shoal_client::connection::Connector;
+use tokio::time::{Interval, MissedTickBehavior};
 
 use crate::{
     input::{self, Outcome},
@@ -37,7 +38,7 @@ pub async fn run(connector: Connector) -> Result<()> {
         events: EventStream::new(),
     };
     client.run_effects(effects);
-    let mut frames = tokio::time::interval(FRAME);
+    let mut frames = frames();
     loop {
         client.draw()?;
         tokio::select! {
@@ -52,6 +53,14 @@ pub async fn run(connector: Connector) -> Result<()> {
             _ = frames.tick(), if client.shell.animated => client.shell.tick.0 += 1,
         }
     }
+}
+
+/// The ticks that move the mark of work under way. The loop reads none
+/// while nothing moves, and the ticks it then missed are skipped.
+fn frames() -> Interval {
+    let mut frames = tokio::time::interval(FRAME);
+    frames.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    frames
 }
 
 enum Step {
@@ -152,3 +161,6 @@ fn shown_thread(main: &Main) -> Option<String> {
         Main::Empty => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

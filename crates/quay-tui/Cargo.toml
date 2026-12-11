@@ -29,3 +29,4 @@ proptest.workspace = true
 quay-core = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
