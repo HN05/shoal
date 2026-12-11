@@ -18,6 +18,7 @@ use crate::{
     protocol::operations::{OperationRef, Preparation, WorkspaceStart},
     repository::Selector,
 };
+use shoal_protocol::forge::items::revert::MergeFacts;
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::reach::Question;
 use shoal_protocol::removal::UnsavedWork;
@@ -77,11 +78,11 @@ impl<'a> Worker<'a> {
             RevertAction::Prepare { workspace } => self.prepare(&workspace).await,
             RevertAction::Revert {
                 workspace,
-                pr,
+                merged,
                 message,
                 start,
             } => {
-                self.revert_merge(&workspace, pr.into(), (message, start))
+                self.revert_merge(&workspace, merged, (message, start))
                     .await
             }
             RevertAction::Open { workspace, options } => self.open(&workspace, options).await,
@@ -145,15 +146,11 @@ impl<'a> Worker<'a> {
     async fn revert_merge(
         &mut self,
         id: &SpaceId,
-        pr: crate::forge::items::reference::ItemInput,
+        merged: MergeFacts,
         commit: (String, shoal_refs::CommitId),
     ) -> Result<RevertEvent> {
-        let paths = self.caller.paths;
-        let merged =
-            crate::client::forge_reads::merged_pull(paths, SpaceSelector::id(id), Some(pr));
-        let merged = merged.await?;
-        crate::client::workspaces::revert_merge(paths, SpaceSelector::id(id), merged, commit)
-            .await?;
+        let (paths, workspace) = (self.caller.paths, SpaceSelector::id(id));
+        crate::client::workspaces::revert_merge(paths, workspace, merged, commit).await?;
         Ok(RevertEvent::Reverted)
     }
 

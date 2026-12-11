@@ -189,3 +189,4 @@ fn git_revert(
     };
     Ok((git, options))
 }
+        merged: merged.facts(),

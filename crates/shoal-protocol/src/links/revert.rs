@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_refs::{BranchName, CommitId};
 
-use crate::forge::items::{create::PullOptions, reference::ItemRef};
+use crate::forge::items::{create::PullOptions, reference::ItemRef, revert::MergeFacts};
 use crate::links::OpenOutcome;
 use crate::model::Workspace;
 
@@ -72,10 +72,10 @@ pub enum RevertAction {
     Prepare {
         workspace: SpaceId,
     },
-    /// Commit the revert of `pr` with `message` on `start`.
+    /// Commit the revert of `merged` with `message` on `start`.
     Revert {
         workspace: SpaceId,
-        pr: ItemRef,
+        merged: MergeFacts,
         message: String,
         start: CommitId,
     },

@@ -1,5 +1,6 @@
 use shoal_forge_types::items::attach::Attachment;
 use shoal_forge_types::items::create::PullOptions;
+use shoal_forge_types::items::revert::MergeFacts;
 use shoal_ids::space_ids::SpaceId;
 
 use super::record::{GitRevert, RevertRecord};
@@ -75,7 +76,18 @@ pub(crate) fn git_revert() -> RevertRecord {
             base: "main".into(),
             message: "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4."
                 .to_owned(),
+            merged: merged(),
         }),
         ..forge_revert()
+    }
+}
+
+/// What PR 4's merge commit left.
+fn merged() -> MergeFacts {
+    MergeFacts {
+        merge_commit: "1111111111111111111111111111111111111111".into(),
+        head: "2222222222222222222222222222222222222222".into(),
+        commits: vec!["2222222222222222222222222222222222222222".into()],
+        head_ref: Some("refs/pull/4/head".to_owned()),
     }
 }

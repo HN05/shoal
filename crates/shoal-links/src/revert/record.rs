@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_forge_types::items::{create::PullOptions, reference::ItemRef};
+use shoal_forge_types::items::{create::PullOptions, reference::ItemRef, revert::MergeFacts};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
 
@@ -83,10 +83,13 @@ pub struct RevertRecord {
 }
 
 /// What a revert with Git takes: the workspace's name, the branch it starts
-/// from and the revert commit's message.
+/// from, the revert commit's message and what the merge left, read when
+/// the revert began so a repeated revert step reads nothing that could
+/// fail after the commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GitRevert {
     pub name: String,
     pub base: BranchName,
     pub message: String,
+    pub merged: MergeFacts,
 }

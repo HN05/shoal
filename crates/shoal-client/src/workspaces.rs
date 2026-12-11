@@ -3,7 +3,7 @@ use shoal_protocol::status::Inspection;
 use std::{collections::BTreeMap, path::PathBuf};
 
 use anyhow::Result;
-use shoal_protocol::forge::items::revert::MergedPull;
+use shoal_protocol::forge::items::revert::MergeFacts;
 use shoal_refs::CommitId;
 
 use crate::connection::{Daemon, Prepared, call, pages, request};
@@ -106,10 +106,9 @@ pub async fn fast_forward(
 pub async fn revert_merge(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
-    merged: MergedPull,
+    merged: MergeFacts,
     (message, start): (String, CommitId),
 ) -> Result<()> {
-    let merged = Box::new(merged);
     let method = WorkspaceMethod::RevertMerge {
         workspace,
         merged,

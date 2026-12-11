@@ -113,7 +113,7 @@ pub enum WorkspaceMethod {
     /// request committed it there.
     RevertMerge {
         workspace: SpaceSelector,
-        merged: Box<crate::forge::items::revert::MergedPull>,
+        merged: crate::forge::items::revert::MergeFacts,
         message: String,
         start: shoal_refs::CommitId,
     },

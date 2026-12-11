@@ -34,6 +34,14 @@
         "from": "work",
         "git": {
           "base": "main",
+          "merged": {
+            "commits": [
+              "2222222222222222222222222222222222222222"
+            ],
+            "head": "2222222222222222222222222222222222222222",
+            "head_ref": "refs/pull/4/head",
+            "merge_commit": "1111111111111111111111111111111111111111"
+          },
           "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
           "name": "revert-4"
         },
@@ -70,6 +78,14 @@
         "from": "work",
         "git": {
           "base": "main",
+          "merged": {
+            "commits": [
+              "2222222222222222222222222222222222222222"
+            ],
+            "head": "2222222222222222222222222222222222222222",
+            "head_ref": "refs/pull/4/head",
+            "merge_commit": "1111111111111111111111111111111111111111"
+          },
           "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
           "name": "revert-4"
         },
@@ -107,6 +123,14 @@
         "from": "work",
         "git": {
           "base": "main",
+          "merged": {
+            "commits": [
+              "2222222222222222222222222222222222222222"
+            ],
+            "head": "2222222222222222222222222222222222222222",
+            "head_ref": "refs/pull/4/head",
+            "merge_commit": "1111111111111111111111111111111111111111"
+          },
           "message": "Revert \"Fix\"\n\nThis reverts https://forge.example/team/repo/pulls/4.",
           "name": "revert-4"
         },

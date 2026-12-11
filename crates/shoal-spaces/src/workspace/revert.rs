@@ -2,7 +2,7 @@
 //! revert` does where the forge cannot.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::forge::items::revert::MergedPull;
+use crate::forge::items::revert::MergeFacts;
 use crate::{git, model::Workspace, state::WorkspaceState};
 use anyhow::{Context, Result, bail};
 use shoal_core::config::git_profiles::Git as Profiles;
@@ -23,7 +23,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        (merged, message, start): (&MergedPull, &str, &CommitId),
+        (merged, message, start): (&MergeFacts, &str, &CommitId),
     ) -> Result<()> {
         let id = self.workspace(selector).await?.id;
         let reserved = self
@@ -41,7 +41,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         state: WorkspaceState,
-        (merged, message, start): (&MergedPull, &str, &CommitId),
+        (merged, message, start): (&MergeFacts, &str, &CommitId),
     ) -> Result<()> {
         crate::target_checks::ready(workspace, state).require()?;
         let branch = workspace.require_branch("reverting a merge")?;

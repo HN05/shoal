@@ -213,7 +213,7 @@ pub(super) async fn handle(
             start,
         } => {
             let spaces = &manager.spaces;
-            let reverting = (&*merged, message.as_str(), &start);
+            let reverting = (&merged, message.as_str(), &start);
             (spaces.revert_merge(&**manager, &workspace, reverting)).await?;
             Body::Ok
         }

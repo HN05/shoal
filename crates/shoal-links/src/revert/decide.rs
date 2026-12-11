@@ -310,7 +310,7 @@ pub fn action(
         },
         RevertState::Reverting => RevertAction::Revert {
             workspace: workspace()?,
-            pr: record.pr.clone(),
+            merged: git()?.merged.clone(),
             message: git()?.message.clone(),
             start: (record.start.clone()).context("the revert has no start commit")?,
         },

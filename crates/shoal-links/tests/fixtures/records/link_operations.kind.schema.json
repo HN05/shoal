@@ -30,6 +30,9 @@
         "base": {
           "$ref": "#/$defs/BranchName"
         },
+        "merged": {
+          "$ref": "#/$defs/MergeFacts"
+        },
         "message": {
           "type": "string"
         },
@@ -40,7 +43,8 @@
       "required": [
         "name",
         "base",
-        "message"
+        "message",
+        "merged"
       ],
       "type": "object"
     },
@@ -68,6 +72,35 @@
         "revert"
       ],
       "type": "string"
+    },
+    "MergeFacts": {
+      "properties": {
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/CommitId"
+          },
+          "type": "array"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "head_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "merge_commit": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "merge_commit",
+        "head",
+        "commits",
+        "head_ref"
+      ],
+      "type": "object"
     },
     "OperationId": {
       "format": "int64",
