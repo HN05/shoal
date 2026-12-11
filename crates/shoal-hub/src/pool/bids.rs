@@ -12,7 +12,8 @@ use tokio::{
     time::Instant,
 };
 
-use super::{decide, records};
+use super::decide::{self, Followed};
+use super::records;
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 
 /// Long enough for the machines that read the same
@@ -94,14 +95,23 @@ impl Hub {
         closed: bool,
     ) -> Result<()> {
         let mut windows = self.bids.0.lock().await;
-        let Some(window) = windows.get(space) else {
+        if !windows.contains_key(space) {
             return Ok(());
-        };
-        let bids: Vec<Bid> = window.bids.iter().map(|(bid, _)| bid.clone()).collect();
+        }
         let Some(entry) = self.pool_entry(space).await? else {
             answer(windows.remove(space), None, None);
             return Ok(());
         };
+        let followed = self.followed_space(daemon, &entry).await?;
+        let Some(window) = windows.get_mut(space) else {
+            return Ok(());
+        };
+        lose_unfollowing(window, followed.as_ref());
+        if window.bids.is_empty() {
+            windows.remove(space);
+            return Ok(());
+        }
+        let bids: Vec<Bid> = window.bids.iter().map(|(bid, _)| bid.clone()).collect();
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, closed),
@@ -137,6 +147,20 @@ impl Hub {
         };
         let labels = self.runner_labels.current();
         Ok((snapshot, decide::scarcity(&entry.task, &joined, &labels)))
+    }
+
+    /// Where the space `entry`'s start follows stands now, if it follows
+    /// one: its source may have moved since the hub offered the start.
+    async fn followed_space(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &PoolEntry,
+    ) -> Result<Option<Followed>> {
+        let Some(source) = entry.task.follows() else {
+            return Ok(None);
+        };
+        let directory = self.local_directory(daemon).await?;
+        Ok(Some(decide::followed(&directory, source)))
     }
 
     pub(super) async fn pool_entry(&self, space: &SpaceId) -> Result<Option<PoolEntry>> {
@@ -181,6 +205,17 @@ fn answer(
         };
         // A bidder that stopped waiting asks again, and its grant stands.
         let _ = sender.send(outcome);
+    }
+}
+
+/// Lose each bid of `window` from a machine that may not run its start by
+/// the space it follows, as `followed` says that space stands.
+fn lose_unfollowing(window: &mut Window, followed: Option<&Followed>) {
+    let (kept, lost): (Vec<_>, Vec<_>) = (std::mem::take(&mut window.bids).into_iter())
+        .partition(|(bid, _)| decide::runs_following(followed, &bid.machine));
+    window.bids = kept;
+    for (_, sender) in lost {
+        let _ = sender.send(BidOutcome::Lost);
     }
 }
 
