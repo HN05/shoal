@@ -2,6 +2,8 @@ use rusqlite::Connection;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     hub::pool::{PooledTask, PooledWork},
+    launches::SpaceChoice,
+    space_names::SpaceSelector,
     test_support::pooled_task,
 };
 
@@ -137,4 +139,34 @@ fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
     crate::test_support::record_listed_space(&tx, "server", ("pooled", 7), &reported).unwrap();
     assert!(unrecorded(&tx.state()).is_empty());
     assert_eq!(entries(&tx.state()).len(), 1, "the hub holds the row");
+}
+
+/// A pooled copy of the space `source`, which it names by ID.
+fn copying(source: &str) -> PooledTask {
+    let mut copying = task();
+    if let PooledWork::Start { launch, .. } = &mut copying.work {
+        let source = SpaceSelector::id(&source.to_owned().into());
+        launch.copy = Some(SpaceChoice::Space(source));
+    }
+    copying
+}
+
+/// The hub offered a copy to the server, where its source ran, and the
+/// source then moved to the desk: the claim goes to the desk alone.
+#[test]
+fn a_copy_is_granted_only_to_the_machine_that_runs_its_source_as_it_is_claimed() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    put(&tx, &member("laptop"), &copying("source"), at(10)).unwrap();
+    let reported = serde_json::json!({"name": "source", "status": "queued", "reported_at": 30});
+    crate::test_support::record_listed_space(&tx, "desk", ("source", 3), &reported).unwrap();
+    let space = &task().space;
+    assert!(
+        (claim(&tx, space, &member("server"), at(20)).unwrap()).is_none(),
+        "the source runs on the desk"
+    );
+    assert!(
+        (claim(&tx, space, &member("desk"), at(20)).unwrap()).is_some(),
+        "the desk runs the source"
+    );
 }

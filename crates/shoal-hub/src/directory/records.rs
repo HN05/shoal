@@ -181,7 +181,7 @@ pub(crate) fn owner(state: &State, id: &SpaceId) -> Option<MemberId> {
 
 /// The machine that has the space `id`: its owner, unless that machine
 /// last reported it [moved away](listed_moved_away).
-pub(super) fn holder(state: &State, id: &SpaceId) -> Option<MemberId> {
+pub(crate) fn holder(state: &State, id: &SpaceId) -> Option<MemberId> {
     owner(state, id).filter(|_| !listed_moved_away(state, id))
 }
 

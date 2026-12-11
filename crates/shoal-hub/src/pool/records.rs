@@ -14,9 +14,11 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::hub::pool::{Grant, PoolEntry, PooledTask, PooledWork};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
+use super::decide::Followed;
 use crate::members::record::HubMemberKind;
 use crate::{
     kept_messages::{self, Kept},
@@ -349,10 +351,12 @@ pub(super) fn claim(
     else {
         return Ok(None);
     };
+    let task = kept_messages::take(&pooled.task)?;
     match &pooled.grant {
         Some(grant) if &grant.machine != machine => return Ok(None),
         Some(_) => {}
         None if pooled.stopped => return Ok(None),
+        None if !runs_following(&tx.state(), &task, machine) => return Ok(None),
         None => {
             pooled.grant = Some(Granted {
                 machine: machine.clone(),
@@ -360,13 +364,33 @@ pub(super) fn claim(
             });
         }
     }
-    let task = kept_messages::take(&pooled.task);
     tx.put(&PoolWriter::new(), pooled);
     // The space follows its claimer from the grant on: the claimer's first
     // report, which may come before its confirmation, is no conflicting
     // copy.
     crate::directory::claim_space(tx, machine, space)?;
-    task.map(Some)
+    Ok(Some(task))
+}
+
+/// Whether `machine` may run `task` by the space it follows, which the
+/// pool names by ID, as the hub's records in `state` say where that space
+/// runs now: its source may have moved since the hub offered the start.
+fn runs_following(state: &State, task: &PooledTask, machine: &MemberId) -> bool {
+    let source = task.follows().and_then(SpaceSelector::given_id);
+    let followed = source.map(|source| followed_in(state, source));
+    super::decide::runs_following(followed.as_ref(), machine)
+}
+
+/// Where the space `id` stands in the hub's records: on the machine that
+/// holds it, which a claim of it makes, else in the pool, else nowhere.
+fn followed_in(state: &State, id: &SpaceId) -> Followed {
+    if let Some(holder) = crate::directory::records::holder(state, id) {
+        return Followed::On(holder);
+    }
+    match state.get::<PoolKind>(&Key::new(id.as_str())) {
+        Some(_) => Followed::Pooled,
+        None => Followed::Gone,
+    }
 }
 
 /// Keep the CI job `task` in the pool from `now`, ungranted. No machine
