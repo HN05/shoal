@@ -5222,6 +5222,7 @@ dependencies = [
  "shoal-daemon",
  "shoal-http",
  "shoal-protocol",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "url",
