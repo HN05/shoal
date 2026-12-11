@@ -536,5 +536,33 @@
         "version": "0.21.1"
       }
     ]
-  }
+  },
+  [
+    {
+      "client": {
+        "approved_at": 1795900000,
+        "approved_by": "HN05",
+        "id": "https://quay.example.com"
+      },
+      "devices": [
+        {
+          "account": "HN05",
+          "client": "https://quay.example.com",
+          "grant": "user",
+          "id": "6b1f0c2e-9d3a-4c6e-8f1a-2b3c4d5e6f70",
+          "last_used": 1795900060,
+          "name": "Quay on iPhone",
+          "signed_in_at": 1795900000
+        }
+      ]
+    },
+    {
+      "client": {
+        "approved_at": 1795900120,
+        "approved_by": "HN05",
+        "id": "com.example.quay"
+      },
+      "devices": []
+    }
+  ]
 ]

@@ -10,17 +10,18 @@ use crate::{
         output::{Palette, Style},
         ui,
     },
+    client::output::hub::NetworkListing,
     time::UnixTime,
 };
 
 impl LeafCommand for NetworkLsArgs {
     const PATH: &'static [&'static str] = &["network", "ls"];
-    type Output = Overview;
+    type Output = NetworkListing;
 }
 
 pub(super) async fn list(ctx: &CommandContext<NetworkLsArgs>) -> Result<i32> {
     let overview = crate::client::hub::members(&ctx.paths).await?;
-    ctx.show(overview, |overview| {
+    ctx.show(Box::new(overview), |overview| {
         let palette = Palette::stdout(false);
         outln!("{}", listener_line(&overview.listener));
         if let Some(line) = rollout_line(overview) {

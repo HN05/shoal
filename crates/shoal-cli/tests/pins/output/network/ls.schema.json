@@ -149,6 +149,46 @@
       ],
       "type": "object"
     },
+    "Client": {
+      "properties": {
+        "approved_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "approved_by": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/ClientId"
+        }
+      },
+      "required": [
+        "id",
+        "approved_by",
+        "approved_at"
+      ],
+      "type": "object"
+    },
+    "ClientDevices": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/Client"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/Device"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "client",
+        "devices"
+      ],
+      "type": "object"
+    },
+    "ClientId": {
+      "type": "string"
+    },
     "Demand": {
       "properties": {
         "busy_seconds": {
@@ -167,6 +207,53 @@
         "heavy_waiting"
       ],
       "type": "object"
+    },
+    "Device": {
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "client": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "grant": {
+          "$ref": "#/$defs/DeviceGrant"
+        },
+        "id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "last_used": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "name": {
+          "$ref": "#/$defs/DeviceName"
+        },
+        "signed_in_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "id",
+        "client",
+        "account",
+        "grant",
+        "name",
+        "signed_in_at",
+        "last_used"
+      ],
+      "type": "object"
+    },
+    "DeviceGrant": {
+      "enum": [
+        "user"
+      ],
+      "type": "string"
+    },
+    "DeviceId": {
+      "type": "string"
+    },
+    "DeviceName": {
+      "type": "string"
     },
     "Exclusive": {
       "properties": {
@@ -392,6 +479,40 @@
       ],
       "type": "object"
     },
+    "Overview": {
+      "properties": {
+        "listener": {
+          "$ref": "#/$defs/Listener"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "type": "array"
+        },
+        "revoked": {
+          "items": {
+            "$ref": "#/$defs/RevokedMember"
+          },
+          "type": "array"
+        },
+        "rollout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rollout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "listener",
+        "members"
+      ],
+      "type": "object"
+    },
     "Registered": {
       "properties": {
         "agents": {
@@ -468,9 +589,6 @@
         "joined_at": {
           "$ref": "#/$defs/UnixTime"
         },
-        "kind": {
-          "$ref": "#/$defs/MemberKind"
-        },
         "last_seen": {
           "anyOf": [
             {
@@ -528,7 +646,6 @@
       "required": [
         "id",
         "number",
-        "kind",
         "name",
         "version",
         "joined_at",
@@ -770,37 +887,16 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "listener": {
-      "$ref": "#/$defs/Listener"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Overview"
     },
-    "members": {
+    {
       "items": {
-        "$ref": "#/$defs/Member"
+        "$ref": "#/$defs/ClientDevices"
       },
       "type": "array"
-    },
-    "revoked": {
-      "items": {
-        "$ref": "#/$defs/RevokedMember"
-      },
-      "type": "array"
-    },
-    "rollout": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Rollout"
-        },
-        {
-          "type": "null"
-        }
-      ]
     }
-  },
-  "required": [
-    "listener",
-    "members"
   ],
-  "title": "Overview",
-  "type": "object"
+  "title": "NetworkListing"
 }

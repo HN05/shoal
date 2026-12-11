@@ -8,6 +8,7 @@ shoal network pair                     # On the hub or a joined machine: a code 
 shoal network join <code> [--name N]   # Join this machine with that code
 shoal network join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
 shoal network ls                       # The hub's listener, and every machine
+shoal network ls --devices             # The clients that reach Shoal through a gateway, with their devices
 shoal network revoke <machine>         # By the number or name network ls shows
 shoal network revoke <device or client>   # By a device's ID, or a client's origin or app ID
 shoal network revoke --devices --all   # Every device
@@ -172,6 +173,10 @@ you.
 The hub keeps the clients and devices, or this machine's daemon when it
 joined no network. So a device that signed in through any machine's gateway
 reaches every machine's spaces.
+
+`shoal network ls --devices` lists each client, who approved it and when, then
+each of its devices: the name its app gave it, its ID and when it last
+renewed its tokens. `--json` gives the clients with their devices.
 
 `shoal network revoke` takes a device's ID, or a client's origin or app ID,
 such as `https://quay.example.com` or `com.example.quay`. A name that matches

@@ -19,6 +19,9 @@ pub enum NetworkCommand {
     /// Leave the network, revoking this machine's credential on the hub.
     Leave(NetworkLeaveArgs),
     /// List the network's machines, with the hub's listener.
+    ///
+    /// --devices lists the clients that reach Shoal through a gateway instead, each with its
+    /// devices.
     Ls(NetworkLsArgs),
     /// Revoke a machine's credential, a device, or a client with its devices.
     ///
@@ -41,7 +44,11 @@ pub struct NetworkPairArgs {}
 pub struct NetworkLeaveArgs {}
 
 #[derive(Debug, Args)]
-pub struct NetworkLsArgs {}
+pub struct NetworkLsArgs {
+    /// List the clients and their devices instead of the machines.
+    #[arg(long)]
+    pub devices: bool,
+}
 
 #[derive(Debug, Args)]
 pub struct NetworkRevokeArgs {
