@@ -211,13 +211,11 @@ impl Hub {
                 space,
                 capacity,
                 displaces,
-                now,
             } => {
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
                     displaces,
-                    now,
                 };
                 let bid = self.record_bid(&**daemon, &space, bid);
                 Reply::Bid(bid.await?)

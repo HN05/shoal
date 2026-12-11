@@ -39,10 +39,6 @@ pub struct Bid {
     /// Whether the machine starts the task only by displacing running
     /// work, rather than in free room.
     pub displaces: bool,
-    /// Whether `shoal queue start` asks for the task on the machine now,
-    /// which the hub grants at once, as it grants a start the command
-    /// names.
-    pub now: bool,
 }
 
 /// What the hub does with the bids for a pooled task.
@@ -58,8 +54,8 @@ pub enum Arbitration {
 /// Which of `bids`, in the order they came, the hub grants the start of
 /// `snapshot`, whose machines are the connected ones as they last
 /// reported, where `scarcity` joined machines fit it and the bids' window
-/// has `closed` or not. It grants at once a bid `shoal queue start` made,
-/// the only machine that fits the start, or the best bid where no ranked
+/// has `closed` or not. It grants at once the only machine that fits the
+/// start, or the best bid where no ranked
 /// machine yet to bid could beat it; once the window closes, the best bid.
 pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool) -> Arbitration {
     if let Some(bid) = granted_at_once(bids, scarcity) {
@@ -79,8 +75,7 @@ pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool)
 /// `snapshot`, as [`arbitrate`] reads its inputs, under the hub's placement
 /// `policy`. A job's room is its runner's, which no capacity report
 /// carries, so the hub judges no machine that has yet to bid. It grants at
-/// once a bid `shoal queue start` made, the only machine that fits the job,
-/// or the best bid once every machine that fits it has bid; else the best
+/// once the only machine that fits the job, or the best bid once every machine that fits it has bid; else the best
 /// bid once the window closes. Under `local`, which keeps work where it is
 /// found, the first bid wins at once.
 pub fn arbitrate_job(
@@ -104,12 +99,10 @@ pub fn arbitrate_job(
     }
 }
 
-/// The bid of `bids` the hub grants at once, whatever the others: one
-/// `shoal queue start` made, else the first where at most one joined
-/// machine fits the task.
+/// The bid of `bids` the hub grants at once, whatever the others: the
+/// first where at most one joined machine fits the task.
 fn granted_at_once(bids: &[Bid], scarcity: u32) -> Option<&Bid> {
-    let only = (scarcity <= 1).then(|| bids.first()).flatten();
-    bids.iter().find(|bid| bid.now).or(only)
+    (scarcity <= 1).then(|| bids.first()).flatten()
 }
 
 /// The best of `bids` as `placement` ranks their machines: a bidder that

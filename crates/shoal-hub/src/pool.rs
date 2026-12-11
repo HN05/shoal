@@ -153,22 +153,20 @@ impl Hub {
 
     /// This machine's bid, of `capacity`, for the pooled task of `space`,
     /// which it starts only by displacing running work where it
-    /// `displaces`, and asks for `now` as `shoal queue start` does: the task
-    /// where the hub granted it to this machine, at once or once the bids'
-    /// window closed.
+    /// `displaces`: the task where the hub granted it to this machine, at
+    /// once or once the bids' window closed.
     async fn bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         capacity: Capacity,
-        (displaces, now): (bool, bool),
+        displaces: bool,
     ) -> Result<BidOutcome> {
         if self.is_hub(daemon) {
             let bid = Bid {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
-                now,
             };
             return self.record_bid(daemon, space, bid).await;
         }
@@ -176,7 +174,6 @@ impl Hub {
             space: space.clone(),
             capacity,
             displaces,
-            now,
         };
         match self.through_hub(call).await? {
             Reply::Bid(outcome) => Ok(outcome),

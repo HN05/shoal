@@ -129,7 +129,6 @@ fn bid(machine: &Machine) -> Bid {
         machine: machine.id.clone(),
         capacity: machine.capacity.clone().unwrap(),
         displaces: false,
-        now: false,
     }
 }
 
@@ -345,23 +344,6 @@ fn under_local_placement_the_first_bid_for_a_job_wins_at_once() {
     let bids = [bid(&desk), bid(&server)];
     assert_eq!(
         arbitrate_job(&snapshot, &bids, (2, false), Policy::Local),
-        granted("desk")
-    );
-}
-
-#[test]
-fn a_bid_queue_start_makes_is_granted_at_once() {
-    let server = with_memory(machine("server", 3, 0), 16);
-    let desk = with_memory(machine("desk", 1, 0), 2);
-    let snapshot = job(vec![server.clone(), desk.clone()]);
-    let now = Bid {
-        now: true,
-        ..displacing(&desk)
-    };
-    let bids = [bid(&server), now];
-    let open = (3, false);
-    assert_eq!(
-        arbitrate_job(&snapshot, &bids, open, Policy::Balanced),
         granted("desk")
     );
 }

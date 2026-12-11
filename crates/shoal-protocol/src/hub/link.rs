@@ -577,16 +577,13 @@ pub enum Call {
     /// admission picked, with the capacity it measured as it bid and
     /// whether it starts the task only by displacing running work. The hub
     /// grants the task to one bidder by its placement policy, so the
-    /// answer may wait for the bids' window to close. A bid `now`, as
-    /// `shoal queue start` makes for a CI job, wins at once while no other
-    /// machine holds the task. A bid for a task the hub already granted the
-    /// caller wins again. Answered with [`Reply::Bid`].
+    /// answer may wait for the bids' window to close. A bid for a task the
+    /// hub already granted the caller wins again. Answered with
+    /// [`Reply::Bid`].
     Bid {
         space: SpaceId,
         capacity: crate::placement::snapshot::Capacity,
         displaces: bool,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        now: bool,
     },
     /// The changes to the hub's pool, which the hub writes on the call's
     /// stream as [`PoolChanged`](super::pool::PoolChanged) messages,
