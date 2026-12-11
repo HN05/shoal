@@ -87,7 +87,8 @@ impl Hub {
     /// Hear back from the member `challenged` names, which proved its key in
     /// answer to the hub's refusal: as when its link opens, it is no longer
     /// dark nor away for a planned restart, and it runs the version it
-    /// claimed. A revocation since the refusal leaves its records, and so
+    /// claimed. Until a link of it opens, its refusals' silence may take it
+    /// dark again. A revocation since the refusal leaves its records, and so
     /// does a daemon that is exiting, whose update never waits for a write
     /// outside an operation.
     async fn hear_refused(&self, challenged: Challenged) {
@@ -98,12 +99,13 @@ impl Hub {
         let Some(_operation) = self.gates.operation_unless_exiting().await else {
             return;
         };
-        let id = member.clone();
+        let (id, at) = (member.clone(), UnixTime::now());
+        let at_risk = self.capacities.at_risk(&member);
         let heard = (self.store).write(move |tx| {
             if !members::admitted(&tx.state(), &id) {
                 return Ok(());
             }
-            dark::forget(tx, &id)?;
+            dark::refusals::hear(tx, &id, at, at_risk)?;
             members::runs(tx, &id, &version)
         });
         if let Err(error) = heard.await {

@@ -1,10 +1,22 @@
 use shoal_protocol::{hub::directory::Report, placement::snapshot::Capacity};
 
 use super::*;
-use crate::{multiplex::End, packages::tests::hub, stand_in::StandIn};
+use crate::{
+    multiplex::End,
+    packages::{dark::silence::Moment, tests::hub},
+    stand_in::StandIn,
+};
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
+}
+
+/// The moment `now` of a hub that has been the hub since long before.
+fn moment(now: UnixTime) -> Moment {
+    Moment {
+        now,
+        hub_since: UnixTime::EPOCH,
+    }
 }
 
 fn away(at_risk: bool) -> PlannedRestart {
@@ -63,9 +75,11 @@ async fn a_machine_that_restarts_at_risk_is_dark_only_once_its_window_ended() {
     };
     let daemon = StandIn::default();
     let before = dropped_at + WINDOW - Duration::from_secs(1);
-    hub.darken_restarts(&daemon, before).await.unwrap();
+    hub.darken_silent_machines(&daemon, moment(before))
+        .await
+        .unwrap();
     assert_eq!(super::super::dark_at(&hub.store.state(), &laptop()), None);
-    hub.darken_restarts(&daemon, dropped_at + WINDOW)
+    hub.darken_silent_machines(&daemon, moment(dropped_at + WINDOW))
         .await
         .unwrap();
     let dark = super::super::dark_at(&hub.store.state(), &laptop());
@@ -88,7 +102,7 @@ async fn a_machine_that_restarts_out_of_risk_never_goes_dark() {
     hub.hear_restarting(&laptop()).await.unwrap();
     (hub.hear_link_end(&StandIn::default(), &laptop(), &End::Closed)).await;
     let later = UnixTime::now() + WINDOW + WINDOW;
-    hub.darken_restarts(&StandIn::default(), later)
+    hub.darken_silent_machines(&StandIn::default(), moment(later))
         .await
         .unwrap();
     assert_eq!(super::super::dark_at(&hub.store.state(), &laptop()), None);
@@ -114,6 +128,8 @@ async fn a_machine_the_hub_switches_is_away_for_a_planned_restart_from_then() {
     assert!(dropped_at >= before);
     let daemon = StandIn::default();
     let within = dropped_at + WINDOW - Duration::from_secs(1);
-    hub.darken_restarts(&daemon, within).await.unwrap();
+    hub.darken_silent_machines(&daemon, moment(within))
+        .await
+        .unwrap();
     assert_eq!(super::super::dark_at(&hub.store.state(), &laptop()), None);
 }

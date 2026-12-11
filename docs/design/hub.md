@@ -1394,9 +1394,17 @@ the alert and a manual restore. The machine retires the copies taken over
 once its link opens. One that comes back within its wait keeps everything.
 
 A machine comes back once its link opens, or once it proves its key in
-answer to a refusal of its version, as [Versions](#versions) says. A refused
-machine that came back and then goes away goes dark only once a link of it
-opens and drops again, since the hub hears no end of a link it refused.
+answer to a refusal of its version, as [Versions](#versions) says.
+
+The hub hears no end of a link it refused, so it treats the silence of such
+proofs as one. It records the time of each proven refusal of a machine, and
+the risk it last knew of it. A refused machine sends no reports, so that risk
+comes from its last report, its going dark, its planned restart's drop or its
+earlier refusals. A refused machine tries its link again at most the longest
+wait of its link's backoff after its last try. Once the hub has heard no proof
+for that wait and a grace, 15 minutes in all, a machine it knew at risk went
+dark at its last proof. The silence counts from the hub's own start when that
+came later, so a hub that was down takes over no live machine's spaces.
 
 Each machine sets its own wait, since only its user knows how long its
 absences last. It tells the hub the value with its availability, and the hub

@@ -61,6 +61,18 @@
     }
   },
   {
+    "availability": "auto",
+    "id": "console",
+    "joined_at": 13,
+    "name": "console",
+    "number": 5,
+    "public_key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+    "refused": {
+      "at_risk": true,
+      "last_at": 14
+    }
+  },
+  {
     "availability": "always_on",
     "id": "phone",
     "joined_at": 9,

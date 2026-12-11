@@ -83,6 +83,15 @@ module machines {
 
   pure def atRiskInWindow(r: Restart): bool = match r { | InWindow(atRisk) => atRisk | _ => false }
 
+  // The hub's record of a machine's refusals for its version that it
+  // answered with a proof of its key (`ProvenRefusals`), with whether the
+  // hub last knew it to be at risk.
+  type Refusals = NotRefused | Refusing(bool)
+
+  pure def refusingAtRisk(r: Refusals): bool = match r { | Refusing(atRisk) => atRisk | _ => false }
+
+  pure def refusing(r: Refusals): bool = match r { | Refusing(_) => true | _ => false }
+
   type Hub = {
     listed: str,
     // The outcome of each move's ticket, by its source and number.
@@ -95,10 +104,11 @@ module machines {
     keptBy: str,
     keptState: P::KeptState,
     uploads: Set[Upload],
-    // The machines its store records as gone dark, and each machine's
-    // planned restart.
+    // The machines its store records as gone dark, each machine's planned
+    // restart, and its proven refusals.
     dark: Set[str],
     restart: str -> Restart,
+    refusals: str -> Refusals,
   }
 
   var mc: str -> Machine
@@ -129,6 +139,7 @@ module machines {
       uploads: Set(),
       dark: Set(),
       restart: MACHINES.mapBy(_ => NoRestart),
+      refusals: MACHINES.mapBy(_ => NotRefused),
     },
     ended' = false,
   }
@@ -868,26 +879,52 @@ module machines {
   }
 
   // The hub records the link as it opens, with the decision that the
-  // machine is back, which forgets that it went dark or restarts
-  // (`hear_back`), before the link retires what was taken over.
+  // machine is back, which forgets that it went dark, restarts or was
+  // refused (`hear_back`), before the link retires what was taken over.
   action linkOpens(m: str): bool = all {
     not(at(m).link),
     becomes(mc.set(m, { ...at(m), link: true, leaving: false, retireDue: true }),
       { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))),
-        dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart) }),
+        dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart),
+        refusals: hub.refusals.set(m, NotRefused) }),
+  }
+
+  // Whether the hub knows machine `m` to be at risk as it hears a proven
+  // refusal (`ProvenRefusals::heard`): its last report, kept in memory,
+  // said so, or its store records it gone dark, away at risk for a planned
+  // restart, or refused at risk before.
+  def knownAtRisk(m: str): bool = or {
+    at(m).atRisk,
+    hub.dark.contains(m),
+    atRiskInWindow(hub.restart.get(m)),
+    refusingAtRisk(hub.refusals.get(m)),
   }
 
   // The hub refuses the link of a machine of another release, which
   // answers the hub's challenge (`refuse_release`). A proof of its key that
   // checks counts as hearing back from it (`hear_refused`): as `linkOpens`
-  // does, the hub forgets that it went dark or restarts. A proof that does
-  // not check, as from anyone claiming to be the machine, changes nothing.
-  // The link stays down either way.
+  // does, the hub forgets that it went dark or restarts, and it records
+  // the refusal with the risk it knows. A proof that does not check, as
+  // from anyone claiming to be the machine, changes nothing. The link
+  // stays down either way.
   action refused(m: str, proves: bool): bool = all {
     not(at(m).link),
     becomes(mc, if (M::hearsBack(proves, false))
-        { ...hub, dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart) }
+        { ...hub, dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart),
+          refusals: hub.refusals.set(m, Refusing(knownAtRisk(m))) }
       else hub),
+  }
+
+  // A machine back only through proven refusals sends none for longer
+  // than its link's retries wait, which counts as a link that dropped: one
+  // the hub knew at risk goes dark (`darken_silent_machines`).
+  action refusalsFallSilent(m: str): bool = all {
+    not(at(m).link),
+    refusing(hub.refusals.get(m)),
+    becomes(mc, { ...hub,
+      dark: if (refusingAtRisk(hub.refusals.get(m))) hub.dark.union(Set(m)) else hub.dark,
+      refusals: hub.refusals.set(m, NotRefused),
+    }),
   }
 
   // The machine's daemon restarts: startup releases the claims of its
@@ -986,6 +1023,7 @@ module machines {
     linkDrops(m),
     linkOpens(m),
     refused(m, flag),
+    refusalsFallSilent(m),
     restarts(m),
     hubStopsLinks,
     hubRestarts,
@@ -1047,9 +1085,14 @@ module machines {
   val noMachineIsDarkWithinItsRestartWindow = MACHINES.forall(m =>
     inWindow(hub.restart.get(m)) implies not(hub.dark.contains(m)))
 
+  // A machine that counts as back through its proven refusals is not dark.
+  val noRefusingMachineIsDark = MACHINES.forall(m =>
+    refusing(hub.refusals.get(m)) implies not(hub.dark.contains(m)))
+
   val invariants = and {
     noLinkedMachineIsDark,
     noMachineIsDarkWithinItsRestartWindow,
+    noRefusingMachineIsDark,
     hubNamesOneOwner,
     oneMachineRunsTheAgent,
     neverLost,
@@ -1791,5 +1834,38 @@ module machines {
       .then(refused("laptop", true))
       .expect(hub.restart.get("laptop") == NoRestart and invariants)
       .then(restartWindowEnds("laptop"))
+      .fail()
+
+  // #5169: a laptop at risk back only through proven refusals stops
+  // sending them, which takes it dark again, though the hub restarted
+  // between its refusals, so the hub takes its space over.
+  run aMachineBackOnlyThroughRefusalsGoesDarkOnceTheyStopTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(refused("laptop", true))
+      .expect(hub.dark == Set() and hub.refusals.get("laptop") == Refusing(true) and invariants)
+      .then(hubRestarts)
+      .then(refused("laptop", true))
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .then(refusalsFallSilent("laptop"))
+      .expect(hub.dark == Set("laptop") and invariants)
+      .then(hubTakesOver("desk"))
+      .expect(hub.listed == "desk" and invariants)
+
+  // #5169: a laptop refused out of risk that stops sending refusals stays
+  // silent, so the hub takes none of its spaces over.
+  run aMachineRefusedOutOfRiskStaysSilentTest =
+    init
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(restarts("laptop"))
+      .then(refused("laptop", true))
+      .then(refusalsFallSilent("laptop"))
+      .expect(hub.dark == Set() and hub.refusals.get("laptop") == NotRefused and invariants)
+      .then(hubTakesOver("desk"))
       .fail()
 }

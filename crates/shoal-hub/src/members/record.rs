@@ -8,7 +8,10 @@ use shoal_protocol::hub::{PublicKey, availability::AvailabilitySetting};
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
-use crate::{packages::dark::PlannedRestart, time::UnixTime};
+use crate::{
+    packages::dark::{PlannedRestart, ProvenRefusals},
+    time::UnixTime,
+};
 
 shoal_store::stored_record! {
     /// A machine of the hub, revoked or not.
@@ -85,6 +88,10 @@ pub(crate) struct StoredMember {
     /// The restart it announced, until its link opens again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<PlannedRestart>,
+    /// Its refusals for its version that it answered with a proof of its
+    /// key, until a link of it opens or their silence takes it dark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<ProvenRefusals>,
     /// The link of it the hub last registered, until that link ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<OpenLink>,
@@ -118,6 +125,7 @@ impl StoredMember {
             dark_at: None,
             takeover_after_minutes: None,
             restart: None,
+            refused: None,
             link: None,
             leaving: false,
         }

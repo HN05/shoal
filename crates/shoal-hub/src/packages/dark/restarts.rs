@@ -1,16 +1,15 @@
 //! The hub's record of a machine's planned restart, from its notice until
 //! its link opens again, and the window that counts the link's end as
 //! silence.
-use std::{collections::HashSet, time::Duration};
+use std::time::Duration;
 
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::dark::Lagging;
-use shoal_store::{State, Write};
+use shoal_store::State;
 
-use crate::{Hub, daemon::Daemon, members::record, time::UnixTime};
+use crate::{Hub, members::record, time::UnixTime};
 
 /// How long after its link dropped the hub waits for a machine that
 /// announced a restart. One that does not come back by then counts as
@@ -69,7 +68,7 @@ impl PlannedRestart {
 
     /// When the machine went dark, as of `now`: at its drop, once the
     /// window ended for a machine at risk; none otherwise.
-    fn dark_at(&self, now: UnixTime) -> Option<UnixTime> {
+    pub(super) fn dark_at(&self, now: UnixTime) -> Option<UnixTime> {
         match self {
             Self::Away {
                 dropped_at,
@@ -90,31 +89,6 @@ pub(super) fn of(state: &State, member: &MemberId) -> Option<PlannedRestart> {
 /// or while its link is open.
 pub(crate) fn window_ends(state: &State, member: &MemberId) -> Option<UnixTime> {
     of(state, member).and_then(|restart| restart.window_ends())
-}
-
-/// The members whose planned restart counts as going dark by `now`, as
-/// [`PlannedRestart::dark_at`] says, which the store records as not dark
-/// yet.
-fn darkening(state: &State, now: UnixTime) -> HashSet<MemberId> {
-    (record::all(state))
-        .filter(|member| member.stored.dark_at.is_none())
-        .filter(|member| {
-            (member.stored.restart).is_some_and(|restart| restart.dark_at(now).is_some())
-        })
-        .map(|member| member.id.clone())
-        .collect()
-}
-
-/// Record `member` as gone dark from its planned restart's drop, its
-/// packages lacking what `lagging` says, once that restart counts as going
-/// dark by `now` and it is not dark yet.
-fn darken(tx: &Write<'_>, member: &MemberId, now: UnixTime, lagging: &[Lagging]) -> Result<()> {
-    let state = tx.state();
-    let dark_at = of(&state, member).and_then(|restart| restart.dark_at(now));
-    match (dark_at, super::dark_at(&state, member)) {
-        (Some(at), None) => super::record(tx, member, at, (lagging, &[])),
-        _ => Ok(()),
-    }
 }
 
 impl Hub {
@@ -142,30 +116,6 @@ impl Hub {
             .write(move |tx| {
                 for (member, restart) in &restarts {
                     record::update(tx, member, |stored| stored.restart = Some(*restart))?;
-                }
-                Ok(())
-            })
-            .await
-    }
-
-    /// As the hub: record each machine whose planned restart counts as
-    /// going dark by `now` as gone dark from its drop.
-    pub(super) async fn darken_restarts(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
-        let members = darkening(&self.store.state(), now);
-        if members.is_empty() {
-            return Ok(());
-        }
-        let directory = self.local_directory(daemon).await?;
-        let lags: Vec<(MemberId, Vec<Lagging>)> = (members.into_iter())
-            .map(|member| {
-                let lagging = super::reported_lags(&directory, &member);
-                (member, lagging)
-            })
-            .collect();
-        (self.store)
-            .write(move |tx| {
-                for (member, lagging) in &lags {
-                    darken(tx, member, now, lagging)?;
                 }
                 Ok(())
             })

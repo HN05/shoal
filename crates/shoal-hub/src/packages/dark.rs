@@ -1,6 +1,6 @@
 //! The hub's record of the machines that went dark, as by an announced
 //! sleep or shutdown, a link that dropped while at risk, or a planned
-//! restart that did not end in time, kept in its store so a restart of the
+//! restart or proven refusals that did not end in time, kept in its store so a restart of the
 //! hub's daemon changes nothing.
 use std::collections::HashSet;
 
@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 
 use crate::members::record::HubMemberKind;
 use crate::{Hub, daemon::Daemon, log, members::record, multiplex::End, time::UnixTime};
+pub(crate) use refusals::ProvenRefusals;
 pub(crate) use restarts::PlannedRestart;
 
 shoal_store::stored_record! {
@@ -388,12 +389,13 @@ pub(crate) fn dark_at(state: &State, member: &MemberId) -> Option<UnixTime> {
     record::stored(state, member).and_then(|stored| stored.dark_at)
 }
 
-/// Forget that `member` went dark or restarts, as once its link opened or
-/// the hub revoked it.
+/// Forget that `member` went dark, restarts or was refused, as once its
+/// link opened or the hub revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     record::update(tx, member, |stored| {
         stored.dark_at = None;
         stored.restart = None;
+        stored.refused = None;
     })?;
     forget_lags(tx, member)
 }
@@ -441,7 +443,9 @@ fn catches_up(dark_at: Option<UnixTime>, arrived_at: UnixTime) -> bool {
     dark_at.is_some_and(|dark_at| arrived_at >= dark_at)
 }
 
+pub(crate) mod refusals;
 pub(crate) mod restarts;
+mod silence;
 mod taking_over;
 #[cfg(test)]
 mod tests;

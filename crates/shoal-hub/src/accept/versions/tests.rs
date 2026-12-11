@@ -199,13 +199,15 @@ async fn refuse(
 }
 
 /// Whether the hub records `member` as dark, whether it records its planned
-/// restart, and the version it records it runs.
-fn recorded(hub: &Hub, member: &MemberId) -> (bool, bool, Option<String>) {
+/// restart, whether its proven refusals keep it at risk, none without them,
+/// and the version it records it runs.
+fn recorded(hub: &Hub, member: &MemberId) -> (bool, bool, Option<bool>, Option<String>) {
     let state = hub.store.state();
     let stored = record::stored(&state, member).unwrap();
     (
         dark_at(&state, member).is_some(),
         stored.restart.is_some(),
+        stored.refused.map(|refused| refused.at_risk),
         stored.version.clone(),
     )
 }
@@ -221,7 +223,7 @@ async fn a_dark_member_refused_for_its_version_that_proves_its_key_is_back() {
     })
     .await;
 
-    let back = (false, false, Some("0.0.1".to_owned()));
+    let back = (false, false, Some(true), Some("0.0.1".to_owned()));
     assert_eq!(recorded(&hub, &laptop.id), back);
 }
 
@@ -237,7 +239,7 @@ async fn a_refusal_answered_with_another_key_changes_no_record() {
     })
     .await;
 
-    assert_eq!(recorded(&hub, &laptop.id), (true, true, None));
+    assert_eq!(recorded(&hub, &laptop.id), (true, true, None, None));
 }
 
 #[tokio::test]
@@ -251,7 +253,7 @@ async fn a_proof_over_another_challenge_changes_no_record() {
     })
     .await;
 
-    assert_eq!(recorded(&hub, &laptop.id), (true, true, None));
+    assert_eq!(recorded(&hub, &laptop.id), (true, true, None, None));
 }
 
 #[tokio::test]
@@ -270,7 +272,7 @@ async fn a_revocation_before_the_proof_came_changes_no_record() {
     })
     .await;
 
-    assert_eq!(recorded(&hub, &laptop.id), (true, true, None));
+    assert_eq!(recorded(&hub, &laptop.id), (true, true, None, None));
 }
 
 #[tokio::test]
@@ -280,7 +282,7 @@ async fn a_refusal_left_unanswered_changes_no_record() {
 
     refuse(&hub, &hello, async |_| None).await;
 
-    assert_eq!(recorded(&hub, &laptop.id), (true, true, None));
+    assert_eq!(recorded(&hub, &laptop.id), (true, true, None, None));
 }
 
 #[tokio::test]

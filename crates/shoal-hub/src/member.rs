@@ -43,14 +43,21 @@ pub(crate) use follow::reads_state;
 use connect::Transport;
 use open::{Expected, LinkRefused, Opened, Plan, Welcomed};
 
+/// The longest wait of [`reconnects`] before its spread.
+const RECONNECT_CAP: Duration = Duration::from_secs(5 * 60);
+
 /// The waits before opening a lost link again. They are spread, so the
 /// members a restarted hub dropped do not all come back at once.
 fn reconnects() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
-        .with_max_delay(Duration::from_secs(5 * 60))
+        .with_max_delay(RECONNECT_CAP)
         .with_jitter()
 }
+
+/// The longest wait of [`reconnects`]: its spread adds at most the wait
+/// itself.
+pub(crate) const LONGEST_RECONNECT: Duration = RECONNECT_CAP.saturating_mul(2);
 
 /// This machine's link to the hub, while it is a member of one.
 #[derive(Default)]

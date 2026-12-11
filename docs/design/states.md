@@ -165,6 +165,8 @@ Its invariants are these:
   `shoal restore` reopens, or in a package the hub keeps.
 - A space that ended stays ended: no machine holds it again.
 - The hub records no machine as gone dark while its link is open.
+- The hub records no machine as gone dark while it counts as back through its
+  proven refusals.
 
 `crates/shoal-reviews/specs/requests.qnt` models the handoff of a
 [review request](reviews.md#a-request-wakes-the-reviewer-it-has) to the

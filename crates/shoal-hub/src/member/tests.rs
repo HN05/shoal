@@ -1,6 +1,6 @@
 use shoal_ids::member_ids::MemberId;
 
-use super::{Link, UNSEALED_ALERT_EVERY, UnsealedAlert, unlinked};
+use super::{LONGEST_RECONNECT, Link, UNSEALED_ALERT_EVERY, UnsealedAlert, reconnects, unlinked};
 use crate::{SHOWN_TEXT, membership::LinkNumber, test_support::linked};
 
 #[test]
@@ -78,4 +78,11 @@ async fn a_reader_does_not_wait_for_a_link_that_never_opens() {
     link.attempt();
     link.down(None);
     link.opened_or_failed().await;
+}
+
+#[test]
+fn no_wait_before_opening_a_link_again_outlasts_the_longest() {
+    let mut delays = shoal_retry::Delays::new(reconnects());
+    let longest = (0..1000).map(|_| delays.take()).max().unwrap();
+    assert!(longest <= LONGEST_RECONNECT, "{longest:?}");
 }

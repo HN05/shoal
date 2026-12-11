@@ -77,6 +77,21 @@
         }
       ]
     },
+    "ProvenRefusals": {
+      "properties": {
+        "at_risk": {
+          "type": "boolean"
+        },
+        "last_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "last_at",
+        "at_risk"
+      ],
+      "type": "object"
+    },
     "PublicKey": {
       "type": "string"
     },
@@ -171,6 +186,16 @@
     },
     "public_key": {
       "$ref": "#/$defs/PublicKey"
+    },
+    "refused": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProvenRefusals"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "restart": {
       "anyOf": [

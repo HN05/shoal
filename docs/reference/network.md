@@ -207,7 +207,8 @@ A refused machine keeps working on its own. One refused for its version also
 proves its key to the hub, which then counts it as back: it is no longer
 [dark](#takeover-after-going-dark), so the hub takes none of its spaces over,
 and `hub ls` shows the version it runs. It still counts as offline for alerts
-and escalations.
+and escalations. One at risk that stops trying its link, as when it sleeps,
+goes dark again 15 minutes after its last proof.
 
 ## Update the hub
 
@@ -1082,9 +1083,11 @@ counts any drop.
 ## Takeover after going dark
 
 A machine goes dark once it announced its sleep or its shutdown, once its
-link dropped while it was [at risk](#at-risk), as when its battery ran out, or
+link dropped while it was [at risk](#at-risk), as when its battery ran out,
 once the window of a [planned restart](#planned-restarts) it was at risk for
-ended.
+ended, or once a machine at risk that the hub
+[refuses for its version](#refused-links) stopped proving its key for 15
+minutes.
 Once it has been away for its
 [`[machine] takeover_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
 the hub takes over each of its spaces that has something to do. A space has

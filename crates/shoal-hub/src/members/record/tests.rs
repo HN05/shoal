@@ -26,6 +26,7 @@ pub(super) fn members() -> Vec<HubMember> {
             dark_at: Some(at(7)),
             takeover_after_minutes: Some(30),
             restart: None,
+            refused: None,
             link: None,
             leaving: false,
         },
@@ -58,6 +59,16 @@ pub(super) fn members() -> Vec<HubMember> {
             StoredMember {
                 restart: Some(PlannedRestart::Announced { since: at(12) }),
                 ..StoredMember::new("studio", at(12))
+            },
+        ),
+        member(
+            ("console", Some(5), 7),
+            StoredMember {
+                refused: Some(ProvenRefusals {
+                    last_at: at(14),
+                    at_risk: true,
+                }),
+                ..StoredMember::new("console", at(13))
             },
         ),
         HubMember {

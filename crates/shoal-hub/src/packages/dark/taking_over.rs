@@ -20,6 +20,7 @@ use shoal_protocol::{
 };
 
 use super::super::{Continuation, drops};
+use super::silence::Moment;
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
 use shoal_store::{State, Write};
 
@@ -132,6 +133,7 @@ impl Hub {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut reported = self.capacities.watch();
+        let mut hub_since = None;
         loop {
             tokio::select! {
                 _ = every.tick() => {}
@@ -143,9 +145,15 @@ impl Hub {
                 }
             }
             if !self.is_hub(&**daemon) {
+                hub_since = None;
                 continue;
             }
-            let taken = self.take_over_dark_machines(daemon, UnixTime::now());
+            let now = UnixTime::now();
+            let moment = Moment {
+                now,
+                hub_since: *hub_since.get_or_insert(now),
+            };
+            let taken = self.take_over_dark_machines(daemon, moment);
             if let Err(error) = self.slow_record.pass("hub dark machines", taken).await {
                 log!("hub: could not look for dark machines' spaces: {error:#}");
             }
@@ -153,15 +161,16 @@ impl Hub {
     }
 
     /// Start taking over, in the background, each space of a machine that
-    /// has been dark its wait by `now` that is due and not tried yet,
-    /// counting as dark first each machine whose planned restart's window
-    /// ended while it was at risk.
+    /// has been dark its wait at `moment` that is due and not tried yet,
+    /// counting as dark first each machine whose silence counts as going
+    /// dark.
     async fn take_over_dark_machines(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
-        now: UnixTime,
+        moment: Moment,
     ) -> Result<()> {
-        self.darken_restarts(&**daemon, now).await?;
+        self.darken_silent_machines(&**daemon, moment).await?;
+        let now = moment.now;
         let connected = self.links.connected();
         let dark = dark_machines(&self.store.state());
         if due(dark, &connected, now).is_empty() {
