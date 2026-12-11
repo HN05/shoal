@@ -31,6 +31,15 @@ fn spaces_start_and_end_no_line_and_stay_between_words() {
 }
 
 #[test]
+fn spaces_after_a_full_line_do_not_widen_it_before_a_word_longer_than_a_line() {
+    let spans = [Span::raw("abcdef   ghijklmnop")];
+    assert_eq!(
+        text(&wrap(&spans, 6, &[], &[])),
+        ["abcdef", "ghijkl", "mnop"]
+    );
+}
+
+#[test]
 fn a_word_longer_than_a_line_breaks_where_the_line_ends() {
     let spans = [Span::raw("ab "), Span::raw("cdefghijklmnop q")];
     assert_eq!(

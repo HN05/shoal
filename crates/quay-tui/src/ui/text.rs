@@ -85,14 +85,16 @@ impl<'a> Wrapping<'a> {
     }
 
     /// Add `word` after the spaces that wait: on the next line when it
-    /// fits a line of its own and not this one, and broken where a line
-    /// ends when it fits none.
+    /// fits a line of its own and not this one, or when the spaces leave
+    /// it no room on this one, and broken where a line ends when it fits
+    /// none.
     fn word(&mut self, word: &str, style: Style) {
         let word_width = word.width();
         let space_width = self.space.as_ref().map_or(0, |space| space.content.width());
         let overflows = self.used + space_width + word_width > self.columns;
         let fits_a_line = word_width <= self.columns.saturating_sub(width(self.rest));
-        if overflows && fits_a_line && self.used > self.start {
+        let spaces_fill_the_line = self.used + space_width >= self.columns;
+        if overflows && (fits_a_line || spaces_fill_the_line) && self.used > self.start {
             self.break_line();
         }
         if let Some(space) = self.space.take() {
