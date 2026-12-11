@@ -945,6 +945,10 @@ A workspace's creation is the one event that changes once appended: its setup
 records the ref it started from, which the creation's entry takes while it
 keeps its row.
 
+The journal records a space's creation once until its removal. A pooled CI
+job's task space, which a machine records again each time it claims the job,
+keeps the creation of its first claim.
+
 Each kind of event has one shape. Its kind decides the fields it records,
 and it records each of them, null when empty. When a kind's shape changes,
 a migration rewrites the events stored in the old one where the log keeps

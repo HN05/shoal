@@ -2,6 +2,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::events::SpaceEvent;
 
 use super::{created, leaving, relinked};
 use crate::Write;
@@ -126,6 +127,53 @@ fn a_top_level_space_tells_no_parent() -> Result<()> {
     assert_eq!(
         journaled(&tx)?,
         [json!({"space_id": "top", "kind": "created"})]
+    );
+    Ok(())
+}
+
+/// The kind of each event `db` journaled for the space `id`.
+fn kinds_of(db: &Connection, id: &str) -> Result<Vec<Value>> {
+    Ok((journaled(db)?.into_iter())
+        .filter(|event| event["space_id"] == id)
+        .map(|event| event["kind"].clone())
+        .collect())
+}
+
+#[test]
+fn a_space_recorded_again_keeps_its_first_creation() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute(
+        "INSERT INTO spaces(id,record) VALUES ('job','{\"name\":\"job\",\"created_at\":0}')",
+        [],
+    )?;
+    let id = SpaceId::from("job");
+
+    for _ in 0..3 {
+        created(&tx, &id)?;
+    }
+
+    assert_eq!(kinds_of(&tx, "job")?, [json!("created")]);
+    Ok(())
+}
+
+#[test]
+fn a_space_recorded_again_after_its_removal_records_its_creation_again() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = write(&mut db)?;
+    tx.execute(
+        "INSERT INTO spaces(id,record) VALUES ('back','{\"name\":\"back\",\"created_at\":0}')",
+        [],
+    )?;
+    let id = SpaceId::from("back");
+
+    created(&tx, &id)?;
+    crate::journal::append(&tx, &id, SpaceEvent::Removed { parent: None })?;
+    created(&tx, &id)?;
+
+    assert_eq!(
+        kinds_of(&tx, "back")?,
+        [json!("created"), json!("removed"), json!("created")]
     );
     Ok(())
 }

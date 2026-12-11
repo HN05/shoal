@@ -165,3 +165,37 @@ async fn a_job_that_leaves_unclaimed_frees_its_space_but_not_one_a_claim_took() 
     assert_eq!(found(waiting).await, None);
     assert_eq!(found(claimed).await, Some(None));
 }
+
+#[tokio::test]
+async fn a_pooled_job_s_space_claimed_again_journals_its_creation_once() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let (records, repository) = (manager.spaces.records.clone(), repo.id.clone());
+    let id = SpaceId::generate();
+    let space = id.clone();
+    (manager.spaces.store)
+        .write(move |tx| {
+            let name = SpaceName::derive("rust", "ci");
+            let number = shoal_ids::space_ids::SpaceNumber::new(7);
+            // Each claim records the space the pool keeps, and each give-back
+            // removes it here.
+            for _ in 0..3 {
+                super::record_pooled_job_space(
+                    tx,
+                    &*records,
+                    &repository,
+                    (&space, &name, number),
+                )?;
+                super::remove_job_space(tx, &space)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let kinds = (manager.spaces.store)
+        .read(move |db| shoal_store::test_support::journal::kinds(db, &id))
+        .await
+        .unwrap();
+    assert_eq!(kinds, ["created"]);
+}

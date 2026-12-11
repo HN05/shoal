@@ -1,18 +1,21 @@
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::events::SpaceEvent;
+use shoal_protocol::events::{EventKind, SpaceEvent};
 use shoal_protocol::state::WorkspaceState;
 
 use super::record_caused;
 use crate::Write;
+use crate::log::{self, EntryClass};
 use crate::parent_records::{named_parent, parent_id};
 
 /// Record the creation of the space `id`, once its rows and its link are
 /// in: the creation, that it is ready when it starts so, and the new child
-/// of its parent. A built-in space records nothing.
+/// of its parent. A built-in space records nothing, and nor does one whose
+/// creation the journal holds since its last removal, such as a pooled CI
+/// job's task space that a machine records again on each claim.
 pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    if id.is_built_in() {
+    if id.is_built_in() || holds_creation(db, id)? {
         return Ok(());
     }
     record_caused(db, id, super::sources::created(&db.read(), id)?, None, None)?;
@@ -56,6 +59,22 @@ fn tell_parent(
         return Ok(());
     };
     record_caused(db, &parent, of(child), None, None)
+}
+
+/// Whether the journal holds the creation of the space `id` since its last
+/// removal.
+fn holds_creation(db: &Connection, id: &SpaceId) -> Result<bool> {
+    let lifecycle = [EventKind::Created, EventKind::Removed];
+    let newest = log::Query {
+        space: Some(id.clone()),
+        class: Some(EntryClass::Journal),
+        kinds: Some(lifecycle.map(|kind| kind.as_str().to_owned()).to_vec()),
+        ..log::Query::newest(1)
+    };
+    let newest = log::headers(db, &newest)?
+        .pop()
+        .and_then(|entry| entry.kind);
+    Ok(newest.as_deref() == Some(EventKind::Created.as_str()))
 }
 
 /// Whether the space `id` is a workspace that is ready as it is created.
