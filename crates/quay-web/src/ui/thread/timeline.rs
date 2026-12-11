@@ -1,6 +1,6 @@
 //! The timeline: what was said and what the agent did, oldest first, kept
 //! at its end while the user reads there.
-use leptos::{html::Div, prelude::*};
+use leptos::{ev, html::Div, prelude::*};
 use quay_core::views::{
     status::Status,
     thread::{Author, Content, Said, TimelineItem},
@@ -24,22 +24,9 @@ pub fn Timeline() -> impl IntoView {
             .map(|view| view.timeline.clone())
             .unwrap_or_default()
     });
+    let shown = shell.memo(|screen| thread(screen).map(|view| view.header.number.clone()));
     let scroller = NodeRef::<Div>::new();
-    let follows = StoredValue::new(true);
-    let on_scroll = move |_| {
-        if let Some(scroller) = scroller.get() {
-            follows.set_value(from_end(&scroller) < FOLLOWS_WITHIN_PIXELS);
-        }
-    };
-    Effect::new(move |_| {
-        items.track();
-        let Some(scroller) = scroller.get() else {
-            return;
-        };
-        if follows.get_value() {
-            request_animation_frame(move || scroller.set_scroll_top(scroller.scroll_height()));
-        }
-    });
+    let on_scroll = keep_at_end(scroller, items, shown);
     view! {
         <div class="timeline" node_ref=scroller on:scroll=on_scroll>
             <div class="column">
@@ -58,6 +45,41 @@ pub fn Timeline() -> impl IntoView {
     }
 }
 
+/// Keeps `scroller` at its end while the user reads there: when `items`
+/// change, when the window changes size, and from the end again when another
+/// thread is `shown`. Returns what the scroller runs on a scroll.
+fn keep_at_end(
+    scroller: NodeRef<Div>,
+    items: Memo<Vec<TimelineItem>>,
+    shown: Memo<Option<String>>,
+) -> impl Fn(ev::Event) + 'static {
+    let follows = StoredValue::new(true);
+    let follow = move || {
+        let Some(scroller) = scroller.get() else {
+            return;
+        };
+        if follows.get_value() {
+            request_animation_frame(move || scroller.set_scroll_top(scroller.scroll_height()));
+        }
+    };
+    Effect::new(move |before: Option<Option<String>>| {
+        items.track();
+        let now = shown.get();
+        if before.as_ref() != Some(&now) {
+            follows.set_value(true);
+        }
+        follow();
+        now
+    });
+    let resized = window_event_listener(ev::resize, move |_| follow());
+    on_cleanup(move || resized.remove());
+    move |_| {
+        if let Some(scroller) = scroller.get() {
+            follows.set_value(from_end(&scroller) < FOLLOWS_WITHIN_PIXELS);
+        }
+    }
+}
+
 /// How far `scroller` is scrolled from its end.
 fn from_end(scroller: &web_sys::HtmlDivElement) -> i32 {
     scroller.scroll_height() - scroller.scroll_top() - scroller.client_height()
@@ -71,8 +93,11 @@ fn content(item: TimelineItem) -> AnyView {
             view! { <div class="reply md" inner_html=markdown::to_html(&text)></div> }.into_any()
         }
         Content::Thinking(text) => view! {
-            <details class="thinking">
-                <summary>"Thought"</summary>
+            <details class="work thinking">
+                <summary class="work-head">
+                    <span class="work-mark"></span>
+                    <span class="work-verb">"Thought"</span>
+                </summary>
                 <p>{text}</p>
             </details>
         }

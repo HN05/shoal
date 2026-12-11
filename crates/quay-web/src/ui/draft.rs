@@ -36,7 +36,7 @@ pub fn Draft() -> impl IntoView {
         </header>
         <div class="draft">
             <div class="column">
-                <p class="draft-title">"What should the agent do?"</p>
+                <p class="draft-title">"Start a thread in " {move || read(|view| view.project.clone())}</p>
                 <Composer
                     composer=|screen: &Screen| draft(screen).map(|view| view.composer.clone())
                     footer=|_| None
@@ -45,7 +45,8 @@ pub fn Draft() -> impl IntoView {
                     {icons::branch()}
                     <input
                         type="text"
-                        placeholder="Branch for a worktree; leave empty for a chat"
+                        placeholder="Branch, or empty for a chat"
+                        aria-label="Branch"
                         autocapitalize="off"
                         spellcheck="false"
                         disabled=starting

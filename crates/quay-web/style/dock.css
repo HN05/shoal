@@ -183,7 +183,8 @@
   border-radius: var(--radius);
   background: var(--bg);
   outline: none;
-  resize: vertical;
+  max-height: 12rem;
+  resize: none;
   field-sizing: content;
 }
 

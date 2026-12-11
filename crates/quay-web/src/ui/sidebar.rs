@@ -61,6 +61,7 @@ fn Filter() -> impl IntoView {
             <input
                 type="search"
                 placeholder="Search"
+                aria-label="Search threads"
                 prop:value=move || shell.with(|screen| screen.sidebar.filter.clone())
                 on:input=move |event| shell.send(Msg::FilterSidebar(event_target_value(&event)))
             />

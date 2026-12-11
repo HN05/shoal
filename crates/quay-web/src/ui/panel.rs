@@ -140,7 +140,7 @@ fn pr(pr: PrCard) -> impl IntoView {
                 </span>
                 {pr.title}
             </p>
-            <p class="panel-row-note">{pr.checks.summary} " " {counts}</p>
+            <p class="panel-row-note">{counts}</p>
             {notes.map(|note| view! { <p class="callout">{note}</p> }).collect_view()}
             <ActionButton action=pr.open />
         </li>

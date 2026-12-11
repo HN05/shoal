@@ -71,6 +71,7 @@ fn Open() -> impl IntoView {
                     <input
                         type="text"
                         placeholder="Search commands and threads"
+                        aria-label="Search commands and threads"
                         node_ref=field
                         prop:value=query
                         on:input=move |event| shell.send(Msg::FilterPalette(event_target_value(&event)))
