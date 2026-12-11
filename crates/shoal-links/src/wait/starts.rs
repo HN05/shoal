@@ -1,4 +1,4 @@
-//! When polls of item activity began, and the latest read each watch's
+//! When polls of item activity began, and the latest reads each watch's
 //! cursor took.
 use std::{
     collections::HashMap,
@@ -15,21 +15,64 @@ use crate::Links;
 
 /// When a poll of item activity began: its time, which the space's own
 /// changes are compared with, and its place among the daemon's reads,
-/// which tells it from a watch's start read made in the same second.
+/// which tells it from another read made in the same second.
 #[derive(Clone, Copy)]
 pub struct PollStart {
     pub at: UnixTime,
-    read: u64,
+    pub(crate) read: u64,
+}
+
+/// A read a watch's cursor took: one of the daemon's own, by its start, or
+/// one a poll took from another read, by when that read began.
+#[derive(Clone, Copy)]
+pub enum CursorRead {
+    Own(PollStart),
+    Taken(UnixTime),
+}
+
+/// The latest reads a cursor took of each kind. A taken read tells only
+/// the second it began in, so it orders against the daemon's own reads by
+/// time.
+#[derive(Clone, Copy, Default)]
+struct Latest {
+    own: Option<PollStart>,
+    taken: Option<UnixTime>,
+}
+
+impl Latest {
+    fn took(&mut self, read: CursorRead) {
+        match read {
+            CursorRead::Own(start) => {
+                if self.own.is_none_or(|own| start.read > own.read) {
+                    self.own = Some(start);
+                }
+            }
+            CursorRead::Taken(began) => self.taken = self.taken.max(Some(began)),
+        }
+    }
+
+    /// Whether the cursor took a read that began after `read`, which may
+    /// then show the item as it was before. A read that began in the same
+    /// second as a read compared by time counts as later.
+    fn after(&self, read: CursorRead) -> bool {
+        match read {
+            CursorRead::Own(poll) => {
+                self.own.is_some_and(|own| own.read > poll.read)
+                    || self.taken.is_some_and(|taken| taken >= poll.at)
+            }
+            CursorRead::Taken(began) => self.own.is_some_and(|own| own.at >= began),
+        }
+    }
 }
 
 /// The daemon's reads of items for watches, numbered in the order they
-/// began, and the latest read each watch's cursor took, from its start or
+/// began, and the latest reads each watch's cursor took, from its start or
 /// a poll. A read in flight ends with the daemon, so none of this outlives
 /// it.
 #[derive(Default)]
 pub struct WatchStarts {
     reads: AtomicU64,
-    latest: Mutex<HashMap<(SpaceId, String), PollStart>>,
+    latest: Mutex<HashMap<(SpaceId, String), Latest>>,
 }
 
 impl WatchStarts {
@@ -38,27 +81,22 @@ impl WatchStarts {
         self.reads.fetch_add(1, Ordering::SeqCst)
     }
 
-    /// Note that the cursors of the space `id` of `urls` took the read
-    /// that began at `read`, as a watch's start or a poll. A cursor that
-    /// took a later read already keeps that one.
-    pub fn took<'a>(&self, id: &SpaceId, urls: impl Iterator<Item = &'a String>, read: PollStart) {
-        let mut latest = self
-            .latest
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        for url in urls {
-            let taken = latest.entry((id.to_owned(), url.clone())).or_insert(read);
-            if read.read > taken.read {
-                *taken = read;
-            }
+    /// Note that the cursors of the space `id` took each read of an item
+    /// in `reads`, as a watch's start or a poll.
+    pub fn took<'a>(&self, id: &SpaceId, reads: impl Iterator<Item = (&'a String, CursorRead)>) {
+        let mut latest = self.lock();
+        for (url, read) in reads {
+            latest
+                .entry((id.to_owned(), url.clone()))
+                .or_default()
+                .took(read);
         }
     }
 
     /// Which of `urls` the cursors of the space `id` took a read of that
     /// began after the poll that began at `poll`, so the poll may show them
     /// before it. An item in `taken`, which the poll took from another
-    /// read, compares when that read began instead: a time, so a read
-    /// that began in the same second counts as later.
+    /// read, compares when that read began instead.
     pub fn stale<'a>(
         &self,
         id: &SpaceId,
@@ -66,19 +104,21 @@ impl WatchStarts {
         poll: PollStart,
         taken: &HashMap<String, UnixTime>,
     ) -> Vec<String> {
-        let latest = self
-            .latest
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let latest = self.lock();
         urls.filter(|url| {
-            let start = latest.get(&(id.to_owned(), (*url).clone()));
-            start.is_some_and(|start| match taken.get(*url) {
-                Some(began) => start.at >= *began,
-                None => start.read > poll.read,
-            })
+            let read = match taken.get(*url) {
+                Some(began) => CursorRead::Taken(*began),
+                None => CursorRead::Own(poll),
+            };
+            let key = (id.to_owned(), (*url).clone());
+            latest.get(&key).is_some_and(|latest| latest.after(read))
         })
         .cloned()
         .collect()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(SpaceId, String), Latest>> {
+        (self.latest.lock()).unwrap_or_else(|error| error.into_inner())
     }
 }
 

@@ -6,6 +6,10 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_800_000_000 + seconds)
 }
 
+fn took(starts: &WatchStarts, id: &SpaceId, read: CursorRead) {
+    starts.took(id, [(&ISSUE.to_owned(), read)].into_iter());
+}
+
 /// Watch starts where the space's watch of the issue started from a read
 /// that began at 10 seconds, and the start of a poll that began before it.
 fn started() -> (WatchStarts, SpaceId, PollStart) {
@@ -19,7 +23,7 @@ fn started() -> (WatchStarts, SpaceId, PollStart) {
         at: at(10),
         read: starts.begin(),
     };
-    starts.took(&id, [ISSUE.to_owned()].iter(), watch);
+    took(&starts, &id, CursorRead::Own(watch));
     (starts, id, earlier)
 }
 
@@ -67,13 +71,27 @@ fn a_poll_that_began_before_a_read_another_poll_recorded_is_stale_for_it() {
         read: starts.begin(),
     };
     assert!(!stale(&starts, &id, earlier, &[]));
-    starts.took(&id, [ISSUE.to_owned()].iter(), later);
+    took(&starts, &id, CursorRead::Own(later));
     assert!(stale(&starts, &id, earlier, &[]));
 }
 
 #[test]
 fn a_cursor_keeps_its_latest_read_when_an_earlier_one_is_noted_after_it() {
     let (starts, id, earlier) = started();
-    starts.took(&id, [ISSUE.to_owned()].iter(), earlier);
+    took(&starts, &id, CursorRead::Own(earlier));
     assert!(stale(&starts, &id, earlier, &[]));
+}
+
+#[test]
+fn a_poll_is_stale_for_a_taken_read_that_began_in_its_second_or_later() {
+    let starts = WatchStarts::default();
+    let id = SpaceId::from("space");
+    let poll = PollStart {
+        at: at(10),
+        read: starts.begin(),
+    };
+    took(&starts, &id, CursorRead::Taken(at(9)));
+    assert!(!stale(&starts, &id, poll, &[]));
+    took(&starts, &id, CursorRead::Taken(at(10)));
+    assert!(stale(&starts, &id, poll, &[]));
 }

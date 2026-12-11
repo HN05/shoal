@@ -25,7 +25,7 @@ use super::{
     merge_lookups::{MergeTarget, follow_reported_merge},
     selection::NO_LINKED_ITEMS,
     sharing::Record,
-    starts::PollStart,
+    starts::{CursorRead, PollStart},
 };
 use crate::{
     Links,
@@ -93,11 +93,10 @@ impl Links {
         let taken = polled.taken.keys();
         let began = |url: &String| polled.taken[url];
         stale.extend((self.observed).recorded_since(id, Record::Cursor, taken, began));
-        let start = polled.start;
         let poll = Poll {
             selection: polled.selection.clone(),
             report: polled.report,
-            observed_at: polled.start.at,
+            start: polled.start,
             taken: polled.taken,
             delivery: polled.delivery,
             merges,
@@ -113,7 +112,8 @@ impl Links {
             .await?;
         let applied = recorded.applied.iter();
         (self.observed).note(id, Record::Cursor, applied, recorded_at);
-        (self.watch_starts()).took(id, recorded.read.iter(), start);
+        let reads = recorded.read.iter().map(|(url, read)| (url, *read));
+        (self.watch_starts()).took(id, reads);
         self.follow_up(daemon, follow_ups).await;
         Ok(recorded.updates)
     }
@@ -207,16 +207,26 @@ struct Poll {
     selection: Selection,
     /// What the poll's check of the workspace branch reports.
     report: BranchReport,
-    observed_at: UnixTime,
+    start: PollStart,
     /// When the read of each item taken from another read began, which it
     /// was observed at instead.
     taken: HashMap<String, UnixTime>,
     delivery: Delivery,
     /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
-    /// The observed items whose watch started from a read that began after
-    /// the poll, which it may show them before.
+    /// The observed items whose cursor took a read that began after the
+    /// poll's, which it may show them before.
     stale: Vec<String>,
+}
+
+impl Poll {
+    /// The read the poll's observation of the item at `url` came from.
+    fn read_of(&self, url: &str) -> CursorRead {
+        match self.taken.get(url) {
+            Some(began) => CursorRead::Taken(*began),
+            None => CursorRead::Own(self.start),
+        }
+    }
 }
 
 /// Record `observations` from `poll` on the cursor of the space `id` in one
@@ -240,7 +250,7 @@ fn record_observations(
         if unfollowed || poll.stale.contains(&url) {
             continue;
         }
-        let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.observed_at);
+        let observed_at = (poll.taken.get(&url).copied()).unwrap_or(poll.start.at);
         let mut record = cursor_record(&tx.state(), id, &url).unwrap_or_default();
         // Recorded as the spaces' own once changed.
         if super::start::shoal_changing(&tx.state(), &url) {
@@ -251,9 +261,7 @@ fn record_observations(
         record.observe(snapshot, &url, observed_at);
         // A cursor with updates pending keeps its snapshot, not this one.
         if !replayed {
-            if !poll.taken.contains_key(&url) {
-                read.push(url.clone());
-            }
+            read.push((url.clone(), poll.read_of(&url)));
             applied.push(url.clone());
         }
         if let Some(target) = poll.merges.as_ref().filter(|_| !replayed) {
@@ -279,9 +287,8 @@ struct Recorded {
     /// The URLs of the observations the cursor took, which leaves out
     /// those it dropped and those it held back behind pending updates.
     applied: Vec<String>,
-    /// Those of `applied` the poll read itself, rather than took from
-    /// another read.
-    read: Vec<String>,
+    /// The read each of `applied` came from.
+    read: Vec<(String, CursorRead)>,
 }
 
 /// The URLs whose observations a watch of `poll`'s selection records on the

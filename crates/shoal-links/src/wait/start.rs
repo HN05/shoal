@@ -16,7 +16,7 @@ use super::{
     followed::{followed_items, follows},
     merge_lookups::{MergeTarget, follow_reported_merge},
     sharing::Record,
-    starts::PollStart,
+    starts::{CursorRead, PollStart},
 };
 use crate::{
     Links,
@@ -131,7 +131,11 @@ impl Links {
         let observed = &self.observed;
         observed.note(id, Record::Cursor, started.watches.iter(), recorded_at);
         observed.note(id, Record::Baseline, started.baselines.iter(), recorded_at);
-        self.watch_starts().took(id, started.watches.iter(), began);
+        let reads = started
+            .watches
+            .iter()
+            .map(|url| (url, CursorRead::Own(began)));
+        self.watch_starts().took(id, reads);
         Ok(())
     }
 }

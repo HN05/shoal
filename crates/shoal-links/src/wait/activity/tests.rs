@@ -20,7 +20,10 @@ fn record(delivery: Delivery, pending: bool) -> (Recorded, FollowUps) {
     let poll = Poll {
         selection: Selection::default(),
         report: BranchReport::Conflicts,
-        observed_at: UnixTime::now(),
+        start: PollStart {
+            at: UnixTime::now(),
+            read: 0,
+        },
         taken: HashMap::new(),
         delivery,
         merges: None,
