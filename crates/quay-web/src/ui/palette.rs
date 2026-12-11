@@ -19,6 +19,32 @@ pub fn bind_keys(shell: Shell) {
     on_cleanup(move || handle.remove());
 }
 
+/// What a key does in the palette's field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Key {
+    Move(isize),
+    Run,
+    Close,
+}
+
+impl Key {
+    /// The key named `name`. One pressed while an input method composes
+    /// text belongs to that method, which confirms a candidate with Enter
+    /// and picks among them with the arrows.
+    fn of(name: &str, composing: bool) -> Option<Self> {
+        if composing {
+            return None;
+        }
+        match name {
+            "ArrowDown" => Some(Self::Move(1)),
+            "ArrowUp" => Some(Self::Move(-1)),
+            "Enter" => Some(Self::Run),
+            "Escape" => Some(Self::Close),
+            _ => None,
+        }
+    }
+}
+
 #[component]
 pub fn Palette() -> impl IntoView {
     let shell = Shell::expect();
@@ -53,15 +79,15 @@ fn Open() -> impl IntoView {
         }
     });
     let on_key = move |event: web_sys::KeyboardEvent| {
-        let act: fn(Shell) = match event.key().as_str() {
-            "ArrowDown" => |shell| shell.send(Msg::MovePalette(1)),
-            "ArrowUp" => |shell| shell.send(Msg::MovePalette(-1)),
-            "Enter" => |shell| shell.go(Msg::RunPalette),
-            "Escape" => |shell| shell.send(Msg::ClosePalette),
-            _ => return,
+        let Some(key) = Key::of(&event.key(), event.is_composing()) else {
+            return;
         };
         event.prevent_default();
-        act(shell);
+        match key {
+            Key::Move(by) => shell.send(Msg::MovePalette(by)),
+            Key::Run => shell.go(Msg::RunPalette),
+            Key::Close => shell.send(Msg::ClosePalette),
+        }
     };
     view! {
         <div class="overlay" on:click=move |_| shell.send(Msg::ClosePalette)>
@@ -112,3 +138,6 @@ fn item(item: PaletteItem) -> impl IntoView {
         </button>
     }
 }
+
+#[cfg(test)]
+mod tests;
