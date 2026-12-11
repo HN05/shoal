@@ -220,6 +220,7 @@ const REQUESTS: &[&str] = &[
     r#"{"approve_client":{"client":"com.example.quay","account":"HN05"}}"#,
     r#"{"sign_in_device":{"client":"https://quay.example.com","account":"HN05","name":"Quay on iPhone"}}"#,
     r#"{"renew_device":{"renewal":"phone.2.ab.cd"}}"#,
+    r#"{"renew_connection":{"connection":"6f1c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f","access":"access-token"}}"#,
     r#""sign_out_device""#,
     r#""list_devices""#,
     r#"{"revoke_devices":{"revocation":{"device":"phone"}}}"#,
