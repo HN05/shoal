@@ -299,10 +299,13 @@ jobs:
 
 On Forgejo, `uses` takes the action's full URL,
 `https://github.com/HN05/shoal/actions/attested@main`. The action runs
-`python3` and reads the statuses with the job's token. A PR's job reads the
-statuses of the PR's head commit, which on GitHub is not the merge commit its
-checkout tests. Anyone who may post a commit status in the repository can
-attest a check, and a fork's PR cannot.
+`python3` and reads the statuses with the job's token. It reads the statuses
+of the commit the job tests, `github.sha`, which is a PR's head on Forgejo.
+On GitHub, a PR's job tests a merge commit that no run attests. A job that
+accepts a run of the PR's head in its place passes
+`commit: ${{ github.event.pull_request.head.sha }}`, and a change on the base
+that breaks the merge then goes unseen. Anyone who may post a commit status
+in the repository can attest a check, and a fork's PR cannot.
 
 ## Runner
 

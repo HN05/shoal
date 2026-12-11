@@ -10,8 +10,10 @@ inputs:
     description: How many seconds to wait for the attestation.
     default: "45"
   commit:
-    description: The commit the check is for.
-    default: ${{ github.event.pull_request.head.sha || github.sha }}
+    description: >-
+      The commit the check is for: by default the one the job tests. A PR's
+      job on GitHub tests a merge commit, which no run attests.
+    default: ${{ github.sha }}
   token:
     description: A token that reads the repository's commit statuses.
     default: ${{ github.token }}
