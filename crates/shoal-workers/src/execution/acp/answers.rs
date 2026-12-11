@@ -296,27 +296,44 @@ pub(super) async fn elicitation(
             return ElicitationAnswer::Decline;
         }
     };
+    tokio::select! {
+        interrupt = &mut interrupted => {
+            resolve(&*asks, &thread, OutcomeKind::Withdrawn).await;
+            interrupted_answer(interrupt)
+        }
+        answer = answer_in(&*asks, &form, &thread) => answer,
+    }
+}
+
+/// The answer to `form` in `thread`, the question that asks for it, once
+/// it is given or the thread is resolved. A reply that gives none, such as
+/// the coordinator's own question, gets a reminder that the agent reads
+/// only the form, whose replies the wrapper then waits for.
+async fn answer_in(asks: &dyn Asks, form: &shoal_acp::Form, thread: &Thread) -> ElicitationAnswer {
     let asked = thread.posts.last().map_or(0, |post| post.id);
-    let mut after = asked;
+    let (mut current, mut after) = (thread.clone(), asked);
     let mut retries = Delays::new(daemon_retries());
     loop {
-        let replied = tokio::select! {
-            interrupt = &mut interrupted => {
-                resolve(&*asks, &thread, OutcomeKind::Withdrawn).await;
-                return interrupted_answer(interrupt);
-            }
-            replied = asks.await_post(&thread, after) => replied,
-        };
-        match replied {
+        match asks.await_post(&current, after).await {
             Ok(now) => {
                 retries.reset();
-                if let Some(answer) = question::reply(&form, &now, asked) {
+                if let Some(answer) = question::reply(form, &now, asked) {
                     if now.resolution.is_none() {
-                        resolve(&*asks, &now, OutcomeKind::Answered).await;
+                        resolve(asks, &now, OutcomeKind::Answered).await;
                     }
                     return answer;
                 }
-                after = now.posts.last().map_or(after, |post| post.id);
+                current = now;
+                match asks.post(&current, question::reminder()).await {
+                    Ok(reminded) => {
+                        after = reminded.posts.last().map_or(after, |post| post.id);
+                        current = reminded;
+                    }
+                    Err(error) => {
+                        eprintln!("shoal: cannot remind the coordinator of the form: {error:#}");
+                        tokio::time::sleep(retries.take()).await;
+                    }
+                }
             }
             Err(error) => {
                 eprintln!("shoal: cannot read the reply to the agent's question: {error:#}");

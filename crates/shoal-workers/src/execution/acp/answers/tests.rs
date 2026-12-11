@@ -213,7 +213,7 @@ async fn an_answer_in_the_question_thread_answers_the_elicitation() {
         },
     );
     let (scripted, mut received) = Scripted::new();
-    let scripted = scripted.with_replies([vec![remark], vec![answering(3, "1")]]);
+    let scripted = scripted.with_replies([vec![remark], vec![answering(4, "1")]]);
     let answer = elicitation(Arc::new(scripted), elicited(), std::future::pending()).await;
     let proceed = BTreeMap::from([("proceed".to_owned(), shoal_acp::Value::Text("yes".into()))]);
     assert_eq!(answer, ElicitationAnswer::Accept(proceed));
@@ -226,7 +226,8 @@ async fn an_answer_in_the_question_thread_answers_the_elicitation() {
         asked[2..],
         [
             Asked::AwaitPost(1),
-            Asked::AwaitPost(2),
+            Asked::Post(Box::new(question::reminder())),
+            Asked::AwaitPost(3),
             Asked::Resolve(OutcomeKind::Answered)
         ]
     );

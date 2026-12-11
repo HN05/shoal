@@ -226,22 +226,35 @@ impl Asks for Scripted {
         })
     }
 
-    fn post(&self, _thread: &Thread, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
+    fn post(&self, posted_in: &Thread, asked: NewPost) -> BoxFuture<'_, Result<Thread>> {
         self.record(Asked::Post(Box::new(asked.clone())));
+        let mut posts = posted_in.posts.clone();
+        let id = posts.last().map_or(1, |last| last.id + 1);
+        posts.push(post(id, Side::Opener, asked));
         let posted = match self.refuses_post {
             true => Err(anyhow::anyhow!("the post is too large")),
-            false => Ok(thread(vec![post(1, Side::Opener, asked)], false)),
+            false => Ok(thread(posts, false)),
         };
         Box::pin(async move { posted })
     }
 
+    /// The thread once the next scripted reply follows it, where that
+    /// reply answers the post `after` as the daemon reads a reply: from
+    /// the other side. A reply that answers nothing waits forever, as the
+    /// daemon's wait would.
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>> {
         self.record(Asked::AwaitPost(after));
         let (posts, replied) = (thread.posts.clone(), next(&self.replies));
         Box::pin(async move {
             let reply = replied.await?;
             let resolved = reply.is_empty();
-            Ok(thread_after(posts, reply, resolved))
+            let now = thread_after(posts, reply, resolved);
+            let answers =
+                (now.replies_to(after)).is_some_and(|mut replies| replies.next().is_some());
+            match resolved || answers {
+                true => Ok(now),
+                false => std::future::pending().await,
+            }
         })
     }
 

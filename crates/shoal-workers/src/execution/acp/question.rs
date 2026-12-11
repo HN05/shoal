@@ -193,6 +193,16 @@ fn initial(input: &Input) -> Value {
     }
 }
 
+/// The post that answers a reply which gives the form no answer: the
+/// agent reads nothing else.
+pub(super) fn reminder() -> NewPost {
+    NewPost {
+        text: "The agent reads only the form's answer. Answer or decline the form above.".into(),
+        ui: None,
+        answer: None,
+    }
+}
+
 /// What a reply in `thread` to the question post `asked` for `form` tells
 /// the agent: the answer to its post's surface; a decline once the thread
 /// is resolved without one; none while it waits.

@@ -32,7 +32,7 @@ pub(super) trait Asks: Send + Sync {
     /// as posted.
     fn post(&self, thread: &Thread, post: NewPost) -> BoxFuture<'_, Result<Thread>>;
 
-    /// `thread` once the other side posts after the post `after` or it is
+    /// `thread` once the other side replies to the post `after`, or it is
     /// resolved.
     fn await_post(&self, thread: &Thread, after: i64) -> BoxFuture<'_, Result<Thread>>;
 
