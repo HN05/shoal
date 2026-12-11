@@ -889,7 +889,8 @@ a [surface](threads.md) with an input per field, a `submit` action and a
 `decline` action. Each input checks what the field's schema asks: a number's
 minimum and maximum, a text's length, pattern and email format, and how many
 options a multi-select takes. The answer becomes the elicitation's response,
-and the wrapper resolves the thread as answered. An answer that the form's
+and the wrapper resolves the thread as answered. The agent reads nothing else
+in the thread, so a reply without an answer gets a post that asks for one. An answer that the form's
 schema refuses, such as a fraction for a whole number, declines the request.
 
 The agent's request is declined when the thread is resolved without an answer,
