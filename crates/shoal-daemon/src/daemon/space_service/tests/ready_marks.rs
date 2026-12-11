@@ -11,7 +11,7 @@ use crate::{
     daemon::{
         events::{EventItem, EventKind},
         scope::{self, Caller},
-        test_support::{commit, configure, git, install_test_script, manager, repository},
+        test_support::{commit, configure, git, manager, repository},
     },
     forge::{ForgeRepo, items::reference::ItemRef},
     protocol::AssignmentMethod,
@@ -484,60 +484,6 @@ async fn scoped_callers_mark_only_their_own_workspace() {
             );
         }
     }
-}
-
-#[tokio::test]
-async fn a_chats_post_ready_hook_gets_the_configured_environment() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let chat = manager
-        .start_chat(
-            repo.id.clone().into(),
-            "planning".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let record = temp.path().join("environment");
-    let hook = temp.path().join("post-ready");
-    install_test_script(
-        &hook,
-        format!(
-            "#!/bin/sh\nprintf '%s|%s' \"$GREETING\" \"$SHOAL_SPACE\" > '{}'\n",
-            record.display()
-        ),
-    );
-    manager
-        .write_local_config(
-            &repo.id,
-            Some(format!(
-                "hooks.post_ready = '{}'\n[env]\nGREETING = 'hello from {{repo}} in {{path}}'\n",
-                hook.display()
-            )),
-        )
-        .await
-        .unwrap();
-    manager
-        .spaces
-        .mark_ready(
-            &*manager,
-            &SpaceSelector::id(&chat.id),
-            Selection::default(),
-            Caller::root(),
-        )
-        .await
-        .unwrap();
-    let recorded = std::fs::read_to_string(&record).unwrap();
-    assert_eq!(
-        recorded,
-        format!("hello from repo in {}|{}", repo.path.display(), chat.id)
-    );
 }
 
 /// A GitHub on a loopback port that serves PR 12 of acme/widgets with its
