@@ -979,32 +979,26 @@ impl Target {
 
     /// Take what the pooled start or CI job `entry` bids for is expected to
     /// use, `memory` or else an agent's start, from what no running work
-    /// holds, so the bid displaces nothing. Returns whether the task, once
-    /// won, must displace running work to fit, or what holds it back where
-    /// even that leaves no room.
+    /// holds, so the bid displaces nothing. Returns whether the task's
+    /// claim once won would displace running work, or what holds it back
+    /// where even that leaves no room.
     fn bid(&mut self, entry: &Waiting, memory: Option<u64>) -> Result<bool, HeldBy> {
         let (needed, first) = (memory.unwrap_or(self.agent), self.first(entry.work));
-        let Some(budget) = self.budget.as_ref() else {
+        let Some(budget) = self.budget.as_mut() else {
             return Ok(false);
         };
-        if let Err(left) = budget
-            .clone()
-            .claim_guarded(entry.band, needed, entry.work.runs_for())
-            && !first
-        {
-            return Err(HeldBy::Memory {
-                needed,
-                left,
-                whole_machine: false,
-            });
-        }
+        let claim = (entry.band, needed);
+        let displaces =
+            (budget.claim_displaces(claim, entry.work.runs_for(), first)).map_err(|left| {
+                HeldBy::Memory {
+                    needed,
+                    left,
+                    whole_machine: false,
+                }
+            })?;
+        budget.claim_free(needed);
         self.use_up_exceptions(entry.work);
-        let free = self
-            .budget
-            .as_mut()
-            .is_some_and(|budget| budget.claim_free(needed));
-        // An idle machine's exception displaces nothing, as nothing runs.
-        Ok(!free && !first)
+        Ok(displaces)
     }
 
     /// Take what the pooled start or CI job `won` the hub granted this

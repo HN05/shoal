@@ -156,18 +156,16 @@ impl Budget {
     }
 
     /// Take `cost` for a pooled start's bid from what is left once every
-    /// giver keeps its memory, so the bid displaces nothing, returning
-    /// whether it fits there. One that does not takes all that is left,
-    /// which keeps that room from the entries after it.
-    pub fn claim_free(&mut self, cost: u64) -> bool {
+    /// giver keeps its memory, so the bid displaces nothing. One that does
+    /// not fit there takes all that is left, which keeps that room from the
+    /// entries after it.
+    pub fn claim_free(&mut self, cost: u64) {
         self.place_givers(|_| true);
-        let fits = i128::from(cost) < self.left;
-        self.left = match fits {
+        self.left = match i128::from(cost) < self.left {
             true => self.left - i128::from(cost),
             false => self.left.min(0),
         };
         self.headroom += 1;
-        fits
     }
 
     /// Have the placed givers below `band` fall out, those of the lowest
@@ -207,6 +205,28 @@ impl Budget {
         self.placed = kept;
         self.displaced.extend(below);
         self.left = self.left.min(0);
+    }
+
+    /// Whether the claim of `cost` for work of `band` expected to take
+    /// `runs_for` that a won pooled task makes would have running work give
+    /// its memory back: it claims as [`Self::claim_guarded`] does, or takes
+    /// all that is left where `first` lets work that does not fit start.
+    /// Fails with what is left where neither holds. Changes nothing.
+    pub fn claim_displaces(
+        &self,
+        (band, cost): (Band, u64),
+        runs_for: Option<Duration>,
+        first: bool,
+    ) -> Result<bool, u64> {
+        let mut won = self.clone();
+        if let Err(left) = won.claim_guarded(band, cost, runs_for) {
+            if !first {
+                return Err(left);
+            }
+            won.guard(runs_for);
+            won.claim_all(band);
+        }
+        Ok(won.displaced().len() > self.clone().displaced().len())
     }
 
     /// The givers that fall out of the target set, which give their memory

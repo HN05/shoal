@@ -262,6 +262,41 @@ proptest::proptest! {
     }
 }
 
+#[test]
+fn a_won_claim_displaces_only_what_it_takes_back() {
+    let low = band(Priority::LOW, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let gib = 1 << 30;
+    let beside_an_agent = Budget::new((2 * gib, 0), vec![agent("idle", low, 4 * gib)]);
+    assert_eq!(
+        beside_an_agent.claim_displaces((urgent, gib), None, false),
+        Ok(false)
+    );
+    assert_eq!(
+        beside_an_agent.claim_displaces((urgent, 4 * gib), None, false),
+        Ok(true)
+    );
+    // The idle machine's exception still takes back what it needs.
+    assert_eq!(
+        beside_an_agent.claim_displaces((urgent, 4 * gib), None, true),
+        Ok(true)
+    );
+    assert_eq!(
+        beside_an_agent.claim_displaces((urgent, 8 * gib), None, true),
+        Ok(true)
+    );
+    assert!(
+        beside_an_agent
+            .claim_displaces((urgent, 8 * gib), None, false)
+            .is_err()
+    );
+    let empty = Budget::new((2 * gib, 0), Vec::new());
+    assert_eq!(
+        empty.claim_displaces((urgent, 4 * gib), None, true),
+        Ok(false)
+    );
+}
+
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// A command of `finishing` holding 8 GiB, predicted to end in `ends_in`.

@@ -1509,6 +1509,29 @@ fn a_pooled_job_bids_for_memory_only_its_win_frees() {
 }
 
 #[test]
+fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
+    let low = band(Priority::LOW, Tier::New);
+    let limits = Limits {
+        measured: capacity::Room::Idle,
+        givers: vec![Giver::new(Giving::Agent("idle".into()), low, 4 * GIB)],
+        budget: Some(capacity::Budget {
+            free: 2 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        ..dynamic(free(2 * GIB))
+    };
+    let queue = [ranked(
+        pooled_job("pooled", 4 * GIB),
+        Priority::URGENT,
+        Tier::New,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert_eq!(pass.displacing, ["pooled".into()].into());
+}
+
+#[test]
 fn a_won_job_its_bid_took_the_idle_machine_s_exception_for_starts_whatever_its_estimate() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
