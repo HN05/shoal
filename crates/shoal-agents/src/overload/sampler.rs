@@ -19,7 +19,9 @@ use crate::{
     config::{Config, MachineLimit},
     daemon::Daemon,
     log,
+    outside_memory::{Origin, Series},
     process::load::{self, MemoryReading},
+    time::UnixTime,
     warnings::{Signal, Warning},
 };
 
@@ -36,6 +38,8 @@ pub(super) struct Handoff {
     pub(super) pressing: watch::Receiver<Option<Pressing>>,
     /// Whether each stop stopped anything.
     pub(super) outcomes: std_mpsc::Sender<bool>,
+    /// The origins of memory outside Shoal whose horizon a sample ended.
+    pub(super) origins: mpsc::Receiver<Vec<Origin>>,
 }
 
 /// Pressure a sample found, with the config it measured it under.
@@ -85,10 +89,13 @@ pub(super) struct Sampler {
     /// The previous sample's count of pages swapped in, with when it was
     /// taken, which this sample's rate counts from.
     swap_ins: Option<(Instant, u64)>,
+    /// Memory outside Shoal's work over the recent samples.
+    outside: Series,
     warnings: mpsc::Sender<Warned>,
     stops: mpsc::Sender<Pressure>,
     pressing: watch::Sender<Option<Pressing>>,
     outcomes: std_mpsc::Receiver<bool>,
+    origins: mpsc::Sender<Vec<Origin>>,
     /// A stop handed over awaits its outcome, so no other is handed over.
     stopping: bool,
 }
@@ -102,6 +109,9 @@ impl Sampler {
         let (stops, stops_out) = mpsc::channel(1);
         let (pressing, pressing_out) = watch::channel(None);
         let (outcomes_in, outcomes) = std_mpsc::channel();
+        // Origins end minutes apart, so a few cover any write the async
+        // side has yet to finish.
+        let (origins, origins_out) = mpsc::channel(16);
         let sampler = Self {
             config: agents.config.current(),
             agents,
@@ -109,10 +119,12 @@ impl Sampler {
             monitor: Monitor::default(),
             pressure_log: PressureLog::default(),
             swap_ins: None,
+            outside: Series::default(),
             warnings,
             stops,
             pressing,
             outcomes,
+            origins,
             stopping: false,
         };
         let handoff = Handoff {
@@ -120,6 +132,7 @@ impl Sampler {
             stops: stops_out,
             pressing: pressing_out,
             outcomes: outcomes_in,
+            origins: origins_out,
         };
         (sampler, handoff)
     }
@@ -189,6 +202,7 @@ impl Sampler {
         if let Some(reading) = &readings.memory {
             self.pressure_log.observe(now, reading, swap_in);
         }
+        self.follow_outside(readings.at, readings.memory.as_ref());
         let memory = readings.memory.map(|reading| reading.pressure);
         let admission = admission(&config);
         publish_busy_cpu(&self.agents, now, settings, admission, &readings.cpu);
@@ -208,6 +222,17 @@ impl Sampler {
         let previous = std::mem::replace(&mut self.swap_ins, current.map(|count| (now, count)));
         let ((at, previous), current) = (previous?, current?);
         load::swap_in_rate(previous, current, now.saturating_duration_since(at))
+    }
+
+    /// Follow memory outside Shoal's work as `reading`, taken at `at`, reads
+    /// it, and hand over the origins whose horizon it ended.
+    fn follow_outside(&mut self, at: UnixTime, reading: Option<&MemoryReading>) {
+        let outside = reading.and_then(MemoryReading::outside_work);
+        let gap = super::sample_gap(&self.config.machine.overload);
+        let ended = self.outside.observe(at, outside, gap);
+        if !ended.is_empty() {
+            let _ = self.origins.try_send(ended);
+        }
     }
 
     /// Advance the healthy window on this sample's readings and publish it.
@@ -260,6 +285,8 @@ fn admission(config: &Config) -> bool {
 
 /// One sample's machine readings. A disabled protection reads as calm.
 pub(super) struct Readings {
+    /// When they were taken.
+    pub(super) at: UnixTime,
     /// `None` with memory protection off or a failed reading.
     pub(super) memory: Option<MemoryReading>,
     /// `memory` counts Shoal's work against its memory limit.
@@ -275,6 +302,7 @@ impl Readings {
         let settings = &config.machine.overload;
         let work = daemon.memory().work_limit();
         Self {
+            at: UnixTime::now(),
             memory: memory_reading(settings, work, agents.agent_queue.paused_swap()),
             limited: work.is_some(),
             cpu: if settings.cpu.enabled || admission(config) {

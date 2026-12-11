@@ -10,7 +10,7 @@ pub(super) const OBSERVED_RUNS: usize = 40;
 
 /// How many prediction errors a key needs before its margin reads its own
 /// rather than its family's or its repository's.
-pub(super) const ENOUGH_ERRORS: usize = 10;
+pub const ENOUGH_ERRORS: usize = 10;
 
 /// The share of a key's prediction errors its margin covers: about one run
 /// in ten overruns its estimate.
@@ -231,11 +231,16 @@ pub(super) fn estimate(memory: Part, duration: Option<Part>) -> Estimate {
     }
 }
 
-/// The miss a margin covers: the error that [`COVERED`] of `errors` reach
-/// no higher than, never below nothing. None without errors, when the
-/// estimate is unknown.
+/// The miss a margin covers, never below nothing. None without errors,
+/// when the estimate is unknown.
 fn covered_miss(errors: &[f64]) -> Option<f64> {
-    (!errors.is_empty()).then(|| quantile(errors.to_vec(), COVERED).max(0.0))
+    overrun_bound(errors.to_vec()).map(|bound| bound.max(0.0))
+}
+
+/// The error that [`COVERED`] of `errors` reach no higher than, which a
+/// prediction adds as its margin; none without errors.
+pub fn overrun_bound(errors: Vec<f64>) -> Option<f64> {
+    (!errors.is_empty()).then(|| quantile(errors, COVERED))
 }
 
 /// The value that the `share` of `values`, at least one, reach no higher
