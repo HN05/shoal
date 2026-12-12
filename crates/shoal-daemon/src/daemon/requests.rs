@@ -83,10 +83,10 @@ pub(super) async fn checked_before_routing(
     caller: &Caller,
     operation: &Operation,
 ) -> Result<()> {
-    match operation {
-        Operation::Queue(method) => queue::checked_before_routing(manager, caller, method).await,
-        _ => Ok(()),
-    }
+    let Operation::Queue(method) = operation else {
+        return Ok(());
+    };
+    queue::checked_before_routing(manager, caller, method).await
 }
 
 /// Refuse a request whose space fails the check its kind declares, record
