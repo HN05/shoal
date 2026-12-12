@@ -1,4 +1,3 @@
 #!/bin/sh
-# Run Quint's CLI under Bun, with the evaluator the image carries.
 QUINT_HOME="${QUINT_HOME:-/usr/local/share/quint}" \
   exec /usr/local/bin/bun /usr/local/install/global/node_modules/@informalsystems/quint/dist/src/cli.js "$@"

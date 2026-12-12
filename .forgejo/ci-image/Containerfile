@@ -1,42 +1,15 @@
-# CI image for the Forgejo workflows on the Docker runner; ci.yml's rust checks
-# run on Shoal runners instead. Everything the jobs would otherwise
-# install per run lives here, and the tag is the Rust version: never a
-# floating tag, so a run can say which toolchain it used. The tools the tests
-# spawn are also what a Shoal runner's machine needs.
-#
-# Build with ./build.sh on the runner host, then bump ARG RUST below and the
-# `image:` tags in every workflow that uses this image, and package.rust-version
-# in Cargo.toml. A change here that keeps
-# the Rust version still needs a rebuild with the same tag. See docs/ci.md.
-#
-# Jobs on the Docker runner use no JavaScript actions (actions/checkout,
-# actions/cache): the runner would have to inject Node into the job container,
-# which does not work under Podman. Hence their plain-git checkout, and caching
-# by the runner rather than the workflow; its config mounts host directories
-# into every job container:
+# Jobs on the Docker runner use no JavaScript actions: the runner would have
+# to inject Node into the job container, which does not work under Podman. The
+# runner's config mounts host directories into every job container instead of
+# a cache action, and they grow without bound:
 #   /var/cache/ci/cargo/registry -> /usr/local/cargo/registry
 #   /var/cache/ci/cargo/git      -> /usr/local/cargo/git
 #   /var/cache/ci/target         -> /ci-target
-# Every step that runs cargo in /ci-target first sources
-# .forgejo/scripts/lock-target-dir.sh, which moves CARGO_TARGET_DIR to a free
-# slot directory under it and holds that slot for the rest of the step. Cargo
-# fingerprints the slot's units by content, so another branch's build of the
-# workspace's packages is never taken as fresh (docs/ci.md). The directories grow
-# without bound; clear /var/cache/ci/target on the runner host when it gets
-# large.
 
 ARG RUST=1.100
 FROM docker.io/library/rust:${RUST}-trixie
 
-# The daemon and workspace tests spawn these: git for worktrees,
-# lsof for port checks, zsh and bash as user shells, python3 for the xcrun
-# fixture and the release scripts, tmux for the tmux host's tests against an
-# isolated server. curl and jq serve ci.yml's undraft and gate jobs,
-# deps.yml and the Zig download below; xz-utils unpacks it. pkg-config and
-# libssl-dev build cargo-outdated, which links the cargo crate. tini reaps
-# orphans as the job container's first process (see below).
-# The wasm32 target serves ci.yml's check that the crates a browser runs,
-# such as agent-sessions and Quay's core, build for it.
+# pkg-config and libssl-dev build cargo-outdated.
 RUN rustup component add rustfmt clippy \
  && rustup target add wasm32-unknown-unknown \
  && apt-get update -qq \
@@ -56,18 +29,13 @@ RUN rustup component add rustfmt clippy \
  && rm -rf /var/lib/apt/lists/*
 
 # The runner starts every job container with `tail -f /dev/null` as PID 1,
-# which never reaps: each process a test detaches would stay a zombie once it
-# exits, thousands by the end of a test run, and every process inventory the
-# tests' daemons and fixtures take would read them all. The workflow's
-# `container.options: --init` is ignored. The runner finds `tail` on this
-# image's PATH, where this one comes before /usr/bin and runs tail under tini
-# when it is PID 1.
+# which never reaps, and ignores the workflow's `container.options: --init`.
+# Each process a test detaches would stay a zombie, which every process
+# inventory the tests take would read.
 COPY --chmod=755 .forgejo/ci-image/tail /usr/local/bin/tail
 
-# Zellij serves the Zellij host's tests against isolated sessions. Debian does
-# not package it, so the static release binary for this host's architecture is
-# pinned, as the host's oldest supported version, and verified against the
-# checksum the release publishes for it.
+# Debian does not package Zellij. The pin is the Zellij host's oldest
+# supported version.
 ARG ZELLIJ=0.45.1
 RUN set -eu \
  && base="https://github.com/zellij-org/zellij/releases/download/v$ZELLIJ/zellij-$(uname -m)-unknown-linux-musl" \
@@ -77,14 +45,10 @@ RUN set -eu \
  && echo "$sum  /usr/local/bin/zellij" | sha256sum -c - \
  && rm -f /tmp/zellij.tar.gz
 
-# cargo-audit and cargo-outdated feed deps.yml's weekly report, which parses
-# their JSON, so they are pinned. --locked builds each against its own
-# lockfile, so an upstream release cannot break this image. Every layer drops
-# the registry it downloaded: layers are additive, so sources left here would
-# survive a later RUN that deletes them, and the runner mounts the host's
-# registry over that path at run time anyway. cargo-outdated builds in its own
-# layer with LTO off: it links the whole cargo crate, and its final LTO pass can
-# outgrow the runner LXC's memory. The slower binary does not matter weekly.
+# deps.yml parses the JSON of cargo-audit and cargo-outdated. Each layer drops
+# the registry it downloaded, which the runner mounts over at run time.
+# cargo-outdated links the whole cargo crate, whose LTO pass can outgrow the
+# runner LXC's memory.
 RUN cargo install --locked cargo-audit --version 0.22.2 \
  && rm -rf "$CARGO_HOME/registry"
 RUN CARGO_PROFILE_RELEASE_LTO=false \
@@ -92,17 +56,9 @@ RUN CARGO_PROFILE_RELEASE_LTO=false \
     cargo install --locked cargo-outdated --version 0.19.0 \
  && rm -rf "$CARGO_HOME/registry"
 
-# release.py validates a release's tests with cargo-nextest, as ci.yml's rust
-# job does on Shoal runners; .config/nextest.toml names the oldest version it
-# accepts.
 RUN cargo install --locked cargo-nextest --version 0.9.151 \
  && rm -rf "$CARGO_HOME/registry"
 
-# release.yml builds the Linux release binaries with cargo-zigbuild, and
-# ci.yml's crates job checks the musl build with it. It links them through
-# Zig, statically against musl. The Mac builds the macOS ones.
-# The tarball is picked for this host's architecture from Zig's release index
-# and verified against the checksum published there.
 ARG ZIG=0.17.1
 RUN set -eu \
  && arch="$(uname -m)" \
@@ -121,12 +77,9 @@ RUN rustup target add $(awk '$3 == "linux" { print $1 }' /tmp/release-targets.tx
  && cargo install --locked cargo-zigbuild --version 0.24.1 \
  && rm -rf "$CARGO_HOME/registry"
 
-# ci.yml's spec job checks the crates' specs with Quint, which runs under
-# Bun. Bun is verified against the checksums its release publishes. Quint
-# fetches its Rust evaluator from GitHub's API on first use, which
-# rate-limits a runner, so the image carries it where the quint wrapper's
-# QUINT_HOME points; that release publishes no checksums, so its tarballs'
-# are pinned here.
+# Quint fetches its Rust evaluator from GitHub's API on first use, which
+# rate-limits a runner, so the image carries it. Its release publishes no
+# checksums, so they are pinned here.
 ARG BUN=1.4.5
 ARG QUINT=0.35.0
 ARG QUINT_EVALUATOR=v0.8.0
@@ -155,17 +108,14 @@ RUN set -eu \
 COPY --chmod=755 .forgejo/ci-image/quint /usr/local/bin/quint
 
 # Cargo locks its registry and git caches through files at the root of
-# CARGO_HOME, which every job container has of its own, while the runner shares
-# only registry/ and git/ between them. Without one lock, jobs that fetch the
-# same new crate at once unpack it together and fail on its `.cargo-ok`. The
-# links put the lock files in the shared registry, so this layer follows every
-# layer that drops it. The empty registry serves runs without the mounts.
+# CARGO_HOME, which the runner does not share, so jobs that fetch the same new
+# crate at once would unpack it together. The links put the lock files in the
+# shared registry, so this layer follows every layer that drops it.
 RUN mkdir -p "$CARGO_HOME/registry" \
  && for lock in .package-cache .package-cache-mutate; do \
       ln -sfn "registry/$lock" "$CARGO_HOME/$lock"; \
     done
 
-# Sanity: the versions the jobs will run with, visible in `podman build` output.
 RUN rustc --version && cargo clippy --version && cargo fmt --version \
  && rustup target list --installed \
  && git --version && lsof -v 2>&1 | head -1 && zsh --version && python3 --version && jq --version \

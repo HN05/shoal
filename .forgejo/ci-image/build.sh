@@ -1,15 +1,10 @@
 #!/usr/bin/env sh
-# Build the CI image, on the runner host so its Podman can use it directly.
+# Run on the runner host, whose jobs take the image from its local store.
 #
-#   build.sh                 the version in the Containerfile's ARG RUST
-#   build.sh 1.99            another Rust version
-#   build.sh 1.99 --push     also push (needs `podman login git.henriknordvik.com` once)
+#   build.sh [<rust version>] [--push]
 #
-# Jobs resolve the tag in the local store first and force_pull is off, so the
-# next run uses the new image with no restart and never re-pulls; pushing is
-# only for surviving a runner rebuild, and an image pushed from elsewhere needs
-# a `podman pull` here. --network host: the runner is an LXC without
-# /dev/net/tun, so Podman's pasta cannot give RUN steps a network namespace.
+# The runner is an LXC without /dev/net/tun, so Podman's pasta cannot give RUN
+# steps a network namespace.
 set -eu
 
 cd "$(dirname "$0")"
@@ -28,13 +23,11 @@ fi
 echo
 echo "built $IMAGE"
 
-# More than one workflow runs in this image; one left on an older tag would
-# keep using the previous toolchain with nothing saying so.
 ESCAPED_REGISTRY=$(printf '%s' "$REGISTRY" | sed 's/[./]/\\&/g')
 STALE=''
 for wf in ../workflows/*.yml; do
   tag=$(sed -n "s/.*image: *$ESCAPED_REGISTRY:\([0-9.]*\).*/\1/p" "$wf" | head -1)
-  [ -n "$tag" ] || continue # a workflow that does not use this image
+  [ -n "$tag" ] || continue
   [ "$tag" = "$RUST" ] || STALE="${STALE:+$STALE, }$(basename "$wf") ($tag)"
 done
 if [ -n "$STALE" ]; then
