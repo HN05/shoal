@@ -399,10 +399,17 @@ fn a_started_job_stays_and_a_gone_one_is_released() {
 
 #[test]
 fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
-    assert_eq!(record_job(ClaimedJob::Gone), RecordJob::Queue);
-    assert_eq!(record_job(ClaimedJob::Waiting), RecordJob::Confirm);
-    assert_eq!(record_job(ClaimedJob::Held), RecordJob::Confirm);
-    assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
+    assert_eq!(record_job(ClaimedJob::Gone, true), RecordJob::Queue);
+    for job in [ClaimedJob::Waiting, ClaimedJob::Held, ClaimedJob::Started] {
+        assert_eq!(record_job(job, true), RecordJob::Confirm, "{job:?}");
+    }
+}
+
+#[test]
+fn a_granted_job_this_machine_s_runner_does_not_run_goes_back() {
+    assert_eq!(record_job(ClaimedJob::Gone, false), RecordJob::GiveBack);
+    // One it queued already stays, whatever changed since.
+    assert_eq!(record_job(ClaimedJob::Waiting, false), RecordJob::Confirm);
 }
 
 /// `id` as the directory lists it.

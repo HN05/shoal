@@ -62,7 +62,7 @@ impl Hub {
         let job = task.job().is_some().then_some(space);
         (self.have_record_grants(daemon, reach, job).await).with_context(|| {
             format!(
-                "machine {} did not confirm the start of space {space} it was granted, which it records as it next reads the hub's pool",
+                "machine {} did not start space {space} it was granted; a grant it did not give back stands, and it records it as it next reads the hub's pool",
                 member.name
             )
         })?;

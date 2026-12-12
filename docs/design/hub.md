@@ -1689,7 +1689,9 @@ under the caller's `skip_queue` permission. Only a machine that takes the
 task counts: one that fits a start, or whose runner's reported labels cover
 a job's. A named machine that does not take it is refused, with the reason.
 The hub then has that machine record its grants at once, and start a job's
-entry at once too, whatever its limits. Where that machine is offline, the
+entry at once too, whatever its limits. The machine gives a job back to the
+pool, saying why, where its runner no longer runs it, as when it turned the
+runner off or passed the job over since its last report. Where that machine is offline, the
 hub grants nothing, so the command fails and the task stays in the pool. A
 grant the machine does not confirm stands, since the machine may have
 recorded it: the machine records it as it next reads its grants, and the

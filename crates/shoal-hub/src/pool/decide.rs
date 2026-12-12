@@ -132,14 +132,19 @@ pub(super) enum RecordJob {
     /// Only confirm it: an earlier pass queued it, whose confirmation did
     /// not reach the hub, and it waits or runs here still.
     Confirm,
+    /// Give it back to the pool: this machine's runner does not run it.
+    GiveBack,
 }
 
 /// What to do with a CI job the hub granted this machine, which stands
-/// here as `job`. Queueing one again that admission started would fail on
-/// its space, which its workspace holds, and give a running job back.
-pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
+/// here as `job`, and which this machine's runner `runs` or not, as
+/// `shoal queue start` grants it whatever the offers said. Queueing one
+/// again that admission started would fail on its space, which its
+/// workspace holds, and give a running job back.
+pub(super) fn record_job(job: ClaimedJob, runs: bool) -> RecordJob {
     match job {
-        ClaimedJob::Gone => RecordJob::Queue,
+        ClaimedJob::Gone if runs => RecordJob::Queue,
+        ClaimedJob::Gone => RecordJob::GiveBack,
         ClaimedJob::Waiting | ClaimedJob::Held | ClaimedJob::Started => RecordJob::Confirm,
     }
 }

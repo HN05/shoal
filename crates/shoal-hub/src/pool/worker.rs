@@ -4,9 +4,9 @@
 //! tasks its admission picked, and reads the tasks the hub offers its
 //! queue.
 use shoal_selectors::Selector;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
@@ -90,27 +90,36 @@ impl Hub {
         daemon: &dyn Daemon,
         start_job: Option<&SpaceId>,
     ) -> Result<()> {
-        {
+        let mut failed = {
             let _turn = self.pool_turn.lock().await;
-            self.record_granted_tasks(daemon).await?;
+            self.record_granted_tasks(daemon).await?
+        };
+        let Some(space) = start_job else {
+            return Ok(());
+        };
+        if let Some(error) = failed.remove(space) {
+            return Err(error);
         }
         // Past the pool's turn, which admission's gate must not wait for.
-        match start_job {
-            Some(space) => self.start_job_now(daemon, space).await,
-            None => Ok(()),
-        }
+        self.start_job_now(daemon, space).await
     }
 
-    /// Record each task the hub granted this machine. One that fails leaves
-    /// the others, and this pass's claim, to go on.
-    async fn record_granted_tasks(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Record each task the hub granted this machine, returning why each
+    /// that failed did, by its space. One that fails leaves the others, and
+    /// this pass's claim, to go on.
+    async fn record_granted_tasks(
+        &self,
+        daemon: &dyn Daemon,
+    ) -> Result<HashMap<SpaceId, anyhow::Error>> {
+        let mut failed = HashMap::new();
         for granted in self.grants(daemon).await? {
             if let Err(error) = self.record_granted(daemon, &granted.task).await {
-                let space = &granted.task.space;
+                let space = granted.task.space;
                 log!("hub: could not record the pooled task of space {space}: {error:#}");
+                failed.insert(space, error);
             }
         }
-        Ok(())
+        Ok(failed)
     }
 
     /// Bid for each start this machine's admission picked, with the
@@ -334,17 +343,25 @@ impl Hub {
     /// Queue the CI job of `task`, which the hub granted this machine, and
     /// confirm it: the claim first, then the job, unless an earlier pass
     /// queued it, as [`decide::record_job`] decides. One this machine cannot
-    /// queue goes back to the pool, and fails.
+    /// queue, or whose job its runner does not run, goes back to the pool,
+    /// and fails.
     async fn record_granted_job(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
         let space = &task.space;
         self.claim_step(task).await?;
-        let here = daemon.pooled_jobs().claimed_job(space).await?;
-        if decide::record_job(here) == RecordJob::Queue
-            && let Err(error) = daemon.pooled_jobs().queue_claimed_job(task).await
-        {
+        let jobs = daemon.pooled_jobs();
+        let here = jobs.claimed_job(space).await?;
+        let queued = match decide::record_job(here, runs_granted_job(daemon, task).await?) {
+            RecordJob::Queue => (jobs.queue_claimed_job(task).await.map(drop))
+                .with_context(|| format!("queueing the claimed job of space {space}")),
+            RecordJob::GiveBack => Err(anyhow::anyhow!(
+                "this machine's runner does not run the job of space {space}: it lacks the repository, its runner or the job's labels, or passed the job over"
+            )),
+            RecordJob::Confirm => Ok(()),
+        };
+        if let Err(error) = queued {
             self.confirm_task(daemon, space, false).await?;
             self.forget_claim(space).await?;
-            return Err(error.context(format!("queueing the claimed job of space {space}")));
+            return Err(error);
         }
         self.set_claim_step(task, Step::Recorded).await?;
         self.confirm_task(daemon, space, true).await
@@ -553,6 +570,15 @@ impl Hub {
             Ok(_) => Ran::Started,
             Err(error) => Ran::Refused(error.context("the claimed start failed")),
         })
+    }
+}
+
+/// Whether this machine's runner runs the CI job of `task`, which the hub
+/// granted it.
+async fn runs_granted_job(daemon: &dyn Daemon, task: &PooledTask) -> Result<bool> {
+    match (task.request.origin.as_deref(), task.job()) {
+        (Some(origin), Some(job)) => daemon.pooled_jobs().runs_job(origin, job).await,
+        _ => Ok(false),
     }
 }
 
