@@ -610,8 +610,8 @@ impl Machine {
         for id in plan.pauses {
             self.pause(&id);
         }
-        for id in plan.stops {
-            self.stop(&id);
+        for stop in plan.stops {
+            self.stop(&stop.id);
         }
     }
 

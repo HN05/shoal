@@ -125,10 +125,10 @@ fn displaced_commands_pause_while_swap_has_room_and_stop_after() {
     let plan = give_back(&displaced, &holds, 6 * GIB, &[]);
     let ids = |ids: &[&str]| -> Vec<QueueEntryId> { ids.iter().map(|id| (*id).into()).collect() };
     assert_eq!(plan.pauses, ids(&["build", "lint"]));
-    assert_eq!(plan.stops, ids(&["test"]));
+    assert_eq!(stopped(&plan), ids(&["test"]));
     // Without eligible swap, every command stops.
     let plan = give_back(&displaced, &holds, 0, &[]);
-    assert_eq!(plan.stops, ids(&["build", "test", "lint"]));
+    assert_eq!(stopped(&plan), ids(&["build", "test", "lint"]));
 }
 
 #[test]
@@ -146,7 +146,33 @@ fn a_command_that_cannot_pause_stops() {
     )]);
     let plan = give_back(&displaced, &holds, 8 * GIB, &[]);
     assert!(plan.pauses.is_empty());
-    assert_eq!(plan.stops, [QueueEntryId::from("build"), "gone".into()]);
+    assert_eq!(stopped(&plan), [QueueEntryId::from("build"), "gone".into()]);
+}
+
+fn stopped(plan: &GiveBack) -> Vec<QueueEntryId> {
+    plan.stops.iter().map(|stop| stop.id.clone()).collect()
+}
+
+#[test]
+fn a_stopped_command_names_the_first_claim_above_it_else_the_first() {
+    let displaced = [run("build", finishing(), 4 * GIB)];
+    let claimants = [
+        (QueueEntryId::from("lint"), finishing()),
+        (QueueEntryId::from("job"), checking()),
+    ];
+    let plan = give_back(&displaced, &HashMap::new(), 0, &claimants);
+    let by = |plan: &GiveBack| {
+        plan.stops
+            .iter()
+            .map(|stop| stop.by.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(by(&plan), [Some(QueueEntryId::from("job"))]);
+    let level = [run("build", checking(), 4 * GIB)];
+    let plan = give_back(&level, &HashMap::new(), 0, &claimants);
+    assert_eq!(by(&plan), [Some(QueueEntryId::from("lint"))]);
+    let plan = give_back(&displaced, &HashMap::new(), 0, &[]);
+    assert_eq!(by(&plan), [None]);
 }
 
 #[test]

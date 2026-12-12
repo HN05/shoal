@@ -385,3 +385,64 @@ fn a_won_job_claims_the_cost_its_entry_starts_by() {
     let unqueued = WaitingWork::default();
     assert_eq!(unqueued.won(&[], &held)[0].job, Some(cost()));
 }
+
+#[tokio::test]
+async fn a_displaced_command_names_the_work_that_took_its_memory_and_its_space() {
+    let fixture = crate::stand_in::Fixture::new().await;
+    let workspace = fixture.workspace("api").await;
+    let takers = HashMap::from([
+        (
+            QueueEntryId::from("job"),
+            Taker {
+                work: shoal_protocol::runs::DisplacingWork::CiJob,
+                space: Some(workspace.id.clone()),
+            },
+        ),
+        (
+            QueueEntryId::from("gone"),
+            Taker {
+                work: shoal_protocol::runs::DisplacingWork::Agent,
+                space: Some("removed".into()),
+            },
+        ),
+    ]);
+    let stopped = |id: &str, by: Option<&str>| StoppedRun {
+        id: id.into(),
+        by: by.map(QueueEntryId::from),
+    };
+    let stops = [
+        stopped("build", Some("job")),
+        stopped("test", Some("gone")),
+        stopped("lint", None),
+    ];
+    let displacements = fixture.agents.displacements(&takers, &stops);
+    let by = |stop: &CommandStop| match stop {
+        CommandStop::Displaced { by } => by.as_ref().map(|by| {
+            (
+                by.work,
+                by.space.as_ref().map(|space| space.name.to_string()),
+            )
+        }),
+        other => panic!("{other:?}"),
+    };
+    let named: Vec<_> = (displacements.iter())
+        .map(|(id, stop)| (id.to_string(), by(stop)))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (
+                "build".to_owned(),
+                Some((
+                    shoal_protocol::runs::DisplacingWork::CiJob,
+                    Some("api".to_owned())
+                ))
+            ),
+            (
+                "test".to_owned(),
+                Some((shoal_protocol::runs::DisplacingWork::Agent, None))
+            ),
+            ("lint".to_owned(), None),
+        ]
+    );
+}

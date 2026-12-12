@@ -288,7 +288,7 @@ pub struct CommandHold {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GiveBack {
     pub pauses: Vec<QueueEntryId>,
-    pub stops: Vec<QueueEntryId>,
+    pub stops: Vec<StoppedRun>,
     /// Each idle agent, with the claimants of a higher band that displaced
     /// it, for the idle sweep to put to sleep.
     pub sleeps: HashMap<ExecutionId, Vec<QueueEntryId>>,
@@ -315,7 +315,10 @@ pub fn give_back(
                         swap -= hold.resident;
                         plan.pauses.push(id.clone());
                     }
-                    None => plan.stops.push(id.clone()),
+                    None => plan.stops.push(StoppedRun {
+                        id: id.clone(),
+                        by: displacer(claimants, giver.band),
+                    }),
                 }
             }
             // Only work of a higher band takes an agent's memory, so its
@@ -327,6 +330,23 @@ pub fn give_back(
         }
     }
     plan
+}
+
+/// A command that stops to give its memory back, with the claimant it
+/// gives it to, none where no claimant names one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedRun {
+    pub id: QueueEntryId,
+    pub by: Option<QueueEntryId>,
+}
+
+/// The claimant that takes the memory of a giver of `band`: the first of
+/// the `claimants`, in rank order, of a higher band, else the first.
+fn displacer(claimants: &[(QueueEntryId, Band)], band: Band) -> Option<QueueEntryId> {
+    (claimants.iter())
+        .find(|(_, claimant)| *claimant > band)
+        .or(claimants.first())
+        .map(|(id, _)| id.clone())
 }
 
 /// Whether swap on disk with `swap` bytes free takes a command that holds

@@ -87,7 +87,8 @@ A run that Shoal stopped names why in that entry, and in its `stop` with
 - `protection`: [protection](load.md) stopped it, for the reading that passed
   its stop level, as the [log](log.md#entries) prints it;
 - `displaced`: higher-ranked work took its memory where a pause could not
-  free it;
+  free it. The entry names that work's kind, a CI job, a command, a seed
+  build or an agent, and its space where it has one;
 - `long_pause`: its pause outlasted its limit.
 
 A run that the user or its caller stopped, such as with `shoal stop` or

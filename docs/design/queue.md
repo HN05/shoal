@@ -218,6 +218,11 @@ leaves running, such as its containers or a server a hook started, so a
 giver never reads it. A command gives what it holds and has yet to
 use; whether a pause can take it is judged by what it holds.
 
+A command that stops to give memory back names the work it gave it to: the
+first claimant above its band in rank order, else the first claimant. Its run's
+log entry records that work's kind and space, so a reader tells a stop for
+higher-ranked work from a protection stop.
+
 An agent the user is engaged with never gives memory back, since nothing
 overrides an engaged user. Neither does a light agent, which frees too little,
 nor an agent with a running agent below it. A demo and a review keep their

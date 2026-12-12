@@ -11,7 +11,8 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::target::{CommandHold, GiveBack, Giver, Giving, give_back};
+use super::displacers::{Taker, takers};
+use super::target::{CommandHold, GiveBack, Giving, StoppedRun, give_back};
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -41,7 +42,7 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::rank::Band;
-use shoal_protocol::runs::CommandStop;
+use shoal_protocol::runs::{CommandStop, Displacer};
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
@@ -137,6 +138,8 @@ struct WaitingWork {
     /// Each space's waiting launch or job, blocked ones included, with the
     /// band that ranks the pooled task the hub granted this machine there.
     spaced: HashMap<SpaceId, (QueueEntryId, Band)>,
+    /// What each waiting entry is, which a command it displaces names.
+    takers: HashMap<QueueEntryId, Taker>,
 }
 
 impl WaitingWork {
@@ -373,7 +376,7 @@ impl Agents {
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_waits(&work, &admission, published.is_some());
-        self.give_memory_back(daemon, &admission.displaced, &admission.claimants);
+        self.give_memory_back(daemon, &work, &admission);
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
         self.agent_queue.claims_admitted(&admission.won);
@@ -509,15 +512,11 @@ impl Agents {
     }
 
     /// Have the running work that fell out of the target set give its
-    /// memory back, as admission granted the `claimants`: [`give_back`]
-    /// decides how, from what each displaced command holds and the swap on
-    /// disk free.
-    fn give_memory_back(
-        &self,
-        daemon: &dyn Daemon,
-        displaced: &[Giver],
-        claimants: &[(QueueEntryId, Band)],
-    ) {
+    /// memory back, as `admission` granted its claimants among the entries
+    /// of `work`: [`give_back`] decides how, from what each displaced
+    /// command holds and the swap on disk free.
+    fn give_memory_back(&self, daemon: &dyn Daemon, work: &WaitingWork, admission: &Admission) {
+        let (displaced, claimants) = (&admission.displaced, &admission.claimants);
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
             .filter_map(|giver| match &giver.work {
                 Giving::Run(id) => Some((id.clone(), self.agent_queue.measured_hold(id)?)),
@@ -528,20 +527,44 @@ impl Agents {
             true => 0,
             false => daemon.memory().disk_swap_free(),
         };
-        self.apply_give_back(give_back(displaced, &holds, swap, claimants));
+        let plan = give_back(displaced, &holds, swap, claimants);
+        let stops = self.displacements(&work.takers, &plan.stops);
+        self.apply_give_back(plan, stops);
     }
 
-    /// Pause and stop the commands `plan` names, and hand its idle agents
-    /// to the idle sweep.
-    fn apply_give_back(&self, plan: GiveBack) {
+    /// Each of the `stops` with its stop, which names the work that took
+    /// its memory as `takers` say what it is.
+    fn displacements(
+        &self,
+        takers: &HashMap<QueueEntryId, Taker>,
+        stops: &[StoppedRun],
+    ) -> Vec<(QueueEntryId, CommandStop)> {
+        let state = self.store.state();
+        let displacer = |taker: &Taker| Displacer {
+            work: taker.work,
+            space: (taker.space.as_ref())
+                .and_then(|id| shoal_store::tree::space_ref_of(&state, id)),
+        };
+        (stops.iter())
+            .map(|stop| {
+                let by = (stop.by.as_ref())
+                    .and_then(|by| takers.get(by))
+                    .map(displacer);
+                (stop.id.clone(), CommandStop::Displaced { by })
+            })
+            .collect()
+    }
+
+    /// Pause the commands `plan` names, stop each of `stops` for its
+    /// cause, and hand the plan's idle agents to the idle sweep.
+    fn apply_give_back(&self, plan: GiveBack, stops: Vec<(QueueEntryId, CommandStop)>) {
         for id in plan.pauses {
             if self.agent_queue.pause_measured(&id, DISPLACED) {
                 crate::log!("{DISPLACED}: paused {id}");
             }
         }
-        for id in plan.stops {
-            if (self.agent_queue).stop_measured(&id, CommandStop::Displaced { by: None }, DISPLACED)
-            {
+        for (id, stop) in stops {
+            if (self.agent_queue).stop_measured(&id, stop, DISPLACED) {
                 crate::log!("{DISPLACED}: stopped {id}");
             }
         }
@@ -674,11 +697,15 @@ impl Agents {
     ) -> Result<WaitingWork> {
         let held = self.agent_queue.held();
         let records = self.records.clone();
-        let rows = queued_rows(&self.store.state(), &*records);
+        let state = self.store.state();
+        let rows = queued_rows(&state, &*records);
+        let claims = records.pool().pool_claims(&state);
         let (kept, queued): (Vec<_>, Vec<_>) =
             (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);
         let kept_out = kept.into_iter().map(|row| row.id).collect();
         let oneshots = self.agent_queue.waiting_oneshots();
+        let pooled = daemon.pool().pooled_offers().await?;
+        let takers = takers(&queued, &oneshots, &pooled, &claims);
         let light = match queued.is_empty() && oneshots.is_empty() {
             true => Light::default(),
             false => self.light(daemon).await?,
@@ -780,7 +807,6 @@ impl Agents {
             band: Band::Unranked,
         });
         waiting.extend(oneshots);
-        let pooled = daemon.pool().pooled_offers().await?;
         for offer in &pooled {
             waiting.extend(pooled_work(daemon, offer).await?);
         }
@@ -802,6 +828,7 @@ impl Agents {
                 .map(|offer| (offer.entry_id(), offer))
                 .collect(),
             spaced,
+            takers,
         })
     }
 
