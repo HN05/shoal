@@ -22,7 +22,7 @@ pub struct Recording {
     /// What the readings of each step found, `None` for a step without one.
     steps: Vec<Option<Gathered>>,
     /// When the latest reading was made, in milliseconds since the run
-    /// started, from which the next reading's CPU counts.
+    /// started, from which the next reading's cores count.
     read_ms: u64,
 }
 
@@ -49,8 +49,7 @@ pub struct Reading {
     pub at: Duration,
     /// The memory it held, in bytes.
     pub memory: u64,
-    /// The CPU it used since its previous reading, `None` where that could
-    /// not be read.
+    /// The CPU it used, `None` where that could not be read.
     pub cpu: Option<Cpu>,
     /// The jobs Shoal let it run at once, `None` where Shoal gave it no
     /// concurrency.
@@ -59,13 +58,14 @@ pub struct Reading {
     pub programs: Programs,
 }
 
-/// The CPU a run used since its previous reading.
+/// The CPU a run used.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Cpu {
-    /// The CPU time it used, as a counter of its processes' time shows.
-    Used(Duration),
-    /// The cores it used on average, as a sampler that reads it on its own
-    /// schedule measures them.
+    /// The CPU time it used `over` the time since a [`CpuCounter`] last
+    /// counted, which a reading without CPU leaves out.
+    Counted { used: Duration, over: Duration },
+    /// The cores it used on average since its previous reading, as a
+    /// sampler that reads it on its own schedule measures them.
     Cores(f64),
 }
 
@@ -83,12 +83,13 @@ impl Recording {
     /// is one of the first [`MAX_STEPS`].
     pub fn record(&mut self, reading: Reading) {
         let at = millis(reading.at);
-        let counted_ms = at.saturating_sub(self.read_ms);
+        let since_ms = at.saturating_sub(self.read_ms);
         self.read_ms = self.read_ms.max(at);
+        let (cpu_ms, counted_ms) = reading.cpu.map_or((0, 0), |cpu| counted(cpu, since_ms));
         let gathered = Gathered {
             memory: reading.memory,
-            cpu_ms: reading.cpu.map_or(0, |cpu| cpu_ms(cpu, counted_ms)),
-            counted_ms: reading.cpu.map_or(0, |_| counted_ms),
+            cpu_ms,
+            counted_ms,
             concurrency: reading.concurrency,
             programs: programs::kept(reading.programs),
         };
@@ -180,13 +181,13 @@ impl Gathered {
     }
 }
 
-/// The CPU time, in milliseconds, that `cpu` stands for over the
-/// `counted_ms` milliseconds since the previous reading.
-fn cpu_ms(cpu: Cpu, counted_ms: u64) -> u64 {
+/// The CPU time `cpu` stands for and the time it was used over, both in
+/// milliseconds, read `since_ms` milliseconds after the previous reading.
+fn counted(cpu: Cpu, since_ms: u64) -> (u64, u64) {
     match cpu {
-        Cpu::Used(used) => millis(used),
+        Cpu::Counted { used, over } => (millis(used), millis(over)),
         // Saturates, and a negative or NaN rate counts as none.
-        Cpu::Cores(cores) => (cores * counted_ms as f64).round() as u64,
+        Cpu::Cores(cores) => ((cores * since_ms as f64).round() as u64, since_ms),
     }
 }
 
@@ -219,18 +220,14 @@ impl CpuCounter {
         }
     }
 
-    /// The cores the run used on average since this counted, as its counter
-    /// shows `total` now, `at` after the run started; `None` while the
-    /// counter is below what it counted, which tells nothing of the CPU the
-    /// run used.
+    /// The CPU the run used since this counted, as its counter shows
+    /// `total` now, `at` after the run started; `None` while the counter is
+    /// below what it counted, which tells nothing of the CPU the run used.
     pub fn used(&mut self, at: Duration, total: Duration) -> Option<Cpu> {
         let used = total.checked_sub(self.counted)?;
         let over = at.saturating_sub(self.at);
         self.skip(at, total);
-        Some(match over.is_zero() {
-            true => Cpu::Used(used),
-            false => Cpu::Cores(used.as_secs_f64() / over.as_secs_f64()),
-        })
+        Some(Cpu::Counted { used, over })
     }
 
     /// Count none of the CPU time its counter shows up to `total`, `at`

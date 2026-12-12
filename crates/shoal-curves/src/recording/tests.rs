@@ -27,6 +27,14 @@ fn running(seconds: u64, concurrency: Option<u32>, programs: &[(&str, u32)]) -> 
 }
 
 /// What `keep` takes of each step, `None` for a step without a reading.
+/// The CPU a counter counted, `used` seconds of it over `over` seconds.
+fn counted(used: u64, over: u64) -> Option<Cpu> {
+    Some(Cpu::Counted {
+        used: SECOND * u32::try_from(used).unwrap(),
+        over: SECOND * u32::try_from(over).unwrap(),
+    })
+}
+
 fn each_step<T>(curve: &Curve, keep: impl Fn(&Step) -> T) -> Vec<Option<T>> {
     (curve.steps().iter())
         .map(|step| step.as_ref().map(&keep))
@@ -72,7 +80,7 @@ fn a_step_without_a_reading_holds_none() {
 fn cpu_counts_over_the_time_since_the_previous_reading() {
     let mut recording = Recording::new(READ_STEP);
     // A core for the 10 seconds before the reading, the step's only one.
-    recording.record(read(10, 10, Some(Cpu::Used(SECOND * 10))));
+    recording.record(read(10, 10, counted(10, 10)));
     // Half a core since then.
     recording.record(read(20, 10, Some(Cpu::Cores(0.5))));
     let cores = each_step(&recording.curve(), |step| step.millicores);
@@ -85,7 +93,7 @@ fn skipped_time_holds_no_reading_and_counts_no_cpu() {
     recording.record(read(1, 10, Some(Cpu::Cores(1.0))));
     // Paused from the 2nd second to the 20th.
     recording.skip(SECOND * 20);
-    recording.record(read(21, 10, Some(Cpu::Used(SECOND))));
+    recording.record(read(21, 10, counted(1, 1)));
     let steps = each_step(&recording.curve(), |step| step.millicores);
     assert_eq!(
         steps,
@@ -148,13 +156,13 @@ fn a_counter_counts_none_of_the_time_it_skipped() {
     let mut counter = CpuCounter::default();
     counter.used(SECOND, SECOND);
     counter.skip(SECOND * 9, SECOND * 4);
-    assert_eq!(counter.used(SECOND * 10, SECOND * 5), Some(Cpu::Cores(1.0)));
+    assert_eq!(counter.used(SECOND * 10, SECOND * 5), counted(1, 1));
 }
 
 #[test]
 fn a_counter_of_later_processes_counts_from_their_start() {
     let mut counter = CpuCounter::starting(SECOND * 60);
-    assert_eq!(counter.used(SECOND * 61, SECOND), Some(Cpu::Cores(1.0)));
+    assert_eq!(counter.used(SECOND * 61, SECOND), counted(1, 1));
 }
 
 #[test]
@@ -164,7 +172,7 @@ fn a_counter_counts_nothing_until_it_passes_its_highest_total() {
     // A process left the tree with 3 seconds of its CPU time.
     assert_eq!(counter.used(SECOND * 2, SECOND * 2), None);
     assert_eq!(counter.used(SECOND * 3, SECOND * 4), None);
-    assert_eq!(counter.used(SECOND * 4, SECOND * 8), Some(Cpu::Cores(1.0)));
+    assert_eq!(counter.used(SECOND * 4, SECOND * 8), counted(3, 3));
 }
 
 #[test]
@@ -173,8 +181,8 @@ fn a_counter_that_falls_for_one_read_counts_its_return_once() {
     counter.used(SECOND, SECOND * 10);
     // A child reaped between its parent's read and its own.
     assert_eq!(counter.used(SECOND * 2, SECOND * 4), None);
-    assert_eq!(counter.used(SECOND * 3, SECOND * 10), Some(Cpu::Cores(0.0)));
-    assert_eq!(counter.used(SECOND * 4, SECOND * 11), Some(Cpu::Cores(1.0)));
+    assert_eq!(counter.used(SECOND * 3, SECOND * 10), counted(0, 2));
+    assert_eq!(counter.used(SECOND * 4, SECOND * 11), counted(1, 1));
 }
 
 #[test]
@@ -184,7 +192,7 @@ fn a_counter_that_falls_through_a_chain_of_reaps_counts_its_return_once() {
     // A child reaped mid-read, then its parent, reaped mid-read the next.
     assert_eq!(counter.used(SECOND * 2, SECOND * 20), None);
     assert_eq!(counter.used(SECOND * 3, SECOND * 10), None);
-    assert_eq!(counter.used(SECOND * 4, SECOND * 30), Some(Cpu::Cores(0.0)));
+    assert_eq!(counter.used(SECOND * 4, SECOND * 30), counted(0, 3));
 }
 
 #[test]
@@ -192,7 +200,19 @@ fn a_skip_while_fallen_counts_none_of_the_return() {
     let mut counter = CpuCounter::default();
     counter.used(SECOND, SECOND * 10);
     counter.skip(SECOND * 5, SECOND * 4);
-    assert_eq!(counter.used(SECOND * 6, SECOND * 11), Some(Cpu::Cores(1.0)));
+    assert_eq!(counter.used(SECOND * 6, SECOND * 11), counted(1, 1));
+}
+
+#[test]
+fn a_counter_s_cpu_counts_over_its_own_time_past_a_reading_without_cpu() {
+    let mut recording = Recording::new(READ_STEP);
+    let mut counter = CpuCounter::default();
+    recording.record(read(1, 10, counter.used(SECOND, SECOND)));
+    recording.record(read(2, 10, None));
+    // Six seconds of CPU time over the three since the counter last read.
+    recording.record(read(4, 10, counter.used(SECOND * 4, SECOND * 7)));
+    let cores = each_step(&recording.curve(), |step| step.millicores);
+    assert_eq!(cores, [Some(Some(1750))]);
 }
 
 #[test]
