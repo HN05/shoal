@@ -84,9 +84,6 @@ impl Runner {
             return Ok(false);
         }
         let taken = self.identified_job(&job).await;
-        if let (JobStop::Overload(_), Ok(taken)) = (cause, &taken) {
-            self.tell_lower_bound(daemon, &job, taken).await;
-        }
         let (stopped, cancelled) =
             (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
         let end = EndCause::JobRerun {
@@ -256,9 +253,10 @@ impl Runner {
     /// cancelled the job.
     ///
     /// Before it signals anything, it records the run as cut short and
-    /// `taken`, when known, as to rerun for `cause`. That record outlives a
+    /// `taken`, when known, as to rerun for `cause`, after telling the hub
+    /// its lower bound where protection stops it. That record outlives a
     /// failed stop or a daemon that exits. A stop another lifecycle operation
-    /// refuses records and cancels nothing.
+    /// refuses records, tells and cancels nothing.
     async fn interrupt_job(
         &self,
         daemon: &dyn Daemon,
@@ -270,6 +268,9 @@ impl Runner {
         let first = async {
             self.mark_job_cut_short(&job.id, cause).await?;
             if let Some(taken) = taken {
+                if let JobStop::Overload(_) = cause {
+                    self.tell_lower_bound(daemon, job, taken).await;
+                }
                 self.record_job_rerun(job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;
             }
