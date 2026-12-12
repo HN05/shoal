@@ -8215,6 +8215,54 @@
     "state": "queued",
     "wait": {
       "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "machine": {
+        "cause": "native_memory",
+        "pressure": "warning"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "machine": {
+        "cause": "native_memory",
+        "pressure": "critical"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 14",
+    "created_at": 1795900840,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "issue_title": "issue_title 14",
+    "kind": "seed_build",
+    "name": "Plan",
+    "position": 17,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued",
+    "wait": {
+      "held_by": {
         "reason": "disk"
       },
       "machine": {

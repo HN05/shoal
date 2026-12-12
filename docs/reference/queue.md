@@ -601,8 +601,10 @@ the entries it holds, such as `admission held: memory 95% in use (opens below
 of memory in use, of the machine or of Shoal's work under its limit, whichever
 is higher. It also names each stall on memory that keeps admission closed,
 with the level admission opens below: how often some task stalled over the
-last minute, and how often every task stalled over the last 10 seconds. A disk
-hold names the least free space and the space at which admission opens again. The entries it holds then say only `held`.
+last minute, and how often every task stalled over the last 10 seconds. On
+macOS, whose own pressure level decides, a memory hold names that level
+instead. A disk hold names the least free space and the space at which
+admission opens again. The entries it holds then say only `held`.
 
 ### Why an entry waits
 
@@ -721,6 +723,8 @@ Each `entry` gives:
     did. `opens` holds the levels admission opens below, under the same
     names, and `stop` the `used_percent` and `stall_percent` at which work
     stops,
+  - `native_memory`, with the `pressure` macOS reports, `warning` or
+    `critical`, where that level decides,
   - `disk`, with the `free` bytes of the filesystem with the least, and the
     `opens` bytes at which admission opens again,
   - `reading`, while a memory or disk reading is missing;

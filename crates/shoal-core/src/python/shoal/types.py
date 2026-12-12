@@ -2302,6 +2302,12 @@ class HoldCauseMemory:
 
 
 @dataclass(frozen=True)
+class HoldCauseNativeMemory:
+    cause: Literal["native_memory"]
+    pressure: NativePressure
+
+
+@dataclass(frozen=True)
 class HoldCauseReading:
     cause: Literal["reading"]
 
@@ -7915,7 +7921,7 @@ HeldBy = Union[
     HeldByUpstreamLimit,
 ]
 HoldAcquired = Union[SpaceHold, NotAcquired]
-HoldCause = Union[HoldCauseMemory, HoldCauseDisk, HoldCauseReading]
+HoldCause = Union[HoldCauseMemory, HoldCauseNativeMemory, HoldCauseDisk, HoldCauseReading]
 HoldPlacer = Literal["user", "agent"]
 Holder = Union[HolderUser, HolderSpace]
 HostName = Literal["herdr", "rex", "zmx", "tmux", "zellij", "terminal"]
@@ -8138,6 +8144,7 @@ MilestoneChange = Union[Literal["clear"], MilestoneChangeVariant1]
 Move = Union[MoveReport, DeferredMove]
 MovePhase = Literal["waiting", "packing", "delivering", "settling", "delivered"]
 MoveTicket = str
+NativePressure = Literal["warning", "critical"]
 Need = Union[NeedThread, NeedApproval, NeedStatus]
 NetworkListing = Union[Overview2, List[ClientDevices]]
 NetworkRevoked = Union[NetworkRevokedMachine, NetworkRevokedDevices]

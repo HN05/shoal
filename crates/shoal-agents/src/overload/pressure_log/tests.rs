@@ -65,6 +65,7 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
             stall: None,
         }),
         pressure: STALLED,
+        native: None,
     };
     let text = describe(&reading, Some(120.4));
     for figure in [
@@ -90,6 +91,7 @@ fn the_log_line_leaves_out_swap_figures_it_did_not_read() {
         swap_ins: None,
         work: None,
         pressure: STALLED,
+        native: None,
     };
     let text = describe(&reading, None);
     assert!(!text.contains("swap"), "{text}");

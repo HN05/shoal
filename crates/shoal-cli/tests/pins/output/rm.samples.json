@@ -1193,6 +1193,158 @@
     "state": "queued",
     "wait": {
       "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "machine": {
+        "cause": "native_memory",
+        "pressure": "warning"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "execution": "execution 1",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "issue_title": "issue_title 1",
+    "job": {
+      "job": {
+        "handle": "handle 1",
+        "id": 4,
+        "labels": [],
+        "name": "laptop",
+        "run": 4
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2766"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 1",
+    "name": "laptop",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "propose",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "propose",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "propose",
+      "triggers": "propose",
+      "user_holds": "propose"
+    },
+    "position": 4,
+    "queued_by": "queued_by 1",
+    "rank": {
+      "last": "seed_build",
+      "priority": 4,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 1"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 1"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "state": "queued",
+    "wait": {
+      "held_by": {
+        "left": 0,
+        "needed": 4294967296,
+        "reason": "memory"
+      },
+      "machine": {
+        "cause": "native_memory",
+        "pressure": "critical"
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "execution": "execution 1",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "issue_title": "issue_title 1",
+    "job": {
+      "job": {
+        "handle": "handle 1",
+        "id": 4,
+        "labels": [],
+        "name": "laptop",
+        "run": 4
+      },
+      "run": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "trigger": {
+          "branch": "main"
+        },
+        "url": "https://git.example.com/owner/repo/actions/runs/2766"
+      }
+    },
+    "kind": "launch",
+    "mode": "mode 1",
+    "name": "laptop",
+    "narrowing": {
+      "admin": "deny",
+      "api_writes": "propose",
+      "ci_approve": "direct",
+      "control_any_space": "propose",
+      "daemon": "propose",
+      "decide": "deny",
+      "issue_open": "propose",
+      "issue_other_repositories": "deny",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "direct",
+      "pr_review": "propose",
+      "push": "deny",
+      "read_any_space": "direct",
+      "skills": "propose",
+      "skip_queue": "propose",
+      "triggers": "propose",
+      "user_holds": "propose"
+    },
+    "position": 4,
+    "queued_by": "queued_by 1",
+    "rank": {
+      "last": "seed_build",
+      "priority": 4,
+      "priority_from": {
+        "dependency": "parent",
+        "from": "from 1"
+      },
+      "tier": "new",
+      "tier_from": {
+        "dependency": "thread",
+        "from": "from 1"
+      }
+    },
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "state": "queued",
+    "wait": {
+      "held_by": {
         "kills": 2,
         "reason": "oom_backoff",
         "until": 1795900000

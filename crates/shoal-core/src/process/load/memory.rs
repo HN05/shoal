@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, ensure};
+use shoal_protocol::model::NativePressure;
 
 #[cfg(target_os = "macos")]
 use crate::process::sysctl;
@@ -78,6 +79,10 @@ pub struct MemoryReading {
     pub swap_ins: Option<u64>,
     pub work: Option<WorkMemory>,
     pub pressure: MemoryPressure,
+    /// The level past normal that macOS reports, which there decides the
+    /// machine's pressure in place of Shoal's levels; none where it reads
+    /// normal or those levels decide.
+    pub native: Option<NativePressure>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,6 +143,7 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
         swap_ins: read_swap_ins(),
         work: None,
         pressure: pressure(memory, stall, levels),
+        native: None,
     })
 }
 
@@ -359,7 +365,7 @@ fn pressure(memory: Memory, stall: Option<Stall>, levels: &MemoryLevels) -> Memo
 /// critical stops at once, and only normal is safe.
 #[cfg(target_os = "macos")]
 fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
-    let level = native_level()?;
+    let native = native_pressure()?;
     Ok(MemoryReading {
         memory: native_memory()?,
         swap: None,
@@ -367,11 +373,12 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
         swap_ins: None,
         work: None,
         pressure: MemoryPressure {
-            critical: level == 4,
+            critical: native == Some(NativePressure::Critical),
             stalled: false,
-            warning: level != 1,
-            safe: level == 1,
+            warning: native.is_some(),
+            safe: native.is_none(),
         },
+        native,
     })
 }
 
@@ -396,16 +403,18 @@ fn native_memory() -> Result<Memory> {
     })
 }
 
-/// macOS's memory pressure level: 1 normal, 2 warning, 4 critical.
+/// macOS's memory pressure level past normal, none where it reads normal.
+/// macOS reports 1 normal, 2 warning and 4 critical.
 #[cfg(target_os = "macos")]
-fn native_level() -> Result<std::ffi::c_int> {
+fn native_pressure() -> Result<Option<NativePressure>> {
     let level: std::ffi::c_int =
         sysctl::read(c"kern.memorystatus_vm_pressure_level").context("read memory pressure")?;
-    ensure!(
-        matches!(level, 1 | 2 | 4),
-        "unknown memory pressure level {level}"
-    );
-    Ok(level)
+    match level {
+        1 => Ok(None),
+        2 => Ok(Some(NativePressure::Warning)),
+        4 => Ok(Some(NativePressure::Critical)),
+        level => anyhow::bail!("unknown memory pressure level {level}"),
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

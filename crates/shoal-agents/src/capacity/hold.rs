@@ -26,10 +26,19 @@ pub fn machine_hold(
     }
 }
 
-/// The hold of memory that `reading` shows unhealthy: the most in use and
-/// stalled of the machine's memory and the work's under its limit, against
-/// the levels admission opens below and the stop levels.
+/// The hold of memory that `reading` shows unhealthy: macOS's own level
+/// where that is past normal, else what Shoal's levels read.
 fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
+    match reading.native {
+        Some(pressure) => HoldCause::NativeMemory { pressure },
+        None => level_cause(reading, settings),
+    }
+}
+
+/// The hold of memory that Shoal's levels read unhealthy in `reading`: the
+/// most in use and stalled of the machine's memory and the work's under its
+/// limit, against the levels admission opens below and the stop levels.
+fn level_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
     let (work_memory, work_stall) = match reading.work {
         Some(load::WorkMemory::Read { memory, stall }) => (Some(memory), stall),
         Some(load::WorkMemory::Unread) | None => (None, None),

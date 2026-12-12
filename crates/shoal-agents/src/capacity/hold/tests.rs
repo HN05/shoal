@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::NativePressure;
 
 const GIB: u64 = 1 << 30;
 
@@ -35,6 +36,7 @@ fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
             warning: true,
             safe: false,
         },
+        native: None,
     })
 }
 
@@ -172,6 +174,23 @@ fn a_disk_hold_opens_at_the_higher_of_the_warning_and_stop_space() {
     );
     let opens = settings.disk.stop_free_bytes();
     assert_eq!(held, Some(HoldCause::Disk { free, opens }));
+}
+
+/// macOS's own level decides its memory, whatever Shoal's levels read.
+#[test]
+fn macos_pressure_holds_by_its_level() {
+    let settings = Overload::default();
+    let MemoryRead::Read(mut read) = reading(40, None) else {
+        unreachable!()
+    };
+    read.native = Some(NativePressure::Warning);
+    let held = machine_hold(
+        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &MemoryRead::Read(read),
+        &settings,
+    );
+    let pressure = NativePressure::Warning;
+    assert_eq!(held, Some(HoldCause::NativeMemory { pressure }));
 }
 
 #[test]

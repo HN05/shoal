@@ -95,6 +95,9 @@ pub enum HoldCause {
         opens: OpenLevels,
         stop: MemoryLevel,
     },
+    /// macOS reports memory `pressure` past normal, which alone decides
+    /// there; admission opens once it reads normal.
+    NativeMemory { pressure: NativePressure },
     /// The filesystem with the least space has `free` bytes, below the
     /// `opens` bytes at which admission opens again.
     Disk { free: u64, opens: u64 },
@@ -106,6 +109,14 @@ pub enum HoldCause {
 pub struct MemoryLevel {
     pub used_percent: u8,
     pub stall_percent: u8,
+}
+
+/// A memory pressure level past normal that macOS reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NativePressure {
+    Warning,
+    Critical,
 }
 
 /// The levels memory must read below for admission to open: memory in

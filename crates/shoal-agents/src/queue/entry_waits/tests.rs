@@ -180,10 +180,7 @@ fn a_machine_hold_marks_the_entries_it_explains() {
 
 #[test]
 fn a_disk_hold_explains_no_wait_for_memory() {
-    let disk = HoldCause::Disk {
-        free: 1,
-        opens: 2,
-    };
+    let disk = HoldCause::Disk { free: 1, opens: 2 };
     assert!(explains(&disk, &HeldBy::Disk));
     assert!(!explains(&disk, &HeldBy::BehindBuild));
     assert!(explains(&HoldCause::Reading, &HeldBy::BehindBuild));
@@ -202,9 +199,6 @@ fn a_critical_reading_is_explained_by_its_machine_hold() {
         machine: Some(memory),
     };
     assert_eq!(waits[&id("agent")], wait);
-    let disk = HoldCause::Disk {
-        free: 1,
-        opens: 2,
-    };
+    let disk = HoldCause::Disk { free: 1, opens: 2 };
     assert!(explains(&disk, &HeldBy::Reading));
 }

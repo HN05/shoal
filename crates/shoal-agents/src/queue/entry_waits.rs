@@ -60,7 +60,9 @@ fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
             | HeldBy::BehindUnestimated
     );
     match cause {
-        HoldCause::Memory { .. } => memory || matches!(held, HeldBy::Reading | HeldBy::Recovery),
+        HoldCause::Memory { .. } | HoldCause::NativeMemory { .. } => {
+            memory || matches!(held, HeldBy::Reading | HeldBy::Recovery)
+        }
         HoldCause::Disk { .. } => {
             matches!(held, HeldBy::Disk | HeldBy::Reading | HeldBy::Recovery)
         }
@@ -77,7 +79,7 @@ pub fn held_for_memory<'a>(waits: impl Iterator<Item = &'a EntryWait>) -> usize 
             matches!(
                 wait,
                 EntryWait::Held {
-                    machine: Some(HoldCause::Memory { .. }),
+                    machine: Some(HoldCause::Memory { .. } | HoldCause::NativeMemory { .. }),
                     ..
                 }
             )

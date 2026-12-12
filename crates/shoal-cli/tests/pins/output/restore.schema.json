@@ -2235,6 +2235,22 @@
         {
           "properties": {
             "cause": {
+              "const": "native_memory",
+              "type": "string"
+            },
+            "pressure": {
+              "$ref": "#/$defs/NativePressure"
+            }
+          },
+          "required": [
+            "cause",
+            "pressure"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
               "const": "disk",
               "type": "string"
             },
@@ -2911,6 +2927,13 @@
         "delivering",
         "settling",
         "delivered"
+      ],
+      "type": "string"
+    },
+    "NativePressure": {
+      "enum": [
+        "warning",
+        "critical"
       ],
       "type": "string"
     },

@@ -296,3 +296,15 @@ fn an_entry_the_shown_hold_holds_says_only_held() {
         Some("held by machine.max_jobs")
     );
 }
+
+#[test]
+fn a_macos_memory_hold_names_its_level() {
+    let native = HoldCause::NativeMemory {
+        pressure: NativePressure::Critical,
+    };
+    let label = machine_hold_label(&native, 1);
+    assert!(
+        label.contains("memory pressure critical (opens at normal)"),
+        "{label}"
+    );
+}

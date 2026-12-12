@@ -483,6 +483,7 @@ pub fn ample_memory() -> load::MemoryReading {
             warning: false,
             safe: true,
         },
+        native: None,
     }
 }
 

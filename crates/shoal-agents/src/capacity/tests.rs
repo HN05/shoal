@@ -394,6 +394,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
         swap_ins: None,
         work,
         pressure,
+        native: None,
     };
     let warning = u64::from(settings.warning.memory_used_percent);
     assert_eq!(
@@ -444,6 +445,7 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
             swap_ins: None,
             work,
             pressure,
+            native: None,
         };
         MemoryRead::Read(reading).cap(&settings).memory(u64::MAX)
     };
@@ -476,6 +478,7 @@ fn unread_work_admits_nothing() {
         swap_ins: None,
         work: Some(load::WorkMemory::Unread),
         pressure,
+        native: None,
     };
     assert_eq!(
         reading_memory(&reading, &Overload::default(), 0),

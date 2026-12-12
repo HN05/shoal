@@ -1,6 +1,6 @@
 use shoal_protocol::{
     executions::ServiceLimit,
-    model::{EntryWait, HeldBy, HoldCause, QueueEntry, Queues},
+    model::{EntryWait, HeldBy, HoldCause, NativePressure, QueueEntry, Queues},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
     time::UnixTime,
@@ -69,12 +69,25 @@ fn hold_cause_label(cause: &HoldCause) -> String {
                 opens.used_percent, stop.used_percent
             )
         }
+        HoldCause::NativeMemory { pressure } => {
+            format!(
+                "macOS memory pressure {} (opens at normal)",
+                native_label(*pressure)
+            )
+        }
         HoldCause::Disk { free, opens } => format!(
             "{} disk free (opens at {})",
             size_label(*free),
             size_label(*opens)
         ),
         HoldCause::Reading => "a memory or disk reading is missing".into(),
+    }
+}
+
+fn native_label(pressure: NativePressure) -> &'static str {
+    match pressure {
+        NativePressure::Warning => "warning",
+        NativePressure::Critical => "critical",
     }
 }
 
