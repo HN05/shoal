@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::pending::{Carrying, ConvertedChat};
 use crate::{
     config::modes::ModeName,
-    model::{CheckpointCause, HoldPlacer, Workspace},
+    model::{CheckpointCause, Workspace},
     protocol::AgentChange,
     removal::InspectionPolicy,
     scope::Caller,
@@ -165,21 +165,9 @@ impl Spaces {
         selector: &SpaceSelector,
     ) -> Result<Workspace> {
         let workspace = self.workspace(selector).await?;
-        self.ensure_not_converting(&workspace.id, &workspace.name)
-            .await?;
-        target_checks::ready(&workspace, workspace.state).require()?;
-        ensure!(
-            !(workspace.holds.iter()).any(|hold| hold.placed_by == HoldPlacer::User),
-            "the user holds workspace {}; release the hold first",
-            workspace.name
-        );
-        if let Some(stacked) = workspace.stacked_workspaces.first() {
-            bail!(
-                "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
-                stacked.name,
-                workspace.name
-            );
-        }
+        target_checks::Conversion::Chat
+            .judge(&workspace.clone().into())
+            .require()?;
         let selector = SpaceSelector::id(&workspace.id);
         let inspection = (self.check_removal(daemon, &selector, InspectionPolicy::GitOnly)).await?;
         ensure!(

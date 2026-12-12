@@ -7,7 +7,7 @@ use crate::forge::items::reference::ItemInput;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 
 use super::{Carrying, Converting, to_agent::switching};
 use crate::{
@@ -165,18 +165,10 @@ impl Spaces {
     /// Refuses a workspace, and a chat that cannot become one wherever its
     /// agent stands.
     async fn convertible_chat(&self, selector: &SpaceSelector) -> Result<Space> {
-        let chat = match self.space(selector).await?.into_workspace() {
-            Err(chat) => chat,
-            Ok(workspace) => {
-                bail!("{} is a workspace already", workspace.name)
-            }
-        };
-        self.ensure_not_converting(&chat.id, &chat.name).await?;
-        ensure!(
-            chat.repository_id().is_some(),
-            "chat {} has no repository to make a workspace in",
-            chat.name
-        );
+        let chat = self.space(selector).await?;
+        shoal_protocol::target_checks::Conversion::Workspace
+            .judge(&chat)
+            .require()?;
         ensure!(
             !self.space_removals.reserved(&chat.id),
             "chat {} is being removed",
@@ -207,11 +199,10 @@ impl Spaces {
     /// Refuses while the space's agent has yet to restart after another
     /// conversion.
     pub(super) async fn ensure_not_converting(&self, id: &SpaceId, name: &str) -> Result<()> {
-        ensure!(
-            !self.converting(id).await?,
-            "{name} is converting already; its agent restarts in the new place once its turn ends"
-        );
-        Ok(())
+        shoal_protocol::target_checks::conversion::require_available(
+            name,
+            self.converting(id).await?,
+        )
     }
 
     pub async fn converting(&self, id: &SpaceId) -> Result<bool> {

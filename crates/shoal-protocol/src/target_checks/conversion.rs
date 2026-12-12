@@ -1,0 +1,65 @@
+use super::{Verdict, ready, workspace};
+use crate::model::{HoldPlacer, Space};
+use crate::space_state::Claim;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conversion {
+    Workspace,
+    Chat,
+    Agent,
+}
+
+pub fn require_available(name: &str, converting: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !converting,
+        "{name} is converting already; its agent restarts in the new place once its turn ends"
+    );
+    Ok(())
+}
+
+impl Conversion {
+    pub fn judge(self, space: &Space) -> Verdict {
+        if let Err(error) = require_available(
+            &space.name,
+            space.space_state.retention.contains(&Claim::Converting),
+        ) {
+            return Verdict::Refused(error);
+        }
+        match self {
+            Self::Agent => Verdict::Accepted,
+            Self::Workspace if space.worktree().is_some() => Verdict::Lacking(Some(
+                anyhow::anyhow!("{} is a workspace already", space.name),
+            )),
+            Self::Workspace if space.repository_id().is_none() => {
+                Verdict::Refused(anyhow::anyhow!(
+                    "chat {} has no repository to make a workspace in",
+                    space.name
+                ))
+            }
+            Self::Workspace => Verdict::Accepted,
+            Self::Chat => workspace(space, |tree| {
+                if let Err(error) = ready(space, tree.state).require() {
+                    return Verdict::Refused(error);
+                }
+                if space
+                    .holds
+                    .iter()
+                    .any(|hold| hold.placed_by == HoldPlacer::User)
+                {
+                    return Verdict::Refused(anyhow::anyhow!(
+                        "the user holds workspace {}; release the hold first",
+                        space.name
+                    ));
+                }
+                if let Some(stacked) = tree.stacked_workspaces.first() {
+                    return Verdict::Refused(anyhow::anyhow!(
+                        "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
+                        stacked.name,
+                        space.name
+                    ));
+                }
+                Verdict::Accepted
+            }),
+        }
+    }
+}

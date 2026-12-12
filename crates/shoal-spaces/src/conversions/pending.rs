@@ -211,10 +211,10 @@ pub struct ConvertedChat {
 /// Records the conversion of the space `id` in its first step, refusing a
 /// space that converts already.
 pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<OperationId> {
-    ensure!(
-        conversion(&tx.state(), id)?.is_none(),
-        "the space is converting already; its agent restarts in the new place once its turn ends"
-    );
+    shoal_protocol::target_checks::conversion::require_available(
+        "the space",
+        conversion(&tx.state(), id)?.is_some(),
+    )?;
     let step = Step::first(pending);
     let record = SpaceOperation::Conversion(pending.clone());
     Ok(SpaceOperations::start(tx, id, pending.kind(), step, record))

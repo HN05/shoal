@@ -1,4 +1,6 @@
 pub mod cleanup;
+pub mod conversion;
+pub use conversion::Conversion;
 pub mod lifecycle;
 pub use lifecycle::LifecycleEvent;
 mod agents;
@@ -50,6 +52,7 @@ pub enum TargetCheck {
     RunningSpace,
     Completion(CompletionEvent),
     Agent(AgentEvent),
+    Convert(Conversion),
     Lifecycle(LifecycleEvent),
     HeldSpace,
     MarkedSpace,
@@ -118,7 +121,9 @@ impl TargetCheck {
             | Self::LinkingSpace
             | Self::LinkingWorkspace
             | Self::CheckpointedWorkspace
-            | Self::Lifecycle(_) | Self::Agent(_)
+            | Self::Lifecycle(_)
+            | Self::Convert(_)
+            | Self::Agent(_)
             | Self::Completion(_) => true,
         }
     }
@@ -147,6 +152,7 @@ impl TargetCheck {
             Self::CheckpointedWorkspace => workspace(space, |w| checkpointed(w.state)),
             Self::RunningSpace => present(space.space_state.live()),
             Self::Lifecycle(event) => event.judge(space),
+            Self::Convert(event) => event.judge(space),
             Self::Agent(event) => event.judge(space),
             Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),

@@ -9,7 +9,7 @@ use super::super::{
     answer::Answer,
     conversions::WorkspaceConversion,
     scope::{Caller, Scoped},
-    target_checks::{Checked, TargetCheck},
+    target_checks::{Checked, Conversion, TargetCheck},
 };
 use crate::protocol::{Body, ConversionMethod};
 use shoal_protocol::space_names::SpaceSelector;
@@ -74,9 +74,9 @@ pub(super) async fn handle(
 impl Checked for ConversionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ConvertToWorkspace { .. } => Some(TargetCheck::Space),
-            Self::ConvertToChat { .. } => Some(TargetCheck::ReadyWorkspace),
-            Self::ConvertAgent { .. } => Some(TargetCheck::Space),
+            Self::ConvertToWorkspace { .. } => Some(TargetCheck::Convert(Conversion::Workspace)),
+            Self::ConvertToChat { .. } => Some(TargetCheck::Convert(Conversion::Chat)),
+            Self::ConvertAgent { .. } => Some(TargetCheck::Convert(Conversion::Agent)),
         }
     }
 }
