@@ -1,0 +1,236 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_selectors::Selector;
+
+use crate::forge::activity::status::{PrStatus, ReviewState};
+use crate::forge::ci::check_state::CheckState;
+use crate::forge::items::item::ItemState;
+use crate::list_status::ListStatus;
+use crate::space_names::SpaceName;
+use crate::threads::{OutcomeKind, ThreadKind};
+
+/// A page of status lines, one per entity that the selectors name, in the
+/// order [`crate::entities::Members`] lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StatusLines {
+    pub lines: Vec<StatusLine>,
+    /// How many the selectors name in all.
+    pub total: usize,
+    /// The member after which the next page starts; none on the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Selector>,
+    /// Each source that listed only its newest members, whose older
+    /// members the set may lack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partial: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StatusLine {
+    pub selector: Selector,
+    pub line: Line,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Line {
+    Space(SpaceLine),
+    Machine(MachineLine),
+    Repository(RepositoryLine),
+    Issue(IssueLine),
+    Pr(PrLine),
+    Ci(RunLine),
+    Thread(ThreadLine),
+    Alert(AlertLine),
+    Approval(ApprovalLine),
+    /// An entity whose state could not be read, with why.
+    Unread {
+        error: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceLine {
+    pub name: SpaceName,
+    pub chat: bool,
+    pub status: ListStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Selector>,
+    /// The PRs it links as assigned or opened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<LinkedPr>,
+    /// What its progress records as blocking it or one of its steps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<Blocking>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Blocking {
+    Entity {
+        selector: Selector,
+    },
+    /// What has no selector, such as a launch or an item of a repository
+    /// no machine registers.
+    Named {
+        name: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LinkedPr {
+    pub selector: Selector,
+    pub state: PrState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MachineLine {
+    pub name: String,
+    pub online: bool,
+    /// The spaces on it whose agents run.
+    pub agents: usize,
+    /// The bytes of memory new work may use, where it reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_free: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepositoryLine {
+    pub name: String,
+    pub spaces: usize,
+    /// None where this machine does not read its forge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_prs: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IssueLine {
+    pub title: String,
+    pub state: ItemState,
+    /// The spaces whose own work it is.
+    pub spaces: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrLine {
+    pub title: String,
+    pub state: PrState,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ItemState>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Checks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewState>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflicts: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "state")]
+pub enum Checks {
+    Passed,
+    Pending,
+    Failed { names: Vec<String> },
+}
+
+impl PrState {
+    pub fn of(status: &PrStatus, draft: bool) -> Self {
+        Self {
+            state: status.state,
+            draft,
+            checks: Checks::of(status),
+            review: status.review,
+            conflicts: status.merge_conflicts == Some(true),
+            error: (!status.errors.is_empty()).then(|| status.errors.join("; ")),
+        }
+    }
+}
+
+impl Checks {
+    /// A failed check outweighs a pending one, and a pending one or a run
+    /// that waits for approval outweighs those that passed.
+    pub fn of(status: &PrStatus) -> Option<Self> {
+        let failed: Vec<String> = (status.checks.iter())
+            .filter(|check| check.result.failed() || check.result == CheckState::Cancelled)
+            .map(|check| check.name.clone())
+            .collect();
+        if !failed.is_empty() {
+            return Some(Self::Failed { names: failed });
+        }
+        let pending = status.checks.iter().any(|check| !check.result.complete());
+        if pending || !status.waiting_runs.is_empty() {
+            return Some(Self::Pending);
+        }
+        (!status.checks.is_empty()).then_some(Self::Passed)
+    }
+}
+
+shoal_states::states!(RunState {
+    Queued => "queued",
+    Running => "running",
+    Passed => "passed",
+    Failed => "failed",
+    Cancelled => "cancelled",
+});
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunLine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    pub state: RunState,
+    /// The jobs that failed, where the forge lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_jobs: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ThreadLine {
+    pub name: String,
+    pub thread: ThreadKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<OutcomeKind>,
+    /// Whose post the open thread waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_on: Option<Party>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", tag = "party")]
+pub enum Party {
+    User,
+    Shoal,
+    Space {
+        selector: Selector,
+    },
+    /// A space without a number, such as a removed one.
+    Unnumbered {
+        name: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AlertLine {
+    pub from: Party,
+    pub read: bool,
+    /// The first line of its message.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ApprovalLine {
+    pub name: String,
+    pub status: crate::approvals::DecisionStatus,
+}
+
+#[cfg(test)]
+mod tests;

@@ -75,6 +75,7 @@ pub mod space_names;
 pub mod space_state;
 pub mod state;
 pub mod status;
+pub mod status_lines;
 pub mod subscriptions;
 pub mod surfaces;
 #[cfg(feature = "test-support")]
