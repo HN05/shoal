@@ -50,8 +50,11 @@ Check the diff in this order, which is also the order of weight.
 7. **Tests.** Check them against `AGENTS.md`'s Validation section: isolation,
    time, test size, where a test goes and what a test asserts. A test that
    cannot catch a behavior regression is a finding.
-8. **Documentation.** Check changed documents and comments against
-   `AGENTS.md`'s Documentation section, including where each fact belongs.
+8. **Clarity.** Apply [Reviewing clarity](../AGENTS.md#reviewing-clarity)
+   to changed identifiers, test names, comments, CLI messages, docs and the
+   PR description. Read the code without its comments first. Check whether
+   the names convey the behavior. Then check each comment and document
+   against the Documentation section, including where each fact belongs.
 9. **Delivery.** Check the PR description against `AGENTS.md`'s Pull
    requests and Terminal recordings rules.
 
@@ -80,6 +83,6 @@ callbacks for what they do differently.
 - A style preference that no rule in `AGENTS.md` backs.
 - The commit history: how the PR splits into commits, their sizes and their
   messages.
-- A rewording of a correct comment, or a longer document.
+- Personal wording preferences or document length alone.
 - An old representation a change drops: Shoal promises earlier versions no
   compatibility, as `AGENTS.md` states.

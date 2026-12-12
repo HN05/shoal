@@ -208,92 +208,84 @@ branch on forge kind. Read each item through its `ForgeRepo` operation.
 
 ## Documentation
 
-Documentation and comments say what the code cannot. Keep them short and
-current.
+### Writing
 
-### Where things go
+Apply these rules to identifiers, tests, comments, CLI text, documentation,
+issues, commits and PRs. Use the [core terms](docs/design/overview.md#core-terms)
+consistently.
 
-- `docs/design/` explains the big picture: the architecture, how the
-  subsystems fit together, and each decision with its reason. It has one file
-  per subsystem. Where a crate holds a subsystem, its file covers that crate.
-  `docs/design/overview.md` states Shoal's purpose and boundaries, the
-  principles of its architecture and the core terms.
-- `docs/reference/` says what each command does. It has one file per command
-  group.
-- The configuration reference describes each option. It lives in
-  `crates/shoal-cli/src/cli/commands/configuration/reference.md`, which
-  `shoal config reference` prints.
-- README.md shows how to use Shoal.
-- AGENTS.md holds the rules for working in this repository.
-- `docs/ci.md` covers how CI runs, and `docs/profiling.md` the tools that
-  measure where time goes.
-- `.review/review.md` says how the review bot reviews a PR, and
-  `.shoal/rules/audit.md` how an agent in the `audit` mode audits the code.
-  They point to the rules here and in `docs/design/` and state none of their
-  own. A rule that reviews keep missing becomes clearer where it is stated,
-  or a test or check.
-- The skill, `crates/shoal-core/src/skills/shoal.md`, says what
-  Shoal's commands do. A practice for using them goes in a user rule. A rule
-  about anything else, such as how to write code, goes in AGENTS.md.
-- Shoal ships rules and mode instructions under `crates/shoal-core/src/config/`,
-  and every user's agents receive them. Put this repository's own practices,
-  such as how its agents deliver a PR, in AGENTS.md instead.
-- State each fact in one place. Other places link to it.
-- Open each file with a sentence that says what it covers. There is no index
-  file.
-- Start a new document only for a subject that none of these covers.
+- Name the actor, action and object. Use active voice and one idea per
+  sentence. Repeat a noun when “it” or “there” could refer to two things.
+- Prefer precise, familiar technical terms. Say “retry delay” or “memory
+  reservation” instead of describing the concept from scratch. Use plain
+  words around those terms. Read the result aloud.
+- Name types and fields for the concepts they represent. Name functions
+  for their effect or result. Make units and scope clear at the call site.
+  For example, `bytes_per_job` and `minimum_build_bytes` distinguish a
+  per-job estimate from a minimum for the entire build.
+- Name tests for the condition and expected behavior. Prefer
+  `item_flags_inherit_space_argument_conflicts` over
+  `the_item_flags_conflict_with_what_their_space_argument_conflicts_with`.
+- In help text, lead with the action. In errors, identify what failed,
+  what changed and how to recover. Before suggesting deletion, name the
+  copy the command removes and the copy the user should verify first.
+- Give each section one topic. State current behavior and limits. Use an
+  example when it clarifies a rule. Keep history in commits and verification
+  details in the PR.
 
 ### Comments
 
-A comment is the last resort: nothing enforces it, and it drifts from the
-code. Before you write or keep one, take these steps in order. They apply to
-every file that takes comments, such as config files, scripts and CI
-workflows.
+Treat comments as a last resort in every file, including Rust doc comments,
+scripts, config and workflows. Before adding or keeping one, ask in order:
 
-1. Delete a comment that restates the item's name, its signature or what the
-   code plainly does. In a config file, delete one that says what a setting
-   does, which its tool's documentation covers. Delete one that says why the
-   change was made, which its commit message covers.
-2. When a comment explains code that is hard to follow, change the code so it
-   says the same thing, then delete the comment. Use a type instead of a bare
-   integer, such as a `Duration` or a newtype for a time. Give a value or a
-   function a name that says it, and extract a step into a named function.
-   Enforce an invariant with a type, a checked constructor, a `debug_assert!`
-   or a test.
-3. Keep a comment only when the code cannot express what it says, such as why
-   an order of steps matters across a crash, a workaround and its external
-   cause, or a contract with something outside Rust. For example, write
-   `// Record the claim before simctl runs: a crash must leave the device
-   owned.`
+1. Does it repeat the name, signature, implementation, tool manual or
+   commit rationale? Delete it.
+2. Does the reader need it to understand the code? Rename the item,
+   extract an operation or use a type such as `Duration`. Enforce invariants
+   with types, checked constructors, assertions or tests. Remove the comment.
+3. What fact remains outside the code? Keep only that fact, such as an
+   external contract, a workaround's cause or a crash recovery constraint.
+   For example, `// Persist the claim first so a crash during simctl leaves
+   the device assigned.`
 
-Architecture, how modules relate and product behavior belong in
-`docs/design/`. A comment links to the design file instead of describing them.
+Describe each crate's responsibility in one or two `//!` sentences at its
+root. Use module-level `//!` only for a contract covering the whole module.
+Link to the design for architecture and product behavior.
 
-A crate's `//!`, in its root `lib.rs` or `main.rs`, names its responsibility
-in one or two sentences. A module has no `//!` unless it states a contract
-that covers the whole module.
+### Where things go
 
-### Writing
+State each fact once and link to it. Open each document with its purpose.
+Extend the relevant document before creating another. Skip index files.
 
-- Write short sentences with one idea each. Put the subject first and use the
-  active voice.
-- Use plain, common words. Use the same term for the same concept everywhere.
-  `docs/design/overview.md` defines the core terms.
-- State a rule as what to do. Use "never" only for a hard limit.
-- State the rule or principle, not an inventory: no file trees, no lists of
-  crates, flags or tests, and no counts. A sentence must stay true after a
-  rename or an addition. When something must be listed, such as each crate's
-  allowed dependencies, put the list in a file that CI checks.
-- Name something only when a reader cannot find it from the rule. Narrow a
-  rule that says too much instead of listing its exceptions.
-- When behavior changes, edit the sentence that states it. When that sentence
-  would then carry a second idea, split it instead of adding a clause.
-- Give an example where it makes a rule concrete.
-- Give each section one topic. Split a section when it gains another.
-- State what Shoal does and what it does not support. Leave out history,
-  investigation notes and what was tested, run or verified; the PR says what
-  you could not test.
-- Judge length by these rules, not by a line count.
+- `README.md` teaches usage. `docs/reference/` covers each command group.
+  `shoal config reference` prints the option descriptions from
+  `crates/shoal-cli/src/cli/commands/configuration/reference.md`.
+- `docs/design/` explains architecture, decisions and reasons in one file
+  per subsystem, including its crate. See [CI](docs/ci.md) for workflows
+  and [profiling](docs/profiling.md) for performance tools.
+- `crates/shoal-core/src/skills/shoal.md` explains commands. User rules
+  describe how to use them. Rules in `crates/shoal-core/src/config/` ship
+  to every user. Keep repository practices here.
+- [Review](.review/review.md) and [audit](.shoal/rules/audit.md) instructions
+  describe how to check this guide and the design. Keep policy in the
+  source document.
+
+### Changing this guide
+
+Prefer a type, lint, test or other deterministic check when it can prevent
+a mistake. Add prose only for decisions that still require judgment or
+instructions contributors need to act on. Revise the existing rule before
+adding one. State the principle directly and reserve “never” for hard limits.
+Avoid inventories that drift after a rename or addition. Keep required
+lists in files CI checks.
+
+### Reviewing clarity
+
+Flag names and prose that obscure behavior, ownership, units or the next
+action. Identify the ambiguity and explain the consequence. Block misleading
+instructions that could cause data loss or incorrect behavior. Report
+redundant comments even when accurate. When a comment compensates for
+unclear code, request a change to the code. Skip equivalent word choices.
 
 ## Validation
 
