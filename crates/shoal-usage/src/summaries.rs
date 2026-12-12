@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use anyhow::Result;
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::usage::Tokens;
@@ -190,12 +191,12 @@ struct Page {
     caught: Caught,
 }
 
-fn usage_after(tx: &Write<'_>, after: Sequence) -> Result<Page> {
+fn usage_after(db: &Connection, after: Sequence) -> Result<Page> {
     let query = Query {
         class: Some(EntryClass::Usage),
         ..Query::after(after, PAGE)
     };
-    let entries = log::entries(tx, &query)?;
+    let entries = log::entries(db, &query)?;
     let last = entries.last().map(|entry| entry.header.sequence);
     let caught = match entries.len() < PAGE as usize {
         true => Caught::Up,
