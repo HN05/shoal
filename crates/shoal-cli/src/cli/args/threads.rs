@@ -25,6 +25,10 @@ pub enum ThreadCommand {
     /// below you, or up to your coordinator or the user; the new party
     /// receives its posts from then on, and so do you unless --unlink.
     Forward(ThreadForwardArgs),
+    /// Bring spaces into a thread as participants, space 0 for the user:
+    /// each numbers the thread, is woken with --note, and receives its
+    /// posts from then on.
+    Invite(ThreadInviteArgs),
     /// Settle a thread with an outcome, or reopen it with --undo; its
     /// opener resolves it, or its holder one Shoal opened, such as a
     /// review's finding.
@@ -86,6 +90,19 @@ pub struct ThreadForwardArgs {
     /// does.
     #[arg(long)]
     pub unlink: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadInviteArgs {
+    /// Thread, such as s3/t2, or t2 for one of your own space.
+    pub thread: ThreadNumber,
+    /// Spaces to invite, such as s12, or 0 for the user.
+    #[arg(required = true)]
+    pub spaces: Vec<SpaceArg>,
+    /// What the invited parties should know, such as the plan to agree
+    /// on; it is the invite's post, which their alert quotes.
+    #[arg(long)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Args)]

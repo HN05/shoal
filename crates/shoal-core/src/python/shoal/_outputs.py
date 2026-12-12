@@ -286,6 +286,7 @@ OUTPUTS = {
     "stop": Stop2,
     "thread add": List[Edit2],
     "thread forward": Thread,
+    "thread invite": Thread,
     "thread list": ThreadListing,
     "thread open": Thread,
     "thread remove": List[Edit2],

@@ -61,6 +61,7 @@ fn thread(command: &ThreadCommand) -> Option<Acting> {
     match command {
         ThreadCommand::Open(ThreadOpenArgs { kind, .. }) => Some(threads::opening(*kind)),
         ThreadCommand::Forward(_)
+        | ThreadCommand::Invite(_)
         | ThreadCommand::Resolve(_)
         | ThreadCommand::Switch(_)
         | ThreadCommand::Add(_)

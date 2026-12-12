@@ -224,6 +224,7 @@ pins! {
     stop: lifecycle::StopArgs,
     thread_add: threads::ThreadAddArgs,
     thread_forward: threads::ThreadForwardArgs,
+    thread_invite: threads::ThreadInviteArgs,
     thread_list: threads::ThreadListArgs,
     thread_open: threads::ThreadOpenArgs,
     thread_remove: threads::ThreadRemoveArgs,

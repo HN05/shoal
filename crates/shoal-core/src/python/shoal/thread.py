@@ -51,6 +51,20 @@ def forward(
     )
 
 
+def invite(
+    thread: Text,
+    *spaces: Text,
+    note: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Thread:
+    return _runtime.call(
+        "thread invite",
+        [_runtime.value("--note", note)],
+        [thread, *spaces],
+        stdin=stdin,
+    )
+
+
 def list(
     *,
     space: Optional[Text] = None,

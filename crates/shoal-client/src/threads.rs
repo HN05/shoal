@@ -124,6 +124,25 @@ pub async fn forward(
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
+/// Bring the spaces `spaces` names, space 0 for the user, into the thread
+/// `thread` as participants, as the space `from` acts as, with `note`
+/// saying why.
+pub async fn invite(
+    daemon: &impl Daemon,
+    thread: ThreadNumber,
+    spaces: Vec<SpaceSelector>,
+    note: Option<String>,
+    from: Option<SpaceSelector>,
+) -> Result<Thread> {
+    let method = ThreadMethod::InviteToThread {
+        thread,
+        spaces,
+        note,
+        from,
+    };
+    Ok(*request::<Box<Thread>>(daemon, method).await?)
+}
+
 /// Resolve `thread` as `resolving` says, refused where `expected` names
 /// another thread's key than the one at that number.
 pub async fn resolve(

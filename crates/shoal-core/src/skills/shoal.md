@@ -952,6 +952,7 @@ shoal send <thread> "<text>" [--choice A --choice B --recommend A --reason R | -
 shoal send <thread> --action <ID> [--value KEY=VALUE]  # Answer the other side's surface
 shoal send <thread> --in-chat        # Your turn's final message is the post
 shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
+shoal thread invite <thread> <space>... [--note "<text>"]  # 0 for the user
 shoal thread resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason
 shoal thread resolve <thread> --undo
 shoal thread list [--space <space>] [--state open|resolved|all]
@@ -1009,6 +1010,10 @@ The opener or the holder forwards its role in a thread, down to a space it
 reaches, or up to its coordinator, never to the other side. The
 new party reads what came before and receives the posts from then on. You
 receive them too, unless `--unlink`.
+
+`thread invite` brings spaces you read, or the user as `0`, into a thread as
+participants. Each is woken with `--note`, such as the plan to agree on, and
+hears the thread's posts from then on.
 
 The opener resolves its thread:
 

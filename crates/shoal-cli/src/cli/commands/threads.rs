@@ -1,5 +1,7 @@
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::args::threads::{ThreadForwardArgs, ThreadOpenArgs, ThreadResolveArgs};
+use crate::cli::args::threads::{
+    ThreadForwardArgs, ThreadInviteArgs, ThreadOpenArgs, ThreadResolveArgs,
+};
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
@@ -88,6 +90,12 @@ impl LeafCommand for ThreadForwardArgs {
     type Output = Thread;
 }
 
+impl LeafCommand for ThreadInviteArgs {
+    const PATH: &'static [&'static str] = &["thread", "invite"];
+    const EFFECT: Effect = Effect::Action;
+    type Output = Thread;
+}
+
 impl LeafCommand for ThreadResolveArgs {
     const PATH: &'static [&'static str] = &["thread", "resolve"];
     const EFFECT: Effect = Effect::Action;
@@ -166,6 +174,27 @@ pub(super) async fn forward(
                 Side::Opener => "opens",
                 Side::Holder => "holds",
             }
+        ),
+        thread.clone(),
+    )?;
+    Ok(0)
+}
+
+pub(super) async fn invite(
+    ctx: &CommandContext<ThreadInviteArgs>,
+    number: ThreadNumber,
+    spaces: Vec<SpaceSelector>,
+    note: Option<String>,
+) -> Result<i32> {
+    let from = acting_space(ctx).await?;
+    let thread = threads::invite(&ctx.paths, number, spaces, note, from).await?;
+    let invite = (thread.posts.last()).context("the invite was not recorded")?;
+    let invited: Vec<String> = invite.invited.iter().map(|party| party.label()).collect();
+    ctx.emit(
+        &format!(
+            "Invited {} into thread {}.",
+            invited.join(", "),
+            thread.number.thread()
         ),
         thread.clone(),
     )?;

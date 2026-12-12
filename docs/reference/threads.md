@@ -11,6 +11,7 @@ shoal send <thread> --body-file F    # The text from a file
 shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side's surface
 shoal send <thread> --in-chat        # The turn's final message in the chat is the post
 shoal thread forward <thread> [--space S] [--note "<text>"] [--unlink]
+shoal thread invite <thread> <space>... [--note "<text>"]
 shoal thread resolve <thread> <outcome> [--of <thread> | --reason R]
 shoal thread resolve <thread> --undo
 shoal thread list [--space S] [--state open|resolved|all] [-p]
@@ -301,6 +302,18 @@ The forwarding space stays linked to the thread and receives its later posts,
 unless `--unlink`. Earlier openers and holders still post on their side, but
 neither forward nor resolve.
 
+## Invite
+
+`shoal thread invite` brings spaces the caller reads into a thread as
+participants, `0` for you. A participant posts in the thread, which takes no
+turn, and receives its posts from then on. Each invited space numbers the
+thread in its own sequence.
+
+The invite is a post that names the invited parties, with `--note` as its
+text. Each receives a `thread_invited` alert that quotes the note with what
+the thread says so far. A space that takes part already, and a space of
+another machine, are refused.
+
 ## Resolve
 
 `shoal thread resolve` settles a thread with an outcome its kind takes:
@@ -328,8 +341,8 @@ sequence of numbers per space, and a selector names each with its space:
 `s3/t2` is thread 2 of space 3, and `s3/ap4` approval request 4.
 
 - Each space that takes part in a thread numbers it in its own sequence when
-  it joins: as its opener or holder, as a space it is forwarded to, or by
-  linking it. `s3/t2` and `s12/t5` may name one thread.
+  it joins: as its opener or holder, as a space it is forwarded to or
+  invited into, or by linking it. `s3/t2` and `s12/t5` may name one thread.
 - The thread's canonical number is that of the space it was opened in: its
   opener's, or the one you or Shoal opened it with. You number no thread, and
   neither does a space of another machine, which names it by that number.
@@ -408,7 +421,7 @@ something else resolved since stays resolved.
 - `posts`, each with its `side`, `sender`, `space`, `text`, `ui`, the surface
   it offers, `answer`, with the `post` it answers, the `action` and its
   `values`, `files`, `code`, `edits`, `in_chat` and the holder it
-  `forwarded_to`,
+  `forwarded_to`, and the parties it `invited`,
 - `resolution`, with its `outcome`, its data, `by`, `by_space` and
   `resolved_at`,
 - `working`, whether its holder's agent has switched to it,

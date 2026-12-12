@@ -207,6 +207,11 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
             threads::forward(&ctx, args.thread, space, args.note, args.unlink).await
         }
+        ThreadCommand::Invite(args) => {
+            let ctx = ctx.typed(&args);
+            let spaces = ui::given_spaces(&ctx, args.spaces, Default::default()).await?;
+            threads::invite(&ctx, args.thread, spaces, args.note).await
+        }
         ThreadCommand::Resolve(args) => {
             let ctx = ctx.typed(&args);
             let resolving = threads::resolving(args.outcome, args.data, args.undo)?;
