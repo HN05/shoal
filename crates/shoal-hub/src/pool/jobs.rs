@@ -168,9 +168,10 @@ impl Hub {
     }
 
     /// As the hub: put the job of `space`, which `machine` claimed, back
-    /// in the pool, ungranted. A job granted to another machine, or gone
-    /// meanwhile, stays as it is.
+    /// in the pool, ungranted, and withdraw the machine's bid for it. A job
+    /// granted to another machine, or gone meanwhile, stays as it is.
     pub(crate) async fn record_unclaim(&self, machine: &MemberId, space: &SpaceId) -> Result<()> {
+        self.withdraw_bid(machine, space).await;
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
             .write(move |tx| unclaim(tx, &machine, &space))

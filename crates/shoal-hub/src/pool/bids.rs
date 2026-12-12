@@ -34,6 +34,21 @@ struct Window {
     bids: Vec<(Bid, Option<oneshot::Sender<BidOutcome>>)>,
 }
 
+impl Window {
+    /// Take the bid of `machine` out, answering it lost where its call
+    /// still waits; whether no bid is left.
+    fn withdraw(&mut self, machine: &MemberId) -> bool {
+        let (withdrawn, kept) = (std::mem::take(&mut self.bids).into_iter())
+            .partition(|(bid, _)| &bid.machine == machine);
+        self.bids = kept;
+        let waiting = withdrawn.into_iter().filter_map(|(_, sender)| sender);
+        for sender in waiting {
+            let _ = sender.send(BidOutcome::Lost);
+        }
+        self.bids.is_empty()
+    }
+}
+
 impl Hub {
     /// As the hub: how `bid` for the pooled task of `space` ends: won at
     /// once where the hub granted its machine the task before or may grant
@@ -109,6 +124,17 @@ impl Hub {
         window.bids.retain(|(kept, _)| kept.machine != bid.machine);
         window.bids.push((bid, Some(sender)));
         (outcome, window.opened)
+    }
+
+    /// Take the bid of `machine` out of the window of `space`, as when the
+    /// machine gives its claim of the task back, so no later arbitration
+    /// grants it the task.
+    pub(super) async fn withdraw_bid(&self, machine: &MemberId, space: &SpaceId) {
+        let mut windows = self.bids.0.lock().await;
+        let emptied = (windows.get_mut(space)).is_some_and(|window| window.withdraw(machine));
+        if emptied {
+            windows.remove(space);
+        }
     }
 
     /// The answer to the bid of `machine` for `space` whose call stops
@@ -264,4 +290,6 @@ fn won_or_lost(task: Option<shoal_protocol::hub::pool::PooledTask>) -> BidOutcom
     }
 }
 
+#[cfg(test)]
+mod tests;
 mod waiting;
