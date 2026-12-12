@@ -95,6 +95,20 @@ impl Runner {
         }
     }
 
+    /// Record what the containers of `job` hold before a stop signals its
+    /// runner, logging a failure: the signal sets off forgejo-runner's own
+    /// cleanup, which a stop may cut short between the containers and
+    /// their volumes.
+    pub(super) async fn record_stopping_job_containers(
+        &self,
+        daemon: &dyn Daemon,
+        job: &ClaimedJob,
+    ) {
+        if let Err(error) = self.record_job_containers(daemon, &job.workspace_id).await {
+            log!("runner: the containers of {}: {error:#}", job.job.job.name);
+        }
+    }
+
     /// Add what the runtime lists of the containers of the job in `space`
     /// to what its record names, under the claim its removals take.
     async fn record_job_containers(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {

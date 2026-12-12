@@ -12,12 +12,15 @@
 // One job, with one container that mounts one volume, on the runtime API the
 // job's record names. The store keeps what a crash leaves; a pass's step is
 // lost. The API may stop answering at any time, or a request outlast its
-// limit. forgejo-runner's own cleanup at the job's end deletes the container,
-// then its volume, and may be killed between the two. It deletes the
-// container only once a pass recorded what the job's containers hold: the
-// spec assumes a job runs as long as one pass. The runner's removals of a job's
-// containers run one at a time under a stored claim, each from the record as
-// it stands then, so one pass stands for them all.
+// limit. forgejo-runner's own cleanup at the job's end deletes the
+// container, then its volume, and may end between the two. What a running
+// job's container holds is recorded by a pass and before a stop signals the
+// runner, which `note` stands for. A runner that ends inside its cleanup
+// before either recorded the job leaves its volume to no record: the ghost
+// `lost` marks that one ordering, which docs/design/runner.md states. The
+// runner's removals of a job's containers run one at a time under a stored
+// claim, each from the record as it stands then, so one pass stands for
+// them all.
 module job_containers {
   // Where the runner's pass stands for the job's containers.
   type Pass = Idle | Listed | Removing
@@ -40,6 +43,9 @@ module job_containers {
   var listed: bool
   // Ghost: a removal deleted the container of a job still running.
   var cutLive: bool
+  // Ghost: the runner ended between deleting its container and its volume,
+  // before anything recorded the volume.
+  var lost: bool
 
   action init = all {
     claimed' = false,
@@ -53,6 +59,7 @@ module job_containers {
     pass' = Idle,
     listed' = false,
     cutLive' = false,
+    lost' = false,
   }
 
   // The runner claims the job.
@@ -61,7 +68,7 @@ module job_containers {
     claimed' = true,
     ended' = ended, launched' = launched, recorded' = recorded,
     planned' = planned, container' = container, volume' = volume, up' = up,
-    pass' = pass, listed' = listed, cutLive' = cutLive,
+    pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // `record_container_job`: the runner records the job's runtime API
@@ -72,7 +79,7 @@ module job_containers {
     planned' = false,
     claimed' = claimed, ended' = ended, launched' = launched,
     container' = container, volume' = volume, up' = up, pass' = pass,
-    listed' = listed, cutLive' = cutLive,
+    listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // forgejo-runner starts the job's container with its volume.
@@ -83,36 +90,39 @@ module job_containers {
     volume' = true,
     claimed' = claimed, ended' = ended, recorded' = recorded,
     planned' = planned, up' = up, pass' = pass, listed' = listed,
-    cutLive' = cutLive,
+    cutLive' = cutLive, lost' = lost,
   }
 
-  // The job's runner ends, or its claim gives up before the launch.
+  // The job's runner ends, or its claim gives up before the launch. A
+  // runner that ends inside its own cleanup leaves its volume behind.
   action end = all {
     claimed, not(ended),
     ended' = true,
+    lost' = (lost or (launched and volume and not(container) and not(planned))),
     claimed' = claimed, launched' = launched, recorded' = recorded,
     planned' = planned, container' = container, volume' = volume, up' = up,
     pass' = pass, listed' = listed, cutLive' = cutLive,
   }
 
-  // `record_running_job_containers`: a pass records what the running
-  // job's container holds, the volume it mounts included.
+  // `record_running_job_containers` and `record_stopping_job_containers`:
+  // a pass, or a stop before it signals the runner, records what the
+  // running job's container holds, the volume it mounts included.
   action note = all {
     pass == Idle, claimed, not(ended), recorded, container, up,
     planned' = true,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, container' = container, volume' = volume,
-    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
+    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // forgejo-runner's own cleanup as the job ends deletes its container,
-  // once a pass recorded it, then its volume.
+  // then its volume.
   action runnerDeletesContainer = all {
-    container, planned, not(ended), up,
+    container, not(ended), up,
     container' = false,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, volume' = volume, up' = up,
-    pass' = pass, listed' = listed, cutLive' = cutLive,
+    pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   action runnerDeletesVolume = all {
@@ -120,7 +130,7 @@ module job_containers {
     volume' = false,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
+    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // The ended job's workspace goes, and its claim with it, whatever its
@@ -130,7 +140,7 @@ module job_containers {
     claimed' = false,
     ended' = ended, launched' = launched, recorded' = recorded,
     planned' = planned, container' = container, volume' = volume, up' = up,
-    pass' = pass, listed' = listed, cutLive' = cutLive,
+    pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // The runtime stops or starts answering.
@@ -138,7 +148,7 @@ module job_containers {
     up' = not(up),
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    volume' = volume, pass' = pass, listed' = listed, cutLive' = cutLive,
+    volume' = volume, pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // `remove_containers`: the runtime lists the job's container, and the
@@ -151,7 +161,7 @@ module job_containers {
     pass' = Removing,
     claimed' = claimed, ended' = ended, launched' = launched,
     container' = container, volume' = volume, up' = up, listed' = listed,
-    cutLive' = cutLive,
+    cutLive' = cutLive, lost' = lost,
   }
 
   // `finish_job_containers`: the end of a claimed job removes its
@@ -169,7 +179,7 @@ module job_containers {
     listed' = container,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    volume' = volume, up' = up, cutLive' = cutLive,
+    volume' = volume, up' = up, cutLive' = cutLive, lost' = lost,
   }
 
   // It then reads the claims and records, and removes the containers of a
@@ -186,7 +196,7 @@ module job_containers {
     pass' = Idle,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    volume' = volume, up' = up, listed' = listed, cutLive' = cutLive,
+    volume' = volume, up' = up, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // `remove_job_containers` deletes the container, then the volume. Each
@@ -197,7 +207,7 @@ module job_containers {
     cutLive' = (cutLive or not(ended)),
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, volume' = volume, up' = up,
-    pass' = pass, listed' = listed,
+    pass' = pass, listed' = listed, lost' = lost,
   }
 
   action deleteVolume = all {
@@ -205,7 +215,7 @@ module job_containers {
     volume' = false,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive,
+    up' = up, pass' = pass, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   // Once both deletes succeeded, the runner forgets the job.
@@ -216,7 +226,7 @@ module job_containers {
     pass' = Idle,
     claimed' = claimed, ended' = ended, launched' = launched,
     container' = container, volume' = volume, up' = up, listed' = listed,
-    cutLive' = cutLive,
+    cutLive' = cutLive, lost' = lost,
   }
 
   // A request fails while the runtime does not answer or outlasts its
@@ -227,7 +237,7 @@ module job_containers {
     pass' = Idle,
     claimed' = claimed, ended' = ended, launched' = launched,
     recorded' = recorded, planned' = planned, container' = container,
-    volume' = volume, up' = up, listed' = listed, cutLive' = cutLive,
+    volume' = volume, up' = up, listed' = listed, cutLive' = cutLive, lost' = lost,
   }
 
   action step = any {
@@ -255,7 +265,7 @@ module job_containers {
   // the job left.
   val leftoversFound = and {
     container implies recorded,
-    (volume and not(container)) implies (recorded and planned),
+    (volume and not(container) and ended) implies ((recorded and planned) or lost),
   }
 
   // No removal deletes the container of a job that still runs.
@@ -334,4 +344,13 @@ module job_containers {
       .then(deleteVolume)
       .then(forget)
       .expect(not(volume) and not(recorded))
+
+  run aRunnerEndingInItsCleanupBeforeANoteLosesItsVolumeTest =
+    init
+      .then(claim)
+      .then(record)
+      .then(launch)
+      .then(runnerDeletesContainer)
+      .then(end)
+      .expect(lost and volume and invariants)
 }

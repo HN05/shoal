@@ -234,6 +234,7 @@ impl Runner {
                 self.record_job_rerun(job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;
             }
+            self.record_stopping_job_containers(daemon, job).await;
             Ok(())
         };
         let stopped = (daemon
