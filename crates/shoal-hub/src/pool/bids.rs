@@ -62,8 +62,8 @@ impl Hub {
         space: &SpaceId,
         bid: Bid,
     ) -> Result<BidOutcome> {
-        if let Some(standing) = self.standing_bid(&bid.machine, space).await? {
-            return Ok(standing);
+        if let Some(settled) = self.settled_bid(&bid.machine, space).await? {
+            return Ok(settled);
         }
         let machine = bid.machine.clone();
         let (mut outcome, opened) = self.join_window(space, bid).await;
@@ -79,6 +79,22 @@ impl Hub {
             }
         }
         (outcome.await).map_err(|_| dropped())
+    }
+
+    /// How a bid of `machine` for `space` ends before it joins a window, as
+    /// [`Self::standing_bid`] says, withdrawing the machine's kept bid from
+    /// the window where it ends there: its claim goes with a loss, so the
+    /// kept bid must win nothing after a `shoal resume`.
+    pub(super) async fn settled_bid(
+        &self,
+        machine: &MemberId,
+        space: &SpaceId,
+    ) -> Result<Option<BidOutcome>> {
+        let settled = self.standing_bid(machine, space).await?;
+        if settled.is_some() {
+            self.withdraw_bid(machine, space).await;
+        }
+        Ok(settled)
     }
 
     /// How a bid of `machine` for `space` stands before it joins a window:
