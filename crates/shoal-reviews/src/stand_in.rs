@@ -406,11 +406,8 @@ impl ThreadRecords for StandInRecords {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;
         let thread = finding_thread(item, self.name, finding);
-        // Its row, which what refers to a thread names.
-        tx.execute(
-            "INSERT INTO threads(id,number) VALUES (?1,?2)",
-            rusqlite::params![thread.id, item],
-        )?;
+        // Its number, which what refers to a thread names.
+        shoal_store::test_support::seeds::thread_number(tx, thread.id, item);
         let id = thread.id;
         threads.push(thread);
         Ok(id)

@@ -1,5 +1,5 @@
-//! The records of threads and their posts, beside the number core's
-//! `threads` row gives each thread, which other schemas' tables refer to.
+//! The records of threads and their posts, beside the number core's record
+//! gives each thread, which other schemas' records refer to.
 use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,11 +18,10 @@ use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// A thread: who opened and holds it, its finding and its outcome. It
-    /// goes with core's row of the thread.
+    /// goes with core's record of the thread's number.
     pub(crate) ThreadStateKind(StoredThread) kind thread_states {
-        const REFERENCES: &'static [Reference<StoredThread>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredThread>] = &[Reference::kind::<shoal_store::thread_numbers::ThreadNumberKind>(
             "thread",
-            ("threads", "id"),
             |thread| Some(Key::new(thread.id.to_string())),
             OnRemove::Cascade,
         )];

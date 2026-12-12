@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "number": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "space_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "number"
+  ],
+  "title": "ThreadNumber",
+  "type": "object"
+}

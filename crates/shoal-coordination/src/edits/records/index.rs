@@ -12,9 +12,8 @@ use shoal_store::{Key, State, Write, log::Sequence};
 shoal_store::stored_record! {
     /// An edit entry of the log as the index keeps it.
     pub(crate) EntryKind(Indexed) kind edit_entries {
-        const REFERENCES: &'static [Reference<Indexed>] = &[Reference::table_cleared(
+        const REFERENCES: &'static [Reference<Indexed>] = &[Reference::kind_cleared::<shoal_store::thread_numbers::ThreadNumberKind>(
             "thread",
-            ("threads", "id"),
             |entry| entry.thread.map(|thread| Key::new(thread.to_string())),
             |entry| Indexed {
                 thread: None,

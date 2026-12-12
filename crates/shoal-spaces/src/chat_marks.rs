@@ -5,7 +5,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
@@ -16,7 +15,8 @@ use shoal_protocol::{
     threads::ThreadNumber,
 };
 use shoal_store::kinds::{OnRemove, Reference};
-use shoal_store::{Key, RecordedExecutionKind, Write};
+use shoal_store::thread_numbers::ThreadNumberKind;
+use shoal_store::{Key, RecordedExecutionKind, State, Write};
 
 use crate::{
     follow_ups::{FollowUp, FollowUps},
@@ -44,9 +44,8 @@ shoal_store::stored_record! {
                 |marked| Some(Key::new(marked.execution_id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::table(
+            Reference::kind::<ThreadNumberKind>(
                 "thread",
-                ("threads", "id"),
                 |marked| match marked.mark {
                     Mark::Post(thread) => Some(Key::new(thread.to_string())),
                     Mark::Alert(_) => None,
@@ -83,7 +82,7 @@ pub(crate) enum Mark {
 /// Returns what the replaced mark showed.
 fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<ChatMark>> {
     let replaced = match take(tx, execution) {
-        Some(replaced) => Some(shown(tx, &replaced)?),
+        Some(replaced) => Some(shown(&tx.state(), &replaced)?),
         None => None,
     };
     let execution_id = execution.clone();
@@ -104,7 +103,7 @@ fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMa
     let Some(mark) = take(tx, execution) else {
         return Ok(None);
     };
-    let shown = shown(tx, &mark)?;
+    let shown = shown(&tx.state(), &mark)?;
     Ok(Some((mark, shown)))
 }
 
@@ -122,10 +121,10 @@ fn answered(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId) -> Result<Fol
 }
 
 /// The thread the post goes to, or whom the alert reaches.
-fn shown(db: &Connection, mark: &Mark) -> Result<ChatMark> {
+fn shown(state: &State, mark: &Mark) -> Result<ChatMark> {
     Ok(match mark {
         Mark::Post(id) => ChatMark::Post {
-            thread: crate::threads::number_of(db, *id)?,
+            thread: crate::threads::number_of(state, *id)?,
         },
         Mark::Alert(alert) => ChatMark::Alert {
             to: alert.recipients.clone(),
@@ -156,7 +155,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 let replaced = put(tx, &turn, &mark)?;
-                let mark = shown(tx, &mark)?;
+                let mark = shown(&tx.state(), &mark)?;
                 Ok(ChatMarked { mark, replaced })
             })
             .await

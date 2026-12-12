@@ -72,6 +72,23 @@ pub fn remove_request(tx: &Write<'_>, number: ItemNumber) -> Result<()> {
     Ok(())
 }
 
+/// Delete the thread `id` with what goes with it, as a test of a thread
+/// that went needs.
+pub fn delete_thread(tx: &Write<'_>, id: i64) -> Result<()> {
+    crate::threads::delete_threads(tx, &[id])
+}
+
+/// Delete the thread numbered `number`, as a test of a number no item
+/// names needs.
+pub fn remove_thread(tx: &Write<'_>, number: ItemNumber) -> Result<()> {
+    let state = tx.state();
+    let numbered = shoal_store::thread_numbers::numbered(&state, number.space, number.item);
+    match numbered.map(|thread| thread.id) {
+        Some(id) => delete_thread(tx, id),
+        None => Ok(()),
+    }
+}
+
 /// Store `request` under its key, keeping the number a stored request with
 /// that key holds or taking a free one.
 pub fn save_request(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {

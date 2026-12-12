@@ -612,3 +612,15 @@ fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
         )),
     }
 }
+
+/// Number the thread `id` as item `number` of space 0, as a test of what
+/// refers to a thread needs.
+pub fn thread_number(db: &Write<'_>, id: i64, number: u32) {
+    let writer = crate::thread_numbers::ThreadNumberWriter::new();
+    let thread = crate::thread_numbers::ThreadNumber {
+        id,
+        space_number: None,
+        number,
+    };
+    db.put(&writer, thread);
+}

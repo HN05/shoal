@@ -17,9 +17,8 @@ use super::index::{Indexed, thread_key};
 shoal_store::stored_record! {
     /// What changed about an edit since its entry recorded it.
     pub(crate) StateKind(StoredState) kind edit_states {
-        const REFERENCES: &'static [Reference<StoredState>] = &[Reference::table_cleared(
+        const REFERENCES: &'static [Reference<StoredState>] = &[Reference::kind_cleared::<shoal_store::thread_numbers::ThreadNumberKind>(
             "thread",
-            ("threads", "id"),
             |state| state.thread_id.map(|thread| Key::new(thread.to_string())),
             |state| StoredState {
                 thread_id: None,

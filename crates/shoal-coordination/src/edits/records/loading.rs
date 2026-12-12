@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
-use rusqlite::OptionalExtension as _;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{
     code::{CodeAt, CodeState},
@@ -216,14 +215,13 @@ impl<'a> Names<'a> {
         if let Some(number) = self.threads.get(&id) {
             return Ok(*number);
         }
-        let numbered: Option<(Option<_>, Option<u32>)> = (self.db)
-            .prepare_cached("SELECT space_number,number FROM threads WHERE id=?1")?
-            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
-            .optional()?;
-        let number = match numbered {
-            Some((Some(space), Some(item))) => Some(ItemNumber { space, item }),
-            _ => None,
-        };
+        let numbered = shoal_store::thread_numbers::get(self.db.state(), id);
+        let number = numbered.and_then(|numbered| {
+            Some(ItemNumber {
+                space: numbered.space_number?,
+                item: numbered.number,
+            })
+        });
         self.threads.insert(id, number);
         Ok(number)
     }

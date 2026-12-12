@@ -2,7 +2,6 @@
 //! share one sequence, as `docs/design/coordination.md` states. A number of
 //! the other kind's item is refused, naming the command that takes it.
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Read;
 
@@ -29,10 +28,7 @@ pub fn next(read: &Read<'_>, id: &SpaceId) -> Result<ItemNumber> {
 /// The smallest item number no thread or approval request of the space
 /// numbered `space` holds.
 fn free(read: &Read<'_>, space: SpaceNumber) -> Result<u32> {
-    let mut held = read
-        .prepare_cached("SELECT number FROM threads WHERE space_number=?1")?
-        .query_map([space], |row| row.get::<_, u32>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut held: Vec<u32> = shoal_store::thread_numbers::numbers_in(read.state(), space).collect();
     held.extend(row::numbers_of(read.state(), space));
     let free = shoal_ids::numbers::smallest_free(held.into_iter().map(u64::from));
     Ok(u32::try_from(free)?)
@@ -41,11 +37,12 @@ fn free(read: &Read<'_>, space: SpaceNumber) -> Result<u32> {
 /// Whether an item of `kind` holds `number`.
 fn holds(read: &Read<'_>, kind: ItemKind, number: ItemNumber) -> Result<bool> {
     match kind {
-        ItemKind::Thread => shoal_store::exists(
-            read,
-            "SELECT 1 FROM threads WHERE space_number=?1 AND number=?2",
-            params![number.space, number.item],
-        ),
+        ItemKind::Thread => {
+            Ok(
+                shoal_store::thread_numbers::numbered(read.state(), number.space, number.item)
+                    .is_some(),
+            )
+        }
         ItemKind::Approval => Ok(row::holds_number(read.state(), number)),
     }
 }

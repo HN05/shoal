@@ -1,9 +1,8 @@
 //! Reading and writing threads and their posts: their records, with the
-//! number core's row of each thread keeps.
+//! number core's record of each thread keeps.
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     edits::MAX_ENTRIES_BYTES,
@@ -13,7 +12,8 @@ use shoal_protocol::{
         ThreadKind, ThreadSpace,
     },
 };
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::thread_numbers::{self, ThreadNumber, ThreadNumberWriter};
+use shoal_store::{Key, Read, State, Write, kind_ids};
 
 use super::journal::{self, Posted, Subject};
 use super::stored::{self, StoredPost, StoredResolution, StoredThread};
@@ -24,21 +24,21 @@ use crate::time::UnixTime;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
 
-/// The number core's row of each of the threads `ids` keeps, space 0 for
-/// one of a space without a number.
-fn numbers(db: &Connection, ids: &[i64]) -> Result<HashMap<i64, ItemNumber>> {
-    let mut statement = db.prepare_cached(
-        "SELECT id,space_number,number FROM threads WHERE id IN (SELECT value FROM json_each(?1))",
-    )?;
-    let rows = statement.query_map([serde_json::to_string(ids)?], |row| {
-        let space: Option<SpaceNumber> = row.get(1)?;
-        let number = ItemNumber {
-            space: space.unwrap_or(SpaceNumber::new(0)),
-            item: row.get(2)?,
-        };
-        Ok((row.get(0)?, number))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+/// The number core keeps for each of the threads `ids`, space 0 for one
+/// of a space without a number.
+fn numbers(state: &State, ids: &[i64]) -> HashMap<i64, ItemNumber> {
+    (ids.iter())
+        .filter_map(|id| thread_numbers::get(state, *id))
+        .map(|thread| (thread.id, item_number(thread)))
+        .collect()
+}
+
+/// The number `thread` keeps, space 0 for one of a space without a number.
+fn item_number(thread: &ThreadNumber) -> ItemNumber {
+    ItemNumber {
+        space: thread.space_number.unwrap_or(SpaceNumber::new(0)),
+        item: thread.number,
+    }
 }
 
 /// Whether `thread` has a number: whether the space it is numbered in has
@@ -230,7 +230,7 @@ pub(super) fn turns<'a>(
     selected.sort_by_key(|stored| stored.id);
     selected.dedup_by_key(|stored| stored.id);
     let ids: Vec<i64> = selected.iter().map(|stored| stored.id).collect();
-    let numbers = numbers(read, &ids)?;
+    let numbers = numbers(read.state(), &ids);
     let mut spaces = Spaces::new(read);
     let mut threads = Vec::new();
     for stored in selected {
@@ -259,10 +259,9 @@ fn speaking_times(threads: &[Thread]) -> HashMap<i64, Vec<UnixTime>> {
 }
 
 /// The number of the thread `id`.
-pub(super) fn number(db: &Connection, id: i64) -> Result<ItemNumber> {
-    numbers(db, &[id])?
-        .remove(&id)
-        .context("the thread was deleted meanwhile")
+pub(super) fn number(state: &State, id: i64) -> Result<ItemNumber> {
+    let thread = thread_numbers::get(state, id).context("the thread was deleted meanwhile")?;
+    Ok(item_number(thread))
 }
 
 /// The open threads in which the space `space` posted in its chat.
@@ -276,15 +275,8 @@ pub(super) fn open_with_chat_posts<'a>(state: &'a State, space: &SpaceId) -> Vec
 
 /// The thread core numbers `number`, while its space has that number.
 pub(super) fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<Thread>> {
-    let id: Option<i64> = read
-        .query_row(
-            "SELECT id FROM threads WHERE space_number=?1 AND number=?2",
-            params![number.space, number.item],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match id {
-        Some(id) => by_id(read, id),
+    match thread_numbers::numbered(read.state(), number.space, number.item) {
+        Some(thread) => by_id(read, thread.id),
         None => Ok(None),
     }
 }
@@ -306,7 +298,7 @@ pub(super) fn posting_file(read: &Read<'_>, file: i64) -> Result<Vec<Thread>> {
 
 /// The thread `item` of the space `space_id`.
 pub(super) fn by_item(read: &Read<'_>, space_id: &SpaceId, item: u32) -> Result<Option<Thread>> {
-    let numbers = numbers(read, &ids_of_space(read.state(), space_id))?;
+    let numbers = numbers(read.state(), &ids_of_space(read.state(), space_id));
     let found = (numbers.into_iter())
         .find(|(_, number)| number.space != SpaceNumber::new(0) && number.item == item);
     match found {
@@ -479,11 +471,7 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
 /// beside it; the thread's record ID.
 fn insert_thread_records(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
     let opener = new.opener.space();
-    tx.execute(
-        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
-        params![number.space, number.item],
-    )?;
-    let id = tx.last_insert_rowid();
+    let id = put_number(tx, number);
     stored::put(
         tx,
         StoredThread {
@@ -515,7 +503,7 @@ fn subject(read: &Read<'_>, id: i64) -> Result<Option<(Subject, bool)>> {
     let Some(stored) = stored::get(read.state(), id) else {
         return Ok(None);
     };
-    let number = numbers(read, &[id])?.remove(&id);
+    let number = numbers(read.state(), &[id]).remove(&id);
     let subject = Subject {
         space_id: stored.space_id.clone(),
         number: number.filter(|number| number.space != SpaceNumber::new(0)),
@@ -833,10 +821,14 @@ pub(super) fn reread(tx: &Write<'_>, id: i64) -> Result<Thread> {
 /// numbered in did.
 pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
     let number = item_numbers::next(&tx.read(), to)?;
-    tx.execute(
-        "UPDATE threads SET space_number=?2,number=?3 WHERE id=?1",
-        params![id, number.space, number.item],
-    )?;
+    tx.put(
+        &ThreadNumberWriter::new(),
+        ThreadNumber {
+            id,
+            space_number: Some(number.space),
+            number: number.item,
+        },
+    );
     let thread = stored::read(&tx.state(), id)?;
     let opened_here = thread.opener_id.as_ref() == Some(&thread.space_id);
     stored::put(
@@ -857,11 +849,17 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
 /// Number the threads of the space `id` by `number`, the space's number
 /// from now on; 0, a space without one, leaves them unnumbered.
 pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
-    for thread in ids_of_space(&tx.state(), id) {
-        tx.execute(
-            "UPDATE threads SET space_number=NULLIF(?2,0) WHERE id=?1",
-            params![thread, number],
-        )?;
+    let state = tx.state();
+    for thread in ids_of_space(&state, id) {
+        let numbered =
+            thread_numbers::get(&state, thread).context("a thread's record outlived its number")?;
+        tx.put(
+            &ThreadNumberWriter::new(),
+            ThreadNumber {
+                space_number: (number != SpaceNumber::new(0)).then_some(number),
+                ..numbered.clone()
+            },
+        );
     }
     Ok(())
 }
@@ -883,9 +881,22 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// for no thread from then on.
 pub(crate) fn delete(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
-        tx.execute("DELETE FROM threads WHERE id=?1", [id])?;
+        tx.remove(&ThreadNumberWriter::new(), &thread_numbers::key(*id));
     }
     Ok(())
+}
+
+/// Number a new thread `number`; the thread's record ID.
+fn put_number(tx: &Write<'_>, number: ItemNumber) -> i64 {
+    let writer = ThreadNumberWriter::new();
+    let id = kind_ids::next(tx, &writer);
+    let numbered = ThreadNumber {
+        id,
+        space_number: Some(number.space),
+        number: number.item,
+    };
+    tx.put(&writer, numbered);
+    id
 }
 
 /// Record an open question numbered `number` that the space `space`
@@ -897,11 +908,7 @@ pub(crate) fn seed(
     holder: &SpaceId,
     number: ItemNumber,
 ) -> Result<i64> {
-    tx.execute(
-        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
-        params![number.space, number.item],
-    )?;
-    let id = tx.last_insert_rowid();
+    let id = put_number(tx, number);
     stored::put(
         tx,
         StoredThread {
@@ -933,7 +940,7 @@ pub(crate) fn seed(
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn numbers_of_space(read: &Read<'_>, id: &SpaceId) -> Result<Vec<Option<u32>>> {
     let ids = ids_of_space(read.state(), id);
-    let numbers = numbers(read, &ids)?;
+    let numbers = numbers(read.state(), &ids);
     Ok((ids.iter())
         .map(|id| {
             numbers
@@ -965,14 +972,9 @@ pub(crate) fn give_to_user(tx: &Write<'_>, id: i64) -> Result<()> {
 /// opened there.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn give_to(tx: &Write<'_>, number: ItemNumber, space: &SpaceId) -> Result<()> {
-    let id: Option<i64> = tx
-        .query_row(
-            "SELECT id FROM threads WHERE space_number=?1 AND number=?2",
-            params![number.space, number.item],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(thread) = id.and_then(|id| stored::get(&tx.state(), id).cloned()) else {
+    let state = tx.state();
+    let id = thread_numbers::numbered(&state, number.space, number.item).map(|thread| thread.id);
+    let Some(thread) = id.and_then(|id| stored::get(&state, id).cloned()) else {
         return Ok(());
     };
     stored::put(

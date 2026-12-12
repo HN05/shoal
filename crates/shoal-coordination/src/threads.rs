@@ -47,8 +47,10 @@ pub use closing::{close, reopen};
 pub use delivery::Elsewhere;
 pub(crate) use post_files::PostFileKind;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use records::delete as delete_threads;
 #[cfg(test)]
-pub(crate) use records::{delete as delete_threads, give_to_user};
+pub(crate) use records::give_to_user;
 pub use records::{forget_space, number_space, renumber_alert, thread_space};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};
