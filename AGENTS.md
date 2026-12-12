@@ -11,7 +11,8 @@ decisions from proposals.
 user's daemon. Every running agent depends on it. Run development builds
 only with a temporary `--state-dir`.
 
-**Get approval before delegating.** See [Subagent approval](#subagent-approval).
+Get [approval](#subagent-approval) before delegating. Apply the
+[writing rules](#writing) to code and user-facing text from the start.
 
 ## Implementation
 
@@ -50,7 +51,7 @@ only with a temporary `--state-dir`.
 
 ### Compatibility
 
-Change types, formats and protocols freely. Reject messages and packages
+Shoal makes no backward compatibility guarantee. Reject messages and packages
 from other versions. Migrate stored records to one current representation.
 Keep no aliases, fallback readers or alternate formats.
 
@@ -67,13 +68,14 @@ file a removal issue naming the release after which the code can go.
 Follow the [functional core](docs/design/daemon.md#functional-core).
 
 1. Read a consistent snapshot in a transaction. Pass the snapshot, request
-   or event and any clock values into a pure decision function. Return
+   or event, and current time if needed, to a pure decision function. Return
    record changes and follow-ups. Keep I/O, globals, store access and
-   subsystem calls outside the decision. Leave simple plumbing in the shell.
+   subsystem calls outside the decision. Keep steps that make no
+   decisions in the shell.
 2. Apply changes in the transaction. Each writer returns its result and
    the subsystem's `#[must_use]` `FollowUps`. Return these from the
-   transaction. Run them through one service method after commit, along
-   with any other external I/O.
+   transaction. After commit, run follow-ups through a single service
+   method. Defer all other external I/O until after commit.
 3. For operations that wait between steps, persist each step before its
    effect. Treat the result as the next event. Make retries safe after a crash.
 
@@ -184,9 +186,9 @@ and never re-export those types from `shoal-forge`.
 
 Implement forge differences through traits. Use `Routes`, `SignIn` and
 `Supports` for URLs, authentication and capabilities. Use the relevant
-request trait elsewhere. Keep each implementation under `backends`. No other module
-names a specific backend. Share family behavior through blanket implementations. Never
-branch on forge kind. Read each item through its `ForgeRepo` operation.
+request trait elsewhere. Only modules under `backends` may name a specific
+backend. Share behavior within a forge family through blanket implementations.
+Never branch on forge kind. Read each item through its `ForgeRepo` operation.
 
 ### Command line
 
@@ -201,8 +203,9 @@ branch on forge kind. Read each item through its `ForgeRepo` operation.
 - Keep space operations such as `start`, `status` and `merge` at the top
   level. Put shared verbs at the top level too. Extend them to each new
   kind of linked item. Use a selector for one item, a prefix for all items
-  of that kind, or neither for all linked items. Use `view ci2765` or `watch pr`. Never insert a kind
-  word before an item. Leases name their kind as in `acquire port`.
+  of that kind, or neither for all linked items. Compare `view ci2765`,
+  `view ci` and `view`. Never insert a kind word before an item. Leases name
+  their kind as in `acquire port`.
 - Group other actions by subject, as in `pr close` and `ci ls`. Use `ls`
   or a descriptive noun for printed lists. Reserve `list` for pickers.
 
@@ -218,7 +221,7 @@ consistently.
   sentence. Repeat a noun when “it” or “there” could refer to two things.
 - Prefer precise, familiar technical terms. Say “retry delay” or “memory
   reservation” instead of describing the concept from scratch. Use plain
-  words around those terms. Read the result aloud.
+  words around those terms.
 - Name types and fields for the concepts they represent. Name functions
   for their effect or result. Make units and scope clear at the call site.
   For example, `bytes_per_job` and `minimum_build_bytes` distinguish a
@@ -228,7 +231,7 @@ consistently.
   `the_item_flags_conflict_with_what_their_space_argument_conflicts_with`.
 - In help text, lead with the action. In errors, identify what failed,
   what changed and how to recover. Before suggesting deletion, name the
-  copy the command removes and the copy the user should verify first.
+  target. If two copies exist, say which to verify and which to remove.
 - Give each section one topic. State current behavior and limits. Use an
   example when it clarifies a rule. Keep history in commits and verification
   details in the PR.
@@ -236,7 +239,7 @@ consistently.
 ### Comments
 
 Treat comments as a last resort in every file, including Rust doc comments,
-scripts, config and workflows. Before adding or keeping one, ask in order:
+scripts, config and workflows. Before adding or keeping one, ask these questions in order.
 
 1. Does it repeat the name, signature, implementation, tool manual or
    commit rationale? Delete it.
@@ -330,6 +333,9 @@ files outside the state directory.
   shared rows through its `test-support` fixtures. Never insert them by SQL.
 - Reserve daemon and binary tests for behavior across subsystems, processes
   or machines. Keep cross-subsystem tests in `shoal-daemon`.
+
+### Test size
+
 - Run integration tests in one binary per package. Add root cases under
   `tests/integration`. Split cases that each need a fresh daemon, workspace
   or repository into separate tests with a common helper. Otherwise share
@@ -465,12 +471,12 @@ filing an issue. Treat a command killed by SIGKILL as a failure.
 
 ### Broken main
 
-1. Acquire `shoal acquire resource main-broken --queue` outside chats.
+1. In a workspace, run `shoal acquire resource main-broken --queue`.
    Run `shoal issue ls --label main-broken`. Use the oldest open issue or
    create one with that label, the failing test and a log excerpt. Release
    the lease with `shoal release resource main-broken` if acquired.
-2. After creating an issue, check again for concurrent reports on other
-   machines. Link to the oldest in a comment and close your duplicate.
+2. Check again after filing. If another machine filed first, link to the
+   older issue in a comment and close your duplicate.
 3. For a blocked branch, run
    `shoal progress --add-blocker <issue> --reason "main is broken"`.
    Shoal resumes you when the issue closes. Rebase and rerun.
