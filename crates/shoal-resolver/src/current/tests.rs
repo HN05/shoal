@@ -68,7 +68,7 @@ async fn the_current_repository_is_the_space_s_else_the_checkout_s() {
 }
 
 #[tokio::test]
-async fn the_parent_is_the_current_space_s_and_a_top_level_space_has_none() {
+async fn the_parent_selector_stops_at_a_top_level_space() {
     assert_eq!(selector(scoped_to("six", None, "..").await), "s3");
     let refused = refusal(scoped_to("three", None, "..").await);
     assert!(refused.contains("s3 is top-level"), "{refused}");
@@ -78,7 +78,7 @@ async fn the_parent_is_the_current_space_s_and_a_top_level_space_has_none() {
 async fn the_parent_the_caller_does_not_read_is_refused_as_one_to_ask_for() {
     let mut daemon = stand_in();
     let six = (daemon.spaces.iter_mut()).find(|space| space.id.as_str() == "six");
-    six.unwrap().parent = Some(SpaceId::from("four".to_owned()));
+    six.unwrap().parent = SpaceId::from("four".to_owned());
     let caller = Caller::of_space(SpaceId::from("six".to_owned()));
     let refused = current_in(&daemon, &caller, None, "..").await.unwrap_err();
     assert!(

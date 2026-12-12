@@ -47,7 +47,7 @@ pub struct SpaceFacts {
     pub id: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
-    pub parent: Option<SpaceId>,
+    pub parent: SpaceId,
     pub machine: Option<MemberId>,
     pub repository: Option<RepositoryNumber>,
     pub branch: Option<String>,

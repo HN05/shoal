@@ -125,9 +125,10 @@ impl Manager {
         let own = own.as_ref();
         // A hidden task space, such as a seed build's, is in no set, as in
         // no listing.
+        let state = self.store.state();
         let mut found: Vec<SpaceFacts> = (here.iter())
             .filter(|space| !space.hidden)
-            .map(|space| facts::here(space, own, &repositories))
+            .filter_map(|space| facts::here(&state, space, own, &repositories))
             .collect();
         found.extend(view.iter().flat_map(facts::listed));
         Ok(Reached {
@@ -201,7 +202,8 @@ impl Spaces for Manager {
             };
             let own = self.own_machine().await?;
             let repositories = self.repositories.list();
-            Ok(Some(facts::here(&space, own.as_ref(), &repositories)))
+            let state = self.store.state();
+            Ok(facts::here(&state, &space, own.as_ref(), &repositories))
         })
     }
 

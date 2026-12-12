@@ -77,7 +77,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         id: SpaceId::from(id.to_owned()),
         number: SpaceNumber::new(number),
         name: id.into(),
-        parent: None,
+        parent: SpaceId::root(),
         machine: Some(MemberId::from(machine.to_owned())),
         repository: Some(RepositoryNumber::new(12)),
         branch: None,
@@ -199,7 +199,7 @@ pub(crate) fn stand_in() -> StandIn {
         ..space("three", 3, "m-one", ListStatus::Working)
     };
     let five = SpaceFacts {
-        parent: Some(three.id.clone()),
+        parent: three.id.clone(),
         links: vec![(Relation::Assigned, url(LinkKind::Issue, 7))],
         reported: Some(Reported {
             threads: vec![thread((5, 1), "five", "three")],
@@ -217,7 +217,7 @@ pub(crate) fn stand_in() -> StandIn {
         ..space("seven", 7, "m-two", ListStatus::Working)
     };
     let six = SpaceFacts {
-        parent: Some(three.id.clone()),
+        parent: three.id.clone(),
         ..space("six", 6, "m-one", ListStatus::Blocked)
     };
     let number = |space, item| ItemNumber {

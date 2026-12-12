@@ -86,9 +86,10 @@ impl Here<'_> {
 
     async fn parent(&self) -> Result<(Entity, Selector)> {
         let space = self.space(Current::Parent)?;
-        let Some(parent) = &space.parent else {
+        let parent = &space.parent;
+        if parent.is_root() {
             let message = format!(
-                "{} is top-level, below no space",
+                "{} is top-level, below space 0",
                 Selector::Space(space.number)
             );
             return Err(Refusal::new(Reason::NotFound, message).into());

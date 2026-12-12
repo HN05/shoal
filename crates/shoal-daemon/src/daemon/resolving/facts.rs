@@ -10,21 +10,25 @@ use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, Reported, Sp
 /// A space of this machine, which runs on `machine` and whose repository is
 /// one of `repositories`.
 pub(super) fn here(
+    state: &shoal_store::State,
     space: &Space,
     machine: Option<&MemberId>,
     repositories: &[Repository],
-) -> SpaceFacts {
+) -> Option<SpaceFacts> {
+    let parent = shoal_store::parent_records::link(state, &space.id)?
+        .parent_id
+        .clone();
     let repository = (space.repository_id())
         .and_then(|id| repositories.iter().find(|repository| &repository.id == id));
     let branch = (space.space_ref().worktree).and_then(|worktree| worktree.branch);
     let links = (space.links.relations().into_iter())
         .map(|(relation, item)| (relation, item.url))
         .collect();
-    SpaceFacts {
+    Some(SpaceFacts {
         id: space.id.clone(),
         number: space.number,
         name: space.name.clone(),
-        parent: space.parent.as_ref().map(|parent| parent.id.clone()),
+        parent,
         machine: machine.cloned(),
         repository: repository.map(|repository| repository.number),
         branch: branch.map(|branch| branch.to_string()),
@@ -32,7 +36,7 @@ pub(super) fn here(
         status: ListStatus::of(space),
         links,
         reported: None,
-    }
+    })
 }
 
 /// The spaces of the other machines that `view` lists, with the starts
@@ -65,7 +69,7 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         id: space.id.clone(),
         number: space.number,
         name: space.name.clone(),
-        parent: Some(space.parent.clone()),
+        parent: space.parent.clone(),
         machine: Some(listed.machine.clone()),
         repository,
         branch: branch.map(|branch| branch.to_string()),

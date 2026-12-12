@@ -34,7 +34,7 @@ impl Graph {
     }
 
     pub fn children(&self, id: &SpaceId) -> Vec<&SpaceFacts> {
-        let below = |space: &&SpaceFacts| space.parent.as_ref() == Some(id);
+        let below = |space: &&SpaceFacts| &space.parent == id;
         self.spaces.iter().filter(below).collect()
     }
 
