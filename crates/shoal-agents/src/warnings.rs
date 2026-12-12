@@ -253,12 +253,12 @@ pub fn cpu(settings: &Overload) -> Warning {
 pub fn disk(settings: &Overload, available: &str) -> Warning {
     Warning {
         load: format!(
-            "Low disk space ({available}). Shoal stops agents and tracked commands when free space falls below {} GiB.",
+            "Low disk space ({available}). Below {} GiB, Shoal stops agents and tracked commands.",
             settings.disk.stop_free_gib,
         ),
         holding: 0,
         remedy: Some(format!(
-            "In your own worktree, remove only entire unused build output directories or use the build tool's clean command. Avoid large downloads. Leave other worktrees and Shoal's {} and {} directories untouched.",
+            "Limit cleanup to your worktree. Use the build tool's clean command or delete whole unused build output directories. Avoid large downloads. Leave Shoal's {} and {} untouched.",
             Contents::Caches.directory(),
             Contents::Seed.directory(),
         )),
