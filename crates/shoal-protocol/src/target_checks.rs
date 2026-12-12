@@ -1,4 +1,6 @@
+mod completion;
 use crate::space_names::SpaceName;
+pub use completion::CompletionEvent;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_selectors::Selector;
 
@@ -41,8 +43,7 @@ pub enum TargetCheck {
     /// A space where an agent or command runs. The request acts on nothing
     /// in another.
     RunningSpace,
-    /// A ready workspace or a chat that recorded its completion.
-    DoneSpace,
+    Completion(CompletionEvent),
     HeldSpace,
     MarkedSpace,
     StackedWorkspace,
@@ -63,6 +64,7 @@ pub enum Observation {
 #[derive(Debug)]
 pub enum Verdict {
     Wait(WorkspaceState),
+    CheckEffects,
     Needs(Observation),
     Accepted,
     /// Refused for a reason worth showing, such as its state.
@@ -77,7 +79,7 @@ impl Verdict {
     pub fn require(self) -> Result<()> {
         match self {
             Self::Needs(what) => anyhow::bail!("missing observation: {what:?}"),
-            Self::Wait(_) | Self::Accepted | Self::Lacking(None) => Ok(()),
+            Self::CheckEffects | Self::Wait(_) | Self::Accepted | Self::Lacking(None) => Ok(()),
             Self::Refused(error) | Self::Lacking(Some(error)) => Err(error),
         }
     }
@@ -109,7 +111,7 @@ impl TargetCheck {
             | Self::LinkingSpace
             | Self::LinkingWorkspace
             | Self::CheckpointedWorkspace
-            | Self::DoneSpace => true,
+            | Self::Completion(_) => true,
         }
     }
 
@@ -136,7 +138,7 @@ impl TargetCheck {
             Self::LinkingWorkspace => workspace(space, |w| linking(w.state)),
             Self::CheckpointedWorkspace => workspace(space, |w| checkpointed(w.state)),
             Self::RunningSpace => present(space.space_state.live()),
-            Self::DoneSpace => done_space(space),
+            Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),
             Self::StackedWorkspace => workspace(space, |w| present(w.base_workspace.is_some())),
@@ -239,14 +241,6 @@ pub fn checkpointed(state: WorkspaceState) -> Verdict {
         state => Verdict::Refused(anyhow::anyhow!(
             "workspace is {state}; take a checkpoint once that operation finishes"
         )),
-    }
-}
-
-/// Only a ready workspace or a chat withdraws its completion.
-fn done_space(space: &Space) -> Verdict {
-    match space.done() {
-        true => ready_space(space),
-        false => Verdict::Lacking(None),
     }
 }
 

@@ -10,23 +10,20 @@ fn workspace(state: WorkspaceState) -> Space {
 #[test]
 fn setup_is_refused_where_work_other_than_the_callers_runs() {
     let setup = TargetCheck::SetupWorkspace;
-    let idle = Facts {busy:Some(HashSet::new()), ..Facts::default()};
+    let idle = Facts {
+        busy: Some(HashSet::new()),
+        ..Facts::default()
+    };
     let failed = workspace(WorkspaceState::Failed);
-    assert!(matches!(
-        idle.judge(setup, &failed),
-        Verdict::Accepted
-    ));
-    assert!(Facts::default().judge(setup,&failed).require().is_err());
+    assert!(matches!(idle.judge(setup, &failed), Verdict::Accepted));
+    assert!(Facts::default().judge(setup, &failed).require().is_err());
     let busy = Facts {
         busy: Some([failed.id.clone()].into()),
         ..Facts::default()
     };
     assert!(matches!(busy.judge(setup, &failed), Verdict::Refused(_)));
     let preparing = workspace(WorkspaceState::Preparing);
-    assert!(matches!(
-        idle.judge(setup, &preparing),
-        Verdict::Accepted
-    ));
+    assert!(matches!(idle.judge(setup, &preparing), Verdict::Accepted));
     let removing = idle.judge(setup, &workspace(WorkspaceState::Removing));
     assert!(matches!(removing, Verdict::Refused(_)));
 }
@@ -62,4 +59,23 @@ fn entering_leaves_out_a_space_whose_directory_is_missing() {
         directories.judge(enter, &space),
         Verdict::Accepted
     ));
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+    #[test]
+    fn completion_defers_repeats_only_when_recorded_work_would_stay_the_same(
+        cleanup:bool, previous:bool, blocked:bool, waiting:bool
+    ) {
+        use shoal_protocol::space_state::Claim;
+        let mut space=workspace(WorkspaceState::Ready);
+        shoal_protocol::test_support::finish(&mut space);
+        let state=&mut space.space_state;
+        state.work.done.as_mut().unwrap().cleanup=previous;
+        state.work.blocked=blocked;
+        if waiting {state.retention.push(Claim::WaitingThread);}
+        let event=TargetCheck::Completion(CompletionEvent::Mark{cleanup});
+        let deferred=matches!(event.judge(&space),Verdict::CheckEffects);
+        proptest::prop_assert_eq!(deferred,previous==cleanup && !blocked && !waiting);
+    }
 }

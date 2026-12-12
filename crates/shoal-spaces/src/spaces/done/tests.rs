@@ -507,3 +507,41 @@ async fn an_unsettled_pooled_space_cannot_be_marked_done() {
     assert!(error.contains("recorded again"), "{error}");
     assert_eq!(manager.spaces.completion(&chat.id).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn completion_refuses_a_workspace_that_failed_after_dispatch() {
+    use shoal_protocol::{state::WorkspaceState, target_checks::TargetCheck};
+    let (manager, workspace) = fixture().await;
+    let space = Space::from(workspace);
+    let event = TargetCheck::Completion(CompletionEvent::Mark { cleanup: false });
+    event.judge(&space).require().unwrap();
+    manager
+        .spaces
+        .set_state(&space.id, WorkspaceState::Failed, None)
+        .await
+        .unwrap();
+    let result = manager
+        .spaces
+        .persist_completion(
+            &space,
+            &shoal_protocol::test_support::completion(),
+            Request {
+                keep_demos: false,
+                runs_hook: false,
+            },
+        )
+        .await;
+    let error = result
+        .err()
+        .expect("stale completion succeeded")
+        .to_string();
+    assert!(error.contains("shoal setup"), "{error}");
+    assert!(
+        manager
+            .spaces
+            .completion(&space.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

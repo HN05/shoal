@@ -13,6 +13,7 @@ use super::super::{
 };
 use crate::protocol::{AssignmentMethod, Body};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::target_checks::CompletionEvent;
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -76,8 +77,11 @@ pub(super) async fn handle(
 impl Checked for AssignmentMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::MarkDone { .. } | Self::DiscardStoppedAgent { .. } => Some(TargetCheck::Space),
-            Self::UndoDone { .. } => Some(TargetCheck::DoneSpace),
+            Self::MarkDone { done, .. } => Some(TargetCheck::Completion(CompletionEvent::Mark {
+                cleanup: done.cleanup,
+            })),
+            Self::DiscardStoppedAgent { .. } => Some(TargetCheck::Space),
+            Self::UndoDone { .. } => Some(TargetCheck::Completion(CompletionEvent::Undo)),
             Self::ClearReady { .. } => Some(TargetCheck::MarkedSpace),
             Self::MarkReady { .. } => Some(TargetCheck::ReadySpace),
             Self::ChangeStoppedPermissions { .. } => None,

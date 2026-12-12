@@ -174,7 +174,9 @@ pub fn judged(
 /// A request that names no space takes any.
 fn offer(check: Option<TargetCheck>, space: &Space, facts: &Facts) -> Offer {
     match check.map(|check| facts.judge(check, space)) {
-        None | Some(Verdict::Accepted | Verdict::Wait(_)) => Offer::Accepted,
+        None | Some(Verdict::Accepted | Verdict::CheckEffects | Verdict::Wait(_)) => {
+            Offer::Accepted
+        }
         Some(Verdict::Refused(error)) => Offer::Refused {
             reason: format!("{error:#}"),
         },

@@ -37,6 +37,20 @@ impl Presence {
         }
     }
 
+    pub fn workspace(self) -> Option<WorkspaceState> {
+        match self {
+            Self::Ready => Some(WorkspaceState::Ready),
+            Self::Preparing => Some(WorkspaceState::Preparing),
+            Self::Stopping => Some(WorkspaceState::Stopping),
+            Self::Updating => Some(WorkspaceState::Updating),
+            Self::Reconciling => Some(WorkspaceState::Reconciling),
+            Self::Restoring => Some(WorkspaceState::Restoring),
+            Self::Removing => Some(WorkspaceState::Removing),
+            Self::Failed => Some(WorkspaceState::Failed),
+            Self::Moving { .. } => None,
+        }
+    }
+
     pub fn moved_away(self) -> bool {
         self == Self::Moving {
             phase: MovePhase::Delivered,

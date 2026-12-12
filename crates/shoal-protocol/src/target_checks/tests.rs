@@ -5,6 +5,7 @@ fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
     let mut workspace = crate::test_support::workspace("w1", "r1", "fix", path);
     workspace.repository.worktree.state = state;
+    workspace.space_state = SpaceState::of(&crate::space_state::SpaceSnapshot::workspace(state));
     Space::from(workspace)
 }
 
@@ -135,7 +136,7 @@ fn a_stop_leaves_a_stopped_space_to_its_handler() {
 
 #[test]
 fn withdrawing_completion_takes_a_done_space_that_is_ready_or_a_chat() {
-    let check = TargetCheck::DoneSpace;
+    let check = TargetCheck::Completion(CompletionEvent::Undo);
     assert!(matches!(
         check.judge(&workspace(WorkspaceState::Ready)),
         Verdict::Lacking(None)

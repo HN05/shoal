@@ -8,6 +8,7 @@ use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::target_checks::CompletionEvent;
 use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
@@ -18,13 +19,30 @@ use crate::{
     model::{Completion, HandedBack, Space},
     time::UnixTime,
     {
-        item_numbers::ItemNumber, notifications::AlertKind, progress, store::require_ready_space,
-        threads, workspace_files::Attacher,
+        item_numbers::ItemNumber, notifications::AlertKind, progress, threads,
+        workspace_files::Attacher,
     },
 };
 use decide::{Recorded, Request};
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector, threads::CloseCause};
 use shoal_refs::CommitId;
+
+fn check_completion(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space: &Space,
+    event: CompletionEvent,
+) -> Result<()> {
+    let state = tx.state();
+    ensure!(
+        shoal_store::spaces::is_workspace(&state, &space.id)
+            || shoal_store::spaces::is_chat(&state, &space.id),
+        "no space {}",
+        space.id
+    );
+    let current = super::snapshot::state(&tx.read(), records, &space.id)?;
+    event.judge(space, &current).require()
+}
 
 impl Spaces {
     /// Records `done` at the HEAD of where the space's agent works, then
@@ -66,7 +84,7 @@ impl Spaces {
             .store
             .write(move |tx| {
                 let id = &undone.id;
-                require_ready_space(&tx.state(), id)?;
+                check_completion(tx, records.as_ref(), &undone, CompletionEvent::Undo)?;
                 let taken = take_completion(tx, id)?;
                 let reopened = reopen_threads(tx, records.as_ref(), id)?;
                 decide::undone(&undone, taken, reopened)
@@ -191,7 +209,14 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                require_ready_space(&tx.state(), &space.id)?;
+                check_completion(
+                    tx,
+                    records.as_ref(),
+                    &space,
+                    CompletionEvent::Mark {
+                        cleanup: completion.cleanup,
+                    },
+                )?;
                 let recorded = apply_completion(tx, records.as_ref(), &space.id, &completion, now);
                 decide::done(&space, &completion, recorded?, request)
             })

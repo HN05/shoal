@@ -16,8 +16,15 @@ pub struct Facts {
 impl Facts {
     pub fn judge(&self, check: TargetCheck, space: &Space) -> Verdict {
         match check.judge(space) {
-            Verdict::Needs(Observation::OtherExecutions) if self.busy.is_none() => Verdict::Needs(Observation::OtherExecutions),
-            Verdict::Needs(Observation::OtherExecutions) if self.busy.as_ref().is_some_and(|ids|ids.contains(&space.id)) => {
+            Verdict::Needs(Observation::OtherExecutions) if self.busy.is_none() => {
+                Verdict::Needs(Observation::OtherExecutions)
+            }
+            Verdict::Needs(Observation::OtherExecutions)
+                if self
+                    .busy
+                    .as_ref()
+                    .is_some_and(|ids| ids.contains(&space.id)) =>
+            {
                 let number = space.number;
                 Verdict::Refused(anyhow::anyhow!(
                     "workspace {space} runs work; setup runs once it ends, which shoal stop {number} does",
