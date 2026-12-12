@@ -15,17 +15,20 @@ use shoal_store::test_support::seeds;
 use crate::{
     config::permissions::PermissionsConfig,
     daemon::{
+        Manager,
         agent_service::tests::queue::{create, register},
         item_numbers::ItemNumber,
         spaces,
         test_support::{self, configure},
     },
 };
-use shoal_hub::test_support::{join_stand_in, keep_reporting};
+use shoal_hub::test_support::{Linked, join_stand_in, keep_reporting};
 use shoal_protocol::hub::directory::Report;
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::LaunchAnswer;
+use std::sync::Arc;
+use tokio::task::JoinHandle;
 
 /// Record a chat `id` as a new space is, and its number.
 fn record(
@@ -329,17 +332,11 @@ fn renumbering_answer(report: Report) -> Numbering {
     }
 }
 
-#[tokio::test]
-async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it() {
-    let (root, manager) = test_support::manager().await;
-    configure(
-        &manager,
-        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
-         [agents.claude]\ncommand = ['sh']\n",
-    )
-    .await;
-    let repo = register(&manager, &root, "repo").await;
-    let blocker = create(&manager, &repo, "blocker").await;
+/// Join `manager`'s daemon, without a spare, to a stand-in for the hub
+/// that answers each report as [`renumbering_answer`] does, and report to
+/// it until the returned task is aborted. The link lasts as long as the
+/// returned [`Linked`].
+async fn join_renumbering_hub(manager: &Arc<Manager>) -> (Linked, JoinHandle<()>) {
     // A member without a spare numbers a space above its highest.
     (manager.store)
         .write(|tx| keep_spares(tx, &Numbering::default()))
@@ -355,6 +352,21 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
         let (manager, calls) = (manager.clone(), link.opener.clone());
         async move { keep_reporting(&manager.hub, &*manager, &calls).await }
     });
+    (link, reporting)
+}
+
+#[tokio::test]
+async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it() {
+    let (root, manager) = test_support::manager().await;
+    configure(
+        &manager,
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n",
+    )
+    .await;
+    let repo = register(&manager, &root, "repo").await;
+    let blocker = create(&manager, &repo, "blocker").await;
+    let (_link, reporting) = join_renumbering_hub(&manager).await;
 
     let launch = Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -381,4 +393,22 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     let kept = manager.spaces.space(&selector).await.unwrap().number;
     assert_eq!(launched.space.number, kept);
     assert!(kept.get() > 100, "the hub renumbered it, to {kept:?}");
+}
+
+#[tokio::test]
+async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_number() {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let (_link, reporting) = join_renumbering_hub(&manager).await;
+    let space = create(&manager, &repo, "space").await;
+    let listed = manager.hub.listed(&space.id).await;
+
+    let kept = (manager.hub)
+        .kept_number(&*manager, &space.id, space.number)
+        .await
+        .unwrap();
+    reporting.abort();
+
+    assert!(listed, "the stand-in took a report of the space");
+    assert_eq!(kept.get(), space.number.get() + 100);
 }

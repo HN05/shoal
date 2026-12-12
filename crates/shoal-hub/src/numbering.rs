@@ -164,10 +164,10 @@ impl Hub {
     }
 
     /// The number this machine's space `id`, which took `number` here,
-    /// keeps across the hub. Where the hub may still give it another, that
-    /// is the one it has once this machine took the hub's answer to a
-    /// report of it; `number` should the hub not answer in time, or the
-    /// space be gone.
+    /// keeps across the hub: the one it has now, which an answer of the hub
+    /// may have given it. Where the hub may still give it another, that is
+    /// the one it has once this machine took the hub's answer to a report
+    /// of it. `number` should the space be gone.
     pub async fn kept_number(
         &self,
         daemon: &dyn Daemon,
@@ -177,10 +177,9 @@ impl Hub {
         let unsettled = self.reaches_other_machines(daemon)
             && !self.reported.took_space(id)
             && may_renumber(&self.store.state(), number);
-        if !unsettled {
-            return Ok(number);
+        if unsettled {
+            self.listed(id).await;
         }
-        self.listed(id).await;
         Ok(self.number_here(id).await?.unwrap_or(number))
     }
 
