@@ -1,88 +1,73 @@
 # Reviewing Shoal
 
-This brief says how to review a pull request to Shoal. It states no rule of its
-own: `AGENTS.md` holds the rules for writing, testing and documenting code, and
-`docs/design/` the product decisions, one file per subsystem. A code audit
-follows [`.shoal/rules/audit.md`](../.shoal/rules/audit.md) instead.
+Use this brief for pull requests. For repository-wide audits, follow the
+[audit instructions](../.shoal/rules/audit.md).
 
-## Read the rules first
+## Establish scope
 
-- Read `AGENTS.md` whole before the diff. Its Implementation section governs
-  the code, Validation the tests and Documentation the documents and comments.
-- Read `docs/design/overview.md` for Shoal's purpose, its architecture and
-  the core terms, and for the reasons it accepts for refusing a request.
-- For each subsystem the diff touches, read that subsystem's file in
-  `docs/design/`. Each file opens with a sentence that says what it covers.
-  Check the change against every decision the file states, not only those the
-  PR names.
-- Read the code around each change and its callers before you judge it.
+Read [AGENTS.md](../AGENTS.md) in full before the diff. Read the
+[overview](../docs/design/overview.md) and each affected subsystem's
+design. Separate decisions from proposals. Check the PR's intent against
+the design and flag unresolved choices as questions.
 
-## What to check
+Read the full diff on every pass. Compare with the base, follow callers
+and check tests. Focus on problems the change introduces or exposes and
+rules that apply when extending existing code.
 
-Check the diff in this order, which is also the order of weight.
+- **First review.** Complete every check before reporting. When one case
+  fails, check sibling paths, variants and platforms. Report all independent
+  defects together. Keep each finding brief.
+- **Follow-up.** Start with changes since the last review. Read prior replies,
+  verify fixes and look for regressions. Reopen settled points only with
+  new evidence. Still report missed defects in the current diff.
 
-1. **Function abstraction.** Apply `AGENTS.md`'s rule that every function
-   stays at one abstraction level. A violation blocks the PR even when the
-   behavior is correct and the tests pass. Judge the responsibility boundary,
-   not the length or the number of helpers.
-2. **Behavior against its design file.** Find what the change does that its
-   design file decides, and check that the code does that. When they differ,
-   either the code is wrong or the PR must edit the sentence that states the
-   decision; report which. A change in behavior without that edit is a
-   finding too.
-3. **User work and recorded ownership.** Give most weight to a change that
-   could lose or damage the user's work, signal a process whose identity was
-   not verified, break the ownership Shoal records, release a lease early or
-   corrupt the store. Follow its failure, cancellation and restart paths. A
-   new path that deletes a directory, stops a process or changes a simulator
-   without the checks its design file requires blocks the PR.
-4. **The code rules.** Check the rest of `AGENTS.md`'s Implementation
-   section: compatibility, daemon code, Git, crates and the command line.
-   Check an entry the diff adds to `scripts/crate_dependencies.toml` against
-   the Crates rules, not only against the CI check that reads it.
-5. **Scope and permissions.** The daemon decides what a caller may do, and
-   `docs/design/permissions.md` says what each caller may do. Scope is
-   cooperative, not a security boundary: judge a change by whether it keeps
-   that cooperation, not by whether a hostile process could get around it.
-6. **Chats.** A change that adds or extends a feature that coordinates or
-   communicates needs the chat case, as `AGENTS.md` and
-   `docs/design/chats.md` state, or a PR that says why it cannot apply.
-7. **Tests.** Check them against `AGENTS.md`'s Validation section: isolation,
-   time, test size, where a test goes and what a test asserts. A test that
-   cannot catch a behavior regression is a finding.
-8. **Clarity.** Apply [Reviewing clarity](../AGENTS.md#reviewing-clarity)
-   to changed identifiers, test names, comments, CLI messages, docs and the
-   PR description. Read the code without its comments first. Check whether
-   the names convey the behavior. Then check each comment and document
-   against the Documentation section, including where each fact belongs.
-9. **Delivery.** Check the PR description against `AGENTS.md`'s Pull
-   requests and Terminal recordings rules.
+## Check the change
 
-These `AGENTS.md` guidelines are advisory, not blocking: one responsibility
-per module, tests in a sibling `tests.rs`, and integrations that implement
-callbacks for what they do differently.
+1. **Abstraction.** Identify each function's responsibility. If orchestration
+   implements a lower-level step, name the step to extract. This blocks
+   even when tests pass. Length alone proves nothing.
+2. **Behavior and ownership.** Compare implementation and design. Identify
+   which needs correction. Trace errors, cancellation and restart. Block
+   unsafe deletion, unverified process signals, missing simulator checks,
+   premature lease release and risks to user work or stored state.
+3. **Boundaries.** Apply the [implementation rules](../AGENTS.md#implementation),
+   including dependency changes that pass CI. Check daemon authorization
+   under [cooperative scope](../docs/design/permissions.md). Check coordination
+   and communication features for chat support or a reason they cannot apply.
+4. **Compatibility.** Check wire versions and migrations. Skip quirks
+   confined to older processes that survived an upgrade unless
+   [compatibility rules](../AGENTS.md#compatibility) require support.
+   Still flag broken migrations, data loss and failures between supported peers.
+5. **Tests.** Apply [Validation](../AGENTS.md#validation). Identify the
+   regression each test can catch. Check missing cases, isolation, timing,
+   property tests and spec replay. For external protocols, compare behavior
+   with available examples or conformance cases.
+6. **Clarity.** Apply [Writing](../AGENTS.md#writing) to the diff and PR
+   description. Read identifiers and tests without comments first. Can you
+   tell what a value measures and which outcome the test expects? Apply
+   [the comment rules](../AGENTS.md#comments) to docstrings too. Flag
+   redundant narration. If a comment supplies missing meaning, ask for a
+   clearer name, type or operation.
+7. **User guidance.** Read help, errors and docs against actual behavior.
+   Can the user identify the target, result and safe next step? Block unsafe
+   recovery advice. Check the PR template, issue links and required
+   [recordings](../AGENTS.md#terminal-recordings).
 
-## How to report
+## Rank and report
 
-- Anchor each finding to the file and line it concerns.
-- Name the rule the code breaks and where it is stated: an `AGENTS.md`
-  section or a file in `docs/design/`. A finding no stated rule backs is a
-  bug report: give the input or state, and the wrong result it leads to.
-- Say whether the finding blocks the PR or is advisory.
-- Report one finding per cause. When the same cause recurs in the diff, name
-  each place in that one finding.
-- Report only what you checked in the code. Say what you could not check
-  instead of guessing.
-- When a design file or `AGENTS.md` is unclear about a case the diff meets,
-  say so in the finding, so the rule can be made clearer.
+- **blocker** — Show a reachable bug, risk to user work or clear violation
+  of a mandatory rule. For a race, show a realistic sequence of events,
+  why existing guards fail and what goes wrong.
+- **should-fix** — Explain a coverage gap, maintenance cost or
+  [ambiguity](../AGENTS.md#reviewing-clarity). Rate races requiring exceptional
+  timing at most should-fix. State the timing and impact. Skip speculation.
+- **nit** — Use sparingly for optional improvements. Skip personal wording
+  preferences, document length, formatting, import order and commit history.
 
-## Do not bother with
+Module organization, sibling test files and integration callbacks are
+advisory on their own. Assess any resulting bug separately.
 
-- Formatting and import order, which rustfmt and Clippy check in CI.
-- A restatement of what the change does.
-- A style preference that no rule in `AGENTS.md` backs.
-- The commit history: how the PR splits into commits, their sizes and their
-  messages.
-- Personal wording preferences or document length alone.
-- An old representation a change drops: Shoal promises earlier versions no
-  compatibility, as `AGENTS.md` states.
+Anchor each finding to a relevant line. Cite the rule or give the input
+and wrong result. Explain the consequence and the smallest correction.
+Group repeated instances by cause and name the affected locations.
+Identify gaps in the evidence or rules instead of guessing.

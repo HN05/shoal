@@ -29,6 +29,9 @@ Get [approval](#subagent-approval) before delegating. Apply the
   you discover. Put tests in a sibling `tests.rs` via `#[cfg(test)] mod tests;`.
 - Prefer pure functions where practical. Pass state explicitly. Use types
   that reject unknown values for closed sets such as lifecycle states.
+- Before adding synchronization or persistent state for a race, trace
+  a realistic sequence of events and its impact. Prefer a simple guard
+  when it suffices. Avoid complex fixes for speculative timing windows.
 - Before stopping, discarding or deleting anything, build a plan without
   side effects. Only a method that takes the plan may act on it. See
   `shoal move`'s `Planned`.
