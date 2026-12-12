@@ -291,141 +291,84 @@ unclear code, request a change to the code. Skip equivalent word choices.
 
 ### Checks
 
-`.shoal.toml`'s `[commands]` define the checks. Run `shoal run fmt -- --check`,
-`shoal run lint` and `shoal run test` for Rust changes. Add `shoal run doctest`
-when a change touches doc tests.
-
-A change that moves a region of a space's state, which
-`docs/design/states.md` describes, in a new way, such as with a new event or
-guard, changes the spec that models it in the same commit.
-[`docs/design/states.md`](docs/design/states.md#the-spec) says where specs
-live. Check a spec with `python3 scripts/check_specs.py`, as CI's
-`spec (quint)` job does. A change to a spec with a corpus of traces rewrites
-it with `python3 scripts/spec_traces.py corpus <spec>` in the same commit.
-
-`shoal run test-affected` runs only the tests a branch's commits can affect,
-through the nextest filterset CI runs, which `scripts/affected_packages.py`
-prints. Unlike `-p`, a filterset builds with the workspace's features, so the
-build's dependencies do not rebuild.
-
-Dev and test builds keep only line tables, which give backtraces file and
-line. A debugger session that needs local variables builds with
-`CARGO_PROFILE_DEV_DEBUG=full`, which test builds inherit.
+Use the commands in `.shoal.toml`. For Rust, run `shoal run fmt -- --check`,
+`shoal run lint` and `shoal run test`. Add `shoal run doctest` for doctest
+changes. Push without waiting for the full suite locally. CI verifies the
+branch. For a focused run, `shoal run test-affected` uses CI's nextest
+filter and workspace features. To debug local variables, build with
+`CARGO_PROFILE_DEV_DEBUG=full`.
 
 ### Isolation
 
-- Test in temporary state directories and repositories. Leave out the
-  launching environment's Shoal variables, configuration locations and Git
-  repository variables, and any repository above the temporary directory. A
-  test binary that starts Git does this with `prepare_test_process!` at its
-  root.
-- Never install persistent OS services or change real user workspaces as a
-  side effect of tests. Simulator tests use an isolated xcrun fixture and never
-  touch the user's own simulator devices.
-- Nextest runs every test in a process of its own, so a lock in a test
-  binary's memory keeps no tests apart. Tests that must not overlap take a lock
-  other processes see, such as a file lock, and join a test group with
+- Use temporary repositories and state directories. Exclude inherited
+  Shoal variables, config paths, Git repository variables and parent
+  repositories. Put `prepare_test_process!` at the root of test binaries
+  that start Git. Resolve executable paths at runtime because CI relocates
+  builds.
+- Never install persistent services or alter user workspaces or devices
+  in tests. Use the isolated xcrun fixture for simulators.
+- Nextest runs each test in a separate process. For mutually exclusive
+  tests, take an interprocess lock and assign a group with
   `max-threads = 1` in `.config/nextest.toml`.
-- Code that tests run reads paths at run time, never one the build compiled
-  in, such as `env!("CARGO_BIN_EXE_shoal")`: CI starts from a seed build made
-  in another directory.
 
 ### The user's Shoal
 
-The user's daemon serves every running agent: never stop, restart or reinstall
-it. Run development builds only with a temporary `--state-dir`. A debug build
-refuses the user's state directory, and writes to the user's config directory,
-unless `SHOAL_DEV_USER_FILES=1`.
-
-- Code writes the global config and the files beside it through `config_file`,
-  and tests through `test_support`. Both refuse that directory in unit tests,
-  whatever they inherit.
-- Code that changes user-level files outside the state directory checks
-  `build::changes_user_files`, so debug builds leave those files to the
-  installed Shoal.
+Debug builds reject the user's state directory and block writes to the
+user's config directory unless `SHOAL_DEV_USER_FILES=1`. Route global
+config and adjacent file writes through `config_file` or, in tests,
+`test_support`. Both must reject that directory in unit tests regardless
+of environment. Check `build::changes_user_files` before changing user
+files outside the state directory.
 
 ### Where a test goes
 
-Test each behavior at the lowest level that shows it. A unit test over a
-function's inputs runs in milliseconds. A test that starts a daemon, a hub or
-the binary takes far longer, and fails for more reasons than the code it
-covers.
-
-- Test a decision where it is made. A function that decides an outcome, such
-  as a policy over a closed set, a validation or a refusal, gets tests over its
-  inputs in its own crate. So does a function that renders output for people.
-- A test through the daemon or the binary does not replace those tests. Keep
-  such a test for what crosses subsystems, processes or machines.
-- A change that adds a case to a decision or a rendering, such as a variant, a
-  branch or a field it prints, adds a test for that case.
+- Test at the lowest level that demonstrates the behavior. Unit test
+  every decision and rendering case in its own crate, including new fields
+  and refusals. Test pure decisions directly without a store or daemon.
+- Test subsystem services with a temporary store, stand-ins for interfaces
+  the test uses and `Absent` for the rest. Outside `shoal-store`, seed
+  shared rows through its `test-support` fixtures. Never insert them by SQL.
+- Reserve daemon and binary tests for behavior across subsystems, processes
+  or machines. Keep cross-subsystem tests in `shoal-daemon`.
+- Run integration tests in one binary per package. Add root cases under
+  `tests/integration`. Split cases that each need a fresh daemon, workspace
+  or repository into separate tests with a common helper. Otherwise share
+  a fixture.
 
 ### Specs and property tests
 
-- A state machine whose bugs come from the order of its steps, across
-  processes, machines or restarts, gets a Quint spec. No Rust test keeps a
-  second model of it.
-- A spec whose actions stand for pure decisions replays its corpus of traces
-  against them. An action the spec gains gets its entry in the replay.
-- A pure function over rich data, such as a decision, a derived state, a
-  parser or a round-trip, gets property tests where a rule holds for every
-  input. Examples stay for the cases that pin an outcome.
-- A property test runs with `shoal-core`'s `test_support::properties::config`,
-  which fixes its cases and its seed. Commit the regression file a failure
-  writes beside the test.
-- A generator of a type other crates' tests use lives behind the
-  `test-support` feature of the crate that owns the type.
+Model order-sensitive behavior across processes, machines or restarts in
+[Quint](docs/design/states.md#the-spec). Never duplicate the model in Rust.
+Update the spec in the same commit as a new state transition, event or guard.
+Run `python3 scripts/check_specs.py`. If the spec has a trace corpus,
+regenerate it with `python3 scripts/spec_traces.py corpus <spec>` in that
+commit. Replay traces against pure decisions and cover every new action.
 
-[`docs/design/states.md`](docs/design/states.md#specs-and-property-tests)
-gives the reasons.
+For pure functions over rich inputs, test general invariants with
+[property tests](docs/design/states.md#specs-and-property-tests). Keep
+examples for specific outcomes. Use `shoal-core`'s
+`test_support::properties::config` for reproducible runs. Commit regression
+files. Put shared generators behind the owning crate's `test-support`.
 
 ### What a test asserts
 
-A test exists to catch a behavior regression. Assert what the code computes or
-decides: the values it puts into text, which outcome or refusal it chooses, and
-the state it leaves. Persisted and protocol representations are behavior and
-keep their tests. Leave out:
+Assert decisions, computed output, resulting state and persisted or wire
+representations. For literal text, match only enough to distinguish outcomes.
+Skip duplicate paths, restated constants, defaults, lookup tables and
+guarantees from derives, Rust or dependencies.
 
-- prose the code spells out as a literal, such as a prompt's, help text's or
-  message's wording, beyond the fragment that tells one outcome from another,
-- a restated constant, default or lookup table,
-- what a derive, the language or a dependency guarantees,
-- a path another test covers.
-
-A failing assertion shows what it checked, as text a reader of the log can
-follow. An `assert!` that searches text passes that text as its message. It
-shows a command's output through `test_support::printed`, never with `{:?}`,
-which lists its bytes. CI's `scripts/check_assert_messages.py` refuses an
-`assert!` over `.contains(` without a message.
+Show the checked value on failure. Pass the searched text as the message
+to `assert!`. Render command output with `test_support::printed`.
 
 ### Time
 
-A test must not depend on runner speed. Never assert that work finishes within
-a wall-clock duration, or race it against a short real timeout. Assert the
-outcome and the applied limit, drive time with a paused Tokio clock, or wait on
-an explicit signal.
+Use signals or a paused Tokio clock. Observe the state the next step
+reads and wait for evidence that can only follow the event. A child's file
+cannot prove the daemon recorded its start.
 
-- Give limits that should not trigger generous values. Test a limit that
-  should trigger with work that cannot finish.
-- Real timeouts are generous hang guards, never the behavior under test.
-- A wait observes the state the next step depends on, where that step reads
-  it, and only a condition that cannot hold before the awaited event: a file a
-  child writes does not prove the daemon recorded its start.
-
-### Test size
-
-The harness runs tests in parallel, but a test's cases one after another. A
-test that loops over cases that each need their own repository, workspace or
-daemon outlasts the others: split those cases into separate tests that share a
-helper. Let cases that need no isolation share one fixture.
-
-Each test binary links every crate it uses, so a package's integration tests
-share one binary. A new area of the root package's tests is a module of
-`tests/integration`, not a file of its own under `tests/`.
-
-## Profiling
-
-[docs/profiling.md](docs/profiling.md) covers the tools that time Shoal's
-commands and its tests.
+Never test runner speed. Assert the outcome and configured limit. Use work
+that cannot finish to exercise a timeout. Give other limits and real-time
+hang guards generous durations.
 
 ## CI
 
