@@ -4,7 +4,7 @@ use shoal_protocol::placement::{
     Reason, Skipped, SkippedBy,
     snapshot::{
         AgentStart, CallerOnly, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime,
-        Machine, Mode, Registered, Request, Snapshot, Weight,
+        Machine, Mode, Registered, Request, SeedDelay, Snapshot, Weight,
     },
 };
 
@@ -779,4 +779,75 @@ fn a_start_outside_its_checkouts_repository_spares_the_machine_that_alone_serves
     let mut chat = request(false);
     (chat.agent.iter_mut()).for_each(|start| start.mode = Some("chat".into()));
     assert_eq!(order(chat, machines), ["linux", "mac"]);
+}
+
+/// An `always_on` machine with room for a heavy agent and `memory_free`
+/// spare, at `speed`, whose seed of the repository is `delay` seconds from
+/// current, none where it cannot tell.
+fn seeding(id: &str, (memory_free, speed): (u64, Option<u32>), delay: Option<u64>) -> Machine {
+    let mut machine = Machine {
+        speed,
+        ..machine(id, true, capacity(1, memory_free, 0))
+    };
+    if let Some(capacity) = &mut machine.capacity {
+        capacity.repositories[0].seed_delay = delay.map(delay_of);
+    }
+    machine
+}
+
+fn delay_of(seconds: u64) -> SeedDelay {
+    SeedDelay::new(std::time::Duration::from_secs(seconds))
+}
+
+#[test]
+fn work_from_the_seed_goes_where_the_seed_is_current_soonest_before_speed_and_memory() {
+    let machines = vec![
+        seeding("unknown", (64, Some(300)), None),
+        seeding("behind", (64, Some(300)), Some(600)),
+        seeding("building", (8, None), Some(90)),
+        seeding("current", (4, None), Some(0)),
+    ];
+    let expected = ["current", "building", "behind", "unknown"];
+    assert_eq!(order(request(true), machines.clone()), expected);
+    let mut job = disposable(true);
+    job.agent = None;
+    assert_eq!(order(job, machines), expected);
+}
+
+#[test]
+fn seed_delays_within_a_step_leave_the_order_to_speed_and_memory() {
+    let machines = vec![
+        seeding("current", (4, None), Some(0)),
+        seeding("nearly", (64, None), Some(59)),
+    ];
+    assert_eq!(order(request(true), machines), ["nearly", "current"]);
+}
+
+#[test]
+fn a_start_that_makes_no_worktree_or_copies_one_ranks_no_machine_by_its_seed() {
+    let machines = vec![
+        seeding("current", (4, None), Some(0)),
+        seeding("unknown", (64, None), None),
+    ];
+    // The light mode starts without a worktree.
+    let light = order(request(false), machines.clone());
+    assert_eq!(light, ["unknown", "current"]);
+    let copy = Request {
+        caller_only: vec![CallerOnly::Worktree],
+        ..request(true)
+    };
+    assert_eq!(order(copy, machines), ["unknown", "current"]);
+}
+
+#[test]
+fn a_heavy_start_goes_where_it_starts_now_before_where_its_seed_is_current() {
+    let waits = Machine {
+        capacity: (seeding("waits", (64, None), Some(0)).capacity).map(|capacity| Capacity {
+            heavy_waiting: 1,
+            ..capacity
+        }),
+        ..seeding("waits", (64, None), Some(0))
+    };
+    let machines = vec![waits, seeding("behind", (8, None), Some(600))];
+    assert_eq!(order(request(true), machines), ["behind", "waits"]);
 }
