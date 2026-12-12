@@ -82,14 +82,17 @@ impl BrowserSocket {
             _open: on_open(&socket, opened.clone()),
             _error: on_error(&socket, opened),
         };
-        opening
-            .await
-            .context("the WebSocket went before it opened")??;
-        Ok(Self {
+        // Built before the wait, so that a caller that goes meanwhile closes
+        // the WebSocket and its handlers as it drops this.
+        let opened = Self {
             socket,
             received,
             _handlers: handlers,
-        })
+        };
+        opening
+            .await
+            .context("the WebSocket went before it opened")??;
+        Ok(opened)
     }
 }
 
