@@ -96,3 +96,16 @@ async fn a_link_that_ends_takes_the_bids_that_came_on_it() {
     assert!(!windows.contains_key(&alone), "an emptied window closes");
     assert_eq!(windows.len(), 2, "the bid desk made on its new link stays");
 }
+
+#[tokio::test]
+async fn a_bid_whose_link_is_no_longer_open_joins_no_window() {
+    let root = tempfile::tempdir().unwrap();
+    let config = Config::from_toml("[machine.hub]\nenabled = true\n").unwrap();
+    let hub = stand_in::hub(&root, config).await;
+    let space: SpaceId = "pooled".to_owned().into();
+    let ended = hub.join_window(&space, (bid("desk"), Some(1))).await;
+    assert!(ended.is_none(), "desk has no open link");
+    assert!(!hub.bids.0.lock().await.contains_key(&space));
+    let own = hub.join_window(&space, (bid("hub"), None)).await;
+    assert!(own.is_some(), "the hub's own bid needs no link");
+}

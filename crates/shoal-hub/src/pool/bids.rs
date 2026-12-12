@@ -47,7 +47,9 @@ impl Hub {
             return Ok(settled);
         }
         let machine = bid.machine.clone();
-        let (mut outcome, opened) = self.join_window(space, (bid, link)).await;
+        let Some((mut outcome, opened)) = self.join_window(space, (bid, link)).await else {
+            return Ok(BidOutcome::Lost);
+        };
         let answer_by = Instant::now() + WINDOW;
         let dropped = || anyhow!("the hub dropped the bid for space {space}");
         while let Some(closes) = self.arbitrate_bids(daemon, space, opened.elapsed()).await? {
@@ -105,16 +107,29 @@ impl Hub {
     }
 
     /// Add `bid` for `space`, which came on `link`, to its window, opening
-    /// one, and return where its outcome comes and when the window opened.
-    /// A machine's earlier bid in the window loses to its new one.
-    async fn join_window(
+    /// one, and return where its outcome comes and when the window opened;
+    /// none where its link is no longer open. A machine's earlier bid in
+    /// the window loses to its new one.
+    pub(super) async fn join_window(
         &self,
         space: &SpaceId,
         (bid, link): (Bid, Option<u64>),
-    ) -> (oneshot::Receiver<BidOutcome>, Instant) {
+    ) -> Option<(oneshot::Receiver<BidOutcome>, Instant)> {
         let mut windows = self.bids.0.lock().await;
+        // Check under the lock: a link that ends leaves `links` before it
+        // takes the lock to withdraw its bids, so a bid that joins here
+        // goes with its link.
+        if !self.link_open(&bid.machine, link) {
+            return None;
+        }
         let window = (windows.entry(space.clone())).or_insert_with(Window::opened_now);
-        (window.join(bid, link), window.opened)
+        Some((window.join(bid, link), window.opened))
+    }
+
+    /// Whether `machine`'s bid that came on `link` may join a window: the
+    /// hub's own, or one whose link is still the machine's open link.
+    fn link_open(&self, machine: &MemberId, link: Option<u64>) -> bool {
+        link.is_none_or(|link| self.links.token(machine) == Some(link))
     }
 
     /// Take the bid of `machine` out of the window of `space`, as when the

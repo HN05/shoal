@@ -1725,9 +1725,9 @@ The bidder keeps its claim and bids again on its next look at the pool, which
 replaces its bid in the window, and learns there whether the window granted
 the task. The hub judges only the bids of connected machines that take the
 task: a kept bid whose machine no longer takes it loses. Once a machine's
-link ends, the bids that came on it are withdrawn, so they count for
-nothing even once the machine reconnects; a claim it keeps bids again on
-its new link. A machine that gives a job's claim back withdraws its bid
+link ends, the bids that came on it are withdrawn, and a bid whose call
+outlived its link joins no window, so neither counts even once the
+machine reconnects; a claim it keeps bids again on its new link. A machine that gives a job's claim back withdraws its bid
 for the job. A start that `shoal stop` stops takes no bids: each of its bids
 loses, and its bidders free the room they hold.
 
