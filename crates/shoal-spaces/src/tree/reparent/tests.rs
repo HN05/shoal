@@ -1,6 +1,8 @@
-use crate::daemon::{BelowElsewhere, Hub, Machines, Relay};
+use crate::daemon::Hub;
 use crate::scope::Caller;
-use crate::stand_in::{Fixture, hub::Alone, machines, relay};
+use crate::stand_in::machines::Desk;
+use crate::stand_in::relay::{Telling, Told};
+use crate::stand_in::{Fixture, hub::Alone};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
@@ -8,19 +10,11 @@ use shoal_core::test_support::repository;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_ids::space_ids::SpaceNumber;
-use shoal_protocol::hub::Machine;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::hub::placement::Placing;
-use shoal_protocol::hub::pool::PooledTask;
-use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::model::SpaceRef;
-use shoal_protocol::placement::snapshot::{Mode, Request};
-use shoal_protocol::protocol::{ApprovalMethod, Body, Operation};
-use shoal_protocol::space_names::SpaceName;
-use std::path::Path;
+use shoal_protocol::protocol::{ApprovalMethod, Operation};
 use std::sync::{Arc, Mutex};
 
 use crate::model::Workspace;
@@ -388,116 +382,6 @@ async fn a_parent_elsewhere_that_refuses_the_space_leaves_it_where_it_was() {
     let refusal = refused.to_string();
     assert!(refusal.contains("below the space"), "{refusal}");
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
-}
-
-/// One other machine, `desk`, joined to the hub.
-struct Desk;
-
-impl Desk {
-    fn member() -> Member {
-        Member::unlisted(shoal_ids::member_ids::MemberId::from("desk".to_owned()))
-    }
-}
-
-impl Machines for Desk {
-    fn machine_name(&self) -> BoxFuture<'_, String> {
-        machines::Alone.machine_name()
-    }
-
-    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
-        Box::pin(async { vec![Desk::member()] })
-    }
-
-    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
-        machines::Alone.named_machine(named)
-    }
-
-    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
-        machines::Alone.joined_machines()
-    }
-
-    fn place_start(
-        &self,
-        request: Request,
-        poolable: bool,
-    ) -> BoxFuture<'_, Result<Option<Placing>>> {
-        machines::Alone.place_start(request, poolable)
-    }
-
-    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
-        machines::Alone.open_modes(request)
-    }
-
-    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
-        machines::Alone.pool_task(task)
-    }
-
-    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
-        machines::Alone.this_machine()
-    }
-}
-
-/// The operations told to other machines, each with the machine's name.
-type Told = Arc<Mutex<Vec<(String, Operation)>>>;
-
-/// A relay that records what it tells other machines.
-struct Telling(Told);
-
-impl Relay for Telling {
-    fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>> {
-        relay::Alone.vouch(caller)
-    }
-
-    fn deliver_file<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-        caller: &'a Caller,
-        file: &'a Path,
-    ) -> BoxFuture<'a, Result<Body>> {
-        relay::Alone.deliver_file(machine, operation, caller, file)
-    }
-
-    fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>> {
-        relay::Alone.fetch_package(id, file)
-    }
-
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>> {
-        self.0
-            .lock()
-            .unwrap()
-            .push((machine.name.clone(), operation));
-        Box::pin(async { Ok(()) })
-    }
-
-    fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {
-        relay::Alone.files_stay_here(elsewhere)
-    }
-
-    fn never_sent(&self, error: &anyhow::Error) -> bool {
-        relay::Alone.never_sent(error)
-    }
-
-    fn remove_children_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        below: BelowElsewhere<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SpaceName>>> {
-        relay::Alone.remove_children_elsewhere(id, below)
-    }
-
-    fn ask_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-        caller: &'a Caller,
-    ) -> BoxFuture<'a, Result<Body>> {
-        relay::Alone.ask_machine(machine, operation, caller)
-    }
 }
 
 /// The tree of [`tree`] on a machine joined with `desk`, whose hub lists

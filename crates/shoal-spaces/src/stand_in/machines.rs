@@ -1,4 +1,4 @@
-//! The machines of the hub, for the tests on a machine in none.
+//! The machines of the hub, for the tests.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -50,5 +50,52 @@ impl Machines for Alone {
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
         Box::pin(async { Ok(Default::default()) })
+    }
+}
+
+/// One other machine, `desk`, joined to the hub.
+pub(crate) struct Desk;
+
+impl Desk {
+    pub(crate) fn member() -> Member {
+        Member::unlisted(shoal_ids::member_ids::MemberId::from("desk".to_owned()))
+    }
+}
+
+impl Machines for Desk {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        Alone.machine_name()
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Box::pin(async { vec![Desk::member()] })
+    }
+
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        Alone.named_machine(named)
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        Alone.joined_machines()
+    }
+
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>> {
+        Alone.place_start(request, poolable)
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        Alone.open_modes(request)
+    }
+
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
+        Alone.pool_task(task)
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        Alone.this_machine()
     }
 }
