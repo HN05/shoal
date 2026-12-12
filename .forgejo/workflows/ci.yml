@@ -114,14 +114,13 @@ jobs:
 
       - name: Packages the change affects
         id: affected
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           packages=all
           if [ -n "$PR_BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$PR_BASE")
+            packages=$(python3 scripts/affected_packages.py "$PR_BASE" | paste -sd ' ')
           fi
-          # One line, the names apart by spaces.
-          packages=$(echo $packages)
           echo "affected packages: ${packages:-none}"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
