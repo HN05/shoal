@@ -20,7 +20,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_links::issue::{Assignment, Sharing};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{
-    MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks, WorkspaceRef,
+    MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks,
 };
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
@@ -373,7 +373,7 @@ impl shoal_spaces::daemon::PullRequests for Manager {
 
     fn restack<'a>(
         &'a self,
-        stacked: &'a WorkspaceRef,
+        stacked: &'a SpaceId,
         restack: &'a Restack<'_>,
     ) -> BoxFuture<'a, Result<()>> {
         let restack = shoal_links::stack::Restack {

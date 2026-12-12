@@ -9,7 +9,39 @@
     "SpaceName": {
       "type": "string"
     },
-    "WorkspaceRef": {
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Writer": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
+    "WrittenWorktree": {
       "properties": {
         "branch": {
           "anyOf": [
@@ -22,42 +54,52 @@
           ]
         },
         "id": {
-          "$ref": "#/$defs/SpaceId"
+          "$ref": "#/$defs/WorktreeId"
         },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        },
+        "writers": {
+          "items": {
+            "$ref": "#/$defs/Writer"
+          },
+          "type": "array"
         }
       },
       "required": [
         "id",
-        "name",
-        "branch"
+        "number",
+        "path"
       ],
       "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "base_workspace": {
+    "base_worktree": {
       "anyOf": [
         {
-          "$ref": "#/$defs/WorkspaceRef"
+          "$ref": "#/$defs/WrittenWorktree"
         },
         {
           "type": "null"
         }
       ]
     },
-    "stacked_workspaces": {
+    "stacked_worktrees": {
       "items": {
-        "$ref": "#/$defs/WorkspaceRef"
+        "$ref": "#/$defs/WrittenWorktree"
       },
       "type": "array"
     }
   },
   "required": [
-    "base_workspace",
-    "stacked_workspaces"
+    "base_worktree",
+    "stacked_worktrees"
   ],
   "title": "Bases",
   "type": "object"

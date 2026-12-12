@@ -185,10 +185,8 @@ impl Spaces {
     }
 
     async fn conflict_target(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<String> {
-        if let Some(branch) = workspace
-            .base_workspace
-            .as_ref()
-            .and_then(|base| base.branch.clone())
+        if let Some(branch) =
+            (workspace.base_worktree.as_ref()).and_then(|base| base.worktree.branch.clone())
         {
             return Ok(branch.into());
         }

@@ -50,11 +50,11 @@ impl Spaces {
         }
         // Those built on its branch elsewhere in the tree stay where they
         // are.
-        let stacked = stack.iter().flat_map(|(base, _)| &base.stacked_workspaces);
+        let stacked = stack.iter().flat_map(|(base, _)| base.stacked_writers());
         for other in stacked.filter(|stacked| !children.iter().any(|child| child.id == stacked.id))
         {
             if let Some(restack) = restack(&other.id) {
-                daemon.pull_requests().restack(other, &restack).await?;
+                daemon.pull_requests().restack(&other.id, &restack).await?;
             }
         }
         Ok(children)
@@ -86,13 +86,8 @@ impl Spaces {
                 .map(|child| child.id),
         );
         if parties.target.worktree().is_some() {
-            let stacked = self
-                .workspace_by_id(target)
-                .await?
-                .repository
-                .worktree
-                .stacked_workspaces;
-            ids.extend(stacked.into_iter().map(|stacked| stacked.id));
+            let base = self.workspace_by_id(target).await?;
+            ids.extend(base.stacked_writers().map(|stacked| stacked.id.clone()));
         }
         Ok(ids)
     }
@@ -108,7 +103,7 @@ impl Spaces {
             return Ok(None);
         };
         let base = self.workspace_by_id(&target.id).await?;
-        if base.stacked_workspaces.is_empty() {
+        if base.stacked_worktrees.is_empty() {
             return Ok(None);
         }
         let head = current_head(&base).await?;
@@ -150,8 +145,8 @@ impl Spaces {
         head: CommitId,
     ) -> Result<RestackParts> {
         let merged_heads = base.branch().cloned().into_iter().collect();
-        let own_base = (base.base_workspace.as_ref())
-            .and_then(|own| Some((own.id.clone(), own.branch.clone()?)));
+        let own_base = (base.base_worktree.as_ref())
+            .and_then(|own| Some((own.writer()?.id.clone(), own.worktree.branch.clone()?)));
         Ok(match own_base {
             Some((id, branch)) => RestackParts {
                 head,
@@ -182,17 +177,17 @@ impl Spaces {
         let mut bases = vec![space.id.clone()];
         let mut next = space
             .to_workspace()
-            .and_then(|workspace| workspace.base_workspace.clone());
-        while let Some(base) = next.filter(|base| !bases.contains(&base.id)) {
+            .and_then(|workspace| Some(workspace.base_writer()?.id.clone()));
+        while let Some(base) = next.filter(|base| !bases.contains(base)) {
             next = match self
-                .find_space(&base.id)
+                .find_space(&base)
                 .await?
                 .and_then(|space| space.into_workspace().ok())
             {
-                Some(workspace) => workspace.repository.worktree.base_workspace,
+                Some(workspace) => workspace.base_writer().map(|writer| writer.id.clone()),
                 None => None,
             };
-            bases.push(base.id);
+            bases.push(base);
         }
         Ok(bases)
     }

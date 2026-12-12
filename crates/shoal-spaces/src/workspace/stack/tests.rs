@@ -43,21 +43,21 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
         Some(lower.checkout.base().unwrap().commit.as_str()),
     )
     .await;
-    assert_eq!(middle.base_workspace, Some(reference(&lower)));
-    assert_eq!(upper.base_workspace, Some(reference(&middle)));
-    assert_eq!(lower.base_workspace, None);
-    assert_eq!(commit.base_workspace, None);
-    assert_eq!(
-        manager
-            .spaces
-            .workspace(&manager.named("middle").await)
-            .await
-            .unwrap()
-            .stacked_workspaces,
-        [reference(&upper)]
-    );
+    assert_eq!(middle.base_writer().map(|base| &base.id), Some(&lower.id));
+    assert_eq!(upper.base_writer().map(|base| &base.id), Some(&middle.id));
+    assert_eq!(lower.base_worktree, None);
+    assert_eq!(commit.base_worktree, None);
+    let middle_workspace = (manager.spaces)
+        .workspace(&manager.named("middle").await)
+        .await
+        .unwrap();
+    let stacked: Vec<&shoal_ids::space_ids::SpaceId> = middle_workspace
+        .stacked_writers()
+        .map(|stacked| &stacked.id)
+        .collect();
+    assert_eq!(stacked, [&upper.id]);
 
-    for (removed, base) in [(&middle, Some(reference(&lower))), (&lower, None)] {
+    for (removed, base) in [(&middle, Some(lower.id.clone())), (&lower, None)] {
         manager
             .spaces
             .remove_selected(
@@ -74,7 +74,8 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
                 .workspace(&manager.named("upper").await)
                 .await
                 .unwrap()
-                .base_workspace,
+                .base_writer()
+                .map(|base| base.id.clone()),
             base
         );
     }

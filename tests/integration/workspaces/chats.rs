@@ -2576,7 +2576,7 @@ fn a_chat_converts_onto_the_space_the_user_names_with_s_dot() {
     assert!(output.status.success(), "{}", printed(&output));
     let status = fixture.ok(&["status", &chat]);
     assert_eq!(
-        status["workspace"]["base_workspace"]["name"], "lower",
+        status["workspace"]["base_worktree"]["writers"][0]["name"], "lower",
         "{status}"
     );
     agent.kill().unwrap();

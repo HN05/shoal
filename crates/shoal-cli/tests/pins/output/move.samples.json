@@ -1331,10 +1331,18 @@
                 "ref": "ref 0"
               }
             },
-            "base_workspace": {
+            "base_worktree": {
               "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
+              "number": 82,
+              "path": "/work/fix-login",
+              "writers": [
+                {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                  "name": "fix-login",
+                  "number": 182
+                }
+              ]
             },
             "checkout": {
               "base": {
@@ -1381,7 +1389,7 @@
               "index": "index 0",
               "starting_checkpoint": 3,
               "workspace": {
-                "branch": null,
+                "branch": "fix-login",
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
                 "name": "fix-login"
               }
@@ -3467,10 +3475,18 @@
                 "ref": "ref 0"
               }
             },
-            "base_workspace": {
+            "base_worktree": {
               "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
+              "number": 83,
+              "path": "/work/fix-login",
+              "writers": [
+                {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                  "name": "fix-login",
+                  "number": 183
+                }
+              ]
             },
             "checkout": {
               "base": {
@@ -5584,7 +5600,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "builds_on": 7,
             "checkout": {
@@ -5647,11 +5662,23 @@
                 "blocked": false
               }
             },
-            "stacked_workspaces": [
+            "stacked_worktrees": [
               {
-                "branch": null,
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                "name": "laptop"
+                "number": 84,
+                "path": "/work/laptop",
+                "writers": [
+                  {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "name": "laptop",
+                    "number": 184
+                  }
+                ]
+              },
+              {
+                "id": "5d0f0c1e-7b9e-4c55-a6f1-0b9e3c4d5e6f",
+                "number": 9,
+                "path": "/work/tidy"
               }
             ],
             "started_at": 1795900060,
@@ -5759,7 +5786,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "git_dir": "/home/user/src/repo-6/git_dir",
@@ -5852,7 +5878,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5935,7 +5960,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -6007,7 +6031,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -6074,7 +6097,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -6151,7 +6173,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -6524,10 +6545,18 @@
                 "ref": "ref 0"
               }
             },
-            "base_workspace": {
+            "base_worktree": {
               "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
+              "number": 85,
+              "path": "/work/fix-login",
+              "writers": [
+                {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                  "name": "fix-login",
+                  "number": 185
+                }
+              ]
             },
             "checkout": {
               "base": {
@@ -7680,10 +7709,18 @@
                 "ref": "ref 0"
               }
             },
-            "base_workspace": {
+            "base_worktree": {
               "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
+              "number": 86,
+              "path": "/work/fix-login",
+              "writers": [
+                {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                  "name": "fix-login",
+                  "number": 186
+                }
+              ]
             },
             "checkout": {
               "base": {
@@ -8973,7 +9010,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "base": {
@@ -9035,11 +9071,18 @@
                 "blocked": true
               }
             },
-            "stacked_workspaces": [
+            "stacked_worktrees": [
               {
-                "branch": null,
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                "name": "laptop"
+                "number": 87,
+                "path": "/work/laptop",
+                "writers": [
+                  {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "name": "laptop",
+                    "number": 187
+                  }
+                ]
               }
             ],
             "started_at": 1795900060,
@@ -9147,7 +9190,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "git_dir": "/home/user/src/repo-6/git_dir",
@@ -9237,7 +9279,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -9327,7 +9368,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -9397,7 +9437,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -9461,7 +9500,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -9543,7 +9581,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -9613,7 +9650,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -9683,7 +9719,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -9747,7 +9782,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -9829,7 +9863,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -9899,7 +9932,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -9969,7 +10001,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -10033,7 +10064,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "state": "pending"
@@ -10115,7 +10145,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -10543,10 +10572,18 @@
                 "ref": "ref 0"
               }
             },
-            "base_workspace": {
+            "base_worktree": {
               "branch": "fix-login",
               "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
+              "number": 88,
+              "path": "/work/fix-login",
+              "writers": [
+                {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                  "name": "fix-login",
+                  "number": 188
+                }
+              ]
             },
             "checkout": {
               "base": {
@@ -12477,7 +12514,6 @@
         "arrived": {
           "space": {
             "agent": "agent 2",
-            "base_workspace": null,
             "branch": "fix-login",
             "builds_on": 7,
             "checkout": {
@@ -12540,11 +12576,18 @@
                 "blocked": false
               }
             },
-            "stacked_workspaces": [
+            "stacked_worktrees": [
               {
-                "branch": null,
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                "name": "laptop"
+                "number": 89,
+                "path": "/work/laptop",
+                "writers": [
+                  {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "name": "laptop",
+                    "number": 189
+                  }
+                ]
               }
             ],
             "started_at": 1795900060,
@@ -12652,7 +12695,6 @@
       {
         "arrived": {
           "space": {
-            "base_workspace": null,
             "branch": "fix-login",
             "checkout": {
               "git_dir": "/home/user/src/repo-6/git_dir",
@@ -12745,7 +12787,6 @@
             "at": {
               "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
             },
-            "base_workspace": null,
             "checkout": {
               "base": {
                 "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"

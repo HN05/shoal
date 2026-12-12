@@ -3,7 +3,7 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::{
     events::{EventItem, EventKind},
-    model::{CleanupReason, RefWorktree, SpaceRef, Workspace, WorkspaceRef},
+    model::{CleanupReason, RefWorktree, SpaceRef, Workspace},
     removal::{InspectionPolicy, UnsavedWork},
 };
 use shoal_core::test_support::repository;
@@ -19,14 +19,6 @@ fn space(workspace: &Workspace) -> SpaceRef {
         worktree: Some(RefWorktree {
             branch: workspace.branch().cloned(),
         }),
-    }
-}
-
-fn reference(workspace: &Workspace) -> WorkspaceRef {
-    WorkspaceRef {
-        id: workspace.id.clone(),
-        name: workspace.name.clone(),
-        branch: workspace.branch().cloned(),
     }
 }
 
@@ -68,7 +60,7 @@ async fn splitting_records_the_parent_and_removal_takes_the_subtree_first() {
         .unwrap();
     assert_eq!(middle.parent, Some(space(&root)));
     assert_eq!(leaf.parent, Some(space(&middle)));
-    assert_eq!(leaf.base_workspace, Some(reference(&middle)));
+    assert_eq!(leaf.base_writer().map(|base| &base.id), Some(&middle.id));
     assert_eq!(
         manager
             .spaces

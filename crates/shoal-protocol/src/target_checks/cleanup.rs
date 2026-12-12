@@ -19,7 +19,7 @@ impl Rule {
             Rule::Merged => {
                 check.unused()
                     && check.matches_default_branch
-                    && check.workspace.stacked_workspaces.is_empty()
+                    && check.workspace.stacked_worktrees.is_empty()
             }
         }
     }

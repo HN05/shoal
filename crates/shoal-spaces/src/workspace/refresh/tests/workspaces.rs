@@ -142,7 +142,7 @@ async fn a_stacked_workspace_fast_forwards_to_its_base_workspaces_branch() {
     let f = Fixture::new().await;
     let base = f.workspace("base", None).await;
     let child = f.workspace("child", Some("base")).await;
-    assert!(child.base_workspace.is_some());
+    assert!(child.base_worktree.is_some());
     let tip = add_commit(&base.path, "base-work");
     add_commit(&f.repo.path, "main-work");
 

@@ -1617,7 +1617,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("upper")]);
     fixture.restart();
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
+        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
         "lower"
     );
 
@@ -1626,7 +1626,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     }
     fixture.restart();
     wait_until("restacked upper", || {
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"].is_null()
+        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"].is_null()
     });
     let (api, authorization) = if github {
         ("https://api.github.com", "Bearer secret123")
@@ -1762,7 +1762,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
             .is_some_and(|error| error.contains("do not contain the base workspace's HEAD"))
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
+        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
         "lower"
     );
     // A failure after the merge is confirmed is reported: the merged PR now
@@ -1777,7 +1777,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
             .is_some_and(|error| error.contains("has no head or base branch"))
     });
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
+        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
         "lower"
     );
     write_pr(&fixture, 1, "merged", "lower", "main", head.trim());
@@ -1785,8 +1785,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     wait_until("restack after recovery", || {
         let lower = fixture.ok(&["status", &fixture.id("lower")]);
         lower["pr_cleanup"]["error"].is_null()
-            && fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]
-                .is_null()
+            && fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"].is_null()
     });
 }
 

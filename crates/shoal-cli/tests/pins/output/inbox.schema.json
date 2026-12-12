@@ -7343,16 +7343,15 @@
         }
       ],
       "properties": {
-        "base_workspace": {
+        "base_worktree": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WorkspaceRef"
+              "$ref": "#/$defs/WrittenWorktree"
             },
             {
               "type": "null"
             }
-          ],
-          "default": null
+          ]
         },
         "builds_on": {
           "format": "uint64",
@@ -7421,9 +7420,9 @@
           "default": false,
           "type": "boolean"
         },
-        "stacked_workspaces": {
+        "stacked_worktrees": {
           "items": {
-            "$ref": "#/$defs/WorkspaceRef"
+            "$ref": "#/$defs/WrittenWorktree"
           },
           "type": "array"
         },
@@ -7456,8 +7455,7 @@
         "state",
         "error",
         "checkout",
-        "setup_skipped",
-        "base_workspace"
+        "setup_skipped"
       ],
       "type": "object"
     },
@@ -7679,6 +7677,42 @@
         "id",
         "number",
         "name"
+      ],
+      "type": "object"
+    },
+    "WrittenWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        },
+        "writers": {
+          "items": {
+            "$ref": "#/$defs/Writer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
       ],
       "type": "object"
     }

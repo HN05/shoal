@@ -471,12 +471,7 @@ async fn restore_keeps_the_recorded_base_and_its_stack() {
         .unwrap();
     assert_eq!(restored.checkout.base_ref(), Some("refs/heads/lower"));
     assert_eq!(
-        restored
-            .repository
-            .worktree
-            .base_workspace
-            .map(|base| base.name)
-            .as_deref(),
+        restored.base_writer().map(|base| base.name.as_str()),
         Some("lower")
     );
 }

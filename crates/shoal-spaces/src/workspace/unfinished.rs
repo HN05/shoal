@@ -54,7 +54,7 @@ struct Bases(HashMap<SpaceId, SpaceId>);
 impl Bases {
     fn of(workspaces: &[Workspace]) -> Self {
         let based = workspaces.iter().filter_map(|workspace| {
-            let base = workspace.repository.worktree.base_workspace.as_ref()?;
+            let base = workspace.base_writer()?;
             Some((workspace.id.clone(), base.id.clone()))
         });
         Self(based.collect())

@@ -235,7 +235,7 @@ async fn a_child_at_its_parents_branch_starts_at_the_parents_commit_without_stac
         child.parent.clone().map(|parent| parent.id),
         Some(parent.id.clone())
     );
-    assert_eq!(child.base_workspace, None);
+    assert_eq!(child.base_worktree, None);
     // The parent's own worktree stays on its branch.
     assert_eq!(head(&parent.path).1, "parent");
 }

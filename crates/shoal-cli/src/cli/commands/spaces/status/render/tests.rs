@@ -300,10 +300,15 @@ fn a_ci_job_workspace_shows_its_job_run_and_error() {
 fn a_workspace_names_the_spaces_around_it() {
     let mut view = workspace_view();
     let status = worktree(&mut view);
-    status.workspace.base_workspace =
-        Some(from(json!({"id": "b", "name": "api", "branch": "api"})));
-    status.workspace.stacked_workspaces =
-        from(json!([{"id": "s", "name": "ui", "branch": "ui-part"}]));
+    status.workspace.base_worktree = Some(from(json!({
+        "id": "b", "number": 2, "path": "/work/api", "branch": "api",
+        "writers": [{"id": "b", "number": 12, "name": "api"}],
+    })));
+    status.workspace.stacked_worktrees = from(json!([
+        {"id": "s", "number": 5, "path": "/work/ui", "branch": "ui-part",
+            "writers": [{"id": "s", "number": 14, "name": "ui"}]},
+        {"id": "t", "number": 6, "path": "/work/tidy"},
+    ]));
     status.workspace.parent = Some(from(json!({"id": "p", "name": "Plan"})));
     status.workspace.children = from(json!([
         {"id": "c1", "name": "docs", "worktree": {"branch": "docs"}},
@@ -319,8 +324,14 @@ fn a_workspace_names_the_spaces_around_it() {
         {"worktree": {"id": "own", "number": 3, "path": "/work/own"}, "access": "write"},
     ]));
     let text = shown(&view);
-    assert_eq!(field(&text, "Base workspace:"), Some("api"));
-    assert_eq!(field(&text, "Stacked workspaces:"), Some("ui (ui-part)"));
+    assert_eq!(
+        field(&text, "Base worktree:"),
+        Some("2 on api, written by s12 api")
+    );
+    assert_eq!(
+        field(&text, "Stacked worktrees:"),
+        Some("5 on ui-part, written by s14 ui; 6")
+    );
     assert_eq!(field(&text, "Parent space:"), Some("Plan (chat)"));
     assert_eq!(field(&text, "Child spaces:"), Some("docs, Review (chat)"));
     assert_eq!(field(&text, "Readers:"), Some("Ask, Read"));

@@ -27,10 +27,9 @@ impl Spaces {
             .write(move |tx| move_up(tx, &moving, &held))
             .await?;
         if let Some(restack) = restack
-            && let Some(stacked) =
-                (restack.base.stacked_workspaces.iter()).find(|stacked| stacked.id == *id)
+            && (restack.base.stacked_writers()).any(|stacked| stacked.id == *id)
         {
-            daemon.pull_requests().restack(stacked, restack).await?;
+            daemon.pull_requests().restack(id, restack).await?;
         }
         Ok(above)
     }

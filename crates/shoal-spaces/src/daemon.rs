@@ -52,7 +52,7 @@ use shoal_protocol::model::{AgentRestart, AgentSession, AgentStatus, Asleep, Kep
 use shoal_protocol::model::{
     CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
-    SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace, WorkspaceRef,
+    SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace,
 };
 use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::processes::Identity;
@@ -369,7 +369,7 @@ pub trait PullRequests: Send + Sync {
     /// base and queues a `base_merged` update for the next watch.
     fn restack<'a>(
         &'a self,
-        stacked: &'a WorkspaceRef,
+        stacked: &'a SpaceId,
         restack: &'a Restack<'_>,
     ) -> BoxFuture<'a, Result<()>>;
 

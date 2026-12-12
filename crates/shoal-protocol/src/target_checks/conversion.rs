@@ -55,12 +55,12 @@ impl Conversion {
                         ),
                     );
                 }
-                if let Some(stacked) = tree.stacked_workspaces.first() {
+                if let Some(stacked) = tree.stacked_worktrees.first() {
                     return Verdict::Refused(
                         super::StateReason::Stacked,
                         anyhow::anyhow!(
-                            "workspace {} builds on the branch of {}; it keeps its worktree while another builds on it",
-                            stacked.name,
+                            "worktree {} builds on the branch of {}; it keeps its worktree while another builds on it",
+                            stacked.described(),
                             space.name
                         ),
                     );

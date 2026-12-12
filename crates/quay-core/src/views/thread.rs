@@ -160,8 +160,10 @@ fn toolbar(record: &SpaceRecord) -> Toolbar {
         });
     Toolbar {
         branch: branch(record),
-        base: (worktree.and_then(|tree| tree.base_workspace.as_ref()))
-            .map(|base| base.name.to_string()),
+        base: (worktree.and_then(|tree| tree.base_worktree.as_ref())).map(|base| {
+            let base = &base.worktree;
+            (base.branch.as_ref()).map_or_else(|| base.label(), ToString::to_string)
+        }),
         state,
     }
 }

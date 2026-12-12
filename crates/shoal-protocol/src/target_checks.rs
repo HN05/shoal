@@ -180,7 +180,7 @@ impl TargetCheck {
             Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),
-            Self::StackedWorkspace => workspace(space, |w| present(w.base_workspace.is_some())),
+            Self::StackedWorkspace => workspace(space, |w| present(w.base_worktree.is_some())),
             Self::SessionSpace => Verdict::Needs(Observation::Session),
             Self::DirectorySpace => Verdict::Needs(Observation::Directory),
         }

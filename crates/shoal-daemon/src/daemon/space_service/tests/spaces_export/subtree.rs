@@ -113,12 +113,7 @@ async fn a_workspace_moves_with_its_subtree_which_opens_below_it_again() {
     let (below, parent) = placed(&importing, &child).await;
     assert_eq!(parent.as_ref(), Some(&worker));
     assert_eq!(below.checkout.base_ref(), Some("refs/heads/worker"));
-    let base = below
-        .repository
-        .worktree
-        .base_workspace
-        .as_ref()
-        .map(|base| &base.id);
+    let base = below.base_writer().map(|base| &base.id);
     assert_eq!(base, Some(&worker));
     assert_eq!(
         fs::read_to_string(below.path.join("work")).unwrap(),

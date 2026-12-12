@@ -1736,7 +1736,7 @@ fn base_set_picks_a_workspace_of_the_same_repository() {
     assert_eq!(rows.lines().count(), 1, "{rows:?}");
     assert!(!rows.contains(foreign["id"].as_str().unwrap()), "{rows}");
     assert_eq!(
-        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
+        fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_worktree"]["writers"][0]["name"],
         "lower"
     );
 }
