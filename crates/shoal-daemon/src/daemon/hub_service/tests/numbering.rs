@@ -342,14 +342,14 @@ fn above_100(report: Report) -> Numbering {
 /// returned [`Linked`].
 async fn join_renumbering_hub(
     manager: &Manager,
-    answer: impl Fn(Report) -> Numbering + Send + Sync + 'static,
+    (member, answer): (&str, impl Fn(Report) -> Numbering + Send + Sync + 'static),
 ) -> Linked {
     let answer = move |call| match call {
         Call::Report { report, .. } => Reply::Reported(answer(report)),
         Call::Directory => Reply::Directory(Default::default()),
         _ => Reply::Left,
     };
-    join_stand_in(&manager.hub, "desk", answer).await
+    join_stand_in(&manager.hub, member, answer).await
 }
 
 /// Report `manager`'s spaces over `link` until the returned task is
@@ -370,7 +370,7 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     .await;
     let repo = register(&manager, &root, "repo").await;
     let blocker = create(&manager, &repo, "blocker").await;
-    let link = join_renumbering_hub(&manager, above_100).await;
+    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
     let reporting = report_over(&manager, &link);
 
     let launch = Launch {
@@ -404,7 +404,7 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
 async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_number() {
     let (root, manager) = test_support::manager().await;
     let repo = register(&manager, &root, "repo").await;
-    let link = join_renumbering_hub(&manager, above_100).await;
+    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
     let reporting = report_over(&manager, &link);
     let space = create(&manager, &repo, "space").await;
     let listed = manager.hub.listed(&space.id).await;
@@ -423,7 +423,7 @@ async fn a_space_the_hub_renumbered_before_its_start_answers_keeps_the_new_numbe
 async fn a_space_numbered_before_the_first_answer_keeps_the_number_the_hub_gives_it() {
     let (root, manager) = test_support::manager().await;
     let repo = register(&manager, &root, "repo").await;
-    let link = join_renumbering_hub(&manager, above_100).await;
+    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
     let space = create(&manager, &repo, "space").await;
     let reporting = report_over(&manager, &link);
 
@@ -462,7 +462,7 @@ async fn a_space_whose_new_number_a_space_here_holds_waits_for_another() {
             ..Numbering::default()
         }
     };
-    let link = join_renumbering_hub(&manager, answer).await;
+    let link = join_renumbering_hub(&manager, ("desk", answer)).await;
     let reporting = report_over(&manager, &link);
 
     let kept = (manager.hub)
@@ -472,4 +472,27 @@ async fn a_space_whose_new_number_a_space_here_holds_waits_for_another() {
     reporting.abort();
 
     assert_eq!(kept.get(), 101);
+}
+
+#[tokio::test]
+async fn a_space_another_hub_settled_waits_for_the_hub_it_reports_to_now() {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let keeping = join_renumbering_hub(&manager, ("desk", |_| Numbering::default())).await;
+    let reporting = report_over(&manager, &keeping);
+    let space = create(&manager, &repo, "space").await;
+    let listed = manager.hub.listed(&space.id).await;
+    reporting.abort();
+    drop(keeping);
+    let renumbering = join_renumbering_hub(&manager, ("laptop", above_100)).await;
+    let reporting = report_over(&manager, &renumbering);
+
+    let kept = (manager.hub)
+        .kept_number(&*manager, &space.id, space.number)
+        .await
+        .unwrap();
+    reporting.abort();
+
+    assert!(listed, "the first hub took a report of the space");
+    assert_eq!(kept.get(), space.number.get() + 100);
 }

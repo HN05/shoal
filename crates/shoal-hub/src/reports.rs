@@ -114,6 +114,18 @@ impl Reported {
         });
     }
 
+    /// Forget what the hub's answers to the reports begun so far settled,
+    /// since the hub this machine reports to from now on numbers its spaces
+    /// anew. An answer to one of those reports that comes later settles
+    /// nothing.
+    pub(crate) fn forget(&self) {
+        let read = self.begun.load(Ordering::SeqCst);
+        self.taken.send_replace(Taken {
+            read,
+            ..Taken::default()
+        });
+    }
+
     /// Whether the space `id`, which holds `number` here, holds the number
     /// the hub keeps for it, as of the last report the hub took.
     pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber) -> bool {
@@ -264,6 +276,7 @@ impl Hub {
         let mut reloaded = self.config.watch();
         loop {
             if self.is_hub(daemon) {
+                self.reported.forget();
                 let reported = async {
                     let own = self.own_member().await?;
                     let alerts = Sink::Hub(own.clone());

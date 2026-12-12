@@ -522,6 +522,14 @@ impl Hub {
         }))
     }
 
+    /// Keep the calls of the open link `link` to the hub, which opened as
+    /// `member`. What another hub's answers settled of this machine's
+    /// spaces' numbers counts no more.
+    pub(crate) fn serve_link(&self, calls: Arc<Calls>, link: LinkNumber, member: MemberId) {
+        self.reported.forget();
+        self.member.serve(calls, link, member);
+    }
+
     /// Serve the `welcomed` link until it ends or `stop` resolves. It
     /// answers what the hub passes this machine and sends what waited for the
     /// link. Meanwhile it reports this machine's spaces, describes the machine,
@@ -543,7 +551,7 @@ impl Hub {
             Err(error) => return self.link_failed(&error),
         };
         let (calls, served) = session::open(records, Side::Member, "the hub");
-        self.member.serve(calls.clone(), link, member);
+        self.serve_link(calls.clone(), link, member);
         let answer = |call, answering| {
             (self.clone()).answer_from_hub(daemon.clone(), call, (calls.clone(), answering))
         };

@@ -502,8 +502,10 @@ the answer names it. A number taken from the spares is kept. Any other may
 go to another machine's space, as one taken above the spares or before the
 hub's first answer. The start then waits until an answer of the hub lists
 the space without giving it another number. A space here that holds the
-number an answer gave keeps the space waiting for a later answer. A hub that
-does not answer in time leaves the start with the number it has.
+number an answer gave keeps the space waiting for a later answer. Only the
+answers of the hub the machine reports to now count, since another hub
+numbers its spaces anew. A hub that does not answer in time leaves the start
+with the number it has.
 
 A machine also reports the numbers it holds without a space, those of a
 removed space's issue proposals. The hub gives them to no other space.

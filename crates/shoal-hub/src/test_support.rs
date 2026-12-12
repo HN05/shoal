@@ -112,7 +112,7 @@ pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
         .write(move |tx| membership::welcomed(tx, &welcomed, number, &name, link))
         .await
         .unwrap();
-    hub.member.serve(calls, link, member);
+    hub.serve_link(calls, link, member);
 }
 
 impl Linked {
