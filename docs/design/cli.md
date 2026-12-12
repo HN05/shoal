@@ -189,6 +189,28 @@ says why, and the other lines stay. The CLI lays the lines out in columns and
 `--json` prints the typed lines. [Status lines](../reference/workspaces.md#status-lines)
 shows each kind's line.
 
+### Overviews and sections
+
+A section is content an entity holds that is only shown, a singular word
+that ends a view: `s12/progress`. `shoal-selectors` holds the closed set of
+sections and which kinds hold each, so a section a kind does not hold is
+refused before anything resolves. `shoal-protocol`'s closed `Content` type has
+one variant per section with its typed payload, and each sums up as a count or
+a line for an overview.
+
+The daemon answers `view` of one entity through two requests. An overview
+holds the entity's status line, how many entities each relation holds, which
+`shoal-resolver` counts from the graph it resolves sets with, and a summary of
+each section with content. A section read answers with one section's content.
+A space's status holds several sections, so the daemon reads it once for all
+of them and maps it to sections through a pure function. A section that cannot
+be read says why in the overview, and the other lines stay. The CLI lays each
+section out and `--json` prints the typed payload.
+
+`shoal status <space>` still prints the whole status until
+[#5500](https://git.henriknordvik.com/HN05/shoal/issues/5500) moves its tests
+and integrations onto sections.
+
 ## Targets
 
 A command never infers its target from the user's working directory. A

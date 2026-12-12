@@ -650,6 +650,56 @@ Only a machine that registers a repository reads its forge, so another
 machine's issue, PR or run says why it has no state on its line instead.
 `--json` gives each line's fields, under the entity's `kind`.
 
+### Overviews
+
+`shoal view <entity>` of a space, machine, repository, alert or approval
+request shows its overview: its status line, then a line for each relation
+that holds entities and a line for each section with content. Each line starts
+with the relative selector that shows more:
+
+```
+s12  Store change log rollout  chat · working · m1
+  /s         2 spaces, 1 blocked or waiting
+  /t         3 threads, 1 waiting
+  /progress  #4450 merged; #4451 and #4453 can start
+  /edit      14 edits, 3 mixed
+  /lease     2 leases
+  /log       2026-12-12 14:02  Agent idle
+```
+
+A relation counts its members and those that need attention: blocked or
+waiting spaces, waiting threads, unread alerts and offline machines. A step
+whose records Shoal does not keep yet is left out. An issue, a PR, a CI run
+and a thread keep their own views, which [View items](links.md#view-items)
+and [Threads](threads.md) describe.
+
+### Sections
+
+`shoal view <entity>/<section>` shows one section, such as
+`shoal view s12/lease`. `--json` prints the section's typed payload under
+`section`. A section an entity's kind does not hold is refused, naming those
+it holds:
+
+| Entity | Sections |
+|---|---|
+| space | `progress`, `blocker`, `conflict`, `edit`, `diff`, `checkpoint`, `file`, `lease`, `session`, `usage`, `permission`, `cleanup`, `config`, `log` |
+| machine | `usage`, `queue`, `lease`, `config`, `log` |
+| repository | `config`, `label`, `branch` |
+| PR | `diff`, `commit` |
+| CI run | `job`, `log`, `usage` |
+| thread | `diff`, `code` |
+| alert | `file` |
+
+`blocker` lists what the space's progress records as blocking it or one of its
+steps, `conflict` the files its branch and its target changed on both sides,
+and `usage` its agents' and commands' executions, the processes its commands
+left running and its latest turn. `log` shows its newest 20 entries; `shoal
+log` follows new ones.
+
+Shoal reads a space's sections, but `diff` and `config`, and an alert's
+files. The other sections are refused until Shoal reads them, and so are the
+sections of a space on another machine.
+
 ### Status as JSON
 
 `--json` returns the same data. It gives `kind`, `workspace` or `chat`, with
