@@ -79,6 +79,20 @@ impl Provider {
         verifier: &str,
     ) -> Result<String> {
         let endpoints = self.endpoints().await?;
+        let tokens = self.exchange(endpoints, code, redirect, verifier).await?;
+        let info = self.user_info(endpoints, &tokens).await?;
+        (info.preferred_username.filter(|name| !name.is_empty()))
+            .context("the provider names no preferred_username for the account")
+    }
+
+    /// The provider's tokens for `code`, as a confidential client.
+    async fn exchange(
+        &self,
+        endpoints: &Endpoints,
+        code: &str,
+        redirect: &str,
+        verifier: &str,
+    ) -> Result<Tokens> {
         let form = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([
                 ("grant_type", "authorization_code"),
@@ -95,13 +109,15 @@ impl Provider {
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header(header::ACCEPT, "application/json")
             .body(form);
-        let tokens: Tokens = self.answer(request, "token").await?;
+        self.answer(request, "token").await
+    }
+
+    /// What the provider says of the account `tokens` stand for.
+    async fn user_info(&self, endpoints: &Endpoints, tokens: &Tokens) -> Result<UserInfo> {
         let request = (self.http.request(Method::GET, &endpoints.userinfo_endpoint))
             .bearer_auth(&tokens.access_token)
             .header(header::ACCEPT, "application/json");
-        let info: UserInfo = self.answer(request, "userinfo").await?;
-        (info.preferred_username.filter(|name| !name.is_empty()))
-            .context("the provider names no preferred_username for the account")
+        self.answer(request, "userinfo").await
     }
 
     async fn endpoints(&self) -> Result<&Endpoints> {
