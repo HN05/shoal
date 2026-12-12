@@ -11,6 +11,9 @@ use url::Url;
 /// The most bytes the gateway reads of a provider's answer.
 const MOST_ANSWER_BYTES: usize = 64 * 1024;
 
+/// How long the gateway waits for the whole of a provider's answer.
+const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub(crate) struct Provider {
     http: shoal_http::Client,
     settings: gateway::Provider,
@@ -139,8 +142,25 @@ impl Provider {
         Ok(endpoints)
     }
 
-    /// The JSON the provider answers `request` with, at its endpoint `what`.
+    /// The JSON the provider answers `request` with, at its endpoint `what`,
+    /// refused once the whole answer takes longer than [`ANSWER_TIMEOUT`]:
+    /// a sign-in waiting on a stalled provider holds its connection.
     async fn answer<T: DeserializeOwned>(
+        &self,
+        request: shoal_http::RequestBuilder,
+        what: &str,
+    ) -> Result<T> {
+        let answered = tokio::time::timeout(ANSWER_TIMEOUT, self.read(request, what)).await;
+        answered.map_err(|_| {
+            anyhow::anyhow!(
+                "the provider's {what} endpoint did not answer within {}s",
+                ANSWER_TIMEOUT.as_secs()
+            )
+        })?
+    }
+
+    /// The JSON the provider answers `request` with, at its endpoint `what`.
+    async fn read<T: DeserializeOwned>(
         &self,
         request: shoal_http::RequestBuilder,
         what: &str,
@@ -159,3 +179,6 @@ impl Provider {
             .with_context(|| format!("the provider's {what} endpoint answered invalid JSON"))
     }
 }
+
+#[cfg(test)]
+mod tests;
