@@ -205,6 +205,8 @@ impl Repositories {
         if !refresh.keeps_failure() {
             self.seeds.record_result(&repo.id, None);
         }
+        self.seeds
+            .record_progress(&repo.id, Some(refresh.progress()));
         Ok((refresh == Refresh::Build).then_some(wanted))
     }
 
@@ -237,9 +239,11 @@ impl Repositories {
             return Ok(());
         };
         let admitted = (&*slot, &*admission);
+        let building = self.seeds.start_building(&repo.id, UnixTime::now());
         let result = self
             .build_seed(repo, layout, (&plan, &build), admitted)
             .await;
+        drop(building);
         self.record_build(daemon, repo, build, result).await
     }
 
@@ -256,6 +260,8 @@ impl Repositories {
         result: Result<Vec<StepFailure>>,
     ) -> Result<()> {
         let stopped = matches!(&result, Err(error) if error.is::<SeedStopped>());
+        let progress = decide::built(stopped, result.is_err());
+        self.seeds.record_progress(&repo.id, Some(progress));
         self.seeds.record_stop(&repo.id, stopped);
         if stopped {
             return Ok(());
@@ -305,6 +311,7 @@ impl Repositories {
         self.ensure_available(&repo.id).await?;
         self.remove_seed(repo).await?;
         self.seeds.record_result(&repo.id, None);
+        self.seeds.record_progress(&repo.id, None);
         Ok(())
     }
 

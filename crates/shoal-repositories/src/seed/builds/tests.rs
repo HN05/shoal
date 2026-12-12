@@ -13,7 +13,7 @@ use shoal_protocol::{
 use super::run;
 use crate::{
     daemon::Daemon,
-    seed::{Layout, Snapshot},
+    seed::{Layout, Snapshot, state::Progress},
     stand_in::{self, Fixture},
 };
 
@@ -83,6 +83,8 @@ async fn a_failed_build_is_reported_once_per_commit() {
     fs::remove_file(layout.log()).unwrap();
     refresh(&fixture).await;
     assert!(!layout.log().exists(), "the failed commit is not rebuilt");
+    let progress = fixture.repositories.seeds().progress(&repo.id);
+    assert_eq!(progress, Some(Progress::Failed));
     // Other settings at the same commit are a new build.
     fs::write(
         checkout.join(".shoal.toml"),
@@ -127,6 +129,28 @@ async fn a_build_that_waited_builds_the_tip_at_its_admission() {
     let tip = git(&checkout, &["rev-parse", "main"]);
     assert_eq!(built.unwrap().trim(), tip.trim());
     assert_eq!(builds.runs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_seed_is_behind_while_its_build_waits_and_current_once_built() {
+    let fixture = Fixture::new().await;
+    let (_, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let layout = Layout::of(&repo);
+    if !native_cloning(fixture.root.path()) {
+        refresh(&fixture).await;
+        return assert_clone_refused(&fixture, &layout).await;
+    }
+    let seeds = fixture.repositories.seeds();
+    assert_eq!(seeds.progress(&repo.id), None, "no refresh looked yet");
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let waiting = async {
+        builds.asked_for(1).await;
+        assert_eq!(seeds.progress(&repo.id), Some(Progress::Behind));
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), waiting);
+    assert_eq!(seeds.progress(&repo.id), Some(Progress::Current));
 }
 
 #[tokio::test]
