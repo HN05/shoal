@@ -46,6 +46,27 @@ pub(super) struct FromDaemon {
     pub(super) space: SpaceSelector,
 }
 
+impl FromDaemon {
+    /// The number that reaches `thread` where it is now: its number within
+    /// the agent's space while it is numbered there, as a hub may renumber
+    /// the space, and its full number in another space a new opener took
+    /// it to. A number that names another thread now, which took the one
+    /// a moved thread left, reaches nothing.
+    async fn reach(&self, thread: &Thread) -> Result<ThreadNumber> {
+        let number = match SpaceSelector::id(&thread.space_id) == self.space {
+            true => ThreadNumber::Own(thread.number.item),
+            false => ThreadNumber::Full(thread.number),
+        };
+        let shown = crate::client::threads::show(&self.paths, number).await?;
+        anyhow::ensure!(
+            shown.id == thread.id,
+            "thread {} moved to another space",
+            thread.number.thread()
+        );
+        Ok(number)
+    }
+}
+
 impl Asks for FromDaemon {
     fn tool_call(&self, call: ToolCall) -> BoxFuture<'_, Result<ToolCallVerdict>> {
         Box::pin(crate::client::approvals::ask_tool_call(&self.paths, call))
@@ -77,8 +98,9 @@ impl Asks for FromDaemon {
     }
 
     fn post(&self, thread: &Thread, post: NewPost) -> BoxFuture<'_, Result<Thread>> {
-        let number = ThreadNumber::Own(thread.number.item);
+        let thread = thread.clone();
         Box::pin(async move {
+            let number = self.reach(&thread).await?;
             let (files, code, edits) = (Vec::new(), Vec::new(), Vec::new());
             crate::client::threads::post(&self.paths, number, post, files, code, edits, None).await
         })
@@ -93,12 +115,13 @@ impl Asks for FromDaemon {
     }
 
     fn resolve(&self, thread: &Thread, outcome: OutcomeKind) -> BoxFuture<'_, Result<()>> {
-        let number = ThreadNumber::Own(thread.number.item);
+        let thread = thread.clone();
         let resolving = Resolving {
             outcome: Some(outcome),
             ..Resolving::default()
         };
         Box::pin(async move {
+            let number = self.reach(&thread).await?;
             crate::client::threads::resolve(&self.paths, number, resolving, None).await?;
             Ok(())
         })
