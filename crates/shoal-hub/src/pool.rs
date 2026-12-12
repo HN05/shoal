@@ -16,7 +16,7 @@ use shoal_protocol::{
         pool::{BidOutcome, PoolEntry, PooledTask},
         routing::{Told, Vouched},
     },
-    placement::snapshot::Capacity,
+    placement::snapshot::{Capacity, SeedDelay},
     protocol::Operation,
     space_names::SpaceSelector,
 };
@@ -144,7 +144,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         claimed: &claims::Claimed,
-        capacity: Capacity,
+        (capacity, seed_delay): (Capacity, Option<SeedDelay>),
     ) -> Result<BidOutcome> {
         let space = &claimed.space;
         let blocker_revision = claimed.blocker_revision;
@@ -154,6 +154,7 @@ impl Hub {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
+                seed_delay,
             };
             return self.record_bid(daemon, space, blocker_revision, bid).await;
         }
@@ -161,6 +162,7 @@ impl Hub {
             blocker_revision,
             space: space.clone(),
             capacity,
+            seed_delay,
             displaces,
         };
         match self.through_hub(call).await? {

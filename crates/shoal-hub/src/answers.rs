@@ -198,12 +198,14 @@ impl Hub {
                 blocker_revision,
                 space,
                 capacity,
+                seed_delay,
                 displaces,
             } => {
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
                     displaces,
+                    seed_delay,
                 };
                 let bid = self.record_bid(&**daemon, &space, blocker_revision, bid);
                 Reply::Bid(bid.await?)

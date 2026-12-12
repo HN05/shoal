@@ -8,6 +8,7 @@ fn arbitration_drops_only_bids_for_older_blockers() {
             machine: name.to_owned().into(),
             capacity: Default::default(),
             displaces: false,
+            seed_delay: None,
         };
         (
             Pending {
