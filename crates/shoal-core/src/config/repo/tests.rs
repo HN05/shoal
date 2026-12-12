@@ -85,7 +85,14 @@ fn seed_paths_stay_inside_the_worktree() {
         .setup
         .seed;
     assert_eq!(seed.tracks_env, Some(false));
+    let seed = parse("[setup.seed]\nimage = 'rust:1.85'\n")
+        .unwrap()
+        .setup
+        .seed;
+    assert_eq!(seed.image.as_deref(), Some("rust:1.85"));
     for text in [
+        "[setup.seed]\nimage = ''",
+        "[setup.seed]\nimage = 'rust 1.85'",
         "[setup.seed]\ncommand = ' '",
         "[setup.seed]\ncommand = '/usr/bin/make'",
         "[setup.seed]\ncommand = '../seed.sh'",

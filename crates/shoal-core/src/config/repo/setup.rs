@@ -29,10 +29,20 @@ pub struct Seed {
     #[option(list)]
     pub paths: Vec<String>,
     pub tracks_env: Option<bool>,
+    /// The container image the seed builds in, where this machine runs the
+    /// repository's `[shoal, docker]` jobs.
+    pub image: Option<String>,
 }
 
 impl Seed {
     pub(super) fn validate(&self) -> Result<()> {
+        if let Some(image) = &self.image {
+            ensure!(
+                !image.is_empty()
+                    && (image.chars()).all(|c| c.is_ascii_alphanumeric() || "._/:@-".contains(c)),
+                "setup.seed.image must name an image, such as rust:1.85: {image:?}"
+            );
+        }
         // The seed runs unattended from the default branch, so its command
         // is the repository's own file, like its outputs.
         if let Some(command) = &self.command {
