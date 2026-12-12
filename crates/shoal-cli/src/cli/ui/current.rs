@@ -6,7 +6,7 @@ use shoal_protocol::entities::{Entity, Resolved};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Current, Kind, Position};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 use super::current_directory;
 use crate::cli::{args::ItemArg, context::Context, recent};
@@ -188,12 +188,21 @@ pub async fn current_item(ctx: &Context, current: Current) -> Result<ItemRef> {
     }
 }
 
-/// The selector of the entity `current` names, as the daemon resolves it.
-pub async fn current_selector(
-    ctx: &Context,
-    current: Current,
-) -> Result<shoal_selectors::Selector> {
-    Ok(resolved(ctx, current).await?.selector)
+/// The whole selector of the entity `current` names, as the daemon
+/// resolves it. The daemon names an item of the current repository without
+/// it, which a request sent without a space could not tell, so the
+/// repository resolves too.
+pub async fn current_selector(ctx: &Context, current: Current) -> Result<Selector> {
+    let mut selector = resolved(ctx, current).await?.selector;
+    if let Selector::Pr(item) | Selector::Issue(item) | Selector::Ci(item) = &mut selector
+        && item.repository.is_none()
+    {
+        item.repository = match resolved(ctx, Current::Repository).await?.selector {
+            Selector::Repository(number) => Some(number),
+            _ => None,
+        };
+    }
+    Ok(selector)
 }
 
 async fn resolved(ctx: &Context, current: Current) -> Result<Resolved> {

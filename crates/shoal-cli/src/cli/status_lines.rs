@@ -46,6 +46,13 @@ pub fn render(lines: &StatusLines, palette: Palette) -> Vec<String> {
     rendered
 }
 
+/// The text of one entity's line, as an overview starts with it.
+pub fn line(line: &StatusLine, palette: Palette) -> String {
+    let cells = cells(line, palette);
+    let row = format!("{}  {}  {}", cells.selector, cells.name, cells.state);
+    row.trim_end().to_owned()
+}
+
 struct Cells {
     selector: String,
     name: String,

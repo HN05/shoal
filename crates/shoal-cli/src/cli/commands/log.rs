@@ -131,6 +131,11 @@ impl<'a> Printer<'a> {
     }
 }
 
+/// One entry as a line of its own, stamped with its date and time.
+pub(in crate::cli::commands) fn entry_line(entry: &LogEntry, palette: Palette) -> String {
+    line(&entry.created_at().local_minutes(), None, entry, palette)
+}
+
 /// Space and label are padded to a fixed width, so lines printed apart still
 /// align.
 fn line(time: &str, space: Option<&str>, entry: &LogEntry, palette: Palette) -> String {

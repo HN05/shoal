@@ -33,6 +33,13 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
+    if let Some(ItemWord::Shown(shown)) = args.items.item {
+        ensure!(
+            args.check.is_none() && args.job.is_none() && !args.web && !args.no_comments,
+            "{shown} takes none of --check, --job, --web and --no-comments"
+        );
+        return super::overview::show(ctx, shown, args.items.space).await;
+    }
     let job = args.job.map(JobRef::Name);
     let one_run = matches!(&args.items.item, Some(ItemWord::Item(_)));
     if args.items.selects_ci() && (one_run || job.is_some()) {

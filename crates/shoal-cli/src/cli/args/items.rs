@@ -13,7 +13,7 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
-use shoal_selectors::{Current, Kind, Position, Selector};
+use shoal_selectors::{Current, Kind, Position, Selector, Shown, Viewed};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -163,6 +163,9 @@ pub enum ItemWord {
     /// The current entity of a kind the argument takes, `pr.`, which the
     /// daemon resolves.
     Current(Current),
+    /// The overview of an entity of a kind no item is, such as `s12`, or
+    /// one section of an entity, such as `pr42/diff`.
+    Shown(Shown),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,6 +233,7 @@ pub(in crate::cli::args) struct ItemWords {
     kinds: &'static [LinkKind],
     position: Position,
     review: bool,
+    shown: bool,
 }
 
 const ITEMS: &[LinkKind] = &[LinkKind::Issue, LinkKind::Pr, LinkKind::Ci];
@@ -241,6 +245,7 @@ impl ItemWords {
             kinds: ITEMS,
             position: Position::of(&[Kind::Issue, Kind::Pr, Kind::Ci]),
             review: false,
+            shown: false,
         }
     }
 
@@ -260,10 +265,12 @@ impl ItemWords {
         }
     }
 
-    /// The items, local reviews and threads, which `view` takes.
+    /// The items, local reviews and threads, which `view` takes, and the
+    /// overview or a section of any entity.
     fn viewed() -> Self {
         Self {
             review: true,
+            shown: true,
             ..Self::linked()
         }
     }
@@ -275,6 +282,7 @@ impl ItemWords {
             kinds: &[LinkKind::Pr],
             position: Position::of(&[Kind::Pr]),
             review: false,
+            shown: false,
         }
     }
 
@@ -300,6 +308,11 @@ impl ItemWords {
             }
             return Ok(url.into());
         }
+        if self.shown
+            && let Some(shown) = shown(word)?
+        {
+            return Ok(ItemWord::Shown(shown));
+        }
         if let Some(current) = self.position.parse_current(word) {
             return Ok(ItemWord::Current(current?));
         }
@@ -324,6 +337,27 @@ impl ItemWords {
             other => bail!("this command does not support {other}"),
         })
     }
+}
+
+/// A view `word` names that no item argument takes: of one section, or
+/// of an entity of a kind no item is. A word that names no section is
+/// refused; other text is left to the item parser.
+fn shown(word: &str) -> Result<Option<Shown>> {
+    let shown = match Shown::parse(word) {
+        Ok(shown) => shown,
+        Err(refusal @ shoal_selectors::Refusal::Section { .. }) => return Err(refusal.into()),
+        Err(_) => return Ok(None),
+    };
+    let item = match shown.entity {
+        Viewed::One(selector) => {
+            matches!(
+                selector.kind(),
+                Kind::Issue | Kind::Pr | Kind::Ci | Kind::Thread
+            )
+        }
+        Viewed::Current(current) => current == Current::Pr,
+    };
+    Ok((shown.section.is_some() || !item).then_some(shown))
 }
 
 fn prefix(kind: LinkKind) -> &'static str {

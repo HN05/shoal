@@ -57,6 +57,7 @@ pub(crate) mod operations;
 mod pause;
 mod preparation;
 
+mod overview;
 mod permissions;
 mod ports;
 mod priority;

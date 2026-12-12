@@ -10,9 +10,8 @@ use crate::cli::{
 use crate::client::output::status::Statuses;
 use crate::forge::items::reference::{ItemInput, ItemRef};
 use anyhow::{Context as _, Result, ensure};
-use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
-use shoal_selectors::{Current, Kind, Query, Selector};
+use shoal_selectors::{Current, Kind, Query};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
@@ -86,26 +85,8 @@ async fn lines_query(ctx: &Context, text: Option<&str>) -> Result<Option<Query>>
     else {
         return lines_of(text);
     };
-    let mut selector = ui::current_selector(ctx, current).await?;
-    if selector.kind() == Kind::Space {
-        return Ok(None);
-    }
-    // The daemon names an item of the current repository without it, which
-    // the lines' request, sent without a space, could not tell.
-    if let Selector::Pr(item) | Selector::Issue(item) | Selector::Ci(item) = &mut selector
-        && item.repository.is_none()
-    {
-        let repository = ui::current_selector(ctx, Current::Repository).await?;
-        item.repository = owned_by(repository);
-    }
-    Ok(Some(Query::One(selector)))
-}
-
-fn owned_by(repository: Selector) -> Option<RepositoryNumber> {
-    match repository {
-        Selector::Repository(number) => Some(number),
-        _ => None,
-    }
+    let selector = ui::current_selector(ctx, current).await?;
+    Ok((selector.kind() != Kind::Space).then_some(Query::One(selector)))
 }
 
 /// What `text` names one line per entity of: a set, or one entity of

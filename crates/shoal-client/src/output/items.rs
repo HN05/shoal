@@ -106,6 +106,8 @@ crate::output::one_of! {
         Run(crate::forge::ci::run_view::RunView),
         Thread(shoal_protocol::threads::Thread),
         Review(shoal_protocol::reviews::Review),
+        Overview(shoal_protocol::sections::Overview),
+        Section(shoal_protocol::sections::Content),
     }
 }
 

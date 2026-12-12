@@ -69,6 +69,22 @@ fn view_takes_threads_and_reviews_beside_items() {
 }
 
 #[test]
+fn view_shows_an_overview_of_other_kinds_and_a_section_of_any() {
+    let view = ItemWords::viewed();
+    let shown = |text: &str| match view.word(text) {
+        Ok(ItemWord::Shown(shown)) => shown.to_string(),
+        other => panic!("{text} named {other:?}"),
+    };
+    for text in ["s12", "m1", "r12", "a7", "s.", "pr42/diff", "s12/progress"] {
+        assert_eq!(shown(text), text);
+    }
+    assert!(matches!(view.word("pr42"), Ok(ItemWord::Item(_))));
+    let refused = view.word("s12/progres").unwrap_err().to_string();
+    assert!(refused.contains("is no section"), "{refused}");
+    assert!(ItemWords::items().word("s12/progress").is_err());
+}
+
+#[test]
 fn a_pr_position_takes_a_bare_number_as_a_pr() {
     let prs = ItemWords::prs();
     assert!(matches!(prs.word("12"), Ok(ItemWord::Item(item)) if item.kind == LinkKind::Pr));

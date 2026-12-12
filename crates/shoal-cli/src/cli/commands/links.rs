@@ -46,6 +46,7 @@ pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selecti
         }
         Some(ItemWord::Review(_)) => bail!("a review is not an issue, PR or CI run"),
         Some(ItemWord::Thread(_)) => bail!("a thread is not an issue, PR or CI run"),
+        Some(ItemWord::Shown(shown)) => bail!("{shown} is not an issue, PR or CI run"),
     })
 }
 

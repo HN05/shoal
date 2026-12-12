@@ -202,15 +202,18 @@ fn render(progress: Option<&Progress>, palette: Palette) {
         outln!("No progress reported.");
         return;
     };
-    if let Some(status) = &progress.status {
-        outln!("{status}");
-    }
-    for line in blocker_lines(&progress.blockers) {
+    for line in lines(progress, palette) {
         outln!("{line}");
     }
-    for line in step_lines(progress, palette) {
-        outln!("{line}");
-    }
+}
+
+/// The status line, the space's blockers, then each numbered step with its
+/// blockers, the current one marked.
+pub(in crate::cli::commands) fn lines(progress: &Progress, palette: Palette) -> Vec<String> {
+    let mut lines: Vec<String> = progress.status.iter().cloned().collect();
+    lines.extend(blocker_lines(&progress.blockers));
+    lines.extend(step_lines(progress, palette));
+    lines
 }
 
 pub(in crate::cli) fn render_section(

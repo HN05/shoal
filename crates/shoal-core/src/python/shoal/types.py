@@ -865,6 +865,14 @@ class ClassifiedSet:
 
 
 @dataclass(frozen=True)
+class Cleanup:
+    reason: CleanupReason
+    at: Optional[UnixTime] = _runtime.field(absent=None)
+    completion: Optional[Completion] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class CleanupReasonAgentRunning:
     reason: Literal["agent_running"]
 
@@ -1202,6 +1210,95 @@ class Containers:
     error: Optional[str]
     services: List[ContainerService]
     services_error: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentAlertFile:
+    section: Literal["alert_file"]
+    files: List[SentFile]
+
+
+@dataclass(frozen=True)
+class ContentBlocker:
+    section: Literal["blocker"]
+    blockers: List[StepBlocker]
+
+
+@dataclass(frozen=True)
+class ContentCheckpoint:
+    section: Literal["checkpoint"]
+    checkpoints: List[Checkpoint]
+
+
+@dataclass(frozen=True)
+class ContentCleanup:
+    section: Literal["cleanup"]
+    reason: CleanupReason
+    at: Optional[UnixTime] = _runtime.field(absent=None)
+    completion: Optional[Completion] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentConflict:
+    section: Literal["conflict"]
+    check: Optional[ConflictCheck] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentEdit:
+    section: Literal["edit"]
+    edits: List[Edit2]
+
+
+@dataclass(frozen=True)
+class ContentFile:
+    section: Literal["file"]
+    files: List[AttachedFile]
+
+
+@dataclass(frozen=True)
+class ContentLease:
+    section: Literal["lease"]
+    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
+    ports: Optional[List[PortReservation]] = _runtime.field(absent=None)
+    resources: Optional[List[ResourceLease]] = _runtime.field(absent=None)
+    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+    containers: Optional[ContainerProject] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentLog:
+    section: Literal["log"]
+    entries: List[LogEntry]
+
+
+@dataclass(frozen=True)
+class ContentPermission:
+    section: Literal["permission"]
+    permissions: Optional[Permissions] = _runtime.field(absent=None)
+    error: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentProgress:
+    section: Literal["progress"]
+    progress: Optional[Progress] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class ContentSession:
+    section: Literal["session"]
+    sessions: SpaceSessions
+
+
+@dataclass(frozen=True)
+class ContentUsage:
+    section: Literal["usage"]
+    executions: Optional[List[Execution]] = _runtime.field(absent=None)
+    leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
+    leftover_count: int
+    tokens: Optional[Turn] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -3519,6 +3616,15 @@ class Leases:
 
 
 @dataclass(frozen=True)
+class Leases2:
+    holds: Optional[List[SpaceHold]] = _runtime.field(absent=None)
+    ports: Optional[List[PortReservation]] = _runtime.field(absent=None)
+    resources: Optional[List[ResourceLease]] = _runtime.field(absent=None)
+    simulators: Optional[List[Simulator]] = _runtime.field(absent=None)
+    containers: Optional[ContainerProject] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Left:
     membership: Membership
     revoked: bool
@@ -5060,6 +5166,14 @@ class Overview2:
 
 
 @dataclass(frozen=True)
+class Overview3:
+    line: StatusLine
+    relations: Optional[List[RelationSummary]] = _runtime.field(absent=None)
+    sections: Optional[List[SectionSummary]] = _runtime.field(absent=None)
+    partial: Optional[List[str]] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class OwnedItem:
     url: ItemRef
     role: ItemRole
@@ -5759,6 +5873,13 @@ class Registration2:
 
 
 @dataclass(frozen=True)
+class RelationSummary:
+    step: Kind3
+    total: int
+    noted: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Released:
     released: bool
 
@@ -5868,6 +5989,15 @@ class Report:
     caches: List[CacheCleanup]
     outputs: List[OutputCleanup]
     branches: List[KeptBranch]
+
+
+@dataclass(frozen=True)
+class ReportedSession:
+    agent: Agent
+    session: AgentSessionId
+    execution: Optional[ExecutionId] = _runtime.field(absent=None)
+    current: bool
+    continued_from: Optional[HandedOverSession] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -6399,6 +6529,12 @@ class SecretGrant:
 class SecretSpecification:
     value: Value
     tools: List[str]
+
+
+@dataclass(frozen=True)
+class SectionSummary:
+    section: Section
+    summary: Summary
 
 
 @dataclass(frozen=True)
@@ -7027,6 +7163,13 @@ class SpaceRef:
 
 
 @dataclass(frozen=True)
+class SpaceSessions:
+    sessions: List[ReportedSession]
+    integrations: Dict[str, IntegrationKind]
+    environments: List[Dict[str, str]]
+
+
+@dataclass(frozen=True)
 class SpaceState:
     presence: Presence
     agent: AgentStage
@@ -7041,6 +7184,14 @@ class SpaceStopped:
     other_processes: int
     cancelled: Optional[List[QueueEntry]] = _runtime.field(absent=None)
     cancelled_run: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class SpaceUsage:
+    executions: Optional[List[Execution]] = _runtime.field(absent=None)
+    leftovers: Optional[List[Leftover]] = _runtime.field(absent=None)
+    leftover_count: int
+    tokens: Optional[Turn] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -7258,6 +7409,16 @@ class Step:
 
 
 @dataclass(frozen=True)
+class StepBlocker:
+    step: Optional[str] = _runtime.field(absent=None)
+    kind: BlockerKind
+    target: str
+    name: str
+    reason: str
+    lookup_failed: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
 class Stop:
     cause: Optional[EndCause] = _runtime.field(absent=None)
     at: Optional[UnixTime] = _runtime.field(absent=None)
@@ -7318,6 +7479,31 @@ class Suggested:
     env_var: str
     reason: Optional[str]
     reserved: bool
+
+
+@dataclass(frozen=True)
+class SummaryCount:
+    kind: Literal["count"]
+    count: int
+    noted: Optional[int] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class SummaryLatest:
+    kind: Literal["latest"]
+    entry: LogEntry
+
+
+@dataclass(frozen=True)
+class SummaryText:
+    kind: Literal["text"]
+    text: str
+
+
+@dataclass(frozen=True)
+class SummaryUnread:
+    kind: Literal["unread"]
+    error: str
 
 
 @dataclass(frozen=True)
@@ -8113,6 +8299,21 @@ ContainerRuntime = Literal["docker", "podman"]
 ContainerStart = Literal["acquire", "setup"]
 ContainerState = Literal["starting", "running", "stopping", "stopped", "failed"]
 ContainersAcquired = Union[Containers, Suggested]
+Content = Union[
+    ContentProgress,
+    ContentBlocker,
+    ContentLog,
+    ContentConflict,
+    ContentEdit,
+    ContentCheckpoint,
+    ContentFile,
+    ContentAlertFile,
+    ContentLease,
+    ContentSession,
+    ContentUsage,
+    ContentPermission,
+    ContentCleanup,
+]
 ContentKind = Literal["skills"]
 Converted = Union[ConvertedBranch, ConvertedAt]
 DaemonExit = Union[Kept2, Running]
@@ -8370,6 +8571,17 @@ KeptKind = Literal["simulator", "containers", "resource"]
 KeptWorktree = Union[KeptWorktreeBranch, KeptWorktreeAt]
 Kind = Literal["store_queue", "store_run", "gate_wait", "gate_hold", "subprocess", "hub_call"]
 Kind2 = Literal["terminal", "server", "web", "simulator"]
+Kind3 = Literal[
+    "space",
+    "machine",
+    "repository",
+    "alert",
+    "issue",
+    "pr",
+    "ci",
+    "thread",
+    "approval",
+]
 Last = Literal["seed_build"]
 LaunchSource = Union[LaunchSourceManual, LaunchSourceTrigger]
 Lifetime = Literal["lease", "workspace"]
@@ -8627,6 +8839,28 @@ Scheme = Literal["http", "https"]
 Scope = str
 SecretAcquired = Union[SecretGrant, NotAcquired]
 SecretApproval = Literal["approved", "not_needed_for_caller"]
+Section = Literal[
+    "progress",
+    "blocker",
+    "log",
+    "diff",
+    "conflict",
+    "edit",
+    "checkpoint",
+    "file",
+    "lease",
+    "session",
+    "usage",
+    "permission",
+    "cleanup",
+    "config",
+    "queue",
+    "label",
+    "branch",
+    "commit",
+    "job",
+    "code",
+]
 Selector = str
 Sender = Literal["user", "space", "shoal"]
 SentFile = Union[SentFilePath, SentFileMachine]
@@ -8721,6 +8955,7 @@ Statuses = Union[StatusView, List[FoundSpace], StatusLines, ReportedStatus, Stat
 StepNumber = int
 Stop2 = Union[StoppedSpaces, StoppedProcesses, Interrupted, SpaceStopped, QueueEntry]
 SubmittedReviewState = Literal["approved", "changes_requested", "commented", "dismissed"]
+Summary = Union[SummaryCount, SummaryText, SummaryLatest, SummaryUnread]
 Surface = Any
 Target = str
 ThreadKind = Literal["question", "request", "review"]
@@ -8751,7 +8986,7 @@ UpdateKind = Literal[
 ]
 Value = Union[str, ValueEnv, ValueCmd]
 Verdict = Literal["approve", "comment", "request_changes"]
-Viewed = Union[List[Shown], List[str], CheckLog, RunView, Thread, Review]
+Viewed = Union[List[Shown], List[str], CheckLog, RunView, Thread, Review, Overview3, Content]
 ViewerSetting = Union[bool, List[str]]
 Watched = Union[Updates, Review]
 Weight = Literal["light", "heavy"]

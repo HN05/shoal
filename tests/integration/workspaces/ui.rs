@@ -679,6 +679,29 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
 }
 
 #[test]
+fn view_shows_a_space_s_overview_and_one_of_its_sections() {
+    let fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n"));
+    fixture.add("overview");
+    let id = fixture.id("overview");
+    fixture.ok(&["acquire", "port", "web", "--space", &id]);
+    let number = fixture.ok(&["status", &id])["workspace"]["number"].clone();
+    let space = format!("s{number}");
+
+    let overview = fixture.ok(&["view", &space]);
+    assert_eq!(overview["line"]["line"]["kind"], "space", "{overview}");
+    let sections: Vec<&str> = (overview["sections"].as_array().unwrap().iter())
+        .filter_map(|section| section["section"].as_str())
+        .collect();
+    assert!(sections.contains(&"lease"), "{overview}");
+
+    let lease = fixture.ok(&["view", &format!("{space}/lease")]);
+    assert_eq!(lease["section"], "lease", "{lease}");
+    assert_eq!(lease["ports"][0]["name"], "web", "{lease}");
+    let refused = fixture.run(&["view", &format!("{space}/commit")]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+}
+
+#[test]
 fn status_keeps_shared_state_when_the_worktree_is_missing() {
     let fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n"));
     let workspace = fixture.add("missing-status");

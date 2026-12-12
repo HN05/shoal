@@ -1,0 +1,154 @@
+use anyhow::Result;
+use shoal_protocol::sections::{Overview, RelationSummary, SectionSummary, Summary};
+use shoal_selectors::{Kind, Section, Shown, Viewed};
+
+use crate::cli::{
+    args::items::ViewArgs,
+    args::space_arg::SpaceArg,
+    context::CommandContext,
+    output::{Palette, Style},
+    ui,
+};
+
+mod sections;
+
+/// The overview of the entity `shown` names, or one of its sections, where
+/// an item without its owner takes the one of the space `space`.
+pub(super) async fn show(
+    ctx: &CommandContext<ViewArgs>,
+    shown: Shown,
+    space: Option<SpaceArg>,
+) -> Result<i32> {
+    let selector = match shown.entity {
+        Viewed::One(selector) => selector,
+        Viewed::Current(current) => ui::current_selector(ctx, current).await?,
+    };
+    let context = ui::maybe_space_of(ctx, space).await?;
+    let palette = Palette::stdout(ctx.json);
+    match shown.section {
+        None => {
+            let overview = crate::client::overviews::overview(&ctx.paths, selector, context);
+            let overview = overview.await?;
+            if !ctx.json {
+                for note in &overview.partial {
+                    eprintln!("warning: {note}");
+                }
+            }
+            ctx.show(overview, |overview| {
+                for line in overview_lines(overview, palette) {
+                    outln!("{line}");
+                }
+            })?;
+        }
+        Some(section) => {
+            let content =
+                crate::client::overviews::section(&ctx.paths, selector, section, context, None);
+            ctx.show(content.await?, |content| {
+                for line in sections::lines(content, palette) {
+                    outln!("{line}");
+                }
+            })?;
+        }
+    }
+    Ok(0)
+}
+
+/// The entity's status line, then a line per relation and per section,
+/// each starting with the relative selector that shows more.
+fn overview_lines(overview: &Overview, palette: Palette) -> Vec<String> {
+    let mut rows: Vec<(String, String)> = (overview.relations.iter())
+        .map(|relation| {
+            (
+                format!("/{}", relation.step.prefix()),
+                relation_text(relation),
+            )
+        })
+        .collect();
+    rows.extend((overview.sections.iter()).map(|summary| {
+        (
+            format!("/{}", summary.section),
+            summary_text(summary, palette),
+        )
+    }));
+    let width = rows
+        .iter()
+        .map(|(selector, _)| selector.len())
+        .max()
+        .unwrap_or(0);
+    let mut lines = vec![crate::cli::status_lines::line(&overview.line, palette)];
+    lines.extend((rows.into_iter()).map(|(selector, text)| {
+        format!("  {selector:<width$}  {text}")
+            .trim_end()
+            .to_owned()
+    }));
+    lines
+}
+
+fn relation_text(relation: &RelationSummary) -> String {
+    let counted = counted(relation.total, relation.step.noun(), &plural(relation.step));
+    match relation.noted {
+        0 => counted,
+        noted => format!("{counted}, {noted} {}", attention(relation.step)),
+    }
+}
+
+/// What the members a relation notes need, by their kind.
+fn attention(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Space => "blocked or waiting",
+        Kind::Thread => "waiting",
+        Kind::Alert => "unread",
+        Kind::Machine => "offline",
+        Kind::Repository | Kind::Issue | Kind::Pr | Kind::Ci | Kind::Approval => "noted",
+    }
+}
+
+fn summary_text(summary: &SectionSummary, palette: Palette) -> String {
+    match &summary.summary {
+        Summary::Count { count, noted } => count_text(summary.section, *count, *noted),
+        Summary::Text { text } => text.clone(),
+        Summary::Latest { entry } => super::log::entry_line(entry, palette),
+        Summary::Unread { error } => palette.paint(Style::Warning, format!("unread: {error}")),
+    }
+}
+
+/// A section's count in its own words, with what its noted items are.
+fn count_text(section: Section, count: usize, noted: usize) -> String {
+    let (one, many, noted_as) = match section {
+        Section::Blocker => ("blocker", "blockers", ""),
+        Section::Conflict => (
+            "file changed on both sides",
+            "files changed on both sides",
+            "conflicting",
+        ),
+        Section::Edit => ("edit", "edits", "mixed"),
+        Section::Checkpoint => ("checkpoint", "checkpoints", ""),
+        Section::File => ("attached file", "attached files", ""),
+        Section::Lease => ("lease", "leases", ""),
+        Section::Session => ("session", "sessions", ""),
+        Section::Usage => ("execution", "executions", "leftover processes"),
+        _ => ("item", "items", "noted"),
+    };
+    let counted = counted(count, one, many);
+    match noted {
+        0 => counted,
+        noted => format!("{counted}, {noted} {noted_as}"),
+    }
+}
+
+fn counted(count: usize, one: &str, many: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        count => format!("{count} {many}"),
+    }
+}
+
+fn plural(kind: Kind) -> String {
+    match kind {
+        Kind::Repository => "repositories".to_owned(),
+        kind => format!("{}s", kind.noun()),
+    }
+}
+
+#[cfg(test)]
+mod tests;
