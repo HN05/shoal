@@ -96,6 +96,20 @@ pub enum Blockers {
     OfEntry,
 }
 
+impl Blockers {
+    /// What blocks an entry with its `own` blockers, a restore its space's
+    /// blockers stopped once those are `space`.
+    pub fn of(own: &[String], space: Option<&[String]>) -> Self {
+        if !own.is_empty() {
+            Self::OfEntry
+        } else if space.is_some_and(|space| !space.is_empty()) {
+            Self::OfSpace
+        } else {
+            Self::None
+        }
+    }
+}
+
 /// What a waiting entry waits for as the queue lists it: its own
 /// `blockers` while any remain, else what the last pass `seen` it wait for.
 /// A hold the pass named stands while its space stays blocked, since the

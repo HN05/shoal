@@ -80,6 +80,21 @@ fn a_hold_the_pass_named_stands_while_the_space_stays_blocked() {
     );
 }
 
+/// A restore whose space's last blocker cleared reads an empty list of
+/// them, which blocks nothing.
+#[test]
+fn only_remaining_blockers_block_an_entry() {
+    let blocker = ["fix-login".to_owned()];
+    assert_eq!(Blockers::of(&blocker, None), Blockers::OfEntry);
+    assert_eq!(Blockers::of(&[], Some(&blocker)), Blockers::OfSpace);
+    let cleared = Blockers::of(&[], Some(&[]));
+    assert_eq!(cleared, Blockers::None);
+    assert_eq!(
+        listed_wait(cleared, Some(EntryWait::Next), false),
+        EntryWait::Next
+    );
+}
+
 #[test]
 fn an_entry_whose_blockers_cleared_since_the_pass_is_next() {
     let seen = Some(EntryWait::Blocked);

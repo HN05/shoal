@@ -248,14 +248,17 @@ impl Agents {
         let mut readiness = self.blocker_readiness(daemon).await?;
         let waking = self.restores_waiting_for_updates().await?;
         for entry in &mut entries {
-            let mut blockers = Blockers::None;
-            if let Some(blockers::Readiness::Waiting(blocked_by)) = readiness.remove(&entry.id) {
-                entry.blockers = blocked_by;
-                blockers = Blockers::OfEntry;
+            let own = match readiness.remove(&entry.id) {
+                Some(blockers::Readiness::Waiting(blocked_by)) => Some(blocked_by),
+                _ => None,
+            };
+            let space = self.blocked_restore(daemon, entry).await?;
+            let blockers = Blockers::of(own.as_deref().unwrap_or_default(), space.as_deref());
+            if let Some(own) = own {
+                entry.blockers = own;
             }
-            if let Some(blocked_by) = self.blocked_restore(daemon, entry).await? {
-                entry.blockers = blocked_by;
-                blockers = Blockers::OfSpace;
+            if let Some(space) = space {
+                entry.blockers = space;
             }
             if entry.state == QueueState::Queued {
                 let waits_for_update = waking.contains(&entry.id);
