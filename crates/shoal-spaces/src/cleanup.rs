@@ -40,36 +40,7 @@ pub use shoal_daemon_base::failures::{LoggedFailures, SpaceFailures, SweepFailur
 
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
-/// The rules that made a space a cleanup candidate, rechecked during removal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rule {
-    /// Clean, unused, every commit pushed or merged, and no assignment state.
-    Idle,
-    /// Merged into the default branch and unused, whatever its assignment.
-    Merged,
-}
-
-impl Rule {
-    pub fn allows(self, check: &crate::removal::RemovalCheck) -> bool {
-        match self {
-            Rule::Idle => check.safe(),
-            // Unsaved files go into the checkpoint. A base stays until PR
-            // cleanup has moved the workspaces stacked on it.
-            Rule::Merged => {
-                check.unused()
-                    && check.matches_default_branch
-                    && check.workspace.stacked_workspaces.is_empty()
-            }
-        }
-    }
-
-    pub fn describe(self) -> &'static str {
-        match self {
-            Rule::Idle => "idle, clean and fully pushed",
-            Rule::Merged => "unused and merged",
-        }
-    }
-}
+pub use shoal_protocol::target_checks::cleanup::Rule;
 
 /// What automatic cleanup must see unchanged before removing a space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

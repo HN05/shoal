@@ -210,6 +210,7 @@ impl Spaces {
             None
         };
         let rules = RemovalRules {
+            unattended: removal.unattended(),
             allow_pending_rename: !off_runtime::try_exists(&workspace.path).await?,
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
         };

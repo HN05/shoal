@@ -1,5 +1,5 @@
-use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
-use shoal_protocol::state::WorkspaceState;
+use crate::space_state::{SpaceSnapshot, SpaceState};
+use crate::state::WorkspaceState;
 
 use super::*;
 
@@ -63,10 +63,11 @@ fn merged_cleanup_takes_a_space_whatever_its_agent_s_saved_work_and_assignment()
     );
 }
 
+#[cfg(feature="test-support")]
 #[test]
 fn a_completion_says_whether_another_branch_has_its_work() {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
-    let mut completion = shoal_protocol::test_support::completion();
+    let mut completion = crate::test_support::completion();
     completion.integrated = true;
     snapshot.completion = Some(completion);
     assert_eq!(

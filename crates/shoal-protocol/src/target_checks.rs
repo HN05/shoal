@@ -1,3 +1,4 @@
+pub mod cleanup;
 mod agents;
 pub use agents::{AgentEvent, bulk_stop, restartable, resume};
 mod completion;

@@ -7,14 +7,12 @@ use crate::space_processes::WorktreeTies;
 use crate::stops::{HandoverHold, StopPolicy};
 use crate::{
     cleanup::{Rule, Snapshot},
-    model::CleanupReason,
     removal::{InspectionPolicy, NOTHING, RemovalCheck, UnsavedWork},
 };
 use anyhow::{Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::space_state::Claim;
 use std::collections::BTreeMap;
 
 /// The nearest space above a space whose completion with cleanup takes it.
@@ -24,87 +22,7 @@ pub struct CompletedAncestor {
     pub name: SpaceName,
 }
 
-/// Sweeps report it as a cleanup reason, and removal refuses with it at
-/// every stage. A space that cannot have the item never has the
-/// retention.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Retention {
-    Held,
-    /// A thread the space opened waits for its holder.
-    WaitingThread,
-    PrProposal,
-    PushRequest,
-    /// A launch in the agent queue or starting, or a restore once the daemon
-    /// starts agents again.
-    QueuedAgent,
-    /// A conversion's agent restarts in or from the workspace once its turn
-    /// ends.
-    Converting,
-    /// The space looks for the default branch's CI runs for a merge it
-    /// watched, or follows one that has not finished.
-    MergeRuns,
-    /// The space is a task's, which goes once its task ends.
-    Task,
-}
-
-impl Retention {
-    /// What `claim` keeps the space from, when it keeps it from every
-    /// unattended removal.
-    pub fn of(claim: &Claim) -> Option<Self> {
-        match claim {
-            Claim::Task => Some(Self::Task),
-            Claim::Held => Some(Self::Held),
-            Claim::WaitingThread => Some(Self::WaitingThread),
-            Claim::PrProposal => Some(Self::PrProposal),
-            Claim::PushRequest => Some(Self::PushRequest),
-            Claim::Converting => Some(Self::Converting),
-            Claim::MergeRuns => Some(Self::MergeRuns),
-            Claim::QueuedAgent => Some(Self::QueuedAgent),
-            Claim::AgentRunning
-            | Claim::AgentSaved
-            | Claim::AncestorCompleted { .. }
-            | Claim::PrWatch
-            | Claim::Completed
-            | Claim::Issue
-            | Claim::CoordinatorRunning
-            | Claim::RunningCommands
-            | Claim::Permits
-            | Claim::Simulators
-            | Claim::Containers => None,
-        }
-    }
-}
-
-impl From<Retention> for CleanupReason {
-    fn from(retention: Retention) -> Self {
-        match retention {
-            Retention::Held => Self::Held,
-            Retention::WaitingThread => Self::WaitingThread,
-            Retention::PrProposal => Self::PrProposal,
-            Retention::PushRequest => Self::PushRequest,
-            Retention::QueuedAgent => Self::QueuedAgent,
-            Retention::Converting => Self::Converting,
-            Retention::MergeRuns => Self::MergeRuns,
-            Retention::Task => Self::Task,
-        }
-    }
-}
-
-/// Why removal refuses.
-impl std::fmt::Display for Retention {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Held => "the space is held",
-            Self::WaitingThread => "a thread it opened waits for its holder",
-            Self::PrProposal => "a PR proposal waits for approval",
-            Self::PushRequest => "a push waits for approval",
-            Self::QueuedAgent => "its agent waits to start",
-            Self::Converting => "its agent restarts after a conversion",
-            Self::MergeRuns => "it waits for CI runs of its merge",
-            Self::Task => "its task waits or runs",
-        })
-    }
-}
+pub use shoal_protocol::target_checks::cleanup::Retention;
 
 /// Decides how strict the checks are.
 #[derive(Clone, Copy)]

@@ -171,8 +171,13 @@ impl Spaces {
         rules: RemovalRules,
     ) -> Result<Reservation> {
         let (id, abandon) = (id.to_owned(), self.abandoned());
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
+                if rules.unattended {
+                    let current = crate::spaces::snapshot::state(&tx.read(), &*records, &id)?;
+                    shoal_protocol::target_checks::cleanup::require_unclaimed(&current)?;
+                }
                 // A permit hook excludes lifecycle transitions while it runs.
                 require_resources_free(&tx.state(), &id)?;
                 hold(tx, &id, state, rules, abandon)
@@ -245,6 +250,7 @@ fn gone() -> anyhow::Error {
 /// What reserving for removal accepts besides a ready or failed workspace.
 #[derive(Clone, Copy, Default)]
 pub struct RemovalRules {
+    pub unattended: bool,
     /// A pending rename, which removing a deleted worktree releases.
     pub allow_pending_rename: bool,
     /// A preparing workspace whose setup never started. The caller waited
