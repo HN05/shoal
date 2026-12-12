@@ -139,7 +139,7 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         url: &ItemRef,
-        parent: Option<&SpaceId>,
+        parent: &SpaceId,
         claim: Claim,
     ) -> Result<()> {
         let claimant = Claimant::Below(parent);
@@ -147,11 +147,11 @@ impl Links {
             .check_claim_elsewhere(daemon, url, claimant, claim)
             .await?)
             .line;
-        let (owned_url, owned_parent) = (url.clone(), parent.cloned());
+        let (owned_url, owned_parent) = (url.clone(), parent.clone());
         let records = self.records.clone();
         self.store
             .read(move |read| {
-                let claimant = Claimant::Below(owned_parent.as_ref());
+                let claimant = Claimant::Below(&owned_parent);
                 let checked = (claimant, &line);
                 workers::check_claim(read, &*records, &owned_url, checked, claim).map(drop)
             })

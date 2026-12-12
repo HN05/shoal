@@ -155,11 +155,11 @@ impl Tree {
     /// existing space, itself and those below it.
     fn line(&self, claimant: Claimant<'_>) -> HashSet<SpaceId> {
         let (top, own) = match claimant {
-            Claimant::Space(id) => (Some(id), Some(id)),
+            Claimant::Space(id) => (id, Some(id)),
             Claimant::Below(parent) => (parent, None),
         };
-        let mut line = top.map(|top| self.above(top)).unwrap_or_default();
-        line.extend(top.cloned());
+        let mut line = self.above(top);
+        line.insert(top.clone());
         if let Some(own) = own {
             let below = (self.parents.keys()).filter(|id| self.above(id).contains(own));
             line.extend(below.cloned().collect::<Vec<_>>());
@@ -184,21 +184,21 @@ impl Tree {
 /// A [`Claimant`] the store's thread takes.
 enum Owned {
     Space(SpaceId),
-    Below(Option<SpaceId>),
+    Below(SpaceId),
 }
 
 impl Owned {
     fn of(claimant: Claimant<'_>) -> Self {
         match claimant {
             Claimant::Space(id) => Self::Space(id.clone()),
-            Claimant::Below(parent) => Self::Below(parent.cloned()),
+            Claimant::Below(parent) => Self::Below(parent.clone()),
         }
     }
 
     fn claimant(&self) -> Claimant<'_> {
         match self {
             Self::Space(id) => Claimant::Space(id),
-            Self::Below(parent) => Claimant::Below(parent.as_ref()),
+            Self::Below(parent) => Claimant::Below(parent),
         }
     }
 }

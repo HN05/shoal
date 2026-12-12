@@ -276,7 +276,7 @@ impl shoal_spaces::daemon::Links for Manager {
     fn check_new_issue_claim<'a>(
         &'a self,
         url: &'a ItemRef,
-        parent: Option<&'a SpaceId>,
+        parent: &'a SpaceId,
         claim: Claim,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.links.check_new_claim(self, url, parent, claim))

@@ -105,7 +105,7 @@ fn spaces_above_and_below_never_count() {
 
     assert!(names(&db, Claimant::Space(&middle)).is_empty());
     // A new space below `middle` is a sibling of `below`.
-    assert_eq!(names(&db, Claimant::Below(Some(&middle))), ["below"]);
+    assert_eq!(names(&db, Claimant::Below(&middle)), ["below"]);
 }
 
 #[test]
@@ -116,8 +116,8 @@ fn a_new_space_counts_its_siblings() {
     let sibling = worker(&db, "sibling");
     seeds::parent(&db, &sibling, &parent).unwrap();
 
-    assert_eq!(names(&db, Claimant::Below(Some(&parent))), ["sibling"]);
-    assert_eq!(names(&db, Claimant::Below(None)), ["sibling"]);
+    assert_eq!(names(&db, Claimant::Below(&parent)), ["sibling"]);
+    assert_eq!(names(&db, Claimant::Below(&SpaceId::root())), ["sibling"]);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_done_space_never_counts() {
         ..StandInRecords::default()
     };
 
-    assert!(names_besides(&db, &records, Claimant::Below(None)).is_empty());
+    assert!(names_besides(&db, &records, Claimant::Below(&SpaceId::root())).is_empty());
 }
 
 #[test]
@@ -141,5 +141,5 @@ fn a_chat_counts_as_a_workspace_does() {
     seeds::chat(&db, &chat).unwrap();
     assign(&db, &chat.id);
 
-    assert_eq!(names(&db, Claimant::Below(None)), ["chat"]);
+    assert_eq!(names(&db, Claimant::Below(&SpaceId::root())), ["chat"]);
 }

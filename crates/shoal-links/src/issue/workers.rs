@@ -17,9 +17,8 @@ use crate::daemon::Records;
 pub enum Claimant<'a> {
     /// An existing space, whose line runs above and below it.
     Space(&'a SpaceId),
-    /// A new space below this parent, or a top-level one, whose line runs
-    /// only above it.
-    Below(Option<&'a SpaceId>),
+    /// A new space whose line runs only above it.
+    Below(&'a SpaceId),
 }
 
 /// The spaces that link `url` as assigned and are not done, besides those
@@ -32,7 +31,7 @@ pub fn workers(
     claimant: Claimant<'_>,
     beyond: &HashSet<SpaceId>,
 ) -> Result<Vec<Worker>> {
-    let mut line = ancestor_line(read, claimant)?;
+    let mut line = ancestor_line(read, claimant);
     line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
     for worker in assigned_to(read, records, url)? {
@@ -70,20 +69,17 @@ pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
 
 /// The spaces of `claimant`'s line: an existing space, those above it and
 /// those below it; for a new space, its parent and those above.
-fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>> {
+fn ancestor_line(read: &Read, claimant: Claimant<'_>) -> HashSet<SpaceId> {
     let (top, below) = match claimant {
-        Claimant::Space(id) => (Some(id), true),
+        Claimant::Space(id) => (id, true),
         Claimant::Below(parent) => (parent, false),
-    };
-    let Some(top) = top else {
-        return Ok(HashSet::new());
     };
     let mut line: HashSet<SpaceId> = tree::above(read.state(), top).into_iter().collect();
     line.insert(top.clone());
     if below {
         line.extend(tree::subtree(read.state(), top));
     }
-    Ok(line)
+    line
 }
 
 /// The space `id` as the workers of an issue name it, with its PRs.

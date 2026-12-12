@@ -87,9 +87,10 @@ impl Links {
         viewer: Option<&SpaceId>,
         items: &[SelectedItem],
     ) -> Result<Vec<IssueWorkers>> {
+        let root = SpaceId::root();
         let claimant = match viewer {
             Some(id) => Claimant::Space(id),
-            None => Claimant::Below(None),
+            None => Claimant::Below(&root),
         };
         let mut viewed = Vec::new();
         for item in items.iter().filter(|item| item.kind() == LinkKind::Issue) {

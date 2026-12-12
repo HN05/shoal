@@ -262,7 +262,7 @@ pub trait Links: Send + Sync {
     fn check_new_issue_claim<'a>(
         &'a self,
         url: &'a ItemRef,
-        parent: Option<&'a SpaceId>,
+        parent: &'a SpaceId,
         claim: Claim,
     ) -> BoxFuture<'a, Result<()>>;
 

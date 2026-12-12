@@ -163,7 +163,7 @@ impl Spaces {
         launch.parent = Some(SpaceSelector::id(&parent));
         if let Some((url, _)) = &issue {
             (daemon.links())
-                .check_new_issue_claim(url, Some(&parent), named.claim)
+                .check_new_issue_claim(url, &parent, named.claim)
                 .await?;
         }
         let title = issue.as_ref().and_then(|(_, title)| title.as_deref());

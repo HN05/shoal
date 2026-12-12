@@ -63,8 +63,8 @@ async fn claim(
         hub,
         ..StandIn::default()
     };
-    let parent = parent.map(|id| SpaceId::from(id.to_owned()));
-    let claimant = Claimant::Below(parent.as_ref());
+    let parent = SpaceId::from(parent.unwrap_or(SpaceId::ROOT));
+    let claimant = Claimant::Below(&parent);
     let url = issue();
     let checked = links.check_claim_elsewhere(&daemon, &url, claimant, Claim::Sole);
     checked.await.map(|elsewhere| elsewhere.warnings)
@@ -133,7 +133,7 @@ async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it
     };
     let middle = SpaceId::from("middle".to_owned());
 
-    let checked = (links.check_new_claim(&daemon, &issue(), Some(&middle), Claim::Sole)).await;
+    let checked = (links.check_new_claim(&daemon, &issue(), &middle, Claim::Sole)).await;
 
     checked.unwrap();
 }

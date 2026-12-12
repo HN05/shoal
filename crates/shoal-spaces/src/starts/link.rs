@@ -70,7 +70,7 @@ impl Spaces {
         }
         (daemon
             .links()
-            .check_new_issue_claim(&issue.url, Some(parent), issue.claim))
+            .check_new_issue_claim(&issue.url, parent, issue.claim))
         .await
     }
 
