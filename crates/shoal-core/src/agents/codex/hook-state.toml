@@ -1,0 +1,14 @@
+# Session keys and currentHash values from Codex 0.177.3 hooks/list for /bin/shoal.
+"/<session-flags>/config.toml:pre_tool_use:0:0" = { trusted_hash = "sha256:f5a23100eb36cd5666b77230964ffbc77888e356efb27315d8498d884d30c666" }
+"/<session-flags>/config.toml:post_tool_use:0:0" = { trusted_hash = "sha256:549f65bb1ce58e3d41917e9edc8dbd4035971af0e5dc0b5ba6edb256763622c4" }
+"/<session-flags>/config.toml:post_tool_use:1:0" = { trusted_hash = "sha256:a5772edbd86086c72445116b67f461c49a1e7f63aca672284922a693dbd8dc19" }
+"/<session-flags>/config.toml:post_tool_use:2:0" = { trusted_hash = "sha256:9cfcb9f7d03224d836b20455ed0f825cdae2d8822bf7b07d9ab0a764d2c34137" }
+"/<session-flags>/config.toml:post_tool_use:3:0" = { trusted_hash = "sha256:69afce160fe5d9faad3f9341f21d965a7f7377383dd4cb2cc6f254f9671bc24a" }
+"/<session-flags>/config.toml:session_start:0:0" = { trusted_hash = "sha256:9c41b89a6b96063fb092796cc541e217d9f996f52607c07ebe7200317e723dfe" }
+"/<session-flags>/config.toml:session_start:1:0" = { trusted_hash = "sha256:b5f5eafb8ac38e8f7ccfc97dd0d4f78be0532bf736d28de505b2e2700bb6f572" }
+"/<session-flags>/config.toml:user_prompt_submit:0:0" = { trusted_hash = "sha256:08c7c69e610450f07090ed47d878b794d57a81f772e23e61ec68ff5593bbf15b" }
+"/<session-flags>/config.toml:user_prompt_submit:1:0" = { trusted_hash = "sha256:f730da997ce20e6927f9bc0f5c579e5d12af77e9bc71baeea39025402dcd013e" }
+"/<session-flags>/config.toml:subagent_start:0:0" = { trusted_hash = "sha256:a5d7f10e3c9afb0a102448da0ecefc0484cc9d4c9d7a90736bb4343ce8c2ffcf" }
+"/<session-flags>/config.toml:subagent_start:1:0" = { trusted_hash = "sha256:815fb8349d843298496a39d1b61b1ec395d5dacde74c7bf5824042095d92e711" }
+"/<session-flags>/config.toml:subagent_stop:0:0" = { trusted_hash = "sha256:4ae106430748b56a2e8ba7a339a4f284241147d8b96157a039c1044eb568ba96" }
+"/<session-flags>/config.toml:stop:0:0" = { trusted_hash = "sha256:4168c3e2a7f891c7537c044d64c42365fc3028a7d4d9478293e6124a9e49bdea" }

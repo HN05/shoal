@@ -113,7 +113,7 @@ impl Integration for Codex {
 const DAEMON_ACCESS: [&str; 2] = ["-c", "sandbox_workspace_write.network_access=true"];
 
 fn shoal_overrides(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
-    let mut args = config_overrides(space)?;
+    let mut args = config_overrides(space, &hooks::shoal()?);
     args.extend(DAEMON_ACCESS.map(OsString::from));
     Ok(args)
 }
@@ -122,29 +122,36 @@ fn shoal_overrides(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
 /// Every agent reports its turn's state and its subagents; a workspace's
 /// agent also gets the hook that briefs its subagents about the workspace,
 /// and those that report what its tool calls change.
-fn config_overrides(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
-    let shoal = hooks::shoal()?;
-    let subagents = space.workspace().map(|_| hooks::subagent(&shoal));
+fn config_overrides(space: AgentSpace, shoal: &str) -> Vec<OsString> {
+    let groups = hook_groups(space, shoal);
+    let state = approvals::state(&groups);
+    groups
+        .into_iter()
+        .flat_map(event_override)
+        .chain(["-c".into(), format!("hooks.state={state}").into()])
+        .collect()
+}
+
+fn hook_groups(space: AgentSpace, shoal: &str) -> serde_json::Map<String, Value> {
+    let subagents = space.workspace().map(|_| hooks::subagent(shoal));
     // Codex's matchers name its tools as it chooses; the report picks the
     // calls that change files.
     let edits = (space.workspace().into_iter()).flat_map(|_| {
         ["PreToolUse", "PostToolUse"]
-            .map(|event| (event, hooks::edits(&shoal, IntegrationKind::Codex, None)))
+            .map(|event| (event, hooks::edits(shoal, IntegrationKind::Codex, None)))
     });
-    let groups = hooks::messages(&shoal)
-        .chain(state_hooks(&shoal))
-        .chain([hooks::plan(&shoal, IntegrationKind::Codex, plan::TOOLS)])
-        .chain(hooks::subagent_reports(&shoal, IntegrationKind::Codex))
+    let groups = hooks::messages(shoal)
+        .chain(state_hooks(shoal))
+        .chain([hooks::plan(shoal, IntegrationKind::Codex, plan::TOOLS)])
+        .chain(hooks::subagent_reports(shoal, IntegrationKind::Codex))
         .chain(subagents)
         .chain(edits);
-    Ok(hooks::by_event(groups)
-        .into_iter()
-        .flat_map(|(event, groups)| {
-            let groups: toml::Value =
-                serde_json::from_value(groups).expect("hook groups are valid TOML");
-            ["-c".into(), format!("hooks.{event}={groups}").into()]
-        })
-        .collect())
+    hooks::by_event(groups)
+}
+
+fn event_override((event, groups): (String, Value)) -> [OsString; 2] {
+    let groups: toml::Value = serde_json::from_value(groups).expect("hook groups are valid TOML");
+    ["-c".into(), format!("hooks.{event}={groups}").into()]
 }
 
 /// Each Codex hook event with the group that reports its state. A session
@@ -166,6 +173,7 @@ fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
     ]
 }
 
+mod approvals;
 mod edits;
 mod layers;
 mod plan;

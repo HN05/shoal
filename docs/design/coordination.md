@@ -250,7 +250,11 @@ with which `shoal resume` continues the interrupted turn. The daemon never
 types. The prompts carry no forge text, and Shoal appends them to anything
 typed but not yet sent.
 
-Shoal does not pre-trust its hooks where the agent requires their review.
+The terminal Codex integration trusts only the hooks Shoal generates for
+that launch. It computes each session flag key and hash from the same groups
+it passes to Codex. This binds trust to the local command even after a move.
+Shoal passes only the hashes as a session override so Codex keeps the user's
+enablement choices. Shoal never answers a hook review prompt.
 
 ## Threads
 

@@ -45,6 +45,7 @@ fn other_args(args: &[OsString]) -> Vec<&OsString> {
 fn hook_groups(args: &[OsString]) -> BTreeMap<String, Vec<toml::Value>> {
     (args.iter())
         .filter_map(|arg| arg.to_str()?.strip_prefix("hooks.")?.split_once('='))
+        .filter(|(event, _)| *event != "state")
         .map(|(event, groups)| {
             let groups: toml::Value = toml::from_str(&format!("groups = {groups}")).unwrap();
             (
@@ -152,5 +153,62 @@ fn each_mcp_server_replaces_codexs_own_whole() {
             env = { LOG = "1 \"quoted\"" }
         }
         .into()
+    );
+}
+
+fn launch_state(space: AgentSpace, path: &str) -> toml::Table {
+    let args = config_overrides(space, path);
+    let states: Vec<_> = args
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| pair[1].to_str()?.strip_prefix("hooks.state="))
+        .collect();
+    let [state] = states.as_slice() else {
+        panic!("{args:?}")
+    };
+    let config: toml::Table = toml::from_str(&format!("state={state}")).unwrap();
+    config["state"].as_table().unwrap().clone()
+}
+
+#[test]
+fn workspace_approvals_match_codex_discovery() {
+    let expected: toml::Table = toml::from_str(include_str!("hook-state.toml")).unwrap();
+    assert_eq!(launch_state(WORKSPACE.into(), "/bin/shoal"), expected);
+}
+
+#[test]
+fn a_move_recomputes_only_the_chats_own_approvals() {
+    let original = launch_state(AgentSpace::Chat, "/bin/shoal");
+    let moved = launch_state(AgentSpace::Chat, "'/new dir/shoal'");
+    let workspace = launch_state(WORKSPACE.into(), "'/new dir/shoal'");
+    assert_eq!(
+        original.keys().collect::<Vec<_>>(),
+        moved.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(moved.len(), 10);
+    for (key, entry) in moved {
+        assert_ne!(entry, original[&key], "{key}");
+        assert_eq!(entry, workspace[&key], "{key}");
+    }
+}
+
+#[test]
+fn unrecognized_declarations_stay_unapproved_without_shifting_positions() {
+    let command = serde_json::json!({"type":"command","command":"true","timeout":10});
+    let groups = serde_json::json!({
+        "Unknown": [{"hooks":[command]}],
+        "Stop": [
+            {"hooks":[{"type":"other"}]},
+            {"hooks":[command], "unknown":true},
+            {"hooks":[command,command]}
+        ]
+    });
+    let state = approvals::state(groups.as_object().unwrap());
+    let state = state.as_table().unwrap();
+    assert_eq!(state.len(), 2);
+    assert_eq!(
+        state["/<session-flags>/config.toml:stop:2:0"],
+        state["/<session-flags>/config.toml:stop:2:1"]
     );
 }

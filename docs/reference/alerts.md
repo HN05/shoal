@@ -318,8 +318,12 @@ while the daemon waits to restart with an update, it prints nothing and leaves
 the delivery to the next one.
 
 The hook reads the event from stdin and prints nothing when there is nothing
-new. Its failures go to stderr and never fail the agent. Codex runs the hooks
-only after you trust them in its hook review.
+new. Its failures go to stderr and never fail the agent.
+
+When Shoal starts or resumes Codex in a terminal, it trusts its own hooks
+for that launch, even after a move. Disabled hooks stay disabled. Codex can
+still ask you to review other hooks or a Shoal hook whose command or
+identity no longer matches. Shoal saves no hook approvals.
 
 Other agents whose hooks accept Claude Code's
 `hookSpecificOutput.additionalContext` output can run the same command. An
