@@ -218,21 +218,63 @@ async fn a_pr_proposal_that_pushes_takes_the_place_of_its_push_request() {
     assert_eq!(again.key, pull.key);
 }
 
-#[tokio::test]
-async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
-    let (_root, manager, workspace, caller) = setup().await;
-    let request = proposed(
+async fn proposed_push(
+    manager: &Manager,
+    workspace: &Workspace,
+    caller: &Caller,
+) -> ApprovalRequest {
+    proposed(
         manager
             .links
             .request_push(
-                &*manager,
+                manager,
                 &SpaceSelector::id(&workspace.id),
-                branch(&workspace).await,
-                &caller,
+                branch(workspace).await,
+                caller,
             )
             .await
             .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn a_failed_push_record_starts_no_worker() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let request = proposed_push(&manager, &workspace, &caller).await;
+    manager
+        .store
+        .write(|tx| {
+            tx.execute_batch(
+                "CREATE TRIGGER reject_worker BEFORE INSERT ON log WHEN NEW.kind='access_requests'
+             BEGIN SELECT RAISE(ABORT, 'worker record failed'); END;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let error = manager
+        .coordination
+        .decide_approval(
+            &*manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("worker record failed"),
+        "{error:#}"
     );
+    assert!(!manager.operations.runs_in(&workspace.id));
+}
+
+#[tokio::test]
+async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
+    let (_root, manager, workspace, caller) = setup().await;
+    let request = proposed_push(&manager, &workspace, &caller).await;
     let approve = || {
         manager.coordination.decide_approval(
             &*manager,

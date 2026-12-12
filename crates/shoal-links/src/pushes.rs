@@ -203,9 +203,20 @@ impl Links {
             approval: request.key.clone(),
             push,
         };
-        let operation = (self.operations).spawn(workspace.id.clone(), spec, env, Caller::root());
-        request.start_push(operation.await?);
+        let reserved = self
+            .operations
+            .reserve(workspace.id.clone(), spec.kind(), Caller::root());
+        request.start_push(reserved.id().to_owned());
         self.save_proposal(request.clone()).await?;
+        if let Err(error) = reserved.start(spec, env).await {
+            if let Err(undo) = self.release_push_operation(&request.key).await {
+                log!(
+                    "could not clear the push of {}: {undo:#}",
+                    request.number.approval()
+                );
+            }
+            return Err(error);
+        }
         Ok(request)
     }
 
