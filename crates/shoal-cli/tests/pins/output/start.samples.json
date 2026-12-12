@@ -3158,6 +3158,81 @@
               "record": {
                 "agent": "agent 2",
                 "cause": {
+                  "kind": "pressure",
+                  "load": "memory",
+                  "reading": {
+                    "of": "machine",
+                    "signal": "in_use",
+                    "threshold": 95,
+                    "value": 96.5
+                  }
+                },
+                "converted": true,
+                "effort": "effort 2",
+                "for_load": true,
+                "mode": "mode 2",
+                "model": "model 2",
+                "moved": true,
+                "narrowing": {
+                  "admin": "direct"
+                }
+              },
+              "stopped_at": 1795900120
+            },
+            {
+              "execution": "execution 2",
+              "record": {
+                "agent": "agent 2",
+                "cause": {
+                  "kind": "pressure",
+                  "load": "memory",
+                  "reading": {
+                    "of": "work",
+                    "signal": "full_stall",
+                    "threshold": 10,
+                    "value": 12.0
+                  }
+                },
+                "converted": true,
+                "effort": "effort 2",
+                "for_load": true,
+                "mode": "mode 2",
+                "model": "model 2",
+                "moved": true,
+                "narrowing": {
+                  "admin": "direct"
+                }
+              },
+              "stopped_at": 1795900120
+            },
+            {
+              "execution": "execution 2",
+              "record": {
+                "agent": "agent 2",
+                "cause": {
+                  "kind": "pressure",
+                  "load": "memory",
+                  "reading": {
+                    "signal": "critical_level"
+                  }
+                },
+                "converted": true,
+                "effort": "effort 2",
+                "for_load": true,
+                "mode": "mode 2",
+                "model": "model 2",
+                "moved": true,
+                "narrowing": {
+                  "admin": "direct"
+                }
+              },
+              "stopped_at": 1795900120
+            },
+            {
+              "execution": "execution 2",
+              "record": {
+                "agent": "agent 2",
+                "cause": {
                   "free_bytes": 1073741824,
                   "kind": "disk_space",
                   "path": "/home",

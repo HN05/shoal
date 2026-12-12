@@ -60,7 +60,10 @@ async fn adjacent_controls_child() {
         Control::OverloadStop {
             recover: true,
             protection: Protection {
-                cause: EndCause::Pressure { load: Load::Memory },
+                cause: EndCause::Pressure {
+                    load: Load::Memory,
+                    reading: None,
+                },
                 between_turns: false,
             },
         },
@@ -111,7 +114,7 @@ async fn adjacent_controls_child() {
             Outcome::Paused {
                 code: 143,
                 stop: Halt::Protection { protection },
-            } if protection.cause == EndCause::Pressure { load: Load::Memory }
+            } if protection.cause == EndCause::Pressure { load: Load::Memory, reading: None }
         ));
         assert!(matches!(
             super::super::pause::wait(&mut link, &mut super::super::pause::Place::lines())

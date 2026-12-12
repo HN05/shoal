@@ -28,6 +28,7 @@ fn ended() -> shoal_protocol::processes::Identity {
 fn memory() -> shoal_protocol::agent_ends::EndCause {
     shoal_protocol::agent_ends::EndCause::Pressure {
         load: shoal_protocol::agent_ends::Load::Memory,
+        reading: None,
     }
 }
 

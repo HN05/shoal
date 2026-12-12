@@ -68,7 +68,10 @@ async fn an_agent_waiting_for_its_restore_refuses_another_worker() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     (fixture.agents.queue_agent_restore(daemon, &execution))
@@ -105,7 +108,10 @@ async fn asleep_agent(fixture: &Fixture, workspace: &Workspace) {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     (fixture.agents.queue_agent_restore(daemon, &execution))
@@ -157,7 +163,10 @@ async fn replacing_an_asleep_agent_stops_the_wrapper_waiting_for_it() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     (fixture.agents.queue_agent_restore(daemon, &execution))

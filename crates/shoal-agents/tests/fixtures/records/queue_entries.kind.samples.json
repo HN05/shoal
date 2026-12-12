@@ -889,5 +889,71 @@
       "env": {},
       "kind": "restore"
     }
+  },
+  {
+    "entry_id": "cause-39",
+    "queued": {
+      "automatic": true,
+      "entry": {
+        "agent": "claude",
+        "cause": {
+          "kind": "pressure",
+          "load": "memory",
+          "reading": {
+            "of": "machine",
+            "signal": "in_use",
+            "threshold": 95,
+            "value": 96.5
+          }
+        },
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "restore"
+    }
+  },
+  {
+    "entry_id": "cause-40",
+    "queued": {
+      "automatic": true,
+      "entry": {
+        "agent": "claude",
+        "cause": {
+          "kind": "pressure",
+          "load": "memory",
+          "reading": {
+            "of": "work",
+            "signal": "full_stall",
+            "threshold": 10,
+            "value": 12.0
+          }
+        },
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "restore"
+    }
+  },
+  {
+    "entry_id": "cause-41",
+    "queued": {
+      "automatic": true,
+      "entry": {
+        "agent": "claude",
+        "cause": {
+          "kind": "pressure",
+          "load": "memory",
+          "reading": {
+            "signal": "critical_level"
+          }
+        },
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "restore"
+    }
   }
 ]

@@ -1067,6 +1067,57 @@
           "mode": "worker"
         },
         "stopped_at": 1
+      },
+      {
+        "execution": "cause-40",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "of": "machine",
+              "signal": "in_use",
+              "threshold": 95,
+              "value": 96.5
+            }
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-41",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "of": "work",
+              "signal": "full_stall",
+              "threshold": 10,
+              "value": 12.0
+            }
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
+      },
+      {
+        "execution": "cause-42",
+        "record": {
+          "agent": "claude",
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "signal": "critical_level"
+            }
+          },
+          "mode": "worker"
+        },
+        "stopped_at": 1
       }
     ],
     "cause": "manual",
@@ -1490,6 +1541,54 @@
         "stop": {
           "cause": {
             "kind": "unknown"
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-40",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "of": "machine",
+              "signal": "in_use",
+              "threshold": 95,
+              "value": 96.5
+            }
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-41",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "of": "work",
+              "signal": "full_stall",
+              "threshold": 10,
+              "value": 12.0
+            }
+          }
+        }
+      },
+      {
+        "agent": "claude",
+        "execution": "ended-42",
+        "mode": "worker",
+        "stop": {
+          "cause": {
+            "kind": "pressure",
+            "load": "memory",
+            "reading": {
+              "signal": "critical_level"
+            }
           }
         }
       }

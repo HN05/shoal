@@ -99,7 +99,10 @@ impl JobStop {
             Self::Removal => EndCause::Removal,
             Self::Overrun => EndCause::JobRunFinished,
             Self::Untaken => EndCause::JobUntaken,
-            Self::Overload(load) => EndCause::Pressure { load },
+            Self::Overload(load) => EndCause::Pressure {
+                load,
+                reading: None,
+            },
             Self::Signal(signal) => EndCause::Signal(SessionEnd {
                 signal: match signal {
                     SessionSignal::Hangup => EndingSignal::Hangup,

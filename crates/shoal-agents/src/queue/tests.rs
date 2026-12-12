@@ -182,7 +182,10 @@ pub(crate) async fn stopped_agents(
         assert!(
             fixture
                 .agents
-                .stop_for_overload(daemon, Pressure::Memory)
+                .stop_for_overload(
+                    daemon,
+                    Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+                )
                 .await
         );
         fixture
@@ -532,7 +535,10 @@ async fn protection_stopped_agents_keep_their_slot_without_load() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     // Until its processes are proven stopped the agent's load may still show.
@@ -872,7 +878,10 @@ async fn a_wrappers_link_carries_its_restore_without_a_wait_in_flight() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     (fixture.agents.queue_agent_restore(daemon, &execution))
@@ -1010,7 +1019,10 @@ async fn protection_stops_oneshot_runs_which_wait_for_recovery_to_run_again() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert_eq!(stops.load(Ordering::SeqCst), 1);
@@ -1020,7 +1032,10 @@ async fn protection_stops_oneshot_runs_which_wait_for_recovery_to_run_again() {
     assert!(
         !fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert_eq!(queue.stop_oneshots(OneShotStop::All), 0);

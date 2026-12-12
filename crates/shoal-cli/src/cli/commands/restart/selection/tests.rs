@@ -120,6 +120,7 @@ fn without_names_only_spaces_running_a_matching_agent_shoal_did_not_stop_are_sel
     protected.stopped = Some(Protection {
         cause: shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         },
         between_turns: false,
     });

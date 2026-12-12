@@ -8,6 +8,7 @@ fn asleep() -> Asleep {
     Asleep::new(
         EndCause::Pressure {
             load: crate::agent_ends::Load::Memory,
+            reading: None,
         },
         false,
     )
@@ -70,6 +71,7 @@ fn an_asleep_agent_carries_its_cause() {
         AgentStage::Asleep {
             cause: EndCause::Pressure {
                 load: crate::agent_ends::Load::Memory,
+                reading: None,
             },
         }
     );

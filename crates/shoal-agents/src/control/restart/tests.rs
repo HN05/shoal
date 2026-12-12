@@ -220,7 +220,10 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
     track(&fixture, &workspace, &stopped.plan.id, "claude", true).await;
     fixture
         .agents
-        .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+        .stop_for_overload(
+            &*fixture.daemon,
+            crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+        )
         .await;
     assert!(*stopped.stop.borrow());
 

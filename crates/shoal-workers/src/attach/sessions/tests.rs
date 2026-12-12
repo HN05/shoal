@@ -20,6 +20,7 @@ fn an_agent_session_is_found_by_its_execution_whatever_its_name() {
         stopped: Some(Protection {
             cause: shoal_protocol::agent_ends::EndCause::Pressure {
                 load: shoal_protocol::agent_ends::Load::Memory,
+                reading: None,
             },
             between_turns: true,
         }),

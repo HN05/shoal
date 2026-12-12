@@ -19,6 +19,7 @@ fn queued() -> Vec<StoredQueued> {
         starts_at_once: true,
         cause: Some(EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         }),
         between_turns: true,
         ..entry()

@@ -3,15 +3,15 @@ use crate::process::load::MemoryPressure;
 use crate::stand_in::Fixture;
 
 const CALM: MemoryPressure = MemoryPressure {
-    critical: false,
-    stalled: false,
+    critical: None,
+    stalled: None,
     warning: false,
     safe: true,
 };
 
 /// Past the stop level of memory in use.
 const CRITICAL: MemoryPressure = MemoryPressure {
-    critical: true,
+    critical: Some(shoal_protocol::test_support::pressure::IN_USE),
     warning: true,
     safe: false,
     ..CALM
@@ -182,7 +182,12 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
     };
     let start = Instant::now();
     sampler.decide(start, critical());
-    assert_eq!(handoff.stops.try_recv(), Ok(Pressure::Memory));
+    assert_eq!(
+        handoff.stops.try_recv(),
+        Ok(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+    );
     sampler.decide(start + poll, critical());
     assert!(handoff.stops.try_recv().is_err());
     // A stop that stopped something waits out the cooldown before the next
@@ -190,7 +195,12 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
     handoff.outcomes.send(true).unwrap();
     assert_eq!(sampler.sample(start + poll * 2), Some(cooldown));
     sampler.decide(start + poll * 2 + cooldown, critical());
-    assert_eq!(handoff.stops.try_recv(), Ok(Pressure::Memory));
+    assert_eq!(
+        handoff.stops.try_recv(),
+        Ok(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+    );
     assert!(handoff.warnings.try_recv().is_ok());
 }
 
@@ -262,7 +272,9 @@ async fn calm_readings_and_disabled_protection_withdraw_the_pressure() {
             .borrow()
             .as_ref()
             .map(|pressing| pressing.pressure),
-        Some(Pressure::Memory)
+        Some(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
     );
     sampler.decide(start + second, readings(CALM));
     assert!(handoff.pressing.borrow().is_none());

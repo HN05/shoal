@@ -92,3 +92,9 @@ INSERT INTO executions(id,space_id,state) VALUES ('stop-43','space-0','stopping'
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-43','{"cause":{"cause":{"kind":"user_stop"},"kind":"job_rerun"},"save":"everything"}');
 INSERT INTO executions(id,space_id,state) VALUES ('stop-44','space-0','stopping');
 INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-44','{"cause":{"kind":"unknown"},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-45','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-45','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"in_use","of":"machine","value":96.5,"threshold":95}},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-46','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-46','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"full_stall","of":"work","value":12.0,"threshold":10}},"save":"everything"}');
+INSERT INTO executions(id,space_id,state) VALUES ('stop-47','space-0','stopping');
+INSERT INTO execution_stop_requests(execution_id,record) VALUES ('stop-47','{"cause":{"kind":"pressure","load":"memory","reading":{"signal":"critical_level"}},"save":"everything"}');

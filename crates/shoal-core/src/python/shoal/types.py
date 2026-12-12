@@ -1677,6 +1677,7 @@ class EndCauseOomKill:
 class EndCausePressure:
     kind: Literal["pressure"]
     load: Load
+    reading: Optional[PressureReading] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -5171,6 +5172,27 @@ class PresenceUpdating:
 
 
 @dataclass(frozen=True)
+class PressureReadingCriticalLevel:
+    signal: Literal["critical_level"]
+
+
+@dataclass(frozen=True)
+class PressureReadingFullStall:
+    signal: Literal["full_stall"]
+    of: Measured
+    value: Percent
+    threshold: int
+
+
+@dataclass(frozen=True)
+class PressureReadingInUse:
+    signal: Literal["in_use"]
+    of: Measured
+    value: Percent
+    threshold: int
+
+
+@dataclass(frozen=True)
 class Prioritized:
     space: SpaceName
     priority: Priority
@@ -8144,6 +8166,7 @@ MarkedRecipients = Union[
     MarkedRecipientsSpace,
     MarkedRecipientsAll,
 ]
+Measured = Union[Literal["machine"], Literal["work"]]
 MemberId = str
 MemberNumber = int
 MemoryLimitSource = Literal["load", "config"]
@@ -8183,6 +8206,7 @@ OutcomeKind = Literal[
     "closed",
 ]
 PairingCode = str
+Percent = float
 PermissionKey = Literal[
     "issue_open",
     "pr_open",
@@ -8225,6 +8249,11 @@ Presence = Union[
     PresenceMoving,
 ]
 Preset = Literal["server", "web", "simulator"]
+PressureReading = Union[
+    PressureReadingInUse,
+    PressureReadingFullStall,
+    PressureReadingCriticalLevel,
+]
 Priority = int
 Priority2 = Union[Prioritized, PrioritizedSpaces]
 Pushes = Literal["deny", "propose", "gate", "direct"]

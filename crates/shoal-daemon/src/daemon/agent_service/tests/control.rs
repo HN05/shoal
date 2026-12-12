@@ -316,7 +316,12 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         assert!(
             manager
                 .agents
-                .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+                .stop_for_overload(
+                    &*manager,
+                    crate::daemon::overload::Pressure::Memory(
+                        shoal_protocol::test_support::pressure::IN_USE
+                    )
+                )
                 .await
         );
         let record = manager.agents.saved_record(id).await.unwrap();
@@ -325,6 +330,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             record.cause,
             Some(shoal_protocol::agent_ends::EndCause::Pressure {
                 load: shoal_protocol::agent_ends::Load::Memory,
+                reading: Some(shoal_protocol::test_support::pressure::IN_USE),
             })
         );
         assert_eq!(
@@ -353,11 +359,16 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         );
         assert_eq!(
             manager.agents.agent_overload(id).await,
-            Some(Protection::load(crate::daemon::overload::Pressure::Memory))
+            Some(Protection::load(crate::daemon::overload::Pressure::Memory(
+                shoal_protocol::test_support::pressure::IN_USE
+            )))
         );
         let end = AgentEnd {
             stop: Some(ProtectionEnd {
-                cause: crate::daemon::overload::Pressure::Memory.cause(),
+                cause: crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE,
+                )
+                .cause(),
                 restore_cancelled: None,
                 recovery_record: false,
             }),
@@ -441,10 +452,17 @@ async fn inspection_and_agent_list_report_an_agent_awaiting_its_restore() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
-    let protection = Some(Protection::load(crate::daemon::overload::Pressure::Memory));
+    let protection = Some(Protection::load(crate::daemon::overload::Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    )));
     assert_eq!(stopped().await, (protection.clone(), protection));
     manager
         .agents
@@ -539,7 +557,12 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     assert!(*second.stop.borrow());
@@ -572,7 +595,12 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
     assert!(
         !manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     manager
@@ -678,7 +706,12 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
         assert!(
             manager
                 .agents
-                .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+                .stop_for_overload(
+                    &*manager,
+                    crate::daemon::overload::Pressure::Memory(
+                        shoal_protocol::test_support::pressure::IN_USE
+                    )
+                )
                 .await
         );
         assert!(stopped(index), "agent {index} stops next");
@@ -765,7 +798,12 @@ async fn overload_stops_the_idle_agent_the_user_interacted_with_longest_ago_firs
         assert!(
             manager
                 .agents
-                .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+                .stop_for_overload(
+                    &*manager,
+                    crate::daemon::overload::Pressure::Memory(
+                        shoal_protocol::test_support::pressure::IN_USE
+                    )
+                )
                 .await
         );
         assert!(*executions[index].stop.borrow(), "agent {index} stops next");
@@ -825,7 +863,9 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
         .agents
         .stop_agents_by_turn(
             &*manager,
-            &Protection::load(crate::daemon::overload::Pressure::Memory),
+            &Protection::load(crate::daemon::overload::Pressure::Memory(
+                shoal_protocol::test_support::pressure::IN_USE,
+            )),
             Select::One,
             turns,
         )

@@ -553,6 +553,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         stop: Some(crate::execution::recovery::Stop {
             cause: Some(shoal_protocol::agent_ends::EndCause::Pressure {
                 load: shoal_protocol::agent_ends::Load::Memory,
+                reading: None,
             }),
             at: None,
         }),

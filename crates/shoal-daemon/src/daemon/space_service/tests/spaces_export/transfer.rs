@@ -194,6 +194,7 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
         let stage = shoal_protocol::executions::Stage::Stopping;
         let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         };
         let record = recovery::Record::new(&agent, Some(&cause), stage, None);
         let execution = ExecutionId::from("stopped-agent");

@@ -37,8 +37,8 @@ fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
         swap_ins: None,
         work: None,
         pressure: load::MemoryPressure {
-            critical: false,
-            stalled: false,
+            critical: None,
+            stalled: None,
             warning: true,
             safe: false,
         },

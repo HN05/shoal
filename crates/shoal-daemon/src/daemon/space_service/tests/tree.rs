@@ -955,7 +955,12 @@ async fn a_stopped_agent_keeps_its_workspaces_activity() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     let delegated = manager

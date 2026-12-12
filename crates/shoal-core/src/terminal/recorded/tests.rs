@@ -95,6 +95,7 @@ fn stopped_by_load() -> Protection {
     Protection {
         cause: shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         },
         between_turns: true,
     }
@@ -205,6 +206,7 @@ fn agent_places_count_stopped_agents_as_connected() {
             stopped: Some(Protection {
                 cause: shoal_protocol::agent_ends::EndCause::Pressure {
                     load: shoal_protocol::agent_ends::Load::Memory,
+                    reading: None,
                 },
                 between_turns: true,
             }),

@@ -239,7 +239,8 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     assert_eq!(
         rebooted.cause,
         Some(shoal_protocol::agent_ends::EndCause::Pressure {
-            load: shoal_protocol::agent_ends::Load::Memory
+            load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         })
     );
     // The one that saved nothing is saved as stopped mid-turn, with its session.

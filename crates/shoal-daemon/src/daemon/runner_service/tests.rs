@@ -1642,7 +1642,10 @@ async fn load_protection_ends_a_job_last_and_reruns_it_once_its_run_finished() {
         async move {
             manager
                 .agents
-                .stop_for_overload(&*manager, Pressure::Memory)
+                .stop_for_overload(
+                    &*manager,
+                    Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+                )
                 .await
         }
     });
@@ -1665,7 +1668,9 @@ async fn load_protection_ends_a_job_last_and_reruns_it_once_its_run_finished() {
     assert!(stopping.await.unwrap());
     assert_eq!(
         logged_stops(manager),
-        [JobStop::Overload(Pressure::Memory.load())]
+        [JobStop::Overload(
+            Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE).load()
+        )]
     );
     assert_eq!(cut_short(manager).await, [true]);
     let reasons: Vec<_> = manager
@@ -1707,7 +1712,9 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
         .await
         .unwrap();
 
-    let memory = crate::daemon::overload::Pressure::Memory.load();
+    let memory =
+        crate::daemon::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            .load();
     (manager
         .runner
         .stop_job_to_rerun(&**manager, &workspace, JobStop::Overload(memory)))
@@ -1735,7 +1742,8 @@ async fn load_protection_passes_over_a_job_whose_runner_ended() {
         .await
         .unwrap();
 
-    let memory = crate::daemon::overload::Pressure::Memory;
+    let memory =
+        crate::daemon::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE);
     assert!(!manager.agents.stop_for_overload(&**manager, memory).await);
     assert!(logged_stops(manager).is_empty());
 }

@@ -96,6 +96,7 @@ pub(crate) fn samples() -> Vec<SavedDetails> {
 fn memory() -> EndCause {
     EndCause::Pressure {
         load: shoal_protocol::agent_ends::Load::Memory,
+        reading: None,
     }
 }
 

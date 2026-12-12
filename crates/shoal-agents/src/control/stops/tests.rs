@@ -77,12 +77,18 @@ async fn a_protection_stop_is_recorded_until_the_agent_runs_again() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(*execution.stop.borrow());
     let stop = recorded(&fixture, id).await.unwrap();
-    assert_eq!(stop.cause, crate::overload::Pressure::Memory.cause());
+    assert_eq!(
+        stop.cause,
+        crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE).cause()
+    );
     assert_eq!(fixture.agents.agent_overload(id).await, Some(stop));
     // The recorded stop refuses another.
     let restart = fixture
@@ -111,7 +117,10 @@ async fn a_stop_request_cancels_the_recorded_stop() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     let connections = fixture.agents.executions().connections().await;
@@ -139,7 +148,10 @@ async fn a_stop_its_wrapper_has_not_paused_for_holds_an_exit_back() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     let (space, _) = (fixture.agents.saved_of(&execution.plan.id))
@@ -157,7 +169,10 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     let lost = fixture
@@ -168,7 +183,10 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     let record = fixture.agents.saved_record(id).await.unwrap();
     assert_eq!(
         record.cause,
-        Some(crate::overload::Pressure::Memory.cause())
+        Some(
+            crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+                .cause()
+        )
     );
 }
 
@@ -180,7 +198,10 @@ async fn a_resume_after_a_stop_request_leaves_the_agent_stopped() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     let connections = fixture.agents.executions().connections().await;
@@ -211,7 +232,10 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(*execution.stop.borrow());
@@ -230,7 +254,10 @@ async fn a_load_stop_the_store_cannot_record_at_all_still_stops_the_agent() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(*execution.stop.borrow());
@@ -254,7 +281,9 @@ async fn a_stop_recorded_beside_a_restart_leaves_the_restart_its_stop() {
         .write(move |tx| crate::restarts::record::reattached(tx, &space, &begun))
         .await
         .unwrap();
-    let protection = Protection::load(crate::overload::Pressure::Memory);
+    let protection = Protection::load(crate::overload::Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
     assert!(
         fixture
             .agents
@@ -273,6 +302,7 @@ pub(super) fn samples() -> Vec<StoredStop> {
         execution_id: "agent".into(),
         cause: EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         },
         between_turns: true,
     }];

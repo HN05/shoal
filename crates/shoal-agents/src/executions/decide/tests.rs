@@ -59,7 +59,10 @@ fn restarting() -> Records {
 
 fn memory() -> Protection {
     Protection {
-        cause: EndCause::Pressure { load: Load::Memory },
+        cause: EndCause::Pressure {
+            load: Load::Memory,
+            reading: None,
+        },
         between_turns: false,
     }
 }

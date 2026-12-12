@@ -488,8 +488,8 @@ pub fn ample_memory() -> load::MemoryReading {
         swap_ins: None,
         work: None,
         pressure: load::MemoryPressure {
-            critical: false,
-            stalled: false,
+            critical: None,
+            stalled: None,
             warning: false,
             safe: true,
         },
@@ -520,7 +520,7 @@ fn reading_memory(
 /// warning counts too: the ten-second stall it reads can pass its level
 /// before the one-minute average that safety reads rises.
 fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
-    if pressure.critical || pressure.stalled {
+    if pressure.past_stop() {
         MemoryState::Critical
     } else if pressure.safe && !pressure.warning {
         MemoryState::Healthy

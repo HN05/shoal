@@ -20,7 +20,10 @@ fn disk() -> EndCause {
 #[test]
 fn causes_keep_their_persisted_shape() {
     let unrecorded = EndCause::Unrecorded {
-        cause: Box::new(EndCause::Pressure { load: Load::Memory }),
+        cause: Box::new(EndCause::Pressure {
+            load: Load::Memory,
+            reading: None,
+        }),
     };
     for (cause, stored) in [
         (
@@ -28,7 +31,10 @@ fn causes_keep_their_persisted_shape() {
             json!({"kind": "signal", "signal": "SIGTERM", "reached": "agent"}),
         ),
         (
-            EndCause::Pressure { load: Load::Cpu },
+            EndCause::Pressure {
+                load: Load::Cpu,
+                reading: None,
+            },
             json!({"kind": "pressure", "load": "cpu"}),
         ),
         (
@@ -56,7 +62,10 @@ fn causes_keep_their_persisted_shape() {
 #[test]
 fn each_cause_shows_its_text() {
     let unrecorded = EndCause::Unrecorded {
-        cause: Box::new(EndCause::Pressure { load: Load::Memory }),
+        cause: Box::new(EndCause::Pressure {
+            load: Load::Memory,
+            reading: None,
+        }),
     };
     let refused = EndCause::Refused {
         error: "execution run-1 is unknown".into(),
@@ -74,11 +83,17 @@ fn each_cause_shows_its_text() {
             "its last turn failed with an API error",
         ),
         (
-            EndCause::Pressure { load: Load::Memory },
+            EndCause::Pressure {
+                load: Load::Memory,
+                reading: None,
+            },
             "critical memory pressure",
         ),
         (
-            EndCause::Pressure { load: Load::Cpu },
+            EndCause::Pressure {
+                load: Load::Cpu,
+                reading: None,
+            },
             "sustained CPU overload",
         ),
         (
@@ -170,7 +185,10 @@ fn each_cause_names_what_wakes_its_agent() {
         (EndCause::TurnRetry, "Shoal retries its turn"),
         (EndCause::Restart, "its processes stop"),
         (
-            EndCause::Pressure { load: Load::Memory },
+            EndCause::Pressure {
+                load: Load::Memory,
+                reading: None,
+            },
             "system load is healthy",
         ),
         (disk(), "free disk space reaches 5 GiB"),
@@ -185,7 +203,13 @@ fn each_cause_names_what_wakes_its_agent() {
 fn an_agent_stopped_between_turns_wakes_on_an_update() {
     for (cause, wakes) in [
         (EndCause::IdleSleep, Wake::Update),
-        (EndCause::Pressure { load: Load::Cpu }, Wake::Update),
+        (
+            EndCause::Pressure {
+                load: Load::Cpu,
+                reading: None,
+            },
+            Wake::Update,
+        ),
         (disk(), Wake::Update),
         (EndCause::Blocked, Wake::Unblocked),
         (EndCause::TurnRetry, Wake::TurnRetry),
@@ -196,7 +220,10 @@ fn an_agent_stopped_between_turns_wakes_on_an_update() {
 
 #[test]
 fn a_load_stop_waits_for_the_queue_without_readings() {
-    let cause = EndCause::Pressure { load: Load::Memory };
+    let cause = EndCause::Pressure {
+        load: Load::Memory,
+        reading: None,
+    };
     assert_eq!(cause.wakes(false, false), Wake::Queue);
 }
 

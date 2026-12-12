@@ -2,8 +2,8 @@ use super::*;
 use crate::process::load::Memory;
 
 const CALM: MemoryPressure = MemoryPressure {
-    critical: false,
-    stalled: false,
+    critical: None,
+    stalled: None,
     warning: false,
     safe: true,
 };
@@ -15,7 +15,7 @@ const WARNING: MemoryPressure = MemoryPressure {
 };
 
 const STALLED: MemoryPressure = MemoryPressure {
-    stalled: true,
+    stalled: Some(shoal_protocol::test_support::pressure::FULL_STALL),
     ..WARNING
 };
 

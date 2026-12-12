@@ -99,7 +99,8 @@ async fn restart_forgets_a_stopped_agent_whose_wrapper_exited_and_keeps_its_reco
             .unwrap()
             .cause,
         Some(shoal_protocol::agent_ends::EndCause::Pressure {
-            load: shoal_protocol::agent_ends::Load::Memory
+            load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         })
     );
     assert!(blocked(&reopened).await.is_empty());

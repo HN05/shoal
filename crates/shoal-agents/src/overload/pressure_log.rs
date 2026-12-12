@@ -19,7 +19,7 @@ enum Level {
 
 impl Level {
     fn of(pressure: MemoryPressure) -> Option<Self> {
-        if pressure.critical || pressure.stalled {
+        if pressure.past_stop() {
             Some(Self::Stop)
         } else if pressure.warning {
             Some(Self::Warning)

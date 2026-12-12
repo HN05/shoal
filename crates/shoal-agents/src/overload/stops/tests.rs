@@ -48,10 +48,25 @@ async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
     fixture.recorded.asleep_leases.store(2, Ordering::SeqCst);
     let stop = |pressure| fixture.agents.stop_for_overload(daemon, pressure);
 
-    assert!(stop(Pressure::Memory).await);
+    assert!(
+        stop(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+        .await
+    );
     assert_eq!(fixture.recorded.asleep_leases.load(Ordering::SeqCst), 1);
-    assert!(stop(Pressure::Memory).await);
-    assert!(!stop(Pressure::Memory).await);
+    assert!(
+        stop(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+        .await
+    );
+    assert!(
+        !stop(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+        .await
+    );
 }
 
 /// A running chat in the fixture's repository, with a heavy chat mode
@@ -68,7 +83,10 @@ async fn load_stops_a_heavy_chats_agent() {
     let fixture = Fixture::new().await;
     let execution = chat_agent(&fixture, "pair").await;
 
-    let stopped = (fixture.agents).stop_for_overload(&*fixture.daemon, Pressure::Memory);
+    let stopped = (fixture.agents).stop_for_overload(
+        &*fixture.daemon,
+        Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+    );
 
     assert!(stopped.await);
     assert!(*execution.stop.borrow());
@@ -85,7 +103,10 @@ async fn load_leaves_a_light_chats_agent_running_while_disk_space_stops_it() {
     assert!(
         !fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(!*execution.stop.borrow());
@@ -176,7 +197,10 @@ async fn load_stops_a_coordinator_only_after_the_agents_below_it() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(*worker.stop.borrow());
@@ -184,7 +208,10 @@ async fn load_stops_a_coordinator_only_after_the_agents_below_it() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(*coordinator.stop.borrow());
@@ -201,7 +228,9 @@ async fn load_stops_a_light_agent_below_the_heavy_one_it_stops() {
 
     let stopped = (fixture.agents.stop_agents_by_turn(
         &*fixture.daemon,
-        &Protection::load(Pressure::Memory),
+        &Protection::load(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE,
+        )),
         Select::One,
         fixture.agents.agent_turns().await.unwrap(),
     ))
@@ -238,7 +267,10 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
     assert!(
         !fixture
             .agents
-            .stop_for_overload(daemon, Pressure::Memory)
+            .stop_for_overload(
+                daemon,
+                Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     assert!(!*coordinator.stop.borrow());
@@ -278,11 +310,21 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
     let _building = command("building", 4 << 30);
     let stop = |pressure| fixture.agents.stop_for_overload(&*fixture.daemon, pressure);
 
-    assert!(stop(Pressure::Memory).await);
+    assert!(
+        stop(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+        .await
+    );
     assert_eq!(stopped.try_recv().unwrap(), "building");
     assert!(!*execution.stop.borrow());
 
-    assert!(stop(Pressure::Memory).await);
+    assert!(
+        stop(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE
+        ))
+        .await
+    );
     assert!(stopped.try_recv().is_err());
     assert!(*execution.stop.borrow());
 }
@@ -300,7 +342,12 @@ async fn load_stops_a_ci_job_only_after_the_agents() {
         space: job.id.clone(),
         started: UnixTime::now(),
     });
-    let stop = || fixture.agents.stop_for_overload(daemon, Pressure::Memory);
+    let stop = || {
+        fixture.agents.stop_for_overload(
+            daemon,
+            Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+        )
+    };
 
     assert!(stop().await);
     assert!(*worker.stop.borrow());
@@ -339,7 +386,12 @@ async fn load_stops_the_agent_the_walk_reached() {
 
     let stopped = fixture
         .agents
-        .stop_agent_for_overload(daemon, Pressure::Memory, (&order, reached), &turns)
+        .stop_agent_for_overload(
+            daemon,
+            Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+            (&order, reached),
+            &turns,
+        )
         .await;
 
     assert_eq!(stopped, AgentStop::Stopped);

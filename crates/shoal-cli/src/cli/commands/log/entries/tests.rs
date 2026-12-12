@@ -271,3 +271,14 @@ fn a_first_turn_names_its_space_and_shows_its_tokens() {
         )
     );
 }
+
+#[test]
+fn an_agent_s_protection_stop_names_the_reading_that_fired() {
+    assert_eq!(
+        details(serde_json::json!({"kind": "agent_stopped",
+            "agent": {"name": "claude", "execution_id": "e", "exit_code": null,
+            "cause": {"kind": "pressure", "load": "memory", "reading": {"signal": "full_stall",
+                "of": "work", "value": 12.0, "threshold": 10}}}})),
+        "claude, critical memory pressure: Shoal's work's full memory stall at 12.0%, past 10%"
+    );
+}

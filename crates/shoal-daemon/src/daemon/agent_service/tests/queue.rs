@@ -508,7 +508,12 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     manager
@@ -544,7 +549,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     assert_eq!(
         asleep.map(|asleep| (asleep.reason(), asleep.wakes_when())),
         Some((
-            "critical memory pressure".into(),
+            "critical memory pressure: the machine's memory in use at 96.5%, past 95%".into(),
             "an update arrives for it".into()
         ))
     );
@@ -610,7 +615,12 @@ async fn a_recovered_load_stopped_agent_names_what_holds_its_restore() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     manager
@@ -656,7 +666,12 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     manager
@@ -707,7 +722,12 @@ async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     manager
@@ -773,7 +793,9 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
             .agents
             .stop_agents_for_disk_space(
                 &*manager,
-                &crate::model::Protection::load(crate::daemon::overload::Pressure::Memory)
+                &crate::model::Protection::load(crate::daemon::overload::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                ))
             )
             .await
             .len()

@@ -76,7 +76,12 @@ async fn stop_for_memory(manager: &Manager) {
     assert!(
         manager
             .agents
-            .stop_for_overload(manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
 }
@@ -128,6 +133,7 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
         let agent = shoal_protocol::executions::TrackedAgent::named("fixture");
         let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         };
         let record = Record::new(&agent, Some(&cause), Stage::Stopping, None);
         (manager

@@ -81,7 +81,10 @@ async fn a_space_whose_agent_cannot_restart_is_skipped_with_why() {
     track(&fixture, &workspace, &custom.plan.id, "claude", true).await;
     fixture
         .agents
-        .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+        .stop_for_overload(
+            &*fixture.daemon,
+            crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
+        )
         .await;
     let reason = skipped(&fixture, &workspace).await;
     assert!(reason.contains("critical memory pressure"), "{reason}");

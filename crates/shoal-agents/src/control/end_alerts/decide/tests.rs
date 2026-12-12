@@ -61,7 +61,7 @@ fn stop_message(
 
 #[test]
 fn a_stop_names_what_it_ended_by_its_cause_and_turn() {
-    let load = Pressure::Memory.cause();
+    let load = Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE).cause();
     let cases = [
         (EndCause::Restart, false, Stopped::Restart),
         (EndCause::Blocked, true, Stopped::Blocked),
@@ -128,10 +128,12 @@ fn a_restart_alerts_no_one() {
 
 #[test]
 fn a_stop_mid_turn_for_load_alerts_though_the_space_waits() {
-    let load = Protection::load(Pressure::Memory);
+    let load = Protection::load(Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
     let message = stop_message(&load, Stopped::MidTurn, Restore::Automatic, waiting());
     assert!(
-        message.starts_with("Stopping claude: critical memory pressure;"),
+        message.starts_with("Stopping claude: critical memory pressure: the machine's"),
         "{message}"
     );
     assert!(
@@ -142,7 +144,9 @@ fn a_stop_mid_turn_for_load_alerts_though_the_space_waits() {
 
 #[test]
 fn a_stop_mid_turn_names_a_disabled_recovery() {
-    let load = Protection::load(Pressure::Memory);
+    let load = Protection::load(Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
     let message = stop_message(&load, Stopped::MidTurn, Restore::RecoveryDisabled, idle());
     assert!(message.contains("recovery.enabled"), "{message}");
 }
@@ -150,7 +154,9 @@ fn a_stop_mid_turn_names_a_disabled_recovery() {
 #[test]
 fn a_stop_tells_of_an_unsaved_handoff() {
     let (agent, execution, space) = (agent(), EXECUTION.into(), SpaceSelector::from("7"));
-    let load = Protection::load(Pressure::Memory);
+    let load = Protection::load(Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
     let stop = Stop {
         agent: &agent,
         execution: &execution,
@@ -166,7 +172,9 @@ fn a_stop_tells_of_an_unsaved_handoff() {
 
 #[test]
 fn no_stop_of_a_done_space_alerts() {
-    let load = Protection::load(Pressure::Memory);
+    let load = Protection::load(Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
     let sent = stop_alert(&load, Stopped::MidTurn, Restore::Unrecorded, done());
     assert_eq!(sent, None);
 }
@@ -243,6 +251,7 @@ fn an_exit_after_a_stop_names_its_restore() {
         execution: &execution,
         cause: &EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         },
         restore_cancelled: Some(&EndCause::WorkDone),
         recovery_record,

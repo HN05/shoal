@@ -144,12 +144,12 @@ fn only_swap_on_disk_without_zram_takes_a_paused_commands_memory() {
 #[test]
 fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
     let memory = linux_memory(&meminfo(9000)).unwrap();
-    let pressure = |stall| pressure(memory, Some(stall), &LEVELS);
+    let pressure = |stall| pressure(memory, Some(stall), &LEVELS, Measured::Machine);
     assert_eq!(
         pressure(CALM),
         MemoryPressure {
-            critical: false,
-            stalled: false,
+            critical: None,
+            stalled: None,
             warning: false,
             safe: true,
         }
@@ -158,17 +158,27 @@ fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
         some_avg10: 50.0,
         ..CALM
     });
-    assert!(!some.warning && !some.stalled && some.safe);
+    assert!(!some.warning && some.stalled.is_none() && some.safe);
     let warned = pressure(Stall {
         full_avg10: 5.0,
         ..CALM
     });
-    assert!(warned.warning && !warned.stalled);
+    assert!(warned.warning && warned.stalled.is_none());
     let full = pressure(Stall {
         full_avg10: 10.0,
         ..CALM
     });
-    assert!(full.stalled && !full.critical);
+    assert_eq!(
+        (full.stalled, full.critical),
+        (
+            Some(PressureReading::FullStall {
+                of: Measured::Machine,
+                value: Percent::try_from(10.0).unwrap(),
+                threshold: 10,
+            }),
+            None
+        )
+    );
     // Recovery waits for stall over a minute to fall below its level, though
     // the ten-second averages have calmed.
     let lingering = pressure(Stall {
@@ -179,11 +189,35 @@ fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
 }
 
 #[test]
+fn memory_in_use_past_its_stop_level_names_its_reading() {
+    let used = Memory {
+        total: 1000,
+        available: 40,
+    };
+    let pressure = pressure(used, None, &LEVELS, Measured::Work);
+    assert_eq!(
+        pressure.critical,
+        Some(PressureReading::InUse {
+            of: Measured::Work,
+            value: Percent::try_from(96.0).unwrap(),
+            threshold: 95,
+        })
+    );
+}
+
+#[test]
 fn a_thrashing_machine_under_full_load_warns_and_then_stops() {
     let mut settings = crate::config::overload::Overload::default();
     settings.follow_load(crate::config::overload::Load::Full, &toml::Table::new());
     let memory = linux_memory(&meminfo(5700)).unwrap();
-    let pressure = |stall| pressure(memory, Some(stall), &settings.memory_levels());
+    let pressure = |stall| {
+        pressure(
+            memory,
+            Some(stall),
+            &settings.memory_levels(),
+            Measured::Machine,
+        )
+    };
     // Zram thrashing at 43% in use: some tasks stall 21% of the time and
     // every task 8.7%.
     let thrashing = pressure(Stall {
@@ -191,13 +225,13 @@ fn a_thrashing_machine_under_full_load_warns_and_then_stops() {
         some_avg60: 22.0,
         full_avg10: 8.7,
     });
-    assert!(thrashing.warning && !thrashing.safe && !thrashing.stalled);
+    assert!(thrashing.warning && !thrashing.safe && thrashing.stalled.is_none());
     let worse = pressure(Stall {
         some_avg10: 25.0,
         some_avg60: 23.0,
         full_avg10: 10.9,
     });
-    assert!(worse.stalled && !worse.critical);
+    assert!(worse.stalled.is_some() && worse.critical.is_none());
 }
 
 #[test]
@@ -225,7 +259,8 @@ fn work_past_its_limit_presses_however_calm_the_machine() {
         panic!("{reading:?}");
     };
     assert_eq!(used.available, 0);
-    assert!(reading.pressure.critical && reading.pressure.warning && !reading.pressure.safe);
+    let pressure = reading.pressure;
+    assert!(pressure.critical.is_some() && pressure.warning && !pressure.safe);
     let unread = memory(&LEVELS, Some(work(None)), 0).unwrap();
     let machine = memory(&LEVELS, None, 0).unwrap();
     assert_eq!(unread.work, Some(WorkMemory::Unread));

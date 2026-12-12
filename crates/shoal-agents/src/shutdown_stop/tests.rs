@@ -181,7 +181,10 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
     assert!(
         fixture
             .agents
-            .stop_for_overload(&*fixture.daemon, crate::overload::Pressure::Memory)
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
             .await
     );
     fixture

@@ -20,7 +20,10 @@ fn disk() -> EndCause {
 fn mapped() -> Vec<(EndCause, SleepReason, StopCause)> {
     use SleepReason as Sleep;
     use StopCause as Stop;
-    let pressure = EndCause::Pressure { load: Load::Cpu };
+    let pressure = EndCause::Pressure {
+        load: Load::Cpu,
+        reading: None,
+    };
     let unrecorded = EndCause::Unrecorded {
         cause: Box::new(pressure.clone()),
     };
@@ -132,7 +135,10 @@ fn an_agent_that_exited_on_its_own_stopped_by_its_own_exit() {
 #[test]
 fn a_sleeps_cause_reads_as_what_cancelled_its_restore() {
     for cause in [
-        EndCause::Pressure { load: Load::Memory },
+        EndCause::Pressure {
+            load: Load::Memory,
+            reading: None,
+        },
         EndCause::OomKill,
         signal(EndingSignal::Kill),
     ] {

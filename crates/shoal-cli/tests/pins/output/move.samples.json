@@ -1816,6 +1816,81 @@
                     "record": {
                       "agent": "agent 1",
                       "cause": {
+                        "kind": "pressure",
+                        "load": "memory",
+                        "reading": {
+                          "of": "machine",
+                          "signal": "in_use",
+                          "threshold": 95,
+                          "value": 96.5
+                        }
+                      },
+                      "converted": true,
+                      "effort": "effort 1",
+                      "for_load": true,
+                      "mode": "mode 1",
+                      "model": "model 1",
+                      "moved": true,
+                      "narrowing": {
+                        "admin": "propose"
+                      }
+                    },
+                    "stopped_at": 1795900060
+                  },
+                  {
+                    "execution": "execution 1",
+                    "record": {
+                      "agent": "agent 1",
+                      "cause": {
+                        "kind": "pressure",
+                        "load": "memory",
+                        "reading": {
+                          "of": "work",
+                          "signal": "full_stall",
+                          "threshold": 10,
+                          "value": 12.0
+                        }
+                      },
+                      "converted": true,
+                      "effort": "effort 1",
+                      "for_load": true,
+                      "mode": "mode 1",
+                      "model": "model 1",
+                      "moved": true,
+                      "narrowing": {
+                        "admin": "propose"
+                      }
+                    },
+                    "stopped_at": 1795900060
+                  },
+                  {
+                    "execution": "execution 1",
+                    "record": {
+                      "agent": "agent 1",
+                      "cause": {
+                        "kind": "pressure",
+                        "load": "memory",
+                        "reading": {
+                          "signal": "critical_level"
+                        }
+                      },
+                      "converted": true,
+                      "effort": "effort 1",
+                      "for_load": true,
+                      "mode": "mode 1",
+                      "model": "model 1",
+                      "moved": true,
+                      "narrowing": {
+                        "admin": "propose"
+                      }
+                    },
+                    "stopped_at": 1795900060
+                  },
+                  {
+                    "execution": "execution 1",
+                    "record": {
+                      "agent": "agent 1",
+                      "cause": {
                         "free_bytes": 1073741824,
                         "kind": "disk_space",
                         "path": "/home",

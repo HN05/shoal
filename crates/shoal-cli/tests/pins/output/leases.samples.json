@@ -2726,6 +2726,504 @@
       }
     },
     {
+      "containers": {
+        "projects": []
+      },
+      "ports": {
+        "reserved": [],
+        "workspace": {
+          "asleep": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory",
+              "reading": {
+                "of": "machine",
+                "signal": "in_use",
+                "threshold": 95,
+                "value": 96.5
+              }
+            },
+            "held_by": {
+              "reason": "repository_limit"
+            },
+            "readings": true
+          },
+          "base_workspace": null,
+          "branch": "fix-login",
+          "checkout": {
+            "state": "pending"
+          },
+          "disposable": true,
+          "error": "error 4",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "latest_review": {
+            "id": 7,
+            "reviewer": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+              "name": "Review of fix-login",
+              "number": 7
+            },
+            "state": "cancelled",
+            "status": "status 4",
+            "unresolved": 7
+          },
+          "links": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          },
+          "name": "laptop",
+          "number": 7,
+          "parent": null,
+          "path": "/home/user/src/repo-4/path",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "setup_skipped": true,
+          "space_state": {
+            "agent": {
+              "state": "restarting"
+            },
+            "presence": {
+              "state": "failed"
+            },
+            "retention": [
+              {
+                "claim": "agent_running"
+              }
+            ],
+            "work": {
+              "blocked": false
+            }
+          },
+          "started_at": 1795900480,
+          "state": "updating",
+          "workdir": {
+            "kind": "checkout",
+            "path": "/home/user/src/repo-4/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "worktree_number": 0
+        }
+      },
+      "resources": {
+        "leases": [],
+        "pools": []
+      },
+      "simulators": {
+        "simulators": []
+      },
+      "workspace": {
+        "agent": "agent 7",
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
+          "held_by": {
+            "reason": "permits"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "base_workspace": null,
+        "branch": "fix-login",
+        "checkout": {
+          "state": "pending"
+        },
+        "completion": {
+          "cleanup": false,
+          "error": "error 9",
+          "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "integrated": false,
+          "results": [
+            {
+              "id": 8,
+              "name": "Plan"
+            }
+          ],
+          "summary": "summary 9"
+        },
+        "coordinator_state": "working",
+        "disposable": true,
+        "error": "error 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 7,
+        "parent": null,
+        "path": "/home/user/src/repo-4/path",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "setup_skipped": true,
+        "space_state": {
+          "agent": {
+            "state": "unknown"
+          },
+          "presence": {
+            "phase": "packing",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900540,
+        "state": "failed",
+        "tmp_dir": "/tmp/shoal-space",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-4/path"
+        },
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "worktree_number": 0
+      }
+    },
+    {
+      "containers": {
+        "projects": []
+      },
+      "ports": {
+        "reserved": [],
+        "workspace": {
+          "asleep": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory",
+              "reading": {
+                "of": "work",
+                "signal": "full_stall",
+                "threshold": 10,
+                "value": 12.0
+              }
+            },
+            "held_by": {
+              "reason": "repository_limit"
+            },
+            "readings": true
+          },
+          "base_workspace": null,
+          "branch": "fix-login",
+          "checkout": {
+            "state": "pending"
+          },
+          "disposable": true,
+          "error": "error 4",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "latest_review": {
+            "id": 7,
+            "reviewer": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+              "name": "Review of fix-login",
+              "number": 7
+            },
+            "state": "cancelled",
+            "status": "status 4",
+            "unresolved": 7
+          },
+          "links": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          },
+          "name": "laptop",
+          "number": 7,
+          "parent": null,
+          "path": "/home/user/src/repo-4/path",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "setup_skipped": true,
+          "space_state": {
+            "agent": {
+              "state": "restarting"
+            },
+            "presence": {
+              "state": "failed"
+            },
+            "retention": [
+              {
+                "claim": "agent_running"
+              }
+            ],
+            "work": {
+              "blocked": false
+            }
+          },
+          "started_at": 1795900480,
+          "state": "updating",
+          "workdir": {
+            "kind": "checkout",
+            "path": "/home/user/src/repo-4/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "worktree_number": 0
+        }
+      },
+      "resources": {
+        "leases": [],
+        "pools": []
+      },
+      "simulators": {
+        "simulators": []
+      },
+      "workspace": {
+        "agent": "agent 7",
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
+          "held_by": {
+            "reason": "permits"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "base_workspace": null,
+        "branch": "fix-login",
+        "checkout": {
+          "state": "pending"
+        },
+        "completion": {
+          "cleanup": false,
+          "error": "error 9",
+          "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "integrated": false,
+          "results": [
+            {
+              "id": 8,
+              "name": "Plan"
+            }
+          ],
+          "summary": "summary 9"
+        },
+        "coordinator_state": "working",
+        "disposable": true,
+        "error": "error 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 7,
+        "parent": null,
+        "path": "/home/user/src/repo-4/path",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "setup_skipped": true,
+        "space_state": {
+          "agent": {
+            "state": "unknown"
+          },
+          "presence": {
+            "phase": "packing",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900540,
+        "state": "failed",
+        "tmp_dir": "/tmp/shoal-space",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-4/path"
+        },
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "worktree_number": 0
+      }
+    },
+    {
+      "containers": {
+        "projects": []
+      },
+      "ports": {
+        "reserved": [],
+        "workspace": {
+          "asleep": {
+            "cause": {
+              "kind": "pressure",
+              "load": "memory",
+              "reading": {
+                "signal": "critical_level"
+              }
+            },
+            "held_by": {
+              "reason": "repository_limit"
+            },
+            "readings": true
+          },
+          "base_workspace": null,
+          "branch": "fix-login",
+          "checkout": {
+            "state": "pending"
+          },
+          "disposable": true,
+          "error": "error 4",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "latest_review": {
+            "id": 7,
+            "reviewer": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+              "name": "Review of fix-login",
+              "number": 7
+            },
+            "state": "cancelled",
+            "status": "status 4",
+            "unresolved": 7
+          },
+          "links": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          },
+          "name": "laptop",
+          "number": 7,
+          "parent": null,
+          "path": "/home/user/src/repo-4/path",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "setup_skipped": true,
+          "space_state": {
+            "agent": {
+              "state": "restarting"
+            },
+            "presence": {
+              "state": "failed"
+            },
+            "retention": [
+              {
+                "claim": "agent_running"
+              }
+            ],
+            "work": {
+              "blocked": false
+            }
+          },
+          "started_at": 1795900480,
+          "state": "updating",
+          "workdir": {
+            "kind": "checkout",
+            "path": "/home/user/src/repo-4/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "worktree_number": 0
+        }
+      },
+      "resources": {
+        "leases": [],
+        "pools": []
+      },
+      "simulators": {
+        "simulators": []
+      },
+      "workspace": {
+        "agent": "agent 7",
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "free_bytes": 1073741824,
+            "kind": "disk_space",
+            "path": "/home",
+            "resume_gib": 5,
+            "stop_gib": 2
+          },
+          "held_by": {
+            "reason": "permits"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "base_workspace": null,
+        "branch": "fix-login",
+        "checkout": {
+          "state": "pending"
+        },
+        "completion": {
+          "cleanup": false,
+          "error": "error 9",
+          "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "integrated": false,
+          "results": [
+            {
+              "id": 8,
+              "name": "Plan"
+            }
+          ],
+          "summary": "summary 9"
+        },
+        "coordinator_state": "working",
+        "disposable": true,
+        "error": "error 4",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 7,
+        "parent": null,
+        "path": "/home/user/src/repo-4/path",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "setup_skipped": true,
+        "space_state": {
+          "agent": {
+            "state": "unknown"
+          },
+          "presence": {
+            "phase": "packing",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900540,
+        "state": "failed",
+        "tmp_dir": "/tmp/shoal-space",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-4/path"
+        },
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "worktree_number": 0
+      }
+    },
+    {
       "error": "error 5",
       "workspace": {
         "asleep": {

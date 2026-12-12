@@ -5,7 +5,10 @@ use shoal_protocol::agent_ends::{EndCause, Load};
 use shoal_protocol::executions::TrackedAgent;
 
 fn memory() -> EndCause {
-    EndCause::Pressure { load: Load::Memory }
+    EndCause::Pressure {
+        load: Load::Memory,
+        reading: None,
+    }
 }
 
 fn stopped(cause: Option<EndCause>, turn: Option<AgentState>) -> Record {

@@ -1,9 +1,10 @@
 use super::*;
 use crate::stand_in::Fixture;
+use shoal_protocol::test_support::pressure::{FULL_STALL, IN_USE};
 
 const CALM: MemoryPressure = MemoryPressure {
-    critical: false,
-    stalled: false,
+    critical: None,
+    stalled: None,
     warning: false,
     safe: true,
 };
@@ -17,13 +18,13 @@ const WARNING: MemoryPressure = MemoryPressure {
 
 /// Past the stop level of memory in use.
 const CRITICAL: MemoryPressure = MemoryPressure {
-    critical: true,
+    critical: Some(shoal_protocol::test_support::pressure::IN_USE),
     ..WARNING
 };
 
 /// Every task stalls on memory past the stop level.
 const STALLED: MemoryPressure = MemoryPressure {
-    stalled: true,
+    stalled: Some(shoal_protocol::test_support::pressure::FULL_STALL),
     ..WARNING
 };
 
@@ -49,7 +50,7 @@ fn memory_in_use_stops_at_once_and_stall_once_it_holds() {
     let mut monitor = Monitor::default();
     assert_eq!(
         reason(&mut monitor, start, &settings, Some(CRITICAL), ticks()),
-        Some(Pressure::Memory)
+        Some(Pressure::Memory(IN_USE))
     );
     let mut monitor = Monitor::default();
     let mut at = start;
@@ -62,7 +63,7 @@ fn memory_in_use_stops_at_once_and_stall_once_it_holds() {
     }
     assert_eq!(
         reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
-        Some(Pressure::Memory)
+        Some(Pressure::Memory(FULL_STALL))
     );
     // A failed reading restarts the stall's window.
     assert_eq!(
@@ -100,7 +101,7 @@ fn stall_holds_across_late_samples() {
     }
     assert_eq!(
         reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
-        Some(Pressure::Memory)
+        Some(Pressure::Memory(FULL_STALL))
     );
     // A reading below the stop level ends the window, however late.
     assert_eq!(
@@ -147,7 +148,7 @@ fn cpu_readings_alone_never_stop_work() {
     let at = start + poll * (hour + 1);
     assert_eq!(
         reason(&mut monitor, at, &settings, Some(CRITICAL), busy(hour + 1)),
-        Some(Pressure::Memory)
+        Some(Pressure::Memory(IN_USE))
     );
 }
 
@@ -316,13 +317,18 @@ async fn job_admission_reads_the_cpu_only_while_it_applies() {
 /// anything.
 async fn stop_handed_over(fixture: &Fixture, measured: Option<crate::config::Config>) -> bool {
     let pressing = measured.map(|config| sampler::Pressing {
-        pressure: Pressure::Memory,
+        pressure: Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
         config: Arc::new(config),
     });
     let (stops_in, stops) = mpsc::channel(1);
     let (_pressing_in, pressing) = watch::channel(pressing);
     let (outcomes, outcome) = std::sync::mpsc::channel();
-    stops_in.send(Pressure::Memory).await.unwrap();
+    stops_in
+        .send(Pressure::Memory(
+            shoal_protocol::test_support::pressure::IN_USE,
+        ))
+        .await
+        .unwrap();
     drop(stops_in);
     stop_work(&fixture.agents, &*fixture.daemon, stops, pressing, outcomes).await;
     outcome.recv().unwrap()

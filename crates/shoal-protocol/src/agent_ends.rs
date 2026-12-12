@@ -14,6 +14,9 @@ pub enum EndCause {
     TurnRetry,
     Pressure {
         load: Load,
+        /// The reading that passed its stop level, none for a CI job's stop.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reading: Option<crate::pressure::PressureReading>,
     },
     DiskSpace {
         path: PathBuf,
@@ -165,7 +168,14 @@ impl fmt::Display for EndCause {
             Self::Blocked => f.write_str("its space is blocked"),
             Self::RateLimited => f.write_str("its rate or usage limit is reached"),
             Self::TurnRetry => f.write_str("its last turn failed with an API error"),
-            Self::Pressure { load } => f.write_str(load.describe()),
+            Self::Pressure {
+                load,
+                reading: None,
+            } => f.write_str(load.describe()),
+            Self::Pressure {
+                load,
+                reading: Some(reading),
+            } => write!(f, "{}: {reading}", load.describe()),
             Self::DiskSpace {
                 path,
                 free_bytes,

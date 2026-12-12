@@ -9,7 +9,10 @@ fn a_jobs_stop_names_the_cause_of_its_runners_stop() {
         (JobStop::Overrun, EndCause::JobRunFinished),
         (
             JobStop::Overload(Load::Cpu),
-            EndCause::Pressure { load: Load::Cpu },
+            EndCause::Pressure {
+                load: Load::Cpu,
+                reading: None,
+            },
         ),
         (
             JobStop::Signal(SessionSignal::Terminate),

@@ -156,6 +156,16 @@
             },
             "load": {
               "$ref": "#/$defs/Load"
+            },
+            "reading": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PressureReading"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -961,6 +971,20 @@
         }
       ]
     },
+    "Measured": {
+      "oneOf": [
+        {
+          "enum": [
+            "machine"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "work",
+          "type": "string"
+        }
+      ]
+    },
     "ModelChoice": {
       "properties": {
         "effort": {
@@ -1043,6 +1067,10 @@
         "direct"
       ],
       "type": "string"
+    },
+    "Percent": {
+      "format": "double",
+      "type": "number"
     },
     "PermissionsConfig": {
       "additionalProperties": false,
@@ -1229,6 +1257,76 @@
         }
       },
       "type": "object"
+    },
+    "PressureReading": {
+      "oneOf": [
+        {
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/Measured"
+            },
+            "signal": {
+              "const": "in_use",
+              "type": "string"
+            },
+            "threshold": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "value": {
+              "$ref": "#/$defs/Percent"
+            }
+          },
+          "required": [
+            "signal",
+            "of",
+            "value",
+            "threshold"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/Measured"
+            },
+            "signal": {
+              "const": "full_stall",
+              "type": "string"
+            },
+            "threshold": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "value": {
+              "$ref": "#/$defs/Percent"
+            }
+          },
+          "required": [
+            "signal",
+            "of",
+            "value",
+            "threshold"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "signal": {
+              "const": "critical_level",
+              "type": "string"
+            }
+          },
+          "required": [
+            "signal"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Priority": {
       "format": "uint8",

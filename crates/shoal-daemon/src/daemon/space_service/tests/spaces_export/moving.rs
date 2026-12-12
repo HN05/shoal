@@ -79,6 +79,7 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
         let stage = shoal_protocol::executions::Stage::Stopping;
         let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         };
         let record = recovery::Record::new(&agent, Some(&cause), stage, None);
         let execution = ExecutionId::from("stopped-agent");

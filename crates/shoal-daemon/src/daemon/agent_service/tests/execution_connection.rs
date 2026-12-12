@@ -1063,7 +1063,8 @@ async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
 async fn a_protection_stop_that_crosses_the_agents_exit_keeps_its_session() {
     let (root, manager) = manager().await;
     let mut run = running_agent(&manager, root.path()).await;
-    let pressure = crate::daemon::overload::Pressure::Memory;
+    let pressure =
+        crate::daemon::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE);
     assert!(manager.agents.stop_for_overload(&*manager, pressure).await);
     assert!(matches!(
         read(&mut run.wrapper_side).await,

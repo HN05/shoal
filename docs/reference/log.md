@@ -43,6 +43,12 @@ A space's log shows these events of the space:
   `its session was terminated`, which the daemon's log also records. With
   `--json`, the cause is a value with its `kind`, such as `idle_sleep`. An exit
   gives the exit code;
+- a protection stop of its agent, with the reading that passed
+  its stop level: full stall, memory in use, or macOS's critical pressure
+  level. A stall or memory reading names whose memory it read, the machine's
+  or Shoal's work's against `machine.memory_limit`, with its value and
+  the stop level it passed, as `the machine's memory in use at 96.5%, past
+  95%`. With `--json`, it is the `reading` of the stop's cause;
 - a restore of its agent that failed before the agent started, with the
   wrapper's exit code and error;
 - its ready marks, its completion, and the withdrawal of each;

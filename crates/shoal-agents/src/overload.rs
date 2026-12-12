@@ -19,19 +19,28 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::warnings::{self, Signal, Warning, Warnings};
 use shoal_protocol::agent_ends::{EndCause, Load};
+use shoal_protocol::pressure::PressureReading;
 
-/// What a sample found the machine short of. Only a hard resource, whose
-/// exhaustion fails work, is one.
+/// What a sample found the machine short of, with the reading that passed
+/// its stop level. Only a hard resource, whose exhaustion fails work, is
+/// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressure {
-    Memory,
+    Memory(PressureReading),
 }
 
 impl Pressure {
     /// What protection's stops for it name.
     pub fn load(self) -> Load {
         match self {
-            Self::Memory => Load::Memory,
+            Self::Memory(_) => Load::Memory,
+        }
+    }
+
+    /// The reading that passed its stop level.
+    pub fn reading(self) -> PressureReading {
+        match self {
+            Self::Memory(reading) => reading,
         }
     }
 
@@ -42,7 +51,10 @@ impl Pressure {
 
     /// The cause protection's stops of agents for it record.
     pub fn cause(self) -> EndCause {
-        EndCause::Pressure { load: self.load() }
+        EndCause::Pressure {
+            load: self.load(),
+            reading: Some(self.reading()),
+        }
     }
 }
 
@@ -120,8 +132,9 @@ impl Monitor {
         self.cpu_used = used;
     }
 
-    /// The pressure to stop work for: memory in use stops at once, stall
-    /// only once it has held.
+    /// The pressure to stop work for, with the reading that passed its
+    /// stop level: memory in use stops at once, stall only once it has
+    /// held.
     fn reason(
         &mut self,
         now: Instant,
@@ -129,12 +142,11 @@ impl Monitor {
         memory: Option<MemoryPressure>,
     ) -> Option<Pressure> {
         let memory = memory.filter(|_| settings.memory.enabled);
-        let stalled = self.memory_stall.observe(
-            now,
-            memory.is_some_and(|memory| memory.stalled),
-            settings.memory.sustained_seconds,
-        );
-        (stalled || memory.is_some_and(|memory| memory.critical)).then_some(Pressure::Memory)
+        let stall = memory.and_then(|memory| memory.stalled);
+        let stalled =
+            (self.memory_stall).observe(now, stall.is_some(), settings.memory.sustained_seconds);
+        let critical = memory.and_then(|memory| memory.critical);
+        critical.or(stall.filter(|_| stalled)).map(Pressure::Memory)
     }
 
     /// Signals past their warning thresholds, after [`Self::observe`] has

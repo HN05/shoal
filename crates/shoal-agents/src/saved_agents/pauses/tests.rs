@@ -7,7 +7,10 @@ const RESTORES: Paused = Paused {
 };
 
 fn memory() -> EndCause {
-    EndCause::Pressure { load: Load::Memory }
+    EndCause::Pressure {
+        load: Load::Memory,
+        reading: None,
+    }
 }
 
 fn protection(recover: bool) -> Halt {

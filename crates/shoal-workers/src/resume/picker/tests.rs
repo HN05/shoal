@@ -15,7 +15,10 @@ fn stopped(cause: Option<EndCause>, idle: bool) -> SavedSession {
 
 #[test]
 fn agents_are_labelled_by_name_stop_time_and_reason() {
-    let memory = EndCause::Pressure { load: Load::Memory };
+    let memory = EndCause::Pressure {
+        load: Load::Memory,
+        reading: None,
+    };
     let label = agent_label(&stopped(Some(memory), false));
     assert!(label.starts_with("claude, stopped "), "{label}");
     assert!(

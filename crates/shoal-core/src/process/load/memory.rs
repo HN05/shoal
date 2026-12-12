@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use shoal_protocol::model::NativePressure;
+use shoal_protocol::pressure::{Measured, Percent, PressureReading};
 
 #[cfg(target_os = "macos")]
 use crate::process::sysctl;
@@ -44,23 +45,29 @@ pub struct MemoryLevels {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemoryPressure {
-    /// Memory in use is past its stop level, or macOS reports critical
-    /// pressure: work stops at once.
-    pub critical: bool,
-    /// Every task stalls on memory past its stop level, which stops work
-    /// once it has held.
-    pub stalled: bool,
+    /// The reading of memory in use past its stop level, or macOS's
+    /// critical pressure: work stops at once.
+    pub critical: Option<PressureReading>,
+    /// The reading of every task stalling on memory past its stop level,
+    /// which stops work once it has held.
+    pub stalled: Option<PressureReading>,
     pub warning: bool,
     pub safe: bool,
 }
 
 impl MemoryPressure {
+    /// Whether a reading is past its stop level, whether or not a stall
+    /// has held long enough to stop work.
+    pub fn past_stop(self) -> bool {
+        self.critical.is_some() || self.stalled.is_some()
+    }
+
     /// The pressure of two readings together: past a level where either
-    /// is, and safe only where both are.
+    /// is, with this one's reading first, and safe only where both are.
     fn or(self, other: Self) -> Self {
         Self {
-            critical: self.critical || other.critical,
-            stalled: self.stalled || other.stalled,
+            critical: self.critical.or(other.critical),
+            stalled: self.stalled.or(other.stalled),
             warning: self.warning || other.warning,
             safe: self.safe && other.safe,
         }
@@ -117,7 +124,7 @@ pub fn memory(
                 memory: used,
                 stall,
             }),
-            pressure: machine.pressure.or(pressure(used, stall, levels)),
+            pressure: (machine.pressure).or(pressure(used, stall, levels, Measured::Work)),
             ..machine
         },
         Err(_) => MemoryReading {
@@ -142,7 +149,7 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
         stall,
         swap_ins: read_swap_ins(),
         work: None,
-        pressure: pressure(memory, stall, levels),
+        pressure: pressure(memory, stall, levels, Measured::Machine),
         native: None,
     })
 }
@@ -347,18 +354,44 @@ fn linux_stall(text: &str) -> Result<Stall> {
     })
 }
 
-fn pressure(memory: Memory, stall: Option<Stall>, levels: &MemoryLevels) -> MemoryPressure {
+/// The pressure of `memory` and `stall`, `of` whose memory they measure.
+fn pressure(
+    memory: Memory,
+    stall: Option<Stall>,
+    levels: &MemoryLevels,
+    of: Measured,
+) -> MemoryPressure {
     let stalled = |average: fn(&Stall) -> f64, percent: u8| {
         stall.is_some_and(|stall| average(&stall) >= f64::from(percent))
     };
+    let stop = levels.stop;
+    let in_use = (memory.used_at_least(stop.used_percent)).then(|| PressureReading::InUse {
+        of,
+        value: percent(memory.used_percent()),
+        threshold: stop.used_percent,
+    });
+    let full_stall =
+        (stall.filter(|stall| stall.full_avg10 >= f64::from(stop.stall_percent))).map(|stall| {
+            PressureReading::FullStall {
+                of,
+                value: percent(stall.full_avg10),
+                threshold: stop.stall_percent,
+            }
+        });
     MemoryPressure {
-        critical: memory.used_at_least(levels.stop.used_percent),
-        stalled: stalled(|stall| stall.full_avg10, levels.stop.stall_percent),
+        critical: in_use,
+        stalled: full_stall,
         warning: memory.used_at_least(levels.warning.used_percent)
             || stalled(|stall| stall.full_avg10, levels.warning.stall_percent),
         safe: !memory.used_at_least(levels.recovery.used_percent)
             && !stalled(|stall| stall.some_avg60, levels.recovery.stall_percent),
     }
+}
+
+/// `value` of a reading as a percent: a share of integers, or a stall that
+/// its parser checked lies in 0–100.
+fn percent(value: f64) -> Percent {
+    Percent::try_from(value).expect("a memory reading is a finite percent")
 }
 
 /// macOS's native pressure level alone decides, whatever `levels` say:
@@ -373,8 +406,9 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
         swap_ins: None,
         work: None,
         pressure: MemoryPressure {
-            critical: native == Some(NativePressure::Critical),
-            stalled: false,
+            critical: (native == Some(NativePressure::Critical))
+                .then_some(PressureReading::CriticalLevel),
+            stalled: None,
             warning: native.is_some(),
             safe: native.is_none(),
         },

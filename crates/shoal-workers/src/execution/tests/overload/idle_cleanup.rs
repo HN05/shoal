@@ -208,7 +208,12 @@ async fn stop_agent_in(
     assert!(
         manager
             .agents
-            .stop_for_overload(manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(manager, workspace).await;

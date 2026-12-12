@@ -24,6 +24,7 @@ fn record(stage: Stage, cause: Option<EndCause>) -> Record {
 fn memory() -> EndCause {
     EndCause::Pressure {
         load: shoal_protocol::agent_ends::Load::Memory,
+        reading: None,
     }
 }
 

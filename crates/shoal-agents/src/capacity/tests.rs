@@ -345,15 +345,15 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
 #[test]
 fn memory_stall_holds_starts_as_memory_in_use_does() {
     let calm = load::MemoryPressure {
-        critical: false,
-        stalled: false,
+        critical: None,
+        stalled: None,
         warning: false,
         safe: true,
     };
     // Stall that has yet to hold stops nothing, but starts nothing either,
     // even on an idle machine.
     let stalled = load::MemoryPressure {
-        stalled: true,
+        stalled: Some(shoal_protocol::test_support::pressure::FULL_STALL),
         ..calm
     };
     assert_eq!(memory_state(stalled), MemoryState::Critical);
@@ -387,8 +387,8 @@ fn admission_stays_held_after_a_warning_until_memory_is_safe() {
         room(&sample, one, &settings).fits_agent().is_ok()
     };
     let calm = load::MemoryPressure {
-        critical: false,
-        stalled: false,
+        critical: None,
+        stalled: None,
         warning: false,
         safe: true,
     };
@@ -418,8 +418,8 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
     let settings = Overload::default();
     let gib = |count: u64| count << 30;
     let pressure = load::MemoryPressure {
-        critical: false,
-        stalled: false,
+        critical: None,
+        stalled: None,
         warning: false,
         safe: true,
     };
@@ -468,8 +468,8 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
 fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() {
     let settings = Overload::default();
     let pressure = load::MemoryPressure {
-        critical: false,
-        stalled: false,
+        critical: None,
+        stalled: None,
         warning: false,
         safe: true,
     };
@@ -506,8 +506,8 @@ fn unread_work_admits_nothing() {
         available: 90 << 30,
     };
     let pressure = load::MemoryPressure {
-        critical: false,
-        stalled: false,
+        critical: None,
+        stalled: None,
         warning: false,
         safe: true,
     };

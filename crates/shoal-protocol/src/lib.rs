@@ -45,6 +45,7 @@ pub mod open_items;
 pub mod paths;
 pub mod pause;
 pub mod placement;
+pub mod pressure;
 pub mod priority;
 pub mod processes;
 pub mod profile;

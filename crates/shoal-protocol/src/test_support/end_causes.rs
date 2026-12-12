@@ -8,8 +8,14 @@ pub fn samples() -> Vec<EndCause> {
         EndCause::Blocked,
         EndCause::RateLimited,
         EndCause::TurnRetry,
-        EndCause::Pressure { load: Load::Memory },
-        EndCause::Pressure { load: Load::Cpu },
+        EndCause::Pressure {
+            load: Load::Memory,
+            reading: None,
+        },
+        EndCause::Pressure {
+            load: Load::Cpu,
+            reading: None,
+        },
         EndCause::DiskSpace {
             path: "/home".into(),
             free_bytes: 1 << 30,
@@ -18,7 +24,10 @@ pub fn samples() -> Vec<EndCause> {
         },
         EndCause::Restart,
         EndCause::Unrecorded {
-            cause: Box::new(EndCause::Pressure { load: Load::Memory }),
+            cause: Box::new(EndCause::Pressure {
+                load: Load::Memory,
+                reading: None,
+            }),
         },
         EndCause::UserStop,
         EndCause::RestoreCancelled,
@@ -56,5 +65,17 @@ pub fn samples() -> Vec<EndCause> {
             cause: Box::new(EndCause::UserStop),
         },
         EndCause::Unknown,
+        EndCause::Pressure {
+            load: Load::Memory,
+            reading: Some(super::pressure::IN_USE),
+        },
+        EndCause::Pressure {
+            load: Load::Memory,
+            reading: Some(super::pressure::FULL_STALL),
+        },
+        EndCause::Pressure {
+            load: Load::Memory,
+            reading: Some(crate::pressure::PressureReading::CriticalLevel),
+        },
     ]
 }

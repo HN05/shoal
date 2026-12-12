@@ -11,7 +11,10 @@ fn asleep(cause: EndCause, between_turns: bool, readings: bool) -> Asleep {
 
 #[test]
 fn an_asleep_agent_shows_its_cause_and_what_wakes_it() {
-    let load = EndCause::Pressure { load: Load::Memory };
+    let load = EndCause::Pressure {
+        load: Load::Memory,
+        reading: None,
+    };
     let mid_turn = asleep(load.clone(), false, true);
     assert_eq!(
         (mid_turn.reason(), mid_turn.wakes_when()),

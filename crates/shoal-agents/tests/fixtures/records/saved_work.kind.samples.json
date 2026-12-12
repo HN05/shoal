@@ -805,13 +805,70 @@
     "agent": "claude",
     "cause": {
       "kind": "pressure",
+      "load": "memory",
+      "reading": {
+        "of": "machine",
+        "signal": "in_use",
+        "threshold": 95,
+        "value": 96.5
+      }
+    },
+    "execution_id": "saved-54",
+    "kind": "agent",
+    "mode": "worker",
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory",
+      "reading": {
+        "of": "work",
+        "signal": "full_stall",
+        "threshold": 10,
+        "value": 12.0
+      }
+    },
+    "execution_id": "saved-55",
+    "kind": "agent",
+    "mode": "worker",
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory",
+      "reading": {
+        "signal": "critical_level"
+      }
+    },
+    "execution_id": "saved-56",
+    "kind": "agent",
+    "mode": "worker",
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
       "load": "memory"
     },
     "claim": 7,
     "environment": {
       "HERDR_ENV": "1"
     },
-    "execution_id": "saved-54",
+    "execution_id": "saved-57",
     "for_load": true,
     "kind": "agent",
     "mode": "worker",

@@ -565,6 +565,7 @@ async fn built_in_restore_child() {
     let stop = shoal_core::execution::recovery::Stop {
         cause: Some(shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: None,
         }),
         at: None,
     };
@@ -962,7 +963,12 @@ async fn overload_restores_the_configured_session_and_keeps_waiting_execution_ow
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     drop(monitor);
@@ -1022,7 +1028,12 @@ async fn overload_restores_a_chats_agent_as_a_workspaces() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, site).await;
@@ -1047,7 +1058,12 @@ async fn a_waiting_wrapper_restores_its_agent_under_a_permission_change() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1098,7 +1114,12 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1177,7 +1198,12 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     drop(monitor);
@@ -1246,7 +1272,12 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     drop(monitor);
@@ -1398,7 +1429,12 @@ async fn an_asleep_agent_a_signal_to_its_waiting_wrapper_ends_sleeps_until_an_up
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     drop(monitor);
@@ -1479,7 +1515,12 @@ async fn overload_stops_commands_outside_the_agent_group_and_restores_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1501,7 +1542,12 @@ async fn overload_without_recovery_stops_commands_outside_the_agent_group() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(launched).await.unwrap().unwrap();
@@ -1527,7 +1573,12 @@ async fn cancelling_a_restore_still_stops_commands_outside_the_agent_group() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     // Disabling recovery cancels the restore however far the pause has come.
@@ -1571,7 +1622,12 @@ async fn unproven_stop_keeps_the_agent_waiting_until_proof_then_restores_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(async {
@@ -1613,7 +1669,12 @@ async fn manual_stop_cancels_waiting_recovery_and_leaves_a_restore_record() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1649,6 +1710,7 @@ async fn manual_stop_cancels_waiting_recovery_and_leaves_a_restore_record() {
         record.cause,
         Some(shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
+            reading: Some(shoal_protocol::test_support::pressure::IN_USE),
         })
     );
     assert_eq!(
@@ -1686,7 +1748,12 @@ async fn failed_restore_expansion_does_not_block_launch_or_manual_recovery_recor
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(launched).await.unwrap().unwrap();
@@ -1712,7 +1779,12 @@ async fn refused_recovery_finishes_the_stopped_execution_and_retains_manual_reco
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1772,7 +1844,12 @@ async fn a_done_workspace_does_not_restore_its_stopped_agent() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(launched).await.unwrap().unwrap();
@@ -1804,7 +1881,12 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(launched).await.unwrap().unwrap();
@@ -1821,7 +1903,12 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -1915,7 +2002,12 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     bounded(launched).await.unwrap().unwrap();
@@ -2004,7 +2096,12 @@ async fn finishing_the_assignment_cancels_a_waiting_restore() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -2048,7 +2145,12 @@ async fn disabling_recovery_while_an_agent_waits_finishes_it_with_a_restore_reco
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -2070,7 +2172,12 @@ async fn enabling_recovery_applies_to_an_agent_started_without_it() {
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -2091,7 +2198,12 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
@@ -2128,7 +2240,12 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
     assert!(
         !reopened
             .agents
-            .stop_for_overload(&*reopened, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*reopened,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     assert!(
@@ -2235,14 +2352,24 @@ async fn load_never_stops_a_light_agent() {
     assert!(
         !manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     configure_fixture(&manager, settings).await;
     assert!(
         manager
             .agents
-            .stop_for_overload(&*manager, shoal_daemon::test_daemon::Pressure::Memory)
+            .stop_for_overload(
+                &*manager,
+                shoal_daemon::test_daemon::Pressure::Memory(
+                    shoal_protocol::test_support::pressure::IN_USE
+                )
+            )
             .await
     );
     wait_paused(&manager, &workspace).await;
