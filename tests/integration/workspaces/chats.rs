@@ -2512,3 +2512,34 @@ fn a_failed_chat_launch_picked_to_resume_queues_again() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Queued 1 agent"), "{}", printed(&output));
 }
+
+#[test]
+fn a_chats_bare_config_commands_read_its_repository() {
+    let fixture = Fixture::new();
+    fs::write(
+        fixture.repo.join(".shoal.toml"),
+        "[commands]\nchat-only = ['true']\n",
+    )
+    .unwrap();
+    let (mut agent, chat) = start_test_chat(&fixture, "planning");
+    let scope = fixture.chat_scope(&chat);
+    let as_chat = |args: &[&str]| {
+        (fixture.command().args(args))
+            .env("SHOAL_SPACE", &chat)
+            .env("SHOAL_SCOPE_TOKEN", &scope)
+            .current_dir(fixture.root.path())
+            .output()
+            .unwrap()
+    };
+    for (args, expected) in [
+        (&["--json", "config", "show"][..], "chat-only"),
+        (&["--json", "config", "check"], ".shoal.toml"),
+    ] {
+        let output = as_chat(args);
+        assert!(output.status.success(), "{args:?}: {}", printed(&output));
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(text.contains(expected), "{args:?}: {text}");
+    }
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+}

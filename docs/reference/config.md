@@ -55,8 +55,10 @@ highest layer that configured it and the file that layer read. It warns about
 each layer whose rule repeats the opening of a space's facts. The daemon alerts
 about such a rule in the global config when it starts or reloads its config.
 
-Without a workspace, it shows a scoped caller's own workspace's settings, and
-otherwise opens the workspace picker; `.` names the workspace you are in.
+Without a workspace, it shows a scoped caller's own workspace's settings, else
+those of the repository it acts in: a chat's, or that of the registered
+checkout or worktree you are in. Otherwise it opens the workspace picker. `.`
+names the workspace you are in.
 `--repo NAME` shows a repository's settings in its registered checkout, and
 `--repo r.` the current repository's.
 
@@ -81,8 +83,9 @@ files, which finds what only their combination breaks, such as a port range
 that ends before the start another file sets. A file whose lower layer has an
 error stays unchecked.
 
-Without arguments, it checks the repository files of a scoped caller's own
-space: the committed file of the worktree and the repository's local config. `--repo NAME` checks a
+Without arguments, it checks the repository files of the space or repository
+`config show` takes: the committed file of the worktree or checkout, and the
+repository's local config. `--repo NAME` checks a
 repository's local config and its checkout's committed file.
 
 `config check FILE` checks one file in the place it sits: the global or

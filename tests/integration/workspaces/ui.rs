@@ -446,11 +446,18 @@ fn workspace_context_adapters_take_the_scope_or_dot_and_never_the_directory_alon
         "{}",
         printed(&output)
     );
+    // The worktree's repository still gives the config a context, though
+    // not the workspace's own settings.
     let output = command(&nested, false, false)
-        .args(["config", "show"])
+        .args(["--json", "config", "show"])
         .output()
         .unwrap();
-    assert!(!output.status.success());
+    assert!(output.status.success(), "{}", printed(&output));
+    assert!(
+        !String::from_utf8_lossy(&output.stdout).contains("own-only"),
+        "{}",
+        printed(&output)
+    );
     let output = command(&nested, false, false)
         .args(["--json", "status"])
         .output()

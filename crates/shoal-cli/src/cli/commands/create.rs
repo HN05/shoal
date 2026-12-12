@@ -102,6 +102,8 @@ async fn at_commit(
     parent: Option<SpaceSelector>,
     args: &CreateArgs,
 ) -> Result<i32> {
+    // A base that names nothing is refused before a picker opens.
+    let base = ui::current_base(ctx, args.base.clone()).await?;
     let named = commit_named_repository(ctx, args).await?;
     check_registered(ctx, named.clone()).await?;
     let copy = super::copies::source(ctx, args.copy.clone()).await?;
@@ -112,7 +114,7 @@ async fn at_commit(
     };
     let start = match copy {
         Some(copy) => CommitStart::Copy(copy.source),
-        None => CommitStart::Revision(ui::current_base(ctx, args.base.clone()).await?),
+        None => CommitStart::Revision(base),
     };
     let options = CreationOptions {
         name: args.name.clone(),

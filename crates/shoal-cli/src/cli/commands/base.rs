@@ -65,12 +65,19 @@ async fn show<C: Prints<Bases>>(
     change: Option<Change>,
     acting: Acting,
 ) -> Result<i32> {
+    // A base that names nothing is refused before a picker opens.
+    let change = match change {
+        Some(Change::Set(Some(base))) => {
+            Some(Change::Set(ui::current_base(ctx, Some(base)).await?))
+        }
+        change => change,
+    };
     let workspace = ui::select_workspace(ctx, workspace, Fallback::Picker(&acting));
     let workspace = workspace.await?;
     let workspace = match change {
         Some(change) => {
             let base = match change {
-                Change::Set(Some(base)) => ui::current_base(ctx, Some(base)).await?,
+                Change::Set(Some(base)) => Some(base),
                 Change::Set(None) => Some(pick(ctx, &workspace).await?),
                 Change::Clear => None,
             };

@@ -2562,4 +2562,21 @@ fn a_base_names_the_space_the_user_is_in_with_s_dot() {
     ]);
     let upper = fixture.ok(&["status", &fixture.id("upper")]);
     assert_eq!(upper["workspace"]["base_workspace"]["name"], "lower");
+    // Outside every workspace, `s.` is refused before a picker would ask
+    // for the workspace or repository.
+    for args in [
+        &["branch", "base", "set", "s."][..],
+        &["create", "--no-branch", "--base", "s."],
+    ] {
+        let output = (fixture.command().current_dir(fixture.root.path()))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("`s.` names nothing here"),
+            "{args:?}: {stderr}"
+        );
+    }
 }

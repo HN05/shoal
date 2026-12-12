@@ -250,10 +250,16 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
     Ok(ConfigTarget::Space(SpaceSelector::id(&picked)))
 }
 
-/// The workspace a scoped process acts for, among `workspaces`.
+/// The workspace a scoped process acts for, among `workspaces`, else the
+/// repository it acts in: a chat's, or that of the checkout or worktree the
+/// user's terminal runs in, which names no workspace.
 async fn current_target(ctx: &Context, workspaces: &[Workspace]) -> Result<Option<ConfigTarget>> {
-    let own = crate::workspace_context::own(workspaces, ctx.workspace_scoping());
-    Ok(own.map(|workspace| ConfigTarget::Space(SpaceSelector::id(&workspace.id))))
+    if let Some(own) = crate::workspace_context::own(workspaces, ctx.workspace_scoping()) {
+        return Ok(Some(ConfigTarget::Space(SpaceSelector::id(&own.id))));
+    }
+    let repositories = crate::client::repositories::list(&ctx.paths).await?;
+    let repository = super::issues::current_repository_id(ctx, &repositories).await?;
+    Ok(repository.map(|id| ConfigTarget::Repository(id.into())))
 }
 
 pub(super) fn reading() -> Acting {
