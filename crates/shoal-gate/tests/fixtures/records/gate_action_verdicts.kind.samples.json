@@ -1,0 +1,34 @@
+[
+  {
+    "action": "push a1",
+    "created_at": 1,
+    "id": 1,
+    "reason": "A force push needs the user",
+    "space_id": "work",
+    "verdict": "deny"
+  },
+  {
+    "action": "push a1",
+    "created_at": 1,
+    "id": 2,
+    "reason": "A topic branch",
+    "space_id": "work",
+    "verdict": "allow"
+  },
+  {
+    "action": "merge b2",
+    "created_at": 1,
+    "id": 3,
+    "reason": "A merge needs the user",
+    "space_id": "work",
+    "verdict": "escalate"
+  },
+  {
+    "action": "merge b2",
+    "created_at": 1,
+    "id": 4,
+    "reason": "timed out",
+    "space_id": "work",
+    "verdict": "failed"
+  }
+]

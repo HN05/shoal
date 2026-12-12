@@ -1,17 +1,19 @@
-use shoal_store::kinds::OnRemove::Cascade;
-use shoal_store::schema::{ABSENT_AT_FLOOR, Migration, Schema, TableReference};
-use shoal_store::space_records::space_reference;
+use shoal_store::schema::{ABSENT_AT_FLOOR, Migration, Schema, Step};
+
+use crate::store::{SessionKind, VerdictKind};
+
+mod records;
 
 pub static SCHEMA: Schema = Schema {
     name: "gate",
     package: "crates/shoal-gate",
-    version: 2,
+    version: 3,
     floor: ABSENT_AT_FLOOR,
     migrations: MIGRATIONS,
     rebuilds: &[2],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
-    table_references: TABLE_REFERENCES,
+    kinds: &[SessionKind::INFO, VerdictKind::INFO],
+    table_references: &[],
 };
 
 const MIGRATIONS: &[Migration] = &[
@@ -21,12 +23,11 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0002_space_references.sql"),
         None,
     ),
-];
-
-/// The columns of the gate's tables that name a space's record.
-const TABLE_REFERENCES: &[TableReference] = &[
-    space_reference("gate_subject_sessions", "space_id", Cascade),
-    space_reference("gate_action_verdicts", "space_id", Cascade),
+    (
+        3,
+        include_str!("migrations/0003_records.sql"),
+        Some(Step::Before(records::move_into_records)),
+    ),
 ];
 
 #[cfg(test)]

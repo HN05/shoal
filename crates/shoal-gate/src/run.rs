@@ -83,7 +83,7 @@ impl Gate {
     async fn gate_prompts(&self, request: &ApprovalRequest, case: &Case) -> Prompts {
         let commits = context::commits(case, None).await;
         let opening = request_prompt(request, case, commits.as_deref(), None);
-        let resumed = match self.resumable_gate_session(request, case).await {
+        let resumed = match self.resumable_gate_session(request, case) {
             Some(saved) => {
                 let since = context::commits(case, saved.seen.as_deref()).await;
                 let asked = request_prompt(request, case, since.as_deref(), Some(&case.items));
@@ -211,33 +211,16 @@ impl Gate {
         })
     }
 
-    async fn resumable_gate_session(
-        &self,
-        request: &ApprovalRequest,
-        case: &Case,
-    ) -> Option<Session> {
+    fn resumable_gate_session(&self, request: &ApprovalRequest, case: &Case) -> Option<Session> {
         let resumes = (case.settings.tools.get(case.agent.name()))
             .is_some_and(|tool| tool.launch.arguments.gate_resume.is_some());
         if !resumes {
             return None;
         }
-        let (space, subject) = (request.space_id.clone(), case.subject.key());
-        let saved = self
-            .store
-            .read(move |tx| store::session(tx, &space, &subject))
-            .await;
-        match saved {
-            Ok(saved) => saved.filter(|saved| {
-                saved.agent == case.agent && saved.rules == store::Rules::of(&case.rules)
-            }),
-            Err(error) => {
-                log!(
-                    "approval {}: the gate's session: {error:#}",
-                    request.number.approval()
-                );
-                None
-            }
-        }
+        let saved = store::session(&self.store.state(), &request.space_id, &case.subject.key());
+        saved.filter(|saved| {
+            saved.agent == case.agent && saved.rules == store::Rules::of(&case.rules)
+        })
     }
 
     async fn ask_gate(

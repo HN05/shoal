@@ -28,6 +28,9 @@
       ],
       "type": "object"
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -50,11 +53,19 @@
     "session": {
       "$ref": "#/$defs/AgentSessionId"
     },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "subject": {
+      "type": "string"
+    },
     "updated_at": {
       "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
+    "space_id",
+    "subject",
     "agent",
     "rules",
     "session",

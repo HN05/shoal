@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "GateVerdict": {
+      "enum": [
+        "allow",
+        "deny",
+        "escalate",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "verdict": {
+      "$ref": "#/$defs/GateVerdict"
+    }
+  },
+  "required": [
+    "id",
+    "space_id",
+    "action",
+    "verdict",
+    "reason",
+    "created_at"
+  ],
+  "title": "StoredVerdict",
+  "type": "object"
+}

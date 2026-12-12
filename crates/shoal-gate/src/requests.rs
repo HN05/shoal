@@ -160,11 +160,8 @@ impl Gate {
         if !is_gated(daemon, request).await? {
             return Ok(());
         }
-        let (space, action) = (request.space_id.clone(), subject::action(request));
-        let (denied, reason) = self
-            .store
-            .read(move |tx| store::denials(tx, &space, &action))
-            .await?;
+        let action = subject::action(request);
+        let (denied, reason) = store::denials(&self.store.state(), &request.space_id, &action);
         if denied >= DENIALS {
             bail!(
                 "the gate denied {} {denied} times, last because: {reason}; change it before \

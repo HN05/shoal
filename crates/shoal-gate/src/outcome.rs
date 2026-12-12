@@ -112,7 +112,10 @@ impl Gate {
         let now = UnixTime::now();
         let saved = self
             .store
-            .write(move |tx| store::save_session(tx, &space, &subject, &session, now))
+            .write(move |tx| {
+                store::save_session(tx, &space, &subject, &session, now);
+                Ok(())
+            })
             .await;
         if let Err(error) = saved {
             log!(
@@ -353,6 +356,6 @@ fn record(
     gate: &GateEvent,
 ) -> anyhow::Result<()> {
     let now = UnixTime::now();
-    store::record_verdict(tx, &request.space_id, action, kind, &gate.reason, now)?;
+    store::record_verdict(tx, &request.space_id, action, kind, &gate.reason, now);
     events::record_gate(tx, request, gate)
 }
