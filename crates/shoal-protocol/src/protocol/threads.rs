@@ -53,7 +53,7 @@ pub enum ThreadMethod {
     },
     Post {
         thread: ThreadNumber,
-        post: NewPost,
+        post: Box<NewPost>,
         /// Files to send with it by absolute path, which the daemon copies.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<crate::files::NewFile>,
@@ -63,6 +63,10 @@ pub enum ThreadMethod {
         /// from.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         edits: Vec<crate::edits::EditNumber>,
+        /// The key of the thread `thread` must name, as a caller that holds
+        /// the thread checks; another thread at that number refuses it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<i64>,
         /// The space the user acts as, as a session in it that Shoal did
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +106,10 @@ pub enum ThreadMethod {
         thread: ThreadNumber,
         #[serde(flatten)]
         resolving: Resolving,
+        /// The key of the thread `thread` must name, as a caller that holds
+        /// the thread checks; another thread at that number refuses it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<i64>,
         /// The space the user acts as, as a session in it that Shoal did
         /// not start does; a scoped caller acts as its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]

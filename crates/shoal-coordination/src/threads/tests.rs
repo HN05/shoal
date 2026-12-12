@@ -432,6 +432,40 @@ async fn a_wait_follows_its_thread_past_a_new_opener_and_its_old_number() {
         .unwrap();
     assert_eq!(replied.id, thread.id);
     assert_eq!(replied.number, moved.number);
+
+    // The old number names the next thread now, which a caller that still
+    // means the moved one neither posts in nor resolves.
+    let meant = |number| super::ThreadTarget {
+        number,
+        expected: Some(thread.id),
+    };
+    let posted = (fixture.coordination).post_to_thread(
+        &**fixture,
+        &child,
+        meant(full(&next)),
+        post("Never mind"),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    assert!(posted.await.is_err());
+    let withdrawn = Resolving {
+        outcome: Some(OutcomeKind::Withdrawn),
+        ..Resolving::default()
+    };
+    let resolved =
+        (fixture.coordination).resolve_thread(&**fixture, &child, meant(full(&next)), withdrawn);
+    assert!(resolved.await.is_err());
+    let at_its_number = (fixture.coordination).post_to_thread(
+        &**fixture,
+        &child,
+        meant(full(&moved)),
+        post("Still waiting"),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    assert!(at_its_number.await.is_ok());
 }
 
 #[tokio::test]

@@ -178,7 +178,7 @@ pub(super) async fn resolve(
     resolving: Resolving,
 ) -> Result<i32> {
     let from = acting_space(ctx).await?;
-    let thread = threads::resolve(&ctx.paths, number, resolving, from).await?;
+    let thread = threads::resolve(&ctx.paths, number, None, resolving, from).await?;
     let settled = match (&thread.resolution, &thread.settling) {
         (Some(resolution), _) => resolution.outcome.describe(),
         (None, Some(settling)) => format!(

@@ -180,6 +180,7 @@ async fn post_words(ctx: &Context, number: ThreadNumber, text: String) -> Result
     let posted = threads::post(
         &ctx.paths,
         number,
+        None,
         post,
         Vec::new(),
         Vec::new(),

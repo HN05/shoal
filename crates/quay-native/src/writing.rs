@@ -49,7 +49,17 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             };
             let (attachments, code, changes) = (Vec::new(), Vec::new(), Vec::new());
             let thread = ThreadNumber::Full(thread);
-            threads::post(connector, thread, post, attachments, code, changes, None).await?;
+            let posted = threads::post(
+                connector,
+                thread,
+                None,
+                post,
+                attachments,
+                code,
+                changes,
+                None,
+            );
+            posted.await?;
         }
         Write::Decide { shown, approve } => {
             let (number, shown) = (shown.number(), Box::new(shown.request().clone()));

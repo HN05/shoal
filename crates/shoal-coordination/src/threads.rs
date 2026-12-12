@@ -40,6 +40,7 @@ mod records;
 mod resolving;
 pub(crate) mod settling;
 mod stored;
+mod target;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
@@ -53,6 +54,7 @@ pub use records::{forget_space, number_space, renumber_alert, thread_space};
 pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};
 pub(crate) use stored::get as stored_thread;
 pub(crate) use stored::{HolderKind, LinkKind, PostKind, ThreadStateKind};
+pub use target::ThreadTarget;
 
 impl Coordination {
     /// Open a thread of `kind` named `name` from `caller`, or from the

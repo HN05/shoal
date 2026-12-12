@@ -8,14 +8,11 @@ use shoal_protocol::{
     code::NewCodeRef,
     edits::EditNumber,
     space_names::SpaceSelector,
-    threads::{
-        Answer, Holder, MAX_POST_LEN, NewPost, Post, Sender, Side, Thread, ThreadNumber,
-        ThreadSpace,
-    },
+    threads::{Answer, Holder, MAX_POST_LEN, NewPost, Post, Sender, Side, Thread, ThreadSpace},
 };
 
 use super::{
-    delivery, ensure_open,
+    ThreadTarget, delivery, ensure_open,
     rechecks::{self, Offer},
     records::{self, Author, NewRecord},
 };
@@ -263,7 +260,7 @@ pub fn record_post(
 
 impl Coordination {
     /// Add `post` with copies of the files `attachments`, the places in
-    /// code `code` and the edits `edits` to the thread `number` from
+    /// code `code` and the edits `edits` to the thread `target` names from
     /// the side `caller` posts on, or the user's without a caller, and
     /// deliver it.
     #[expect(
@@ -274,16 +271,19 @@ impl Coordination {
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        number: ThreadNumber,
+        target: impl Into<ThreadTarget>,
         post: NewPost,
         attachments: Vec<NewFile>,
         code: Vec<NewCodeRef>,
         edits: Vec<EditNumber>,
     ) -> Result<Thread> {
+        let target = target.into();
         shoal_protocol::files::check_sent(&attachments)?;
         let code = self.new_code(daemon, caller, code).await?;
         let edits = self.named_edits(daemon, caller, None, &edits).await?;
-        let thread = self.readable_thread(daemon, caller, number).await?;
+        let thread = self.readable_thread(daemon, caller, target.number).await?;
+        // The post goes to this thread's key, so the check holds for it.
+        target.check(&thread)?;
         let side = match super::settling::answers_for_reviewer(
             caller.agrees_for_reviewers(),
             &thread,

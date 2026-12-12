@@ -32,9 +32,16 @@ pub fn open(
     })
 }
 
+/// Post `post` in `thread`, refused where `expected` names another
+/// thread's key than the one at that number.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what the post says, beside the daemon"
+)]
 pub async fn post(
     daemon: &impl Daemon,
     thread: ThreadNumber,
+    expected: Option<i64>,
     post: NewPost,
     attachments: Vec<NewFile>,
     code: Vec<NewCodeRef>,
@@ -43,10 +50,11 @@ pub async fn post(
 ) -> Result<Thread> {
     let method = ThreadMethod::Post {
         thread,
-        post,
+        post: Box::new(post),
         attachments,
         code,
         edits,
+        expected,
         from,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
@@ -66,7 +74,17 @@ pub async fn answer(
         ..NewPost::default()
     };
     let (attachments, code, changes) = (Vec::new(), Vec::new(), Vec::new());
-    post(daemon, thread, answering, attachments, code, changes, from).await
+    post(
+        daemon,
+        thread,
+        None,
+        answering,
+        attachments,
+        code,
+        changes,
+        from,
+    )
+    .await
 }
 
 pub async fn post_in_chat(
@@ -106,15 +124,19 @@ pub async fn forward(
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
+/// Resolve `thread` as `resolving` says, refused where `expected` names
+/// another thread's key than the one at that number.
 pub async fn resolve(
     daemon: &impl Daemon,
     thread: ThreadNumber,
+    expected: Option<i64>,
     resolving: Resolving,
     from: Option<SpaceSelector>,
 ) -> Result<Thread> {
     let method = ThreadMethod::ResolveThread {
         thread,
         resolving,
+        expected,
         from,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)

@@ -153,13 +153,14 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
     assert!(matches!(status, Body::Status(_)), "{status:?}");
     let answer = ThreadMethod::Post {
         thread: shoal_protocol::threads::ThreadNumber::Full(question.number),
-        post: shoal_protocol::threads::NewPost {
+        post: Box::new(shoal_protocol::threads::NewPost {
             text: "SQLite".into(),
             ..Default::default()
-        },
+        }),
         attachments: Vec::new(),
         code: Vec::new(),
         edits: Vec::new(),
+        expected: None,
         from: None,
     };
     let answered = reply(&mut send(socket, answer).await).await;

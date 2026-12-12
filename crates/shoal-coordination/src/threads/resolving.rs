@@ -1,5 +1,6 @@
 //! Resolving a thread with a typed outcome, or reopening it, and telling
 //! the other side.
+use super::ThreadTarget;
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
 use crate::refusal::{Reason, Refusal};
@@ -22,16 +23,19 @@ use crate::item_numbers::ItemNumber;
 use crate::scope::{Caller, Requester as _};
 
 impl Coordination {
-    /// Resolve the thread `number` for `caller` as `resolving` says, or
-    /// reopen it without an outcome, telling the other side.
+    /// Resolve the thread `target` names for `caller` as `resolving` says,
+    /// or reopen it without an outcome, telling the other side.
     pub async fn resolve_thread(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        number: ThreadNumber,
+        target: impl Into<ThreadTarget>,
         resolving: Resolving,
     ) -> Result<Thread> {
-        let thread = self.readable_thread(daemon, caller, number).await?;
+        let target = target.into();
+        let thread = self.readable_thread(daemon, caller, target.number).await?;
+        // The resolution goes to this thread's key, so the check holds for it.
+        target.check(&thread)?;
         let side = self.ensure_resolves(daemon, caller, &thread).await?;
         let resolution = match resolving.outcome {
             None => {

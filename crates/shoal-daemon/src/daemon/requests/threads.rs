@@ -13,6 +13,7 @@ use super::super::{
 };
 use super::acting::acting;
 use crate::protocol::{Body, ThreadMethod};
+use shoal_coordination::threads::ThreadTarget;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 
@@ -23,7 +24,7 @@ pub(super) async fn handle(
 ) -> Result<Answer> {
     let thread = |thread| Body::SpaceThread(Box::new(thread));
     let method = match reviewer_writes(manager, caller, method).await? {
-        Routed::Review(written) => return Ok(Answer::Body(thread(written))),
+        Routed::Review(written) => return Ok(Answer::Body(thread(*written))),
         Routed::Thread(method) => method,
     };
     Ok(Answer::Body(match method {
@@ -72,6 +73,7 @@ pub(super) async fn handle(
             attachments,
             code,
             edits,
+            expected,
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
@@ -79,8 +81,8 @@ pub(super) async fn handle(
             let posted = manager.coordination.post_to_thread(
                 &**manager,
                 &acting,
-                number,
-                post,
+                ThreadTarget { number, expected },
+                *post,
                 attachments,
                 code,
                 edits,
@@ -126,12 +128,14 @@ pub(super) async fn handle(
         ThreadMethod::ResolveThread {
             thread: number,
             resolving,
+            expected,
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
+            let target = ThreadTarget { number, expected };
             let resolved = manager
                 .coordination
-                .resolve_thread(&**manager, &acting, number, resolving);
+                .resolve_thread(&**manager, &acting, target, resolving);
             thread(resolved.await?)
         }
         ThreadMethod::ListThreads {
@@ -335,7 +339,7 @@ impl Scoped for ThreadMethod {
 /// Where a thread request goes: to the review its caller writes as a
 /// reviewer, which answers with the thread it wrote, or to threads.
 enum Routed {
-    Review(Thread),
+    Review(Box<Thread>),
     Thread(ThreadMethod),
 }
 
@@ -357,13 +361,13 @@ async fn reviewer_writes(
     let reviews = &manager.reviews;
     if let ThreadMethod::OpenThread { opening, .. } = method {
         let opened = reviews.open_finding(&**manager, review, opening);
-        return Ok(Routed::Review(opened.await?));
+        return Ok(Routed::Review(Box::new(opened.await?)));
     }
     let ThreadMethod::Post { thread, post, .. } = &method else {
         return Ok(Routed::Thread(method));
     };
     match (reviews.reopen_finding(&**manager, review, *thread, post)).await? {
-        Some(reopened) => Ok(Routed::Review(reopened)),
+        Some(reopened) => Ok(Routed::Review(Box::new(reopened))),
         None => Ok(Routed::Thread(method)),
     }
 }
