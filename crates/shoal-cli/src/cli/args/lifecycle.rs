@@ -11,15 +11,16 @@ use crate::{
 pub enum LifecycleCommand {
     /// Stop agents and processes without removing their spaces.
     ///
-    /// Use `shoal resume` to restart tracked agents and commands.
+    /// Use `shoal resume` to restore agents. Shoal asks each restored agent to
+    /// rerun any stopped commands it still needs. If no agent resumes, Shoal
+    /// prints the commands for you to run.
     ///
-    /// Agents waiting in the agent queue to start in the workspaces leave the queue, as does a queued
-    /// agent named instead of a space.
+    /// Stopping a space cancels queued agent launches for that space. You can
+    /// also select a queued agent directly.
     ///
-    /// With `--processes` or `--leftovers`, stop only processes Shoal does not track, of workspaces or
-    /// chats, the current one by default. Untracked processes carry the space's identity or are its
-    /// leftovers: processes still running after what started them exited, tied to the space by
-    /// working directory, temporary directory, program or identity, with what they started.
+    /// Use --processes to stop only untracked processes in the selected spaces.
+    /// Use --leftovers to stop only processes left behind after their parent
+    /// exited. Both options default to the current space.
     Stop(StopArgs),
     /// Remove spaces and release their resources.
     ///
