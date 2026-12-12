@@ -40,6 +40,21 @@ impl Curve {
     pub fn steps(&self) -> &[Option<Step>] {
         &self.steps
     }
+
+    /// A step's memory shared among its jobs.
+    pub fn most_per_job(&self) -> Option<u64> {
+        let per_job = |step: &Step| {
+            let jobs = u64::from(step.concurrency?.max(1));
+            Some(step.memory.div_ceil(jobs))
+        };
+        self.steps.iter().flatten().filter_map(per_job).max()
+    }
+
+    pub fn most_jobs(&self) -> Option<u32> {
+        (self.steps.iter().flatten())
+            .filter_map(|step| step.concurrency)
+            .max()
+    }
 }
 
 /// What a run used in one step.

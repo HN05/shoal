@@ -34,3 +34,27 @@ fn a_curve_whose_step_names_no_program_it_lists_is_refused() {
     let json = r#"{"step_seconds":5,"programs":["rustc"],"steps":[[100,null,null,[[1,3]]]]}"#;
     assert!(serde_json::from_str::<Curve>(json).is_err());
 }
+
+/// A step of `memory` bytes run at `concurrency`.
+fn step(memory: u64, concurrency: Option<u32>) -> Option<Step> {
+    Some(Step {
+        memory,
+        millicores: None,
+        concurrency,
+        programs: Programs::new(),
+    })
+}
+
+#[test]
+fn a_job_costs_the_most_a_step_held_shared_among_its_jobs() {
+    let curve = Curve::new(5, vec![step(900, Some(1)), None, step(4000, Some(8))]);
+    assert_eq!(curve.most_per_job(), Some(900));
+    assert_eq!(curve.most_jobs(), Some(8));
+}
+
+#[test]
+fn a_curve_without_concurrency_says_nothing_of_its_jobs() {
+    let curve = Curve::new(5, vec![step(900, None)]);
+    assert_eq!(curve.most_per_job(), None);
+    assert_eq!(curve.most_jobs(), None);
+}

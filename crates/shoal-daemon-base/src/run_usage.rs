@@ -25,10 +25,12 @@ mod calibration;
 mod commands;
 mod estimates;
 mod history;
+mod jobs;
 mod lower_bounds;
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
+pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
 pub use lower_bounds::{expected_job_memory, lower_bound_after_stop};
 
 /// How far back the runs a key's median duration reads ended, which the
