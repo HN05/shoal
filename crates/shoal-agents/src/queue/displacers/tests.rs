@@ -44,6 +44,7 @@ fn measured(kind: MeasuredKind) -> OneShotWork {
     OneShotWork::Measured(Measured {
         kind,
         estimate: None,
+        per_job: None,
     })
 }
 

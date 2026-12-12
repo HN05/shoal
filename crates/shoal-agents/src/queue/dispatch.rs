@@ -11,7 +11,9 @@ use std::{
 
 use anyhow::{Context, Result};
 
+use super::concurrency::JobsOfBuilds;
 use super::displacers::{Taker, takers};
+use super::givers::Ranked;
 use super::target::{CommandHold, GiveBack, Giving, StoppedRun, give_back};
 use super::{
     Grant, blockers,
@@ -373,6 +375,7 @@ impl Agents {
         let admission = self
             .fitting_entries(daemon, &work, published.is_some())
             .await?;
+        self.agent_queue.grant_jobs(&admission.grants);
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_waits(&work, &admission, published.is_some());
@@ -580,9 +583,10 @@ impl Agents {
         work: &WaitingWork,
         recovered: bool,
     ) -> Result<Admission> {
-        let mut admission = match work.entries.is_empty() {
-            true => Admission::default(),
-            false => self.admission(daemon, work, recovered).await?,
+        let weighs = !work.entries.is_empty() || self.agent_queue.controls_jobs();
+        let mut admission = match weighs {
+            true => self.admission(daemon, work, recovered).await?,
+            false => Admission::default(),
         };
         admission.held.extend(work.held_out.iter().cloned());
         admission.held.extend(work.upstream_holds());
@@ -604,15 +608,18 @@ impl Agents {
             .await?;
         let held = self.held_jobs().await?;
         let jobs = self.job_activities(daemon, &held).await?;
-        let mut limits = self
-            .agent_limits(daemon, repositories, &slots, &jobs)
+        let (sample, mut limits) = self
+            .measured_limits(daemon, repositories, &slots, &jobs)
             .await?;
         limits.won = work.won(&slots, &held);
         let now = UnixTime::now();
+        let mut ranked = Ranked::default();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);
-            limits.givers = self.memory_givers(daemon, now, counted).await?;
+            ranked = self.memory_givers(daemon, now, counted).await?;
         }
+        limits.givers = ranked.givers_in_stop_order;
+        limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked.runs_highest_first);
         let agent = limits.budget.map_or(0, |budget| budget.agent);
         limits.timeline = self.timeline(daemon, &jobs, (agent, limits.cap), now);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
@@ -620,6 +627,22 @@ impl Agents {
             held_machine: limits.held_machine.clone(),
             ..admit(&occupied, &work.admissible(), &limits, recovered)
         })
+    }
+
+    fn jobs_of_builds(
+        &self,
+        sample: crate::capacity::HostSample,
+        ranked: &[QueueEntryId],
+    ) -> JobsOfBuilds {
+        let healthy = sample.memory == crate::capacity::MemoryState::Healthy;
+        let mut builds = self.agent_queue.controlled_runs();
+        let rank = |id: &QueueEntryId| ranked.iter().position(|ranked| ranked == id);
+        builds.sort_by_key(|(id, _)| rank(id).unwrap_or(usize::MAX));
+        JobsOfBuilds {
+            highest_ranked_first: builds,
+            memory: self.agent_queue.memory_reading(healthy),
+            token_cap: crate::capacity::cores().saturating_sub(1),
+        }
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,

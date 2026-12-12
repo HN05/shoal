@@ -11,13 +11,13 @@ use shoal_daemon_base::{
     attestations::Attestable,
     callers::Caller,
     events::record_command_ran,
-    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, record_run},
+    run_usage::{RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs, record_run},
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunEnd, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, Estimate, RunEnd, RunReport, Tokens},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -29,7 +29,11 @@ use tokio::{
 };
 
 use super::{
-    state::{Admitted, Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses, Serving},
+    concurrency::PerJob,
+    state::{
+        Admitted, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses,
+        Serving,
+    },
     store::last_number,
 };
 use crate::{
@@ -62,6 +66,7 @@ struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
     estimate: Option<Estimate>,
+    per_job: Option<PerJob>,
 }
 
 /// Admit the command `request` names, then serve its admission on `stream`
@@ -86,8 +91,18 @@ pub async fn admit_command(
     drop(startup);
     let (stops, stopped) = mpsc::unbounded_channel();
     let (pauses, paused) = mpsc::unbounded_channel();
+    let (grants, granted) = mpsc::unbounded_channel();
     let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
+    if admitting.per_job.is_some() {
+        let known = match request.admit_as {
+            AdmitAs::Running { .. } => JobserverKnown::OnceReported,
+            AdmitAs::New | AdmitAs::AfterStop => JobserverKnown::Offered,
+        };
+        admission.grants_with(known, move |tokens| {
+            let _ = grants.send(tokens);
+        });
+    }
     agents.admit_fitting(&*daemon).await;
     let (reader, writer) = stream.into_split();
     let mut link = Link {
@@ -95,13 +110,15 @@ pub async fn admit_command(
         reports: reports(reader),
         stopped,
         paused,
+        granted,
         estimate: admitting.estimate,
+        jobserver: admitting.per_job.is_some(),
     };
     if !link.wait(&agents, &mut admission).await? {
         return Ok(());
     }
     let attestable = attestable(&*daemon, &admitting, &request).await;
-    let Some((ran, kept)) = link.serve(admission).await? else {
+    let Some((ran, kept)) = link.serve(&agents, admission).await? else {
         return Ok(());
     };
     let attesting = attesting(&*daemon, attestable, &ran).await;
@@ -157,8 +174,10 @@ struct Link {
     stopped: mpsc::UnboundedReceiver<String>,
     /// Each pause of the command for higher-ranked work, and each resume.
     paused: mpsc::UnboundedReceiver<Pausing>,
+    granted: mpsc::UnboundedReceiver<u32>,
     /// What the command is admitted at, which a waiting one is told.
     estimate: Option<Estimate>,
+    jobserver: bool,
 }
 
 impl Link {
@@ -167,9 +186,12 @@ impl Link {
     /// of it, or none when it hung up first.
     async fn serve(
         &mut self,
+        agents: &Agents,
         admission: OneShotAdmission<'_>,
     ) -> Result<Option<(RunReport, Admitted)>> {
-        let admitted = AdmissionFrame::Admitted { jobserver: false };
+        let admitted = AdmissionFrame::Admitted {
+            jobserver: self.jobserver,
+        };
         protocol::write(&mut self.writer, &admitted).await?;
         loop {
             tokio::select! {
@@ -184,6 +206,9 @@ impl Link {
                     };
                     protocol::write(&mut self.writer, &frame).await?;
                 }
+                Some(tokens) = self.granted.recv() => {
+                    protocol::write(&mut self.writer, &AdmissionFrame::Grant { tokens }).await?;
+                }
                 report = self.reports.recv() => match report {
                     Some(Ok(RunReport::Using { memory, swapped, cached })) => {
                         admission.using(memory.0, swapped.0);
@@ -195,7 +220,7 @@ impl Link {
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }
-                    Some(Ok(RunReport::Tokens(_))) => {}
+                    Some(Ok(RunReport::Tokens(tokens))) => report_tokens(agents, &admission, tokens),
                     Some(Ok(ran @ RunReport::Ran { .. })) => {
                         return Ok(Some((ran, admission.kept())));
                     }
@@ -245,6 +270,12 @@ impl Link {
     }
 }
 
+fn report_tokens(agents: &Agents, admission: &OneShotAdmission<'_>, tokens: Tokens) {
+    if admission.tokens(tokens) {
+        agents.agent_queue.wake();
+    }
+}
+
 /// The reports `reader` sends, until it fails or hangs up.
 fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
     let (sender, receiver) = mpsc::channel(4);
@@ -281,11 +312,28 @@ impl Agents {
             .with_context(|| format!("{} belongs to no repository", space.name))?;
         let state = self.store.state();
         let estimate = expected_command_memory(&state, &repository, &request.command);
+        let per_job = self.per_job(&state, &repository, &request.command, estimate);
         Ok(Admitting {
             space: space.id,
             repository,
             estimate,
+            per_job,
         })
+    }
+
+    /// Without memory readings nothing could size its jobs, and without
+    /// an estimate nothing says what a job costs.
+    fn per_job(
+        &self,
+        state: &shoal_store::State,
+        repository: &RepositoryId,
+        command: &CommandKey,
+        estimate: Option<Estimate>,
+    ) -> Option<PerJob> {
+        let estimate =
+            estimate.filter(|_| self.config.current().machine.overload.memory.enabled)?;
+        let jobs = expected_jobs(state, repository, &RunKey::Command(command.clone()));
+        Some(PerJob::of(&estimate, jobs, crate::capacity::cores()))
     }
 
     /// Refuse a run admitted as the running `execution` in `space` unless
@@ -326,6 +374,7 @@ impl Agents {
         let measured = Measured {
             kind: MeasuredKind::Command(request.command.clone()),
             estimate: admitting.estimate,
+            per_job: admitting.per_job,
         };
         let after_stop = request.admit_as == AdmitAs::AfterStop;
         let admission = self.agent_queue.request_measured(

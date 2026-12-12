@@ -293,6 +293,7 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
         let measured = Measured {
             kind: MeasuredKind::Command(CommandKey::Named(name.into())),
             estimate: shoal_daemon_base::jobs::JobCost::counted_at(8 << 30).estimate,
+            per_job: None,
         };
         let serving = Serving {
             space: "space".into(),

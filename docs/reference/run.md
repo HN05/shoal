@@ -109,6 +109,20 @@ A stopped command runs again only once Shoal has verified that no process of
 the stopped run survives. Otherwise it exits non-zero, saying so, and
 `shoal stop` stops what is left.
 
+### Jobs at once
+
+While memory protection reads memory, a command whose estimate is known runs
+under a make jobserver of its own, which `MAKEFLAGS` and `CARGO_MAKEFLAGS`
+name. Cargo and rustc follow it over their own `-j`. GNU make, ninja 1.13 or
+later and GCC's LTO follow it unless `-j` gives them a number of jobs, which
+they then run on their own. The command starts with one job, so it waits only until one job fits,
+and Shoal adds a job at a time while memory leaves room for it, highest
+priority first, up to one on each core. As memory tightens, Shoal takes jobs
+back as they end, and halves them at once when memory passes a warning. A
+tool that reads no jobserver runs as many jobs as it chooses, and once its
+runs show that, its command counts at its whole estimate. The
+[design](../design/queue.md#concurrency) gives the rules.
+
 ### Paused commands
 
 Work of a higher priority or tier can take a running command's memory, as

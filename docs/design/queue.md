@@ -653,7 +653,8 @@ them.
 
 A command reserves what it has yet to use until it ends, as a job does, from
 its own reports of what it holds. Its reservation counts its whole estimate
-from its start, so it needs no stagger. It holds no slot, since no count of
+from its start, or the jobs it runs under a jobserver, as
+[Concurrency](#concurrency) says, so it needs no stagger. It holds no slot, since no count of
 builds fits every machine.
 
 With no job, command or seed build running, one starts whatever its estimate.
@@ -683,6 +684,67 @@ every start on a machine with room.
 A missing reading holds work only for memory, and for the CPU a job beside
 running ones, and the hold names which. Critical memory holds as pressure,
 not as a missing reading.
+
+### Concurrency
+
+Build tools size their parallelism by the cores, never by memory, so a
+build's memory is mostly how many jobs it runs at once, times what one job
+costs. Shoal therefore sets how many jobs a command runs, rather than
+guessing what it will use. Each admitted command runs under a make jobserver
+of its own: a fifo whose wrapper names it in `MAKEFLAGS` and
+`CARGO_MAKEFLAGS`. Cargo and rustc follow it over their own `-j`, and GNU
+make, ninja 1.13 or later and GCC's LTO follow it unless `-j` gives them a
+number of jobs, so one mechanism covers them with no code per tool. The fifo
+lives under `/tmp`, since clients split the flags at whitespace, which a
+state directory may hold. Each token in the fifo
+lets the build run one more job beside the one each client runs without a
+token. Tokens added mid-run take effect at once, and a job that ends gives
+its token back. Memory protection must read memory for Shoal to control
+jobs, and a command whose estimate is unknown runs as many as its tools
+choose.
+
+The daemon decides and the wrapper acts. A command starts without tokens, so
+it runs one job. Each admission pass grants each command a number of tokens,
+and the wrapper puts in those it lacks, or takes back those beyond the grant
+as jobs give them back, since a job runs on until it ends. The wrapper reads
+the fifo with each reading of the command's memory and reports its tokens,
+those in circulation and those idle in the fifo, whenever they change. A
+command whose clients hold every token would run more jobs, so its report
+wakes the queue.
+
+A command counts at what its jobs are expected to use: each job at its cost,
+plus its margin, or what it holds now with the cost of each job younger than
+a minute, whichever is more. A job's cost is the most memory a job of its
+key's recorded runs held, a step's memory shared among the jobs it ran, else
+the most of its repository's runs. Without either, its estimate covers a job
+on each core, which its tools ran without a jobserver, so its tokens need no
+room until they pass the cores. A key whose runs never ran a second job
+counts at no less than its whole estimate, since it does not read the fifo.
+So a command waits only until one job fits, and grows from there.
+
+Each pass, after it weighs the waiting entries, grants tokens in rank order,
+from the stop order's running commands, so the highest-ranked build fills
+first:
+
+- A command gets one more token only where its clients hold every token,
+  and the job it lets start fits what the pass leaves free beside the
+  running work without displacing any. Below a booking, it fits beside the
+  booked build or its command is predicted to end first, as a build that
+  passes a booking does. Behind a build without an estimate, none grows.
+- A command gets at most a token for each core beside its own job.
+- Where the running work's reservations pass what is free, the
+  lowest-ranked commands lose tokens until they no longer do.
+- A memory warning halves every command's tokens at once, as it begins. No
+  command grows until memory reads healthy again.
+
+A command at its single job that still does not fit gives its memory back as
+any command does, or protection stops it. A paused command counts at the jobs
+its clients still hold.
+
+A `shoal run` inside an admitted command inherits its jobserver, as its
+admission does. A daemon that restarts while a command runs counts it at its
+whole estimate until the command's wrapper reports a jobserver. A command whose jobserver cannot be made fails rather than
+run as many jobs as its tools choose, since admission counted it at one job.
 
 ### Waiting commands
 
@@ -1117,8 +1179,9 @@ A curve is a series of steps of equal length from the run's start. A step
 holds the highest memory a reading in it found and the mean CPU over it. It
 also holds what explains that memory: the highest concurrency Shoal gave the
 run, and the programs its processes ran, by executable name alone, with the
-most processes of each that a reading found. Shoal gives no run concurrency
-yet, so a step holds none.
+most processes of each that a reading found. A command's concurrency is the
+jobs it runs under its [jobserver](#concurrency): one for each token its
+clients hold, and one more. A step of a run without one holds none.
 
 A step keeps only the few programs with the most processes, each name cut to
 a bounded length, and a curve names a bounded number of programs. A curve

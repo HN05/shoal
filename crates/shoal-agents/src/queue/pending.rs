@@ -16,7 +16,7 @@ impl Agents {
     pub(crate) async fn dispatch_pending(&self, daemon: &dyn Daemon) -> Result<bool> {
         // A pause, its reclaim's included, ends once it lasts too long.
         let queue = &self.agent_queue;
-        if !queue.waiting_oneshots().is_empty() || queue.any_paused() {
+        if !queue.waiting_oneshots().is_empty() || queue.any_paused() || queue.controls_jobs() {
             return Ok(true);
         }
         let records = self.records.clone();

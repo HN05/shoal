@@ -11,6 +11,7 @@ use anyhow::Result;
 
 use super::{
     Grant,
+    concurrency::{self, JobsOfBuilds},
     slots::Slot,
     state::{AdmittedOneShot, OneShotWork},
     target::{Budget, Giver},
@@ -65,6 +66,7 @@ pub struct Limits {
     pub cap: MachineCap,
     /// What holds every heavy start on the machine, which the pass records.
     pub held_machine: Option<HoldCause>,
+    pub jobs_of_builds: JobsOfBuilds,
 }
 
 /// What one measure of the machine read: its sample, and the memory reading
@@ -135,6 +137,7 @@ impl Limits {
             timeline: Timeline::default(),
             cap: MachineCap::default(),
             held_machine: None,
+            jobs_of_builds: JobsOfBuilds::default(),
         }
     }
 
@@ -359,6 +362,7 @@ pub struct Admission {
     /// them, as predicted to end first: a command among them gives way to
     /// it once it runs past that.
     pub backfilled: Vec<QueueEntryId>,
+    pub grants: Vec<(QueueEntryId, u32)>,
 }
 
 impl Admission {
@@ -628,10 +632,29 @@ impl<'a> AdmissionPass<'a> {
     }
 
     fn finish(mut self) -> Admission {
+        self.admission.grants = (self.limits.jobs_of_builds).grants(self.room_for_jobs());
         self.admission.claimants = std::mem::take(&mut self.target.claimants);
         self.admission.agent_memory = (self.target.budget.is_some()).then_some(self.target.agent);
         self.admission.displaced = self.target.displaced();
         self.admission
+    }
+}
+
+impl AdmissionPass<'_> {
+    /// A job takes only memory free beside the running work, displacing
+    /// none.
+    fn room_for_jobs(&self) -> concurrency::Room {
+        let kept = (self.target.budget.as_ref()).map(|budget| budget.kept_free().max(0));
+        let kept = kept.map(|kept| u64::try_from(kept).unwrap_or(u64::MAX));
+        let free = kept
+            .zip(self.rooms.measured_left())
+            .map(|(kept, room)| kept.min(room));
+        concurrency::Room {
+            free,
+            overcommitted: self.limits.budget.map_or(0, |budget| budget.deficit),
+            booking: self.builds.booking,
+            behind_unestimated: self.builds.unestimated_waits,
+        }
     }
 }
 
@@ -1174,7 +1197,7 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
             memory: None,
         },
         OneShotWork::Measured(measured) => Activity::Measured {
-            expected: measured.expected(),
+            expected: oneshot.expected,
             margin: measured.margin(),
             using: oneshot.using,
         },

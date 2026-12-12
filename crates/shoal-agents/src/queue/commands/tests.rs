@@ -36,10 +36,17 @@ impl Wrapper {
         protocol::read(&mut self.reader).await.unwrap()
     }
 
-    /// Report `ran` and hang up, once the daemon says it recorded it.
+    /// Report `ran` and hang up, once the daemon says it recorded it,
+    /// passing over the grants of tokens to its jobserver.
     async fn end(mut self, ran: RunReport) {
         protocol::write(&mut self.writer, &ran).await.unwrap();
-        assert_eq!(self.frame().await, AdmissionFrame::Recorded);
+        let recorded = loop {
+            match self.frame().await {
+                AdmissionFrame::Grant { .. } => {}
+                frame => break frame,
+            }
+        };
+        assert_eq!(recorded, AdmissionFrame::Recorded);
         drop(self.writer);
         self.served.await.unwrap().unwrap();
     }
@@ -151,6 +158,22 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     let repository = workspace.repository_id().clone();
     let expected = expected_memory(&fixture.agents.store.state(), &repository, &key);
     assert_eq!(expected.map(|estimate| estimate.memory), Some(3 * GIB));
+}
+
+#[tokio::test]
+async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let mut jobservers = Vec::new();
+    for report in ["first", "second", "third"] {
+        let mut wrapper = admit(&fixture, &workspace, true).await;
+        let AdmissionFrame::Admitted { jobserver } = wrapper.frame().await else {
+            panic!("the command is admitted");
+        };
+        jobservers.push(jobserver);
+        wrapper.end(reported_run(report, 3 * GIB)).await;
+    }
+    assert_eq!(jobservers, [false, false, true]);
 }
 
 /// The `Command ran` entries of the journal.

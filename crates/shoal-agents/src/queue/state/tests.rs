@@ -20,6 +20,7 @@ fn admitted_command(
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         estimate: Some(estimate),
+        per_job: None,
     };
     let serving = Serving {
         space: "space".into(),
@@ -80,6 +81,7 @@ fn a_run_that_cannot_pause_is_not_paused() {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         estimate: None,
+        per_job: None,
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
