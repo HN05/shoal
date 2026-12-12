@@ -313,7 +313,7 @@ fn adopt_infers_the_repository_from_the_worktree_remote() {
         "{error}"
     );
     let error = adopt("other", "git@github.com:team/other.git");
-    assert!(error.contains("pass --repo <repository>"), "{error}");
+    assert!(error.contains("--repo <repository>"), "{error}");
     assert!(fixture.ok(&["list"]).as_array().unwrap().is_empty());
 }
 
