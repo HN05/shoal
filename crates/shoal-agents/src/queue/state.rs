@@ -77,6 +77,27 @@ pub struct AgentQueue {
 /// A forge blocker of the pooled start that the hub offers as an entry.
 pub type PooledTarget = (QueueEntryId, Target);
 
+/// What the pooled starts wait for on the forge: the forge blockers of
+/// those the hub offers this machine, and the starts it bid for that it has
+/// not recorded yet, whose claim reads what was found cleared for them.
+#[derive(Debug, Default)]
+pub struct PooledWaits {
+    pub offered: HashSet<PooledTarget>,
+    pub claiming: HashSet<QueueEntryId>,
+}
+
+impl PooledWaits {
+    /// The items a lookup checks.
+    pub fn targets(&self) -> impl Iterator<Item = &Target> {
+        self.offered.iter().map(|(_, target)| target)
+    }
+
+    /// Whether a start still waits on `blocker`, or its claim reads it.
+    fn keeps(&self, blocker: &PooledTarget) -> bool {
+        self.offered.contains(blocker) || self.claiming.contains(&blocker.0)
+    }
+}
+
 #[derive(Default)]
 struct OneShots {
     next: u64,
@@ -451,12 +472,13 @@ fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
 }
 
 impl AgentQueue {
-    /// Keep the blockers of `waited` that `lookups` found cleared, with
-    /// those found cleared before that their pooled starts still wait for.
-    pub(crate) fn keep_forge_cleared(&self, waited: &HashSet<PooledTarget>, lookups: &Lookups) {
+    /// Keep the blockers of `waits` that `lookups` found cleared, with
+    /// those found cleared before that their pooled starts still wait for
+    /// or whose claim reads them.
+    pub(crate) fn keep_forge_cleared(&self, waits: &PooledWaits, lookups: &Lookups) {
         let mut cleared = self.forge_cleared.lock().unwrap();
-        cleared.retain(|blocker| waited.contains(blocker));
-        let found = (waited.iter())
+        cleared.retain(|blocker| waits.keeps(blocker));
+        let found = (waits.offered.iter())
             .filter(|(_, target)| matches!(lookups.get(target), Some(Lookup::Cleared(_))));
         cleared.extend(found.cloned());
     }

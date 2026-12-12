@@ -11,8 +11,9 @@ use anyhow::{Result, bail};
 pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 use shoal_store::agent_queue::{EntryState, StoredQueueEntry};
 
+use super::pooled::ClaimStep;
 use super::pooled::PooledOffer;
-use super::state::PooledTarget;
+use super::state::PooledWaits;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::FollowUps;
@@ -515,26 +516,30 @@ impl Agents {
     }
 
     /// The issues, PRs and CI runs the pooled starts the hub offers this
-    /// machine wait for.
-    pub async fn pooled_forge_blockers(
-        &self,
-        daemon: &dyn Daemon,
-    ) -> Result<HashSet<PooledTarget>> {
+    /// machine wait for, with the starts it bid for and has not recorded.
+    pub async fn pooled_forge_blockers(&self, daemon: &dyn Daemon) -> Result<PooledWaits> {
         let offers = daemon.pool().pooled_offers().await?;
-        Ok((offers.iter())
+        let offered = (offers.iter())
             .flat_map(|offer| {
                 let entry = offer.entry_id();
                 (offer.blockers.iter())
                     .filter_map(forge_target)
                     .map(move |target| (entry.clone(), target))
             })
-            .collect())
+            .collect();
+        let claims = self.records.pool().pool_claims(&self.store.state());
+        let claiming = (claims.iter())
+            .filter(|claim| claim.step != ClaimStep::Recorded)
+            .map(|claim| super::pooled::entry_id(&claim.space))
+            .collect();
+        Ok(PooledWaits { offered, claiming })
     }
 
     /// Keep what `lookups` found cleared of the pooled starts' blockers
-    /// `waited`, which admission reads before this machine bids for them.
-    pub fn keep_pooled_forge_cleared(&self, waited: &HashSet<PooledTarget>, lookups: &Lookups) {
-        self.agent_queue.keep_forge_cleared(waited, lookups);
+    /// `waits`, which admission reads before this machine bids for them,
+    /// and their claim once it won them.
+    pub fn keep_pooled_forge_cleared(&self, waits: &PooledWaits, lookups: &Lookups) {
+        self.agent_queue.keep_forge_cleared(waits, lookups);
     }
 
     /// The readiness of each of `offers` that waits for something, by its

@@ -1281,8 +1281,9 @@ until its blockers clear, as an entry of the machine's own is held back.
 Admission judges them as it does its own entries' blockers. Its forge
 items go into the machine's blocker poll, which keeps in memory those it
 found cleared, since no record of the start here holds them to forget. It
-keeps each for the starts that waited for it then, so an item that reopens
-still holds a start or launch that names it later.
+keeps each for the starts that waited for it then, until the hub offers the
+start no more and no claim of it waits to be recorded, so an item that
+reopens still holds a start or launch that names it later.
 
 A claim records the start's launch with the blockers that still hold it as
 admission judges them: without the forge items found cleared for it, and
