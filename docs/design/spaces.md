@@ -472,7 +472,7 @@ An open choice is one of a closed set of kinds, with its options, the default
 first:
 
 - the workspace a bare `--in` or `--copy` names, or the space whose session
-  `--fork` forks, where the directory the start was made in gives none;
+  `--fork` forks, where the caller's own space gives none;
 - a repository the launch names that none registered is, to register;
 - the repository, among this machine's and then the origins only other
   machines of the network register, each with its machine, or only those of the

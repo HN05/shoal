@@ -83,7 +83,7 @@ impl Spaces {
             if given != Some(SpaceChoice::Current) {
                 continue;
             }
-            let made_in = self.made_in(daemon, launch, purpose, caller).await?;
+            let made_in = self.made_in(daemon, purpose, caller).await?;
             let space = match made_in_space(made_in, purpose, picks)? {
                 Step::Settled(space) => space,
                 Step::Open(open) => return Ok(Step::Open(open)),
@@ -102,7 +102,6 @@ impl Spaces {
     async fn made_in(
         &self,
         daemon: &dyn Daemon,
-        launch: &Launch,
         purpose: SpacePurpose,
         caller: &Caller,
     ) -> Result<Option<SpaceId>> {
@@ -121,22 +120,10 @@ impl Spaces {
                     .as_ref()
                     .is_none_or(|reached| reached.contains(&space.id))
             })
-            .map(|space| {
-                let id = space.id.clone();
-                let worktree = space
-                    .into_workspace()
-                    .ok()
-                    .map(|workspace| workspace.path.clone());
-                (id, worktree)
-            })
+            .map(|space| (space.id.clone(), space.worktree().is_some()))
             .collect();
-        let root = match &launch.directory {
-            Some(directory) => shoal_git::containing_worktree(directory).await,
-            None => None,
-        };
         let made_in = MadeIn {
             spaces: &spaces,
-            root: root.as_deref(),
             own: &caller.space_id,
         };
         Ok(made_in.space_for(purpose))
@@ -195,7 +182,7 @@ impl Spaces {
                 keeps_parent,
             } => (space, keeps_parent),
             ForkSource::MadeIn { keeps_parent } => {
-                let made_in = (self.made_in(daemon, launch, SpacePurpose::Fork, caller)).await?;
+                let made_in = (self.made_in(daemon, SpacePurpose::Fork, caller)).await?;
                 match made_in_space(made_in, SpacePurpose::Fork, picks)? {
                     Step::Settled(space) => (space, keeps_parent),
                     Step::Open(open) => return Ok(Step::Open(open)),

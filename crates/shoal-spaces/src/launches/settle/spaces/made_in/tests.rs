@@ -46,28 +46,19 @@ fn a_checkpoint_alone_copies_the_workspace_made_in() {
     assert_eq!(copy_source(&Launch::default()), None);
 }
 
-/// The space a start was made in is the visible workspace its directory
-/// is in, else the caller's own; a worktree the caller's scope does not
-/// reach gives none, and only a fork takes a chat.
+/// The space a start was made in is the caller's own, where it reaches it;
+/// the user's makes it in none, and only a fork takes a chat.
 #[test]
-fn the_space_made_in_is_one_the_caller_sees() {
+fn the_space_made_in_is_the_caller_s_own() {
     let own: SpaceId = "own".into();
     let other: SpaceId = "other".into();
-    let spaces = [
-        (own.clone(), Some(PathBuf::from("/work/own"))),
-        (other.clone(), Some(PathBuf::from("/work/other"))),
-    ];
-    let other_root = Some(Path::new("/work/other"));
-    let made_in = |spaces, root, own| MadeIn { spaces, root, own }.space_for(SpacePurpose::Copy);
-    assert_eq!(made_in(&spaces, other_root, &own), Some(other));
-    let only_own = &spaces[..1];
-    assert_eq!(made_in(only_own, other_root, &own), Some(own.clone()));
-    assert_eq!(made_in(only_own, None, &own), Some(own.clone()));
-    assert_eq!(made_in(only_own, None, &"root".into()), None);
+    let spaces = [(own.clone(), true), (other, true)];
+    let made_in = |spaces, own| MadeIn { spaces, own }.space_for(SpacePurpose::Copy);
+    assert_eq!(made_in(&spaces, &own), Some(own.clone()));
+    assert_eq!(made_in(&spaces, &"root".into()), None);
     let chat: SpaceId = "chat".into();
     let in_chat = MadeIn {
-        spaces: &[(chat.clone(), None)],
-        root: None,
+        spaces: &[(chat.clone(), false)],
         own: &chat,
     };
     assert_eq!(in_chat.space_for(SpacePurpose::Fork), Some(chat.clone()));

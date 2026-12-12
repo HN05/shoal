@@ -78,11 +78,7 @@ impl Spaces {
             Some(StartTarget::Pull(url)) => Some(url.clone().into()),
             _ => None,
         });
-        let own = match caller.space_id.clone().unless_root() {
-            Some(own) => Some(own),
-            // The user's terminal acts in the workspace of its directory.
-            None => self.launch_directory_workspace(launch).await?,
-        };
+        let own = caller.space_id.clone().unless_root();
         let space = (launch.parent.clone()).or_else(|| own.as_ref().map(SpaceSelector::id));
         Ok(match (pull, space) {
             (Some(item), Some(space)) => RequestTarget::Pr {

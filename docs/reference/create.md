@@ -318,7 +318,7 @@ subagent which workspace it works in:
 ## Copies
 
 ```sh
-shoal start --copy                       # A copy of the current workspace, with an agent of its own
+shoal start --copy                       # A copy of this agent's workspace, with an agent of its own
 shoal start --copy 7 --fork -- "Try a queue instead of polling"
 shoal create --copy 7                    # A child copy without an agent
 shoal create --no-branch --copy 7        # A copy at 7's HEAD, without a branch
@@ -327,9 +327,9 @@ shoal start --copy 7 --checkpoint 3      # From 7's checkpoint 3, live or remove
 
 `--copy [WORKSPACE]` on `shoal start` and `shoal create` starts a workspace from
 a copy of a workspace's current files: its HEAD with its staged, unstaged,
-untracked and ignored files. Without a value it copies the current workspace,
-else one you pick. Use a copy to try another approach from where an agent is
-now, to debug a workspace's live state without touching it, or to hand the same
+untracked and ignored files. Without a value it copies the workspace the
+command runs for, else one you pick; `--copy .` names the one you are in. Use
+a copy to try another approach from where an agent is now, to debug a workspace's live state without touching it, or to hand the same
 state to a second agent.
 
 `--checkpoint <NUMBER>` starts from that checkpoint of the `--copy` workspace

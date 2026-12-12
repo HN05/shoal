@@ -553,7 +553,7 @@ async fn a_bare_in_outside_a_workspace_is_picked_or_refused() {
 /// A bare `--in` made in a workspace starts there, in a mode only that
 /// workspace's own config defines.
 #[tokio::test]
-async fn a_bare_in_takes_the_workspace_made_in_and_its_modes() {
+async fn an_in_takes_the_workspace_it_names_and_its_modes() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
     let workspace =
@@ -567,9 +567,8 @@ async fn a_bare_in_takes_the_workspace_made_in_and_its_modes() {
     let start = Start {
         manager: &manager,
         launch: Launch {
-            in_workspace: Some(SpaceChoice::Current),
+            in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
             mode: Some("triage".into()),
-            directory: Some(workspace.path.clone()),
             ..Launch::default()
         },
         dialogue: Dialogue::default(),

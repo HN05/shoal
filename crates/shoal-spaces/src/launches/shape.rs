@@ -3,7 +3,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{LabelledMode, Launch, SeveralModes};
 
 use crate::{
@@ -199,22 +198,6 @@ impl Spaces {
             .target_settings_with_templates(target)
             .await?;
         Ok(modes::shapes(&settings.modes))
-    }
-
-    pub(super) async fn launch_directory_workspace(
-        &self,
-        launch: &Launch,
-    ) -> Result<Option<SpaceId>> {
-        let Some(directory) = &launch.directory else {
-            return Ok(None);
-        };
-        let Some(root) = shoal_git::containing_worktree(directory).await else {
-            return Ok(None);
-        };
-        let workspaces = self.list_workspaces().await?;
-        Ok((workspaces.into_iter())
-            .find(|workspace| workspace.path == root)
-            .map(|workspace| workspace.id))
     }
 }
 

@@ -1,7 +1,5 @@
 //! The space a bare `--copy`, `--in` or `--fork` names: the one the start
 //! was made in, else one the caller picks.
-use std::path::{Path, PathBuf};
-
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{
@@ -19,27 +17,22 @@ pub(super) fn copy_source(launch: &Launch) -> Option<SpaceChoice> {
 }
 
 /// Where a start was made: the `spaces` its caller's scope reaches, each
-/// with its worktree where it is a workspace, its directory's worktree
-/// `root`, and the caller's `own` space.
+/// with whether it is a workspace, and the caller's `own` space. The
+/// user's terminal makes a start in no space, whatever its directory.
 pub(super) struct MadeIn<'a> {
-    pub spaces: &'a [(SpaceId, Option<PathBuf>)],
-    pub root: Option<&'a Path>,
+    pub spaces: &'a [(SpaceId, bool)],
     pub own: &'a SpaceId,
 }
 
 impl MadeIn<'_> {
-    /// The space a bare flag for `purpose` names: the workspace whose
-    /// worktree is the start's directory, else the caller's own space, as a
-    /// command's target falls back. `--in` and `--copy` take only a
+    /// The space a bare flag for `purpose` names: the caller's own space,
+    /// as a command's target falls back. `--in` and `--copy` take only a
     /// workspace; `--fork` forks any space's session, a chat's too.
     pub(super) fn space_for(&self, purpose: SpacePurpose) -> Option<SpaceId> {
-        let at_root = self.root.and_then(|root| {
-            (self.spaces.iter()).find(|(_, worktree)| worktree.as_deref() == Some(root))
-        });
-        let takes =
-            |worktree: &Option<PathBuf>| purpose == SpacePurpose::Fork || worktree.is_some();
-        let own = || (self.spaces.iter()).find(|(id, worktree)| id == self.own && takes(worktree));
-        at_root.or_else(own).map(|(id, _)| id.clone())
+        let takes = |workspace: bool| purpose == SpacePurpose::Fork || workspace;
+        (self.spaces.iter())
+            .find(|(id, workspace)| id == self.own && takes(*workspace))
+            .map(|(id, _)| id.clone())
     }
 }
 

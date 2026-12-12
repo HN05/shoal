@@ -29,14 +29,13 @@ impl Spaces {
         if launch.copy.is_none() && launch.checkpoint.is_none() {
             return Ok(None);
         }
-        let selector = match launch.copy.as_ref().and_then(SpaceChoice::named) {
-            Some(selector) => selector.clone(),
-            None => {
-                SpaceSelector::Id((self.launch_directory_workspace(launch).await?).context(
+        let selector =
+            match launch.copy.as_ref().and_then(SpaceChoice::named) {
+                Some(selector) => selector.clone(),
+                None => SpaceSelector::Id(caller.space_id.clone().unless_root().context(
                     "the start was made in no workspace; name the one to copy with --copy",
-                )?)
-            }
-        };
+                )?),
+            };
         let live = (daemon
             .coordination()
             .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
