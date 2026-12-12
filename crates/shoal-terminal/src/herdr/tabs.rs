@@ -7,10 +7,10 @@ use tokio::process::Command;
 
 use super::{AgentStatus, TabInfo, pane, query};
 use crate::{
+    PlaceState,
     env::Environment,
     sessions::{Origin, herdr},
     subprocess::Run,
-    terminal::PlaceState,
 };
 
 struct Holding {

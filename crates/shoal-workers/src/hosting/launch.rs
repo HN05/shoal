@@ -16,7 +16,7 @@ use crate::{
     env::Environment,
     model::{RepositoryPart, Space},
     sessions::HostName,
-    start_plan::{PlacePlan, open_place},
+    terminal::place_plan::{PlacePlan, open_place},
     terminal::{
         Attaches, Configured, Host, Owner, Placement, Places, Start, chat_session_name, current,
         left_open, place_env, report_detach,

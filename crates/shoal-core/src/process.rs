@@ -14,7 +14,7 @@ pub mod scoped;
 #[cfg(target_os = "macos")]
 mod sysctl;
 pub mod tier;
-pub(crate) mod tty;
+pub mod tty;
 pub mod usage;
 pub mod work_slice;
 

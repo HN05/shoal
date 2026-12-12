@@ -1,4 +1,4 @@
-use crate::{config::Effective, sessions::Origin, terminal::Configured};
+use crate::{Configured, config::Effective, sessions::Origin};
 
 pub(crate) fn first_queued_host(
     settings: &Effective,

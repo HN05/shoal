@@ -33,6 +33,7 @@ dev-dependencies = [
     "shoal-protocol",
     "shoal-schedule",
     "shoal-store",
+    "shoal-terminal",
 ]
 
 [shoal-acp]
@@ -54,6 +55,7 @@ dependencies = [
     "shoal-states",
     "shoal-store",
     "shoal-subprocess",
+    "shoal-terminal",
 ]
 
 [shoal-apps]
@@ -80,6 +82,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-refs",
     "shoal-selectors",
+    "shoal-terminal",
     "shoal-text",
     "shoal-workers",
 ]
@@ -165,6 +168,7 @@ dependencies = [
     "shoal-skills",
     "shoal-spaces",
     "shoal-store",
+    "shoal-terminal",
     "shoal-usage",
 ]
 dev-dependencies = ["agent-sessions"]
@@ -196,6 +200,7 @@ dependencies = [
     "shoal-selectors",
     "shoal-states",
     "shoal-store",
+    "shoal-terminal",
 ]
 
 [shoal-devices]
@@ -436,6 +441,7 @@ dependencies = [
     "shoal-states",
     "shoal-store",
     "shoal-subprocess",
+    "shoal-terminal",
     "shoal-text",
 ]
 
@@ -455,6 +461,9 @@ dev-dependencies = ["shoal-core"]
 
 [shoal-subprocess]
 dependencies = []
+
+[shoal-terminal]
+dependencies = ["shoal-core", "shoal-ids", "shoal-protocol", "shoal-subprocess"]
 
 [shoal-text]
 dependencies = []
@@ -489,6 +498,7 @@ dependencies = [
     "shoal-refs",
     "shoal-retry",
     "shoal-selectors",
+    "shoal-terminal",
     "shoal-text",
 ]
 dev-dependencies = ["shoal-daemon", "shoal-store"]

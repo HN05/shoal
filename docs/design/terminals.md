@@ -18,6 +18,13 @@ Generic code never names a host. Each host implements the callbacks for what it
 does differently. Shoal's generic code keeps the state, the decisions and the
 daemon calls, and a host never calls the daemon.
 
+The layer is the `shoal-terminal` crate: the hosts, the places and sessions
+they open, the placement of a start and the plan a new place runs. It sits
+above `shoal-core`, so a change to it rebuilds only the crates that open,
+show or read places. Core never asks the layer. A caller asks the layer what
+core's checks need, such as the session host's program an agent also starts
+and whether Shoal can type prompts to it, and passes the answer to core.
+
 ### What a host does
 
 A host opens a place for a start, shows a place, closes one and reports on it.
@@ -296,7 +303,7 @@ the host's place, so a user attached to either stays attached.
 
 #### The spec
 
-`crates/shoal-core/specs/reruns.qnt` models zmx's handoff: the wrapper's
+`crates/shoal-terminal/specs/reruns.qnt` models zmx's handoff: the wrapper's
 mark, its reported end and the shell it becomes, the user's programs and
 `exec` in that shell, competing reruns, closes, new sessions under the
 place's name and the hand-over to the user. Its invariants say that a rerun

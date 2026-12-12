@@ -11,7 +11,7 @@ use crate::model::RestartOutcome;
 use crate::model::RestartWait;
 use crate::model::RunningAgent;
 use crate::model::Space;
-use shoal_core::sessions::Origin;
+use shoal_terminal::sessions::Origin;
 
 impl Agents {
     /// The agent of `space` that a restart restarts, with the execution it

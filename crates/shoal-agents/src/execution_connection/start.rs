@@ -2,11 +2,11 @@
 //! keepalives meanwhile, so the wrapper waits for a busy daemon instead of
 //! stopping its child.
 use anyhow::{Result, ensure};
-use shoal_core::sessions::Origin;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::launches::LaunchSource;
+use shoal_terminal::sessions::Origin;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{Controls, agent_event, keepalive::keeping_alive};

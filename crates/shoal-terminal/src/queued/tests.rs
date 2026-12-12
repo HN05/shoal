@@ -1,5 +1,5 @@
 use super::*;
-use crate::terminal::detached_start_environment;
+use crate::detached_start_environment;
 
 #[test]
 fn a_start_from_no_terminal_records_no_origin_and_no_server() {

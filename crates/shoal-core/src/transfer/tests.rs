@@ -290,8 +290,9 @@ fn an_import_keeps_sessions_on_the_exporting_machine_or_when_asked() {
     let here = manifest.sessions_on(Some("m1"), None);
     assert_eq!(here.agents, manifest.sessions.as_ref().unwrap().agents);
     assert!(!here.agents[0].record.moved);
-    let place =
-        |origin: Option<&crate::sessions::Origin>| origin.and_then(|origin| origin.place.clone());
+    let place = |origin: Option<&shoal_protocol::sessions::Origin>| {
+        origin.and_then(|origin| origin.place.clone())
+    };
     assert_eq!(
         place(here.agents[0].record.origin.as_ref()).as_deref(),
         Some("tab")

@@ -11,7 +11,7 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use shoal_core::{
     agents, ai, caches, config, env, execution, fsutil, hooks, installed, paths, process, refusal,
-    shoal_dirs, terminal, tmp_dirs, workers,
+    shoal_dirs, tmp_dirs, workers,
 };
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, gates::Gates, log,
@@ -20,6 +20,7 @@ use shoal_daemon_base::{
 use shoal_forge_types as forge;
 use shoal_protocol::{agent, model, paths::Paths, protocol, state, time, validate};
 use shoal_store::Store;
+use shoal_terminal as terminal;
 
 pub use migrations::SCHEMA;
 
@@ -109,7 +110,7 @@ pub struct Agents {
     /// ones.
     restarts: restarts::Restarts,
     /// The hosts whose sessions the places of agents run in.
-    session_hosts: Vec<Arc<dyn shoal_core::sessions::Host>>,
+    session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
     /// Held through a stop before a shutdown; true once one finished, until
     /// a system shutdown is cancelled, so later ones leave the work alone.
     shutdown_stopped: tokio::sync::Mutex<bool>,
@@ -164,7 +165,7 @@ impl Agents {
         shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
         records: Arc<dyn daemon::Records>,
         removals: Arc<dyn daemon::Removals>,
-        session_hosts: Vec<Arc<dyn shoal_core::sessions::Host>>,
+        session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
     ) -> Self {
         Self {
             store,
@@ -250,7 +251,7 @@ impl Agents {
 
     /// Replace the hosts whose sessions agents run in, as a test injects.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn set_session_hosts(&mut self, hosts: Vec<Arc<dyn shoal_core::sessions::Host>>) {
+    pub fn set_session_hosts(&mut self, hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>) {
         self.session_hosts = hosts;
     }
 

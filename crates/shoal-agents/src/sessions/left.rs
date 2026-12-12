@@ -10,8 +10,8 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
 use crate::places;
-use shoal_core::sessions::Origin;
-use shoal_core::sessions::OriginExt as _;
+use shoal_terminal::sessions::Origin;
+use shoal_terminal::sessions::OriginExt as _;
 
 impl Agents {
     /// The places the agent `execution` of `space` leaves: those the saved

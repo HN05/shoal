@@ -10,11 +10,11 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use shoal_core::sessions::HostName;
-use shoal_core::sessions::Origin;
-use shoal_core::sessions::Owner;
-use shoal_core::sessions::PlaceClose;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_terminal::sessions::HostName;
+use shoal_terminal::sessions::Origin;
+use shoal_terminal::sessions::Owner;
+use shoal_terminal::sessions::PlaceClose;
 
 impl Agents {
     /// End the places of the space `id`, named `name`, which every removal
@@ -36,7 +36,7 @@ impl Agents {
     async fn close_host_space_sessions(
         &self,
         daemon: &dyn Daemon,
-        host: &dyn shoal_core::sessions::Host,
+        host: &dyn shoal_terminal::sessions::Host,
         space: &SpaceId,
     ) -> Result<()> {
         for session in host.sessions(&self.paths.state).await? {
@@ -80,7 +80,7 @@ impl Agents {
     async fn cleanup_host_sessions(
         &self,
         daemon: &dyn Daemon,
-        host: &dyn shoal_core::sessions::Host,
+        host: &dyn shoal_terminal::sessions::Host,
     ) -> Result<()> {
         for session in host.sessions(&self.paths.state).await? {
             if !daemon.spaces().space_exists(&session.space).await? {
@@ -219,7 +219,7 @@ impl Agents {
     async fn close_session(
         &self,
         daemon: &dyn Daemon,
-        host: &dyn shoal_core::sessions::Host,
+        host: &dyn shoal_terminal::sessions::Host,
         name: &str,
         space: SpaceId,
     ) {
@@ -236,7 +236,7 @@ impl Agents {
     /// [`Self::close_session`] once its caller claims the place.
     async fn close_labelled(
         &self,
-        host: &dyn shoal_core::sessions::Host,
+        host: &dyn shoal_terminal::sessions::Host,
         place: &Origin,
         space: SpaceId,
     ) -> Result<()> {

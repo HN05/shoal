@@ -10,7 +10,7 @@ use crate::{
     config::Effective,
     model::{Repository, Space, Workspace},
     sessions::Origin,
-    start_plan::{PlacePlan, open_place},
+    terminal::place_plan::{PlacePlan, open_place},
     terminal::{
         Beside, Configured, Places, chat_place_env, open_in_background, place_env,
         queued::{NO_QUEUED_HOST, queued_origin},

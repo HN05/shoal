@@ -453,7 +453,10 @@ impl Steps<'_, '_> {
 
     /// Plan the wrapper's registration again from `origin`, keeping the
     /// skill directory its agent's tool reads under the new plan.
-    async fn register_again(&mut self, origin: Option<Box<shoal_core::sessions::Origin>>) -> Event {
+    async fn register_again(
+        &mut self,
+        origin: Option<Box<shoal_terminal::sessions::Origin>>,
+    ) -> Event {
         let execution = &mut *self.execution;
         let place = origin.map(|origin| ExecutionPlace {
             origin: *origin,

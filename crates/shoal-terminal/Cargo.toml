@@ -1,0 +1,33 @@
+[package]
+name = "shoal-terminal"
+version = "0.1.0"
+description = "Shoal's terminal hosts: the places and sessions they open for agents, chats and demos"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+rustix = { workspace = true, features = ["process", "termios"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+shoal-core.workspace = true
+shoal-ids.workspace = true
+shoal-protocol.workspace = true
+shoal-subprocess.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+shoal-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }

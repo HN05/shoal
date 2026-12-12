@@ -6,7 +6,7 @@ use std::{
 };
 
 use super::*;
-use crate::test_support::{Pty, control_terminal_on_stdin, printed};
+use shoal_core::test_support::{Pty, control_terminal_on_stdin, printed};
 
 #[test]
 fn places_name_their_session_and_pane() {
@@ -474,7 +474,7 @@ impl Isolated {
             "show_startup_tips false\nshow_release_notes false\nsession_serialization false\n",
         )
         .unwrap();
-        crate::test_support::decline_zellij_setup(dir.path());
+        shoal_core::test_support::decline_zellij_setup(dir.path());
         Self::share_home(dir.path());
         // Named after its directory, so no other server shares the name.
         let session = dir.path().file_name().unwrap().to_str().unwrap().to_owned();

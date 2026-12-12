@@ -7,13 +7,13 @@ use super::platform;
 use anyhow::Result;
 use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf, time::Duration};
 
-pub(crate) struct CommandLine {
-    pub(crate) pid: u32,
-    pub(crate) parent: u32,
-    pub(crate) arguments: Vec<OsString>,
+pub struct CommandLine {
+    pub pid: u32,
+    pub parent: u32,
+    pub arguments: Vec<OsString>,
 }
 
-pub(crate) fn own_command_lines() -> Result<Vec<CommandLine>> {
+pub fn own_command_lines() -> Result<Vec<CommandLine>> {
     Ok(super::list_same_user()?
         .into_iter()
         .filter_map(|(pid, _, parent)| {
@@ -26,12 +26,12 @@ pub(crate) fn own_command_lines() -> Result<Vec<CommandLine>> {
         .collect())
 }
 
-pub(crate) fn arguments(pid: u32) -> Option<Vec<OsString>> {
+pub fn arguments(pid: u32) -> Option<Vec<OsString>> {
     let arguments = platform::arguments(valid(pid)?)?;
     Some(arguments.into_iter().map(OsString::from_vec).collect())
 }
 
-pub(crate) fn variable(pid: u32, name: &str) -> Option<OsString> {
+pub fn variable(pid: u32, name: &str) -> Option<OsString> {
     let prefix = format!("{name}=");
     platform::environment(valid(pid)?)
         .ok()?
@@ -44,11 +44,11 @@ pub(crate) fn elapsed(pid: u32) -> Result<Option<Duration>> {
     valid(pid).map_or(Ok(None), platform::elapsed)
 }
 
-pub(crate) fn terminal(pid: u32) -> Result<Option<PathBuf>> {
+pub fn terminal(pid: u32) -> Result<Option<PathBuf>> {
     valid(pid).map_or(Ok(None), platform::terminal)
 }
 
-pub(crate) fn foreground_group(pid: u32) -> Result<Option<u32>> {
+pub fn foreground_group(pid: u32) -> Result<Option<u32>> {
     valid(pid).map_or(Ok(None), platform::foreground_group)
 }
 

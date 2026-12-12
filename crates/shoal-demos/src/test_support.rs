@@ -49,8 +49,8 @@ pub fn launch(viewer: Option<&[&str]>) -> Launch {
         scheme: None,
         viewer_command: viewer.map(|viewer| viewer.iter().map(|arg| (*arg).to_owned()).collect()),
         environment: BTreeMap::from([(SIM_UDID.to_owned(), "UDID-1".to_owned())]),
-        origin: shoal_core::sessions::Origin::created(
-            shoal_core::sessions::HostName::Zmx,
+        origin: shoal_terminal::sessions::Origin::created(
+            shoal_terminal::sessions::HostName::Zmx,
             "app".into(),
         ),
     }

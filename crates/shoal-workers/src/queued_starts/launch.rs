@@ -13,7 +13,7 @@ use crate::{
     env,
     model::QueuedStart,
     protocol::ConfigTarget,
-    start_plan::PlacePlan,
+    terminal::place_plan::PlacePlan,
     workers::{Worker, internal_command},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;

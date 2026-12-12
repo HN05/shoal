@@ -8,7 +8,7 @@ use shoal_store::origins::StoredOrigin;
 use shoal_store::{Key, State, Write};
 
 use crate::daemon::Records;
-use shoal_core::sessions::{Origin, Owner};
+use shoal_terminal::sessions::{Origin, Owner};
 
 shoal_store::stored_record! {
     /// A queued close of a session: the place it closes, and what that
@@ -67,7 +67,7 @@ pub fn record_demo(
     tx: &Write<'_>,
     records: &dyn Records,
     execution: &ExecutionId,
-    hosts: &[shoal_core::sessions::HostName],
+    hosts: &[shoal_terminal::sessions::HostName],
 ) -> Result<Option<String>> {
     let Some(launch) = records.demos().demo_launch(&tx.state(), execution)? else {
         return Ok(None);

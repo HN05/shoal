@@ -5,9 +5,9 @@ use shoal_protocol::launches::{
 };
 
 use crate::{
+    Placement,
     agent::Agent,
     config::{Effective, modes::ModeName},
-    terminal::Placement,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -112,7 +112,7 @@ fn opens_beside(settings: &Effective, terminal: &Terminal) -> bool {
     if terminal.in_place || !terminal.attended {
         return false;
     }
-    let host = crate::terminal::hosts::current_for(settings, &terminal.hosts, terminal.shows);
+    let host = crate::hosts::current_for(settings, &terminal.hosts, terminal.shows);
     host.places().is_some()
 }
 

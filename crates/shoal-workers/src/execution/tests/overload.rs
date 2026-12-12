@@ -625,7 +625,7 @@ async fn built_in_restore_child() {
         let command = resolved.await.unwrap().command;
         command.last().unwrap().to_string_lossy().into_owned()
     };
-    assert_ne!(opens().await, shoal_core::terminal::WAKE_PROMPT);
+    assert_ne!(opens().await, shoal_terminal::WAKE_PROMPT);
     let space = SpaceSelector::id(&workspace.id);
     let message = manager.coordination.send_space_message(
         &*manager,
@@ -635,7 +635,7 @@ async fn built_in_restore_child() {
         Vec::new(),
     );
     message.await.unwrap();
-    assert_eq!(opens().await, shoal_core::terminal::WAKE_PROMPT);
+    assert_eq!(opens().await, shoal_terminal::WAKE_PROMPT);
     serving.abort();
 }
 

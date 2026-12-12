@@ -33,7 +33,7 @@ pub enum Event {
     /// It continues from the installed binary, and registers again from the
     /// place it runs in.
     Register {
-        origin: Option<Box<shoal_core::sessions::Origin>>,
+        origin: Option<Box<shoal_terminal::sessions::Origin>>,
     },
     /// The user woke the agent whose restore it waits for.
     Wake,

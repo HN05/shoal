@@ -7,11 +7,11 @@ use crate::model::RunningAgent;
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
-use shoal_core::sessions::HostName;
-use shoal_core::sessions::Origin;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::HostName;
+use shoal_terminal::sessions::Origin;
 use std::sync::Arc;
 use std::time::Duration;
 

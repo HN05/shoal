@@ -3,12 +3,12 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_core::launches::placing::{Calling, Start, placing};
 use shoal_protocol::launches::{
     Launch,
     placing::{Placing, Terminal},
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::placing::{Calling, Start, placing};
 
 use crate::{
     config::{Effective, modes::ModeName},

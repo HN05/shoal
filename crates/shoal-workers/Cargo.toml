@@ -32,6 +32,7 @@ shoal-proxy.workspace = true
 shoal-refs.workspace = true
 shoal-retry.workspace = true
 shoal-selectors.workspace = true
+shoal-terminal.workspace = true
 shoal-text.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-std", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }

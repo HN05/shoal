@@ -10,8 +10,8 @@ use std::sync::Arc;
 use shoal_coordination::{alerts, approvals, edits, scope, threads};
 use shoal_core::{
     agents, caches, config, daemon_handoff, daemon_owner, env, execution, fetched_copies, fsutil,
-    hooks, paths, presets, process, refusal, removal, repository, sessions, shoal_dirs, start_plan,
-    terminal, transfer, workers,
+    hooks, paths, presets, process, refusal, removal, repository, shoal_dirs, start_plan, transfer,
+    workers,
 };
 use shoal_daemon_base::{
     allocation, blockers, config_state::ConfigState, events, file_access, file_access::FileAccess,
@@ -22,6 +22,8 @@ use shoal_forge_types as forge;
 use shoal_git as git;
 use shoal_protocol::{agent, item_numbers, links, model, protocol, state, time, validate};
 use shoal_store::{self as store, Store};
+use shoal_terminal as terminal;
+use shoal_terminal::sessions;
 
 pub use migrations::SCHEMA;
 

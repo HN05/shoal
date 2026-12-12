@@ -63,7 +63,7 @@ pub struct ExecutionContext {
     /// The demo the command runs.
     pub demo: Option<shoal_protocol::demos::Launch>,
     /// Where the wrapper runs in a terminal host.
-    pub origin: Option<shoal_core::sessions::Origin>,
+    pub origin: Option<shoal_terminal::sessions::Origin>,
     /// How a merge runs.
     pub merge: Option<crate::model::MergeOptions>,
     /// The caller starting the execution.

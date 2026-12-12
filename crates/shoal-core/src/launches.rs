@@ -345,7 +345,6 @@ fn positional_target(
 
 pub mod fit;
 pub mod labels;
-pub mod placing;
 mod reads;
 pub mod run;
 pub mod shape;

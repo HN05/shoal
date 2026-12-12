@@ -735,11 +735,6 @@ pub fn isolated_command(program: &str, dir: &Path) -> tokio::process::Command {
     command
 }
 
-/// Zellij 0.46 names its sockets by an ID.
-pub fn zellij_sessions(socket_dir: &Path) -> std::io::Result<Vec<String>> {
-    crate::sessions::zellij::served_in(socket_dir).map_err(std::io::Error::other)
-}
-
 /// From 0.46 a new home opens a floating setup wizard where Zellij finds a
 /// desktop, which refuses splits while it shows and keeps a session whose panes
 /// have closed.

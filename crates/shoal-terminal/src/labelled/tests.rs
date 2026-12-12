@@ -1,9 +1,6 @@
 use super::*;
 use crate::env::Environment;
-use crate::{
-    sessions::HostName,
-    terminal::{Host, Places, Start},
-};
+use crate::{Host, Places, Start, sessions::HostName};
 use futures_util::future::BoxFuture;
 use std::sync::Mutex;
 use tempfile::TempDir;

@@ -21,8 +21,8 @@ use shoal_core::execution::recovery::{
     Ending, LastSession, LastSessionExt as _, Recovery, resumed_prompt,
 };
 use shoal_core::named_commands::{self, Commands};
-use shoal_core::terminal::WAKE_PROMPT;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::WAKE_PROMPT;
 
 /// What a restore command of agent `name` in `home` is built from: the
 /// message it opens with, if any, and the arguments that keep its model and

@@ -1,7 +1,7 @@
-use shoal_core::sessions::{HostName, Origin};
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::{Stage, TrackedAgent};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::{HostName, Origin};
 
 use crate::execution::recovery::{Record, RecordExt as _};
 use crate::executions::{ExecutionKind, ExecutionRequest};

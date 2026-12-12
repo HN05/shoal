@@ -11,7 +11,7 @@ use super::steps::RestartState;
 use crate::agent::Agent;
 use crate::follow_ups::FollowUps;
 use crate::model::AgentRestart;
-use shoal_core::sessions::Origin;
+use shoal_terminal::sessions::Origin;
 
 /// What happens to a restart: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

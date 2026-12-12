@@ -213,7 +213,7 @@ restarts between them. Its invariants keep the session of a running agent
 that reported it open, and an ended or finished session naming no running
 agent. [Usage](usage.md#when-sessions-are-read) says what the record holds.
 
-`crates/shoal-core/specs/reruns.qnt` models the handoff of a zmx session
+`crates/shoal-terminal/specs/reruns.qnt` models the handoff of a zmx session
 from an agent that stops in its place to its restore's rerun, as
 [terminals](terminals.md#the-spec) says.
 

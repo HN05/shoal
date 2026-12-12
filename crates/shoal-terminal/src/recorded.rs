@@ -5,11 +5,13 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 
 use crate::{
+    Elsewhere, Host, Places, Session, Sessions,
     config::Effective,
+    enabled_host,
     env::Environment,
     model::{Execution, Protection, RunningAgent},
+    named,
     sessions::{HostName, Origin, OriginExt as _},
-    terminal::{Elsewhere, Host, Places, Session, Sessions, enabled_host, named},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

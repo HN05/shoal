@@ -37,10 +37,9 @@ use std::{
 use crate::paths::Paths;
 pub(crate) use machine::Machine;
 pub use machine::MachineLimit;
-pub(crate) use repo::{
-    AutoCleanup, Cleanup, Herdr, MergedCleanup, Restore, Rex, Settings, Tmux, Zellij,
-};
+pub(crate) use repo::{AutoCleanup, Cleanup, MergedCleanup, Restore, Settings};
 use repo::{ConfigLayers, RepoConfig};
+pub use repo::{Herdr, Rex, Tmux, Zellij};
 pub use repo::{Ports, Runner, Simulators};
 pub use resolve::Effective;
 use resolve::GlobalLayer;

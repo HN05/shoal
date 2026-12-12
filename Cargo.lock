@@ -4769,6 +4769,7 @@ dependencies = [
  "shoal-protocol",
  "shoal-schedule",
  "shoal-store",
+ "shoal-terminal",
  "socket2",
  "tempfile",
  "tokio",
@@ -4818,6 +4819,7 @@ dependencies = [
  "shoal-states",
  "shoal-store",
  "shoal-subprocess",
+ "shoal-terminal",
  "tempfile",
  "tokio",
  "uuid",
@@ -4873,6 +4875,7 @@ dependencies = [
  "shoal-refs",
  "shoal-selectors",
  "shoal-subprocess",
+ "shoal-terminal",
  "shoal-text",
  "shoal-workers",
  "tempfile",
@@ -5039,6 +5042,7 @@ dependencies = [
  "shoal-skills",
  "shoal-spaces",
  "shoal-store",
+ "shoal-terminal",
  "shoal-usage",
  "tempfile",
  "tokio",
@@ -5100,6 +5104,7 @@ dependencies = [
  "shoal-selectors",
  "shoal-states",
  "shoal-store",
+ "shoal-terminal",
  "tempfile",
  "tokio",
 ]
@@ -5668,6 +5673,7 @@ dependencies = [
  "shoal-states",
  "shoal-store",
  "shoal-subprocess",
+ "shoal-terminal",
  "shoal-text",
  "tempfile",
  "tokio",
@@ -5719,6 +5725,25 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rustix",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "shoal-terminal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "hex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "shoal-core",
+ "shoal-ids",
+ "shoal-protocol",
+ "shoal-subprocess",
  "tempfile",
  "tokio",
 ]
@@ -5794,6 +5819,7 @@ dependencies = [
  "shoal-retry",
  "shoal-selectors",
  "shoal-store",
+ "shoal-terminal",
  "shoal-text",
  "tempfile",
  "tokio",

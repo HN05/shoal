@@ -5,7 +5,7 @@ use crate::{
     client::connection::CommandPaths,
     model::{Space, Workspace},
     protocol::ItemContext,
-    start_plan::PlacePlan,
+    terminal::place_plan::PlacePlan,
     terminal::{Host, PlaceName, names_places},
 };
 use shoal_protocol::space_names::SpaceSelector;

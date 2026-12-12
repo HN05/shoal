@@ -323,9 +323,9 @@ async fn reveal(
         return Ok(());
     }
     if server.show_in_app(block).await? {
-        outln!("Opened {name} in the Rex app");
+        shoal_core::outln!("Opened {name} in the Rex app");
     } else {
-        outln!("Opened {name} in a Rex window; open Rex to see it");
+        shoal_core::outln!("Opened {name} in a Rex window; open Rex to see it");
     }
     Ok(())
 }
@@ -345,7 +345,7 @@ async fn reveal_elsewhere(place: &Origin, name: &str, viewer: &Elsewhere<'_>) ->
     let block = (server.block(place.id()).await?).context("the Rex block is gone")?;
     server.focus(&block.session, place.id()).await?;
     if server.show_in_app_labelled(label, &block).await? {
-        outln!("Opened {name} in the Rex app on {label}");
+        shoal_core::outln!("Opened {name} in the Rex app on {label}");
         return Ok(());
     }
     match server.address().await? {

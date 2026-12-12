@@ -10,7 +10,7 @@ use crate::{
     config::{Effective, modes::ModeName},
     scope::Requester,
 };
-use shoal_core::launches::placing::{Calling, Start, leaves, placing};
+use shoal_terminal::placing::{Calling, Start, leaves, placing};
 
 /// Placed from the launch as its caller sent it. An agent the caller runs
 /// must be installed on the caller's search path. A launch another machine
@@ -54,8 +54,7 @@ pub(super) fn settled_placing(
 fn background_refused(settings: &Effective, round: &Round<'_>) -> Option<String> {
     let env = round.given.env.clone().unwrap_or_default();
     let refused =
-        shoal_core::terminal::queued::ensure_queued_background(settings, &env, round.inherited)
-            .err();
+        shoal_terminal::queued::ensure_queued_background(settings, &env, round.inherited).err();
     refused.map(|refused| format!("{refused:#}"))
 }
 
@@ -70,7 +69,7 @@ fn ensure_installed_for_caller(
         return Ok(());
     };
     let terminal = &round.dialogue.terminal;
-    let launcher = shoal_core::terminal::hosts::launcher_program_for(settings, terminal);
+    let launcher = shoal_terminal::hosts::launcher_program_for(settings, terminal);
     crate::agents::ensure_installed_on(agent, settings, launcher, &path)
 }
 

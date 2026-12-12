@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use super::{await_prompt, created, herdr, shell_command, tab_command};
-use crate::{sessions::Origin, subprocess::Run, terminal::Demo};
+use crate::{Demo, sessions::Origin, subprocess::Run};
 
 const SCREEN_LINES: &str = "500";
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::printed;
+use shoal_core::test_support::printed;
 
 #[test]
 fn the_tmux_variable_names_the_socket_and_the_session() {

@@ -589,7 +589,7 @@ pub async fn stop_verified(targets: &[Identity]) -> Result<()> {
 
 mod agent_trees;
 mod attribution;
-pub(crate) mod details;
+pub mod details;
 mod inventories;
 mod marks;
 mod owners;

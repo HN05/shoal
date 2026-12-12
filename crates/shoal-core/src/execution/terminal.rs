@@ -166,7 +166,7 @@ pub async fn run_in_terminal(mut command: Command, env: &Environment) -> Result<
     Ok(status)
 }
 
-pub(crate) fn reset_input_modes(env: &Environment) {
+pub fn reset_input_modes(env: &Environment) {
     let Some(term) = Terminal::input_mode_output(env) else {
         return;
     };

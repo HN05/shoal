@@ -158,6 +158,9 @@ or its dependencies. The root package uses `src/` and `tests/`.
   `test-support`.
 - Put daemon clients that Shoal launches, including the wrapper, in
   `shoal-workers`. Neither core nor daemon depends on workers.
+- Keep terminal hosts, their places and sessions in `shoal-terminal`,
+  following the [terminal design](docs/design/terminals.md). Core never
+  depends on it. Pass core the answers its checks need from a host.
 
 #### Daemon subsystems
 

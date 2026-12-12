@@ -1,5 +1,5 @@
 use super::*;
-use crate::{sessions::HostName, start_plan::PlacePlan};
+use crate::{sessions::HostName, terminal::place_plan::PlacePlan};
 use shoal_ids::space_ids::SpaceId;
 
 fn place() -> Origin {

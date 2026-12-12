@@ -15,8 +15,8 @@ use crate::{
         zmx::{CREATED, Fields, field, find, list, ownership_lock, state_digest},
     },
     subprocess::Run,
-    terminal::typed::Typed,
     tools::Tool,
+    typed::Typed,
 };
 
 /// Names the state directory whose rerun the session waits for, and the

@@ -2,11 +2,11 @@ use crate::places::*;
 use crate::stand_in::Fixture;
 use anyhow::Context as _;
 use anyhow::Result;
-use shoal_core::sessions::HostName;
-use shoal_core::sessions::Origin;
-use shoal_core::sessions::PlaceOwnership;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::HostName;
+use shoal_terminal::sessions::Origin;
+use shoal_terminal::sessions::PlaceOwnership;
 use std::sync::Arc;
 
 /// Owned places as their records keep them, which take every part of their

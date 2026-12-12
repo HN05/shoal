@@ -1,7 +1,7 @@
 //! The service over the stand-ins, with what a test records for them.
 use std::sync::Arc;
 
-use shoal_core::{config::repo::ConfigLayers, paths::StateFiles, sessions::Host};
+use shoal_core::{config::repo::ConfigLayers, paths::StateFiles};
 use shoal_daemon_base::{
     config_state::ConfigState, gates::Gates, notifications::Notifications, signals::Signals,
 };
@@ -13,6 +13,7 @@ use shoal_protocol::{
     scope_tokens::ScopeToken,
     state::WorkspaceState,
 };
+use shoal_terminal::sessions::Host;
 
 use shoal_store::test_support::seeds;
 

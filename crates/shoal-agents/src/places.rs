@@ -4,20 +4,20 @@
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::sessions::OriginExt;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sessions::HostName;
 use shoal_store::origins::StoredOrigin;
 use shoal_store::{Key, State, Write};
+use shoal_terminal::sessions::OriginExt;
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::model::SpacePlaces;
-use shoal_core::sessions::Origin;
-use shoal_core::sessions::PlaceOwnership;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::Origin;
+use shoal_terminal::sessions::PlaceOwnership;
 
 /// Where an execution runs in a terminal host, as its wrapper reports it.
 #[derive(Clone)]

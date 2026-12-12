@@ -84,6 +84,7 @@ shoal-spaces = { path = "crates/shoal-spaces" }
 shoal-states = { path = "crates/shoal-states" }
 shoal-store = { path = "crates/shoal-store" }
 shoal-subprocess = { path = "crates/shoal-subprocess" }
+shoal-terminal = { path = "crates/shoal-terminal" }
 shoal-text = { path = "crates/shoal-text" }
 shoal-time = { path = "crates/shoal-time" }
 shoal-usage = { path = "crates/shoal-usage" }
@@ -138,6 +139,7 @@ shoal-forge = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
 shoal-schedule.workspace = true
 shoal-store = { workspace = true, features = ["test-support"] }
+shoal-terminal = { workspace = true, features = ["test-support"] }
 socket2 = "0.6"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }

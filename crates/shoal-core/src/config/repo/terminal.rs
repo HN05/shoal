@@ -1,5 +1,5 @@
 use crate::config::options::Options;
-use crate::sessions::HostName;
+use shoal_protocol::sessions::HostName;
 use shoal_states::states;
 
 use anyhow::Result;
@@ -13,79 +13,79 @@ pub struct TerminalConfig {
     pub default_host: Option<DefaultHost>,
     pub(crate) focus: Option<bool>,
     #[option(default = true)]
-    pub(crate) close_when_done: Option<bool>,
+    pub close_when_done: Option<bool>,
     #[option(default = false)]
-    pub(crate) nested_zmx: Option<bool>,
+    pub nested_zmx: Option<bool>,
     #[option(section)]
-    pub(crate) herdr: HerdrConfig,
+    pub herdr: HerdrConfig,
     #[option(section)]
-    pub(crate) rex: RexConfig,
+    pub rex: RexConfig,
     #[option(section)]
-    pub(crate) tmux: TmuxConfig,
+    pub tmux: TmuxConfig,
     #[option(section)]
-    pub(crate) zellij: ZellijConfig,
+    pub zellij: ZellijConfig,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Herdr)]
-pub(crate) struct HerdrConfig {
+pub struct HerdrConfig {
     #[option(default = true)]
-    pub(crate) enabled: Option<bool>,
-    pub(crate) tab_name: Option<String>,
+    pub enabled: Option<bool>,
+    pub tab_name: Option<String>,
     #[option(default = true)]
-    pub(crate) new_tab: Option<bool>,
+    pub new_tab: Option<bool>,
     #[option(default = "{repo}".into())]
-    pub(crate) workspace_name: Option<String>,
-    pub(crate) close_when_done: Option<bool>,
-    pub(crate) nested_zmx: Option<bool>,
+    pub workspace_name: Option<String>,
+    pub close_when_done: Option<bool>,
+    pub nested_zmx: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Rex)]
-pub(crate) struct RexConfig {
+pub struct RexConfig {
     #[option(default = true)]
-    pub(crate) enabled: Option<bool>,
+    pub enabled: Option<bool>,
     #[option(default = true)]
-    pub(crate) new_window: Option<bool>,
+    pub new_window: Option<bool>,
     #[option(default = Placement::default())]
-    pub(crate) placement: Option<Placement>,
-    pub(crate) window_name: Option<String>,
+    pub placement: Option<Placement>,
+    pub window_name: Option<String>,
     #[option(default = "{repo}".into())]
-    pub(crate) session_name: Option<String>,
-    pub(crate) close_when_done: Option<bool>,
-    pub(crate) nested_zmx: Option<bool>,
+    pub session_name: Option<String>,
+    pub close_when_done: Option<bool>,
+    pub nested_zmx: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Tmux)]
-pub(crate) struct TmuxConfig {
-    pub(crate) enabled: Option<bool>,
+pub struct TmuxConfig {
+    pub enabled: Option<bool>,
     #[option(default = true)]
-    pub(crate) new_window: Option<bool>,
+    pub new_window: Option<bool>,
     #[option(default = Placement::default())]
-    pub(crate) placement: Option<Placement>,
-    pub(crate) window_name: Option<String>,
+    pub placement: Option<Placement>,
+    pub window_name: Option<String>,
     #[option(default = "{repo}".into())]
-    pub(crate) session_name: Option<String>,
-    pub(crate) close_when_done: Option<bool>,
-    pub(crate) nested_zmx: Option<bool>,
+    pub session_name: Option<String>,
+    pub close_when_done: Option<bool>,
+    pub nested_zmx: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Zellij)]
-pub(crate) struct ZellijConfig {
-    pub(crate) enabled: Option<bool>,
+pub struct ZellijConfig {
+    pub enabled: Option<bool>,
     #[option(default = true)]
-    pub(crate) new_tab: Option<bool>,
+    pub new_tab: Option<bool>,
     #[option(default = TabPlacement::default())]
-    pub(crate) placement: Option<TabPlacement>,
-    pub(crate) tab_name: Option<String>,
-    pub(crate) close_when_done: Option<bool>,
-    pub(crate) nested_zmx: Option<bool>,
+    pub placement: Option<TabPlacement>,
+    pub tab_name: Option<String>,
+    pub close_when_done: Option<bool>,
+    pub nested_zmx: Option<bool>,
 }
 
 states!(

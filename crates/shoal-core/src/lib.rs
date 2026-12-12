@@ -1,5 +1,5 @@
-//! The code the CLI and the daemon share: agents, executions, processes,
-//! terminal hosts and the rest of what both reach.
+//! The code the CLI and the daemon share: agents, executions, processes and
+//! the rest of what both reach.
 
 #[macro_use]
 pub mod stdout;
@@ -39,14 +39,12 @@ pub mod reviews;
 pub mod scoping;
 pub mod secrets;
 pub mod service;
-pub mod sessions;
 pub mod shell;
 pub mod shoal_dirs;
 pub mod skills;
 pub mod span;
 pub mod start_plan;
 pub mod subject;
-pub mod terminal;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod tmp_dirs;

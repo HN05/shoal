@@ -128,7 +128,7 @@ pub struct ExecutionEnd {
     /// What keeps its processes from being proven stopped, if anything does.
     issue: Option<String>,
     /// The session hosts whose demo sessions its demo may have opened.
-    hosts: Vec<shoal_core::sessions::HostName>,
+    hosts: Vec<shoal_terminal::sessions::HostName>,
 }
 
 /// Record `end`: a verified end forgets the execution, with the demo it ran

@@ -7,8 +7,8 @@ use crate::{
     sessions::HostName,
 };
 use anyhow::Result;
-use shoal_core::sessions::Origin;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::Origin;
 
 #[tokio::test]
 async fn an_execution_reports_where_it_runs() -> Result<()> {

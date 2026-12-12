@@ -23,7 +23,7 @@ const SHELLS: &[&str] = &[
     "sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh",
 ];
 
-pub(crate) fn is_shell(name: &str) -> bool {
+pub fn is_shell(name: &str) -> bool {
     let name = name.rsplit('/').next().unwrap_or(name);
     SHELLS.contains(&name.trim_start_matches('-'))
 }

@@ -15,8 +15,8 @@ fn launch(id: &str, name: &str) -> Launch {
         scheme: None,
         viewer_command: None,
         environment: BTreeMap::new(),
-        origin: shoal_core::sessions::Origin::created(
-            shoal_core::sessions::HostName::Zmx,
+        origin: shoal_terminal::sessions::Origin::created(
+            shoal_terminal::sessions::HostName::Zmx,
             format!("session-{name}"),
         ),
     }

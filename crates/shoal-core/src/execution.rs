@@ -5,10 +5,9 @@ mod terminal;
 use std::{os::unix::process::ExitStatusExt as _, process::ExitStatus};
 
 pub use detached::{DetachedExecution, DetachedLaunch, Wrapper, launch_detached, report_launch};
-pub(crate) use terminal::reset_input_modes;
 pub use terminal::{
-    INPUT_MODES_RESET, Terminal, clear_terminal, run_in_terminal, take_foreground, terminal_size,
-    terminal_width,
+    INPUT_MODES_RESET, Terminal, clear_terminal, reset_input_modes, run_in_terminal,
+    take_foreground, terminal_size, terminal_width,
 };
 
 pub fn exit_code(status: ExitStatus) -> i32 {

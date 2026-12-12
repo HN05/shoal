@@ -110,7 +110,7 @@ pub enum Step {
     /// Plan the wrapper's registration again from `origin`. Reports
     /// [`super::Event::Reregistered`].
     RegisterAgain {
-        origin: Option<Box<shoal_core::sessions::Origin>>,
+        origin: Option<Box<shoal_terminal::sessions::Origin>>,
     },
     /// Keep the stopped command for `shoal resume`. Reports
     /// [`super::Event::CommandKept`].

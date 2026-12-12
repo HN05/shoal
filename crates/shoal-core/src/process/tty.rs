@@ -4,13 +4,13 @@ use rustix::{
 };
 use std::path::{Path, PathBuf};
 
-pub(crate) fn of(pid: u32) -> Option<PathBuf> {
+pub fn of(pid: u32) -> Option<PathBuf> {
     super::identity::details::terminal(pid).ok().flatten()
 }
 
 /// Whether `tty` takes input a line at a time, as a terminal does until a
 /// line editor reads it key by key; `None` when it cannot be read.
-pub(crate) fn canonical(tty: &Path) -> Option<bool> {
+pub fn canonical(tty: &Path) -> Option<bool> {
     let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let file = rustix::fs::open(tty, flags, Mode::empty()).ok()?;
     let settings = tcgetattr(file).ok()?;

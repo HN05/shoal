@@ -1,4 +1,7 @@
-//! Generic code never names a terminal host. See `docs/design/terminals.md`.
+//! The terminal hosts that run agents, chats and demos, and the places and
+//! sessions they open. Generic code never names a terminal host. See
+//! `docs/design/terminals.md`.
+mod agent_sessions;
 mod demo_screens;
 mod environment;
 pub mod groups;
@@ -9,18 +12,24 @@ pub mod hosts;
 mod labelled;
 mod naming;
 mod opening;
+pub mod place_plan;
 mod placement;
+pub mod placing;
 mod prompts;
 pub mod queued;
 mod recorded;
 mod rerun;
 mod rex;
-mod sessions;
+pub mod sessions;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod tmux;
 mod typed;
 mod zellij;
 mod zmx;
 
+pub(crate) use agent_sessions::OwnerKind;
+pub use agent_sessions::{Owner, Session, chat_session_name};
 pub use demo_screens::demo_screen;
 pub use environment::{
     apply_start_environment, detached_start_environment, place_environment, place_variable_names,
@@ -53,6 +62,18 @@ pub use recorded::{
     session_owners, sessions, show_elsewhere, shown_here,
 };
 pub use rerun::{leave_shell_for_rerun, mark_place_for_rerun};
-pub(crate) use sessions::OwnerKind;
-pub use sessions::{Owner, Session, chat_session_name};
 pub use typed::run as run_launch;
+
+use shoal_core::{
+    agents, build, config, env, execution, fsutil, paths, placeholders, process, shell, tools,
+    workers,
+};
+use shoal_protocol::{agent, model, state};
+use shoal_subprocess as subprocess;
+
+#[cfg(test)]
+mod helper_tests {
+    shoal_core::helper_tests!();
+}
+#[cfg(test)]
+shoal_core::prepare_test_process!();

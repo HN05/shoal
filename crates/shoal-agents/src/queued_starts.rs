@@ -88,7 +88,7 @@ pub fn ensure_background_start(
     if operations.fakes() {
         return Ok(());
     }
-    shoal_core::terminal::queued::ensure_queued_background(settings, env, inherited)
+    shoal_terminal::queued::ensure_queued_background(settings, env, inherited)
 }
 
 /// Run the queue start worker for `start`, detached from the daemon,
@@ -113,7 +113,7 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
         },
     )?;
     let mut command = detached_command(&argv);
-    shoal_core::terminal::apply_start_environment(command.as_std_mut(), &start.env);
+    shoal_terminal::apply_start_environment(command.as_std_mut(), &start.env);
     let mut child = command
         .current_dir(&paths.home)
         .stdin(Stdio::null())

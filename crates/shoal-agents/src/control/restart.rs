@@ -19,11 +19,11 @@ use crate::restarts::record::{self, Attempt, Recorded, Taken, UnderWay};
 use crate::restarts::steps::RestartState;
 use crate::state::AgentState;
 use crate::turn_state;
-use shoal_core::sessions::Origin;
 use shoal_daemon_base::claims::ClaimId;
 use shoal_store;
 use shoal_store::Write;
 use shoal_store::operations::OperationId;
+use shoal_terminal::sessions::Origin;
 
 pub mod renewal;
 use crate::Agents;

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Result, anyhow};
-use shoal_core::sessions::Origin;
 use shoal_store::operations::OperationId;
+use shoal_terminal::sessions::Origin;
 use tokio::sync::oneshot;
 
 use crate::control::RestartWaits;

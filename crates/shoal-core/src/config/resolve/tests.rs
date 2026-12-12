@@ -343,7 +343,7 @@ fn rex_options_resolve_independently() {
     .unwrap();
     assert_eq!(
         settings.terminal.default_host,
-        crate::sessions::HostName::Rex
+        shoal_protocol::sessions::HostName::Rex
     );
     assert!(settings.terminal.rex.enabled);
     assert_eq!(settings.terminal.rex.session_name, "work");
@@ -357,7 +357,7 @@ fn rex_options_resolve_independently() {
         .unwrap();
     assert_eq!(
         herdr.terminal.default_host,
-        crate::sessions::HostName::Herdr
+        shoal_protocol::sessions::HostName::Herdr
     );
     assert!(Config::from_toml("terminal.default_host = 'screen'\n").is_err());
     assert!(Config::from_toml("terminal.default_host = 'terminal'\n").is_err());

@@ -253,11 +253,7 @@ pub fn internal_command(paths: &Paths, json: bool, worker: Worker<'_>) -> Result
     internal_command_for(&paths.state, json, worker)
 }
 
-pub(crate) fn internal_command_for(
-    state: &Path,
-    json: bool,
-    worker: Worker<'_>,
-) -> Result<Vec<OsString>> {
+pub fn internal_command_for(state: &Path, json: bool, worker: Worker<'_>) -> Result<Vec<OsString>> {
     let mut argv = vec![program(state, &worker)?.into_os_string()];
     argv.extend(arguments(state, json, worker));
     Ok(argv)

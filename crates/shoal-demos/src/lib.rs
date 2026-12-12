@@ -1,9 +1,10 @@
 //! Demos and the viewers of simulator demos, as `docs/design/demos.md`
 //! describes them.
-use shoal_core::{config, env, paths, process, refusal, terminal};
+use shoal_core::{config, env, paths, process, refusal};
 use shoal_daemon_base::{gates::Gates, log};
 use shoal_protocol::{model, time};
 use shoal_store::Store;
+use shoal_terminal as terminal;
 use std::sync::Arc;
 
 pub mod daemon;

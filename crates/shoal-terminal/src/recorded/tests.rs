@@ -231,15 +231,15 @@ async fn sessions_follow_recorded_places_and_ask_each_host_once() -> anyhow::Res
     install_session_hosts(root.path());
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(60),
-        crate::test_support::isolated_test(
+        shoal_core::test_support::isolated_test(
             root.path(),
-            "terminal::recorded::tests::session_hosts_child",
+            "recorded::tests::session_hosts_child",
         )
         .env("PATH", root.path().join("bin"))
         .output(),
     )
     .await??;
-    let printed = crate::test_support::printed(&output);
+    let printed = shoal_core::test_support::printed(&output);
     anyhow::ensure!(output.status.success(), "{printed}");
     let read = |name: &str| std::fs::read_to_string(root.path().join(name)).unwrap();
     assert_eq!(read("zmx-lists"), "list\n");
@@ -250,14 +250,14 @@ async fn sessions_follow_recorded_places_and_ask_each_host_once() -> anyhow::Res
 fn install_session_hosts(root: &std::path::Path) {
     let bin = root.join("bin");
     std::fs::create_dir(&bin).unwrap();
-    crate::test_support::install_test_script(
+    shoal_core::test_support::install_test_script(
         bin.join("zmx"),
         format!(
             "#!/bin/sh\n[ \"$*\" = list ] || exit 1\necho list >> '{}'\nprintf '  name=retained\\tpid=3\\tclients=0\\n'\n",
             root.join("zmx-lists").display()
         ),
     );
-    crate::test_support::install_test_script(
+    shoal_core::test_support::install_test_script(
         bin.join("herdr"),
         format!(
             "#!/bin/sh\necho \"$*\" >> '{}'\necho unavailable\nexit 1\n",

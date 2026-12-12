@@ -12,7 +12,8 @@ use crate::{
         groups::{Group, fallbacks},
     },
 };
-use shoal_core::{config::Effective, sessions::Origin};
+use shoal_core::config::Effective;
+use shoal_terminal::sessions::Origin;
 
 /// What a configured group's name takes its name from. For a repository,
 /// it is looked up only once a name is needed. For a chat without one, it

@@ -15,8 +15,8 @@ use crate::{
     hosting,
     model::{QueueEntry, Space},
     protocol::ConfigTarget,
-    start_plan::{PlaceHandoff, PlacePlan},
     state::QueueState,
+    terminal::place_plan::{PlaceHandoff, PlacePlan},
     terminal::{PlaceName, Placement},
 };
 

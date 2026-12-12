@@ -262,7 +262,7 @@ impl ZellijServer {
     }
 
     fn servers(&self) -> std::io::Result<Vec<String>> {
-        shoal_core::test_support::zellij_sessions(self.sockets.path())
+        shoal_terminal::test_support::zellij_sessions(self.sockets.path())
     }
 
     fn inside<'a>(&self, command: &'a mut Command) -> &'a mut Command {

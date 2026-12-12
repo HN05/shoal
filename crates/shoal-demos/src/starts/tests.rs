@@ -90,8 +90,8 @@ async fn placed(fixture: &Fixture, answer: &mut Answer) -> Placement {
 /// Record the demo `placement` placed as its wrapper does, returning its
 /// execution.
 async fn record(fixture: &Fixture, placement: &Placement) -> ExecutionId {
-    let origin = shoal_core::sessions::Origin::created(
-        shoal_core::sessions::HostName::Zmx,
+    let origin = shoal_terminal::sessions::Origin::created(
+        shoal_terminal::sessions::HostName::Zmx,
         format!("session-{}", placement.demo.name),
     );
     let launch = placement.demo.clone().placed(origin);
@@ -315,8 +315,10 @@ async fn a_stop_fails_a_start_still_placing_and_refuses_its_wrapper() {
 
 /// Register `demo` as the wrapper of a new execution does.
 async fn record_launch(fixture: &Fixture, workspace: &Workspace, demo: Unplaced) -> Result<()> {
-    let origin =
-        shoal_core::sessions::Origin::created(shoal_core::sessions::HostName::Zmx, "late".into());
+    let origin = shoal_terminal::sessions::Origin::created(
+        shoal_terminal::sessions::HostName::Zmx,
+        "late".into(),
+    );
     let launch = demo.placed(origin);
     let space = workspace.id.clone();
     (fixture.demos.store)

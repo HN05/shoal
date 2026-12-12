@@ -8,8 +8,8 @@ use std::{
 };
 
 use futures_util::future::BoxFuture;
-use shoal_core::sessions::{Host, PlaceOwnership, Session};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_terminal::sessions::{Host, PlaceOwnership, Session};
 
 use super::*;
 use crate::executions::{ExecutionKind, ExecutionRequest};

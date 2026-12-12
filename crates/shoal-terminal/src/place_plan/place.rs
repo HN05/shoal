@@ -4,11 +4,14 @@ use anyhow::{Context as _, Result};
 
 use super::PlacePlan;
 use crate::{
+    Beside, Configured, Host, Places, Start,
     env::{self, Environment},
     model::Space,
+    names_places,
     paths::Paths,
+    place_env,
     sessions::Origin,
-    terminal::{Beside, Configured, Host, Places, Start, names_places, place_env, show_opened},
+    show_opened,
 };
 
 pub async fn open_place(
