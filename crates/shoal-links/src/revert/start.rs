@@ -4,7 +4,6 @@ use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::file_copies::keep_copies;
-use shoal_daemon_base::log;
 use shoal_forge::items::{
     attach,
     revert::{RevertRequests, revert_options},
@@ -99,12 +98,12 @@ impl Links {
         (env, caller): (Option<BTreeMap<String, String>>, &Caller),
     ) -> Result<String> {
         let spec = OperationSpec::Revert { revert: id.into() };
-        let worker = (self.operations.spawn(from.clone(), spec, env, caller)).await?;
-        let assigned = worker.clone();
-        let assigning = (self.store).write(move |tx| operation::assign(tx, id, &assigned));
-        if let Err(error) = assigning.await {
-            log!("revert {id} not given its worker {worker} before its first report: {error:#}");
-        }
+        let reserved = self.operations.reserve(from.clone(), spec.kind(), caller);
+        let assigned = reserved.id().to_owned();
+        self.store
+            .write(move |tx| operation::assign(tx, id, &assigned))
+            .await?;
+        let worker = reserved.start(spec, env).await?;
         let operations = self.operations.clone();
         let ended = worker.clone();
         tokio::spawn(async move {
@@ -217,3 +216,6 @@ fn git_revert(
     };
     Ok((git, options))
 }
+
+#[cfg(test)]
+mod tests;

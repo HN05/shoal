@@ -87,7 +87,7 @@ fn a_revert_that_ends_is_forgotten() {
 }
 
 #[test]
-fn a_restart_leaves_the_revert_for_any_new_worker() {
+fn a_restart_clears_the_worker_until_assignment() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = begun(&tx);
@@ -96,7 +96,7 @@ fn a_restart_leaves_the_revert_for_any_new_worker() {
     assert_eq!(decision.next, Next::Stay);
     let revert = recorded(&tx.state(), id).unwrap().unwrap();
     assert!(revert.record.resumed && revert.record.worker.is_none());
-    assert!(report(&tx, id, "worker-2", RevertEvent::Begun).is_ok());
+    assert!(report(&tx, id, "worker-2", RevertEvent::Begun).is_err());
 }
 
 #[test]
@@ -113,17 +113,16 @@ fn a_revert_never_takes_a_branch_another_revert_holds() {
 }
 
 #[test]
-fn a_claimed_revert_takes_the_worker_that_reports_first_and_an_unclaimed_one_none() {
+fn only_a_claimed_revert_accepts_a_worker_assignment() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(&tx, &repository).unwrap();
     let id = begin(&tx, &repository.id, git_revert()).unwrap();
-    let error = report(&tx, id, "worker-1", RevertEvent::Begun).unwrap_err();
+    let error = assign(&tx, id, "worker-1").unwrap_err();
     assert!(error.to_string().contains("no worker"), "{error}");
     let restarted = restart(&tx, id, None, 1).unwrap();
     assert!(matches!(restarted, Some((_, Stepped::Next(_)))));
-    assert!(report(&tx, id, "worker-1", RevertEvent::Begun).is_ok());
     assign(&tx, id, "worker-1").unwrap();
     assert!(assign(&tx, id, "worker-2").is_err());
 }
