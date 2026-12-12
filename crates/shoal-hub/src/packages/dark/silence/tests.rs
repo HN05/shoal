@@ -172,3 +172,5 @@ async fn a_link_that_opens_ends_the_refusals() {
     let state = hub.store.state();
     assert_eq!(record::stored(&state, &laptop()).unwrap().refused, None);
 }
+
+mod properties;
