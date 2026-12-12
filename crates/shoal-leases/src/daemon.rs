@@ -1,6 +1,6 @@
 //! What leases need of the rest of the daemon, one interface per capability
 //! of the subsystem that provides it.
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -225,7 +225,7 @@ pub trait SpaceRecords: Send + Sync {
     fn space_name(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceName>>;
 
     /// The repository of the space `id`, while it exists and has one.
-    fn space_repository(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>>;
+    fn space_repository(&self, state: &State, id: &SpaceId) -> Option<RepositoryId>;
 }
 
 /// Why a registered repository cannot be borrowed, in the order the checks

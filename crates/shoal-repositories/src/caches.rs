@@ -2,7 +2,7 @@
 //! nothing Shoal started can be using them.
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Read;
+use shoal_store::State;
 
 use shoal_core::caches::Layout;
 use shoal_protocol::{cleanup::Emptying, model::Repository};
@@ -29,7 +29,7 @@ impl Repositories {
         let (repository_id, moving) = (repo.id.clone(), layout.clone());
         let moved = self
             .store
-            .write(move |tx| move_unless_running(&tx.read(), &repository_id, &moving, dry_run))
+            .write(move |tx| move_unless_running(&tx.state(), &repository_id, &moving, dry_run))
             .await?;
         let Some(caches) = moved else {
             return Ok(Some(Emptying::Busy {
@@ -48,12 +48,12 @@ impl Repositories {
 /// an execution prepares the caches under the same write lock, so none can
 /// start in between.
 fn move_unless_running(
-    tx: &Read<'_>,
+    state: &State,
     repository_id: &RepositoryId,
     layout: &Layout,
     dry_run: bool,
 ) -> Result<Option<Vec<String>>> {
-    if crate::contents::repository_has_executions(tx, repository_id)? {
+    if crate::contents::repository_has_executions(state, repository_id) {
         return Ok(None);
     }
     let caches = if dry_run {

@@ -3,7 +3,7 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 use crate::daemon::SpaceRecords;
 
@@ -15,7 +15,7 @@ impl SpaceRecords for OneWorkspace {
         Ok((id.as_str() == "workspace").then(|| "worker".into()))
     }
 
-    fn space_repository(&self, _db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
-        Ok((id.as_str() == "workspace").then(|| "repo".into()))
+    fn space_repository(&self, _: &State, id: &SpaceId) -> Option<RepositoryId> {
+        (id.as_str() == "workspace").then(|| "repo".into())
     }
 }

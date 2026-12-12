@@ -84,7 +84,7 @@ pub fn ensure_no_external_leases(
     repository_id: &RepositoryId,
 ) -> Result<()> {
     ensure!(
-        !borrowed(db, records, repository_id)?,
+        !borrowed(db.state(), records, repository_id),
         "repository is borrowed by another workspace; release its repo resource leases first"
     );
     Ok(())
@@ -92,18 +92,10 @@ pub fn ensure_no_external_leases(
 
 /// Whether a workspace of another repository holds a lease on one of the
 /// repository's resources.
-pub fn borrowed(
-    db: &Read<'_>,
-    records: &dyn Records,
-    repository_id: &RepositoryId,
-) -> Result<bool> {
-    for holder in super::records::borrowers(db.state(), repository_id) {
-        let repository = records.spaces().space_repository(db, &holder)?;
-        if repository.is_some_and(|repository| repository != *repository_id) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+pub fn borrowed(state: &State, records: &dyn Records, repository_id: &RepositoryId) -> bool {
+    (super::records::borrowers(state, repository_id).iter())
+        .filter_map(|holder| records.spaces().space_repository(state, holder))
+        .any(|repository| repository != *repository_id)
 }
 
 /// Whether a lease handed the checkout of `repository` to a caller.

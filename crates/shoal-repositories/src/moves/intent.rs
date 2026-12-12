@@ -30,7 +30,7 @@ use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
 use shoal_store::repositories::RepositoryState;
 use shoal_store::transitions::Transition;
-use shoal_store::{self as store, Read, State, Write};
+use shoal_store::{self as store, State, Write};
 
 use super::Running;
 use super::decide::{self, Change, Decision, Effect, Event, Found, Next};
@@ -108,11 +108,8 @@ impl Repositories {
 
     /// Refuse a repository whose records show it in use, as
     /// [`movable_records`] does.
-    pub(super) async fn movable_states(&self, id: &RepositoryId, running: Running) -> Result<()> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        self.store
-            .read(move |db| movable_records(db, &*records, &id, running).map(drop))
-            .await
+    pub(super) fn movable_states(&self, id: &RepositoryId, running: Running) -> Result<()> {
+        movable_records(&self.store.state(), &*self.records, id, running).map(drop)
     }
 
     /// Reserve every workspace of the repository and record the move under
@@ -136,7 +133,7 @@ impl Repositories {
         let claim = registry.id();
         self.store
             .write(move |tx| {
-                let states = movable_records(&tx.read(), &*records, &id, Running::Refused)?;
+                let states = movable_records(&tx.state(), &*records, &id, Running::Refused)?;
                 // A workspace recorded there since the reservation would be
                 // deleted with the destination if the move failed.
                 store::ensure_path_unrecorded(&tx.state(), &destination)
@@ -419,18 +416,18 @@ fn rebase_recorded_paths(
 /// stop it, a chat, a queued launch or a starting CI job, or a workspace in
 /// another lifecycle operation. Returns each workspace's state.
 fn movable_records(
-    db: &Read<'_>,
+    state: &State,
     records: &dyn Records,
     id: &RepositoryId,
     running: Running,
 ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-    let activity = crate::uses::activity(db, records, id)?;
+    let activity = crate::uses::activity(state, records, id);
     ensure!(
         !activity.checkout_leased,
         "the repository checkout is leased as a resource; release it first"
     );
     ensure!(
-        running == Running::StoppedFirst || !crate::contents::repository_has_executions(db, id)?,
+        running == Running::StoppedFirst || !crate::contents::repository_has_executions(state, id),
         "a command or agent is running in a workspace of the repository; stop it first"
     );
     ensure!(
@@ -441,13 +438,16 @@ fn movable_records(
         !activity.launches,
         "agent launches are queued for the repository; wait for it to finish"
     );
-    for (workspace, state) in &activity.workspace_states {
+    for (workspace, workspace_state) in &activity.workspace_states {
         ensure!(
-            matches!(state, WorkspaceState::Ready | WorkspaceState::Failed),
-            "a workspace of the repository is {state}; wait for it to finish"
+            matches!(
+                workspace_state,
+                WorkspaceState::Ready | WorkspaceState::Failed
+            ),
+            "a workspace of the repository is {workspace_state}; wait for it to finish"
         );
         ensure!(
-            !records.spaces().changing_branch(db.state(), workspace),
+            !records.spaces().changing_branch(state, workspace),
             "a workspace of the repository has an unfinished branch change; run its shoal branch command again to finish it"
         );
     }

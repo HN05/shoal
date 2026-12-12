@@ -74,7 +74,7 @@ impl Repositories {
     /// is left, and remove it once the period ends. Checking before removal
     /// takes its gates leaves the seed build of a contribution in use alone.
     async fn sweep_contribution(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
-        if self.contribution_in_use(&repo.id).await? {
+        if self.contribution_in_use(&repo.id)? {
             return Ok(());
         }
         // Nothing else fetches a contribution without workspaces, and its
@@ -111,14 +111,11 @@ impl Repositories {
         git::status::unretained_work(&repo.path, &kept).await
     }
 
-    async fn contribution_in_use(&self, id: &RepositoryId) -> Result<bool> {
+    fn contribution_in_use(&self, id: &RepositoryId) -> Result<bool> {
         if self.contribution_holds.held(id) {
             return Ok(true);
         }
-        let (id, records) = (id.to_owned(), self.records.clone());
-        self.store
-            .read(move |db| crate::uses::in_use(db, &*records, &id))
-            .await
+        crate::uses::in_use(&self.store.state(), &*self.records, id)
     }
 
     /// Record the removal of a contribution nothing is left of, in the
@@ -138,7 +135,7 @@ impl Repositories {
         let claim = registry.id();
         self.store
             .write(move |tx| {
-                if crate::uses::in_use(&tx.read(), &*records, &id)? {
+                if crate::uses::in_use(&tx.state(), &*records, &id)? {
                     return Ok(false);
                 }
                 crate::removal::begin(tx, &id, directory.as_deref(), claim)?;

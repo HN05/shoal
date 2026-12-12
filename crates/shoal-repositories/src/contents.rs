@@ -6,7 +6,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Execution;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store as store;
-use shoal_store::Read;
+use shoal_store::{Read, State};
 
 pub fn repository_has_spaces(db: &Read<'_>, repository_id: &RepositoryId) -> Result<bool> {
     Ok(!store::spaces::facts_of_repository(db.state(), repository_id).is_empty())
@@ -27,9 +27,9 @@ fn by_name(mut spaces: Vec<(SpaceName, SpaceId)>) -> Vec<SpaceId> {
 }
 
 /// Whether any workspace of the repository has a tracked execution.
-pub fn repository_has_executions(db: &Read<'_>, repository_id: &RepositoryId) -> Result<bool> {
-    let workspaces = repository_workspaces(db, repository_id)?;
-    Ok((workspaces.iter()).any(|id| !store::executions::of_space(db.state(), id).is_empty()))
+pub fn repository_has_executions(state: &State, repository_id: &RepositoryId) -> bool {
+    let workspaces = repository_workspaces(state, repository_id);
+    (workspaces.iter()).any(|id| !store::executions::of_space(state, id).is_empty())
 }
 
 /// The executions running in the workspaces of repository `repository_id`.
@@ -38,20 +38,18 @@ pub fn repository_executions(
     repository_id: &RepositoryId,
 ) -> Result<Vec<Execution>> {
     let mut executions = Vec::new();
-    for id in repository_workspaces(db, repository_id)? {
+    for id in repository_workspaces(db.state(), repository_id) {
         executions.extend(store::executions(db.state(), &id)?);
     }
     Ok(executions)
 }
 
 /// The workspaces of repository `repository_id`.
-fn repository_workspaces(db: &Read<'_>, repository_id: &RepositoryId) -> Result<Vec<SpaceId>> {
-    Ok(
-        (store::spaces::facts_of_repository(db.state(), repository_id).into_iter())
-            .filter(|space| space.worktree)
-            .map(|space| space.id)
-            .collect(),
-    )
+fn repository_workspaces(state: &State, repository_id: &RepositoryId) -> Vec<SpaceId> {
+    (store::spaces::facts_of_repository(state, repository_id).into_iter())
+        .filter(|space| space.worktree)
+        .map(|space| space.id)
+        .collect()
 }
 
 /// A recorded checkout or workspace that lies in `directory`.

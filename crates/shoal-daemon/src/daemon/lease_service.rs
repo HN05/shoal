@@ -313,9 +313,8 @@ impl SpaceRecords for DaemonRecords {
         Ok(super::spaces::space_name(db.state(), id))
     }
 
-    fn space_repository(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<RepositoryId>> {
-        let named = store::spaces::named(db.state(), id);
-        Ok(named.and_then(|named| named.repository))
+    fn space_repository(&self, state: &State, id: &SpaceId) -> Option<RepositoryId> {
+        store::spaces::named(state, id).and_then(|named| named.repository)
     }
 }
 

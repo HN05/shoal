@@ -287,7 +287,7 @@ pub trait SpaceRecords: Send + Sync {
 
     /// Whether the repository `id` still has a space, a kept branch, or an
     /// unexpired checkpoint, removal record or removed space's files.
-    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
+    fn spaces_kept(&self, state: &State, id: &RepositoryId) -> bool;
 
     /// Forget the removal records of the repository `id`'s spaces, with
     /// what they kept, as the repository goes.
@@ -297,14 +297,14 @@ pub trait SpaceRecords: Send + Sync {
     fn changing_branch(&self, state: &State, id: &SpaceId) -> bool;
 
     /// Whether a chat runs in the repository `id`.
-    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
+    fn chats_in(&self, state: &State, id: &RepositoryId) -> bool;
 
     /// The state of each workspace of the repository `id`.
     fn workspace_states(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &RepositoryId,
-    ) -> Result<BTreeMap<SpaceId, WorkspaceState>>;
+    ) -> BTreeMap<SpaceId, WorkspaceState>;
 
     /// Mark the workspaces of the repository `id`, whose directory moves,
     /// as reconciling.
@@ -341,11 +341,11 @@ pub trait LeaseRecords: Send + Sync {
 
     /// Whether another repository's workspace borrows the checkout of the
     /// repository `id` as a resource.
-    fn borrowed(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
+    fn borrowed(&self, state: &State, id: &RepositoryId) -> bool;
 
     /// Whether a lease handed the checkout of the repository `id` to a
     /// caller.
-    fn checkout_leased(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
+    fn checkout_leased(&self, state: &State, id: &RepositoryId) -> bool;
 
     /// Forget the resource pools of the repository `id`, which goes.
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;

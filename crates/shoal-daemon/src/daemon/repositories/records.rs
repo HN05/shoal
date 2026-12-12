@@ -73,24 +73,23 @@ impl SpaceRecords for RepositoryRecords {
         workspace::repository_move::restore(tx, id, state)
     }
 
-    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        let state = db.state();
+    fn spaces_kept(&self, state: &State, id: &RepositoryId) -> bool {
         if workspace::kept_branches::kept_in(state, id)
             || workspace::checkpoints::unexpired_in(state, id)
         {
-            return Ok(true);
+            return true;
         }
-        if !store::spaces::facts_of_repository(db.state(), id).is_empty() {
-            return Ok(true);
+        if !store::spaces::facts_of_repository(state, id).is_empty() {
+            return true;
         }
         let now = shoal_protocol::time::UnixTime::now();
-        let files_kept = (store::space_files::files(db.state()).into_iter())
+        let files_kept = (store::space_files::files(state).into_iter())
             .filter(|file| file.repository_id.as_ref() == Some(id))
-            .filter_map(|file| store::space_files::removed_files(db.state(), &file.space_id))
+            .filter_map(|file| store::space_files::removed_files(state, &file.space_id))
             .any(|removed| removed.expires_at > now);
-        let records_kept = (store::removed_spaces::of_repository(db.state(), id).into_iter())
+        let records_kept = (store::removed_spaces::of_repository(state, id).into_iter())
             .any(|removed| removed.expires_at > now);
-        Ok(files_kept || records_kept)
+        files_kept || records_kept
     }
 
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
@@ -101,21 +100,19 @@ impl SpaceRecords for RepositoryRecords {
         workspace::changing_branch(state, id)
     }
 
-    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        let spaces = store::spaces::facts_of_repository(db.state(), id);
-        Ok(spaces.iter().any(|space| !space.worktree))
+    fn chats_in(&self, state: &State, id: &RepositoryId) -> bool {
+        let spaces = store::spaces::facts_of_repository(state, id);
+        spaces.iter().any(|space| !space.worktree)
     }
 
     fn workspace_states(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &RepositoryId,
-    ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-        Ok(
-            (store::spaces::facts_of_repository(db.state(), id).into_iter())
-                .filter_map(|space| Some((space.id, space.state?)))
-                .collect(),
-        )
+    ) -> BTreeMap<SpaceId, WorkspaceState> {
+        (store::spaces::facts_of_repository(state, id).into_iter())
+            .filter_map(|space| Some((space.id, space.state?)))
+            .collect()
     }
 
     fn rebase_workspace_paths(
@@ -139,12 +136,12 @@ impl LeaseRecords for RepositoryRecords {
         Ok(())
     }
 
-    fn borrowed(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        resources::borrowed(db, &DaemonRecords, id)
+    fn borrowed(&self, state: &State, id: &RepositoryId) -> bool {
+        resources::borrowed(state, &DaemonRecords, id)
     }
 
-    fn checkout_leased(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        Ok(resources::checkout_leased(db.state(), id))
+    fn checkout_leased(&self, state: &State, id: &RepositoryId) -> bool {
+        resources::checkout_leased(state, id)
     }
 }
 

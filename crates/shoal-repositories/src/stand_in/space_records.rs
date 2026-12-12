@@ -24,8 +24,8 @@ impl SpaceRecords for Stored {
         Absent.removal_depth(state, id)
     }
 
-    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        Absent.spaces_kept(db, id)
+    fn spaces_kept(&self, state: &State, id: &RepositoryId) -> bool {
+        Absent.spaces_kept(state, id)
     }
 
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
@@ -36,16 +36,16 @@ impl SpaceRecords for Stored {
         Absent.changing_branch(state, id)
     }
 
-    fn chats_in(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        Absent.chats_in(db, id)
+    fn chats_in(&self, state: &State, id: &RepositoryId) -> bool {
+        Absent.chats_in(state, id)
     }
 
     fn workspace_states(
         &self,
-        db: &Read<'_>,
+        state: &State,
         id: &RepositoryId,
-    ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-        Absent.workspace_states(db, id)
+    ) -> BTreeMap<SpaceId, WorkspaceState> {
+        Absent.workspace_states(state, id)
     }
 
     fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
@@ -86,8 +86,8 @@ impl SpaceRecords for Unused {
         Absent.removal_depth(state, id)
     }
 
-    fn spaces_kept(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
-        Ok(false)
+    fn spaces_kept(&self, _: &State, _: &RepositoryId) -> bool {
+        false
     }
 
     fn forget_removed_spaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
@@ -98,16 +98,12 @@ impl SpaceRecords for Unused {
         false
     }
 
-    fn chats_in(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
-        Ok(false)
+    fn chats_in(&self, _: &State, _: &RepositoryId) -> bool {
+        false
     }
 
-    fn workspace_states(
-        &self,
-        _: &Read<'_>,
-        _: &RepositoryId,
-    ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-        Ok(BTreeMap::new())
+    fn workspace_states(&self, _: &State, _: &RepositoryId) -> BTreeMap<SpaceId, WorkspaceState> {
+        BTreeMap::new()
     }
 
     fn reconcile_workspaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {

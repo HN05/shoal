@@ -1,7 +1,7 @@
 //! No lease of a repository's checkout or pools.
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use crate::daemon::LeaseRecords;
 
@@ -13,12 +13,12 @@ impl LeaseRecords for NoLeases {
         Ok(())
     }
 
-    fn borrowed(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
-        Ok(false)
+    fn borrowed(&self, _: &State, _: &RepositoryId) -> bool {
+        false
     }
 
-    fn checkout_leased(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
-        Ok(false)
+    fn checkout_leased(&self, _: &State, _: &RepositoryId) -> bool {
+        false
     }
 
     fn forget_repository_pools(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
