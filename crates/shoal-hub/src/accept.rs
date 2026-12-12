@@ -374,6 +374,7 @@ impl Hub {
         if unlinked() {
             self.poll_relay.leave_while(&member.id, unlinked);
             self.limit_relay.forget_while(&member.id, unlinked);
+            self.withdraw_bids_of(&member.id).await;
             self.hear_link_end(&**daemon, &member.id, &end).await;
         }
         match end {
