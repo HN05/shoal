@@ -1,4 +1,8 @@
+use shoal_core::config::Config;
+use shoal_protocol::test_support::pooled_task;
+
 use super::*;
+use crate::{pool::records, stand_in};
 
 #[test]
 fn arbitration_drops_only_bids_for_older_blockers() {
@@ -66,4 +70,57 @@ fn a_withdrawn_bid_leaves_the_window_and_its_waiting_call_loses() {
     assert!(matches!(outcome.try_recv(), Ok(BidOutcome::Lost)));
     let laptop: MemberId = "laptop".to_owned().into();
     assert!(window.withdraw(&laptop), "no bid is left");
+}
+
+/// The machines whose bids the window of `space` keeps.
+async fn kept(hub: &Hub, space: &SpaceId) -> Vec<MemberId> {
+    let windows = hub.bids.0.lock().await;
+    let window = windows.get(space).into_iter();
+    window.flat_map(bidders).cloned().collect()
+}
+
+async fn stop(hub: &Hub, space: &SpaceId, stopped: bool) {
+    let space = space.clone();
+    (hub.store)
+        .write(move |tx| Ok(records::set_stopped(tx, &space, stopped)))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn bids_kept_pending_on_a_stopped_start_win_nothing_once_it_resumes() {
+    let root = tempfile::tempdir().unwrap();
+    let config = Config::from_toml("[machine.hub]\nenabled = true\n").unwrap();
+    let hub = stand_in::hub(&root, config).await;
+    let task = pooled_task("pooled", 7, "laptop", (None, 10));
+    let space = task.space.clone();
+    let sender = hub.own_member().await.unwrap();
+    (hub.store)
+        .write(move |tx| records::put(tx, &sender, &task, UnixTime::from_seconds(10)))
+        .await
+        .unwrap();
+    let pending = |machine| Pending {
+        bid: bid(machine),
+        revision: 0,
+        sender: None,
+    };
+    let window = Window {
+        opened: Instant::now(),
+        bids: vec![pending("desk"), pending("laptop")],
+    };
+    hub.bids.0.lock().await.insert(space.clone(), window);
+    stop(&hub, &space, true).await;
+    let (desk, laptop): (MemberId, MemberId) =
+        ("desk".to_owned().into(), "laptop".to_owned().into());
+    let settled = hub.settled_bid(&desk, &space).await.unwrap();
+    assert!(matches!(settled, Some(BidOutcome::Lost)), "{settled:?}");
+    assert_eq!(kept(&hub, &space).await, std::slice::from_ref(&laptop));
+    hub.settled_bid(&laptop, &space).await.unwrap();
+    assert_eq!(kept(&hub, &space).await, Vec::<MemberId>::new());
+    stop(&hub, &space, false).await;
+    let settled = hub.settled_bid(&desk, &space).await.unwrap();
+    assert!(
+        settled.is_none(),
+        "the resumed start takes bids: {settled:?}"
+    );
 }
