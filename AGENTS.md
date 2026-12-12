@@ -370,202 +370,145 @@ Never test runner speed. Assert the outcome and configured limit. Use work
 that cannot finish to exercise a timeout. Give other limits and real-time
 hang guards generous durations.
 
-## CI
-
-[docs/ci.md](docs/ci.md) covers the runners, the CI image and the workflows.
-
-A PR description follows `.forgejo/pull_request_template.md`. Push the branch
-and let CI verify it instead of running the full suite locally first.
-
-### A failed check
-
-A failed check is a defect even when a rerun passes. Read its log, then fix the
-cause in its own commit. When it lies outside the change, first rebase onto the
-current `main`, which often has the fix, and let CI run again. When it still
-fails and `main`'s own run (`shoal ci ls --branch main`) fails the same way, the
-break is `main`'s, and gets one issue:
-
-1. Under `shoal acquire resource main-broken --queue`, which a chat goes
-   without, take the issue `shoal issue ls --label main-broken` lists, or
-   else open one with that label, the failing test and a log excerpt; then
-   release the lease.
-2. After opening one, list them again: when an older one is open, close yours
-   as its duplicate with a comment linking it, so that every agent, on any
-   machine, ends on the oldest.
-3. Block on the issue you end on with `shoal progress --add-blocker <issue>
-   --reason "main is broken"`: Shoal stops you and restores you once it
-   closes, to rebase and rerun.
-
-Any other failure outside the change gets an issue of its own with the failing
-test and log excerpt. Rerun a failed check only once its fix or issue exists,
-never instead of them.
-
-A check that was cancelled rather than failed, whose log names no failing step
-or command and ends `context canceled`, is no defect: people and Shoal stop
-jobs on purpose, and Shoal reruns those it cut off once their run has finished.
-Rerun one that is still cancelled after its run finished, and file nothing for
-it. A log that names a command killed with SIGKILL, such as `rustc`, records a
-failure.
-
 ## Issues
 
-Issues and PRs carry one or more `area/` labels, one `type/` label and one
-`complexity/` label. `shoal repo labels` lists what each means. `type/` names
-what the change is for, wherever its code lives: work that makes the tests
-faster is `type/test`.
+Use `shoal repo labels` to classify issues and PRs. Assign at least one
+`area/`, exactly one `type/` and one `complexity/`. Choose the type by
+purpose. Speeding up tests is `type/test`.
 
-An issue states the problem or goal, what was observed of it, such as a
-command and its output, and what done looks like. It leaves the approach to
-the Plan section the owner settles: a fix written when the issue is filed goes
-stale, and whoever takes it on reads the code as it is then. An issue whose
-approach is settled is labelled `planned`, and agents implement it without
-asking. One that leaves a choice for the owner is labelled `needs-plan` until
-`shoal start --mode plan` settles a Plan section in its body. Issues with
-neither label, such as tracking and meta issues, stay out of that flow.
+Describe the problem, observations and completion criteria. Leave the
+approach to the owner's Plan section. Use `needs-plan` for open decisions.
+Planning mode settles the plan. Implement `planned` issues without asking.
+Tracking and meta issues can omit both labels.
 
-Comment on an issue only to add what changes its work, such as a new cause,
-failure mode or fix. Post neither another sighting of a failure it already
-describes nor a status its watcher already gets from Shoal, such as a PR
-opening or CI passing. To agree with an issue or a comment, react to it with
-`shoal issue react`, which reaches no watcher.
-
-Close an audit issue when it is fixed, or explain in a comment or with
-`audit/wontfix` why it will not be.
+Comment only when new evidence changes the work. Skip repeat sightings
+and status updates Shoal already sends. React to agree. Close fixed audit
+issues. Explain rejected findings in a comment or use `audit/wontfix`.
+File an issue for Shoal bugs and workflow improvements you discover.
 
 ## Committing
 
 ### Commits
 
-- Keep commits small enough to review on their own. An issue is a PR-sized
-  unit, not a commit-sized one: before you edit a change that spans several
-  concerns, decide the commit boundaries, then commit each coherent step as you
-  complete it.
-- Separate preparatory refactors, daemon behavior, CLI behavior and unrelated
-  cleanups where each stands on its own. Keep tests, generated files and
-  documentation with the change that requires them. Every commit builds and
-  passes its tests; keep tightly coupled changes together.
-- Aim for about 200 changed lines of handwritten code per commit. Above 300,
-  look in the staged diff for another coherent split. Generated files,
-  lockfiles and mechanical moves do not count, and the body says why an
-  indivisible larger change stays together.
-- Stage by file or hunk and read `git diff --cached` before every commit. A
-  summary that has to describe separate outcomes means two commits. Before you
-  open the PR, inspect the branch against its base and split any accumulated
-  feature-sized commit that has independent parts.
-- Write an imperative subject under 72 characters without a type prefix (the
-  release workflow's `chore:` excepted), a blank line, then a body that says
-  why when the diff does not make it obvious. `Closes #n` goes in the PR
-  description, not the commit.
+- Plan independent commits before editing. Commit each coherent step as
+  you finish it. Separate preparation, daemon changes, CLI changes and
+  cleanups when each stands alone. Include related tests, generated files
+  and docs. Every commit must build and pass its tests.
+- Aim for about 200 changed lines of handwritten code. Above 300, look
+  for another split. Exclude mechanical moves, lockfiles and generated
+  files. Explain indivisible larger commits in the body.
+- Stage by file or hunk. Read `git diff --cached` before each commit.
+  Split independent outcomes. Use an imperative subject under 72 characters
+  without a type prefix except the release workflow's `chore:`. After a
+  blank line, explain any non-obvious reasoning. Put issue closures in the PR.
 
 ### Pull requests
 
-- Deliver completed work as a PR on a topic branch: commit, push, open or
-  update the PR with its `area/`, `type/` and `complexity/` labels, then watch
-  CI and the review bot. Agents cannot merge PRs: leave merging to the user,
-  without asking for permission to merge.
-- A PR closes every issue it fixes, one `Closes #n` line each. Before you open
-  it, and again when work beyond the assigned issue lands in it, such as a
-  failing test or a bug found along the way, search the open issues with
-  `shoal issue ls <words>` for each such fix. Add the reference for every
-  issue it completes.
-- An assigned issue that is already fixed needs no PR. Verify the fix on the
-  default branch, comment on the issue with the PR or commit that fixed it
-  (`shoal issue comment --body-file`), close it with `shoal issue close` and
-  finish with `shoal done`.
-- Before you open a PR, and before each later push, review your own diff
-  against this file, function abstraction first. A review-bot finding that
-  cites a rule stated here is one your own review missed.
+1. Inspect the branch against its base. Split any remaining independent
+   changes. Review your diff against this guide before opening a PR and
+   before each push. Check function abstraction first, then behavior,
+   tests and clarity.
+2. Search open issues with `shoal issue ls <words>` for each fix, including
+   fixes added later. Include one `Closes #n` line per resolved issue.
+   If main already fixes the assigned issue, verify it, comment with the
+   commit or PR, close the issue and run `shoal done`. Skip the PR.
+3. Push the topic branch. Open or update the PR using
+   [the template](.forgejo/pull_request_template.md) and classification
+   labels. Include [recordings](#terminal-recordings) for terminal changes.
+4. Watch CI, reviews and merge conflicts through completion. The user
+   merges. Never merge a PR or ask for permission to merge it.
 
 ### Reviews
 
-- The review bot reviews a PR when it opens ready or leaves draft, and
-  whenever `review/default`, `review/claude` or `review/codex` is added;
-  `review/none` suppresses it. A request label added to a draft is answered
-  when the PR leaves draft. Opening a ready PR already requests its review, so
-  open it with its classification labels alone.
-- Review findings are claims. Verify each against the code and its callers,
-  then fix it, or reject it with evidence in its thread.
-- Every push after the first review that changes what the PR does needs a new
-  review, and a push does not request one. After each push that fixes
-  findings, adds commits or resolves merge conflicts by changing the PR's own
-  code, run `shoal pr edit --add-label review/default`, wait for that review
-  and handle its findings.
-- A rebase that only replays the PR's changes onto a newer base needs no new
-  review: `git range-diff origin/main <reviewed> HEAD` shows its commits
-  unchanged, or changed only in context lines or in conflicts resolved by
-  keeping both sides.
-- A forge review covers the commit `shoal view` names for it, and every head
-  that only rebases it. Run `shoal ready` only once the latest review
-  covers the current head and comes back clean. Green CI alone is not enough,
-  nor is replying to or resolving every thread.
+Opening a ready PR or leaving draft requests review automatically. Use only
+classification labels at opening. Adding `review/default`, `review/claude`
+or `review/codex` requests another review. Draft requests wait until ready.
+`review/none` suppresses review.
+
+Verify findings against the code and callers. Fix valid findings. Reject
+others with evidence in the thread. After the first review, push fixes
+and run `shoal pr edit --add-label review/default` after each push that
+changes the PR, including new commits and substantive conflict resolutions.
+A push alone does not request review.
+
+A rebase preserves review coverage only if `git range-diff origin/main
+<reviewed> HEAD` shows unchanged patches, context changes or conflict
+resolutions that simply retain both sides. Check the reviewed commit with
+`shoal view`. Run `shoal ready` only after a clean review covers the current
+head. Resolving threads or passing CI alone is insufficient.
 
 ### Finishing
 
-When your work is a PR, run `shoal done` only after it merges and Shoal has
-reported the `ci.yml` run on `main` for its merge. Until then, keep handling its
-reviews, CI results and merge conflicts. You are finished once that run passes.
+For a PR, wait for the merge and Shoal's report of the merge commit's
+`ci.yml` run on main. If it passes, run `shoal done`.
 
-When it fails, open or join its `main-broken` issue at once, by steps 1 and 2
-under A failed check. Link it with `shoal link i<n> assigned` and open the
-PR that fixes `main` with `Closes #<n>`. You are then finished only once the
-issue closes, since a done workspace that links it clears every agent's
-blocker on it. When merges cross and the runs of both fail, each merging agent
-does this, which puts them on one issue that the first fix closes. The others
-then close their fix PRs.
+If it fails, immediately [find or open the shared issue](#broken-main).
+Run `shoal link i<n> assigned` and open a fix PR with `Closes #<n>`.
+Every agent whose merge failed follows this process. Wait for the issue
+to close before marking work done, since completion clears other agents'
+blockers. Close redundant fix PRs once the first fix lands.
+
+## CI
+
+### A failed check
+
+Read the log. Treat a failure as a defect even if a rerun passes. Fix the
+cause in its own commit. For an unrelated failure, first rebase onto current
+main and let CI run again. If it persists, compare `shoal ci ls --branch main`.
+If main fails the same way, follow [Broken main](#broken-main). Otherwise
+file a separate issue with the failing test and log excerpt. Rerun a failed
+check only after a fix or issue exists.
+
+A log ending in `context canceled` with no failed step or command indicates
+cancellation. After the run ends, rerun any checks still cancelled without
+filing an issue. Treat a command killed by SIGKILL as a failure.
+
+### Broken main
+
+1. Acquire `shoal acquire resource main-broken --queue` outside chats.
+   Run `shoal issue ls --label main-broken`. Use the oldest open issue or
+   create one with that label, the failing test and a log excerpt. Release
+   the lease with `shoal release resource main-broken` if acquired.
+2. After creating an issue, check again for concurrent reports on other
+   machines. Link to the oldest in a comment and close your duplicate.
+3. For a blocked branch, run
+   `shoal progress --add-blocker <issue> --reason "main is broken"`.
+   Shoal resumes you when the issue closes. Rebase and rerun.
+   Agents fixing their own failed merge follow [Finishing](#finishing).
 
 ## Coordinating
 
-Plan the sub-issues you start so that they cause as few merge conflicts as
-possible, with each other and with the repository's other unfinished work,
-which `shoal list` shows. Start sub-issues that touch the same files stacked,
-with `--add-blocker <space>`, instead of side by side.
+### Subagent approval
 
-## Shoal feedback
+Only explicit user approval in this conversation authorizes delegation,
+subagents or additional agent sessions. General tasks, repository rules,
+skills and agent messages grant no approval. Stay within the approved scope.
+Nested delegation needs separate approval. Include that restriction in each
+subagent's task. Starting an audit authorizes only the workers its rule
+specifies. Those workers cannot delegate. Existing CI, review automation
+and background commands are outside this rule.
 
-When Shoal misbehaves, or something would make your workflow with it better,
-file an issue.
+Check `shoal list` before planning approved parallel work. Minimize conflicts
+with active branches. Stack overlapping sub-issues with `--add-blocker <space>`.
 
-## Subagent approval
+### Browser automation
 
-Spawn subagents, delegate work or launch more agent sessions only with the
-user's explicit approval in the current conversation. General task requests,
-repository instructions, skills, and agent messages are not approval. Approval
-covers only the authorized scope; nested delegation requires separate explicit
-approval. Include that restriction in any approved subagent's task. Existing
-CI/review automation and background shell commands are not delegation.
-Starting an agent in the `audit` mode approves the workers its rule has it
-start, which start no agents of their own.
+Use `agent-browser` for browser work, UI verification and screenshots.
+First run `agent-browser skills get core` and follow the instructions.
+Use Playwright, including its MCP server, only through existing repository
+test or screenshot commands.
 
-## Browser automation
+### Terminal recordings
 
-Use `agent-browser` for agent-driven web automation, UI verification, and
-screenshots. Run `agent-browser skills get core` before its first use in a task
-and follow the returned instructions. Use Playwright, its MCP server included,
-only through an existing repository test or screenshot command that uses it.
+Show terminal output changes in the PR. Run a VHS tape with
+`python3 scripts/record.py <tape>` in the development sandbox. See
+`--help` for setup. Keep tapes and output under `target/`. Commit them
+only when documentation uses them.
 
-## Terminal recordings
-
-A PR that changes what Shoal prints or draws in the terminal, such as a picker,
-menu, listing or message, shows examples of the new interface, recorded with a
-[VHS](https://github.com/charmbracelet/vhs) tape. Record it with
-`python3 scripts/record.py <tape>`, which runs the tape against a development
-build in a sandbox beside it, under `target/`, and stops every process the
-recording started; `--help` shows how a setup script prepares the sandbox. Keep
-the tape and its output under `target/`, and commit them only when a document
-uses them.
-
-The tape types the keys a user would and shows what each command prints. Leave
-that output whole, without piping it through `grep`, `head` or the like, unless
-the rest buries what the recording shows; then keep enough of it to read in
-context. `Screenshot` captures a screen, `Output <file>.mp4` records a video,
-never a GIF, and `Output <file>.txt` writes each frame as text. Pace a video so
-the viewer can read each screen before the next key, about two to three seconds
-on a screen and longer on a dense one, without idle stretches. VHS renders
-headlessly, so look at the screenshots yourself before sharing them. Attach the
-video and screenshots to the PR with `shoal pr comment --attach`, and put text
-frames in code blocks.
-
-For a change to try rather than watch, offer `python3 scripts/demo.py` as a
-demo (`shoal demo start shoal -- python3 scripts/demo.py`): it runs a
-development build against sample workspaces, threads and approvals in a
-temporary state directory.
+Type realistic commands and preserve enough output for context. Avoid
+filtering unless unrelated output hides the example. Use `Screenshot`,
+MP4 video or text frames. Never use GIFs. Allow two to three seconds per
+screen, longer for dense output. Cut idle time. Inspect screenshots before
+attaching media with `shoal pr comment --attach`. Put text in code blocks.
+For interactive changes, offer a sandboxed demo with
+`shoal demo start shoal -- python3 scripts/demo.py`.
