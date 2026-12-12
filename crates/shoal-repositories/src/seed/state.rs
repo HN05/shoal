@@ -1,6 +1,7 @@
 //! What the daemon keeps in memory about each repository's seed builds,
 //! and the guards that keep them out of a repository.
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::time::UnixTime;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -12,8 +13,28 @@ use crate::Repositories;
 /// The build of a seed: the commit and the settings it was built with.
 pub type Build = (shoal_refs::CommitId, crate::seed::build::Settings);
 
+/// Where a repository's seed stands against its default branch's tip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress {
+    /// Its snapshot holds the tip's build under the current settings.
+    Current,
+    /// Its snapshot holds another build, or none, and a build of the tip
+    /// waits for its admission.
+    Behind,
+    /// A build of the tip runs, since `since`.
+    Building { since: UnixTime },
+    /// The tip's build failed, so the seed builds nothing until the branch
+    /// or the settings change.
+    Failed,
+}
+
 #[derive(Default)]
 pub struct Seeds {
+    /// Where each repository's seed stood when its last refresh or build
+    /// looked, never `Building`.
+    found: Mutex<HashMap<RepositoryId, Progress>>,
+    /// When each running build began.
+    building: Mutex<HashMap<RepositoryId, UnixTime>>,
     /// The build that last failed, per repository.
     failures: Mutex<HashMap<RepositoryId, Build>>,
     /// Running seed builds, which repository removal cancels and waits for.
@@ -34,6 +55,41 @@ impl Seeds {
             .entry(repository_id.to_owned())
             .or_default()
             .clone()
+    }
+
+    /// Where the repository's seed stands, none where it has no seed or
+    /// no refresh looked yet.
+    pub fn progress(&self, repository_id: &RepositoryId) -> Option<Progress> {
+        let building = self.building.lock().expect("seed builds lock");
+        if let Some(since) = building.get(repository_id) {
+            return Some(Progress::Building { since: *since });
+        }
+        let found = self.found.lock().expect("seed progress lock");
+        found.get(repository_id).copied()
+    }
+
+    /// Remember where the repository's seed stands, none once it has none.
+    pub(crate) fn record_progress(&self, repository_id: &RepositoryId, found: Option<Progress>) {
+        let mut progress = self.found.lock().expect("seed progress lock");
+        match found {
+            Some(found) => progress.insert(repository_id.to_owned(), found),
+            None => progress.remove(repository_id),
+        };
+    }
+
+    /// Count the repository's seed as building from `since` until the
+    /// returned guard drops.
+    pub(crate) fn start_building(
+        &self,
+        repository_id: &RepositoryId,
+        since: UnixTime,
+    ) -> Building<'_> {
+        let mut building = self.building.lock().expect("seed builds lock");
+        building.insert(repository_id.to_owned(), since);
+        Building {
+            seeds: self,
+            repository_id: repository_id.to_owned(),
+        }
     }
 
     /// The repository's build that last failed.
@@ -78,6 +134,19 @@ impl Seeds {
             Some(build) => failures.insert(repository_id.to_owned(), build),
             None => failures.remove(repository_id),
         };
+    }
+}
+
+/// Counts a repository's seed as building until it drops.
+pub(crate) struct Building<'a> {
+    seeds: &'a Seeds,
+    repository_id: RepositoryId,
+}
+
+impl Drop for Building<'_> {
+    fn drop(&mut self) {
+        let mut building = self.seeds.building.lock().expect("seed builds lock");
+        building.remove(&self.repository_id);
     }
 }
 
