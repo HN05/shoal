@@ -5,6 +5,11 @@ use std::{path::Path, time::Duration};
 
 use anyhow::{Context, Result};
 
+#[cfg(any(target_os = "linux", test))]
+mod live;
+#[cfg(target_os = "linux")]
+pub(crate) use live::live_working_set;
+
 pub fn working_set(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);

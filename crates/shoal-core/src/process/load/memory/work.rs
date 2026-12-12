@@ -1,5 +1,5 @@
 //! Shoal's work against the user's memory limit. On Linux, once the work
-//! slice exists, its control group's working set and how long its tasks
+//! slice exists, the working set of its live work and how long its tasks
 //! stall, together with what the daemon's usage samples count of work
 //! outside it; elsewhere, and before the slice exists, what those samples
 //! count for every space.
@@ -82,8 +82,8 @@ fn slice() -> Result<Option<Slice>> {
     let Some(group) = crate::process::work_slice::control_group() else {
         return Ok(None);
     };
-    let used =
-        crate::process::control_group::working_set(&group).context("the work slice's memory")?;
+    let used = crate::process::control_group::live_working_set(&group)
+        .context("the work slice's memory")?;
     let Some(used) = used else {
         return Ok(None);
     };
