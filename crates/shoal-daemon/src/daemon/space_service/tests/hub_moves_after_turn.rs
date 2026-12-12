@@ -190,6 +190,17 @@ async fn a_move_after_a_turn_refuses_to_part_a_wait_queued_meanwhile() {
 async fn a_failed_record_after_a_turn_starts_no_worker_and_tells_the_mover() {
     let (_root, manager) = manager().await;
     let chat = test_support::chat(&manager, "planner", "chat", None, None).await;
+    manager
+        .agents
+        .set_agent_state(
+            &*manager,
+            &SpaceSelector::id(&chat.id),
+            crate::state::AgentState::Idle,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
     let caller = Caller::of_space(chat.id.clone());
     manager
         .spaces
