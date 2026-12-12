@@ -110,6 +110,9 @@ pub(crate) struct Session {
     keeper: Arc<dyn Keeper>,
     /// The latest tokens, none once the device signed out.
     tokens: Mutex<Option<Kept>>,
+    /// The renewal tokens this instance spent since it last kept its
+    /// tokens, which the keeper may still hold.
+    spent: std::sync::Mutex<Vec<RenewalToken>>,
     signed_out: watch::Sender<Option<SignedOut>>,
 }
 
@@ -119,6 +122,7 @@ impl Session {
             web,
             keeper,
             tokens: Mutex::new(Some(kept)),
+            spent: std::sync::Mutex::default(),
             signed_out: watch::Sender::new(None),
         }
     }
@@ -243,8 +247,12 @@ impl Session {
         }
         match self.web.renew(&latest.gateway, &latest.renewal).await {
             Ok(answer) => {
+                self.spent().push(latest.renewal);
                 let kept = Kept::answered(latest.gateway, answer, crate::clock::now());
                 let stored = self.keeper.keep(&kept).await;
+                if stored.is_ok() {
+                    self.spent().clear();
+                }
                 Renewal::Issued { kept, stored }
             }
             Err(Refused::Grant(reason)) => Renewal::Refused(reason),
@@ -254,12 +262,20 @@ impl Session {
 
     /// The tokens the keeper holds for `ours`'s device, which another
     /// instance of the app may have renewed since; under the keeper's
-    /// exclusion, they are the newest.
+    /// exclusion, they are the newest, unless they hold a renewal token this
+    /// instance spent and could not keep the tokens after.
     async fn latest(&self, ours: &Kept) -> Result<Kept> {
         let kept = self.keeper.load().await?;
-        let renewed =
-            kept.filter(|kept| kept.device == ours.device && kept.renewal != ours.renewal);
+        let renewed = kept.filter(|kept| {
+            kept.device == ours.device
+                && kept.renewal != ours.renewal
+                && !self.spent().contains(&kept.renewal)
+        });
         Ok(renewed.unwrap_or_else(|| ours.clone()))
+    }
+
+    fn spent(&self) -> std::sync::MutexGuard<'_, Vec<RenewalToken>> {
+        (self.spent.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     async fn end_locked(&self, tokens: &mut Option<Kept>, reason: String) {
