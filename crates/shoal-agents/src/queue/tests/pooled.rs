@@ -235,3 +235,54 @@ async fn an_issue_a_pooled_start_found_closed_still_blocks_a_launch_queued_here(
         "local waits for the issue"
     );
 }
+
+/// The machine that claims a pooled start records it without the items a
+/// lookup here found cleared for that start, which may have reopened since.
+#[tokio::test]
+async fn a_claimed_start_leaves_out_the_issues_found_closed_for_it_alone() {
+    let fixture = Fixture::new().await;
+    offer_with_closed_issue(&fixture, "pooled").await;
+    let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
+    let blockers = vec![shoal_protocol::progress::Blocker::from(url)];
+    let repository = Some(fixture.repository().await.id);
+    let claimed = |space: &'static str| {
+        let blockers = blockers.clone();
+        let (fixture, repository) = (&fixture, repository.clone());
+        async move {
+            let daemon = &*fixture.daemon;
+            let pooled = SpaceId::from(space.to_owned());
+            (fixture
+                .agents
+                .claimed_blockers(daemon, repository.as_ref(), &pooled, blockers))
+            .await
+            .unwrap()
+        }
+    };
+    assert!(claimed("pooled").await.is_empty());
+    assert_eq!(claimed("other").await, blockers);
+}
+
+/// A claimed start waits for no space it was found to wait for no longer
+/// when its machine bid: one done or one no machine lists any longer.
+#[tokio::test]
+async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
+    use crate::queue::blockers::elsewhere::tests::listed;
+    use shoal_protocol::progress::Blocker;
+    let fixture = Fixture::new().await;
+    let (working, done) = (listed("working", false, false), listed("done", false, true));
+    let space = |id: &SpaceId| Blocker::Space(id.to_string());
+    let blockers = vec![
+        space(&working.space.id),
+        space(&done.space.id),
+        space(&SpaceId::generate()),
+    ];
+    let kept = space(&working.space.id);
+    *fixture.recorded.listed_elsewhere.lock().unwrap() = Some(vec![working, done]);
+    let repository = Some(fixture.repository().await.id);
+    let pooled = SpaceId::from("pooled".to_owned());
+    let left = (fixture.agents)
+        .claimed_blockers(&*fixture.daemon, repository.as_ref(), &pooled, blockers)
+        .await
+        .unwrap();
+    assert_eq!(left, [kept]);
+}
