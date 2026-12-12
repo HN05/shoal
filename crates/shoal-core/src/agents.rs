@@ -28,7 +28,7 @@ use crate::{
 pub use args::{add_dir_args, insert_options, model_args, restored_instruction_args};
 pub(crate) use checks::programs;
 pub use checks::{
-    NO_AGENT, check_model, check_queued_launch, checked_agent, ensure_available, ensure_forks,
+    NO_AGENT, check_model, check_queued_launch, ensure_available, ensure_forks,
     ensure_installed_on, ensure_known, resolve_launch, resolve_model,
 };
 pub use homes::{AgentHome, HomeRecords};
@@ -298,20 +298,25 @@ pub fn agent_off(settings: &Effective, name: &Agent) -> Option<&'static str> {
     }
 }
 
-/// How updates reach an agent with `integration` launched under `settings`
-/// by the process that inherited `env`: pushed when it wakes for them.
+/// Whether Shoal can type a prompt to an agent in the terminal that starts
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypedPrompts {
+    Available,
+    Unavailable,
+}
+
+/// How updates reach an agent with `integration`: pushed when it wakes for
+/// them.
 pub(crate) fn delivery(
     integration: &dyn Integration,
-    settings: &Effective,
-    env: &crate::env::Environment,
+    typed_prompts: TypedPrompts,
 ) -> templates::Delivery {
-    match (integration.wakes(), integration.launch()) {
-        (Wake::Hook, _) => templates::Delivery::Pushed,
-        (Wake::Prompt, Launch::Acp) => templates::Delivery::Prompted,
-        (Wake::Prompt, _) if crate::terminal::agents_can_be_prompted(settings, env) => {
-            templates::Delivery::Pushed
-        }
-        (Wake::Prompt | Wake::Never, _) => templates::Delivery::Watched,
+    match (integration.wakes(), integration.launch(), typed_prompts) {
+        (Wake::Hook, ..) => templates::Delivery::Pushed,
+        (Wake::Prompt, Launch::Acp, _) => templates::Delivery::Prompted,
+        (Wake::Prompt, _, TypedPrompts::Available) => templates::Delivery::Pushed,
+        (Wake::Prompt | Wake::Never, ..) => templates::Delivery::Watched,
     }
 }
 

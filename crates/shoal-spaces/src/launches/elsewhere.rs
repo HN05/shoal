@@ -343,7 +343,8 @@ impl Spaces {
         let Some(agent) = (launch.agent.clone()).or_else(|| settings.agent.default.clone()) else {
             return Ok(());
         };
-        crate::agents::ensure_available(&agent, &settings, self.config.inherited())?;
+        let launcher = crate::terminal::launcher_program(&settings, self.config.inherited());
+        crate::agents::ensure_available(&agent, &settings, launcher)?;
         let model = crate::agents::resolve_model(&settings, &agent, launch.model.clone());
         crate::agents::check_model(&settings, &agent, &model)
     }

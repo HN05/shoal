@@ -162,7 +162,7 @@ async fn chat_restore_child() {
     .await
     .unwrap();
     let rules = crate::agents::restored_instruction_args(
-        (&settings, &Default::default()),
+        (&settings, crate::agents::TypedPrompts::Unavailable),
         &"claude".into(),
         home,
         &crate::model::chat_mode(),
@@ -312,7 +312,7 @@ async fn built_in_restore_child() {
         let target = crate::protocol::ConfigTarget::Space(SpaceSelector::id(&workspace.id));
         let settings = crate::settings::of(&paths, target).await.unwrap();
         let rules = crate::agents::restored_instruction_args(
-            (&settings, &Default::default()),
+            (&settings, crate::agents::TypedPrompts::Unavailable),
             &agent.into(),
             &workspace,
             &"worker".into(),

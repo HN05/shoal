@@ -72,7 +72,11 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
     };
     let brief = || {
         opening
-            .brief((&settings, &Default::default()), &"claude".into(), home)
+            .brief(
+                (&settings, TypedPrompts::Unavailable),
+                &"claude".into(),
+                home,
+            )
             .unwrap()
     };
 
@@ -110,7 +114,11 @@ fn a_new_sessions_note_ends_its_first_message() {
         note: Some("Focus on the failing test".into()),
     };
     let brief = opening
-        .brief((&settings, &Default::default()), &"codex".into(), home)
+        .brief(
+            (&settings, TypedPrompts::Unavailable),
+            &"codex".into(),
+            home,
+        )
         .unwrap();
     let first = brief.first_message.unwrap();
     assert!(first.starts_with("Codex takes over.\n\n"), "{first}");

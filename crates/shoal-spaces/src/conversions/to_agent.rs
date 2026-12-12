@@ -199,7 +199,8 @@ pub(super) fn taking(
     let mut launch = QueuedLaunch::new(agent.clone());
     launch.mode = Some(mode.clone());
     launch.model = change.model.clone();
-    crate::agents::check_queued_launch(&launch, (settings, inherited))?;
+    let launcher = crate::terminal::launcher_program(settings, inherited);
+    crate::agents::check_queued_launch(&launch, (settings, launcher))?;
     Ok(Taking {
         agent,
         mode,

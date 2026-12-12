@@ -315,7 +315,10 @@ pub async fn resolve<'a>(
         // the record stays for once its templates take the values again.
         model_args: crate::agents::model_args(&settings, &name, restored.model)?,
         instruction_args: crate::agents::restored_instruction_args(
-            (&settings, caller.env),
+            (
+                &settings,
+                crate::terminal::typed_prompts(&settings, caller.env),
+            ),
             &name,
             home,
             restored.mode,

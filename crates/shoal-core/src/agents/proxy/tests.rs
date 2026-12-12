@@ -78,13 +78,13 @@ fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
-    assert!(ensure_available(&"pi".into(), &settings, &Default::default()).is_err());
+    assert!(ensure_available(&"pi".into(), &settings, None).is_err());
     assert!(launch_proxy(&settings, &"pi".into()).is_err());
     let claude = launch_proxy(&settings, &"claude".into()).unwrap().unwrap();
     assert_eq!(claude.upstream.as_deref(), Some("http://127.0.0.1:8317"));
     assert!(launch_proxy(&settings, &"codex".into()).unwrap().is_none());
     // Claude can; whether it is installed is another matter.
-    if let Err(error) = ensure_available(&"claude".into(), &settings, &Default::default()) {
+    if let Err(error) = ensure_available(&"claude".into(), &settings, None) {
         assert!(!error.to_string().contains("proxy"), "{error}");
     }
 }

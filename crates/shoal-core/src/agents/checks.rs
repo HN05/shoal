@@ -6,15 +6,20 @@ use super::{Launch, added, agent_integration, agent_off, detached, launch_proxy,
 use crate::{
     agent::{Agent, ModelChoice},
     config::Effective,
-    env::Environment,
     named_commands::Commands,
     protocol::operations::{LaunchRequest, QueuedLaunch},
     tools::ensure_program,
 };
 
-pub fn ensure_available(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
+/// Refuse an agent this process cannot start under `settings`. `launcher`
+/// is the program of the session host its terminal keeps agents in.
+pub fn ensure_available(
+    name: &Agent,
+    settings: &Effective,
+    launcher: Option<&'static str>,
+) -> Result<()> {
     ensure_known(name, settings)?;
-    ensure_installed(name, settings, env)
+    ensure_installed(name, settings, launcher)
 }
 
 /// Refuse an agent that cannot run under `settings` wherever it runs: one
@@ -52,8 +57,11 @@ fn unknown(name: &Agent) -> String {
     format!("unknown agent {name:?}; set [agents.{name}] command in Shoal config")
 }
 
-fn ensure_installed(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
-    let launcher = crate::terminal::launcher_program(settings, env);
+fn ensure_installed(
+    name: &Agent,
+    settings: &Effective,
+    launcher: Option<&'static str>,
+) -> Result<()> {
     let programs = programs(name, &settings.launchers, launcher).with_context(|| unknown(name))?;
     for program in programs {
         ensure_program(name.name(), program)?;
@@ -127,12 +135,12 @@ pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> R
 
 pub fn check_queued_launch(
     launch: &QueuedLaunch,
-    (settings, env): (&Effective, &Environment),
+    (settings, launcher): (&Effective, Option<&'static str>),
 ) -> Result<()> {
     let mode = (launch.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT);
     crate::config::modes::get(&settings.modes, &mode)?;
     let agent = &launch.agent;
-    ensure_available(agent, settings, env)?;
+    ensure_available(agent, settings, launcher)?;
     if launch.fork.is_some() {
         ensure_forks(settings, agent)?;
     }
@@ -146,41 +154,13 @@ fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent>
     agent.or_else(|| settings.agent.default.clone())
 }
 
-pub(crate) fn named_agent(
-    settings: &Effective,
-    agent: Option<Agent>,
-    env: &Environment,
-) -> Result<Option<Agent>> {
-    let Some(agent) = named_or_default(settings, agent) else {
-        return Ok(None);
-    };
-    ensure_available(&agent, settings, env)?;
-    Ok(Some(agent))
-}
-
-pub fn checked_agent(
-    (settings, env): (&Effective, &Environment),
-    agent: Option<Agent>,
-    model: &ModelChoice,
-) -> Result<Option<Agent>> {
-    let agent = named_agent(settings, agent, env)?;
-    if let Some(agent) = &agent {
-        check_model(
-            settings,
-            agent,
-            &resolve_model(settings, agent, model.clone()),
-        )?;
-    }
-    Ok(agent)
-}
-
 pub fn resolve_launch(
     request: LaunchRequest,
-    (settings, env): (&Effective, &Environment),
+    (settings, launcher): (&Effective, Option<&'static str>),
 ) -> Result<QueuedLaunch> {
     let agent = named_or_default(settings, request.agent.clone()).context(NO_AGENT)?;
     let launch = request.run_by(agent);
-    check_queued_launch(&launch, (settings, env))?;
+    check_queued_launch(&launch, (settings, launcher))?;
     Ok(launch)
 }
 

@@ -20,10 +20,7 @@ fn prompt_wakes_follow_how_each_integration_wakes() {
 
 #[test]
 fn an_acp_agent_receives_its_updates_as_prompts_outside_any_terminal() {
-    let layers = crate::config::repo::ConfigLayers::default();
-    let settings = crate::config::Config::default().resolve(&layers).unwrap();
-    let env = crate::env::Environment::default();
-    let delivered = |kind| delivery(integration(kind), &settings, &env);
+    let delivered = |kind| delivery(integration(kind), TypedPrompts::Unavailable);
     assert_eq!(
         delivered(IntegrationKind::Acp),
         templates::Delivery::Prompted
@@ -34,6 +31,15 @@ fn an_acp_agent_receives_its_updates_as_prompts_outside_any_terminal() {
     );
     assert_eq!(
         delivered(IntegrationKind::Claude),
+        templates::Delivery::Pushed
+    );
+}
+
+#[test]
+fn an_agent_woken_by_prompts_gets_updates_pushed_where_shoal_types_them() {
+    let codex = integration(IntegrationKind::Codex);
+    assert_eq!(
+        delivery(codex, TypedPrompts::Available),
         templates::Delivery::Pushed
     );
 }

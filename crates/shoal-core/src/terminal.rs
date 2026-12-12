@@ -34,11 +34,11 @@ pub use host::{
     Attaches, Demo, DemoWorker, Demos, Elsewhere, Host, Nested, PlaceState, Places, Start, Watched,
     Watches,
 };
+pub(crate) use hosts::enabled_host;
 pub use hosts::{
     Beside, Configured, Options, background_place, current, hosts, installed_hosts,
-    keeps_agents_in_sessions, named, names_places,
+    keeps_agents_in_sessions, launcher_program, named, names_places,
 };
-pub(crate) use hosts::{enabled_host, launcher_program};
 pub use labelled::labelled_group;
 pub use naming::PlaceName;
 pub(crate) use opening::show_opened;
@@ -46,8 +46,7 @@ pub use opening::{
     chat_place_env, open_in_background, place_env, shoal_command, show_place_elsewhere,
 };
 pub use placement::Placement;
-pub(crate) use prompts::agents_can_be_prompted;
-pub use prompts::{PromptSession, WAKE_PROMPT, send_keys, submitted_by_shoal};
+pub use prompts::{PromptSession, WAKE_PROMPT, send_keys, submitted_by_shoal, typed_prompts};
 pub(crate) use recorded::shown_elsewhere;
 pub use recorded::{
     Recorded, attach, known_sessions, left_open, open_session_owners, report_detach,

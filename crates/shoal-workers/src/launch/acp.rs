@@ -44,7 +44,8 @@ pub(super) async fn start(
         replaces,
         ..
     } = launch;
-    ensure_available(&name, &settings, caller.env)?;
+    let launcher = crate::terminal::launcher_program(&settings, caller.env);
+    ensure_available(&name, &settings, launcher)?;
     let home = space.home()?;
     let command = command(caller, home, &settings, &name, &model, args).await?;
     let files = super::detached::session_files(caller.paths, home.id(), &name);

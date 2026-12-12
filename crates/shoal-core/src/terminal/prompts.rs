@@ -5,7 +5,7 @@ use super::{
     hosts::keeps_agents_in_sessions,
     named,
 };
-use crate::{config::Effective, env::Environment, sessions::Origin};
+use crate::{agents::TypedPrompts, config::Effective, env::Environment, sessions::Origin};
 
 pub const WAKE_PROMPT: &str = "Shoal: new alerts or activity on this workspace's issues and PRs.";
 
@@ -32,8 +32,13 @@ pub async fn send_keys(place: &Origin, keys: &str) -> Result<()> {
     types.send_keys(place, keys).await
 }
 
-pub(crate) fn agents_can_be_prompted(settings: &Effective, env: &Environment) -> bool {
-    keeps_agents_in_sessions(settings, env) || PromptSession::current(env).is_some()
+/// Whether Shoal can type a prompt to an agent that the process that
+/// inherited `env` starts under `settings`.
+pub fn typed_prompts(settings: &Effective, env: &Environment) -> TypedPrompts {
+    match keeps_agents_in_sessions(settings, env) || PromptSession::current(env).is_some() {
+        true => TypedPrompts::Available,
+        false => TypedPrompts::Unavailable,
+    }
 }
 
 /// The session this process runs in, where an agent's wrapper can type a

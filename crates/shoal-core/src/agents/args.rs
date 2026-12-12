@@ -43,22 +43,23 @@ fn missing_template(name: &Agent, template: &str) -> anyhow::Error {
 /// text of `mode` again, which a restored session started without; none
 /// for an agent that takes it only in its first message, which its session
 /// already has. A mode no config defines anymore gives the default mode's,
-/// with a warning, so a restore never waits on config. The process that
-/// inherited `env` restores it.
+/// with a warning, so a restore never waits on config.
 pub fn restored_instruction_args<'a>(
-    (settings, env): (&Effective, &crate::env::Environment),
+    (settings, typed_prompts): (&Effective, super::TypedPrompts),
     name: &Agent,
     home: impl Into<AgentHome<'a>>,
     mode: &crate::config::modes::ModeName,
 ) -> Vec<OsString> {
     let home = home.into();
-    let system = home.system((settings, env), name, mode).or_else(|error| {
-        eprintln!(
-            "warning: the restored agent is told the rules of mode {} instead: {error:#}",
-            modes::ModeName::DEFAULT
-        );
-        home.system((settings, env), name, &modes::ModeName::DEFAULT)
-    });
+    let system = home
+        .system((settings, typed_prompts), name, mode)
+        .or_else(|error| {
+            eprintln!(
+                "warning: the restored agent is told the rules of mode {} instead: {error:#}",
+                modes::ModeName::DEFAULT
+            );
+            home.system((settings, typed_prompts), name, &modes::ModeName::DEFAULT)
+        });
     match system {
         Ok(system) => (settings.launch(name).arguments)
             .instruction_args(&system)

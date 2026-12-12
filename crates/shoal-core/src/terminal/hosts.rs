@@ -271,7 +271,9 @@ pub fn keeps_agents_in_sessions(settings: &Effective, env: &Environment) -> bool
     current(settings, env).session_host(env).is_some()
 }
 
-pub(crate) fn launcher_program(settings: &Effective, env: &Environment) -> Option<&'static str> {
+/// The program of the session host that keeps the agents the process that
+/// inherited `env` starts under `settings`.
+pub fn launcher_program(settings: &Effective, env: &Environment) -> Option<&'static str> {
     let terminal = Terminal {
         shows: on_terminal(),
         hosts: serving_hosts(env),

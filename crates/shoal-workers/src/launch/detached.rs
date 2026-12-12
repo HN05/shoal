@@ -53,7 +53,8 @@ pub(super) async fn start(
         replaces,
         ..
     } = launch;
-    crate::agents::ensure_available(&name, &settings, caller.env)?;
+    let launcher = crate::terminal::launcher_program(&settings, caller.env);
+    crate::agents::ensure_available(&name, &settings, launcher)?;
     let home = space.home()?;
     let model_args = model_args(app, &settings, &name, &model)?;
     let added = added_dirs(caller, app, &settings, home).await;

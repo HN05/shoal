@@ -76,7 +76,7 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
     let workspace = workspace();
     let told = |mode: &modes::ModeName| {
         restored_instruction_args(
-            (&settings, &Default::default()),
+            (&settings, crate::agents::TypedPrompts::Unavailable),
             &"claude".into(),
             &workspace,
             mode,

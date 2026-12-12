@@ -68,10 +68,11 @@ impl Preparing<LaunchRequest> {
             (None, None) => None,
             (agent, waiting) => {
                 let settings = settings().await?;
+                let launcher = crate::terminal::launcher_program(&settings, inherited);
                 if let Some(waiting) = waiting {
-                    check_queued_launch(waiting, (&settings, inherited))?;
+                    check_queued_launch(waiting, (&settings, launcher))?;
                 }
-                let resolved = agent.map(|agent| resolve_launch(*agent, (&settings, inherited)));
+                let resolved = agent.map(|agent| resolve_launch(*agent, (&settings, launcher)));
                 resolved.transpose()?.map(Box::new)
             }
         };

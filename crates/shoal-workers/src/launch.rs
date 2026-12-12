@@ -16,7 +16,8 @@ use anyhow::{Context as _, Result};
 use crate::{
     agent::{Agent, ModelChoice},
     agents::{
-        AgentHome, HomeRecords, agent_integration, ensure_forks, resolve_model, trust::TrustFile,
+        AgentHome, HomeRecords, TypedPrompts, agent_integration, ensure_forks, resolve_model,
+        trust::TrustFile,
     },
     caller::Caller,
     config::{Effective, modes, templates},
@@ -103,12 +104,11 @@ impl Opening {
     }
 
     /// The system text and first message of agent `name`'s launch in
-    /// `home` from this process, which inherited `env`; one told a message
-    /// as it is takes the rules with the fields of the issue its space
-    /// links.
+    /// `home`; one told a message as it is takes the rules with the fields
+    /// of the issue its space links.
     fn brief(
         &self,
-        (settings, env): (&Effective, &Environment),
+        (settings, typed_prompts): (&Effective, TypedPrompts),
         name: &Agent,
         home: AgentHome<'_>,
     ) -> Result<templates::Brief> {
@@ -118,16 +118,16 @@ impl Opening {
                 subject,
                 note,
             } => {
-                let place = home.place(settings, name, env);
+                let place = home.place(settings, name, typed_prompts);
                 let brief = templates::brief(settings, mode, place, subject.as_ref())?;
                 Ok(noted(brief, note.as_deref()))
             }
             Self::Anew { mode, subject } => {
-                let place = home.place(settings, name, env);
+                let place = home.place(settings, name, typed_prompts);
                 templates::brief(settings, mode, place, subject.as_ref())
             }
             Self::Told { mode, message } => Ok(templates::Brief {
-                system: home.system((settings, env), name, mode)?,
+                system: home.system((settings, typed_prompts), name, mode)?,
                 first_message: Some(message.clone()),
             }),
         }
@@ -242,7 +242,8 @@ pub async fn launch_agent(
         crate::agents::Launch::Acp => true,
         crate::agents::Launch::Terminal => settings.launch(&agent).arguments.instructions.is_some(),
     };
-    let brief = opening.brief((&settings, caller.env), &agent, home)?;
+    let typed_prompts = crate::terminal::typed_prompts(&settings, caller.env);
+    let brief = opening.brief((&settings, typed_prompts), &agent, home)?;
     let templates::Brief {
         system: instructions,
         first_message: prompt,

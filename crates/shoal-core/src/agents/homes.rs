@@ -5,11 +5,10 @@ use std::{
 
 use anyhow::{Context as _, Result};
 
-use super::{agent_integration, args, delivery};
+use super::{TypedPrompts, agent_integration, args, delivery};
 use crate::{
     agent::Agent,
     config::{Effective, templates},
-    env::Environment,
     model::{ChatHome, Repository, Space, SpaceLinks, Workspace},
     named_commands,
     paths::Paths,
@@ -60,9 +59,9 @@ impl<'a> AgentHome<'a> {
         self,
         settings: &Effective,
         name: &Agent,
-        env: &Environment,
+        typed_prompts: TypedPrompts,
     ) -> templates::Place<'a> {
-        let delivery = delivery(agent_integration(settings, name), settings, env);
+        let delivery = delivery(agent_integration(settings, name), typed_prompts);
         match self {
             Self::Workspace(workspace) => templates::Place::Workspace {
                 workspace,
@@ -79,12 +78,12 @@ impl<'a> AgentHome<'a> {
 
     pub fn system(
         self,
-        (settings, env): (&Effective, &Environment),
+        (settings, typed_prompts): (&Effective, TypedPrompts),
         name: &Agent,
         mode: &crate::config::modes::ModeName,
     ) -> Result<String> {
         let issue = IssueFields::linked(self.links());
-        let place = self.place(settings, name, env);
+        let place = self.place(settings, name, typed_prompts);
         templates::system(settings, mode, place, issue.as_ref())
     }
 

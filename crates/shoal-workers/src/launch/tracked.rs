@@ -20,7 +20,8 @@ pub(super) async fn tracked(
     integration: &dyn Integration,
     launch: Launch,
 ) -> Result<i32> {
-    ensure_available(&launch.name, &launch.settings, caller.env)?;
+    let launcher = crate::terminal::launcher_program(&launch.settings, caller.env);
+    ensure_available(&launch.name, &launch.settings, launcher)?;
     let model_args = crate::agents::model_args(&launch.settings, &launch.name, &launch.model)?;
     if let Some(trust) = integration.trust_file() {
         let (space, settings) = (&launch.space, &launch.settings);
