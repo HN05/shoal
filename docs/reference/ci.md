@@ -570,8 +570,9 @@ in its `container:` image, else in `runner.default_image`. The image needs
 only its toolchain and `/bin/sh`. Until seeds build in an image, the job
 starts from the host's seed, whose outputs the image's toolchain may rebuild.
 
-Shoal mounts the workspace, the repository's shared caches and the job's
-`TMPDIR` into every container of the job, each at its host path. The steps
+Shoal mounts the workspace, the repository's Git directory, its shared caches
+and the job's `TMPDIR` into every container of the job, each at its host
+path, so Git works in the workspace there. The steps
 and the `env` context get the variables a `shoal` job's steps get, such as
 `SHOAL_WORKSPACE_PATH`, `[env]` and `CARGO_INCREMENTAL=1` from the Cargo
 preset, so `{cache.NAME}` and the presets' wrappers work unchanged. A

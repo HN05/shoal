@@ -228,9 +228,10 @@ seed's head start. The image needs only its toolchain and `/bin/sh`, which
 the Cargo preset's wrappers run in. The workflow holds what is Shoal's: its
 working directory is `SHOAL_WORKSPACE_PATH`, and it has no checkout step.
 
-Shoal mounts the workspace, the repository's shared caches and the job's
-`TMPDIR` into the job's containers, each at its host path. So `{cache.NAME}`,
-`[env]` and the presets' wrappers name the same paths inside as outside. The
+Shoal mounts the workspace, the repository's Git directory, its shared caches
+and the job's `TMPDIR` into the job's containers, each at its host path. So
+the worktree's `.git` file, `{cache.NAME}`, `[env]` and the presets' wrappers
+name the same paths inside as outside, and Git works in the workspace there. The
 steps get the variables a `shoal` job's steps get, through the runner's
 configuration, since no container inherits the runner's own environment. The
 `PATH` prefix a preset sets stays out, since it prefixes the host's `PATH`.

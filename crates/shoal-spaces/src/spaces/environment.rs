@@ -67,7 +67,8 @@ impl Spaces {
     }
 
     /// The directories of the host the workspace `id`'s processes use: its
-    /// worktree, its repository's caches and its temporary directory.
+    /// worktree, its repository's Git directory, which the worktree's `.git`
+    /// file names, its caches and its temporary directory.
     pub async fn workspace_directories(
         &self,
         daemon: &dyn Daemon,
@@ -77,7 +78,8 @@ impl Spaces {
         let (settings, repository) = workspace_settings(daemon, &workspace).await?;
         let caches = crate::caches::directories(&repository, &settings.caches)?;
         let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
-        let mut directories = vec![workspace.path.clone()];
+        let git = shoal_git::common_dir(&workspace.path).await?;
+        let mut directories = vec![workspace.path.clone(), git];
         directories.extend(caches.into_values());
         directories.push(tmp_dir);
         Ok(directories)

@@ -305,7 +305,8 @@ pub trait Workspaces: Send + Sync {
     ) -> BoxFuture<'a, Result<BTreeMap<String, String>>>;
 
     /// The directories of the host the processes of the workspace `id` use:
-    /// its worktree, its repository's caches and its temporary directory.
+    /// its worktree, its repository's Git directory, its caches and its
+    /// temporary directory.
     fn workspace_directories<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<PathBuf>>>;
 
     /// Remove the job workspace `id` whatever it holds; its claim goes with

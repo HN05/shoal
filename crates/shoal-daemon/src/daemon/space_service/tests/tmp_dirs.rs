@@ -123,7 +123,7 @@ async fn the_sweep_deletes_temporary_directories_without_a_record() {
 }
 
 #[tokio::test]
-async fn a_workspace_s_directories_are_its_worktree_caches_and_tmpdir() {
+async fn a_workspace_s_directories_are_its_worktree_git_directory_caches_and_tmpdir() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -153,5 +153,6 @@ async fn a_workspace_s_directories_are_its_worktree_caches_and_tmpdir() {
         .await
         .unwrap();
     let tmp_dir = repo.workspaces_dir.join(".tmp").join(&workspace.id);
-    assert_eq!(directories, [workspace.path.clone(), cache, tmp_dir]);
+    let git = shoal_git::common_dir(&checkout).await.unwrap();
+    assert_eq!(directories, [workspace.path.clone(), git, cache, tmp_dir]);
 }
