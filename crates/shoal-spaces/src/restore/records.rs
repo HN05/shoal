@@ -114,6 +114,7 @@ impl Spaces {
         };
         let repository_id = space.repository_id().cloned();
         let priority = self.priority_set_on(&space.id);
+        let agent_started = self.agent_started(&space.id).await?;
         Ok(RemovedSpace {
             space_id: space.id,
             repository_id,
@@ -133,6 +134,7 @@ impl Spaces {
             root_dir: space.workdir.root_dir().map(Into::into),
             worktree,
             disposable: space.disposable,
+            agent_started,
         })
     }
 

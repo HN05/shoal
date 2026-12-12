@@ -94,6 +94,11 @@ pub struct RemovedSpace {
     /// disposable space's own removal keeps no record.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disposable: bool,
+    /// Whether an agent started in the space, which may then have written
+    /// to other machines: their threads hear of its removal wherever it
+    /// goes on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_started: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

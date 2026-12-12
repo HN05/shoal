@@ -59,7 +59,7 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
             hidden: false,
         };
         let number = new_number(&tx, &Unnumbered, &space).unwrap();
-        insert(&tx, &space, number).unwrap();
+        insert(&tx, &space, number, false).unwrap();
         number
     };
     let numbers = [record("kept", 2), record("first", 0), record("second", 0)];

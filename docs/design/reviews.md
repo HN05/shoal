@@ -418,6 +418,12 @@ So the writer's completion, removal, their undo and its restore reach every
 other machine as a request. The hub holds the request while a machine is
 offline.
 
+A disposable space in which no agent started, such as a CI job's
+workspace, wrote nothing elsewhere, so its removal tells no machine. Its
+package marks whether an agent started in it, so a space handed over,
+copied or imported after an agent started tells every machine of its
+removal.
+
 The writer's waiting comments on another machine keep it from cleanup, as its
 threads here do. Its machine reads them from what that machine reports to the
 hub.

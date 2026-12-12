@@ -422,6 +422,7 @@
           ]
         },
         "removed": {
+          "agent_started": true,
           "cause": "removed",
           "disposable": true,
           "expires_at": 1795900000,

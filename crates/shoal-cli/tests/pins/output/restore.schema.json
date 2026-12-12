@@ -4218,6 +4218,9 @@
     },
     "RemovedSpace": {
       "properties": {
+        "agent_started": {
+          "type": "boolean"
+        },
         "agents": {
           "items": {
             "$ref": "#/$defs/StoppedAgent"

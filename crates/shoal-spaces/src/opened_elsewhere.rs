@@ -18,7 +18,7 @@ use crate::{
 };
 use anyhow::Result;
 use shoal_protocol::events::EventKind;
-use shoal_store::Write;
+use shoal_store::{Write, space_records};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Followed {
@@ -67,17 +67,23 @@ impl Spaces {
 
     /// Whether the space is disposable and no agent ever started in it, as a
     /// CI job's workspace: then it wrote no review and opened no thread on
-    /// another machine. The journal keeps every agent start while the space
-    /// is recorded; a failed read counts as a start.
+    /// another machine. A failed read counts as a start.
     pub(crate) async fn wrote_nothing_elsewhere(&self, space: &Space) -> bool {
-        if !space.disposable {
-            return false;
-        }
-        let id = space.id.clone();
-        let started = (self.store)
-            .read(move |db| events::newest_of(db, &id, &[EventKind::AgentStarted]))
-            .await;
-        matches!(started, Ok(None))
+        space.disposable && matches!(self.agent_started(&space.id).await, Ok(false))
+    }
+
+    /// Whether an agent ever started in the space: the journal keeps every
+    /// start while the space is recorded, and the space's record those
+    /// before its restore here.
+    pub(crate) async fn agent_started(&self, id: &SpaceId) -> Result<bool> {
+        let id = id.clone();
+        (self.store)
+            .read(move |db| {
+                let recorded = space_records::of(db.state(), &id);
+                Ok(recorded.is_some_and(|space| space.agent_started)
+                    || events::newest_of(db, &id, &[EventKind::AgentStarted])?.is_some())
+            })
+            .await
     }
 
     /// Closes the threads the other machine's space opened here, and those

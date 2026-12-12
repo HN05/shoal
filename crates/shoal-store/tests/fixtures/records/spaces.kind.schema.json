@@ -28,6 +28,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "agent_started": {
+      "type": "boolean"
+    },
     "created_at": {
       "$ref": "#/$defs/UnixTime"
     },

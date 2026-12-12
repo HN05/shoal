@@ -1579,13 +1579,16 @@ async fn a_retried_disposable_restore_takes_the_branch_its_first_try_made() {
     assert!(created.disposable);
 }
 
-async fn packaged_disposable_chat(manager: &Fixture) -> SpaceId {
+/// Its package says whether an agent started in it, as another machine's
+/// would.
+async fn packaged_disposable_chat(manager: &Fixture, agent_started: bool) -> SpaceId {
     let repo = manager.repository("repo").await;
     let chat = manager.disposable_chat("scratch", Some(&repo), None).await;
-    let packaged = (manager.spaces)
+    let mut packaged = (manager.spaces)
         .present_removal_record(&**manager, &chat.id, None, EventCause::Manual)
         .await
         .unwrap();
+    packaged.agent_started = agent_started;
     remove(manager, &chat.id).await;
     (manager.store)
         .write(move |db| {
@@ -1600,7 +1603,7 @@ async fn packaged_disposable_chat(manager: &Fixture) -> SpaceId {
 #[tokio::test]
 async fn a_disposable_chat_restored_from_its_package_stays_disposable() {
     let manager = Fixture::new().await;
-    let chat = packaged_disposable_chat(&manager).await;
+    let chat = packaged_disposable_chat(&manager, false).await;
 
     let restored = restore_chat(&manager, &chat).await;
 
@@ -1612,7 +1615,7 @@ async fn a_disposable_chat_restored_from_its_package_stays_disposable() {
 #[tokio::test]
 async fn a_disposable_chat_whose_restore_stopped_leaves_nothing_to_restore() {
     let manager = Fixture::new().await;
-    let chat = packaged_disposable_chat(&manager).await;
+    let chat = packaged_disposable_chat(&manager, false).await;
     with_unkeepable_launch(&manager, &chat).await;
 
     let selector = SpaceSelector::id(&chat);
@@ -1622,4 +1625,64 @@ async fn a_disposable_chat_whose_restore_stopped_leaves_nothing_to_restore() {
     assert!(manager.spaces.space_by_id(&chat).await.unwrap().disposable);
     remove(&manager, &chat).await;
     assert!(removed_ids(&manager).await.is_empty());
+}
+
+async fn start_agent(manager: &Fixture, id: &SpaceId) {
+    let agent = serde_json::json!({
+        "name": "claude", "execution_id": null, "mode": "chat", "exit_code": null,
+    });
+    let kind = shoal_protocol::events::EventKind::AgentStarted;
+    let agent = serde_json::from_value(agent).unwrap();
+    shoal_daemon_base::events::record_agent(&manager.store, id, kind, agent).await;
+}
+
+#[tokio::test]
+async fn a_package_marks_whether_an_agent_started_in_its_space() {
+    let manager = Fixture::new().await;
+    let started = manager.disposable_chat("started", None, None).await.id;
+    let idle = manager.disposable_chat("idle", None, None).await.id;
+    start_agent(&manager, &started).await;
+
+    let packaged = async |id: &SpaceId| {
+        let packaging =
+            manager
+                .spaces
+                .present_removal_record(&*manager, id, None, EventCause::Manual);
+        packaging.await.unwrap().agent_started
+    };
+
+    assert!(packaged(&started).await);
+    assert!(!packaged(&idle).await);
+}
+
+#[tokio::test]
+async fn a_disposable_chat_restored_from_a_package_an_agent_started_in_tells_of_its_removal() {
+    let manager = Fixture::new().await;
+    let chat = packaged_disposable_chat(&manager, true).await;
+    with_unkeepable_launch(&manager, &chat).await;
+
+    let selector = SpaceSelector::id(&chat);
+    let restoring = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    restoring.await.unwrap_err();
+
+    let restored = manager.spaces.space_by_id(&chat).await.unwrap();
+    assert!(!manager.spaces.wrote_nothing_elsewhere(&restored).await);
+    let packaging =
+        (manager.spaces).present_removal_record(&*manager, &chat, None, EventCause::Manual);
+    assert!(packaging.await.unwrap().agent_started);
+}
+
+#[tokio::test]
+async fn a_disposable_chat_restored_from_a_package_no_agent_started_in_wrote_nothing_elsewhere() {
+    let manager = Fixture::new().await;
+    let chat = packaged_disposable_chat(&manager, false).await;
+
+    let restored = restore_chat(&manager, &chat).await;
+
+    assert!(
+        manager
+            .spaces
+            .wrote_nothing_elsewhere(&restored.space)
+            .await
+    );
 }

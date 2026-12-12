@@ -5561,6 +5561,7 @@ class RemovedSpace:
     root_dir: Optional[str] = _runtime.field(absent=None)
     worktree: Optional[KeptWorktree] = _runtime.field(absent=None)
     disposable: Optional[bool] = _runtime.field(absent=None)
+    agent_started: Optional[bool] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)

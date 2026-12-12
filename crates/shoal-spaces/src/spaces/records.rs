@@ -42,13 +42,14 @@ pub struct NewSpace<'a> {
 
 /// The `workspaces` record of a space with a worktree is already put.
 /// A restored space takes its removal record, so no interruption of the
-/// restore leaves the record for its next removal to expose. Returns its
-/// number.
+/// restore leaves the record for its next removal to expose, and keeps
+/// whether an agent started in it. Returns its number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     let number = new_number(tx, records.numbers(), space)?;
-    restore::records::take(tx, space.id);
-    insert(tx, space, number)?;
+    let removed = restore::records::take(tx, space.id);
+    let agent_started = removed.is_some_and(|removed| removed.agent_started);
+    insert(tx, space, number, agent_started)?;
     shoal_store::journal::created(tx, space.id)?;
     // A restored space's threads outlived its record.
     threads::number_space(tx, space.id, number)?;
@@ -72,12 +73,18 @@ fn new_number(
 }
 
 /// Puts the record of `space` under `number`.
-fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<()> {
+fn insert(
+    tx: &Write<'_>,
+    space: &NewSpace<'_>,
+    number: SpaceNumber,
+    agent_started: bool,
+) -> Result<()> {
     let record = StoredSpace {
         name: space.name.clone(),
         mode: space.mode.cloned(),
         created_at: space.created_at,
         hidden: space.hidden,
+        agent_started,
     };
     let row = SpaceRow {
         id: space.id.clone(),

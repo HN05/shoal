@@ -70,6 +70,7 @@ fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> Sp
             mode: Some(ModeName::from(mode)),
             created_at: UnixTime::from_seconds(0),
             hidden: true,
+            agent_started: false,
         },
     }
 }
@@ -130,6 +131,10 @@ pub struct StoredSpace {
     /// task's space.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Whether an agent started in it before it was restored here, as its
+    /// package said. The journal records each start since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_started: bool,
 }
 
 /// The record a query selected as `column`.

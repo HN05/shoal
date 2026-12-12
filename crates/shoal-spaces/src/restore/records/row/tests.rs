@@ -166,6 +166,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "links": links(), "cause": "completion", "removed_at": 45,
             "worktree": {"checkpoint": checkpoint(6, "refresh", 205), "branch": "copy"},
             "disposable": true,
+            "agent_started": true,
         }),
         json!({
             "links": links(), "cause": "start_failed", "removed_at": 46,
