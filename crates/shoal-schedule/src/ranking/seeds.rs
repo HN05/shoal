@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use shoal_protocol::rank::{Dependency, InheritedRank, QueueRank};
 
 use super::{Placed, label};
-use crate::snapshot::{Entry, Snapshot, Work};
+use crate::snapshot::{Entry, PINNED, Snapshot, Work};
 use shoal_ids::space_ids::SpaceId;
 
 /// The `ranked` entries in their order, with each of the `seed_builds`
@@ -39,14 +39,16 @@ pub(super) fn with_seed_builds(
 }
 
 /// Whether the waiting `entry` starts from the seed that `seed` builds: a
-/// CI job of its repository, or the launch of a workspace there whose
-/// worktree, yet to be made, starts from the seed. A launch without a space
-/// is a chat's, which works in the registered checkout instead.
+/// CI job of its repository that no other machine may win, or the launch
+/// of a workspace there whose worktree, yet to be made, starts from the
+/// seed. A launch without a space is a chat's, which works in the
+/// registered checkout instead. A pooled job other machines bid for too
+/// raises no seed build, which helps nothing should another machine win it.
 fn starts_from_seed(entry: &Entry, seed: &Entry, snapshot: &Snapshot) -> bool {
     let repository = entry.repository.as_ref();
     let same = repository.is_some_and(|id| seed.repository.as_ref() == Some(id));
     same && match &entry.work {
-        Work::Job { .. } => true,
+        Work::Job { .. } => entry.scarcity <= PINNED,
         Work::Launch { space: Some(space) } => awaits_seed(space, snapshot),
         Work::Launch { space: None }
         | Work::Restore { .. }

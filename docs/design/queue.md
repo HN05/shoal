@@ -675,7 +675,9 @@ preparation. Each would otherwise rebuild what the seed builds once, so a
 seed that falls behind the default branch costs every such job. A launch
 whose workspace is prepared already took the seed, and needs none. Nor does
 a copy of a live workspace, which takes that workspace's files instead, or a
-[pooled start](#pooled-starts), which may open a chat.
+[pooled start](#pooled-starts), which may open a chat. Nor does a pooled
+CI job the hub offers other machines too, until this machine wins it, so no
+bidder builds a seed for a job another machine may win.
 
 It therefore goes just ahead of the first waiting entry that starts from its
 seed, at that entry's priority and tier, as [Rank taken from other

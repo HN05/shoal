@@ -834,7 +834,13 @@ fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
     entry(&mut snapshot, "prepared", launch(Some("prepared")));
     entry(&mut snapshot, "chat", launch(None));
     pooled(&mut snapshot, "pooled", 2, Some(Priority::URGENT));
-    for id in ["seed", "restore", "relaunch", "prepared", "chat", "pooled"] {
+    // Another machine may win a pooled job it is offered too.
+    entry(&mut snapshot, "offered", spaceless_job(Tier::Checking));
+    snapshot.entries.last_mut().unwrap().scarcity = 2;
+    let ids = [
+        "seed", "restore", "relaunch", "prepared", "chat", "pooled", "offered",
+    ];
+    for id in ids {
         in_repository(&mut snapshot, id, "a");
     }
     entry(&mut snapshot, "other", spaceless_job(Tier::Checking));
