@@ -7,8 +7,11 @@ use shoal_agents::{
     daemon::{Pool, PoolRecords},
     queue::pooled::{ClaimStep as PooledStep, ClaimedWork, PoolClaim, PooledOffer},
 };
+use shoal_core::launches::labels::mode_for_labels;
 use shoal_daemon_base::jobs::JobCost;
 use shoal_hub::{ClaimStep, ClaimedWork as HubWork};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::hub::pool::{PooledTask, PooledWork};
 use shoal_protocol::progress::Blocker;
 
@@ -40,6 +43,9 @@ impl Manager {
             };
             let job = task.job().cloned();
             let blockers = offered_blockers(&task);
+            let mode = self
+                .offered_mode(&task, repository.map(|found| &found.id))
+                .await;
             pooled.push(PooledOffer {
                 space: task.space,
                 name: task.name.to_string(),
@@ -49,9 +55,46 @@ impl Manager {
                 scarcity: offer.scarcity,
                 job,
                 blockers,
+                mode,
             });
         }
         Ok(pooled)
+    }
+
+    /// The mode the start `task` takes here once claimed, in `repository`:
+    /// the one it names, else the one its item's labels call for under
+    /// this machine's modes, as its start here chooses it. None for the
+    /// default mode, and for a CI job.
+    async fn offered_mode(
+        &self,
+        task: &PooledTask,
+        repository: Option<&RepositoryId>,
+    ) -> Option<ModeName> {
+        let PooledWork::Start { launch, .. } = &task.work else {
+            return None;
+        };
+        let labels = (task.request.agent.as_ref()).map_or(&[][..], |agent| &agent.labels[..]);
+        let reads_labels = launch.mode.is_none() && !labels.is_empty();
+        let Some(repository) = repository.filter(|_| reads_labels) else {
+            return launch.mode.clone();
+        };
+        let modes = match self.repositories.repository_settings(repository).await {
+            Ok(settings) => shoal_core::config::modes::shapes(&settings.modes),
+            Err(error) => {
+                log!(
+                    "pooled space {}: its modes do not resolve here: {error:#}",
+                    task.space
+                );
+                return None;
+            }
+        };
+        mode_for_labels(launch, &modes, labels).unwrap_or_else(|error| {
+            log!(
+                "pooled space {}: its mode does not resolve here: {error:#}",
+                task.space
+            );
+            None
+        })
     }
 }
 
@@ -138,3 +181,6 @@ fn queue_work(work: HubWork) -> ClaimedWork {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

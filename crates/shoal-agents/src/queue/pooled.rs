@@ -6,7 +6,9 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{priority::Priority, progress::Blocker, time::UnixTime};
+use shoal_protocol::{
+    config::modes::ModeName, priority::Priority, progress::Blocker, time::UnixTime,
+};
 use shoal_schedule::snapshot::{Entry, Work};
 
 use super::ranking::entries::{Conflicting, job_work};
@@ -30,6 +32,9 @@ pub struct PooledOffer {
     /// What its start waits for, which this machine judges as it does its
     /// own entries' blockers before it bids.
     pub blockers: Vec<Blocker>,
+    /// The mode its start's agent starts in, which weighs it as a launch's
+    /// does; none for a CI job or the default mode.
+    pub mode: Option<ModeName>,
 }
 
 impl PooledOffer {

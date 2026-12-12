@@ -35,5 +35,25 @@ pub fn labelled_mode<'a>(
     }
 }
 
+/// The mode `launch` starts in under `modes` where its item carries
+/// `labels`, as its start chooses it: the one it names, else the one the
+/// labels call for. None for the default mode, and where the labels call
+/// for several, which the start refuses.
+pub fn mode_for_labels(
+    launch: &Launch,
+    modes: &ModeShapes,
+    labels: &[String],
+) -> Result<Option<ModeName>> {
+    if launch.mode.is_some() {
+        return Ok(launch.mode.clone());
+    }
+    Ok(
+        match labelled_mode(String::new(), labelled(launch, modes)?, labels) {
+            LabelledMode::Called(mode) => Some(mode),
+            LabelledMode::Unlabelled | LabelledMode::Several(_) => None,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests;

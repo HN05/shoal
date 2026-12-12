@@ -51,3 +51,33 @@ fn only_modes_that_fit_the_arguments_count_their_labels() {
     };
     assert_eq!(labelled(&on_issue, &modes).unwrap().len(), 2);
 }
+
+#[test]
+fn a_launch_takes_the_mode_its_labels_call_for_under_the_modes_given() {
+    let shape = |label: &str| ModeShape {
+        worktree: true,
+        branch: true,
+        repository: true,
+        weight: Weight::Heavy,
+        label: Some(label.into()),
+    };
+    let on_issue = Launch {
+        target: Some("https://forge.example/o/r/issues/7".parse().unwrap()),
+        ..Launch::default()
+    };
+    let labels = ["hotfix".to_owned()];
+    let here = ModeShapes::from([("hotfix".into(), shape("hotfix"))]);
+    let mode = mode_for_labels(&on_issue, &here, &labels).unwrap();
+    assert_eq!(mode, Some(ModeName::from("hotfix")));
+    let elsewhere = ModeShapes::from([("hotfix".into(), shape("urgent"))]);
+    assert_eq!(
+        mode_for_labels(&on_issue, &elsewhere, &labels).unwrap(),
+        None
+    );
+    let named = Launch {
+        mode: Some(ModeName::PLAN),
+        ..on_issue
+    };
+    let mode = mode_for_labels(&named, &here, &labels).unwrap();
+    assert_eq!(mode, Some(ModeName::PLAN));
+}

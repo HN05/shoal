@@ -95,6 +95,7 @@ fn offer(space: &str, job: Option<shoal_protocol::model::QueuedJob>) -> PooledOf
         scarcity: 1,
         job,
         blockers: Vec::new(),
+        mode: None,
     }
 }
 
