@@ -484,6 +484,9 @@ impl Spaces {
                     base_workspace.as_ref(),
                     pending.as_ref(),
                 )?;
+                // Named first, so a conversion's event names the worktree. A
+                // new space's record names it from the start.
+                spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
                 let number = match &placement {
                     Placement::Replacing(converting) => {
                         converting.replace_chat(tx)?;
@@ -508,7 +511,6 @@ impl Spaces {
                         },
                     )?,
                 };
-                spaces::records::work_in(tx, &record.id, Some(&record.repository.worktree.id));
                 records
                     .repositories()
                     .touch_repository(tx, record.repository_id())?;

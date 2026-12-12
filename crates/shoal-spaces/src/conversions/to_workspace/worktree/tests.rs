@@ -6,6 +6,7 @@ use crate::{
 };
 use shoal_core::test_support::{git, repository};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::events::EventWorktree;
 use shoal_protocol::state::WorkspaceState;
 use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
@@ -22,6 +23,22 @@ async fn kinds(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> Vec<Str
         })
         .collect()
 }
+
+/// The worktree the journal's conversion event about the space `id` names.
+async fn converted_worktree(manager: &Fixture, id: &SpaceId) -> Option<EventWorktree> {
+    (manager.space_events(None, 100).await.unwrap().into_iter())
+        .find_map(|item| match item {
+            EventItem::Event(event)
+                if event.details.space_id == *id
+                    && event.details.kind() == EventKind::Converted =>
+            {
+                Some(event.details.worktree)
+            }
+            _ => None,
+        })
+        .flatten()
+}
+
 #[tokio::test]
 async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     let manager = Fixture::new().await;
@@ -55,6 +72,10 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
         .await
         .unwrap();
 
+    let worktree = EventWorktree {
+        path: workspace.path.clone(),
+        branch: workspace.branch().cloned(),
+    };
     assert_eq!(
         (&workspace.id, workspace.number, &workspace.name),
         (&talk.id, talk.number, &talk.name)
@@ -100,6 +121,7 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     ] {
         assert!(!kinds[converted..].contains(&gone), "{kinds:?}");
     }
+    assert_eq!(converted_worktree(&manager, &talk.id).await, Some(worktree));
 }
 
 #[tokio::test]
