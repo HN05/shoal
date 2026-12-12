@@ -2,6 +2,7 @@
 //! daemon carries out from the restart's record.
 use super::*;
 use crate::config::permissions::PermissionChange;
+use crate::daemon::claims::ClaimKind;
 use crate::daemon::test_support::overload::restart;
 use crate::model::{AgentRestart, ExecutionPlan, Workspace};
 use shoal_agents::control::ProtectionExt as _;
@@ -77,6 +78,11 @@ async fn restarting(
     });
     let mut stop = started.stop;
     bounded(stop.wait_for(|stopping| *stopping)).await.unwrap();
+    // The first daemon can still write the claim release after the wrapper gets the stop.
+    let released = manager
+        .claims
+        .released(ClaimKind::RestartDecision, workspace.id.as_str());
+    bounded(released).await.unwrap();
     (workspace, started.plan, requested)
 }
 
