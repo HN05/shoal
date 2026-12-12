@@ -221,3 +221,5 @@ fn what_follows_a_judged_turn_before_the_next_prompt_judges_nothing() {
     let next = pending.take_until(UnixTime::from_seconds(30));
     assert_eq!(judge(next, false), Judged::Unmetered { alert: true });
 }
+
+mod properties;
