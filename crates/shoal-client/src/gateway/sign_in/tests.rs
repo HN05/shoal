@@ -80,6 +80,16 @@ fn a_web_redirect_matches_however_the_gateway_writes_it() {
 }
 
 #[test]
+fn a_redirect_keeps_its_own_query_parameters() {
+    let redirect = "https://quay.example.com/callback?tenant=a";
+
+    let returned = "https://quay.example.com/callback?tenant=a&code=c&state=s";
+    assert_eq!(code_of(redirect, returned, "s").unwrap(), "c");
+    let elsewhere = "https://quay.example.com/callback?tenant=b&code=c&state=s";
+    assert!(code_of(redirect, elsewhere, "s").is_err());
+}
+
+#[test]
 fn the_code_is_exchanged_with_its_verifier_for_the_same_redirect_and_client() {
     let form = exchange_form(&sign_in(), "the-code", "the-verifier");
 
