@@ -108,13 +108,19 @@ with the socket.
 
 - **Tokens stay on the client.** A web app's host serves only static files and
   never sees a token. The app keeps its device's tokens through a callback: a
-  browser in its origin's IndexedDB, an Apple app in the Keychain. Another
-  instance of the app, such as another tab, may renew the same device, so the
-  client reads the kept tokens again before it renews and takes newer ones.
+  browser in its origin's IndexedDB, an Apple app in the Keychain. Instances
+  of the app, such as a browser's tabs, share the device. The keeper runs each
+  renewal while no other instance renews, as a Web Lock does in a browser,
+  since a renewal token presented twice revokes the device. Inside it, the
+  client reads the kept tokens again and takes newer ones another instance
+  kept.
 - **Renewal.** The client renews the access token two minutes before it
-  expires, one renewal at a time, and keeps the new renewal token at once. A
-  connection that outlives its token gets each new access token sent on its
-  WebSocket, so the daemon keeps it open.
+  expires and keeps the new renewal token at once. A renewal runs to its end
+  in a task of its own, and the tokens it got serve even when keeping them
+  failed, since the renewal token before them no longer works. A connection
+  that outlives its token gets each new access token sent on its WebSocket,
+  so the daemon keeps it open. A renewal that fails without signing the
+  device out is asked again after growing delays.
 - **Sign-out.** When the token endpoint refuses the renewal token, or the
   daemon refuses a request's token and a renewal then fails, the device is
   gone: the client forgets its tokens and tells the app, which signs in

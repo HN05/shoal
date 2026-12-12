@@ -45,9 +45,10 @@ impl Browser for Session<'_> {
     }
 }
 
-/// The app's Keychain.
+/// The app's Keychain, which instances of the app share, and the lock
+/// that holds their renewals apart.
 #[derive(Default)]
-struct Keychain(Mutex<Option<Kept>>);
+struct Keychain(Mutex<Option<Kept>>, tokio::sync::Mutex<()>);
 
 impl Keychain {
     fn kept(&self) -> Option<Kept> {
@@ -71,6 +72,13 @@ impl Keeper for Keychain {
         Box::pin(async {
             *self.0.lock().unwrap() = None;
             Ok(())
+        })
+    }
+
+    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            let _renewing = self.1.lock().await;
+            renewal.await;
         })
     }
 }
@@ -200,4 +208,32 @@ async fn an_apps_own_sign_out_revokes_its_device() {
     assert!(fixture.daemon.manager.devices.list()[0].devices.is_empty());
     assert!(keychain.kept().is_none());
     assert!(own_entries(&device).await.is_err());
+}
+
+#[tokio::test]
+async fn two_instances_of_an_app_renewing_one_device_at_once_keep_it() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let device = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+    let kept = keychain.kept().unwrap();
+    let other = Device::new(fixture.web(), kept, keychain.clone());
+
+    let (renewed, also_renewed) = tokio::join!(device.renew(), other.renew());
+
+    renewed.unwrap();
+    also_renewed.unwrap();
+    assert_eq!(own_entries(&device).await.unwrap(), 0);
+    assert_eq!(own_entries(&other).await.unwrap(), 0);
+    assert!(other.signed_out().borrow().is_none());
 }

@@ -1,6 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{future::Future, sync::Arc, time::Duration};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
+use backon::ExponentialBuilder;
 use serde::{Deserialize, Serialize};
 use shoal_ids::device_ids::DeviceId;
 use shoal_protocol::{
@@ -8,7 +9,8 @@ use shoal_protocol::{
     gateway::{TokenAnswer, WebUrl},
     time::UnixTime,
 };
-use tokio::sync::{Mutex, watch};
+use shoal_retry::Delays;
+use tokio::sync::{Mutex, oneshot, watch};
 
 use super::web::{Refused, Web};
 use crate::platform::{Boxed, MaybeSend, MaybeSync};
@@ -16,6 +18,16 @@ use crate::platform::{Boxed, MaybeSend, MaybeSync};
 /// How long before its access token expires a device renews it, so that a
 /// request or a connection's renewal never presents an expired one.
 pub(crate) const RENEW_AHEAD: Duration = Duration::from_secs(2 * 60);
+
+/// The delays before a connection asks again for the access token that
+/// renews it, after a renewal failed without signing the device out. Many
+/// devices may lose their gateway at once, so the delays spread.
+fn renewal_retries() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30))
+        .with_jitter()
+}
 
 /// What an app keeps of its device between runs: the gateway it signed in
 /// through, and the tokens of its last renewal.
@@ -57,6 +69,24 @@ pub trait Keeper: MaybeSend + MaybeSync {
     fn keep<'a>(&'a self, kept: &'a Kept) -> Boxed<'a, Result<()>>;
     /// Forget the device, which signed out or was revoked or removed.
     fn forget(&self) -> Boxed<'_, Result<()>>;
+    /// Run `renewal` while no other instance of the app renews the same
+    /// device, as a browser's Web Lock holds its tabs apart: a renewal
+    /// token presented twice revokes its device.
+    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()>;
+}
+
+/// How a renewal under the keeper's exclusion ended.
+enum Renewal {
+    /// Another instance of the app renewed the device; its tokens serve.
+    Adopted(Kept),
+    /// The gateway issued `kept`, and keeping them came to `stored`.
+    Issued {
+        kept: Kept,
+        stored: Result<()>,
+    },
+    /// The gateway refused the renewal token, for the reason it gives.
+    Refused(String),
+    Failed(anyhow::Error),
 }
 
 /// Why a device is no longer signed in, so its app signs in again.
@@ -103,7 +133,63 @@ impl Session {
 
     /// The gateway and an access token that serves a request now, renewed
     /// first when it would expire soon.
-    pub(crate) async fn access(&self) -> Result<(WebUrl, AccessToken, UnixTime)> {
+    pub(crate) async fn access(self: &Arc<Self>) -> Result<(WebUrl, AccessToken, UnixTime)> {
+        self.detached(async |session| session.access_now().await)
+            .await
+    }
+
+    /// Renew the device's tokens now.
+    pub(crate) async fn renew(self: &Arc<Self>) -> Result<()> {
+        self.detached(async |session| {
+            let mut tokens = session.tokens.lock().await;
+            session.renew_locked(&mut tokens).await
+        })
+        .await
+    }
+
+    /// The access token that follows the one expiring at `expires_at`, once
+    /// it is due, asking again after a failure until it has one; none once
+    /// the device signed out.
+    pub(crate) async fn after(
+        self: Arc<Self>,
+        expires_at: UnixTime,
+    ) -> Option<(AccessToken, UnixTime)> {
+        let due = expires_at - RENEW_AHEAD;
+        crate::clock::sleep(due.duration_since(crate::clock::now())).await;
+        let mut delays = Delays::new(renewal_retries());
+        loop {
+            match self.access().await {
+                Ok((_, access, expires_at)) => return Some((access, expires_at)),
+                Err(error) if error.is::<SignedOut>() => return None,
+                Err(_) => crate::clock::sleep(delays.take()).await,
+            }
+        }
+    }
+
+    /// Sign the device out once the daemon refused it: forget its tokens
+    /// and tell the app.
+    pub(crate) async fn end(&self, reason: String) {
+        let mut tokens = self.tokens.lock().await;
+        self.end_locked(&mut tokens, reason).await;
+    }
+
+    /// `step`'s outcome, which runs in a task of its own: a caller that goes,
+    /// such as a relay that closes, must not cut a renewal off between the
+    /// gateway's rotating the tokens and the app's keeping them.
+    async fn detached<T, F>(self: &Arc<Self>, step: impl FnOnce(Arc<Self>) -> F) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + MaybeSend + 'static,
+        T: MaybeSend + 'static,
+    {
+        let (done, outcome) = oneshot::channel();
+        let step = step(self.clone());
+        crate::platform::spawn(async move {
+            let _ = done.send(step.await);
+        });
+        outcome.await.context("the renewal's task ended")?
+    }
+
+    async fn access_now(&self) -> Result<(WebUrl, AccessToken, UnixTime)> {
         let mut tokens = self.tokens.lock().await;
         let fresh = (tokens.as_ref()).is_some_and(|kept| kept.fresh(crate::clock::now()));
         if !fresh {
@@ -117,63 +203,63 @@ impl Session {
         ))
     }
 
-    /// Renew the device's tokens now.
-    pub(crate) async fn renew(&self) -> Result<()> {
-        let mut tokens = self.tokens.lock().await;
-        self.renew_locked(&mut tokens).await
-    }
-
-    /// The access token that follows the one expiring at `expires_at`, once
-    /// it is due, none once the device signed out.
-    pub(crate) async fn after(
-        self: Arc<Self>,
-        expires_at: UnixTime,
-    ) -> Option<(AccessToken, UnixTime)> {
-        let due = expires_at - RENEW_AHEAD;
-        crate::clock::sleep(due.duration_since(crate::clock::now())).await;
-        let (_, access, expires_at) = self.access().await.ok()?;
-        Some((access, expires_at))
-    }
-
-    /// Sign the device out once the daemon refused it: forget its tokens
-    /// and tell the app.
-    pub(crate) async fn end(&self, reason: String) {
-        let mut tokens = self.tokens.lock().await;
-        self.end_locked(&mut tokens, reason).await;
-    }
-
+    /// Renew `tokens` under the keeper's exclusion. Tokens the gateway
+    /// issued serve even when keeping them failed: the renewal token
+    /// before them no longer works.
     async fn renew_locked(&self, tokens: &mut Option<Kept>) -> Result<()> {
-        let Some(ours) = tokens.as_ref() else {
+        let Some(ours) = tokens.clone() else {
             bail!(self.why_signed_out());
         };
-        let latest = self.latest(ours).await?;
+        let mut renewal = None;
+        let renewing = async {
+            renewal = Some(self.renew_exclusively(&ours).await);
+        };
+        self.keeper.exclusively(Box::pin(renewing)).await;
+        match renewal.context("the keeper ran no renewal")? {
+            Renewal::Adopted(kept) => {
+                *tokens = Some(kept);
+                Ok(())
+            }
+            Renewal::Issued { kept, stored } => {
+                *tokens = Some(kept);
+                stored.context("keep the device's renewed tokens")
+            }
+            Renewal::Refused(reason) => {
+                self.end_locked(tokens, reason).await;
+                bail!(self.why_signed_out())
+            }
+            Renewal::Failed(error) => Err(error.context("renew the device's tokens")),
+        }
+    }
+
+    /// Renew `ours`, or take what another instance of the app renewed since.
+    async fn renew_exclusively(&self, ours: &Kept) -> Renewal {
+        let latest = match self.latest(ours).await {
+            Ok(latest) => latest,
+            Err(error) => return Renewal::Failed(error),
+        };
         if latest != *ours && latest.fresh(crate::clock::now()) {
-            *tokens = Some(latest);
-            return Ok(());
+            return Renewal::Adopted(latest);
         }
         match self.web.renew(&latest.gateway, &latest.renewal).await {
             Ok(answer) => {
                 let kept = Kept::answered(latest.gateway, answer, crate::clock::now());
-                self.keeper.keep(&kept).await?;
-                *tokens = Some(kept);
-                Ok(())
+                let stored = self.keeper.keep(&kept).await;
+                Renewal::Issued { kept, stored }
             }
-            Err(Refused::Grant(reason)) => {
-                self.end_locked(tokens, reason).await;
-                bail!(self.why_signed_out())
-            }
-            Err(Refused::Failed(error)) => Err(error.context("renew the device's tokens")),
+            Err(Refused::Grant(reason)) => Renewal::Refused(reason),
+            Err(Refused::Failed(error)) => Renewal::Failed(error),
         }
     }
 
-    /// The newest of `ours` and the tokens the keeper holds for the same
-    /// device, which another instance of the app may have renewed.
+    /// The tokens the keeper holds for `ours`'s device, which another
+    /// instance of the app may have renewed since; under the keeper's
+    /// exclusion, they are the newest.
     async fn latest(&self, ours: &Kept) -> Result<Kept> {
         let kept = self.keeper.load().await?;
-        let newer = kept.filter(|kept| {
-            kept.device == ours.device && kept.access_expires_at > ours.access_expires_at
-        });
-        Ok(newer.unwrap_or_else(|| ours.clone()))
+        let renewed =
+            kept.filter(|kept| kept.device == ours.device && kept.renewal != ours.renewal);
+        Ok(renewed.unwrap_or_else(|| ours.clone()))
     }
 
     async fn end_locked(&self, tokens: &mut Option<Kept>, reason: String) {
