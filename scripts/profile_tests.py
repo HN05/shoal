@@ -1,23 +1,8 @@
 #!/usr/bin/env python3
 """Measure the CPU time of the test suite, per binary or per test.
 
-Builds the test binaries as `cargo test` does with Cargo's default settings,
-as CI's rust job does, so they reuse a workspace's existing build. It then runs
-them and reads each process's user and system CPU from wait4, which counts the
-descendants it waited for, such as the daemons and CLI processes a test
-spawns, but not processes left running after it.
-
-`suite` runs each binary whole, one after another, as `cargo test` does, and
-prints their totals. `tests` runs every test alone in its own process, as
-`cargo nextest run` does, --jobs at a time, and lists the costliest; --csv
-keeps every row.
-
---git also counts the Git processes the tests start, through a `git` first on
-`PATH` that logs each one, and splits them into production code's, whose
-commands carry `--no-optional-locks`, and the fixtures'. Both modes then list
-production code's most frequent commands, by subcommand and options, without
-paths, object IDs or branch names. The logging adds a shell to every Git
-process, so CPU times are higher than without it.
+docs/profiling.md says what it reports. `--git` logs Git through a shell,
+which raises the CPU times it measures.
 
   python3 scripts/profile_tests.py suite
   python3 scripts/profile_tests.py tests --binary workspaces --csv target/tests.csv

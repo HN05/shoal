@@ -1,25 +1,16 @@
 #!/usr/bin/env python3
 """Write the curves of one key's runs, from a machine's store, as a fixture.
 
-It copies the store, which may be a running daemon's, into `target/curves`,
-then runs the `run_curves` example of the `shoal-daemon-base` package over
-the copy. That prints, as JSON, each run the store keeps of the key, the
-earliest ended first: its end, whether it was whole or the OOM killer hit it,
-its peak memory, its duration and its curve. The store must have the shape
-this checkout reads, so run it from the release the machine runs, or after
-the machine upgraded.
-
-`--repository` names the repository by its ID, path or name. The key is a
-configured command's name, a CI job's workflow and name, the seed build, or
-the exact arguments of `shoal run -- …`, which come last:
+It prints, as JSON, each run the store keeps of the key, the earliest ended
+first: its end, whether it was whole or the OOM killer hit it, its peak
+memory, its duration and its curve. The store must have the shape this
+checkout reads, so run it from the release the machine runs, or after the
+machine upgraded.
 
   python3 scripts/run_curves.py ~/.local/state/shoal/state.db --repository shoal --command test
   python3 scripts/run_curves.py copy.db --repository shoal \\
       --ci-job ci.yml 'rust (fmt, clippy, test)' --output rust.json
-  python3 scripts/run_curves.py copy.db --repository shoal --argv cargo nextest run
-
-`docs/design/queue.md`, under Curves, says what a curve holds.
-"""
+  python3 scripts/run_curves.py copy.db --repository shoal --argv cargo nextest run"""
 import argparse
 import subprocess
 import sys

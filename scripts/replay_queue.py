@@ -2,25 +2,13 @@
 """Replay the work a machine's store recorded through the agent queue's
 ranking and admission, and print how long work waited and for what.
 
-It copies the store, which may be a running daemon's, into `target/replay`,
-then runs the replay of the `shoal-agents` package over the copy. The store
-must have the shape this checkout reads, so run it from the release the
-machine runs, or after the machine upgraded.
-
-`--memory-gib` gives the memory below the warning threshold that the
-machine's work may use, and `--critical-gib` the memory past which protection
-stops work, which the store does not record. `--estimates recorded` counts
-work at the estimates the queue recorded, which a stop never raises, instead
-of calibrating them as the daemon now does. Running it from two checkouts
-over the same copy compares a changed policy with the current one:
+The store must have the shape this checkout reads, so run it from the
+release the machine runs, or after the machine upgraded. Running it from two
+checkouts over the same copy compares a changed policy with the current one:
 
   python3 scripts/replay_queue.py ~/.local/state/shoal/state.db --memory-gib 48
   python3 scripts/replay_queue.py copy.db --memory-gib 48 --critical-gib 56 --estimates recorded
-  python3 scripts/replay_queue.py copy.db --memory-gib 48 --hours 6 --json
-
-`docs/design/queue.md` says what the queue records and what the replay
-models.
-"""
+  python3 scripts/replay_queue.py copy.db --memory-gib 48 --hours 6 --json"""
 import argparse
 import subprocess
 import sys

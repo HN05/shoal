@@ -1,25 +1,12 @@
 #!/usr/bin/env python3
 """Show where a running Shoal daemon's memory sits, without stopping it.
 
-Reads /proc/PID/smaps and splits the resident memory by region: mimalloc's
-arenas, which hold the heap; 64 KiB slabs outside them, which another
-allocator mapped, such as the libc `malloc` of a release before mimalloc
-replaced it for C code; thread stacks; the binary and other files; and the
-rest of the anonymous memory.
-
---holders reads the anonymous regions through /proc/PID/mem and counts the
-JSON objects in them by the key path that opens each, such as `release` or
-`admin.from`, which names the records that fill the heap. A freed block keeps
-its bytes until something reuses it, so the counts cover freed copies too. It
-prints key names, never values.
-
-The script needs only Python's standard library, so it also runs where Shoal's
-checkout is absent, read from standard input:
+docs/profiling.md says what it reports. It needs only Python's standard
+library, so that it runs read from standard input:
 
   python3 scripts/profile_memory.py
   python3 scripts/profile_memory.py --state-dir /tmp/sandbox/state --holders
-  ssh hub python3 -I - --pid 213 --holders < scripts/profile_memory.py
-"""
+  ssh hub python3 -I - --pid 213 --holders < scripts/profile_memory.py"""
 import argparse
 import collections
 import json
