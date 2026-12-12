@@ -2137,7 +2137,8 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
             "hooks.Stop",
             "hooks.SubagentStart",
             "hooks.SubagentStop",
-            "hooks.UserPromptSubmit"
+            "hooks.UserPromptSubmit",
+            "hooks.state"
         ]
         .into()
     );
