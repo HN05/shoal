@@ -210,12 +210,14 @@ impl Hub {
             Call::Bid {
                 space,
                 capacity,
+                seed_delay,
                 displaces,
             } => {
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
                     displaces,
+                    seed_delay,
                 };
                 let bid = self.record_bid(&**daemon, &space, bid);
                 Reply::Bid(bid.await?)

@@ -1674,7 +1674,8 @@ changed.
 When a machine's admission picks a pooled task, the machine records a claim
 that holds the task's room, then bids for the task. A start's claim holds
 an agent's slot, and a job's holds a job's room. The claim records which it
-holds. The bid carries the machine's capacity as it bids, and whether the
+holds. The bid carries the machine's capacity as it bids, its
+[seed delay](#capacity-reports) for the task's repository, and whether the
 machine starts the work in free room or only by displacing running work. The
 hub collects the bids for a task over a window of two seconds and grants the
 task to the best bidder.
@@ -1684,7 +1685,8 @@ displace. That comes before every other preference, the lifetime stage's
 between `always_on` and `intermittent` machines included: displacing pauses
 or stops work that runs, while that stage only keeps room for lasting work
 that may come. Among bidders
-alike in that, `balanced` ranks them over the capacities the bids carry. A
+alike in that, `balanced` ranks them over the capacities and seed delays the
+bids carry, so a shorter seed delay goes first after the lifetime stage. A
 bidder holds a slot for the start, so it ranks as one that starts it now.
 Speed decides among machines that can start now, since a bid carries live
 capacity and no machine holds its claim back.

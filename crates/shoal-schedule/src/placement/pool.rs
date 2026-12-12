@@ -3,7 +3,7 @@
 //! start or a CI job; `docs/design/hub.md#the-pool` says why.
 use shoal_protocol::placement::{
     Placement, Policy,
-    snapshot::{Capacity, Machine, Request, Snapshot, Weight},
+    snapshot::{Capacity, Machine, Request, SeedDelay, Snapshot, Weight},
 };
 
 use super::{Balanced, Placer, fitting::Fits};
@@ -39,6 +39,9 @@ pub struct Bid {
     /// Whether the machine starts the task only by displacing running
     /// work, rather than in free room.
     pub displaces: bool,
+    /// How long until the machine's seed of the task's repository holds the
+    /// default branch's tip, none where it cannot tell.
+    pub seed_delay: Option<SeedDelay>,
 }
 
 /// What the hub does with the bids for a pooled task.
@@ -124,15 +127,22 @@ fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
     contenders.iter().any(|placed| !bidding(&placed.machine))
 }
 
-/// `snapshot` with each bidder's room taken from its bid. A bidder holds
-/// room for the task, so it starts the task now, and nothing that waits
-/// there goes ahead of it. What it registers and whether it is at risk
-/// stay as it last reported them, since its queue's room says neither.
+/// `snapshot` with each bidder's room and seed delay taken from its bid. A
+/// bidder holds room for the task, so it starts the task now, and nothing
+/// that waits there goes ahead of it. What it registers and whether it is
+/// at risk stay as it last reported them, since its queue's room says
+/// neither.
 fn with_bids(snapshot: &Snapshot, bids: &[Bid]) -> Snapshot {
     let mut snapshot = snapshot.clone();
+    let origin = snapshot.request.origin.as_deref();
     for machine in &mut snapshot.machines {
         if let Some(bid) = bids.iter().find(|bid| bid.machine == machine.id) {
-            let reported = machine.capacity.take().unwrap_or_default();
+            let mut reported = machine.capacity.take().unwrap_or_default();
+            let registered = (reported.repositories.iter_mut())
+                .find(|registered| Some(registered.origin.as_str()) == origin);
+            if let Some(registered) = registered {
+                registered.seed_delay = bid.seed_delay;
+            }
             machine.capacity = Some(Capacity {
                 repositories: reported.repositories,
                 launches: reported.launches,

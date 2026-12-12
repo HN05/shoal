@@ -1,9 +1,11 @@
+use std::time::Duration;
+
 use super::{Arbitration, Bid, arbitrate, arbitrate_job, pools, scarcity};
 use shoal_protocol::placement::{
     Policy,
     snapshot::{
-        AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
-        Weight,
+        AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, SeedDelay,
+        Snapshot, Weight,
     },
 };
 
@@ -129,6 +131,9 @@ fn bid(machine: &Machine) -> Bid {
         machine: machine.id.clone(),
         capacity: machine.capacity.clone().unwrap(),
         displaces: false,
+        seed_delay: (machine.capacity.as_ref())
+            .and_then(|capacity| capacity.registered(ORIGIN))
+            .and_then(|registered| registered.seed_delay),
     }
 }
 
@@ -378,4 +383,35 @@ fn bidders_rank_by_what_they_last_registered() {
     let start = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
     let bids = [queue_bid(&server), queue_bid(&desk)];
     assert_eq!(arbitrate(&start, &bids, 2, true), granted("desk"));
+}
+
+/// `machine`, whose seed of the repository is `seconds` from current.
+fn seeded(mut machine: Machine, seconds: u64) -> Machine {
+    let delay = SeedDelay::new(Duration::from_secs(seconds));
+    machine.capacity.as_mut().unwrap().repositories[0].seed_delay = Some(delay);
+    machine
+}
+
+#[test]
+fn a_bidder_ranks_by_the_seed_delay_it_bid_with() {
+    let (fell_behind, caught_up) = (
+        seeded(machine("fell", 1, 0), 0),
+        seeded(machine("caught", 1, 0), 600),
+    );
+    let start = snapshot(
+        true,
+        Lifetime::Lasting,
+        vec![fell_behind.clone(), caught_up.clone()],
+    );
+    let bids = [
+        Bid {
+            seed_delay: Some(SeedDelay::new(Duration::from_secs(600))),
+            ..bid(&fell_behind)
+        },
+        Bid {
+            seed_delay: Some(SeedDelay::CURRENT),
+            ..bid(&caught_up)
+        },
+    ];
+    assert_eq!(arbitrate(&start, &bids, 2, false), granted("caught"));
 }

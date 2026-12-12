@@ -19,7 +19,7 @@ use shoal_protocol::{
         pool::{BidOutcome, PoolEntry, PooledTask},
         routing::{Told, Vouched},
     },
-    placement::snapshot::Capacity,
+    placement::snapshot::{Capacity, SeedDelay},
     protocol::{Body, Operation},
     space_names::SpaceSelector,
 };
@@ -151,15 +151,15 @@ impl Hub {
         Ok(())
     }
 
-    /// This machine's bid, of `capacity`, for the pooled task of `space`,
-    /// which it starts only by displacing running work where it
-    /// `displaces`: the task where the hub granted it to this machine, at
-    /// once or once the bids' window closed.
+    /// This machine's bid, of `capacity` and `seed_delay`, for the pooled
+    /// task of `space`, which it starts only by displacing running work
+    /// where it `displaces`: the task where the hub granted it to this
+    /// machine, at once or once the bids' window closed.
     async fn bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        capacity: Capacity,
+        (capacity, seed_delay): (Capacity, Option<SeedDelay>),
         displaces: bool,
     ) -> Result<BidOutcome> {
         if self.is_hub(daemon) {
@@ -167,12 +167,14 @@ impl Hub {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
+                seed_delay,
             };
             return self.record_bid(daemon, space, bid).await;
         }
         let call = Call::Bid {
             space: space.clone(),
             capacity,
+            seed_delay,
             displaces,
         };
         match self.through_hub(call).await? {

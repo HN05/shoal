@@ -576,15 +576,17 @@ pub enum Call {
     /// [`Reply::Offers`].
     Offers,
     /// The calling machine's bid for the pooled task of `space`, which its
-    /// admission picked, with the capacity it measured as it bid and
-    /// whether it starts the task only by displacing running work. The hub
-    /// grants the task to one bidder by its placement policy, so the
-    /// answer may wait for the bids' window to close. A bid for a task the
-    /// hub already granted the caller wins again. Answered with
-    /// [`Reply::Bid`].
+    /// admission picked, with the capacity it measured as it bid, its seed
+    /// delay for the task's repository and whether it starts the task only
+    /// by displacing running work. The hub grants the task to one bidder by
+    /// its placement policy, so the answer may wait for the bids' window to
+    /// close. A bid for a task the hub already granted the caller wins
+    /// again. Answered with [`Reply::Bid`].
     Bid {
         space: SpaceId,
         capacity: crate::placement::snapshot::Capacity,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seed_delay: Option<crate::placement::snapshot::SeedDelay>,
         displaces: bool,
     },
     /// The changes to the hub's pool, which the hub writes on the call's

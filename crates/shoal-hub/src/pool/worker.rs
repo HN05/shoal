@@ -131,8 +131,12 @@ impl Hub {
             return Ok(());
         }
         let capacity = daemon.queue().queue_room().await?;
-        let bids = (bidding.iter())
-            .map(|claimed| self.bid(daemon, &claimed.space, capacity.clone(), claimed.displaces));
+        let bids = (bidding.iter()).map(|claimed| {
+            let seed_delay = (claimed.repository.as_ref())
+                .and_then(|repository| self.seed_delay(daemon, repository));
+            let capacity = (capacity.clone(), seed_delay);
+            self.bid(daemon, &claimed.space, capacity, claimed.displaces)
+        });
         let outcomes = futures_util::future::join_all(bids).await;
         for (space, outcome) in (bidding.iter().map(|claimed| &claimed.space)).zip(outcomes) {
             let settled = self.settle_bid(daemon, space, outcome).await;
