@@ -1,5 +1,5 @@
 use super::{Verdict, ready_space, workspace_error};
-use crate::model::{RemovedSpace, Space};
+use crate::model::Space;
 use crate::state::WorkspaceState;
 use crate::time::UnixTime;
 
@@ -19,10 +19,10 @@ pub enum RestoreStatus {
     Expired,
 }
 
-pub fn restore(record: &RemovedSpace, live: bool, now: UnixTime) -> RestoreStatus {
+pub fn restore(expires_at: UnixTime, live: bool, now: UnixTime) -> RestoreStatus {
     if live {
         RestoreStatus::Live
-    } else if record.expires_at <= now {
+    } else if expires_at <= now {
         RestoreStatus::Expired
     } else {
         RestoreStatus::Available
