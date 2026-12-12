@@ -142,6 +142,10 @@ where its API lies under that root. A proxy without an upstream forwards to the
 base URL the agent would use without it, which the integration reads from the
 launch. Such a proxy only adds the retries.
 
+When a proxy supplies its own upstream key, the agent needs no login for
+that upstream. Shoal disables the OpenAI login requirement on the provider
+it creates for Codex so a fresh Codex home can reach the proxy.
+
 ### Refused requests
 
 When a proxy with its own `upstream` and `key` hands a limit's refusal to the

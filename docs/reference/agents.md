@@ -518,10 +518,10 @@ key by key, and lists, such as an event's hooks, one after another. It writes
 the result to a file only the user can read, which lasts as long as the proxy.
 Tokens in a private settings file thus never reach the command line.
 
-Codex gets the proxy's URL as the `base_url` of the provider the launch
-selects, which keeps its own credentials. On Codex's built-in OpenAI provider,
-Shoal defines a provider with the same login instead. Shoal reads the selection
-as Codex does, from these sources in order:
+Codex gets the proxy's URL as its provider's `base_url`. For the built-in
+OpenAI provider, Shoal supplies a replacement that requires an OpenAI login
+only when the proxy has no `key`. Custom providers keep their authentication
+settings. Shoal reads the selection as Codex does, from these sources in order:
 
 1. the user's `config.toml`;
 2. the `<name>.config.toml` of the profile that `--profile` or its `profile`

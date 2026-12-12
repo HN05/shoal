@@ -2,6 +2,8 @@ use std::{ffi::OsString, ops::Range, path::Path};
 
 use anyhow::{Result, bail};
 
+use crate::agents::Routing;
+
 /// Where a proxied Codex launch's hook arguments name its provider, which
 /// [`route`] turns into overrides once the agent's environment says where
 /// its config is.
@@ -10,8 +12,6 @@ pub(super) const PROVIDER: &str = "{shoal-proxy-codex-provider}";
 /// Codex's built-in providers, which its config cannot override.
 const BUILT_IN_PROVIDERS: [&str; 4] = ["openai", "oss", "ollama", "lmstudio"];
 
-/// The provider Shoal defines for a Codex on its built-in OpenAI provider,
-/// which uses the same login.
 const PROXY_PROVIDER: &str = "shoal-proxy";
 
 const OPENAI_BASE_URL: &str = "OPENAI_BASE_URL";
@@ -19,22 +19,13 @@ const OPENAI_BASE_URL: &str = "OPENAI_BASE_URL";
 const CHATGPT_API: &str = "https://chatgpt.com/backend-api/codex";
 const OPENAI_API: &str = "https://api.openai.com/v1";
 
-/// Turn the [`PROVIDER`] placeholder in `args` into the overrides that send
-/// the provider the launch uses, by the Codex config in `codex_home` and the
-/// projects of the working directory, `directory` or the one `-C` names
-/// from it, and the arguments themselves, to the proxy at `url`.
-pub(super) fn route(
-    args: &mut Vec<OsString>,
-    url: &str,
-    codex_home: &Path,
-    directory: &Path,
-) -> Result<()> {
+pub(super) fn route(args: &mut Vec<OsString>, routing: &Routing, codex_home: &Path) -> Result<()> {
     let Some(at) = args.iter().position(|arg| arg == PROVIDER) else {
         return Ok(());
     };
     let flags = Flags::of(args);
-    let selected = selected(&flags, codex_home, directory)?;
-    let overrides = overrides(&selected, url)?;
+    let selected = selected(&flags, codex_home, routing.directory)?;
+    let overrides = overrides(&selected, routing)?;
     place_last(args, at, &flags, overrides);
     Ok(())
 }
@@ -218,24 +209,29 @@ fn headers(selected: &Selected) -> toml::Value {
     toml::Value::Table(headers)
 }
 
-/// The overrides that send the `selected` provider to the proxy at `url`. A
-/// provider of the user's keeps its own settings, such as a token, and only
-/// changes its base URL; the built-in one, which Codex does not let config
-/// change, gives way to Shoal's provider with the same OpenAI login, where
-/// the launch named it. The proxy forwards plain HTTP.
-fn overrides(selected: &Selected, url: &str) -> Result<Vec<OsString>> {
+fn overrides(selected: &Selected, routing: &Routing) -> Result<Vec<OsString>> {
     ensure_movable(&selected.provider)?;
-    let url = toml::Value::String(url.to_owned());
+    Ok(provider_settings(selected, routing)
+        .into_iter()
+        .flat_map(|value| ["-c".into(), value.into()])
+        .collect())
+}
+
+fn provider_settings(selected: &Selected, routing: &Routing) -> Vec<String> {
+    let url = toml::Value::String(routing.url.to_owned());
     let headers = headers(selected);
-    let overrides = match selected.provider.as_str() {
-        "openai" => vec![
-            format!("{}=\"{PROXY_PROVIDER}\"", dotted(&selected.key)),
-            format!(
-                "model_providers.{PROXY_PROVIDER}={{name=\"Shoal proxy\",base_url={url},\
-                 wire_api=\"responses\",requires_openai_auth=true,supports_websockets=false,\
-                 env_http_headers={headers}}}"
-            ),
-        ],
+    match selected.provider.as_str() {
+        "openai" => {
+            let requires_openai_auth = !routing.replaces_credentials;
+            vec![
+                format!("{}=\"{PROXY_PROVIDER}\"", dotted(&selected.key)),
+                format!(
+                    "model_providers.{PROXY_PROVIDER}={{name=\"Shoal proxy\",base_url={url},\
+                     wire_api=\"responses\",requires_openai_auth={requires_openai_auth},\
+                     supports_websockets=false,env_http_headers={headers}}}"
+                ),
+            ]
+        }
         id => {
             let key = toml_edit::Key::new(id);
             vec![
@@ -244,11 +240,7 @@ fn overrides(selected: &Selected, url: &str) -> Result<Vec<OsString>> {
                 format!("model_providers.{key}.env_http_headers={headers}"),
             ]
         }
-    };
-    Ok(overrides
-        .into_iter()
-        .flat_map(|value| ["-c".into(), value.into()])
-        .collect())
+    }
 }
 
 #[derive(Debug, Default)]

@@ -5,13 +5,24 @@ const URL: &str = "http://127.0.0.1:4000";
 fn routed(config: &str, user: &[&str]) -> Result<Vec<String>> {
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join("config.toml"), config).unwrap();
-    routed_in(home.path(), home.path(), user)
+    routed_in(home.path(), home.path(), user, false)
 }
 
-fn routed_in(codex_home: &Path, directory: &Path, user: &[&str]) -> Result<Vec<String>> {
+fn routed_in(
+    codex_home: &Path,
+    directory: &Path,
+    user: &[&str],
+    replaces_credentials: bool,
+) -> Result<Vec<String>> {
     let mut args: Vec<OsString> = ["codex", PROVIDER].into_iter().map(Into::into).collect();
     args.extend(user.iter().map(Into::into));
-    route(&mut args, URL, codex_home, directory)?;
+    let routing = Routing {
+        url: URL,
+        directory,
+        private: codex_home,
+        replaces_credentials,
+    };
+    route(&mut args, &routing, codex_home)?;
     Ok(args
         .into_iter()
         .map(|arg| arg.into_string().unwrap())
@@ -113,6 +124,26 @@ fn the_built_in_provider_gives_way_to_shoals_wherever_the_launch_names_it() {
 }
 
 #[test]
+fn a_keyed_proxy_needs_no_openai_login_and_leaves_custom_auth_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let keyed = |args: &[&str]| routed_in(home.path(), home.path(), args, true).unwrap();
+    let provider = effective(&keyed(&[]), "model_providers.shoal-proxy").unwrap();
+    assert_eq!(provider["requires_openai_auth"].as_bool(), Some(false));
+
+    let custom = keyed(&[
+        "-c",
+        "model_provider=custom",
+        "-c",
+        "model_providers.custom.requires_openai_auth=true",
+    ]);
+    assert_eq!(moved(&custom), Some("custom"));
+    assert_eq!(
+        effective(&custom, "model_providers.custom.requires_openai_auth"),
+        Some(toml::Value::Boolean(true))
+    );
+}
+
+#[test]
 fn shoals_overrides_win_over_the_provider_settings_a_launch_forwards() {
     let config = "model_provider = 'cliproxy'\n";
     for forwarded in [
@@ -189,7 +220,7 @@ fn a_trusted_projects_provider_and_the_working_directory_select_what_moves() {
     };
     user(true);
     let moved_in = |directory: &Path, args: &[&str]| {
-        moved(&routed_in(&home, directory, args).unwrap()).map(str::to_owned)
+        moved(&routed_in(&home, directory, args, false).unwrap()).map(str::to_owned)
     };
     assert_eq!(moved_in(&project, &[]).as_deref(), Some("project"));
     assert_eq!(moved_in(&nested, &[]).as_deref(), Some("nested"));

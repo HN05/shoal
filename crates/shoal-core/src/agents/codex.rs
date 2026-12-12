@@ -51,7 +51,7 @@ impl Integration for Codex {
         }
         let config = super::trust::codex_config(environment)?;
         let codex_home = config.parent().unwrap_or(routing.directory);
-        provider::route(args, routing.url, codex_home, routing.directory)
+        provider::route(args, routing, codex_home)
     }
 
     fn default_upstream(
