@@ -69,7 +69,7 @@ async fn finish_from(
         }
         (MovePhase::Delivering, MoveDestination::Client { .. } | MoveDestination::Held) => {
             let error = anyhow!("the command that took its package went before it ended it");
-            let holder = "what read its package";
+            let holder = "the receiving process";
             Err(moving::maybe_there(paths, moving, holder, error).await)
         }
         (MovePhase::Delivering | MovePhase::Settling | MovePhase::Delivered, _) => {

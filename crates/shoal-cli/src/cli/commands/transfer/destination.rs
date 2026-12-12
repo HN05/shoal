@@ -98,11 +98,11 @@ fn file_destination(path: &Path, several: bool) -> Result<Chosen> {
     if path.as_os_str() == STANDARD_STREAM {
         ensure!(
             !several,
-            "several spaces go to a file each; name a directory with -o"
+            "use -o <directory> to export several spaces to separate archives"
         );
         ensure!(
             !std::io::stdout().is_terminal(),
-            "the move writes an archive, not text; name a file with -o, or pipe it, as in shoal move 7 -o - | ssh host shoal restore --from -"
+            "cannot write a binary archive to the terminal. Use -o <file> or pipe the archive to another command, for example shoal move s7 -o - | ssh host shoal restore --from -"
         );
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("workspace.shoal");
@@ -135,7 +135,7 @@ async fn machine_named(ctx: &Context, machine: &MachineSelector) -> Result<Strin
         )
         .await?;
         let view = (everywhere.elsewhere).context(
-            "this machine joined no network, so no move reaches it from another machine",
+            "this machine has not joined a Shoal network. Run shoal network join before moving spaces here over the network",
         )?;
         return Ok(view.machine.as_str().to_owned());
     };
@@ -179,7 +179,7 @@ async fn file(ctx: &Context, several: bool) -> Result<Named> {
     ui::input_until(ctx, prompt, None, |path| async move {
         ensure!(
             path != STANDARD_STREAM,
-            "name a file; only -o - writes to standard output"
+            "enter a file path. To write to standard output, run shoal move with -o -"
         );
         Ok(Named::File(PathBuf::from(path)))
     })

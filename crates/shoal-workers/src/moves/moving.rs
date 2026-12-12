@@ -253,7 +253,7 @@ pub(super) async fn maybe_there(
     }
     let space = crate::client::spaces::shown(paths, &moving.id).await;
     error.context(format!(
-        "{holder} may already have it, so its agents stay stopped here; if it arrived there, shoal rm {space} removes it here, and otherwise shoal resume {space} continues it here"
+        "Shoal could not confirm whether {holder} received {space}. Its agents remain stopped on the source machine. Check the destination first. If the destination has all your work, run shoal rm {space} on the source machine to remove the original. If the transfer never arrived, run shoal resume {space} on the source machine"
     ))
 }
 
@@ -265,7 +265,7 @@ fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector
         None => format!("in {}", file.display()),
     };
     format!(
-        "it now exists here and {there}; once the work you want is there, shoal rm {space} removes it here"
+        "Shoal exported {space} but could not remove the original. Verify that the copy {there} includes all your changes. Only then run shoal rm {space} on the source machine to remove the original"
     )
 }
 
@@ -283,7 +283,7 @@ pub(super) async fn stays_here(
         Ok(stopped) => restore_here(caller, stopped).await,
         Err(abandoned) => super::warn(&format!("warning: {abandoned:#}")),
     }
-    error.context("it stays here")
+    error.context("the space remains on the source machine")
 }
 
 /// Have the daemon queue the restores of the agents among `stopped`,

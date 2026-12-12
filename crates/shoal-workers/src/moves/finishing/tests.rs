@@ -69,7 +69,7 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
     .await
     .unwrap();
     assert!(
-        report.failed[0].error.contains("mini may already have it"),
+        report.failed[0].error.contains("mini received"),
         "{}",
         report.failed[0].error
     );
@@ -110,7 +110,7 @@ async fn a_package_its_command_took_before_it_went_leaves_the_space_stopped_here
     assert!(
         report.failed[0]
             .error
-            .contains("what read its package may already have it"),
+            .contains("the receiving process received"),
         "{}",
         report.failed[0].error
     );
@@ -146,7 +146,9 @@ async fn a_held_move_given_back_keeps_the_space_here_and_drops_its_package_child
     .unwrap();
 
     assert!(
-        report.failed[0].error.contains("it stays here"),
+        report.failed[0]
+            .error
+            .contains("remains on the source machine"),
         "{report:?}"
     );
     assert!(path.exists());

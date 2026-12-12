@@ -143,7 +143,7 @@ fn ensure_takes(order: &MoveOrder, planned: &[Planned], refusals: &[String]) -> 
     if let MoveDestination::File { .. } | MoveDestination::Client { .. } = order.destination {
         ensure!(
             planned.len() == 1,
-            "several spaces go to a file each; name a directory with -o"
+            "use -o <directory> to export several spaces to separate archives"
         );
     }
     Ok(())
@@ -239,7 +239,7 @@ async fn move_each(
         let (id, name) = planned.identity();
         let moved = match steps.ensure_running() {
             Ok(()) => move_planned(caller, order, planned, steps).await,
-            Err(cancelled) => Err(cancelled.context("it stays here")),
+            Err(cancelled) => Err(cancelled.context("the space remains on the source machine")),
         };
         record(order, report, (id, name), moved);
     }

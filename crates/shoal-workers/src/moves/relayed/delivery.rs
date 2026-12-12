@@ -120,7 +120,8 @@ async fn take_package(
     {
         super::super::warn(&format!("warning: {released:#}"));
     }
-    let error = error.context("its package did not arrive, so it stays where it runs");
+    let error =
+        error.context("the archive transfer failed. The space remains on the source machine");
     Err(reserved.discard(error))
 }
 
@@ -139,7 +140,7 @@ fn held_package_of(packed: &SpaceMoved, stays: bool) -> Result<HeldPackageOf> {
 /// says when the space could not end where it runs after all.
 fn both_places(file: &Path, space: &SpaceSelector) -> String {
     format!(
-        "it now exists where it runs and in {}; once the work you want is there, shoal rm {space} removes it there",
+        "Shoal saved {space} to {} but could not remove the original. Verify that the archive contains all your changes. Only then run shoal rm {space} on the source machine to remove the original",
         file.display()
     )
 }

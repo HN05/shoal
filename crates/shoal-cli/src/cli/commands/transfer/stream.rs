@@ -121,7 +121,7 @@ async fn end_moved_space(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
     };
     let space = crate::client::spaces::shown(&ctx.paths, &moved.id).await;
     Err(error.context(format!(
-        "it now exists where it runs and wherever its package went; once the work you want is there, shoal rm {space} removes it there"
+        "Shoal wrote the archive for {space} to standard output but could not remove the original. Verify that the recipient has all your changes. Only then run shoal rm {space} on the source machine to remove the original"
     )))
 }
 
@@ -145,11 +145,11 @@ async fn ensure_survives(ctx: &Context, order: &MoveOrder) -> Result<()> {
         for (id, name) in std::iter::once((checked.id(), checked.name().as_str())).chain(carried) {
             ensure!(
                 crate::env::own_space(&ctx.env).as_ref() != Some(id),
-                "this process runs in {name}, which the move ends before the package reaches standard output; move it to a file with -o, or from another terminal"
+                "moving {name} would stop this command before it could write the archive. Use -o <file> or run shoal move outside {name}"
             );
             ensure!(
                 !shoal_workers::hosting::closes_with(ctx.caller(), id).await?,
-                "this terminal closes when the move ends {name}, ending the stream; move it to a file with -o, or from another terminal"
+                "moving {name} would close this terminal and interrupt the transfer. Use -o <file> or run shoal move from another terminal"
             );
         }
     }

@@ -443,7 +443,10 @@ fn a_workspace_changed_after_its_export_stays_here_too() {
     wrap_imports(&here, &commit, "");
 
     let failure = failed_move(&here, "changing");
-    assert!(failure.contains("exists here and on mini"), "{failure}");
+    assert!(
+        failure.contains("on mini") && failure.contains("shoal rm"),
+        "{failure}"
+    );
     assert!(path.exists());
     let listed = there.ok(&["list"]);
     assert_eq!(listed[0]["name"], "changing", "{listed}");
@@ -457,7 +460,7 @@ fn a_move_whose_import_may_have_arrived_stays_here_stopped() {
     wrap_imports(&here, "", "exit 255");
 
     let failure = failed_move(&here, "dropped");
-    assert!(failure.contains("may already have it"), "{failure}");
+    assert!(failure.contains("shoal resume"), "{failure}");
     assert!(path.exists());
     let listed = there.ok(&["list"]);
     assert_eq!(listed[0]["name"], "dropped", "{listed}");
@@ -476,7 +479,7 @@ fn a_move_whose_setup_fails_there_stays_here_stopped() {
     fs::write(there.root.path().join("fail-post-setup"), "").unwrap();
 
     let failure = failed_move(&here, "unready");
-    assert!(failure.contains("may already have it"), "{failure}");
+    assert!(failure.contains("shoal resume"), "{failure}");
     assert!(path.exists());
     let listed = there.ok(&["list"]);
     assert_eq!(listed[0]["name"], "unready", "{listed}");
