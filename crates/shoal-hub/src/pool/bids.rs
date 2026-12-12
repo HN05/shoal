@@ -6,7 +6,9 @@ use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job};
+use shoal_schedule::placement::pool::{
+    Arbitration, Bid, WINDOW, arbitrate, arbitrate_job, takes_part,
+};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
@@ -166,9 +168,13 @@ impl Hub {
             return Ok(None);
         }
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
-        let Some(window) = windows.get(space) else {
+        let Some(window) = windows.get_mut(space) else {
             return Ok(None);
         };
+        if window.withdraw_where(|bid, _| !takes_part(&snapshot, bid)) {
+            windows.remove(space);
+            return Ok(None);
+        }
         let bids = window.bids();
         let arbitration = match entry.task.job() {
             None => arbitrate(&snapshot, &bids, scarce, elapsed),

@@ -183,12 +183,18 @@ fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
     contenders.iter().any(|placed| !bidding(&placed.machine))
 }
 
-/// The `bids` of machines `snapshot` holds. A bid outlives its call while
-/// the window stays open, and one whose machine has since disconnected or
-/// stopped taking the task counts for nothing.
+/// The `bids` that [take part](takes_part) in arbitrating `snapshot`.
 fn bids_in(snapshot: &Snapshot, bids: &[Bid]) -> Vec<Bid> {
-    let held = |bid: &&Bid| (snapshot.machines.iter()).any(|machine| machine.id == bid.machine);
-    bids.iter().filter(held).cloned().collect()
+    let taking_part = |bid: &&Bid| takes_part(snapshot, bid);
+    bids.iter().filter(taking_part).cloned().collect()
+}
+
+/// Whether `bid` takes part in arbitrating `snapshot`: its machine is one
+/// the snapshot holds. A bid outlives its call while the window stays open,
+/// and one whose machine has since disconnected or stopped taking the task
+/// counts for nothing.
+pub fn takes_part(snapshot: &Snapshot, bid: &Bid) -> bool {
+    (snapshot.machines.iter()).any(|machine| machine.id == bid.machine)
 }
 
 /// `snapshot` with each bidder's room and seed delay taken from its bid. A
