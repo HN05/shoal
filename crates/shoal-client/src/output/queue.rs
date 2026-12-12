@@ -48,15 +48,25 @@ fn hold_cause_label(cause: &HoldCause) -> String {
         HoldCause::Memory {
             used_percent,
             stall_percent,
-            recovery,
+            full_stall_percent,
+            opens,
             stop,
         } => {
-            let stalled = (stall_percent.filter(|stall| *stall >= recovery.stall_percent))
-                .map(|stall| format!(", tasks stalled {stall}% of the time"))
-                .unwrap_or_default();
+            let some = stall_label(
+                "tasks stalled",
+                "minute",
+                *stall_percent,
+                opens.stall_percent,
+            );
+            let full = stall_label(
+                "every task stalled",
+                "10 seconds",
+                *full_stall_percent,
+                opens.full_stall_percent,
+            );
             format!(
-                "memory {used_percent}% in use{stalled} (opens below {}%, stops work at {}%)",
-                recovery.used_percent, stop.used_percent
+                "memory {used_percent}% in use (opens below {}%, stops work at {}%){some}{full}",
+                opens.used_percent, stop.used_percent
             )
         }
         HoldCause::Disk { free, warning } => format!(
@@ -66,6 +76,15 @@ fn hold_cause_label(cause: &HoldCause) -> String {
         ),
         HoldCause::Reading => "a memory or disk reading is missing".into(),
     }
+}
+
+/// A stall `reading` over the last `window` where it holds admission, at
+/// or past the `level` admission opens below.
+fn stall_label(what: &str, window: &str, reading: Option<u8>, level: u8) -> String {
+    reading
+        .filter(|stall| *stall >= level)
+        .map(|stall| format!(", {what} {stall}% of the last {window} (opens below {level}%)"))
+        .unwrap_or_default()
 }
 
 pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {

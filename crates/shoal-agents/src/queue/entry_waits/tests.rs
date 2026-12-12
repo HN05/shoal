@@ -136,20 +136,26 @@ fn an_entry_no_pass_saw_is_next_unless_it_waits_for_an_update() {
     );
 }
 
-#[test]
-fn a_machine_hold_marks_the_entries_it_explains() {
-    let memory = HoldCause::Memory {
-        used_percent: 95,
+fn memory_hold(used_percent: u8) -> HoldCause {
+    HoldCause::Memory {
+        used_percent,
         stall_percent: None,
-        recovery: crate::model::MemoryLevel {
+        full_stall_percent: None,
+        opens: crate::model::OpenLevels {
             used_percent: 80,
-            stall_percent: 5,
+            stall_percent: 1,
+            full_stall_percent: 3,
         },
         stop: crate::model::MemoryLevel {
             used_percent: 98,
-            stall_percent: 40,
+            stall_percent: 7,
         },
-    };
+    }
+}
+
+#[test]
+fn a_machine_hold_marks_the_entries_it_explains() {
+    let memory = memory_hold(95);
     let reasons = HashMap::from([
         (id("agent"), WaitReason::Memory),
         (id("restore"), WaitReason::Recovery),
@@ -187,16 +193,7 @@ fn a_disk_hold_explains_no_wait_for_memory() {
 /// Critical memory or disk holds each entry as a missing reading does.
 #[test]
 fn a_critical_reading_is_explained_by_its_machine_hold() {
-    let level = crate::model::MemoryLevel {
-        used_percent: 80,
-        stall_percent: 5,
-    };
-    let memory = HoldCause::Memory {
-        used_percent: 99,
-        stall_percent: Some(30),
-        recovery: level,
-        stop: level,
-    };
+    let memory = memory_hold(99);
     let reasons = HashMap::from([(id("agent"), WaitReason::Memory)]);
     let named = HashMap::from([(id("agent"), HeldBy::Reading)]);
     let waits = seen_waits(&reasons, &named, Some(&memory));

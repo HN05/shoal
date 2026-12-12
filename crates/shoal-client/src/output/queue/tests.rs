@@ -221,13 +221,15 @@ fn a_build_behind_a_booking_names_when_it_would_end() {
     assert!(label.contains("unknown length"), "{label}");
 }
 
-fn memory_hold(stall_percent: Option<u8>) -> HoldCause {
+fn memory_hold(stall_percent: Option<u8>, full_stall_percent: Option<u8>) -> HoldCause {
     HoldCause::Memory {
         used_percent: 95,
         stall_percent,
-        recovery: shoal_protocol::model::MemoryLevel {
+        full_stall_percent,
+        opens: shoal_protocol::model::OpenLevels {
             used_percent: 80,
             stall_percent: 5,
+            full_stall_percent: 3,
         },
         stop: shoal_protocol::model::MemoryLevel {
             used_percent: 98,
@@ -239,14 +241,26 @@ fn memory_hold(stall_percent: Option<u8>) -> HoldCause {
 #[test]
 fn a_memory_hold_names_its_reading_levels_and_entries() {
     assert_eq!(
-        machine_hold_label(&memory_hold(Some(2)), 18),
+        machine_hold_label(&memory_hold(Some(2), Some(1)), 18),
         "admission held: memory 95% in use (opens below 80%, stops work at 98%), 18 entries waiting"
     );
-    let stalled = machine_hold_label(&memory_hold(Some(12)), 1);
+    let stalled = machine_hold_label(&memory_hold(Some(12), None), 1);
     assert!(
-        stalled.contains("in use, tasks stalled 12% of the time (")
+        stalled.contains("), tasks stalled 12% of the last minute (opens below 5%)")
             && stalled.ends_with("1 entry waiting"),
         "{stalled}"
+    );
+}
+
+/// Every task's ten-second stall holds admission whatever the minute's
+/// stall reads.
+#[test]
+fn a_memory_hold_names_every_tasks_stall_past_its_level() {
+    let label = machine_hold_label(&memory_hold(Some(0), Some(4)), 2);
+    assert!(
+        label.contains("every task stalled 4% of the last 10 seconds (opens below 3%)")
+            && !label.contains("tasks stalled 0%"),
+        "{label}"
     );
 }
 

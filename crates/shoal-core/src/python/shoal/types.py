@@ -2296,7 +2296,8 @@ class HoldCauseMemory:
     cause: Literal["memory"]
     used_percent: int
     stall_percent: Optional[int] = _runtime.field(absent=None)
-    recovery: MemoryLevel
+    full_stall_percent: Optional[int] = _runtime.field(absent=None)
+    opens: OpenLevels
     stop: MemoryLevel
 
 
@@ -4773,6 +4774,13 @@ class NotAcquired:
 class OomBackoff:
     kills: int
     until: Optional[UnixTime] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class OpenLevels:
+    used_percent: int
+    stall_percent: int
+    full_stall_percent: int
 
 
 @dataclass(frozen=True)

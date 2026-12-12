@@ -10,13 +10,16 @@ fn sample(memory: MemoryState, disk_free: Option<u64>) -> HostSample {
     }
 }
 
-fn reading(used_percent: u64, stall: Option<f64>) -> MemoryRead {
-    let total = 100 * GIB;
-    let stall = stall.map(|some_avg60| load::Stall {
+fn stall(some_avg60: f64, full_avg10: f64) -> Option<load::Stall> {
+    Some(load::Stall {
         some_avg10: 0.0,
         some_avg60,
-        full_avg10: 0.0,
-    });
+        full_avg10,
+    })
+}
+
+fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
+    let total = 100 * GIB;
     MemoryRead::Read(load::MemoryReading {
         memory: load::Memory {
             total,
@@ -51,15 +54,17 @@ fn unhealthy_memory_names_its_reading_and_levels() {
     let settings = Overload::default();
     let held = machine_hold(
         sample(MemoryState::Unhealthy, Some(u64::MAX)),
-        &reading(95, Some(12.5)),
+        &reading(95, stall(12.5, 3.0)),
         &settings,
     );
     let expected = HoldCause::Memory {
         used_percent: 95,
         stall_percent: Some(12),
-        recovery: MemoryLevel {
+        full_stall_percent: Some(3),
+        opens: OpenLevels {
             used_percent: settings.recovery.memory_used_percent,
             stall_percent: settings.recovery.memory_stall_percent,
+            full_stall_percent: settings.warning.memory_stall_percent,
         },
         stop: MemoryLevel {
             used_percent: settings.memory.used_percent,
@@ -67,6 +72,47 @@ fn unhealthy_memory_names_its_reading_and_levels() {
         },
     };
     assert_eq!(held, Some(expected));
+}
+
+/// Every task's ten-second stall past its warning level holds admission
+/// while memory in use and the minute's stall read low.
+#[test]
+fn a_ten_second_stall_names_its_reading_and_its_level() {
+    let settings = Overload::default();
+    let held = machine_hold(
+        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &reading(40, stall(0.8, 4.0)),
+        &settings,
+    );
+    let Some(HoldCause::Memory {
+        full_stall_percent,
+        opens,
+        ..
+    }) = held
+    else {
+        panic!("{held:?}");
+    };
+    assert_eq!(full_stall_percent, Some(4));
+    assert_eq!(
+        opens.full_stall_percent,
+        settings.warning.memory_stall_percent
+    );
+}
+
+/// Memory reads healthy only below the warning's use level too.
+#[test]
+fn admission_opens_below_the_lower_of_the_recovery_and_warning_use() {
+    let mut settings = Overload::default();
+    settings.warning.memory_used_percent = settings.recovery.memory_used_percent - 5;
+    let held = machine_hold(
+        sample(MemoryState::Unhealthy, Some(u64::MAX)),
+        &reading(95, None),
+        &settings,
+    );
+    let Some(HoldCause::Memory { opens, .. }) = held else {
+        panic!("{held:?}");
+    };
+    assert_eq!(opens.used_percent, settings.warning.memory_used_percent);
 }
 
 #[test]

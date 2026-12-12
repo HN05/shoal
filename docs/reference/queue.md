@@ -599,9 +599,10 @@ the listing names that hold once, above the entries, with its reading and
 the entries it holds, such as `admission held: memory 95% in use (opens below
 80%, stops work at 98%), 18 entries waiting`. A memory hold names the share
 of memory in use, of the machine or of Shoal's work under its limit, whichever
-is higher, and how often tasks stalled on memory where that passed its
-recovery level. A disk hold names the least free space and the space at
-which admission opens again. The entries it holds then say only `held`.
+is higher. It also names each stall on memory that keeps admission closed,
+with the level admission opens below: how often some task stalled over the
+last minute, and how often every task stalled over the last 10 seconds. A disk
+hold names the least free space and the space at which admission opens again. The entries it holds then say only `held`.
 
 ### Why an entry waits
 
@@ -714,10 +715,12 @@ Each `entry` gives:
     times before it finished a turn, until the Unix-seconds `until`;
 - `machine` in a held entry's `wait`, where memory, disk or a missing
   reading holds every heavy start on its machine, with that hold's `cause`:
-  - `memory`, with the `used_percent` in use, the `stall_percent` of the
-    time tasks stalled on memory over the last minute where the kernel
-    reports it, and the `recovery` and `stop` levels, each with its
-    `used_percent` and `stall_percent`,
+  - `memory`, with the `used_percent` in use and, where the kernel reports
+    stall, the `stall_percent` of the last minute some task stalled on
+    memory and the `full_stall_percent` of the last 10 seconds every task
+    did. `opens` holds the levels admission opens below, under the same
+    names, and `stop` the `used_percent` and `stall_percent` at which work
+    stops,
   - `disk`, with the `free` bytes of the filesystem with the least, and the
     `warning` bytes at which admission opens again,
   - `reading`, while a memory or disk reading is missing;

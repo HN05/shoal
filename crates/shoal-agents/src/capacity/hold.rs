@@ -1,6 +1,6 @@
 use super::{Disk, HostSample, MemoryRead, MemoryState, disk};
 use crate::config::overload::Overload;
-use crate::model::{HoldCause, MemoryLevel};
+use crate::model::{HoldCause, MemoryLevel, OpenLevels};
 use crate::process::load;
 
 /// What holds every heavy start on the machine whose memory and disk
@@ -30,7 +30,7 @@ pub fn machine_hold(
 
 /// The hold of memory that `reading` shows unhealthy: the most in use and
 /// stalled of the machine's memory and the work's under its limit, against
-/// the recovery levels admission waits for and the stop levels.
+/// the levels admission opens below and the stop levels.
 fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
     let (work_memory, work_stall) = match reading.work {
         Some(load::WorkMemory::Read { memory, stall }) => (Some(memory), stall),
@@ -39,20 +39,34 @@ fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause
     let used = (std::iter::once(reading.memory).chain(work_memory))
         .map(load::Memory::used_percent)
         .fold(0.0, f64::max);
-    let stall = (reading.stall.into_iter().chain(work_stall))
-        .map(|stall| stall.some_avg60)
-        .reduce(f64::max);
+    let stalls = || reading.stall.into_iter().chain(work_stall);
+    let most = |average: fn(&load::Stall) -> f64| {
+        stalls()
+            .map(|stall| average(&stall))
+            .reduce(f64::max)
+            .map(percent)
+    };
     HoldCause::Memory {
         used_percent: percent(used),
-        stall_percent: stall.map(percent),
-        recovery: MemoryLevel {
-            used_percent: settings.recovery.memory_used_percent,
-            stall_percent: settings.recovery.memory_stall_percent,
-        },
+        stall_percent: most(|stall| stall.some_avg60),
+        full_stall_percent: most(|stall| stall.full_avg10),
+        opens: open_levels(settings),
         stop: MemoryLevel {
             used_percent: settings.memory.used_percent,
             stall_percent: settings.memory.stall_percent,
         },
+    }
+}
+
+/// The levels memory reads healthy below: the recovery levels and the
+/// warning levels alike, the warning's stall being every task's over ten
+/// seconds.
+fn open_levels(settings: &Overload) -> OpenLevels {
+    OpenLevels {
+        used_percent: (settings.recovery.memory_used_percent)
+            .min(settings.warning.memory_used_percent),
+        stall_percent: settings.recovery.memory_stall_percent,
+        full_stall_percent: settings.warning.memory_stall_percent,
     }
 }
 

@@ -80,16 +80,19 @@ pub enum EntryWait {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "cause", rename_all = "snake_case")]
 pub enum HoldCause {
-    /// Memory reads past a level, or not yet back below the `recovery`
-    /// levels admission waits for: `used_percent` of the machine's memory,
-    /// or of Shoal's work's under its limit, in use, and tasks stalled on
-    /// memory `stall_percent` of the last minute where the kernel reports
-    /// it. Work stops at the `stop` levels.
+    /// Memory reads past a level, or not yet back below the levels
+    /// admission `opens` below: `used_percent` of the machine's memory, or
+    /// of Shoal's work's under its limit, in use, and where the kernel
+    /// reports stall, some task stalled on memory `stall_percent` of the
+    /// last minute and every task `full_stall_percent` of the last ten
+    /// seconds. Work stops at the `stop` levels.
     Memory {
         used_percent: u8,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stall_percent: Option<u8>,
-        recovery: MemoryLevel,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        full_stall_percent: Option<u8>,
+        opens: OpenLevels,
         stop: MemoryLevel,
     },
     /// The filesystem with the least space has `free` bytes, below the
@@ -103,6 +106,16 @@ pub enum HoldCause {
 pub struct MemoryLevel {
     pub used_percent: u8,
     pub stall_percent: u8,
+}
+
+/// The levels memory must read below for admission to open: memory in
+/// use, some task's stall over the last minute and every task's over the
+/// last ten seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OpenLevels {
+    pub used_percent: u8,
+    pub stall_percent: u8,
+    pub full_stall_percent: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

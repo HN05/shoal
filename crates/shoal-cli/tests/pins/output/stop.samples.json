@@ -1000,7 +1000,9 @@
       },
       "machine": {
         "cause": "memory",
-        "recovery": {
+        "full_stall_percent": 4,
+        "opens": {
+          "full_stall_percent": 3,
           "stall_percent": 5,
           "used_percent": 80
         },
@@ -1033,7 +1035,8 @@
       },
       "machine": {
         "cause": "memory",
-        "recovery": {
+        "opens": {
+          "full_stall_percent": 3,
           "stall_percent": 5,
           "used_percent": 80
         },

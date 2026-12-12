@@ -2160,8 +2160,17 @@
               "const": "memory",
               "type": "string"
             },
-            "recovery": {
-              "$ref": "#/$defs/MemoryLevel"
+            "full_stall_percent": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "opens": {
+              "$ref": "#/$defs/OpenLevels"
             },
             "stall_percent": {
               "format": "uint8",
@@ -2185,7 +2194,7 @@
           "required": [
             "cause",
             "used_percent",
-            "recovery",
+            "opens",
             "stop"
           ],
           "type": "object"
@@ -2856,6 +2865,34 @@
       },
       "required": [
         "kills"
+      ],
+      "type": "object"
+    },
+    "OpenLevels": {
+      "properties": {
+        "full_stall_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stall_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "used_percent",
+        "stall_percent",
+        "full_stall_percent"
       ],
       "type": "object"
     },
