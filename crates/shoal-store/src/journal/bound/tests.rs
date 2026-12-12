@@ -95,7 +95,7 @@ fn a_space_past_the_bound_drops_its_oldest_events_of_that_kind() -> Result<()> {
     drop_past(db, &past[0])?;
     let kinds = journal::kinds(db, &"busy".into())?;
     assert_eq!(kinds.len(), 4, "{kinds:?}");
-    let pruned: i64 = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
+    let pruned = crate::log::forgotten(db, crate::log::EntryClass::Journal)?.get();
     assert_eq!(pruned, turns[1].get());
     Ok(())
 }

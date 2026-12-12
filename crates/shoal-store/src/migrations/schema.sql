@@ -2,8 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-store -E 'test(a_new_database_takes)'
 
-CREATE TABLE journal_pruned (id INTEGER NOT NULL);
-
 CREATE TABLE removed_space_files (
     space_id TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -402,8 +400,6 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
-
-INSERT INTO "journal_pruned" VALUES (0);
 
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 

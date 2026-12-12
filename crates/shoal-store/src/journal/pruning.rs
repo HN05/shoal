@@ -1,6 +1,6 @@
 //! Removing the events retention no longer keeps from the log, a batch in
-//! each write. Each removal first raises `journal_pruned` to the highest
-//! sequence number it removes, which followers read as a gap.
+//! each write. Each removal first records the highest sequence number it
+//! removes as the journal's forgotten entry, which followers read as a gap.
 use crate::log::{self, EntryClass, Sequence};
 use crate::{Read, Write};
 use anyhow::Result;
@@ -53,13 +53,13 @@ pub fn forget_shoal_before(tx: &Write<'_>, time: UnixTime) -> Result<bool> {
     mark_pruned(tx, removed)
 }
 
-/// Raise `journal_pruned` to `removed`, the last entry a removal took;
-/// whether it took one.
+/// Record `removed`, the last entry a removal took, as the journal's
+/// forgotten entry; whether it took one.
 pub(super) fn mark_pruned(tx: &Write<'_>, removed: Option<Sequence>) -> Result<bool> {
     let Some(last) = removed else {
         return Ok(false);
     };
-    tx.execute("UPDATE journal_pruned SET id=MAX(id, ?1)", [last])?;
+    log::mark_forgotten(tx, EntryClass::Journal, last)?;
     Ok(true)
 }
 

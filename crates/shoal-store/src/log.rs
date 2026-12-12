@@ -9,7 +9,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
-pub use forget::{forget_state, state_forgotten};
+pub(crate) use forget::mark_forgotten;
+pub use forget::{forget_state, forgotten};
 pub use pack::pack;
 pub(crate) use pack::pack_all;
 pub use read::{entries, entries_at, entry, first_sequence, headers, last_sequence};

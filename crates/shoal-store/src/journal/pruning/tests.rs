@@ -48,7 +48,7 @@ fn left(db: &Connection) -> Result<(Vec<Option<String>>, i64)> {
     let spaces = (journal::entries(db)?.into_iter())
         .map(|entry| entry.space.map(|space| space.as_str().to_owned()))
         .collect();
-    let pruned = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
+    let pruned = crate::log::forgotten(db, EntryClass::Journal)?.get();
     Ok((spaces, pruned))
 }
 

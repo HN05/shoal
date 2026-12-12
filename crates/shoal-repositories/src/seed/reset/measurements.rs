@@ -33,7 +33,7 @@ impl Measurements {
                 let Some(after) = after else {
                     return Ok((through, None));
                 };
-                if after < log::state_forgotten(db)? {
+                if after < log::forgotten(db, log::EntryClass::State)? {
                     return Ok((through, None));
                 }
                 let query = Query {

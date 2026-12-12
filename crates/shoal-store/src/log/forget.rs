@@ -31,20 +31,26 @@ pub(crate) fn forget_state_before(tx: &Connection, before: UnixTime) -> Result<(
         "DELETE FROM log WHERE class=?1 AND sequence<=?2",
         params![EntryClass::State, through],
     )?;
+    mark_forgotten(tx, EntryClass::State, through)
+}
+
+/// Record that retention removed the entries of `class` through
+/// `through`, unless it recorded a later one.
+pub(crate) fn mark_forgotten(tx: &Connection, class: EntryClass, through: Sequence) -> Result<()> {
     tx.execute(
         "INSERT INTO log_forgotten(class,through) VALUES (?1,?2)
             ON CONFLICT(class) DO UPDATE SET through=max(through,excluded.through)",
-        params![EntryClass::State, through],
+        params![class, through],
     )?;
     Ok(())
 }
 
-/// The last state entry retention removed, before which a reader's cursor
-/// misses changes and resyncs; [`Sequence::START`] before any.
-pub fn state_forgotten(db: &Connection) -> Result<Sequence> {
+/// The last entry of `class` retention removed, before which a reader's
+/// cursor misses changes; [`Sequence::START`] before any.
+pub fn forgotten(db: &Connection, class: EntryClass) -> Result<Sequence> {
     let through = (db.query_row(
         "SELECT through FROM log_forgotten WHERE class=?1",
-        [EntryClass::State],
+        [class],
         |row| row.get(0),
     ))
     .optional()?;

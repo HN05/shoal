@@ -3,5 +3,4 @@
 # table's values move into its record.
 
 [columns]
-journal_pruned = ["id"]
 schema_versions = ["version"]

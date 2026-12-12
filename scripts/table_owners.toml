@@ -57,7 +57,6 @@ shoal-spaces = [
 ]
 shoal-store = [
     "dictionaries",
-    "journal_pruned",
     "log",
     "log_block_kinds",
     "log_blocks",

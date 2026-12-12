@@ -26,7 +26,7 @@ impl Manager {
             ..log::Query::after(query.after, query.limit.min(LARGEST_PAGE))
         };
         let read = (self.store).read_log(move |db| {
-            refuse_forgotten(&query, log::state_forgotten(db)?)?;
+            refuse_forgotten(&query, log::forgotten(db, EntryClass::State)?)?;
             log::entries(db, &query)
         });
         read.await?.into_iter().map(entry).collect()

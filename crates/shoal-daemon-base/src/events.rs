@@ -115,7 +115,7 @@ impl Bounds {
     fn read(db: &Connection) -> Result<Self> {
         let latest = EventCursor::new(change_log::last_sequence(db)?.get());
         let oldest = change_log::first_sequence(db, EntryClass::Journal)?;
-        let pruned = db.query_row("SELECT id FROM journal_pruned", [], |row| row.get(0))?;
+        let pruned = EventCursor::new(change_log::forgotten(db, EntryClass::Journal)?.get());
         Ok(Self {
             oldest: oldest.map_or(latest.next(), |first| EventCursor::new(first.get())),
             latest,

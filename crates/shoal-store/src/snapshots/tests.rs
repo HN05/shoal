@@ -153,7 +153,10 @@ async fn retention_removes_the_state_entries_a_snapshot_holds_and_records_the_la
                 db.query_row("SELECT count(*) FROM log WHERE class='state'", [], |row| {
                     row.get(0)
                 })?;
-            Ok((crate::log::state_forgotten(db)?, kept))
+            Ok((
+                crate::log::forgotten(db, crate::log::EntryClass::State)?,
+                kept,
+            ))
         })
         .await?;
     assert_eq!((forgotten, kept), (held, 1));
