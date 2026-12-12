@@ -3,7 +3,9 @@ use shoal_protocol::subscriptions::records::{Record, Topic};
 
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{self, Daemon};
 use shoal_protocol::{
@@ -24,7 +26,7 @@ pub struct Subscription<D> {
     topics: Vec<Topic>,
     log: Option<LogTopic>,
     open_items: Vec<RepositoryId>,
-    stream: Option<Responses<BufReader<UnixStream>>>,
+    stream: Option<Responses<BufReader<Stream>>>,
     first: Option<Vec<Record>>,
 }
 
@@ -113,7 +115,7 @@ type Asked<'a> = (&'a [Topic], Option<&'a LogTopic>, &'a [RepositoryId]);
 async fn subscribe(
     daemon: &impl Daemon,
     (topics, log, open_items): Asked<'_>,
-) -> Result<(Responses<BufReader<UnixStream>>, Vec<Record>)> {
+) -> Result<(Responses<BufReader<Stream>>, Vec<Record>)> {
     let method = SubscriptionMethod::Subscribe {
         topics: topics.to_vec(),
         log: log.cloned(),
@@ -128,7 +130,7 @@ async fn subscribe(
 async fn resubscribe(
     daemon: &impl Daemon,
     asked: Asked<'_>,
-) -> Result<(Responses<BufReader<UnixStream>>, Vec<Record>)> {
+) -> Result<(Responses<BufReader<Stream>>, Vec<Record>)> {
     connection::after_restart(|| subscribe(daemon, asked)).await
 }
 

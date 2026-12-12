@@ -1,22 +1,25 @@
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::queue::WorkerStart;
-use std::time::Duration;
 
 use anyhow::Result;
-use tokio::{io::AsyncReadExt as _, sync::oneshot};
 
-use crate::connection::{Daemon, open, open_split, pages, request, stream_closed};
+use crate::connection::{Daemon, pages, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     model::{QueueEntry, QueuedPlan, Queues},
     protocol::QueueMethod,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
 };
 
-const ADMISSION_REPLY: Duration = Duration::from_secs(60);
+#[cfg(not(target_arch = "wasm32"))]
+mod admission;
+#[cfg(not(target_arch = "wasm32"))]
+mod hold;
 
-const HOLD_RETRY: Duration = Duration::from_secs(1);
+#[cfg(not(target_arch = "wasm32"))]
+pub use admission::CommandAdmission;
+#[cfg(not(target_arch = "wasm32"))]
+pub use hold::Hold;
 
 /// Queue the worker `start` describes, which the daemon resolves under its
 /// workspace's settings and starts detached once admitted, and return its
@@ -156,115 +159,6 @@ pub async fn retry(
     start: shoal_protocol::protocol::RetryStart,
 ) -> Result<QueueEntry> {
     request(daemon, QueueMethod::QueueRetry { entry, start }).await
-}
-
-/// Keeps a starting entry's slot, or a waiting entry out of admission for
-/// its holder to start, while it lives, until the entry leaves the queue.
-/// It reconnects after a daemon restart.
-pub struct Hold(tokio::task::JoinHandle<()>);
-
-impl Hold {
-    /// Returns once the daemon holds the slot, ends the entry or cannot be
-    /// reached. A daemon at its connection limit closes the hold unanswered,
-    /// so preparation waits instead of outliving the reservation.
-    pub async fn start(
-        daemon: &(impl Daemon + Clone + Send + 'static),
-        entry: &QueueEntryId,
-    ) -> Self {
-        let (settled, held) = oneshot::channel();
-        let hold = Self(tokio::spawn(keep(daemon.clone(), entry.clone(), settled)));
-        let _ = held.await;
-        hold
-    }
-}
-
-async fn keep(daemon: impl Daemon, entry: QueueEntryId, settled: oneshot::Sender<()>) {
-    let mut settled = Some(settled);
-    loop {
-        let method = QueueMethod::QueueHold {
-            entry: entry.clone(),
-        };
-        let opened = open(&daemon, method).await;
-        if !matches!(&opened, Err(error) if stream_closed(error))
-            && let Some(settled) = settled.take()
-        {
-            let _ = settled.send(());
-        }
-        if let Ok((mut stream, body)) = opened {
-            // A refusal means the agent took the slot over or the entry ended.
-            if body.into_result().is_err() {
-                return;
-            }
-            let mut closed = [0u8; 1];
-            let _ = stream.read(&mut closed).await;
-        }
-        tokio::time::sleep(HOLD_RETRY).await;
-    }
-}
-
-impl Drop for Hold {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-pub struct CommandAdmission {
-    frames: tokio::sync::mpsc::Receiver<Result<AdmissionFrame>>,
-    writer: tokio::net::unix::OwnedWriteHalf,
-}
-
-impl CommandAdmission {
-    pub async fn request(
-        daemon: &impl Daemon,
-        space: SpaceSelector,
-        command: CommandKey,
-        configured: Option<Configured>,
-        now: bool,
-        admit_as: AdmitAs,
-    ) -> Result<Self> {
-        let method = QueueMethod::AdmitCommand {
-            space,
-            command,
-            configured,
-            now,
-            admit_as,
-        };
-        let (reader, writer, body) = open_split(daemon, method, ADMISSION_REPLY).await?;
-        body.into_result()?;
-        Ok(Self {
-            frames: admission_frames(reader),
-            writer,
-        })
-    }
-
-    /// The daemon's next frame. Cancelling it, as `tokio::select!` does,
-    /// loses none.
-    pub async fn frame(&mut self) -> Result<AdmissionFrame> {
-        self.frames
-            .recv()
-            .await
-            .unwrap_or_else(|| Err(anyhow::anyhow!("the daemon closed the admission")))
-    }
-
-    pub async fn report(&mut self, report: RunReport) -> Result<()> {
-        shoal_protocol::protocol::write(&mut self.writer, &report).await
-    }
-}
-
-fn admission_frames(
-    mut reader: tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>,
-) -> tokio::sync::mpsc::Receiver<Result<AdmissionFrame>> {
-    let (sender, receiver) = tokio::sync::mpsc::channel(4);
-    tokio::spawn(async move {
-        loop {
-            let frame = shoal_protocol::protocol::read(&mut reader).await;
-            let failed = frame.is_err();
-            if sender.send(frame).await.is_err() || failed {
-                break;
-            }
-        }
-    });
-    receiver
 }
 
 #[cfg(test)]

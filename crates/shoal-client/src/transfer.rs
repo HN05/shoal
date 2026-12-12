@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 
 use crate::connection::{Daemon, Prepared, open_buffered, request};
 use shoal_protocol::space_names::SpaceSelector;
@@ -284,7 +283,7 @@ pub async fn import_streamed(
 /// it. Returns the error reading `package`, and the answer.
 async fn exchange(
     package: &mut (impl AsyncRead + Unpin),
-    stream: BufReader<UnixStream>,
+    stream: BufReader<impl AsyncRead + AsyncWrite>,
 ) -> (Result<()>, Result<protocol::Response>) {
     let (answering, mut sending) = tokio::io::split(stream);
     let mut answering = BufReader::new(answering);

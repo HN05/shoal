@@ -1,7 +1,7 @@
 use std::time::Duration;
 
+use crate::clock::sleep;
 use anyhow::Result;
-use tokio::time::sleep;
 
 use crate::connection::{Daemon, Prepared, request};
 use shoal_protocol::space_names::SpaceSelector;

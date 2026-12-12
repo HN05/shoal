@@ -2,10 +2,10 @@ pub mod events;
 mod follow;
 
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
-use shoal_protocol::env::Environment;
 use shoal_protocol::transcripts::{
     FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, has_transcript, locate,
 };
+use shoal_protocol::{env::Environment, paths::Paths};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -24,13 +24,20 @@ pub async fn space_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Resul
     request(daemon, SpaceMethod::SpaceSessions { space }).await
 }
 
+/// The paths of the daemon on this machine, whose files hold its sessions'
+/// transcripts.
+fn local_paths(daemon: &impl Daemon) -> Result<Paths> {
+    (daemon.endpoint().local().cloned())
+        .context("a session's transcript is read on its own machine, not through a gateway")
+}
+
 pub async fn space_transcripts(
     daemon: &impl Daemon,
     space: SpaceId,
     inherited: &Environment,
 ) -> Result<Vec<Transcript>> {
     let sessions = space_sessions(daemon, SpaceSelector::id(&space)).await?;
-    let paths = daemon.paths().clone();
+    let paths = local_paths(daemon)?;
     let inherited = inherited.clone();
     tokio::task::spawn_blocking(move || locate((&paths, &space), &sessions, &inherited))
         .await
@@ -48,7 +55,7 @@ pub async fn session_transcript(
     session: &AgentSessionId,
 ) -> Result<Option<bool>> {
     let sessions = space_sessions(daemon, SpaceSelector::id(&space)).await?;
-    let paths = daemon.paths().clone();
+    let paths = local_paths(daemon)?;
     let (agent, session, inherited) = (agent.clone(), session.clone(), inherited.clone());
     let had = move || {
         let process = (&paths, &space, &inherited);

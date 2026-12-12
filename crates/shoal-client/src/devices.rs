@@ -1,3 +1,4 @@
+use crate::connection::{self, Daemon, Stream, request};
 use anyhow::Result;
 use shoal_protocol::{
     devices::{
@@ -6,9 +7,6 @@ use shoal_protocol::{
     },
     protocol::{self, DeviceMethod, Request},
 };
-use tokio::net::UnixStream;
-
-use crate::connection::{Daemon, request};
 
 /// Every client that reaches Shoal through a gateway, with its devices.
 pub async fn list(daemon: &impl Daemon) -> Result<Vec<ClientDevices>> {
@@ -64,8 +62,8 @@ pub async fn renew_connection(
 /// The connection that carries `relayed`, a device's request the gateway
 /// passes on as it came but for its pass, for the gateway to pass on the
 /// rest of the connection both ways.
-pub async fn open_relayed(daemon: &impl Daemon, relayed: &Request) -> Result<UnixStream> {
-    let mut stream = crate::connection::connect(daemon.paths()).await?;
+pub async fn open_relayed(daemon: &impl Daemon, relayed: &Request) -> Result<Stream> {
+    let mut stream = connection::connect(daemon.endpoint()).await?;
     protocol::write(&mut stream, relayed).await?;
     Ok(stream)
 }

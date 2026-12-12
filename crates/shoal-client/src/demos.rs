@@ -1,12 +1,16 @@
+#[cfg(not(target_arch = "wasm32"))]
 mod forwarding;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub use forwarding::{Forward, forward, start_viewer};
 use shoal_protocol::attaching::Terminal;
 use shoal_protocol::demos::{DemoUse, Kind, Running, Start};
 use shoal_protocol::sessions::Origin;
 
 use anyhow::{Result, bail};
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::attaching::{Keys, Screen, split};
 use crate::connection::{Daemon, Prepared, await_reply, open_buffered, request};
@@ -87,7 +91,7 @@ pub async fn stop(
 /// connection to a `server` or `web` demo's port does.
 pub struct DemoStream {
     pub demo: Running,
-    pub connection: BufReader<UnixStream>,
+    pub connection: BufReader<Stream>,
 }
 
 /// Fails at once when the daemon refuses, as for a demo outside the

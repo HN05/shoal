@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, ffi::OsString};
 use anyhow::{Context as _, Result};
 
 use crate::{
-    client::connection::{CommandPaths, Daemon},
+    client::connection::CommandPaths,
     config::{Config, Effective, repo::ConfigLayers},
     model::{PortReservation, Repository, Space},
     protocol::ConfigTarget,
@@ -12,17 +12,17 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The settings that apply to `target` after every layer.
-pub async fn of(daemon: &impl Daemon, target: ConfigTarget) -> Result<Effective> {
+pub async fn of(daemon: &CommandPaths, target: ConfigTarget) -> Result<Effective> {
     Ok(configuration(daemon, target).await?.1)
 }
 
 /// The global config read at launch and the settings it yields for `target`.
 pub async fn configuration(
-    daemon: &impl Daemon,
+    daemon: &CommandPaths,
     target: ConfigTarget,
 ) -> Result<(Config, Effective)> {
     let layers: ConfigLayers = crate::client::config::config_layers(daemon, target).await?;
-    crate::config::configuration(daemon.paths(), &layers)
+    crate::config::configuration(daemon, &layers)
 }
 
 /// The variables `[env]` and the temporary directory of `space`, a

@@ -9,7 +9,7 @@ use tokio::{
     time::timeout,
 };
 
-use crate::connection::{Daemon, Prepared, is_unreachable, open_split, request, stream_closed};
+use crate::connection::{Daemon, Prepared, is_unreachable, open_split_by, request, stream_closed};
 use shoal_protocol::{
     executions::ExecutionKind,
     paths::Paths,
@@ -28,7 +28,8 @@ pub async fn execute(
     execute: ExecutionMethod,
     limit: Duration,
 ) -> anyhow::Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf, Body)> {
-    open_split(daemon, execute, limit).await
+    let split = |stream: crate::connection::Stream| Ok(stream.into_socket()?.into_split());
+    open_split_by(daemon, execute, limit, split).await
 }
 
 pub enum Reattached {

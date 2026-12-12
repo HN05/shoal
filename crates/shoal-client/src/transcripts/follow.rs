@@ -5,7 +5,9 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     transcripts::FollowedSession,
 };
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{self, Daemon, open_buffered};
 
@@ -45,7 +47,7 @@ pub(crate) struct Follow<D, R: Reading> {
     /// The session it was asked for, none for the space's current one.
     named: Option<AgentSessionId>,
     reading: R,
-    responses: Option<Responses<BufReader<UnixStream>>>,
+    responses: Option<Responses<BufReader<Stream>>>,
     session: FollowedSession,
     cursor: R::Cursor,
     first: Option<FollowedSession>,
@@ -150,7 +152,7 @@ impl<D: Daemon, R: Reading> Follow<D, R> {
 async fn open(
     daemon: &impl Daemon,
     method: SpaceMethod,
-) -> Result<(Responses<BufReader<UnixStream>>, FollowedSession)> {
+) -> Result<(Responses<BufReader<Stream>>, FollowedSession)> {
     let (stream, body) = open_buffered(daemon, method).await?;
     match body {
         Body::FollowedSession(followed) => Ok((Responses::new(stream), followed)),

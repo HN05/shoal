@@ -2,7 +2,9 @@ use shoal_protocol::events::{EventCursor, EventItem};
 
 use anyhow::{Context, Result};
 
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{Daemon, open_buffered, reconnect, stream_closed};
 use shoal_protocol::protocol::{self, Body, Response, SpaceMethod};
@@ -11,7 +13,7 @@ use shoal_protocol::protocol::{self, Body, Response, SpaceMethod};
 /// of the retained events, then with `follow` each new one as it happens,
 /// across daemon restarts.
 pub struct Events {
-    reader: BufReader<UnixStream>,
+    reader: BufReader<Stream>,
     follow: bool,
     cursor: Option<EventCursor>,
 }

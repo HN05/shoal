@@ -5,7 +5,9 @@ use shoal_protocol::{
     protocol::{Body, DiffMethod, Operation, RepoTarget, Responses},
     space_names::SpaceSelector,
 };
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::{
     connection::{Daemon, Prepared, Sendable, open_buffered},
@@ -23,7 +25,7 @@ pub fn conflicts(workspace: SpaceSelector, target: Option<String>) -> Prepared<C
 }
 
 pub struct Diff {
-    responses: Responses<BufReader<UnixStream>>,
+    responses: Responses<BufReader<Stream>>,
     first: Option<Body>,
 }
 

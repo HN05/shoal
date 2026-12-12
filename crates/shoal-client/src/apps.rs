@@ -9,7 +9,9 @@ use shoal_protocol::{
     },
     protocol::{self, AppMethod, Body, ConfigTarget, ErrorCode, RemoteError, Responses},
 };
-use tokio::{io::BufReader, net::UnixStream};
+use tokio::io::BufReader;
+
+use crate::connection::Stream;
 
 use crate::connection::{self, Daemon, pages, request};
 
@@ -103,7 +105,7 @@ pub enum Watched {
 pub struct Watch<D> {
     daemon: D,
     watched: (AppName, AppScope, KeyPrefix),
-    stream: Option<Responses<BufReader<UnixStream>>>,
+    stream: Option<Responses<BufReader<Stream>>>,
     first: Option<Vec<Entry>>,
 }
 
@@ -162,7 +164,7 @@ impl<D: Daemon> Watch<D> {
 async fn watch(
     daemon: &impl Daemon,
     (app, scope, prefix): &(AppName, AppScope, KeyPrefix),
-) -> Result<(Responses<BufReader<UnixStream>>, Vec<Entry>)> {
+) -> Result<(Responses<BufReader<Stream>>, Vec<Entry>)> {
     let method = AppMethod::WatchAppEntries {
         app: app.clone(),
         scope: *scope,
