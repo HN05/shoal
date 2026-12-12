@@ -97,14 +97,11 @@ fn authorize_url(sign_in: &SignIn, secrets: &Secrets) -> String {
 fn code_of(redirect: &str, returned: &str, state: &str) -> Result<String> {
     let returned = url::Url::parse(returned)
         .with_context(|| format!("the sign-in returned to {returned}, which is no URL"))?;
-    let mut address = returned.clone();
-    address.set_query(None);
-    address.set_fragment(None);
     let redirect_url = url::Url::parse(redirect)
         .with_context(|| format!("the sign-in's redirect {redirect} is no URL"))?;
     ensure!(
-        address == redirect_url,
-        "the sign-in returned to {address}, not {redirect}"
+        returned_to(&redirect_url, &returned),
+        "the sign-in returned to {returned}, not {redirect}"
     );
     let query: HashMap<String, String> = returned.query_pairs().into_owned().collect();
     ensure!(
@@ -119,6 +116,26 @@ fn code_of(redirect: &str, returned: &str, state: &str) -> Result<String> {
         .get("code")
         .cloned()
         .context("the sign-in returned without a code")
+}
+
+/// The parameters a sign-in's answer adds to the redirect's query.
+const ANSWER_FIELDS: [&str; 4] = ["code", "state", "error", "error_description"];
+
+/// Whether `returned` is `redirect` with a sign-in's answer added to its
+/// query, which keeps the redirect's own parameters.
+fn returned_to(redirect: &url::Url, returned: &url::Url) -> bool {
+    let address = |url: &url::Url| {
+        let mut address = url.clone();
+        address.set_query(None);
+        address.set_fragment(None);
+        address
+    };
+    let own = |url: &url::Url| -> Vec<(String, String)> {
+        (url.query_pairs().into_owned())
+            .filter(|(name, _)| !ANSWER_FIELDS.contains(&name.as_str()))
+            .collect()
+    };
+    address(redirect) == address(returned) && own(redirect) == own(returned)
 }
 
 /// The form that exchanges `code` for the device's tokens.
