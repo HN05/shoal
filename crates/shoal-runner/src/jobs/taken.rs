@@ -67,7 +67,7 @@ impl Runner {
         let linked = self
             .link_job(daemon, &forge, &job.repository_id, taken_job, taken_run)
             .await?;
-        let mut record = with_claimed_bound(linked, &job.job);
+        let mut record = super::bounds::with_bound_of(linked, &job.job);
         // Recorded first, so stopping the job cancels the run it belongs
         // to whatever fails next.
         self.record_taken_job(&job.id, &record).await?;
@@ -88,7 +88,7 @@ impl Runner {
         match forge.runner_job(&account, took.run, runner).await {
             Ok(Some(taken)) => {
                 record.job = taken;
-                record = with_claimed_bound(record, &job.job);
+                record = super::bounds::with_bound_of(record, &job.job);
                 self.record_taken_job(&job.id, &record).await?;
             }
             Ok(None) => {}
@@ -141,15 +141,3 @@ impl Runner {
             .await
     }
 }
-
-/// `taken`, the job a runner took, with the lower bound of `claimed`, the
-/// job it was registered for, where it is that job: of the same run and
-/// name. A bound belongs to its job alone.
-fn with_claimed_bound(mut taken: QueuedJob, claimed: &QueuedJob) -> QueuedJob {
-    let same = taken.job.run == claimed.job.run && taken.job.name == claimed.job.name;
-    taken.lower_bound = claimed.lower_bound.filter(|_| same);
-    taken
-}
-
-#[cfg(test)]
-mod tests;

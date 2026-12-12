@@ -169,3 +169,36 @@ async fn the_runner_runs_a_job_whose_labels_it_has_whatever_its_room() {
     let elsewhere = (manager.runner).runs_pooled_job(&**manager, "elsewhere", &job);
     assert!(!elsewhere.await.unwrap(), "a repository this machine lacks");
 }
+
+#[tokio::test]
+async fn a_claimed_job_keeps_the_lower_bound_it_carried_into_its_claim() {
+    let fixture = fixture(vec![job("h1", 4, 1)], "").await;
+    let manager = &fixture.manager;
+    // The job as the fixture's forge lists it, which the pool hands on.
+    refresh_waiting_jobs(manager).await;
+    let listed = job_entries(manager).await.remove(0);
+    let space = listed.space_id.clone().unwrap();
+    assert!(manager.runner.drop_claimed_job(&space).await.unwrap());
+    let bounded = QueuedJob {
+        lower_bound: Some(12 << 30),
+        ..*listed.job.unwrap()
+    };
+    let task = pooled(&fixture, bounded, ("pooled-job", 42)).await;
+    let entry = manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+
+    let started = manager
+        .agents
+        .queue_start(&**manager, entry.as_str(), false);
+    assert_eq!(started.await.unwrap().state, QueueState::Starting);
+    let admitted = admitted_jobs(manager).await;
+    assert_eq!(admitted.len(), 1, "{admitted:?}");
+    claim_job(manager, &admitted[0]).await;
+
+    let claimed = manager.runner.claimed_jobs().await.unwrap();
+    let bounds: Vec<_> = claimed.iter().map(|claim| claim.job.lower_bound).collect();
+    assert_eq!(bounds, [Some(12 << 30)]);
+}

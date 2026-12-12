@@ -14,24 +14,25 @@ fn job(run: u64, name: &str, lower_bound: Option<u64>) -> QueuedJob {
 }
 
 #[test]
-fn the_job_a_runner_was_registered_for_keeps_its_bound() {
-    let claimed = job(7, "rust", Some(12));
+fn a_record_of_the_same_job_keeps_its_bound() {
+    let carried = job(7, "rust", Some(12));
 
-    let taken = with_claimed_bound(job(7, "rust", None), &claimed);
-
-    assert_eq!(taken.lower_bound, Some(12));
+    assert_eq!(
+        with_bound_of(job(7, "rust", None), &carried).lower_bound,
+        Some(12)
+    );
 }
 
 #[test]
-fn another_job_a_runner_took_takes_no_bound() {
-    let claimed = job(7, "rust", Some(12));
+fn another_job_takes_no_bound() {
+    let carried = job(7, "rust", Some(12));
 
     assert_eq!(
-        with_claimed_bound(job(8, "rust", Some(4)), &claimed).lower_bound,
+        with_bound_of(job(8, "rust", Some(4)), &carried).lower_bound,
         None
     );
     assert_eq!(
-        with_claimed_bound(job(7, "docs", Some(4)), &claimed).lower_bound,
+        with_bound_of(job(7, "docs", Some(4)), &carried).lower_bound,
         None
     );
 }

@@ -19,6 +19,7 @@ use shoal_protocol::model::RunnerLabels;
 use shoal_store::State;
 
 mod backend;
+mod bounds;
 mod cancels;
 pub(crate) mod claimed;
 mod claims;
