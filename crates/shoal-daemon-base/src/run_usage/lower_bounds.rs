@@ -18,9 +18,14 @@ pub fn expected_job_memory(
     repository: &RepositoryId,
     job: &QueuedJob,
 ) -> Option<Estimate> {
+    job_estimate(&Stored { state, repository }, job)
+}
+
+/// What a run of `job` is expected to use, from `runs`, as
+/// [`expected_job_memory`] says.
+pub(super) fn job_estimate<R: Runs + ?Sized>(runs: &R, job: &QueuedJob) -> Option<Estimate> {
     let key = RunKey::ci_job(job);
-    let stored = Stored { state, repository };
-    estimates::estimate(&bounded(&stored, &key, job.lower_bound), &key)
+    estimates::estimate(&bounded(runs, &key, job.lower_bound), &key)
 }
 
 /// The bytes a run of the CI job `job` in `repository` needs at least once
@@ -34,9 +39,18 @@ pub fn lower_bound_after_stop(
     job: &QueuedJob,
     peak: u64,
 ) -> Option<u64> {
+    bound_after_stop(&Stored { state, repository }, job, peak)
+}
+
+/// What a run of `job` needs at least once protection stopped one that
+/// reached `peak`, from `runs`, as [`lower_bound_after_stop`] says.
+pub(super) fn bound_after_stop<R: Runs + ?Sized>(
+    runs: &R,
+    job: &QueuedJob,
+    peak: u64,
+) -> Option<u64> {
     let key = RunKey::ci_job(job);
-    let stored = Stored { state, repository };
-    let runs = bounded(&stored, &key, job.lower_bound);
+    let runs = bounded(runs, &key, job.lower_bound);
     let admitted = estimates::estimate(&runs, &key).map(|estimate| estimate.memory);
     let stopped = Latest {
         runs: &runs,

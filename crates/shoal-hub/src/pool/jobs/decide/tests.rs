@@ -425,3 +425,5 @@ fn a_pooled_job_takes_only_a_bound_above_its_own() {
     assert_eq!(rerun_bounds(&report, &bounds, |_| Some(12)), []);
     assert_eq!(rerun_bounds(&report, &bounds, |_| Some(8)), [("h1", 12)]);
 }
+
+mod rerun_bounds;

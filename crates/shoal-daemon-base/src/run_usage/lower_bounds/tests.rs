@@ -138,3 +138,5 @@ fn a_stop_past_the_bound_the_job_carries_raises_it() {
 
     assert_eq!(after_stop(db, Some(12 * GIB), past), Some(past));
 }
+
+mod properties;
