@@ -320,8 +320,8 @@ module membership {
   // its key, which the machine answers (`refusal_proof`). The machine
   // follows the hub in the background (`Hub::refused`,
   // `follow_hub_meanwhile`): it takes the hub's release as the latest it
-  // follows, and downloads it where that reads its state, after any follow
-  // that runs.
+  // follows, whether it reads its state or not, and downloads it where it
+  // does, after any follow that runs.
   action refuseVersion = all {
     opening(st.link) != NO_MEMBER,
     not(takes(st.running, st.hub)),
@@ -332,7 +332,7 @@ module membership {
       link: if (st.revoked.contains(m)) Down else Answering(m),
       follow: if (follows_ and st.follow == NoFollow) followed else st.follow,
       queued: if (follows_ and st.follow != NoFollow) followed else st.queued,
-      latest: if (follows_) st.hub else st.latest,
+      latest: st.hub,
     },
   }
 
@@ -690,6 +690,25 @@ module membership {
       .then(restartHub(2))
       .then(connects)
       .expect(st.link == Served(1) and st.installed == 3 and st.running == 2 and invariants)
+
+  // #5169: a refusal for a release the machine cannot read supersedes the
+  // follow under way too, which installs nothing.
+  run anUnreadableReleaseSupersedesTheFollowTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(followsTheHub)
+      .then(connects)
+      .then(restartHub(3))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(restartHub(1))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(holdFollow)
+      .then(installFollowed)
+      .expect(st.installed == 2 and invariants)
 
   // #5169: a follow that a later refusal superseded installs nothing, and
   // the later one installs its release.
