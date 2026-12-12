@@ -20,20 +20,13 @@ impl AgentEvent {
             Self::Restart if state.agent == AgentStage::Restarting => Verdict::CheckEffects,
             Self::Restart => present(restartable(&state.agent)),
             Self::Resume => resume(space, state.runs()),
-            Self::IdleSleep | Self::ProtectBetweenTurns => {
-                present(self.accepts_turn(state.agent.turn()))
-            }
+            Self::IdleSleep | Self::ProtectBetweenTurns => present(idle_turn(state.agent.turn())),
         }
     }
+}
 
-    pub fn accepts_turn(self, turn: Option<AgentState>) -> bool {
-        match self {
-            Self::IdleSleep | Self::ProtectBetweenTurns => turn == Some(AgentState::Idle),
-            Self::Restart => turn.is_some(),
-            Self::Resume => turn == Some(AgentState::Idle),
-            Self::Stop => true,
-        }
-    }
+pub fn idle_turn(turn: Option<AgentState>) -> bool {
+    turn == Some(AgentState::Idle)
 }
 
 pub fn restartable(agent: &AgentStage) -> bool {
@@ -89,7 +82,7 @@ pub fn resume(space: &Space, runs: bool) -> Verdict {
         );
     }
     let state = &space.space_state;
-    if AgentEvent::Resume.accepts_turn(state.agent.turn()) {
+    if idle_turn(state.agent.turn()) {
         return Verdict::CheckEffects;
     }
     present(

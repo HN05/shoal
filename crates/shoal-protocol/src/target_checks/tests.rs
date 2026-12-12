@@ -200,3 +200,32 @@ fn an_idle_report_is_required_for_between_turn_stops() {
         }
     }
 }
+
+#[test]
+fn a_chat_without_a_repository_cannot_become_a_workspace() {
+    let verdict = TargetCheck::Convert(Conversion::Workspace).judge(&chat());
+    let Verdict::Refused(StateReason::NoRepository, error) = verdict else {
+        panic!("{verdict:?}");
+    };
+    assert!(error.to_string().contains("repository"), "{error}");
+}
+
+#[test]
+fn a_missing_observation_cannot_authorize_a_request() {
+    for check in [TargetCheck::SessionSpace, TargetCheck::DirectorySpace] {
+        let verdict = check.judge(&chat());
+        assert!(matches!(verdict, Verdict::Needs(_)), "{verdict:?}");
+        assert!(verdict.require().is_err());
+    }
+}
+
+#[test]
+fn force_allows_absorption_of_unfinished_work() {
+    let space = workspace(WorkspaceState::Ready);
+    let absorb = |force| TargetCheck::Lifecycle(LifecycleEvent::Absorb { force }).judge(&space);
+    assert!(matches!(
+        absorb(false),
+        Verdict::Refused(StateReason::Unfinished, _)
+    ));
+    assert!(matches!(absorb(true), Verdict::Accepted));
+}

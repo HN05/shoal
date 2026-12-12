@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Result, bail, ensure};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
-use shoal_protocol::state::WorkspaceState;
+use shoal_protocol::target_checks::ready_record;
 
 use crate::State;
 use crate::repositories::{RepositoryState, repository_state};
@@ -66,15 +66,13 @@ pub fn require_ready(state: &State, workspace_id: &SpaceId) -> Result<()> {
     ) else {
         bail!("no workspace {workspace_id}");
     };
-    match workspace.state {
-        WorkspaceState::Ready => Ok(()),
-        state => Err(not_ready(
-            space.number.unwrap_or_default(),
-            workspace_id,
-            &space.record.name,
-            state,
-        )),
-    }
+    ready_record(
+        space.number.unwrap_or_default(),
+        workspace_id,
+        &space.record.name,
+        workspace.state,
+    )
+    .require()
 }
 
 pub use shoal_protocol::target_checks::not_ready;

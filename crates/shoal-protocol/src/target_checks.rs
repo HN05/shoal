@@ -4,7 +4,7 @@ pub use conversion::Conversion;
 pub mod lifecycle;
 pub use lifecycle::LifecycleEvent;
 mod agents;
-pub use agents::{AgentEvent, bulk_stop, restartable, resume};
+pub use agents::{AgentEvent, bulk_stop, idle_turn, restartable, resume};
 mod completion;
 use crate::space_names::SpaceName;
 pub use completion::CompletionEvent;
@@ -198,9 +198,21 @@ fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdic
 
 /// A handler that read the state again under a lock asks this too.
 pub fn ready<P: RepositoryPart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+    ready_record(workspace.number, &workspace.id, &workspace.name, state)
+}
+
+pub fn ready_record(
+    number: SpaceNumber,
+    id: &SpaceId,
+    name: &SpaceName,
+    state: WorkspaceState,
+) -> Verdict {
     match state {
         WorkspaceState::Ready => Verdict::Accepted,
-        state => not_ready_verdict(workspace, state),
+        state => Verdict::Refused(
+            StateReason::NotReady(state),
+            not_ready(number, id, name, state),
+        ),
     }
 }
 
