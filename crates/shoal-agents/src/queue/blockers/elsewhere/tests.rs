@@ -35,10 +35,10 @@ fn a_space_elsewhere_clears_once_its_machine_records_it_done() {
     let working = listed("working", false, false);
     let done = listed("done", false, true);
     assert!(matches!(
-        progress(&id, Ok(Some(&working))),
+        progress(&id, Ok(Found::Listed(&working))),
         Progress::Waiting(_)
     ));
-    let cleared = progress(&id, Ok(Some(&done)));
+    let cleared = progress(&id, Ok(Found::Listed(&done)));
     assert!(matches!(cleared, Progress::Done(_)));
     assert_eq!(name(&cleared), Some("done"));
 }
@@ -48,7 +48,7 @@ fn a_pooled_space_is_not_done() {
     let pooled = listed("pooled", true, true);
     let id = SpaceId::generate();
     assert!(matches!(
-        progress(&id, Ok(Some(&pooled))),
+        progress(&id, Ok(Found::Listed(&pooled))),
         Progress::Waiting(_)
     ));
 }
@@ -56,7 +56,23 @@ fn a_pooled_space_is_not_done() {
 #[test]
 fn a_space_the_directory_lists_nowhere_leaves_nothing_to_wait_for() {
     let id = SpaceId::generate();
-    assert!(matches!(progress(&id, Ok(None)), Progress::Complete));
+    assert!(matches!(
+        progress(&id, Ok(Found::Nowhere)),
+        Progress::Complete
+    ));
+}
+
+#[test]
+fn a_space_another_machine_claimed_before_its_first_report_waits_under_its_id() {
+    let id = SpaceId::generate();
+    let claimed = Claimed {
+        machine: "desk".to_owned().into(),
+        space: id.clone(),
+        number: None,
+    };
+    let waiting = progress(&id, Ok(Found::Claimed(&claimed)));
+    assert!(matches!(waiting, Progress::Waiting(_)));
+    assert_eq!(name(&waiting), Some(id.as_str()));
 }
 
 #[test]
