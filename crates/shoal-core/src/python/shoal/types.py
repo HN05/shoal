@@ -8638,6 +8638,7 @@ AlertKind = Literal[
     "thread_invited",
     "pull_opening_ended",
     "command_ended",
+    "seed_image_differs",
 ]
 Allowed = Literal["deny", "direct"]
 Approvals = Union[ApprovalRequest, List[ApprovalRequest]]

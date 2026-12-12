@@ -589,11 +589,12 @@ The job runs in its own space, without a worktree, as
 A job with `runs-on: [shoal, docker]` runs in a Shoal workspace, as a
 `shoal` job does, with its steps in its `container:` image, else in
 `runner.default_image`. The image needs only its toolchain and `/bin/sh`.
-The workspace starts from the [seed](setup.md#build-in-an-image) that
-`[setup.seed] image` builds in the job's image, while the image's ID is the
-one the seed was built in, and otherwise without a seed. A job whose image
-differs from `[setup.seed] image`, by name, tells you so once for each pair
-of names.
+The workspace starts from the [seed](setup.md#build-in-an-image) built in
+`[setup.seed] image`, while that image's ID is the one the seed was built in,
+and otherwise without a seed. Shoal cannot see a job's own image before the
+job starts, so a job in another image may start from outputs that do not fit
+it. Shoal tells you of such a job, by its image's name, once for each pair of
+names.
 
 Shoal mounts the workspace, the repository's Git directory, its shared caches
 and the job's `TMPDIR` into every container of the job, each at its host

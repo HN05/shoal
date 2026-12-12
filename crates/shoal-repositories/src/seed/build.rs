@@ -59,19 +59,16 @@ pub struct Previous {
 }
 
 impl Build {
-    /// The build `seed` and `presets` describe for the seed worktree, or
-    /// `None` when they name neither a command nor a preset.
+    /// The build `seed` and `presets` describe for the seed worktree, if
+    /// the seed builds.
     pub fn of(seed: &Seed, presets: &[Preset], worktree: &Path) -> Option<Self> {
-        let building: Vec<_> = presets
-            .iter()
-            .copied()
-            .filter(|preset| !preset.seed_commands().is_empty())
-            .collect();
-        match &seed.command {
-            Some(command) => Some(Self::Script(worktree.join(command))),
-            None if building.is_empty() => None,
-            None => Some(Self::Presets(building)),
+        if !seed.builds(presets) {
+            return None;
         }
+        Some(match &seed.command {
+            Some(command) => Self::Script(worktree.join(command)),
+            None => Self::Presets(Seed::building_presets(presets)),
+        })
     }
 
     /// The commands that name each preset's toolchain.

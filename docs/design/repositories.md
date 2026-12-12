@@ -367,8 +367,8 @@ on the host, for the machine's own workspaces. One machine keeps one seed per
 repository, so where the seed builds in an image, workspaces on the host
 start without one.
 
-Once a job's container exists, Shoal compares the job's image with
-`[setup.seed] image` by name, in full, and tells the user of a difference
+Once a job's container exists in a repository that builds a seed, Shoal
+compares the job's image with `[setup.seed] image` by name, in full, and tells the user of a difference
 once per pair of names while the daemon runs. It compares names, not IDs: a
 tag pushed again alerts nobody, since the seed rebuilds for it.
 

@@ -185,7 +185,8 @@
         "revert_ended",
         "thread_invited",
         "pull_opening_ended",
-        "command_ended"
+        "command_ended",
+        "seed_image_differs"
       ],
       "type": "string"
     },

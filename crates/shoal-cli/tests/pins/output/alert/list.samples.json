@@ -709,6 +709,15 @@
   {
     "created_at": 1795900780,
     "id": 16,
+    "kind": "seed_image_differs",
+    "message": "message seed_image_differs",
+    "read": false,
+    "sender": "space",
+    "seq": 1016
+  },
+  {
+    "created_at": 1795900780,
+    "id": 16,
     "kind": "command_ended",
     "message": "message command_ended",
     "read": false,

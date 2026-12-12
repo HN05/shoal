@@ -28,6 +28,7 @@ mod costs;
 mod disk;
 mod ends;
 mod held_back;
+mod images;
 mod jobserver;
 mod linked;
 mod listing;
@@ -146,6 +147,8 @@ pub struct Runners {
     waiting_read: Mutex<Option<Instant>>,
     /// The waiting jobs this machine's polls reported to the hub's pool.
     reported: reports::ReportedJobs,
+    /// The images of the jobs in their workspace's containers.
+    images: images::JobImages,
     /// Why the runner last told the user it left a job to other runners.
     held_back_told: Mutex<Option<shoal_daemon_base::containers::NoWorkspaceContainers>>,
     /// The runs of the running jobs, by queue entry.

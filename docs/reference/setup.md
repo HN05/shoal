@@ -390,10 +390,12 @@ snapshot records the image's ID.
 A build in an image of another ID, or after one on the host, runs a full
 `cargo clean` first, as a toolchain update does.
 
-A seed built in an image serves only `[shoal, docker]` jobs whose image's ID
-is the snapshot's. Workspaces on the host, agents' and `shoal` jobs' alike,
-start without it. When a job's image differs from the one
-`[setup.seed] image` names, Shoal tells you once for each pair of names.
+A seed built in an image serves only `[shoal, docker]` jobs, while the
+configured image's ID is the snapshot's. Workspaces on the host, agents' and
+`shoal` jobs' alike, start without it. Shoal cannot see a job's own image
+before the job starts, so a job in another image may start from outputs that
+do not fit it. Shoal tells you of such a job with a `seed_image_differs` alert,
+once for each pair of image names.
 
 ### Snapshots
 

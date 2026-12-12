@@ -1,4 +1,4 @@
-use crate::config::options::Options;
+use crate::config::{options::Options, presets::Preset};
 
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,28 @@ pub struct Seed {
     pub image: Option<String>,
 }
 
+impl Setup {
+    pub fn builds_seed(&self) -> bool {
+        self.seed
+            .builds(self.presets.as_deref().unwrap_or_default())
+    }
+}
+
 impl Seed {
+    /// Whether this seed builds, under `presets`: by its own command, or
+    /// by a preset with seed commands.
+    pub fn builds(&self, presets: &[Preset]) -> bool {
+        self.command.is_some() || !Self::building_presets(presets).is_empty()
+    }
+
+    /// The presets of `presets` whose seed commands build a seed that has
+    /// no command of its own.
+    pub fn building_presets(presets: &[Preset]) -> Vec<Preset> {
+        (presets.iter().copied())
+            .filter(|preset| !preset.seed_commands().is_empty())
+            .collect()
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         if let Some(image) = &self.image {
             ensure!(
@@ -75,3 +96,6 @@ pub(super) fn inside_worktree(path: &str) -> bool {
             |component| matches!(component, std::path::Component::Normal(name) if name != ".git"),
         )
 }
+
+#[cfg(test)]
+mod tests;

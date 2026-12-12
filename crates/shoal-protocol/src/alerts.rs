@@ -97,6 +97,7 @@ states!(AlertKind: Variants {
     ThreadInvited => "thread_invited",
     PullOpeningEnded => "pull_opening_ended",
     CommandEnded => "command_ended",
+    SeedImageDiffers => "seed_image_differs",
 });
 
 states!(Sender {

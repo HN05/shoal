@@ -64,3 +64,16 @@ fn a_removal_deletes_the_named_volumes_and_the_job_s_own_networks() {
         }
     );
 }
+
+#[test]
+fn a_job_s_steps_run_in_the_container_its_services_and_steps_are_named_after() {
+    let listed = listed(json!([
+        {"Id": "service", "Names": ["/TASK-1_JOB-rust_postgres"], "Image": "postgres:16"},
+        {"Id": "job", "Names": ["/TASK-1_JOB-rust"], "Image": "rust:1.85"},
+        {"Id": "step", "Names": ["/TASK-1_JOB-rust_STEP-lint"], "Image": "alpine"},
+    ]));
+    let containers: Vec<&Listed> = listed.iter().collect();
+    let job = job_container(&containers).unwrap();
+    assert_eq!((job.id.as_str(), job.image.as_str()), ("job", "rust:1.85"));
+    assert!(job_container(&[]).is_none());
+}

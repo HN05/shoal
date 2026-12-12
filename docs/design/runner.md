@@ -249,8 +249,9 @@ reports.
 
 Only Linux runs such a job for now. On a Mac, bind mounts through Docker
 Desktop's VM make a large build tree slow. The job starts from the seed
-built in its image, as [Seeds in an image](repositories.md#seeds-in-an-image)
-says, and without a seed otherwise.
+built in the configured image, as
+[Seeds in an image](repositories.md#seeds-in-an-image) says, and without a
+seed otherwise.
 
 ### Shoal finds a job's containers by their labels
 

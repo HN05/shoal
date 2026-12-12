@@ -60,6 +60,23 @@ impl Leases {
         .await
     }
 
+    /// The image as the job named it, once its container exists.
+    pub async fn job_image(
+        &self,
+        docker_host: &str,
+        owner: &ContainerOwner,
+        space: &SpaceId,
+    ) -> Result<Option<String>> {
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            let listed = list(&engine).await?;
+            let jobs = job_containers(&listed, owner);
+            let job = (jobs.get(space)).and_then(|containers| job_container(containers));
+            Ok(job.map(|container| container.image.clone()))
+        })
+        .await
+    }
+
     /// A runtime that cannot list its containers is logged and left out, so
     /// the others' still count.
     pub async fn job_container_spaces(&self, owner: &ContainerOwner) -> Vec<(String, SpaceId)> {
@@ -131,6 +148,9 @@ pub(super) struct Listed {
     labels: Option<HashMap<String, String>>,
     #[serde(rename = "State", default)]
     state: String,
+    /// The image it was created from, as its creator named it.
+    #[serde(rename = "Image", default)]
+    image: String,
     #[serde(rename = "Mounts", default)]
     mounts: Vec<Mount>,
     #[serde(rename = "NetworkSettings", default)]
@@ -215,6 +235,22 @@ fn job_containers<'a>(
         }
     }
     jobs
+}
+
+/// The container of a job's `containers` its steps run in: the one no other
+/// is named after, as its services and its steps' containers are.
+fn job_container<'a>(containers: &[&'a Listed]) -> Option<&'a Listed> {
+    let named_after = |container: &Listed, other: &Listed| {
+        (container.names()).any(|name| {
+            (other.names()).any(|prefix| {
+                name.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('_'))
+            })
+        })
+    };
+    let own =
+        |container: &&&Listed| !(containers.iter()).any(|other| named_after(container, other));
+    containers.iter().find(own).copied()
 }
 
 fn removal_of(containers: &[&Listed]) -> JobContainerRemoval {
