@@ -13,5 +13,8 @@ workspace = true
 [dependencies]
 backon.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+backon = { workspace = true, features = ["gloo-timers-sleep"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
