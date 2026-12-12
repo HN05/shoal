@@ -382,13 +382,17 @@ fn runs_following(state: &State, task: &PooledTask, machine: &MemberId) -> bool 
 }
 
 /// Where the space `id` stands in the hub's records: on the machine that
-/// holds it, which a claim of it makes, else in the pool, else nowhere.
+/// holds it, else in the pool, else on the machine that claimed it before
+/// its first report, else nowhere.
 fn followed_in(state: &State, id: &SpaceId) -> Followed {
     if let Some(holder) = crate::directory::records::holder(state, id) {
         return Followed::On(holder);
     }
-    match state.get::<PoolKind>(&Key::new(id.as_str())) {
-        Some(_) => Followed::Pooled,
+    if state.get::<PoolKind>(&Key::new(id.as_str())).is_some() {
+        return Followed::Pooled;
+    }
+    match crate::directory::space_claims::claimant(state, id) {
+        Some(claimant) => Followed::On(claimant),
         None => Followed::Gone,
     }
 }

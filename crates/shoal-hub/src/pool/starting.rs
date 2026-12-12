@@ -86,7 +86,8 @@ impl Hub {
         let mut named =
             (named.map(|(machine, from)| named_machine(directory, machine, from))).transpose()?;
         if let Some(source) = entry.task.follows() {
-            let followed = decide::followed(directory, source);
+            let whereabouts = self.whereabouts(directory, [&entry.task]);
+            let followed = decide::followed(&whereabouts, source);
             named = decide::following_machine(&followed, named, directory)
                 .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         }

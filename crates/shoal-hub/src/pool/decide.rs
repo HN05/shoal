@@ -257,13 +257,13 @@ pub(super) fn admits(room: &Capacity) -> bool {
 /// The ungranted tasks of `entries` that no stop holds and `machine`, as
 /// it last reported, takes, each with how many of the `joined` machines
 /// take it, as [`takes`] says by the runners' `labels`, and by the space
-/// each follows, as `directory` lists it. A machine that has not reported
+/// each follows, as `whereabouts` puts it. A machine that has not reported
 /// takes none.
 pub(super) fn offers(
     entries: Vec<PoolEntry>,
     machine: Option<&Machine>,
     (joined, labels): (&[Machine], &Labels),
-    directory: &Directory,
+    whereabouts: &Whereabouts,
 ) -> Vec<Offer> {
     let Some(machine) = machine else {
         return Vec::new();
@@ -274,7 +274,7 @@ pub(super) fn offers(
     (entries.into_iter())
         .filter(offered)
         .filter_map(|entry| {
-            let scarcity = offered_scarcity(&entry.task, machine, (joined, labels), directory)?;
+            let scarcity = offered_scarcity(&entry.task, machine, (joined, labels), whereabouts)?;
             Some(Offer {
                 scarcity,
                 task: entry.task,
@@ -306,9 +306,9 @@ fn offered_scarcity(
     task: &PooledTask,
     machine: &Machine,
     (joined, labels): (&[Machine], &Labels),
-    directory: &Directory,
+    whereabouts: &Whereabouts,
 ) -> Option<u32> {
-    let followed = task.follows().map(|source| followed(directory, source));
+    let followed = task.follows().map(|source| followed(whereabouts, source));
     if !runs_following(followed.as_ref(), &machine.id) {
         return None;
     }
@@ -329,29 +329,40 @@ pub(super) fn runs_following(followed: Option<&Followed>, machine: &MemberId) ->
     }
 }
 
-/// Where the space a pooled start follows stands, as the hub's directory
-/// lists it.
+/// Where the hub's records put the spaces pooled starts follow: as its
+/// `directory` lists them, else on the machine that `claimed` each, which
+/// holds the space before it first reports it.
+pub(super) struct Whereabouts<'a> {
+    pub directory: &'a Directory,
+    pub claimed: HashMap<SpaceId, MemberId>,
+}
+
+/// Where the space a pooled start follows stands, as the hub's records
+/// put it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Followed {
     /// A machine records it, which alone runs the start.
     On(MemberId),
     /// It waits in the pool too, so no machine runs the start yet.
     Pooled,
-    /// The directory lists it nowhere. Any machine may claim the start,
-    /// whose copy then fails as the start's coordinator hears.
+    /// The directory lists it nowhere and no machine claims it. Any
+    /// machine may claim the start, whose copy then fails as the start's
+    /// coordinator hears.
     Gone,
 }
 
-/// Where the space `source` names stands in `directory`.
-pub(super) fn followed(directory: &Directory, source: &SpaceSelector) -> Followed {
+/// Where the space `source` names stands in `whereabouts`.
+pub(super) fn followed(whereabouts: &Whereabouts, source: &SpaceSelector) -> Followed {
+    let directory = whereabouts.directory;
     let selects = |listed: &&Listed| source.selects(&listed.space.id, listed.space.number);
     if directory.pooled.iter().any(|listed| selects(&listed)) {
         return Followed::Pooled;
     }
-    match directory.spaces.iter().find(selects) {
-        Some(listed) => Followed::On(listed.machine.clone()),
-        None => Followed::Gone,
+    if let Some(listed) = directory.spaces.iter().find(selects) {
+        return Followed::On(listed.machine.clone());
     }
+    let claimant = (source.given_id()).and_then(|id| whereabouts.claimed.get(id));
+    claimant.map_or(Followed::Gone, |machine| Followed::On(machine.clone()))
 }
 
 /// The machine a start that follows a space starts on now, as `followed`

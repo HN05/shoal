@@ -170,3 +170,24 @@ fn a_copy_is_granted_only_to_the_machine_that_runs_its_source_as_it_is_claimed()
         "the desk runs the source"
     );
 }
+
+/// The source's own grant was confirmed to the desk, which has not
+/// reported it yet: neither the pool nor the directory lists it, but the
+/// desk's claim of it does.
+#[test]
+fn a_copy_is_granted_to_the_machine_that_claimed_its_source_before_its_first_report() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    put(&tx, &member("laptop"), &copying("source"), at(10)).unwrap();
+    let source = "source".to_owned().into();
+    crate::directory::claim_space(&tx, &member("desk"), &source).unwrap();
+    let space = &task().space;
+    assert!(
+        (claim(&tx, space, &member("server"), at(20)).unwrap()).is_none(),
+        "the desk claimed the source"
+    );
+    assert!(
+        (claim(&tx, space, &member("desk"), at(20)).unwrap()).is_some(),
+        "the desk claimed the source"
+    );
+}

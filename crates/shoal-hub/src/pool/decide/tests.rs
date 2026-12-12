@@ -12,7 +12,9 @@ use shoal_protocol::{
 };
 
 use super::{
-    Followed, RecordJob, Settle, SettleJob, admits, followed, following_machine, forgotten_without_hub, offers, record_job, replayed_by, runs_following, settle, settle_job, started_now, starting_machine,
+    Followed, RecordJob, Settle, SettleJob, Whereabouts, admits, followed, following_machine,
+    forgotten_without_hub, offers, record_job, replayed_by, runs_following, settle, settle_job,
+    started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -122,7 +124,7 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         entries,
         Some(&joined[0]),
         (&joined, &Labels::default()),
-        &Directory::default(),
+        &unclaimed(&Directory::default()),
     );
     let offered: Vec<_> = (offers.iter())
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
@@ -141,7 +143,7 @@ fn a_stopped_start_is_no_offer() {
         vec![stopped],
         Some(&joined[0]),
         (&joined, &Labels::default()),
-        &Directory::default(),
+        &unclaimed(&Directory::default()),
     );
     assert!(offers.is_empty(), "{offers:?}");
 }
@@ -156,11 +158,19 @@ fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
             vec![entry("open", false)],
             Some(&joined[1]),
             unlabelled,
-            &none
+            &unclaimed(&none)
         )
         .is_empty()
     );
-    assert!(offers(vec![entry("open", false)], None, unlabelled, &none).is_empty());
+    assert!(
+        offers(
+            vec![entry("open", false)],
+            None,
+            unlabelled,
+            &unclaimed(&none)
+        )
+        .is_empty()
+    );
 }
 
 /// A pooled CI job of the tasks' repository that runs on `labels`.
@@ -209,7 +219,7 @@ fn a_ci_job_is_offered_to_the_machines_whose_runners_poll_for_its_labels() {
             entries(),
             Some(&joined[at]),
             (&joined, &labels),
-            &Directory::default(),
+            &unclaimed(&Directory::default()),
         );
         (offers.iter())
             .map(|offer| offer.scarcity)
@@ -228,7 +238,7 @@ fn a_machine_that_never_reported_a_repository_is_offered_none_of_its_jobs() {
         vec![job_entry("job", &["shoal"])],
         Some(&joined[1]),
         (&joined, &labels),
-        &Directory::default(),
+        &unclaimed(&Directory::default()),
     );
     assert!(offers.is_empty(), "{offers:?}");
 }
@@ -543,6 +553,15 @@ fn listing(space: &str, machine: Option<&str>) -> Directory {
     }
 }
 
+/// Where `directory` lists the spaces pooled starts follow, with no claim
+/// of one that it lists nowhere.
+fn unclaimed(directory: &Directory) -> Whereabouts<'_> {
+    Whereabouts {
+        directory,
+        claimed: Default::default(),
+    }
+}
+
 fn offered(offers: &[shoal_protocol::hub::pool::Offer]) -> Vec<(&str, u32)> {
     (offers.iter())
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
@@ -558,14 +577,14 @@ fn a_copy_is_offered_only_to_the_machine_that_runs_its_source() {
         entries(),
         Some(&joined[1]),
         (&joined, &Labels::default()),
-        &directory,
+        &unclaimed(&directory),
     );
     assert_eq!(offered(&on_desk), [("copy", 1), ("open", 2)]);
     let on_server = offers(
         entries(),
         Some(&joined[0]),
         (&joined, &Labels::default()),
-        &directory,
+        &unclaimed(&directory),
     );
     assert_eq!(offered(&on_server), [("open", 2)]);
 }
@@ -579,7 +598,7 @@ fn a_copy_of_a_pooled_space_is_offered_to_no_machine() {
             vec![copying("copy", "s7")],
             Some(machine),
             (&joined, &Labels::default()),
-            &directory,
+            &unclaimed(&directory),
         );
         assert!(offers.is_empty(), "{offers:?}");
     }
@@ -592,7 +611,7 @@ fn a_copy_of_a_space_listed_nowhere_is_offered_as_any_start() {
         vec![copying("copy", "s7")],
         Some(&joined[0]),
         (&joined, &Labels::default()),
-        &Directory::default(),
+        &unclaimed(&Directory::default()),
     );
     assert_eq!(offered(&offers), [("copy", 2)]);
 }
@@ -600,7 +619,7 @@ fn a_copy_of_a_space_listed_nowhere_is_offered_as_any_start() {
 #[test]
 fn a_copy_starts_now_on_its_sources_machine_alone() {
     let directory = listing("source", Some("desk"));
-    let followed = followed(&directory, &"s7".parse().unwrap());
+    let followed = followed(&unclaimed(&directory), &"s7".parse().unwrap());
     let owner = following_machine(&followed, None, &directory).unwrap();
     assert_eq!(owner.map(|owner| owner.id.as_str()), Some("desk"));
     let server = directory.machine(&"server".to_owned().into());
@@ -611,7 +630,7 @@ fn a_copy_starts_now_on_its_sources_machine_alone() {
 #[test]
 fn a_copy_of_a_pooled_space_does_not_start_now() {
     let directory = listing("source", None);
-    let followed = followed(&directory, &"s7".parse().unwrap());
+    let followed = followed(&unclaimed(&directory), &"s7".parse().unwrap());
     assert_eq!(followed, Followed::Pooled);
     let refused = following_machine(&followed, None, &directory).unwrap_err();
     assert!(refused.contains("once a machine claims"), "{refused}");
@@ -620,13 +639,30 @@ fn a_copy_of_a_pooled_space_does_not_start_now() {
 #[test]
 fn a_copy_of_a_space_listed_nowhere_starts_where_it_is_named() {
     let directory = Directory::default();
-    let followed = followed(&directory, &"s7".parse().unwrap());
+    let followed = followed(&unclaimed(&directory), &"s7".parse().unwrap());
     assert_eq!(followed, Followed::Gone);
     assert!(
         following_machine(&followed, None, &directory)
             .unwrap()
             .is_none()
     );
+}
+
+/// The machine a source's grant was confirmed to holds it before its
+/// first report lists it.
+#[test]
+fn a_copy_of_a_space_claimed_before_its_first_report_follows_its_claimant() {
+    let directory = listing("other", Some("server"));
+    let source = SpaceId::from("source".to_owned());
+    let whereabouts = Whereabouts {
+        directory: &directory,
+        claimed: [(source.clone(), "desk".to_owned().into())].into(),
+    };
+    let followed = followed(
+        &whereabouts,
+        &shoal_protocol::space_names::SpaceSelector::id(&source),
+    );
+    assert_eq!(followed, Followed::On("desk".to_owned().into()));
 }
 
 #[test]

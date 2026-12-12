@@ -183,7 +183,8 @@ impl Hub {
             return Ok(None);
         };
         let directory = self.local_directory(daemon).await?;
-        Ok(Some(decide::followed(&directory, source)))
+        let whereabouts = self.whereabouts(&directory, [&entry.task]);
+        Ok(Some(decide::followed(&whereabouts, source)))
     }
 
     /// The pool's entry of `space`, none once it left the pool.
