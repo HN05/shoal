@@ -172,6 +172,43 @@ impl Keeper for LocalStorage {
     fn forget(&self) -> Boxed<'_, Result<()>> {
         Box::pin(async { storage()?.remove_item(KEPT).map_err(js) })
     }
+
+    fn exclusively<'a>(&'a self, renewal: Boxed<'a, ()>) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            // Without Web Locks, the page renews alone, as one tab does.
+            let held = web_lock().await;
+            renewal.await;
+            if let Ok(release) = held {
+                let _ = release.send(());
+            }
+        })
+    }
+}
+
+/// Hold the Web Lock that keeps this origin's tabs from renewing at once,
+/// until the sender it gives is used or dropped.
+async fn web_lock() -> Result<oneshot::Sender<()>> {
+    let navigator = window()?.navigator();
+    let locks = js_sys::Reflect::get(&navigator, &JsValue::from_str("locks")).map_err(js)?;
+    let request: js_sys::Function = js_sys::Reflect::get(&locks, &JsValue::from_str("request"))
+        .map_err(js)?
+        .dyn_into()
+        .map_err(js)?;
+    let (granted, granting) = oneshot::channel::<()>();
+    let (release, released) = oneshot::channel::<()>();
+    let held = Closure::once_into_js(move |_lock: JsValue| -> js_sys::Promise {
+        let _ = granted.send(());
+        wasm_bindgen_futures::future_to_promise(async move {
+            let _ = released.await;
+            Ok(JsValue::UNDEFINED)
+        })
+    });
+    let name = JsValue::from_str("shoal-device-renewal");
+    request.call2(&locks, &name, &held).map_err(js)?;
+    granting
+        .await
+        .context("the browser dropped the lock request")?;
+    Ok(release)
 }
 
 fn stored() -> Result<Option<Kept>> {

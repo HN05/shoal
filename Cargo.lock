@@ -5664,6 +5664,7 @@ name = "shoal-sign-in-page"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "js-sys",
  "serde_json",
  "shoal-client",
  "shoal-protocol",
