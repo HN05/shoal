@@ -20,6 +20,7 @@ futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2 = "0.11"
 shoal-daemon-base.workspace = true
 shoal-ids.workspace = true
@@ -31,7 +32,6 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 proptest.workspace = true
-serde_json.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }

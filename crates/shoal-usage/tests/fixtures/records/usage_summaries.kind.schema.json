@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "Account": {
+      "properties": {
+        "hash": {
+          "$ref": "#/$defs/AccountHash"
+        },
+        "login": {
+          "$ref": "#/$defs/Login"
+        }
+      },
+      "required": [
+        "hash",
+        "login"
+      ],
+      "type": "object"
+    },
+    "AccountHash": {
+      "type": "string"
+    },
+    "Group": {
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Account"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hour": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "$ref": "#/$defs/Tool"
+        }
+      },
+      "required": [
+        "hour",
+        "mode",
+        "tool"
+      ],
+      "type": "object"
+    },
+    "Login": {
+      "enum": [
+        "subscription",
+        "api_key",
+        "gateway"
+      ],
+      "type": "string"
+    },
+    "Tokens": {
+      "properties": {
+        "cache_read": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write_5m": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uncached": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uncached",
+        "cache_read",
+        "cache_write_5m",
+        "cache_write_1h",
+        "output",
+        "reasoning"
+      ],
+      "type": "object"
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "group": {
+      "$ref": "#/$defs/Group"
+    },
+    "responses": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tokens": {
+      "$ref": "#/$defs/Tokens"
+    }
+  },
+  "required": [
+    "group",
+    "responses",
+    "tokens"
+  ],
+  "title": "Summary",
+  "type": "object"
+}

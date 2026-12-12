@@ -1,7 +1,8 @@
 # Usage
 
 This file covers `shoal-usage`: the record of the tokens each model response
-used, where it comes from and how long it stays.
+used, where it comes from, how long it stays and the hourly summaries of
+the records.
 
 Shoal records each response's tokens on every machine, whether or not anyone
 follows the session. Reports read the records to show token use over months,
@@ -173,6 +174,27 @@ records into blocks against the class's dictionary, as it packs the journal.
 The store keeps every record. Neither a space's removal nor
 [journal retention](daemon.md#journal-retention) drops them, since a day's
 records take little room once packed.
+
+## Hourly summaries
+
+Each machine keeps hourly summaries of its own records, which reports over
+long periods read instead of every record. A summary counts the records of
+one hour of UTC that share a repository origin, mode, tool, model and
+account. It holds how many responses they stand for and the sum of their
+tokens. The hour is that of the record's time, so a record a reading makes
+late adds to the hour of its response.
+
+Summaries are records of the store that derive from the usage records. A
+record of what they count names the last usage record they count. A
+reading's write counts every usage record after it, its own included, so the
+summaries match the records whenever the write commits. As the daemon
+starts, it counts the records the summaries do not, a page of the log in
+each write, so a long history holds the store for no long write.
+
+Without the record of what they count, the summaries count none: the next
+count removes every summary and counts the log from its start. A change to
+how summaries derive from the records rebuilds them that way, with a
+migration that removes that record.
 
 ## A turn's figures
 
