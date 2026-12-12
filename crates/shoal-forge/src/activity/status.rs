@@ -5,7 +5,10 @@ use anyhow::{Result, bail};
 use crate::{ci::approval::ApprovalRequests, transport::account::Account, updates::Snapshot};
 use shoal_forge_types::{
     ForgeRepo,
-    activity::status::{PrStatus, ReviewState},
+    activity::{
+        status::{PrStatus, ReviewState},
+        view::SubmittedReviewState,
+    },
     backends::ForgeKind,
     items::reference::ItemRef,
     numbers::PullNumber,
@@ -85,6 +88,16 @@ pub(crate) enum Verdict {
     Approved,
     ChangesRequested,
     Commented,
+}
+
+impl From<Verdict> for SubmittedReviewState {
+    fn from(verdict: Verdict) -> Self {
+        match verdict {
+            Verdict::Approved => Self::Approved,
+            Verdict::ChangesRequested => Self::ChangesRequested,
+            Verdict::Commented => Self::Commented,
+        }
+    }
 }
 
 pub(crate) fn summarize(reviews: impl IntoIterator<Item = (String, Verdict)>) -> ReviewState {

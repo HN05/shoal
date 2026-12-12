@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge_types::activity::view::{Comment, Review, ReviewComment};
+use shoal_forge_types::activity::view::{Comment, Review, ReviewComment, SubmittedReviewState};
 use shoal_forge_types::items::attach::Attachment;
 use shoal_forge_types::items::item::ItemState;
 
@@ -38,7 +38,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
         comments: Some(vec![comment(CommentId::new(10), "bob")]),
         reviews: Some(vec![Review {
             author: "bot".into(),
-            state: String::new(),
+            state: SubmittedReviewState::Commented,
             submitted_at: String::new(),
             commit: None,
             body: String::new(),

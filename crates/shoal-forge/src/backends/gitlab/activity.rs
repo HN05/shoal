@@ -18,7 +18,9 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::view::{AutoMerge, Comment, Details, PrDetails, Review, ReviewComment},
+    activity::view::{
+        AutoMerge, Comment, Details, PrDetails, Review, ReviewComment, SubmittedReviewState,
+    },
     ci::check_state::CheckState,
     items::{
         action::MergeMethod,
@@ -162,20 +164,14 @@ async fn view_discussion(
     let verdicts = GitLab
         .verdicts(repo, account, PullNumber::new(number))
         .await?;
-    reviews.extend(verdicts.into_iter().filter_map(|(author, verdict)| {
-        let state = match verdict {
-            Verdict::Approved => "approved",
-            Verdict::ChangesRequested => "changes_requested",
-            Verdict::Commented => return None,
-        };
-        Some(Review {
-            author,
-            state: state.into(),
-            submitted_at: String::new(),
-            commit: None,
-            body: String::new(),
-            comments: Vec::new(),
-        })
+    let decided = (verdicts.into_iter()).filter(|(_, verdict)| *verdict != Verdict::Commented);
+    reviews.extend(decided.map(|(author, verdict)| Review {
+        author,
+        state: verdict.into(),
+        submitted_at: String::new(),
+        commit: None,
+        body: String::new(),
+        comments: Vec::new(),
     }));
     Ok(Some(reviews))
 }
@@ -223,7 +219,7 @@ fn discussions(discussions: &[Value]) -> (Vec<Comment>, Vec<Review>) {
         if first["type"] == "DiffNote" {
             reviews.push(Review {
                 author: username(&first["author"]),
-                state: "commented".into(),
+                state: SubmittedReviewState::Commented,
                 submitted_at: text(&first["created_at"]).unwrap_or_default(),
                 commit: commit_field(&first["position"]["head_sha"]),
                 body: String::new(),

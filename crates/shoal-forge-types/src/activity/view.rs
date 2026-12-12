@@ -97,11 +97,17 @@ pub struct Comment {
     pub reactions: Vec<Reaction>,
 }
 
+shoal_states::states!(SubmittedReviewState {
+    Approved => "approved",
+    ChangesRequested => "changes_requested",
+    Commented => "commented",
+    Dismissed => "dismissed",
+});
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub author: String,
-    /// `approved`, `changes_requested`, `commented` or `dismissed`.
-    pub state: String,
+    pub state: SubmittedReviewState,
     pub submitted_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<CommitId>,

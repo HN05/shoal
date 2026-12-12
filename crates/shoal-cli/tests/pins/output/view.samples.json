@@ -150,14 +150,26 @@
             }
           ],
           "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-          "state": "state 0",
+          "state": "approved",
           "submitted_at": "submitted_at 0"
         },
         {
           "author": "author 1",
           "body": "body 1",
-          "state": "state 1",
+          "state": "changes_requested",
           "submitted_at": "submitted_at 1"
+        },
+        {
+          "author": "author 2",
+          "body": "body 2",
+          "state": "commented",
+          "submitted_at": "submitted_at 2"
+        },
+        {
+          "author": "author 3",
+          "body": "body 3",
+          "state": "dismissed",
+          "submitted_at": "submitted_at 3"
         }
       ],
       "state": "open",

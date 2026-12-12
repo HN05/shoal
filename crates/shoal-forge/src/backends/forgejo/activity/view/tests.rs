@@ -1,6 +1,7 @@
 use super::*;
 use anyhow::anyhow;
 use serde_json::json;
+use shoal_forge_types::activity::view::SubmittedReviewState;
 use shoal_refs::CommitId;
 
 #[test]
@@ -77,7 +78,7 @@ fn forgejo_reviews_carry_inline_comments_and_resolution() {
     let reviews = parse_reviews(&reviews, &mut errors).unwrap();
     assert!(errors.is_empty());
     assert_eq!(reviews.len(), 2);
-    assert_eq!(reviews[0].state, "commented");
+    assert_eq!(reviews[0].state, SubmittedReviewState::Commented);
     assert_eq!(
         (reviews[0].commit.as_ref(), reviews[1].commit.as_ref()),
         (Some(&CommitId::from("abc123")), None)

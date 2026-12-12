@@ -66,8 +66,8 @@ fn diff_threads_become_reviews_and_other_notes_comments() {
     );
     assert_eq!(reviews.len(), 1);
     assert_eq!(
-        (reviews[0].author.as_str(), reviews[0].state.as_str()),
-        ("bob", "commented")
+        (reviews[0].author.as_str(), reviews[0].state),
+        ("bob", SubmittedReviewState::Commented)
     );
     assert_eq!(reviews[0].commit, Some(CommitId::from("abc123")));
     let threads = &reviews[0].comments;

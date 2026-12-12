@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use shoal_forge_types::activity::view::SubmittedReviewState;
 use shoal_refs::CommitId;
 
 #[test]
@@ -46,7 +47,7 @@ fn github_inline_comments_join_the_review_that_posted_them() {
     }];
     let reviews = parse_reviews(&reviews, &comments, &threads).unwrap();
     assert_eq!(reviews.len(), 2);
-    assert_eq!(reviews[0].state, "changes_requested");
+    assert_eq!(reviews[0].state, SubmittedReviewState::ChangesRequested);
     assert_eq!(
         (reviews[0].commit.as_ref(), reviews[1].commit.as_ref()),
         (Some(&CommitId::from("abc123")), None)

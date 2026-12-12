@@ -5,7 +5,7 @@ use shoal_refs::CommitId;
 use crate::transport::account::Account;
 use shoal_forge_types::{
     ForgeRepo,
-    activity::view::{Details, Review, ReviewComment},
+    activity::view::{Details, Review, ReviewComment, SubmittedReviewState},
     backends::ForgeKind,
     items::link::ItemKind,
     numbers::CommentId,
@@ -33,18 +33,15 @@ pub(crate) trait Views {
     ) -> Result<Option<Vec<Review>>>;
 }
 
-pub(crate) fn review_state(state: Option<&str>) -> Result<Option<String>> {
-    Ok(Some(
-        match state.context("review has no state")? {
-            "APPROVED" => "approved",
-            "CHANGES_REQUESTED" | "REQUEST_CHANGES" => "changes_requested",
-            "COMMENTED" | "COMMENT" => "commented",
-            "DISMISSED" => "dismissed",
-            "PENDING" | "REQUEST_REVIEW" => return Ok(None),
-            other => anyhow::bail!("unknown review state {other}"),
-        }
-        .into(),
-    ))
+pub(crate) fn review_state(state: Option<&str>) -> Result<Option<SubmittedReviewState>> {
+    Ok(Some(match state.context("review has no state")? {
+        "APPROVED" => SubmittedReviewState::Approved,
+        "CHANGES_REQUESTED" | "REQUEST_CHANGES" => SubmittedReviewState::ChangesRequested,
+        "COMMENTED" | "COMMENT" => SubmittedReviewState::Commented,
+        "DISMISSED" => SubmittedReviewState::Dismissed,
+        "PENDING" | "REQUEST_REVIEW" => return Ok(None),
+        other => anyhow::bail!("unknown review state {other}"),
+    }))
 }
 
 pub(crate) fn review_comment(

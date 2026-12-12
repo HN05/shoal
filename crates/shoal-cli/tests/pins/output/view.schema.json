@@ -1248,7 +1248,7 @@
           ]
         },
         "state": {
-          "type": "string"
+          "$ref": "#/$defs/SubmittedReviewState"
         },
         "submitted_at": {
           "type": "string"
@@ -2088,6 +2088,15 @@
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
+    },
+    "SubmittedReviewState": {
+      "enum": [
+        "approved",
+        "changes_requested",
+        "commented",
+        "dismissed"
+      ],
+      "type": "string"
     },
     "Surface": {},
     "Thread": {

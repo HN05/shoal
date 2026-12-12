@@ -5939,7 +5939,7 @@ class Review:
 @dataclass(frozen=True)
 class Review2:
     author: str
-    state: str
+    state: SubmittedReviewState
     submitted_at: str
     commit: Optional[CommitId] = _runtime.field(absent=None)
     body: str
@@ -8431,6 +8431,7 @@ StatusView = Union[StatusViewWorkspace, StatusViewChat]
 Statuses = Union[StatusView, List[FoundSpace], Members, ReportedStatus, Status]
 StepNumber = int
 Stop2 = Union[StoppedSpaces, StoppedProcesses, Interrupted, SpaceStopped, QueueEntry]
+SubmittedReviewState = Literal["approved", "changes_requested", "commented", "dismissed"]
 Surface = Any
 Target = str
 ThreadKind = Literal["question", "request", "review"]

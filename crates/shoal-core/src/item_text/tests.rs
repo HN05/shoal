@@ -2,7 +2,7 @@ use super::*;
 use crate::forge::{
     activity::{
         status::CheckResult,
-        view::{Comment, IssueDependencies, ReviewComment},
+        view::{Comment, IssueDependencies, ReviewComment, SubmittedReviewState},
     },
     ci::checks::CheckLog,
     items::{item::ItemState, link::ItemKind},
@@ -206,7 +206,7 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
     };
     pull.reviews = Some(vec![Review {
         author: "grace".into(),
-        state: "changes_requested".into(),
+        state: SubmittedReviewState::ChangesRequested,
         submitted_at: "2026-12-03T10:00:00Z".into(),
         commit: None,
         body: "Two problems.".into(),
@@ -233,7 +233,7 @@ fn a_review_names_the_commit_it_covers() {
     let mut pull = pull();
     pull.reviews = Some(vec![Review {
         author: "grace".into(),
-        state: "approved".into(),
+        state: SubmittedReviewState::Approved,
         submitted_at: "2026-12-03T10:00:00Z".into(),
         commit: Some(CommitId::from("0123456789abcdef0123456789abcdef01234567")),
         body: String::new(),

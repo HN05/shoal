@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge_types::activity::view::{Comment, Review, ReviewComment};
+use shoal_forge_types::activity::view::{Comment, Review, ReviewComment, SubmittedReviewState};
 use shoal_forge_types::items::item::ItemState;
 use shoal_forge_types::items::reaction::Reaction;
 
@@ -76,7 +76,7 @@ fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
         ]),
         reviews: Some(vec![Review {
             author: String::new(),
-            state: String::new(),
+            state: SubmittedReviewState::Commented,
             submitted_at: String::new(),
             commit: None,
             body: String::new(),

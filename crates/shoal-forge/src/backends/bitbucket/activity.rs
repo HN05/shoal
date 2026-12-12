@@ -14,7 +14,7 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::view::{Comment, Details, PrDetails, Review, ReviewComment},
+    activity::view::{Comment, Details, PrDetails, Review, ReviewComment, SubmittedReviewState},
     ci::check_state::CheckState,
     items::{item::Current, link::ItemKind},
     numbers::{CommentId, PullNumber},
@@ -136,20 +136,13 @@ async fn view_discussion(
     let verdicts = Bitbucket
         .verdicts(repo, account, PullNumber::new(number))
         .await?;
-    reviews.extend(verdicts.into_iter().map(|(author, verdict)| {
-        Review {
-            author,
-            state: match verdict {
-                Verdict::Approved => "approved",
-                Verdict::ChangesRequested => "changes_requested",
-                Verdict::Commented => "commented",
-            }
-            .into(),
-            submitted_at: String::new(),
-            commit: None,
-            body: String::new(),
-            comments: Vec::new(),
-        }
+    reviews.extend(verdicts.into_iter().map(|(author, verdict)| Review {
+        author,
+        state: verdict.into(),
+        submitted_at: String::new(),
+        commit: None,
+        body: String::new(),
+        comments: Vec::new(),
     }));
     Ok(Some(reviews))
 }
@@ -231,7 +224,7 @@ fn threads(comments: &[Value]) -> (Vec<Comment>, Vec<Review>) {
                 thread,
                 Review {
                     author: review_comment.author.clone(),
-                    state: "commented".into(),
+                    state: SubmittedReviewState::Commented,
                     submitted_at: review_comment.created_at.clone(),
                     commit: None,
                     body: String::new(),
