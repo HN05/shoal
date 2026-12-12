@@ -37,9 +37,7 @@ NUMBER = re.compile(r"\d+")
 MASKS = ("RENUMBER_MIGRATIONS_VERSION", "RENUMBER_MIGRATIONS_ENTRIES",
          "RENUMBER_MIGRATIONS_REBUILDS")
 
-# Lays out a Rust file's text as rustfmt does.
 Format = Callable[[str], str]
-# Merges three texts, returning None on a conflict.
 MergeText = Callable[[str, str, str], Optional[str]]
 
 
@@ -110,7 +108,6 @@ def parse(text: str) -> MigrationList:
 
 
 def only(pattern: re.Pattern, text: str) -> re.Match:
-    """The one match of `pattern` in `text`."""
     matches = list(pattern.finditer(text))
     if len(matches) != 1:
         raise Unreadable(f"{len(matches)} matches of {pattern.pattern}, not one")
@@ -118,15 +115,12 @@ def only(pattern: re.Pattern, text: str) -> re.Match:
 
 
 def spliced(text: str, replacements: List[Tuple[Tuple[int, int], str]]) -> str:
-    """`text` with each span of `replacements`, which do not overlap, in
-    place of its text."""
     for (start, end), value in sorted(replacements, reverse=True):
         text = text[:start] + value + text[end:]
     return text
 
 
 def tuple_spans(body: str) -> List[Tuple[int, int]]:
-    """Where each top-level parenthesized tuple of `body` lies."""
     found, depth, start = [], 0, 0
     for index, character in enumerate(body):
         if character == "(":
@@ -159,7 +153,6 @@ def on_one_line(text: str) -> str:
 
 
 def renumbered(listed: MigrationList, numbers: Mapping[int, int]) -> MigrationList:
-    """`listed` with each version that `numbers` maps taking its new number."""
     return replace(
         listed,
         version=numbers.get(listed.version, listed.version),
@@ -170,8 +163,6 @@ def renumbered(listed: MigrationList, numbers: Mapping[int, int]) -> MigrationLi
 
 
 def renamed_file(path: str, numbers: Mapping[int, int]) -> str:
-    """`path` with the version prefix of a migration file that `numbers`
-    maps renamed."""
     def rename(match: re.Match) -> str:
         number = int(match.group(1))
         return f"{numbers.get(number, number):04d}_{match.group(2)}"

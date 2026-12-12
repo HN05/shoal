@@ -12,7 +12,6 @@ TARGETS_FILE = Path(__file__).parents[1] / ".forgejo/scripts/release-targets.txt
 
 
 def http_error_message(error: HTTPError):
-    """Format an API error, including its JSON response message when present."""
     body = error.read().decode(errors="replace").strip()
     error.close()
     try:
@@ -102,18 +101,15 @@ BINARIES = ("shoal", "quay")
 
 
 def binary_asset(version, platform, binary="shoal"):
-    """A bare binary of a platform. `shoal update` of a downloaded binary
-    reads shoal's."""
+    """`shoal update` of a downloaded binary reads shoal's."""
     return f"{binary}-v{version}-{platform}"
 
 
 def app_archive(version, platform):
-    """The archive holding a macOS platform's Shoal.app."""
     return f"shoal-v{version}-{platform}-app.tar.gz"
 
 
 def release_assets(version):
-    """Every asset a release publishes besides its checksums."""
     binaries = {binary_asset(version, platform, binary)
                 for binary in BINARIES for _, platform, _, _ in release_targets()}
     apps = {app_archive(version, platform)

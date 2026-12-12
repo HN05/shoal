@@ -6,9 +6,7 @@ per line:
 - `wasm <package>`: the same for wasm32-unknown-unknown, for a package whose
   manifest sets `wasm32 = true` under `[package.metadata.shoal]`.
 - `ownership` and `allocator <package>`: the musl tests of the ownership
-  module and of the allocator of the package's binary.
-
-docs/ci.md says which steps a PR and a push to main run."""
+  module and of the allocator of the package's binary."""
 import argparse
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -17,10 +15,9 @@ import tomllib
 from affected_packages import ALL, Workspace, cargo_metadata, changed_paths, under
 
 LOCKFILE = "Cargo.lock"
-# Paths every package's build reads; one ending in `/` is a directory.
+# One ending in `/` is a directory.
 DEPENDENCIES = ("Cargo.toml", LOCKFILE, ".cargo/")
-# What the job runs: a PR that changes it runs every step, so it shows the
-# job still works.
+# A PR that changes the job runs every step, so it shows the job still works.
 JOB = (
     ".forgejo/workflows/ci.yml",
     ".forgejo/scripts/fetch-base.sh",
@@ -29,7 +26,6 @@ JOB = (
     "scripts/crates_checks.py",
     "scripts/affected_packages.py",
 )
-# Each musl test, with the paths of the code it tests.
 MUSL_TESTS = {
     "ownership": ("crates/shoal-daemon-base/src/ownership.rs", "crates/shoal-daemon-base/src/ownership/"),
     "allocator shoal": ("src/",),
@@ -42,7 +38,6 @@ TEST_MODULE = "tests.rs"
 
 
 def wasm_packages(metadata):
-    """The sorted names of *metadata*'s members marked for wasm32."""
     members = set(metadata["workspace_members"])
     return sorted(package["name"] for package in metadata["packages"]
                   if package["id"] in members
@@ -54,26 +49,21 @@ def touches(paths, prefixes):
 
 
 def test_only(workspace, owner, path):
-    """Whether *path*, a file of the package *owner*, serves only its tests."""
     root = "" if owner == workspace.root else workspace.directories[owner][0]
     parts = PurePosixPath(path[len(root):]).parts
     return TEST_DIRECTORY in parts[:-1] or parts[-1] == TEST_MODULE
 
 
 def build_paths(workspace, paths):
-    """The paths of *paths* that a package's own build reads."""
     return [path for path in paths
             if (owner := workspace.owner(path)) is not None and not test_only(workspace, owner, path)]
 
 
 def built(workspace, paths):
-    """The sorted packages whose own build changes with *paths*."""
     return sorted({workspace.owner(path) for path in build_paths(workspace, paths)})
 
 
 def reached(workspace, paths):
-    """The sorted packages whose own build changes with *paths*, and those
-    that depend on them."""
     affected = workspace.affected(build_paths(workspace, paths))
     return sorted(workspace.directories) if affected == ALL else affected
 
@@ -84,7 +74,7 @@ def checks(musl, wasm):
 
 def steps(workspace, wasm, paths, pull_request):
     """The steps for changes to *paths*, or for everything when *paths* is
-    None. *wasm* names the packages marked for wasm32."""
+    None."""
     every_package = sorted(workspace.directories)
     if paths is None or touches(paths, JOB):
         return checks(every_package, wasm) + list(MUSL_TESTS)
@@ -101,8 +91,8 @@ def steps(workspace, wasm, paths, pull_request):
 
 
 def external_packages(lockfile):
-    """The format and the packages from outside the workspace that
-    *lockfile*, a Cargo.lock's text, records: the workspace's own carry no
+    """The format and the packages from outside the workspace that the
+    Cargo.lock text *lockfile* records: the workspace's own carry no
     `source`."""
     lock = tomllib.loads(lockfile)
     return lock.get("version"), sorted(
@@ -118,7 +108,6 @@ def without_member_lockfile_edit(paths, before, after):
 
 
 def lockfile_at(base):
-    """Cargo.lock's text at the merge base of *base* and HEAD, or None."""
     merge_base = subprocess.run(["git", "merge-base", base, "HEAD"],
                                 check=True, capture_output=True, text=True).stdout.strip()
     shown = subprocess.run(["git", "show", f"{merge_base}:{LOCKFILE}"], capture_output=True, text=True)
@@ -126,8 +115,8 @@ def lockfile_at(base):
 
 
 def changes(base):
-    """The paths the commits since *base* change that the steps read, or
-    None when Git finds no merge base with *base*."""
+    """The paths the commits since *base* change that the steps read, or None
+    when Git finds no merge base with *base*."""
     paths = changed_paths(base)
     if paths is None or LOCKFILE not in paths:
         return paths

@@ -57,7 +57,6 @@ REMOVED = "0 0000000000000000000000000000000000000000"
 
 @dataclass(frozen=True)
 class Schema:
-    """The files of a schema: those of the package that declares it."""
 
     package: str
 
@@ -93,7 +92,6 @@ class NotStarted(Exception):
 
 @dataclass(frozen=True)
 class Renumbering:
-    """The new number of each migration the branch adds to a schema."""
 
     schema: Schema
     name: str
@@ -108,7 +106,6 @@ class Plan:
     base: str
     head: str
     commits: List[str]
-    # Every schema the branch's head declares.
     renumberings: List[Renumbering]
     # Every schema the branch's head or the upstream declares, whose
     # generated schema the rebase writes anew, core's first: the check of
@@ -186,7 +183,6 @@ def branch_commits(base: str, head: str) -> List[str]:
 
 
 def schemas_at(commit: str) -> List[Schema]:
-    """The schemas `commit` declares."""
     paths = git("ls-tree", "-r", "--name-only", commit, "--", "crates").split("\n")
     return [Schema(match.group(1)) for match in map(DECLARATION.match, paths)
             if match and match.group(0).endswith(".rs")]
@@ -303,7 +299,6 @@ def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str], format: F
 
 
 def renamed_path(path: str, owner: Renumbering) -> str:
-    """Where a migration file the branch added moves to."""
     if not path.startswith(f"{owner.schema.directory}/"):
         return path
     return numbers.renamed_file(path, owner.numbers)
@@ -429,7 +424,6 @@ def merge_list(path: str, format: Format) -> bool:
 
 
 def merged_text(base: str, ours: str, theirs: str) -> Optional[str]:
-    """`git merge-file`'s merge of three texts, or None on a conflict."""
     with tempfile.TemporaryDirectory() as directory:
         paths = []
         for name, text in (("ours", ours), ("base", base), ("theirs", theirs)):
@@ -471,8 +465,6 @@ def exists(commit: str, path: str) -> bool:
 
 
 def changed_migration_files(schema: Schema, base: str, head: str) -> List[str]:
-    """The base's migration files of `schema` the branch changed or
-    removed."""
     changed = git("diff", "--name-only", "--no-renames", "--diff-filter=DMT", base, head,
                   "--", schema.directory).split()
     return [path for path in changed if path.endswith(".sql") and path != schema.generated]
@@ -488,7 +480,6 @@ def rebase_in_progress() -> bool:
 
 
 def rebase(arguments: List[str]) -> int:
-    """Run `git rebase`, its output on the terminal, without an editor."""
     return subprocess.run(["git", "-c", "core.editor=true", "rebase", *arguments]).returncode
 
 

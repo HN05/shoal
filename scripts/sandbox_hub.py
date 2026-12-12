@@ -17,8 +17,8 @@ HUB_CONFIG = '[machine.hub]\nenabled = true\nlisten = "127.0.0.1:0"\n'
 
 
 class Machine:
-    """A daemon of the build `shoal` in the sandbox `path`, named `name`,
-    whose commits are made as `identity` and whose log is daemon.log there."""
+    """A daemon of the build `shoal` in the sandbox `path`, whose log is
+    daemon.log there."""
 
     def __init__(self, name, path, shoal, identity):
         self.name, self.path, self.shoal = name, path, shoal
@@ -32,13 +32,12 @@ class Machine:
         return Path(self.env["HOME"])
 
     def configure(self, text):
-        """Write the global config, which the daemon reads as it starts."""
+        """The daemon reads the global config as it starts."""
         config = self.home / ".config" / "shoal" / "config.toml"
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(text)
 
     def run(self, args, check=False, prefix=()):
-        """Run `shoal args` here, after the command `prefix` names."""
         result = subprocess.run([*prefix, str(self.shoal), *args], env=self.env,
                                 cwd=self.home, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True)
@@ -47,13 +46,10 @@ class Machine:
         return result
 
     def json(self, args):
-        """What `shoal args` prints as JSON, which must succeed."""
         return json.loads(self.run(["--json", *args], check=True).stdout)
 
     @contextlib.contextmanager
     def running(self, prefix=()):
-        """The daemon in the foreground, run after the command `prefix` names,
-        stopped on exit."""
         with open(self.log_path, "w") as log:
             daemon = subprocess.Popen([*prefix, str(self.shoal), "daemon", "run"],
                                       env=self.env, stdin=subprocess.DEVNULL,
@@ -76,7 +72,6 @@ class Machine:
         sys.exit(f"the daemon of {self.name} did not start; see {self.log_path}")
 
     def join(self, hub):
-        """Join `hub` under this machine's name, once its link is open."""
         connect = shlex.join([str(self.shoal), "--state-dir", hub.env["SHOAL_STATE_DIR"],
                               "daemon", "connect"])
         self.json(["network", "join", "--connect", connect, "--name", self.name])
@@ -84,16 +79,13 @@ class Machine:
                    lambda: self.json(["status"])["daemon"]["hub"].get("connected") is True)
 
     def register(self, repo, name):
-        """Register the repository at `repo` as `name`, and return the name."""
         self.run(["repo", "add", str(repo), "--name", name], check=True)
         return name
 
     def create_workspace(self, repository, branch):
-        """The ID of a new workspace of `repository` on the new branch `branch`."""
         return self.json(["create", repository, "--branch", branch])["id"]
 
     def listed(self, space):
-        """The space `space` as this machine lists it, none until it does."""
         listed = self.json(["list"])
         return next((entry for entry in listed if entry["id"] == space), None)
 
@@ -101,12 +93,10 @@ class Machine:
         remove(self.path)
 
     def kept(self):
-        """The directories this machine keeps its files in."""
         return f"{self.path} and {outside_directory(self.path)}"
 
 
 def wait_until(what, ready, seconds=JOIN_SECONDS):
-    """Poll `ready` until it holds, exiting after `seconds`."""
     deadline = time.monotonic() + seconds
     while not ready():
         if time.monotonic() >= deadline:

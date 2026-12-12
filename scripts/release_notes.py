@@ -63,7 +63,8 @@ def release_changes(tag, git, get, repository):
 
 
 def issue_references(pr, url):
-    """Return the numbers a PR's title and body reference outside code blocks, in order."""
+    """The numbers a PR's title and body reference outside code blocks, in
+    order."""
     text = re.sub(r"```[\s\S]*?```", "", f"{pr['title']}\n{pr.get('body') or ''}")
     numbers = set(re.findall(r"(?:^|[\s(,:])#([1-9][0-9]*)\b", text))
     numbers.update(re.findall(re.escape(url) + r"/issues/([1-9][0-9]*)\b", text))

@@ -1,8 +1,6 @@
-"""A build of Shoal in a sandbox directory: its own home, state, zmx, tmux,
-Zellij and temporary directories and Git config, without the caller's Shoal,
-Git, host or agent settings, so nothing reaches the user's own daemon or
-sessions. The home and the directories that hold sockets lie in a short
-directory under /tmp named after the sandbox, outside any checkout."""
+"""A build of Shoal in a sandbox directory, without the caller's Shoal, Git,
+host or agent settings, so that nothing reaches the user's own daemon or
+sessions."""
 import hashlib
 import json
 import os
@@ -17,7 +15,6 @@ import isolated_git
 ROOT = Path(__file__).resolve().parent.parent
 IDENTITY = {f"GIT_{role}_{field}": value for role in ("AUTHOR", "COMMITTER")
             for field, value in (("NAME", "Shoal Demo"), ("EMAIL", "demo@example.invalid"))}
-# Variables that would reach the user's agents, terminal hosts or daemon.
 LEAKING = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "SHOAL_", "HERDR_", "ZMX_", "HAPPY_", "REX_",
            "TMUX", "ZELLIJ")
 DAEMON_START_SECONDS = 60
@@ -26,8 +23,6 @@ OUTSIDE_ROOT = Path("/tmp")
 
 
 def build(profile="dev"):
-    """The executable Cargo reports building with `profile`, wherever its
-    config puts it."""
     output = subprocess.run(["cargo", "build", "--profile", profile, "--bin", "shoal",
                              "--message-format=json-render-diagnostics"],
                             cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
@@ -39,13 +34,10 @@ def build(profile="dev"):
 
 
 def outside_directory(sandbox):
-    """The short directory for what the sandbox cannot hold itself, named after
-    it so a later run finds it: its state, zmx, tmux, Zellij and temporary
-    directories, which hold sockets, such as the one VHS's browser makes in
-    the temporary directory, and its home. Socket paths hold about 100 bytes and zmx
-    fits session names into what its directory leaves, so a sandbox under a
-    long path cannot hold them, and Shoal refuses workspaces inside a Git
-    checkout, so a sandbox under target/ cannot hold the home they go in."""
+    """The short directory, named after the sandbox, for its home and the
+    directories that hold sockets. Socket paths hold about 100 bytes, and zmx
+    fits session names into what its directory leaves. Shoal refuses
+    workspaces inside a Git checkout, so the home cannot lie under target/."""
     digest = hashlib.sha256(str(sandbox).encode()).hexdigest()[:16]
     return OUTSIDE_ROOT / f"shoal-sandbox-{digest}"
 
@@ -55,9 +47,6 @@ def home(sandbox):
 
 
 def isolated(sandbox, identity):
-    """The caller's environment without its Git, Shoal, host or agent settings,
-    with the sandbox's home, state, zmx, tmux, Zellij and temporary
-    directories and Git commits made as `identity`."""
     env = isolated_git.environment(home(sandbox), **identity)
     env = {name: value for name, value in env.items() if not name.startswith(LEAKING)}
     outside = outside_directory(sandbox)
@@ -68,15 +57,12 @@ def isolated(sandbox, identity):
 
 
 def environment(sandbox, bin_dir):
-    """The isolated environment of a sandbox with `bin_dir` first on PATH."""
     env = isolated(sandbox, IDENTITY)
     env["PATH"] = os.pathsep.join([str(bin_dir), env.get("PATH", "")])
     return env
 
 
 def prepare_directories(sandbox):
-    """Create the home, tmux and temporary directories `isolated` names, which
-    their programs expect to exist."""
     outside = outside_directory(sandbox)
     outside.mkdir(mode=0o700)
     home(sandbox).mkdir()
@@ -85,13 +71,12 @@ def prepare_directories(sandbox):
 
 
 def prepare_zmx_lock(sandbox):
-    """Create the ownership lock beside the sandbox's zmx directory. Debug builds
-    only open an existing lock there, leaving the user's own to the installed Shoal."""
+    """Debug builds only open an existing zmx lock, leaving the user's own to
+    the installed Shoal."""
     (outside_directory(sandbox) / "zmx.shoal-ownership.lock").touch()
 
 
 def remove(sandbox):
-    """Remove the sandbox and its outside directory."""
     shutil.rmtree(sandbox, ignore_errors=True)
     shutil.rmtree(outside_directory(sandbox), ignore_errors=True)
 
@@ -120,8 +105,6 @@ class Sandbox:
         remove(self.path)
 
     def prepare(self, shoal, prompt):
-        """Start over with `shoal` as the sandbox's build and `prompt` naming
-        its shells."""
         self.clear()
         self.bin_dir.mkdir(parents=True)
         prepare_directories(self.path)

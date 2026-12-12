@@ -16,16 +16,15 @@ AFFECTED_PACKAGES = Path(__file__).with_name("affected_packages.py")
 
 
 def split_arguments(arguments):
-    """The base and the arguments for nextest: a first argument that is not
-    an option names the base."""
+    """A first argument that is not an option names the base."""
     if arguments and not arguments[0].startswith("-"):
         return arguments[0], arguments[1:]
     return DEFAULT_BASE, arguments
 
 
 def nextest_command(selection, arguments):
-    """The nextest run for affected_packages.py's filterset *selection*, or
-    None when it selects no test."""
+    """The nextest run for the filterset *selection*, or None when it selects no
+    test."""
     if selection == ALL:
         return ["cargo", "nextest", "run", *arguments]
     if not selection:
@@ -34,7 +33,6 @@ def nextest_command(selection, arguments):
 
 
 def affected_tests(base):
-    """The filterset of the tests the commits since *base* can affect."""
     return subprocess.run([sys.executable, str(AFFECTED_PACKAGES), "--nextest-filter", base],
                           check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 

@@ -46,7 +46,6 @@ def arguments():
 
 
 def tape_directory(tape):
-    """The tape's own directory under target/, which the run owns."""
     directory = tape.resolve().parent
     target = (ROOT / "target").resolve()
     if directory == target or not directory.is_relative_to(target):
@@ -55,13 +54,10 @@ def tape_directory(tape):
 
 
 def run_directories(directory):
-    """Where the run's processes work: the tape's directory and the home of
-    the sandbox in it."""
     return [directory, home(directory / "sandbox")]
 
 
 def stop_leftovers(leftovers, description):
-    """Stop `leftovers`, naming them, and return those still running."""
     if not leftovers:
         return []
     print(f"Stopping {description}: {pids(leftovers)}", file=sys.stderr)
@@ -87,7 +83,6 @@ def unwind_on_termination():
 
 
 def prepare_sandbox(directory):
-    """A fresh sandbox in the tape's directory, with SANDBOX naming it."""
     sandbox = Sandbox(directory / "sandbox")
     sandbox.prepare(build(), "shoal-rec")
     sandbox.env["SANDBOX"] = str(sandbox.path)
@@ -117,7 +112,6 @@ def ignore_termination():
 
 
 def clean_up(sandbox, directory, since):
-    """Stop the daemon and what the run started, returning what survives."""
     ignore_termination()
     sandbox.stop_daemon()
     return stop_leftovers(processes.started_by_run(run_directories(directory), since),

@@ -15,7 +15,6 @@ from typing import Optional
 
 TERM_GRACE_SECONDS = 5
 KILL_WAIT_SECONDS = 2
-# prctl(2) option that makes orphaned descendants this process's children.
 PR_SET_CHILD_SUBREAPER = 36
 # proc_pidinfo(3) flavor reading `struct proc_bsdinfo`, its size, the offset
 # of its status and of its start time, and the status of a zombie.
@@ -33,7 +32,6 @@ class Process:
     # The kernel's record of when it started, which no later process with
     # the same PID shares.
     birth: tuple
-    # When it started, by the clock.
     started: float
     cwd: Optional[Path]
 
@@ -65,8 +63,6 @@ def run_start():
 
 
 def snapshot():
-    """This user's live processes other than this one and the `ps` listing
-    them, by PID."""
     listing = subprocess.Popen(["ps", "-axo", "pid=,ppid=,uid="], stdout=subprocess.PIPE,
                                text=True)
     output, _ = listing.communicate()
@@ -122,7 +118,6 @@ def macos_birth(pid):
 
 
 def start_time(recorded):
-    """When a process with the birth `recorded` started, by the clock."""
     if sys.platform.startswith("linux"):
         boot_time = next(int(line.split()[1])
                          for line in Path("/proc/stat").read_text().splitlines()
@@ -154,7 +149,6 @@ def working_directories(pids):
 
 
 def descendants(processes, ancestor):
-    """The processes whose parents lead to `ancestor`."""
     def descends(process):
         seen = set()
         while process.ppid not in seen:
@@ -174,7 +168,6 @@ def inside(process, directories):
 
 
 def ancestors(processes):
-    """The PIDs of this process's parent, its parent's parent and so on."""
     found, pid = set(), os.getppid()
     while pid not in found and pid in processes:
         found.add(pid)
@@ -183,7 +176,6 @@ def ancestors(processes):
 
 
 def with_descendants(processes, roots):
-    """`roots` and every process descending from one of them."""
     found = {process.pid: process for process in roots}
     for root in roots:
         found.update((process.pid, process) for process in descendants(processes, root.pid))
@@ -216,7 +208,6 @@ def orphan_adopter():
 
 
 def probe_adopter():
-    """The new parent of a process orphaned now, on Linux."""
     # The kernel hands the shell's children to their adopter before the
     # shell's exit reaches this process.
     orphan = int(subprocess.run(["sh", "-c", "sleep 60 >/dev/null 2>&1 & echo $!"],
@@ -263,7 +254,6 @@ def signal_if_alive(process, number):
 
 
 def stop(processes):
-    """Stop `processes`, returning those still running afterwards."""
     for number, wait in ((signal.SIGTERM, TERM_GRACE_SECONDS),
                          (signal.SIGKILL, KILL_WAIT_SECONDS)):
         for process in processes:

@@ -62,15 +62,14 @@ def macos_only(path, read):
 
 
 def touches_macos(path, read):
-    """Whether *path*, as *read* gives it, is or holds macOS code."""
     text = read(path)
     return path.endswith(".rs") and text is not None and (
         MACOS_CODE.search(text) is not None or macos_only(path, read))
 
 
 def macos_packages(metadata):
-    """The sorted names of *metadata*'s members whose sources name macOS. A
-    module declared under a macOS `cfg` sits in the package that declares it."""
+    """A module declared under a macOS `cfg` sits in the package that declares
+    it."""
     members = set(metadata["workspace_members"])
     return sorted(package["name"] for package in metadata["packages"]
                   if package["id"] in members
@@ -84,9 +83,8 @@ def filterset(packages):
 
 
 def steps(workspace, macos, paths, touches):
-    """The steps for changes to *paths*, or for everything when *paths* is None.
-    *macos* names the packages with macOS code, and *touches* says whether a
-    path is macOS code."""
+    """The steps for changes to *paths*, or for everything when *paths* is
+    None."""
     if paths is None:
         return ["check", "link", f"test {filterset(macos)}", "python"]
     python = ["python"] if any(under(path, PYTHON_PACKAGE) for path in paths) else []

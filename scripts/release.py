@@ -59,9 +59,8 @@ def bump(manifest, lock, requested, occupied):
     return requested, manifest, lock
 
 
-# The commit statuses of main's required checks, named as ci.yml's jobs post them.
 # A tested commit whose ci.yml predates a check, as a resumed older tag's can,
-# requires only the checks its own workflow defines (required_checks).
+# requires only the checks its own workflow defines.
 REQUIRED_CHECKS = ("ci / rust (fmt, clippy, test) (push)",
                    "ci / scripts (checks, script tests) (push)",
                    "ci / crates (each crate alone on musl, musl tests) (push)",
@@ -82,7 +81,6 @@ def validate(commit):
 
 
 def check_only_versions_changed(tested):
-    """Refuse a checkout that differs from *tested* in more than a version bump."""
     manifest, lock = (ROOT / "Cargo.toml").read_text(), (ROOT / "Cargo.lock").read_text()
     changed = set(git("diff", "--name-only", tested).splitlines())
     bumped = bump(run("git", "show", f"{tested}:Cargo.toml", capture=True),
@@ -93,7 +91,6 @@ def check_only_versions_changed(tested):
 
 
 def check_versions_build():
-    """Check the checkout, which differs from the tested tree only in its versions."""
     run("cargo", "fmt", "--all", "--check")
     run("env", "CARGO_BUILD_WARNINGS=deny", "cargo", "clippy", "--locked", "--all-targets")
 
@@ -141,7 +138,6 @@ def await_passed_ci(commit, required):
 
 
 def ci_states(commit):
-    """Map each check context on *commit* to its latest state."""
     repository = os.environ.get("RELEASE_REPOSITORY", "HN05/shoal")
     statuses = forge(f"/repos/{repository}/commits/{commit}/status")["statuses"] or []
     return {status["context"]: status["status"] for status in statuses}
@@ -161,7 +157,6 @@ def api(path, data=None, authenticated=True):
 
 
 def shoal_api(path, data=None):
-    """Call the forge API *path*, sending *data* if given, with the user's login through Shoal."""
     if data is None:
         return json.loads(run("shoal", "forge", "api", path.lstrip("/"), "--json", capture=True))
     return json.loads(run("shoal", "forge", "api", path.lstrip("/"), "--input", "-", "--json",
@@ -206,7 +201,6 @@ def prepare(requested, dry_run, automated=False):
 
 
 def open_release_pr(repository, version, tested):
-    """Open the PR of *version*'s release branch, whose CI passed on main at *tested*."""
     return api(f"/repos/{repository}/pulls", {
         "title": f"Release v{version}", "base": "main", "head": release_branch(version),
         "body": f"Prepare Shoal {version}. CI passed on main at {tested}; "
@@ -252,7 +246,6 @@ def moved_main():
 
 
 def rebuild_version_commit(version, main):
-    """Rebuild the release branch's version commit on *main*, push it and return it."""
     pushed = git("rev-parse", "HEAD")
     branch = release_branch(version)
     run("git", "switch", "--no-track", "-C", branch, main)
@@ -272,7 +265,6 @@ def await_pull_head(repository, number, sha):
 
 
 def verify_release_commit(sha, version):
-    """Verify that *sha* is the versioned commit that will be published."""
     git("merge-base", "--is-ancestor", sha, "origin/main")
     if git("rev-parse", "HEAD") != sha:
         raise ValueError("check out the release commit before publishing")
@@ -287,7 +279,6 @@ def publish(version, dry_run, merged_commit=None, validated_tree=None):
         raise ValueError("commit or stash changes before publishing a release")
     run("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main", "--tags")
     sha = merged_commit or git("rev-parse", "origin/main")
-    # Validate what will actually be tagged, not the caller's old checkout.
     verify_release_commit(sha, version)
     tag = version_tag(version)
     existing = git("tag", "--list", tag)
@@ -323,7 +314,6 @@ def create_release(version):
     body = release_notes.generate(
         tag, git,
         lambda path: api(f"/repos/{repository}{path}", authenticated=False), url, repository)
-    # CI calls repository endpoints directly; no user-profile/login API is needed.
     forge(f"/repos/{repository}/releases", {
         "name": f"Shoal {version}", "tag_name": f"v{version}",
         "body": body, "draft": False, "prerelease": False,
@@ -400,7 +390,6 @@ def continue_release(repository, current, requested):
 
 
 def left_release(current, requested):
-    """The version of the release branch on origin to continue, or None."""
     refs = git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/release/")
     newer = [version for ref in refs.splitlines()
              if (version := branch_version(ref.removeprefix("origin/")))
@@ -411,7 +400,6 @@ def left_release(current, requested):
 
 
 def branch_version(branch):
-    """The version a `release/vMAJOR.MINOR.PATCH` branch releases, else None."""
     try:
         return tag_version(branch.removeprefix("release/"))
     except ValueError:
@@ -419,7 +407,6 @@ def branch_version(branch):
 
 
 def open_pull(repository, branch):
-    """The number of the open PR that merges *branch* into main, else None."""
     page = 1
     while pulls := api(f"/repos/{repository}/pulls?state=open&limit=50&page={page}"):
         for pr in pulls:
