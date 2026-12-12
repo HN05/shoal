@@ -504,9 +504,9 @@ pub fn remove_moved(
 /// only the declaring crate makes, as `Writer::new()`, which every put and
 /// remove of the kind's records takes.
 ///
-/// A kind of core that another crate writes, since other schemas' tables
+/// A kind of core that another crate writes, since other schemas' records
 /// refer to it, declares `writer = pub Writer;`. Any crate can then make
-/// the writer, so `scripts/table_owners.toml` names the crate that owns
+/// the writer, so `scripts/record_writers.toml` names the crate that owns
 /// it, and CI refuses `Writer::new()` outside that crate and `shoal-store`'s
 /// test-support seeds.
 ///

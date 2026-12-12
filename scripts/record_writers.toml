@@ -1,0 +1,18 @@
+# The crate that owns each core record kind another crate writes, by the
+# kind's writer, which `scripts/check_record_writers.py` checks.
+
+[writers]
+AgentQueueWriter = "shoal-agents"
+AgentStateWriter = "shoal-agents"
+ClaimsWriter = "shoal-daemon-base"
+ExecutionWriter = "shoal-agents"
+NumberHoldWriter = "shoal-coordination"
+ParentWriter = "shoal-spaces"
+RegisteredRepositoryWriter = "shoal-repositories"
+RemovedFilesWriter = "shoal-spaces"
+RemovedSpaceWriter = "shoal-spaces"
+SpaceFileWriter = "shoal-spaces"
+SpaceWriter = "shoal-spaces"
+ThreadNumberWriter = "shoal-coordination"
+TurnRetryWriter = "shoal-agents"
+WorkspaceWriter = "shoal-spaces"

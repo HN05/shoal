@@ -53,37 +53,12 @@ pushes to `main` and dispatches check every spec. The
 `spec (fresh traces)` job, also not required, replays traces of new random
 seeds on pushes to `main`, as [replay](design/states.md#replay) describes.
 
-The `scripts` job runs `scripts/check_stored_json.py`. It refuses the SQL that
-[stored JSON](design/daemon.md#stored-json) rules out, in the SQL files and
-Rust string literals of every package's `src/` and `tests/`, and names each
-one's file, line and function.
-
-It also runs `scripts/check_transitions.py`. It refuses a write to a lifecycle
-column outside its declared transition, and a `state`, `status` or `phase`
-column of the schema declared neither as a lifecycle nor as an observation, as
-[transactions](design/daemon.md#transactions) say. It skips the columns
-`scripts/state_columns.toml` lists.
-
-It also runs `scripts/check_typed_columns.py`. It refuses a column of a
-generated schema that is neither a record nor one SQL or a declared
-[reference to a record](design/daemon.md#references-across-the-boundary)
-enforces, as [stored JSON](design/daemon.md#stored-json) says, and names
-each one's schema and table. It skips the columns
-`scripts/typed_columns.toml` lists, refuses an entry there that names no
-such column, and on a PR one that the base's list lacks.
-
-It also runs `scripts/check_table_owners.py`. It refuses a write to a store
-table from production code of a crate other than its owner, a table
-`scripts/table_owners.toml` does not name once, and an exception there that
-matches no write, as [table owners](design/daemon.md#table-owners) say. It
-also refuses the public writer of a core record kind made outside its owner
-and `shoal-store`'s test-support seeds, a public writer that the listing's
-`[writers]` does not name, and an entry there that no kind declares or whose
-owner is no crate, as [live state](design/daemon.md#live-state) says.
-
-It also runs `scripts/check_triggers.py`. It refuses a trigger of a generated
-schema whose body does more than call the journal's functions, as the
-[journal](design/daemon.md#journal) says, and names each one's schema and line.
+The `scripts` job runs `scripts/check_record_writers.py`. It refuses the
+public writer of a core record kind made outside the crate that
+`scripts/record_writers.toml` names as its owner and `shoal-store`'s
+test-support seeds, a public writer the listing does not name, and an entry
+that no kind declares or whose owner is no crate, as
+[live state](design/daemon.md#live-state) says.
 
 It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
 `.contains(` that passes no message, in every package's `src/` and `tests/`,

@@ -1,7 +1,0 @@
-# The typed columns of the store's schemas that `scripts/check_typed_columns.py`
-# accepts though no rule of SQL needs them. The list only shrinks, as each
-# table's values move into its record.
-
-[columns]
-schema_versions = ["version"]
-removed_spaces = ["repository_id"]

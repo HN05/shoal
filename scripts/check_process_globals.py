@@ -9,7 +9,7 @@ from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
 from rust_source import blank, code
-from check_table_owners import TEST_ONLY, block_end, production_texts
+from production_sources import TEST_ONLY, block_end, production_texts
 
 ALLOWED = Path(__file__).with_name("process_globals.toml")
 LISTING = f"scripts/{ALLOWED.name}"

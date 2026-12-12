@@ -30,6 +30,74 @@ fn a_new_database_takes_what_every_schema_s_migrations_make() -> Result<()> {
     generated::check_together(&all())
 }
 
+/// The tables of the change log, its snapshots and the schemas' versions.
+const LOG_TABLES: &[&str] = &[
+    "dictionaries",
+    "log",
+    "log_block_kinds",
+    "log_blocks",
+    "log_forgotten",
+    "schema_versions",
+    "snapshots",
+];
+
+/// The tables whose rows migrations moved into records, which stay unread
+/// until the floor passes the migrations of other schemas that read them
+/// (#5137, #5223).
+const KEPT_FOR_THE_FLOOR: &[&str] = &[
+    "access_requests",
+    "agent_queue",
+    "ci_jobs",
+    "claims",
+    "demos",
+    "executions",
+    "moving_spaces",
+    "ports",
+    "removed_spaces",
+    "repositories",
+    "repository_operations",
+    "resource_leases",
+    "resource_pools",
+    "simulators",
+    "space_agent_state",
+    "space_completion",
+    "space_issue",
+    "space_items",
+    "space_operations",
+    "space_reads",
+    "space_review",
+    "space_turn_retries",
+    "spaces",
+    "threads",
+    "workspace_renames",
+    "workspaces",
+];
+
+#[test]
+fn a_new_database_keeps_only_the_log_s_tables_and_those_kept_for_the_floor() -> Result<()> {
+    let db = created(&all())?;
+    let mut statement = db.prepare(
+        "SELECT type,name FROM sqlite_schema
+            WHERE type IN ('table','view','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )?;
+    let items = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut other = Vec::new();
+    for item in items {
+        let (kind, name): (String, String) = item?;
+        let allowed =
+            LOG_TABLES.contains(&name.as_str()) || KEPT_FOR_THE_FLOOR.contains(&name.as_str());
+        if kind != "table" || !allowed {
+            other.push(format!("{kind} {name}"));
+        }
+    }
+    assert!(
+        other.is_empty(),
+        "state lives in record kinds, which the store derives from the log:\n{}",
+        other.join("\n")
+    );
+    Ok(())
+}
+
 #[test]
 fn a_table_references_only_its_own_schema_s_tables_and_core_s() -> Result<()> {
     let owners = owners()?;

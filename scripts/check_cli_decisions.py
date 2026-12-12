@@ -8,7 +8,7 @@ from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
 from rust_source import code
-from check_table_owners import production_texts
+from production_sources import production_texts
 
 PACKAGE = "shoal-cli"
 ALLOWED = Path(__file__).with_name("cli_decisions.toml")
