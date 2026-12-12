@@ -9,7 +9,7 @@ use crate::model::PortReservation;
 shoal_store::stored_record! {
     /// A port a workspace reserved, which goes with the workspace.
     pub(crate) PortKind(StoredPort) kind ports {
-        const REFERENCES: &'static [Reference<StoredPort>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+        const REFERENCES: &'static [Reference<StoredPort>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |port| Some(Key::new(port.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

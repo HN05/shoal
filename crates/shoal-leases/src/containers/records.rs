@@ -13,7 +13,7 @@ use shoal_protocol::containers::{ContainerProject, ContainerRuntime, ContainerSt
 shoal_store::stored_record! {
     /// A workspace's Compose project, which goes with the workspace.
     pub(crate) ProjectKind(StoredProject) kind container_projects {
-        const REFERENCES: &'static [Reference<StoredProject>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+        const REFERENCES: &'static [Reference<StoredProject>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |project| Some(Key::new(project.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

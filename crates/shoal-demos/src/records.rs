@@ -26,7 +26,7 @@ shoal_store::stored_record! {
                 |demo| Some(Key::new(demo.execution_id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+            Reference::kind::<shoal_store::space_records::SpaceKind>("space",
                 |demo| Some(Key::new(demo.workspace_id.as_str())),
                 OnRemove::Cascade,
             ),
