@@ -109,3 +109,27 @@ async fn a_bid_whose_link_is_no_longer_open_joins_no_window() {
     let own = hub.join_window(&space, (bid("hub"), None)).await;
     assert!(own.is_some(), "the hub's own bid needs no link");
 }
+
+#[tokio::test]
+async fn the_hubs_own_bids_go_once_its_role_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let config = Config::from_toml("[machine.hub]\nenabled = true\n").unwrap();
+    let hub = stand_in::hub(&root, config).await;
+    let (shared, own): (SpaceId, SpaceId) = ("shared".to_owned().into(), "own".to_owned().into());
+    {
+        let mut windows = hub.bids.0.lock().await;
+        let mut both = window(&["desk"], 1);
+        drop(both.join(bid("hub"), None));
+        windows.insert(shared.clone(), both);
+        let mut alone = Window::opened_now();
+        drop(alone.join(bid("hub"), None));
+        windows.insert(own.clone(), alone);
+    }
+    hub.withdraw_own_bids().await;
+    let desk: MemberId = "desk".to_owned().into();
+    assert_eq!(kept(&hub, &shared).await, [desk]);
+    assert!(
+        !hub.bids.0.lock().await.contains_key(&own),
+        "an emptied window closes"
+    );
+}

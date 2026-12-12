@@ -174,8 +174,10 @@ impl Hub {
     }
 
     /// Forget every claim of this machine that no hub settles while it is
-    /// in none, freeing the room they held.
+    /// in none, freeing the room they held, once its own bids, which it
+    /// kept as the hub, are withdrawn.
     async fn drop_claims_without_hub(&self, daemon: &dyn Daemon) -> Result<()> {
+        self.withdraw_own_bids().await;
         let dropped = (self.store)
             .write(|tx| Ok(claims::forget_without_hub(tx)))
             .await?;

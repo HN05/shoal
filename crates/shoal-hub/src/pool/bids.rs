@@ -152,6 +152,14 @@ impl Hub {
         windows.retain(|_, window| !window.withdraw_link(machine, link));
     }
 
+    /// Withdraw every bid this machine kept of its own as the hub, which
+    /// came on no link, so none outlives the claim that made it once the
+    /// hub's role ends.
+    pub(super) async fn withdraw_own_bids(&self) {
+        let mut windows = self.bids.0.lock().await;
+        windows.retain(|_, window| !window.withdraw_where(|_, link| link.is_none()));
+    }
+
     /// The answer to the bid of `machine` for `space` whose call stops
     /// waiting while the window stays open: its outcome where the window
     /// answered it meanwhile, else pending, keeping the bid in the window.
