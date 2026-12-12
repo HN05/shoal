@@ -87,7 +87,7 @@ Use `Store::read` for reads, `Store::write` for writes and
 
 | Function needs | Pass |
 | --- | --- |
-| Tables only | `&Connection` |
+| The change log only | `&Connection` |
 | Records only | `&State` from `Store::state` or `Write::state` |
 | Both in one snapshot | `&Read` from `Store::read` or `Write::read` |
 | Any write, including read then write | `&Write` |
@@ -97,20 +97,20 @@ or `write_with` for schema-specific records.
 
 #### Storage
 
-- Declare each [record kind](docs/design/daemon.md#live-state) once with
-  `stored_record!`. Include its key, space, references, lifecycle, unique
-  indexes and query indexes. Keep other values in the record.
-- For tables still using [stored JSON](docs/design/daemon.md#stored-json),
-  use the declaration's `Json` for all reads and writes. Never bind raw
-  JSON or access JSON paths in SQL. Derive columns from typed values only
-  for keys, references, lifecycle, observations, `UNIQUE`, `CHECK` and indexes.
-  Filter the owner's rows in Rust for everything else.
-- Only the [owning crate](docs/design/daemon.md#table-owners) writes a
-  table. Change its shape through its [schema](docs/design/daemon.md#schemas).
+- Keep state in [record kinds](docs/design/daemon.md#record-kinds), never
+  in new tables. Declare each kind once with `stored_record!`. Include its
+  key, space, references, lifecycle, unique indexes and query indexes. Keep
+  other values in the record and filter by them in Rust.
+- Only the owning crate makes a kind's writer. Name the owner of a public
+  core writer in `scripts/record_writers.toml`. Move a lifecycle field
+  through a transition that reports its `Transition`. Journal a change in
+  its writer, or derive it in the kind's `change_event` or `removal_event`.
+- Change a kind's shape through its [schema](docs/design/daemon.md#schemas).
   Migrations write only their schema and the change log. References may
-  target the same schema or core. Use `Step::Fields` for field renames and
-  removals. Update [migrations](docs/design/daemon.md#migrations) and
-  verify that stored records migrate.
+  target the same schema or core. Use `Step::Fields` or `Step::Records` for
+  field renames and removals. Update
+  [migrations](docs/design/daemon.md#migrations) and verify that stored
+  records migrate.
 
 #### Permissions and scope
 

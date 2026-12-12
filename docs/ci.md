@@ -58,7 +58,7 @@ public writer of a core record kind made outside the crate that
 `scripts/record_writers.toml` names as its owner and `shoal-store`'s
 test-support seeds, a public writer the listing does not name, and an entry
 that no kind declares or whose owner is no crate, as
-[live state](design/daemon.md#live-state) says.
+[record kinds](design/daemon.md#record-kinds) say.
 
 It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
 `.contains(` that passes no message, in every package's `src/` and `tests/`,

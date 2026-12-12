@@ -409,7 +409,7 @@ whether the message decodes. A wire
 change thus drops what an earlier release kept, as the link refuses another
 release's messages. A machine's next report replaces its copies, and a call
 it kept is lost. The store pins such a message only as JSON, so the wire
-changes freely without a migration; [the daemon](daemon.md#stored-json) says
+changes freely without a migration; [the daemon](daemon.md#record-kinds) says
 how the store pins its other records.
 
 ## The directory of spaces

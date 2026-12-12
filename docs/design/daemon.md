@@ -375,6 +375,15 @@ one `VACUUM` as it migrates. After each cleanup sweep, which deletes what has
 expired, the store gives the freed pages back with `PRAGMA incremental_vacuum`.
 It frees a few MiB in each write, so other operations run between them.
 
+SQLite keeps the [change log](#change-log) with its dictionaries, the
+[snapshots](#snapshots) and `schema_versions`. Every other piece of state is
+a record of a [record kind](#record-kinds), which the store holds in memory
+and derives from the log. A table whose rows a migration moved into records
+stays, unread and unwritten, while another schema's migration from the
+floor still reads it, and goes once the floor passes that migration. A test
+in `shoal-daemon` refuses any other table, and any view or trigger, in a new
+database.
+
 ### Spaces
 
 Every space has one record of core's `spaces` kind, and every worktree one
@@ -391,8 +400,8 @@ space refuses a worktree for a space without a repository. A pending
 worktree's plan is a record of the spaces' `pending_plans` kind until Git
 creates the worktree.
 
-A column that names a party, such as an alert's recipient, records the user
-as [space 0](spaces.md#space-0)'s ID, never as `NULL`, so a query compares it
+A field that names a party, such as an alert's recipient, records the user
+as [space 0](spaces.md#space-0)'s ID, never as none, so a query compares it
 like any other space.
 
 ### Transactions
@@ -408,9 +417,10 @@ connection outside a transaction.
 
 A write hands its operation a `Write`, which only the store begins, and a
 read hands it a `Read`. A function that writes takes `&Write`, so the
-compiler refuses it inside a read. A function that only reads tables takes
-the connection, which both deref to, so it runs in either. The store's journal
-functions keep the connection, since its triggers call them on it.
+compiler refuses it inside a read. Both deref to the connection for the
+change log, so a function that reads only the log takes the connection and
+runs in either. The journal's functions keep the connection, since the
+triggers that earlier migrations made call them on it.
 
 An operation that must not let one failure undo another, such as delivering
 each space's turn retry, runs one transaction for each.
@@ -441,7 +451,7 @@ as a hook's failure notice, goes through the same method.
 A write decides from what it reads in its own transaction. A decision read in
 one store call and written in a later one, after an `await`, acts on state
 that may have changed in between. A writer therefore takes IDs and inputs,
-and reads the rows its decision rests on itself. It never takes a record, or
+and reads the records its decision rests on itself. It never takes a record, or
 a boolean, that a caller checked in an earlier store call.
 
 A precondition that several writers share is a named check over `Write`
@@ -450,23 +460,16 @@ whether a space's work is done. A writer whose precondition no longer holds
 does nothing when its outcome was already reached, and otherwise refuses,
 naming what changed.
 
-A lifecycle column, such as `workspaces.state`, changes only through the
-transition `shoal_store::lifecycle!` declares for it with its legal moves.
-The transition sets the column to its new state only while the row holds one
-of the states it moves from, and refuses a move the declaration lacks. It
-reports whether the row moved, holds another state or is gone, and the
-caller handles each outcome. Columns written along with the state, such as an
-error, are written after the move in the same transaction. The move's own
-statement sets instead a column that a `CHECK` ties to the state, such as a
-failed review's failure, or that a trigger on the move reads: SQLite checks
-each statement, and a trigger sees only the row that statement wrote. A new
-row's insert picks its first state.
-
-Every `state`, `status` or `phase` column is declared either as a lifecycle
-or as an observation, which code recomputes rather than moves, such as
-`pr_activity.state`, and writes freely. `scripts/state_columns.toml` lists
-the observations. CI's `scripts/check_transitions.py` refuses any other write
-to a lifecycle column, and any column declared neither way.
+A kind's lifecycle is a field of its records, such as a workspace's
+`state`, that the kind's `LIFECYCLE` names with the moves it may make. A
+writer that moves it reads the record in its transaction and puts the new
+state only while the record holds one of the states it moves from. It
+reports a `Transition`: the record moved, holds another state or is gone, and
+the caller handles each outcome. Fields that change with the state, such as
+an error, go in the same put. The commit compares each put's state with the
+one its write began from, and refuses a move the kind does not declare. A
+new record picks its first state. A value that code recomputes rather than
+moves, such as an observed state, is an ordinary field.
 
 ### Functional core
 
@@ -552,7 +555,7 @@ the store, such as Git, simctl and file writes, and the daemon's exits.
 
 ### Announced changes
 
-Each commit that changes a row announces the change. The announcement wakes
+Each commit that changes a record announces the change. The announcement wakes
 every wait on the store's changes, such as the agent queue and the hub
 report. A transaction that only takes or releases claims announces
 nothing: a wait for a claim wakes through `Signals`, and no wait on the store's
@@ -570,29 +573,24 @@ records work later wakes the loop again.
 
 A workflow that takes several steps and must survive a restart, such as a
 conversion, a space's move, an agent's restart or a repository's move or
-removal, records its progress as an operation in its subsystem's operations
-table. A workflow whose steps all fit in one transaction, or whose loss on
-restart changes no outcome, keeps none. A record of something finished, such
-as a removed space, keeps a table of its own.
+removal, records its progress as an operation of its subsystem's operations kind. A
+workflow whose steps all fit in one transaction, or whose loss on restart
+changes no outcome, keeps none. A record of something finished, such as a
+removed space, keeps a kind of its own.
 
-`shoal-store` declares the table's shape once: its subject, such as a space,
-a removed space's record or a hub's machine, its kind, its state, the claim
-of the step that runs, its record and when it was created. Each subsystem's schema makes its table from that
-declaration. Kinds and states are values its
-[closed sets](#closed-sets) decode, with no SQL `CHECK`, so a new workflow
-or step adds variants in code and no migration.
+`operations_kind!` declares an operations kind once: its subject, a record
+of a kind such as a space, a removed space's record or a hub's machine, the
+operation's kind, its state, the claim of the step that runs, its record and
+when it was created. Kinds and states are values its
+[closed sets](#closed-sets) decode, so a new workflow or step adds variants
+in code and no migration. An operation goes with its subject, and the
+release of its claim clears the claim. The kind numbers its operations from
+a sequence of its own, which never gives an ID again, so a step that
+outlives its operation never speaks for the next.
 
-A subsystem whose tables moved into [records](#live-state) keeps its
-operations as records of an operations kind instead, which
-`operations_kind!` declares with the same fields. An operation goes with its
-subject, and the release of its claim clears the claim. The kind numbers its
-operations from a sequence of its own, which never gives an ID again, as
-`AUTOINCREMENT` did, so a step that outlives its operation never speaks for
-the next.
-
-Each kind declares its states and its moves with
-[`lifecycle!`](#transactions), keyed by kind, or `operation_lifecycle!` in an
-operations kind, and its state changes only through that transition. A kind
+Each operation's kind declares its states and its moves with
+`operation_lifecycle!`, and its state changes only through that
+[transition](#transactions). A kind
 whose state is an outcome that never changes, such as a move ticket's at the hub, declares no moves. A pure decision of the kind takes its state, its
 record and an event, and returns its next state, the change of its record
 and the step that follows, as the [functional core](#functional-core)
@@ -614,114 +612,73 @@ worker.
 The `states!` macro gives a closed set of Shoal names one spelling across
 serde, `Display`, SQLite and clap, and rejects unknown values everywhere.
 
-### Table owners
+### Record kinds
 
-One crate writes each table of the store that has not moved into
-[records](#live-state), as only its owner writes a kind's records. Other crates change a table
-through its owner's operations, reached directly, through an
-[interface](#interfaces) or through a `Records` method. A row that goes with
-its parent row leaves through an `ON DELETE CASCADE` foreign key. No trigger
-writes a table, as the [journal](#journal) says.
+A record kind is declared once with `stored_record!`. It names its key, the
+space its records belong to, its references, its unique indexes, its
+lifecycle and the indexes its queries read. Every other value lives in the
+record, which the log keeps as MessagePack with named fields. A new field,
+or a query by one, then needs no migration: a query by a value no index
+names reads the kind's records and filters them in Rust.
 
-`scripts/table_owners.toml` names each table's owner. It lists as exceptions
-the crates' writes that break the rule today, each of which a later change
-moves to the owner. CI's `scripts/check_table_owners.py`
-refuses any other write from production code, and an exception that no
-longer matches a write.
+One crate owns each kind and alone writes its records. The kind's writer is
+a type only the owner makes, which every put and remove takes, so for a kind
+of the owner's own schema the compiler keeps other crates from writing the
+records. Other crates change them through the owner's operations, reached
+directly, through an [interface](#interfaces) or through a `Records` method.
+A record that goes with another refers to it with a reference that cascades,
+and the store removes it, as [Invariants](#invariants) says.
 
-### Schemas
+A kind that other schemas' kinds refer to lives in core, as a space or a
+claim does, while another crate may own it. Its declaration then makes the
+writer public, and `scripts/record_writers.toml` names its owner. CI's
+`scripts/check_record_writers.py` refuses the writer anywhere but in the
+owner's code and in `shoal-store`'s test-support seeds, through which other
+crates' tests record such kinds. A kind that stays in core for another
+schema's sake keeps only its key and the fields those schemas read. The rest
+is a record of its owner's schema, keyed alike and gone with it, such as a
+thread's record beside its number.
 
-A schema is the tables one crate owns, with their migrations, the schema
-they generate and the pins of the records they hold. A subsystem crate
-declares its schema and keeps all of it in its own directory, so a change to
-one schema conflicts only with changes to the same schema. `shoal-store`
-declares the type and keeps the core schema: the store's own tables, such as
-the journal's and `schema_versions`, and each table that a table of another
-schema references. So does each table that core's triggers, `shoal-store`'s
-shared reads or seeds, or the code or tests of a subsystem that does not
-run its owner's service use, since tests open only the schemas of the
-services they run. `shoal-daemon`, which opens every schema, uses any
-table. Every table outside core belongs to the schema of the crate that
-[owns](#table-owners) it.
-
-A table that stays in core for another schema's sake keeps only its key and
-the columns those schemas read. The rest of its row is a record of its
-owner's schema, keyed on the core row and gone with it, such as a thread's
-record beside its number.
-
-A table references only tables of its own schema and of core. A migration
-writes only its own schema's tables, and reads core as core's migrations
-left it. It may also append to the [change log](#change-log), which keeps
-every schema's history, to move there what its own tables kept. Tests in
-`shoal-daemon` over every schema refuse a reference or a write across
-schemas.
-
-`shoal-daemon-base` declares a schema too. Every subsystem runs its code,
-so every subsystem's tests open that schema, and a subsystem's code may
-read its tables.
-
-The daemon passes the store every schema. A subsystem's tests open a store
-with core, their own, daemon-base's and that of each other service they
-run, such as coordination's for `shoal-spaces`. They run the checks of
-`shoal-store`'s `test-support` on their schema with `schema_tests!`.
-
-### Stored JSON
-
-This section covers the tables that have not moved into
-[records](#live-state). A table keeps a typed column only for what SQL itself enforces: a key, a
-foreign key, a [lifecycle or observation](#transactions), or a value that a
-`UNIQUE`, a `CHECK` or an index names. It keeps every other value in its
-record, as JSON that Rust decodes. A new field, or a new query by one, then
-needs no migration.
-
-An index is for a table that grows with history, such as the log. A query by a
-value of the record reads its owner's rows, narrowed by a key column such as
-the space, and a pure decision filters them in Rust.
-
-SQL never reads a path inside stored JSON. A renamed field then fails to
-compile or fails a test, where SQL that reads its path would quietly match
-nothing.
-
-CI's `scripts/check_typed_columns.py` refuses any other typed column in a
-generated schema. `scripts/typed_columns.toml` lists the columns that break
-the rule today. The list only shrinks, as each subsystem moves those values
-into its records.
-
-Each table has one writer, its [owner](#table-owners), which fills its
-columns from the typed value. Code that changes a field of the JSON reads the
-row, changes the typed value and writes it back in one transaction, so no SQL
-writes a path either. A JSON array that a query reads is a table of its own,
-with a position where its order matters. SQL reads an array only when it is a
-bound parameter, as `json_each(?1)`.
-
-No SQL builds JSON with field names: a query selects columns, and Rust builds
-the value. The journal's triggers are the exception. Each passes
-`journal_append` a `json_object` whose keys are its table's column names, as
-the [journal](#journal) describes.
-
-CI's `scripts/check_stored_json.py` refuses any other such SQL. It leaves out
-the migrations, which read the shapes older releases stored.
-
-Each column that holds JSON says so with a `CHECK (json_valid(column))` on the
-column alone, the one use of `json_valid` the check accepts. SQLite then
-refuses text that is no JSON, and the schema tells the tests which columns
-hold records.
-
-Each such column holds one record, which its crate declares once with
-`stored_record!`: its type and its columns. The declaration's `Json` is the
-only `ToSql` that writes the record and the `FromSql` that reads it, so no
-code binds serialized JSON into a column. A column whose rows take several
-shapes by a kind, such as the journal's events, holds one enum of them. The
-declaration's test pins the record's schema and samples in golden files under
-its schema's `tests/fixtures/records`, one pair per column. A record of a
-table outside core names that table's schema.
-
-A record is a type its writer's crate owns, never a protocol type written
+A record is a type its owner's crate owns, never a protocol type written
 whole, so a change to the wire or to `--json` output leaves the store alone.
 It keeps nesting a protocol type whose shape is the one to store, and its pin
 then decides any change there. The hub's link messages are the exception:
 the hub keeps them as sent, with the release that wrote them, as
 [the hub](hub.md#what-the-hub-keeps-as-sent) describes.
+
+The declaration's test pins the record's schema and samples in golden files
+under its schema's `tests/fixtures/records`, as `<kind>.kind`, beside the
+[migration sample](#migrations) that proves them. The journal's events are
+pinned the same way as `log.journal`, and so is each JSON column of a table
+that migrations still read, as `<table>.<column>`, until the table goes.
+
+### Schemas
+
+A schema is the record kinds one crate owns, with their migrations and the
+pins of their records. A subsystem crate declares its schema and keeps all of
+it in its own directory, so a change to one schema conflicts only with
+changes to the same schema. `shoal-store` declares the type and keeps the
+core schema: the log's tables, `schema_versions`, and each kind that another
+schema's kinds refer to. So does each kind that `shoal-store`'s shared reads
+or seeds, or the code or tests of a subsystem that does not run its owner's
+service use, since tests open only the schemas of the services they run.
+`shoal-daemon`, which opens every schema, uses any kind. Every kind outside
+core belongs to the schema of the crate that owns it.
+
+A kind refers only to kinds of its own schema and of core. A migration
+writes only its own schema's tables and the [change log](#change-log), which
+keeps every schema's records and history, and reads core as core's
+migrations left it. Tests in `shoal-daemon` over every schema refuse a
+reference or a write across schemas.
+
+`shoal-daemon-base` declares a schema too. Every subsystem runs its code,
+so every subsystem's tests open that schema, and a subsystem's code may
+read its kinds.
+
+The daemon passes the store every schema. A subsystem's tests open a store
+with core, their own, daemon-base's and that of each other service they
+run, such as coordination's for `shoal-spaces`. They run the checks of
+`shoal-store`'s `test-support` on their schema with `schema_tests!`.
 
 ### Migrations
 
@@ -753,11 +710,13 @@ the others, such as records of another kind, as they are. A rename onto a
 field the record holds already fails the migration. The pin and the migration samples check the
 result, as they check any migration.
 
-Each pinned column also has a migration sample beside its pins: rows in the
-shape the column held at the floor, or at the migration that created a newer
-table. A test migrates a database to that version, inserts the rows, applies
-the remaining migrations, and requires the column to hold its golden
-samples. Rows of a shape that a later migration first allowed, such as a
+Each pinned kind also has a migration sample beside its pins: rows in the
+shape the tables it came from held at the floor, or at the migration that
+created a newer table, or the log entries of a kind that came without a
+migration. A test migrates a database to that version, inserts the rows,
+applies the remaining migrations and the upgrade of the records, and
+requires the kind to hold its golden samples. A pinned column's sample works
+the same way. Rows of a shape that a later migration first allowed, such as a
 kind its `CHECK` added, follow a line `-- At <schema> migration N`, and go in
 once the database reaches that migration. Rows after a line
 `-- In another database:` go into a database of their own, so a table that
@@ -767,8 +726,9 @@ therefore fails its pin, and once the golden files are written anew, fails
 that test until a migration rewrites the old rows. A new sample needs its
 row in the migration sample too.
 
-Another test keeps the columns the schema marks, the pinned columns and those
-with a migration sample one set, so every JSON column has its pin.
+Another test keeps the kinds the schema lists, the pinned kinds and those
+with a migration sample one set, so every kind has its pin, and does the same
+for the JSON columns of its tables.
 
 Each migration takes the next number of its schema, so two branches that
 each add one to the same schema conflict. `scripts/renumber_migrations.py`
@@ -789,7 +749,8 @@ holds nothing of it and takes all of its migrations. It refuses a database a new
 that records a schema this release lacks. Raising the floor deletes each
 schema's migrations at or below its floor, replaces the fixture of each
 schema that the tests start from, and rewrites each migration sample in the
-floor's shape.
+floor's shape. A migration then drops each table that only the deleted
+migrations read.
 [After an update](../reference/install.md#after-an-update) names the floor's
 release.
 
@@ -797,8 +758,8 @@ release.
 
 The change log, the `log` table, is an append-only record of changes in one
 sequence. Its state entries are the source of truth of the
-[records the store holds in memory](#live-state). The other subsystems'
-tables, the journal and agents' edits move into it in turn.
+[records the store holds in memory](#live-state), and its history entries
+keep the journal, agents' edits and usage.
 
 Each entry has a header and a body. The header holds the sequence number, the
 time, the class, the kind, the key of a state entry, the space and thread
@@ -885,34 +846,15 @@ The store holds the records of each record kind in memory, as persistent
 maps and the indexes their kinds declare. The state lives in an `ArcSwap`
 with the sequence number of the last state entry it holds. `Store::state`
 takes the current version without locking or queuing, and a reader takes
-`&State` where it took the connection. A clone shares what neither changes,
-so a reader keeps a consistent version for as long as it holds it.
+`&State`. A clone shares what neither changes, so a reader keeps a
+consistent version for as long as it holds it.
 
-A record kind is declared once with `stored_record!`. It names its key, the
-space its records belong to, its references, its unique indexes, its
-lifecycle and the indexes its queries read. Every other value lives in the
-record, which the log keeps as MessagePack with named fields. A schema lists
-its kinds, and a kind refers only to its own schema's kinds and core's.
-
-While some tables have not moved, a function that reads tables and records
-takes a `Read`: the connection with the records of the commit its
-transaction reads. `Store::read` hands one over, built on the store's thread,
-which publishes each write before it runs the next operation.
-`Write::read` hands one over the write's own changes so far. A read of
-records alone takes `Store::state` and does not queue. `Read` goes with the
-last table.
-
-Only the owner crate makes a kind's writer, a type with a private field that
-each put and remove takes. For a kind of the owner's own schema, the
-compiler keeps other crates from writing the records. A query by a value no
-index names reads the kind's records and filters them in Rust.
-
-A kind that the tables of other schemas refer to lives in core, as such a
-table does under [Schemas](#schemas), while another crate owns it. Its
-declaration makes the writer public, and `scripts/table_owners.toml` names
-its owner under `[writers]`. CI's `scripts/check_table_owners.py` then
-refuses the writer anywhere but in the owner's code and in `shoal-store`'s
-test-support seeds, through which other crates' tests record such kinds.
+A function that reads the log and records in one snapshot takes a `Read`:
+the connection with the records of the commit its transaction reads.
+`Store::read` hands one over, built on the store's thread, which publishes
+each write before it runs the next operation. `Write::read` hands one over
+the write's own changes so far. A read of records alone takes
+`Store::state` and does not queue.
 
 ### Writes
 
@@ -922,8 +864,8 @@ Writes stay serialized on the store's thread. For each write, the thread:
 2. runs the operation, which reads the records through `Write::state` and
    changes them with `Write::put` and `Write::remove`;
 3. expands cascades and checks the invariants;
-4. appends a state entry for each record the write changed, and commits
-   them with the tables the write changed;
+4. appends a state entry for each record the write changed, with the
+   history entries the write appended, and commits them;
 5. publishes the new state with its sequence number.
 
 The caller gets its result only after step 5, so a read made after a write's
@@ -960,24 +902,6 @@ each commit that changes records that the indexes it kept match indexes
 built from the records, and that a replay of the log from the latest
 snapshot matches the live state.
 
-### References across the boundary
-
-While some tables have not moved, references cross between record kinds and
-tables in both directions, and the write's transaction keeps them checked:
-
-- A kind that refers to a table row checks the row at commit with a query. A
-  TEMP trigger on the table records each deleted row, and the commit removes,
-  clears or refuses the records that refer to it, as the kind declares.
-- A table that refers to a kind declares the column in its schema's
-  `table_references` instead of a foreign key. A TEMP trigger records each
-  reference a write inserts, which the commit checks against the state.
-  Removing the record deletes the rows, clears their column or refuses, as
-  the foreign key's `ON DELETE` did. The column counts as a foreign key under
-  [Stored JSON](#stored-json), since the store enforces it.
-
-The store makes the TEMP tables and triggers on each connection, from the
-kinds and schemas it opens, so no migration writes them.
-
 ### Snapshots
 
 A snapshot holds every live record at one sequence number, with the version
@@ -1009,12 +933,12 @@ its schema, the store opens as an upgrade:
 Only then does the release decode records into its types, so no release
 decodes another's record shapes. A migration that moves a table into a kind
 appends a record for each row, in the kind's shape at that migration, and
-drops the table.
+drops the table once no other schema's migration from the floor reads it.
 
-Each kind keeps its pin and its migration sample, as a column of a table does
-under [Stored JSON](#stored-json), named `<kind>.kind`. The sample's rows go
-into the tables the kind came from, and the test runs them through the
-migrations and the upgrade.
+Each kind keeps its pin and its migration sample, as
+[record kinds](#record-kinds) say. The sample's rows go into the tables the
+kind came from, and the test runs them through the migrations and the
+upgrade.
 
 ### Retention of state entries
 
@@ -1044,22 +968,20 @@ creation, its removal and its move below another parent are journaled by
 their writers, since their events read the tree, and so are a workspace's
 readiness, its failed setup, its branch's rename and the base its creation
 records, and a file's addition and removal. A migration's writes journal
-nothing: it rewrites what the store holds and changes no space. A kind whose
-records move into the log may derive its events instead, as
-[Invariants](#invariants) says.
+nothing: it rewrites what the store holds and changes no space.
 
-No trigger of a current schema journals an event. A trigger may only call
-the journal's functions, and changes no table itself: the Rust operation of
-the table's owner makes every other effect of a change, in the change's
-transaction, where its crate's tests cover it. CI's
-`scripts/check_triggers.py` refuses a trigger that does more. The triggers
-that earlier migrations made called functions the store registers on each of
-its connections, which keep building their events until the floor passes the
-migrations that dropped those triggers. A migration runs with functions of the same
-names that record nothing. The store's journal code builds every event from
-Shoal's types and appends it. No SQL builds an event. Readers select events
-by their entries' space, kind and time, and decode only the bodies they
-select.
+A kind may derive the events of its own changes instead: its `change_event`
+builds a put's event from the record the write began with and the one it
+leaves, and its `removal_event` builds a removal's, as
+[Invariants](#invariants) says. The kind's owner thus journals every change
+the kind makes, a cascade's included, where its crate's tests cover it. No
+current schema has a trigger. The triggers that earlier migrations made called
+functions the store registers on each of its connections, which keep building
+their events until the floor passes the migrations that dropped those
+triggers. A migration runs with functions of the same names that record
+nothing. The store's journal code builds every event from Shoal's types and
+appends it. No SQL builds an event. Readers select events by their entries'
+space, kind and time, and decode only the bodies they select.
 
 A workspace's creation is the one event that changes once appended: its setup
 records the ref it started from, which the creation's entry takes while it
