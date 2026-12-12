@@ -162,6 +162,17 @@ pub(super) fn watched(device: Option<Box<Device>>, operation: &Operation) -> Opt
     device.filter(|_| !signs_out)
 }
 
+/// `device`, when there is one, with what closes `stream`, its
+/// connection.
+pub(super) fn presence<'a>(
+    device: Option<&'a mut Device>,
+    stream: &UnixStream,
+) -> Result<Option<(&'a mut Device, Closer)>> {
+    device
+        .map(|device| Ok((device, Closer::of(stream)?)))
+        .transpose()
+}
+
 /// `answering`, the answer to a request, unless its device goes first, as
 /// `docs/design/devices.md` says under Callers. The connection then closes:
 /// a request that only reads is cancelled, and one that changes state

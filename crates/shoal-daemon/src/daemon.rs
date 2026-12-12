@@ -900,10 +900,18 @@ async fn answer_request(
     };
     let vouched = device.as_ref().map(|device| device.vouched.clone());
     let mut device = gateway::watched(device, &operation);
+    let reads_only = operation.reads_only();
     let routing = elsewhere::Routing::of(&server, &operation, scope, vouched.clone())?;
+    let routed =
+        async { Some(elsewhere::route(&server.manager, routing.as_ref(), &operation).await) };
+    let present = gateway::presence(device.as_deref_mut(), &stream)?;
+    let Some(routed) = gateway::while_present(&server.manager, present, reads_only, routed).await
+    else {
+        return Ok(());
+    };
     // A request the hub found no other machine for is handled here without
     // asking it again.
-    let routing = match elsewhere::route(&server.manager, routing.as_ref(), &operation).await {
+    let routing = match routed {
         elsewhere::Routed::Here => routing,
         elsewhere::Routed::NoMachine => None,
         elsewhere::Routed::Elsewhere(answered) => {
@@ -931,7 +939,6 @@ async fn answer_request(
             return gateway::until_closed(&server.manager, device.as_deref_mut(), answered).await;
         }
     };
-    let reads_only = operation.reads_only();
     if let (Some(learned), Some(space)) = (&learned, request_units::acted_for(&operation, &caller))
     {
         learned.set(space);
@@ -943,10 +950,7 @@ async fn answer_request(
     };
     let answer = requests::operation(&server, operation, &caller, scope);
     let answer = log::when_slow(&name, answer);
-    let present = match device.as_deref_mut() {
-        Some(device) => Some((device, gateway::Closer::of(&stream)?)),
-        None => None,
-    };
+    let present = gateway::presence(device.as_deref_mut(), &stream)?;
     let answer = unless_abandoned(&mut stream, &name, reads_only, answer);
     let answer = gateway::while_present(&server.manager, present, reads_only, answer);
     let Some(answer) = answer.await else {
