@@ -20,24 +20,6 @@ use crate::{Key, State};
 use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
-    /// What an attached file's row keeps beside its keys, home and path.
-    pub SpaceFileRecord(StoredSpaceFile) in space_files.record;
-    samples = tests::files();
-}
-
-crate::stored_record! {
-    /// Who attached a file, as its row keeps it.
-    pub AttacherRecord(StoredAttacher) in space_files.attached_by;
-    samples = tests::attachers();
-}
-
-crate::stored_record! {
-    /// The session file a handoff's copy copies, as its row keeps it.
-    pub SessionCopyRecord(StoredSessionCopy) in space_files.session;
-    samples = tests::session_copies();
-}
-
-crate::stored_record! {
     /// A file a space attached, which stays while the space or its removal
     /// keeps it. Core keeps the files, which other subsystems list, and
     /// `shoal-spaces` alone writes them.

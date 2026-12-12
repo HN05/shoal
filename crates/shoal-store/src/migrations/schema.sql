@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-store -E 'test(a_new_database_takes)'
 
-CREATE TABLE removed_space_files (
-    space_id TEXT PRIMARY KEY,
-    expires_at INTEGER NOT NULL
-);
-
 CREATE TABLE schema_versions (
     name TEXT PRIMARY KEY,
     version INTEGER NOT NULL
@@ -99,18 +94,6 @@ CREATE TABLE "space_review" (
 CREATE TABLE "workspace_renames" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK(kind IN ('rename','create','pull_head')),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "space_files" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    parent_id TEXT NOT NULL,
-    repository_id TEXT,
-    root_dir TEXT,
-    path TEXT NOT NULL UNIQUE,
-    attached_by TEXT CHECK (json_valid(attached_by)),
-    session TEXT CHECK (json_valid(session)),
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
@@ -343,14 +326,6 @@ CREATE INDEX access_request_proposer ON access_requests(proposer_id)
 CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
 
 CREATE INDEX space_operations_ages ON space_operations(created_at);
-
-CREATE INDEX removed_space_files_expiry ON removed_space_files(expires_at);
-
-CREATE INDEX space_files_space ON space_files(space_id, id);
-
-CREATE INDEX space_files_home ON space_files(repository_id, root_dir);
-
-CREATE INDEX space_files_parent ON space_files(parent_id);
 
 CREATE INDEX executions_space ON executions(space_id);
 

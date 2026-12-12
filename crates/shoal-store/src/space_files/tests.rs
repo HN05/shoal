@@ -1,7 +1,7 @@
 use super::*;
 
 /// Files of each source, which take every part of their record's shape.
-pub(super) fn files() -> Vec<StoredSpaceFile> {
+fn files() -> Vec<StoredSpaceFile> {
     let sources = ["message", "added", "result", "alert", "thread", "handoff"];
     let mut files: Vec<StoredSpaceFile> = (sources.iter())
         .map(|source| {
@@ -17,7 +17,7 @@ pub(super) fn files() -> Vec<StoredSpaceFile> {
 }
 
 /// Who attached files, which takes every part of its shape.
-pub(super) fn attachers() -> Vec<StoredAttacher> {
+fn attachers() -> Vec<StoredAttacher> {
     serde_json::from_value(serde_json::json!([
         {"kind": "user"},
         {"kind": "agent", "agent": "claude", "execution": "run-1", "session": "s1"},
@@ -28,7 +28,7 @@ pub(super) fn attachers() -> Vec<StoredAttacher> {
 
 /// The session files handoffs' copies copy, which take every part of their
 /// shape.
-pub(super) fn session_copies() -> Vec<StoredSessionCopy> {
+fn session_copies() -> Vec<StoredSessionCopy> {
     serde_json::from_value(serde_json::json!([
         {"agent": "claude", "session": "s1", "integration": "claude",
             "file": "/sessions/s1.jsonl", "transcript": true},
