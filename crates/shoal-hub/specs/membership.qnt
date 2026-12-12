@@ -599,14 +599,14 @@ module membership {
   val heardOnlyTheMachine =
     st.heard.keys().forall(m => st.ranAs.contains((m, st.heard.get(m))))
 
-  // A machine the hub serves has installed the hub's release: no follow
-  // that began before the link opened installs another over it.
-  val servedKeepsTheHubsRelease =
-    served(st.link) != NO_MEMBER implies st.installed == st.hub
+  // While the hub serves the machine, no follow under way installs: each
+  // installs only the latest release the machine took to follow, which
+  // the welcome forgot. A release installed before the welcome stays.
+  val servedFollowsNothing = served(st.link) != NO_MEMBER implies st.latest == 0
 
   val invariants = and {
     heardOnlyTheMachine,
-    servedKeepsTheHubsRelease,
+    servedFollowsNothing,
     joinedNeverPastItsHub,
     oneHolder,
     revokedByTheHub,
@@ -672,6 +672,24 @@ module membership {
       .then(holdFollow)
       .then(installFollowed)
       .expect(st.installed == 1 and st.link == Served(1) and invariants)
+
+  // A release a follow installed before the hub went back to the machine's
+  // running release stays installed once the hub welcomes the link.
+  run anInstallBeforeAWelcomeStaysTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(followsTheHub)
+      .then(connects)
+      .then(restartHub(3))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(holdFollow)
+      .then(installFollowed)
+      .then(restartHub(2))
+      .then(connects)
+      .expect(st.link == Served(1) and st.installed == 3 and st.running == 2 and invariants)
 
   // #5169: a follow that a later refusal superseded installs nothing, and
   // the later one installs its release.
