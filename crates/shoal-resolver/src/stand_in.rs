@@ -49,10 +49,8 @@ pub(crate) struct StandIn {
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
 
-/// Where repository 12's registered checkout is.
 pub(crate) const CHECKOUT: &str = "/checkouts/shoal";
 
-/// The machine the caller runs on.
 const HERE: &str = "m-one";
 
 pub(crate) fn url(kind: LinkKind, number: u64) -> ItemRef {
@@ -370,8 +368,6 @@ impl Spaces for StandIn {
     }
 }
 
-/// The caller's `read_any_space` proposes, so it may ask to read the
-/// spaces it does not.
 impl Reach for StandIn {
     fn ensure_reads<'a>(
         &'a self,

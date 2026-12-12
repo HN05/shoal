@@ -13,11 +13,6 @@ use shoal_selectors::{Current, RepositoryItem, Selector};
 
 use crate::daemon::{Daemon, FoundRepository, SpaceFacts};
 use crate::resolution::Context;
-
-/// The entity `current` names for `caller`, whose working directory is
-/// `directory`, with its selector as the caller reads it. The current space
-/// is the caller's own, or for a caller that finds it by its directory, the
-/// workspace of this machine whose worktree holds the directory.
 pub async fn resolve_current(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -48,9 +43,6 @@ pub async fn resolve_current(
         entity,
     })
 }
-
-/// The caller's current space, with what a set reads of it; none for the
-/// user outside every workspace.
 async fn current_space(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -70,8 +62,6 @@ async fn current_space(
         None => Ok(None),
     }
 }
-
-/// Where the caller is: its directory and its current space.
 struct Here<'a> {
     daemon: &'a dyn Daemon,
     caller: &'a Caller,
@@ -80,8 +70,6 @@ struct Here<'a> {
 }
 
 impl Here<'_> {
-    /// The space, else the repository of the registered checkout the
-    /// directory is in, else this machine.
     async fn innermost(&self) -> Result<(Entity, Selector)> {
         if let Some(space) = &self.space {
             return Ok(self::space(space));
@@ -117,9 +105,6 @@ impl Here<'_> {
         let (id, name) = (found.id, found.name);
         Ok((Entity::Space { id, name }, Selector::Space(found.number)))
     }
-
-    /// The current space's repository, else that of the registered
-    /// checkout the directory is in.
     async fn repository(&self) -> Result<Option<FoundRepository>> {
         let Some(space) = &self.space else {
             return self.checkout().await;
@@ -154,9 +139,6 @@ impl Here<'_> {
             Selector::Machine(found.number),
         ))
     }
-
-    /// The one PR of its own repository the current space links as
-    /// assigned or opened.
     async fn pr(&self) -> Result<(Entity, Selector)> {
         let space = self.space(Current::Pr)?;
         let repository = match self.repository().await? {
@@ -166,9 +148,6 @@ impl Here<'_> {
         let own = self.own_prs(space, &repository).await?;
         the_pr(space.number, repository.number, own)
     }
-
-    /// The PRs `space` links as assigned or opened that are of
-    /// `repository`, as its forge names them.
     async fn own_prs(
         &self,
         space: &SpaceFacts,
@@ -187,10 +166,6 @@ impl Here<'_> {
         Ok(own)
     }
 }
-
-/// The PR `pr.` names among `own`, the PRs of the repository numbered
-/// `repository` that the space numbered `space` links: its only one,
-/// refused when it links none or several.
 fn the_pr(
     space: SpaceNumber,
     repository: RepositoryNumber,
@@ -218,8 +193,6 @@ fn the_pr(
         }
     }
 }
-
-/// The PRs `space` links as its own work or opened.
 fn linked_prs(space: &SpaceFacts) -> impl Iterator<Item = &ItemRef> {
     (space.links.iter())
         .filter(|(relation, _)| matches!(relation, Relation::Assigned | Relation::Opened))
@@ -240,8 +213,6 @@ fn repository(found: FoundRepository) -> (Entity, Selector) {
     let (id, name) = (found.id, found.name);
     (Entity::Repository { id, name }, selector)
 }
-
-/// The refusal of `current`, which names nothing, for `why`.
 fn none(current: Current, why: &str) -> anyhow::Error {
     let message = format!("`{current}` names nothing here: {why}");
     Refusal::new(Reason::NotFound, message).into()
