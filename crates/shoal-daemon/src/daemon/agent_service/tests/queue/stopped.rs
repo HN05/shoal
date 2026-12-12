@@ -364,3 +364,50 @@ async fn a_restore_cancelled_in_the_queue_names_its_cancellation() {
 async fn cause(manager: &Manager, execution: &str) -> Option<EndCause> {
     manager.agents.saved_record(&execution.into()).await?.cause
 }
+
+/// Whether the view shows the sleeping agent of the space `id` waiting for
+/// healthy readings.
+async fn viewed_readings(manager: &Manager, id: &SpaceId) -> Option<bool> {
+    let current = manager.view.current().await.unwrap();
+    (current.records.members()).find_map(|member| match &member.record {
+        shoal_protocol::subscriptions::records::Record::Space(record) if &record.space.id == id => {
+            record.space.asleep.as_ref().map(|asleep| asleep.readings)
+        }
+        _ => None,
+    })
+}
+
+/// A config change commits nothing, so the view derives a sleeping agent's
+/// record again on its own, a while after its last change.
+#[tokio::test]
+async fn the_view_shows_a_sleeping_agent_under_the_recovery_config_it_takes() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let recovery = |enabled: bool| {
+        global_config(&format!(
+            "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
+             [machine.overload.memory]\nenabled = false\n\
+             [machine.overload.recovery]\nenabled = {enabled}"
+        ))
+    };
+    manager.publish_config(recovery(false));
+    let workspace = create(&manager, &repo, "idle").await;
+    signal_stop(&manager, &workspace.id, "idle-agent").await;
+    stop(&manager, &workspace.id, "idle-agent", IDLE).await;
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    assert_eq!(viewed_readings(&manager, &workspace.id).await, Some(false));
+    let mut changes = manager.view.changes();
+
+    tokio::time::pause();
+    manager.publish_config(recovery(true));
+    let refreshed = async {
+        while viewed_readings(&manager, &workspace.id).await != Some(true) {
+            changes.recv().await.unwrap();
+        }
+    };
+
+    let refresh = crate::daemon::view::ASLEEP_REFRESH;
+    (tokio::time::timeout(refresh * 2, refreshed))
+        .await
+        .expect("the view derives the sleeping agent again");
+}

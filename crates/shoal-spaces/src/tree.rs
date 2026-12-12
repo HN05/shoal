@@ -369,7 +369,7 @@ pub mod reparent;
 
 /// `spaces` by name, those of one name in their order.
 pub(crate) fn by_name(mut spaces: Vec<SpaceRef>) -> Vec<SpaceRef> {
-    spaces.sort_by(|a, b| a.name.cmp(&b.name));
+    spaces.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     spaces
 }
 

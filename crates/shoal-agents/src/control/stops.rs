@@ -21,6 +21,7 @@ use crate::log;
 use crate::saved_agents::rows;
 use crate::state::AgentState;
 use crate::time::UnixTime;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// Why protection stopped an execution's agent, which its restore
@@ -30,6 +31,11 @@ shoal_store::stored_record! {
 
         fn key(stop: &StoredStop) -> Key {
             Key::new(stop.execution_id.as_str())
+        }
+
+        fn affects(state: &State, stop: &StoredStop) -> Vec<Affected> {
+            let execution = shoal_store::executions::get(state, &stop.execution_id);
+            execution.map(|execution| Affected::Space(execution.space_id.clone())).into_iter().collect()
         }
     }
     schema = crate::SCHEMA;

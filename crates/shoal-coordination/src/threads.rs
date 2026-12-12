@@ -51,11 +51,14 @@ pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, wai
 pub(crate) use records::delete as delete_threads;
 #[cfg(test)]
 pub(crate) use records::give_to_user;
-pub use records::{forget_space, number_space, renumber_alert, thread_space};
+pub use records::{forget_space, number_space, renumber_alert, shown, shown_ids, thread_space};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};
 pub(crate) use stored::get as stored_thread;
-pub(crate) use stored::{HolderKind, LinkKind, PostKind, ThreadStateKind};
+pub use stored::of_review as findings_of_review;
+pub(crate) use stored::{
+    HolderKind, LinkKind, PostKind, ThreadStateKind, affected_by_post, affected_by_thread,
+};
 pub use target::ThreadTarget;
 
 impl Coordination {

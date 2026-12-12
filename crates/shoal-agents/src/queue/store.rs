@@ -46,6 +46,21 @@ pub(crate) fn remove_entries(tx: &Write<'_>, ids: &[QueueEntryId]) -> Result<usi
     Ok(removed)
 }
 
+/// What a change of a record of the queue entry `entry` affects among the
+/// protocol records: those of the space it starts in, whose agent waits
+/// for it.
+pub fn affected_by_entry(
+    state: &State,
+    entry: &QueueEntryId,
+) -> Vec<shoal_protocol::subscriptions::changes::Affected> {
+    let space =
+        shoal_store::agent_queue::get(state, entry).and_then(|entry| entry.space_id.clone());
+    space
+        .map(shoal_protocol::subscriptions::changes::Affected::Space)
+        .into_iter()
+        .collect()
+}
+
 /// The entries in `state`, in the order they joined the queue.
 pub fn in_state(state: &State, entry_state: EntryState) -> Vec<QueueEntryId> {
     (shoal_store::agent_queue::all(state).into_iter())

@@ -3,7 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Key, Write};
+use shoal_protocol::subscriptions::changes::Affected;
+use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
     /// The last number a space's edits took, which outlasts the space's
@@ -15,6 +16,10 @@ shoal_store::stored_record! {
 
         fn space(numbering: &StoredNumbering) -> Option<SpaceId> {
             Some(numbering.space_id.clone())
+        }
+
+        fn affects(_state: &State, _numbering: &StoredNumbering) -> Vec<Affected> {
+            Vec::new()
         }
     }
     schema = crate::SCHEMA;

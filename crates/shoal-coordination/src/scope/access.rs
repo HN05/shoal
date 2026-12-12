@@ -7,7 +7,7 @@ use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::approvals::OutsideReach;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Caller, Requester, unreached};
 use crate::{
@@ -368,6 +368,31 @@ impl Coordination {
         }
         own_subtree_first(&mut spaces, &caller.space_id);
         Ok(spaces)
+    }
+
+    /// The IDs of the spaces [`Self::visible_spaces`] gives, read without
+    /// the spaces' records; none where `caller` takes every space.
+    pub async fn visible_space_ids(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        question: Question,
+    ) -> Result<Option<HashSet<SpaceId>>> {
+        let Some(root) = self.reach_root(daemon, caller, question).await? else {
+            return Ok(None);
+        };
+        let reached = self.reached_spaces(daemon, caller, question).await?;
+        let mut ids: HashSet<SpaceId> = reached.unwrap_or_default().into_iter().collect();
+        ids.extend(daemon.spaces().read_spaces(&root).await?);
+        let entries = daemon.queue().queue_entries().await?;
+        let jobs = (entries.iter())
+            .filter(|entry| {
+                (entry.job.iter().flat_map(|job| &job.space_ids)).any(|run| ids.contains(run))
+            })
+            .filter_map(|entry| entry.space().cloned())
+            .collect::<Vec<_>>();
+        ids.extend(jobs);
+        Ok(Some(ids))
     }
 
     /// The `agents` `caller` may restart: those of the spaces its scope

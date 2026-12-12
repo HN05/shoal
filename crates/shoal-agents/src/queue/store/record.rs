@@ -21,6 +21,7 @@ use shoal_store::transitions::Transition;
 use shoal_store::{Key, State, Write, kind_ids};
 
 use super::plans::{StoredSource, StoredStart};
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// The start a queue entry makes, by its kind, which goes with core's
@@ -30,6 +31,10 @@ shoal_store::stored_record! {
 
         fn key(queued: &StoredQueuedEntry) -> Key {
             Key::new(queued.entry_id.as_str())
+        }
+
+        fn affects(state: &State, queued: &StoredQueuedEntry) -> Vec<Affected> {
+            crate::queue::store::affected_by_entry(state, &queued.entry_id)
         }
     }
     schema = crate::SCHEMA;

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::reviews::{ReviewId, Severity};
+use shoal_protocol::subscriptions::changes::Affected;
 use shoal_protocol::threads::{OutcomeKind, Sender, Side, ThreadKind};
 use shoal_protocol::{space_names::SpaceName, threads::Resolution};
 use shoal_store::kinds::{Index, OnRemove, Reference};
@@ -34,6 +35,10 @@ shoal_store::stored_record! {
 
         fn space(thread: &StoredThread) -> Option<SpaceId> {
             Some(thread.space_id.clone())
+        }
+
+        fn affects(_state: &State, thread: &StoredThread) -> Vec<Affected> {
+            thread.affects()
         }
     }
     schema = crate::SCHEMA;
@@ -112,6 +117,26 @@ pub(crate) struct StoredThread {
 }
 
 impl StoredThread {
+    /// What a change of the thread affects: the thread, and the records of
+    /// the spaces it is numbered in, that opened it and that hold it, whose
+    /// state a thread that waits shows.
+    fn affects(&self) -> Vec<Affected> {
+        let spaces = [
+            Some(&self.space_id),
+            self.opener_id.as_ref(),
+            Some(&self.holder_id),
+        ];
+        let spaces = spaces
+            .into_iter()
+            .flatten()
+            .filter(|space| !space.is_root());
+        let mut affected = vec![Affected::Thread(self.id)];
+        affected.extend(spaces.cloned().map(Affected::Space));
+        affected
+    }
+}
+
+impl StoredThread {
     pub(crate) fn is_open(&self) -> bool {
         self.resolution.is_none()
     }
@@ -178,6 +203,10 @@ shoal_store::stored_record! {
 
         fn key(post: &StoredPost) -> Key {
             ids::key(post.id)
+        }
+
+        fn affects(state: &State, post: &StoredPost) -> Vec<Affected> {
+            affected_by_thread(state, post.thread_id)
         }
     }
     schema = crate::SCHEMA;
@@ -261,6 +290,10 @@ shoal_store::stored_record! {
         fn key(holder: &StoredHolder) -> Key {
             Key::of(&[&holder.thread_id.to_string(), holder.space_id.as_str()])
         }
+
+        fn affects(state: &State, holder: &StoredHolder) -> Vec<Affected> {
+            affected_by_thread(state, holder.thread_id)
+        }
     }
     schema = crate::SCHEMA;
     writer = HolderWriter;
@@ -302,6 +335,10 @@ shoal_store::stored_record! {
 
         fn space(link: &StoredLink) -> Option<SpaceId> {
             Some(link.space_id.clone())
+        }
+
+        fn affects(_state: &State, link: &StoredLink) -> Vec<Affected> {
+            vec![Affected::Space(link.space_id.clone()), Affected::Thread(link.thread_id)]
         }
     }
     schema = crate::SCHEMA;
@@ -351,6 +388,13 @@ pub(super) fn find<'a>(
     state.find::<ThreadStateKind>(index, key)
 }
 
+/// The record IDs of the threads the review `review` opened, its
+/// findings.
+pub fn of_review(state: &State, review: ReviewId) -> Vec<i64> {
+    let found = find(state, &BY_REVIEW, &Key::new(review.0.to_string()));
+    found.map(|thread| thread.id).collect()
+}
+
 /// Have the thread keep `thread` as its record.
 pub(super) fn put(tx: &Write<'_>, thread: StoredThread) {
     tx.put(&ThreadWriter::new(), thread);
@@ -364,6 +408,29 @@ pub(super) fn post(state: &State, id: i64) -> Result<StoredPost> {
 }
 
 /// The posts of the thread `thread`, oldest first.
+/// The thread of the post `post`, while it lasts.
+pub(crate) fn thread_of_post(state: &State, post: i64) -> Option<i64> {
+    state
+        .get::<PostKind>(&ids::key(post))
+        .map(|post| post.thread_id)
+}
+
+/// What a change of a record of the post `post` affects, as
+/// [`affected_by_thread`] says of its thread.
+pub(crate) fn affected_by_post(state: &State, post: i64) -> Vec<Affected> {
+    let thread = thread_of_post(state, post);
+    thread.map_or_else(Vec::new, |thread| affected_by_thread(state, thread))
+}
+
+/// What a change of a record of the thread `id` affects: the thread, and
+/// the records of the spaces whose state a thread that waits shows.
+pub(crate) fn affected_by_thread(state: &State, id: i64) -> Vec<Affected> {
+    match get(state, id) {
+        Some(thread) => thread.affects(),
+        None => vec![Affected::Thread(id)],
+    }
+}
+
 pub(super) fn posts(state: &State, thread: i64) -> Vec<&StoredPost> {
     state
         .find::<PostKind>(&POSTS_BY_THREAD, &ids::key(thread))

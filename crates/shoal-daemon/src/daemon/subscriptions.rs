@@ -1,31 +1,38 @@
 //! Subscriptions, which `docs/design/daemon.md` describes. A subscription
 //! holds an operation guard only while it writes, so a daemon restart
 //! closes it between writes and the client subscribes again.
-mod agents;
 mod logs;
 mod open_items;
-mod snapshot;
+mod others;
+mod sight;
 
 use shoal_protocol::scope_tokens::ScopeToken;
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use tokio::net::{UnixStream, unix::OwnedWriteHalf};
+use tokio::sync::broadcast::{self, error::RecvError, error::TryRecvError};
 
 use super::{
     Manager,
     answer::{self, OperationGuard},
     log,
     scope::Caller,
+    view::Current,
 };
 use crate::protocol::{Body, ErrorCode, Response};
 use open_items::OpenItemFollows;
+use others::{Others, Records};
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::subscriptions::changes::{Change, Changes};
+use shoal_protocol::subscriptions::records::RecordKey;
+use shoal_protocol::subscriptions::replica::Replica;
 use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
-use snapshot::{Records, Topics};
+use sight::Sight;
 
-/// Lets a burst of state changes settle into one comparison.
+/// Lets a burst of changes settle into one batch of sends, each of a
+/// record's latest value.
 const SETTLE: Duration = Duration::from_millis(200);
 
 /// What a subscription asks for: its topics, a space's log, and the
@@ -44,6 +51,73 @@ pub(super) struct Subscriber {
     pub scope: Option<ScopeToken>,
 }
 
+/// The view's records of `topics` that `caller` sees now, as of the
+/// view's records `current`, which it returns with what the caller sees,
+/// and the spaces too when `others` follows open items, which name them.
+async fn seen(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    topics: &HashSet<Topic>,
+    others: &Others,
+) -> Result<(Arc<Current>, Sight, Replica)> {
+    let current = manager.view.current().await?;
+    let sight = Sight::load(manager, caller, topics, others.follows_items()).await?;
+    let mut records = Replica::default();
+    let members = current.records.members().cloned();
+    records.replace(None, current.sequence, members, &sight);
+    Ok((current, sight, records))
+}
+
+/// What a subscription sent: the view's records its caller saw, and the
+/// records of its log and open items, which the view lacks.
+#[derive(Clone)]
+struct Sent {
+    sight: Sight,
+    records: Replica,
+    others: Records,
+}
+
+/// The view's changes a subscription has yet to send.
+#[derive(Default)]
+struct Pending {
+    keys: HashSet<RecordKey>,
+    /// Whether it missed some, so it must compare everything it sent.
+    lagged: bool,
+    /// Whether its log or open items may have changed.
+    others: bool,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.keys.is_empty() && !self.lagged && !self.others
+    }
+
+    fn receive(&mut self, received: Result<Arc<Changes>, RecvError>) -> Result<()> {
+        match received {
+            Ok(changes) => self.add(&changes),
+            Err(RecvError::Lagged(_)) => self.lagged = true,
+            Err(RecvError::Closed) => anyhow::bail!("the view stopped"),
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, changes: &Changes) {
+        self.keys.extend(changes.changes.iter().map(Change::key));
+        self.others = true;
+    }
+
+    /// Take every change received since, without waiting.
+    fn drain(&mut self, changes: &mut broadcast::Receiver<Arc<Changes>>) {
+        loop {
+            match changes.try_recv() {
+                Ok(changes) => self.add(&changes),
+                Err(TryRecvError::Lagged(_)) => self.lagged = true,
+                Err(TryRecvError::Empty | TryRecvError::Closed) => return,
+            }
+        }
+    }
+}
+
 impl Subscriber {
     /// Send the snapshot of what `asked` asks for under `startup`, then
     /// each change.
@@ -60,40 +134,65 @@ impl Subscriber {
             open_items,
         } = asked;
         let manager = &self.manager;
-        // Watch before reading, so a change in between still wakes it.
+        let topics: HashSet<Topic> = topics.into_iter().collect();
+        // Receive before reading, so a change in between still arrives.
+        let mut changes = manager.view.changes();
+        let mut logged = manager.store.watch_log();
+        // A revoked token changes no record of the view, so a scoped
+        // subscription checks its token after each stored change too, and
+        // once after its snapshot for a revocation since the request's
+        // check.
         let mut stored = manager.store.watch_changes();
-        let mut agents = manager.signals.watch_agents();
+        stored.mark_changed();
         let (mut reader, mut writer) = stream.into_split();
         let taken = async {
             let log = match log {
                 Some(log) => Some(manager.pin_log(log).await?),
                 None => None,
             };
-            let topics = Topics::new(&topics, log);
             let follows = OpenItemFollows::start(manager, &open_items).await?;
-            let records = snapshot::take(manager, &self.caller, &topics, &follows).await?;
-            anyhow::Ok((topics, follows, records))
+            let copies = topics.contains(&Topic::Alerts);
+            let copies = copies.then(|| manager.notifications.watch());
+            let stored = Some(manager.store.watch_changes());
+            let others = Others::new(log, follows, copies, stored);
+            let sent = self.first(&topics, &others).await?;
+            anyhow::Ok((others, sent))
         };
-        let (topics, mut follows, mut sent) = match taken.await {
+        let (mut others, mut sent) = match taken.await {
             Ok(taken) => taken,
             Err(error) => {
                 let body = answer::failure(&error);
                 return answer::write_frames(&mut writer, Response::new(id, body)).await;
             }
         };
-        let records = sent.values().map(|(record, _)| record.clone()).collect();
+        let mut records: Vec<_> = (sent.records.members())
+            .map(|member| member.record.clone())
+            .collect();
+        records.extend(sent.others.values().map(|(record, _)| record.clone()));
         answer::write_frames(&mut writer, Response::new(id, Body::Records(records))).await?;
         drop(startup);
+        let follows_log = others.follows_log();
+        let scoped = self.scope.is_some();
+        // What a refresh that fails leaves unsent, the next one sends.
+        let mut pending = Pending::default();
         loop {
             tokio::select! {
-                result = stored.changed() => result?,
-                result = agents.changed() => result?,
-                result = follows.changed() => result?,
+                received = changes.recv() => pending.receive(received)?,
+                result = stored.changed(), if scoped => result?,
+                result = logged.changed(), if follows_log => {
+                    result?;
+                    pending.others = true;
+                }
+                result = others.changed() => {
+                    result?;
+                    pending.others = true;
+                }
                 () = answer::hangup(&mut reader) => return Ok(()),
             }
             tokio::time::sleep(SETTLE).await;
+            pending.drain(&mut changes);
+            logged.borrow_and_update();
             stored.borrow_and_update();
-            agents.borrow_and_update();
             if !manager
                 .coordination
                 .still_scoped(&**manager, self.scope.as_ref())
@@ -103,14 +202,16 @@ impl Subscriber {
                     Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
                 return self.refuse(&mut writer, id, body).await;
             }
-            let taken = snapshot::take(manager, &self.caller, &topics, &follows);
-            let current = match manager
+            if pending.is_empty() {
+                continue;
+            }
+            let sends = self.sends(&topics, &others, &sent, &pending);
+            let (bodies, now) = match manager
                 .slow_record
-                .timed(self.refresh_unit(), &None, taken)
+                .timed(self.refresh_unit(), &None, sends)
                 .await
             {
-                Ok(records) => records,
-                // The next change compares again.
+                Ok(sends) => sends,
                 Err(error) => {
                     log!("subscription: {error:#}");
                     continue;
@@ -121,11 +222,76 @@ impl Subscriber {
             let Some(_operation) = manager.gates.try_operation() else {
                 return Ok(());
             };
-            for body in changes(&sent, &current) {
+            for body in bodies {
                 answer::write_frames(&mut writer, Response::new(id, body)).await?;
             }
-            sent = current;
+            (sent, pending) = (now, Pending::default());
         }
+    }
+
+    /// What the subscription sends first: the view's records `topics`
+    /// covers that the caller sees, and its log and open items.
+    async fn first(&self, topics: &HashSet<Topic>, others: &Others) -> Result<Sent> {
+        let (current, sight, records) = seen(&self.manager, &self.caller, topics, others).await?;
+        let others = (others.records(&self.manager, &self.caller, &current, &sight)).await?;
+        Ok(Sent {
+            sight,
+            records,
+            others,
+        })
+    }
+
+    /// The bodies that bring what `sent` holds to what the caller sees now
+    /// of the view's records, with what the subscription holds once it
+    /// sent them: for each key `pending` names, its latest record, or every
+    /// record where the caller's reach changed or the subscription fell
+    /// behind.
+    async fn sends(
+        &self,
+        topics: &HashSet<Topic>,
+        others: &Others,
+        sent: &Sent,
+        pending: &Pending,
+    ) -> Result<(Vec<Body>, Sent)> {
+        let manager = &self.manager;
+        let current = manager.view.current().await?;
+        let follows_items = others.follows_items();
+        let sight = Sight::load(manager, &self.caller, topics, follows_items).await?;
+        let mut sent = sent.clone();
+        let changed = match pending.lagged || sight != sent.sight {
+            true => {
+                let members = current.records.members().cloned();
+                (sent.records).replace(None, current.sequence, members, &sight)
+            }
+            false => {
+                let latest =
+                    (pending.keys.iter().cloned()).map(|key| match current.records.get(&key) {
+                        Some(member) => Change::Put(Box::new(member.clone())),
+                        None => Change::Remove(key),
+                    });
+                let changes = Changes {
+                    machine: None,
+                    sequence: current.sequence,
+                    changes: latest.collect(),
+                };
+                sent.records.apply(&changes, &sight)
+            }
+        };
+        let mut bodies: Vec<Body> = (changed.into_iter())
+            .map(|change| match change {
+                Change::Put(member) => Body::RecordChanged(member.record),
+                Change::Remove(key) => Body::RecordRemoved(key),
+            })
+            .collect();
+        if pending.others {
+            let now = others
+                .records(manager, &self.caller, &current, &sight)
+                .await?;
+            bodies.extend(others::changes(&sent.others, &now));
+            sent.others = now;
+        }
+        sent.sight = sight;
+        Ok((bodies, sent))
     }
 
     /// A refresh of the subscription, as a unit of work of its caller.
@@ -142,20 +308,6 @@ impl Subscriber {
         };
         answer::write_frames(writer, Response::new(id, body)).await
     }
-}
-
-/// What changed from `before` to `after`: each new or changed record, then
-/// each removed one.
-fn changes(before: &Records, after: &Records) -> Vec<Body> {
-    let changed = after
-        .iter()
-        .filter(|(key, (_, value))| before.get(*key).is_none_or(|(_, sent)| sent != value))
-        .map(|(_, (record, _))| Body::RecordChanged(record.clone()));
-    let removed = before
-        .keys()
-        .filter(|key| !after.contains_key(*key))
-        .map(|key| Body::RecordRemoved(key.clone()));
-    changed.chain(removed).collect()
 }
 
 #[cfg(test)]

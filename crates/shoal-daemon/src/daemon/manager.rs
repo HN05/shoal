@@ -24,7 +24,8 @@ pub enum Workers {
 
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
-    /// `inherited`, sending HTTP requests directly, for tests.
+    /// `inherited`, sending HTTP requests directly, with its view kept
+    /// current, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open(
         paths: Paths,
@@ -32,7 +33,13 @@ impl Manager {
         workers: Workers,
     ) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
-        Self::open_through(paths, inherited, http, workers).await
+        let manager = Self::open_through(paths, inherited, http, workers).await?;
+        // Keep the view current after each batch, as a daemon does, so its
+        // check runs in every test.
+        tokio::spawn(super::view::keep_current_while_held(Arc::downgrade(
+            &manager.view,
+        )));
+        Ok(manager)
     }
 
     /// The manager of the daemon's state under `paths`, for a daemon that
@@ -236,6 +243,7 @@ impl Manager {
             space_removals,
             space_records,
         );
+        let view = Arc::new(super::view::View::new(store.clone(), spaces.reader()));
         Ok(Arc::new(Self {
             config_state,
             notifications,
@@ -266,6 +274,7 @@ impl Manager {
             open_items: Default::default(),
             inventories,
             slow_record,
+            view,
         }))
     }
 

@@ -670,18 +670,7 @@ async fn a_revoked_scope_token_ends_its_subscriptions() {
         .unwrap();
     let refused = Subscription::open(connector(), vec![Topic::Spaces]).await;
     assert_eq!(code(refused.err().unwrap()), ErrorCode::ScopeDenied);
-    daemon
-        .manager
-        .spaces
-        .acquire_hold(
-            &*daemon.manager,
-            &SpaceSelector::id(&workspace.id),
-            "quay".into(),
-            None,
-            HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    // The revocation alone ends the open subscription: nothing else changes.
     let ended = tokio::time::timeout(HANG, subscription.next())
         .await
         .unwrap();

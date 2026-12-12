@@ -615,6 +615,12 @@ pub fn latest_status(
     Ok(review.as_ref().map(ReviewStatus::from))
 }
 
+/// The threads review `id` reopened or holds reopens of, which it counts
+/// as findings beside those it opened.
+pub fn reopened_threads(state: &State, id: ReviewId) -> Vec<i64> {
+    reopens::threads(state, id)
+}
+
 /// The workspace's newest review but a pending one the user or a space
 /// writes, which is its writer's until submitted.
 fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {

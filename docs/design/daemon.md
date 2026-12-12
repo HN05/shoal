@@ -66,12 +66,90 @@ request that changes state finishes, so a hangup never leaves it half done.
 
 ### Subscriptions
 
-A subscription sends a snapshot of the records of its topics. It then sends
-each record that changed or was removed, comparing again after each stored
-change, until its scope token is revoked. A daemon restart closes it.
-`shoal_client` then subscribes again and reports the new snapshot as a resync.
-[Follow changes](../reference/apps.md#follow-changes) says what a subscription
-follows.
+Subscriptions read one shared view of protocol records. A
+stored change costs work in proportion to what it changed, done once for
+every subscriber.
+
+#### Two layers
+
+The store's [record kinds](#live-state) are private to their subsystems.
+The protocol records the subscription topics carry are a separate layer:
+repositories, spaces with their `SpaceState`, links, reported sessions,
+threads, approval requests and alerts. A protocol change is a put of a
+record, with the spaces it belongs to, or a removal of a key. A batch of
+changes names the machine and the change log's sequence number.
+
+`shoal-protocol`'s `Replica` is the one apply for protocol changes. It
+keeps the records of a selection by key, with each machine's last
+sequence number. A snapshot replaces only the records within the
+selection, and a record that leaves it is dropped, not removed at its
+machine. The view and each subscription apply changes through it. It
+builds for wasm32, so a client's cache can apply them too.
+
+#### The view
+
+The view lives in `shoal-daemon`, since its records compose several
+subsystems'. It holds every protocol record of this machine, unscoped, with
+the spaces each belongs to: a space's own records belong to it, a thread
+to each space that takes part in it, a request to the space that made it
+and an alert to its recipient. Repositories and the user's alerts belong
+to no space.
+
+Each record kind's `affects` names what a change of one of its records
+affects: by default the records of the space the record belongs to, or a
+thread, a request, an alert or a repository. A change of a space's name or
+number affects every record that shows it.
+
+Each commit that changes records publishes a batch: the state it left and
+the kind and key of each record it changed. For each batch, the view:
+
+1. maps the changed records, before and after, to what they affect;
+2. derives those records again from the batch's state;
+3. compares them with what it holds;
+4. broadcasts the changes with the batch's sequence number.
+
+A derivation reads the batch's state and, for a thread's edits, the bodies
+of their entries in the log. Those never change, so the view keeps each
+thread's bodies once read, and drops them with the thread. A view that
+falls behind the store's batches derives every record again and compares.
+
+A sleeping agent's record also shows what the config and the time decide,
+such as its OOM backoff, which change without a commit. Each batch derives
+the records of the spaces whose agents sleep again, as does a refresh 30
+seconds after the view's last change while any agent sleeps.
+
+A record names a removed space by the name its removal event keeps, while
+the journal keeps that event. Event expiry forgets a space's events in
+writes that publish no batch. So expiry runs before the view applies
+another batch, and the view then derives again the records that name the
+forgotten spaces.
+
+A test build derives every record again after each batch and aborts on a
+difference, naming the record. Every daemon test thus catches a kind whose
+`affects` misses a record its changes affect.
+
+#### Subscribing
+
+A subscription's first snapshot comes from the view, filtered by what its
+caller sees: the topics it asked for, the spaces its scope reads and
+controls, and the user's alerts as its `notifications` permission allows.
+It then receives the view's changes. It waits `SETTLE` after the first, and
+sends each changed record's latest value the caller sees, or its removal.
+When the caller's reach changes, or the subscription fell behind the
+broadcast, it compares what it sent with the view's records instead. A
+scoped subscription checks its token once after its snapshot and after
+each stored change, since a revocation changes no view record. A revoked
+token ends it.
+
+A space's log, the open items of repositories and other machines' copies of
+the user's alerts are not view records: the log is history, the open items
+come from forges and the copies from the hub. A subscription reads them
+again after a change and sends what differs.
+
+A daemon restart closes a subscription. `shoal_client` then subscribes
+again and reports the new snapshot as a resync.
+[Follow changes](../reference/apps.md#follow-changes) says what a
+subscription follows.
 
 ### Names and errors
 
@@ -458,8 +536,8 @@ the store, such as Git, simctl and file writes, and the daemon's exits.
 ### Announced changes
 
 Each commit that changes a row announces the change. The announcement wakes
-every wait on the store's changes, such as the agent queue, the hub report and
-each subscription. A transaction that only takes or releases claims announces
+every wait on the store's changes, such as the agent queue and the hub
+report. A transaction that only takes or releases claims announces
 nothing: a wait for a claim wakes through `Signals`, and no wait on the store's
 changes reads claims. Claims change far more often than what those waits
 read, so announcing them would keep the waits running with nothing to do. A

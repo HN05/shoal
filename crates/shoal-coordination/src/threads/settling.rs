@@ -19,6 +19,7 @@ use crate::{
     daemon::{Daemon, Records},
     ids,
 };
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// The outcome a finding's holder proposed for a reviewer's blocker,
@@ -33,6 +34,10 @@ shoal_store::stored_record! {
 
         fn key(settling: &StoredSettling) -> shoal_store::Key {
             ids::key(settling.thread_id)
+        }
+
+        fn affects(state: &State, settling: &StoredSettling) -> Vec<Affected> {
+            crate::threads::affected_by_thread(state, settling.thread_id)
         }
     }
     schema = crate::SCHEMA;

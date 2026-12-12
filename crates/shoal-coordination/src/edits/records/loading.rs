@@ -1,6 +1,7 @@
 //! Reading edits: each indexed entry out of the log, its edits merged with
 //! their state records, and named as the protocol shows them.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -155,25 +156,91 @@ impl Loaded {
 /// begin after expiry removed an entry that `state`, published before it,
 /// still indexes.
 pub(super) fn load(read: &Read<'_>, indexed: Vec<Indexed>) -> Result<Vec<Recorded>> {
+    load_with(read, indexed, &mut FromLog)
+}
+
+/// [`load`], with the entries' bodies from `bodies`.
+pub(super) fn load_with(
+    read: &Read<'_>,
+    indexed: Vec<Indexed>,
+    bodies: &mut dyn Bodies,
+) -> Result<Vec<Recorded>> {
     let sequences: Vec<Sequence> = indexed.iter().map(|entry| entry.sequence).collect();
-    let mut bodies: HashMap<Sequence, (UnixTime, StoredEntry)> = HashMap::new();
-    for entry in log::entries_at(read, &sequences)? {
-        let body = (entry.body.as_ref())
-            .with_context(|| format!("edit entry {} has no body", entry.header.sequence))?
-            .decode()?;
-        bodies.insert(entry.header.sequence, (entry.header.at, body));
-    }
+    let mut bodies = bodies.read(read, &sequences)?;
     let mut recorded = Vec::new();
     for indexed in indexed {
-        let Some((at, body)) = bodies.remove(&indexed.sequence) else {
+        let Some(body) = bodies.remove(&indexed.sequence) else {
             continue;
         };
         let stated = states::of_entry(read.state(), &indexed);
+        let (at, body) = Arc::unwrap_or_clone(body.0);
         let loaded = Loaded { indexed, at, body };
         recorded.extend(loaded.recorded(&stated));
     }
     recorded.sort_by_key(|edit| (edit.sequence, edit.number));
     Ok(recorded)
+}
+
+/// An edit entry's time and body, which never change once appended.
+#[derive(Clone)]
+pub(crate) struct Body(Arc<(UnixTime, StoredEntry)>);
+
+/// Where a read of edits takes the bodies of their entries from.
+pub(crate) trait Bodies {
+    /// The bodies of the entries `sequences` that the log keeps.
+    fn read(&mut self, read: &Read<'_>, sequences: &[Sequence]) -> Result<HashMap<Sequence, Body>>;
+}
+
+/// Each body read out of the log.
+pub(crate) struct FromLog;
+
+impl Bodies for FromLog {
+    fn read(&mut self, read: &Read<'_>, sequences: &[Sequence]) -> Result<HashMap<Sequence, Body>> {
+        let mut bodies = HashMap::new();
+        for entry in log::entries_at(read, sequences)? {
+            let body = (entry.body.as_ref())
+                .with_context(|| format!("edit entry {} has no body", entry.header.sequence))?
+                .decode()?;
+            bodies.insert(
+                entry.header.sequence,
+                Body(Arc::new((entry.header.at, body))),
+            );
+        }
+        Ok(bodies)
+    }
+}
+
+/// The bodies of the edit entries a reader read before, which it keeps
+/// since entries never change, so it reads each out of the log once. It
+/// keeps only those its last read used.
+#[derive(Default)]
+pub struct EditBodies {
+    kept: HashMap<Sequence, Body>,
+    used: HashSet<Sequence>,
+}
+
+impl EditBodies {
+    /// Keep only the bodies read since the last call.
+    pub fn keep_used(&mut self) {
+        let used = std::mem::take(&mut self.used);
+        self.kept.retain(|sequence, _| used.contains(sequence));
+    }
+}
+
+impl Bodies for EditBodies {
+    fn read(&mut self, read: &Read<'_>, sequences: &[Sequence]) -> Result<HashMap<Sequence, Body>> {
+        let missing: Vec<Sequence> = (sequences.iter())
+            .filter(|sequence| !self.kept.contains_key(sequence))
+            .copied()
+            .collect();
+        if !missing.is_empty() {
+            self.kept.extend(FromLog.read(read, &missing)?);
+        }
+        self.used.extend(sequences.iter().copied());
+        Ok((sequences.iter())
+            .filter_map(|sequence| Some((*sequence, self.kept.get(sequence)?.clone())))
+            .collect())
+    }
 }
 
 /// The names of the spaces and threads of edits, each read once.

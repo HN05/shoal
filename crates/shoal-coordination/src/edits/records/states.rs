@@ -13,6 +13,7 @@ use shoal_store::kinds::{Index, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::index::{Indexed, thread_key};
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// What changed about an edit since its entry recorded it.
@@ -33,6 +34,12 @@ shoal_store::stored_record! {
 
         fn space(state: &StoredState) -> Option<SpaceId> {
             Some(state.space_id.clone())
+        }
+
+        fn affects(state: &State, edit: &StoredState) -> Vec<Affected> {
+            let mut affected = super::posts::affected_by_edit(state, &edit.space_id, edit.number);
+            affected.extend(edit.thread_id.map(Affected::Thread));
+            affected
         }
     }
     schema = crate::SCHEMA;

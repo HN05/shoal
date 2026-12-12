@@ -103,6 +103,7 @@ pub(crate) mod test_support;
 mod tier_weights;
 mod turn_ends;
 mod usage_service;
+mod view;
 mod viewer_terminals;
 mod walked_away;
 mod work_memory;
@@ -179,6 +180,8 @@ pub struct Manager {
     /// The slow units of work the daemon keeps, which every service's
     /// units join.
     pub slow_record: Arc<slow_record::SlowRecord>,
+    /// The protocol records subscriptions and listings read.
+    pub(crate) view: Arc<view::View>,
 }
 
 const SIMULATOR_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
@@ -444,6 +447,9 @@ pub async fn run(
         "item activity",
         poll_item_activity,
     );
+    spawn_supervised(&mut background, &manager, "view", |manager| {
+        view::keep_current(manager.view.clone())
+    });
     let (listener, mut clients) = startup.finish(server.clone()).await;
     let mut quiescence = None;
     let mut requested_exit = None;

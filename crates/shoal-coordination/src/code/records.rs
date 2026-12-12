@@ -17,6 +17,7 @@ use shoal_store::{Key, Read, State, Write, kind_ids};
 use super::NewCode;
 use crate::ids;
 use crate::threads::PostKind;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// A place in code a post points at, which goes with the post and with
@@ -42,6 +43,10 @@ shoal_store::stored_record! {
 
         fn space(code: &StoredCode) -> Option<SpaceId> {
             Some(code.space_id.clone())
+        }
+
+        fn affects(state: &State, code: &StoredCode) -> Vec<Affected> {
+            crate::threads::affected_by_post(state, code.post_id)
         }
     }
     schema = crate::SCHEMA;

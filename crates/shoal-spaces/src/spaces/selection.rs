@@ -160,7 +160,7 @@ impl Spaces {
 /// The space `id` with the agents its records name, its worktree's details
 /// read where it has one. `owner` owns the `root_dir` of a space without a
 /// repository.
-fn recorded_space(
+pub(crate) fn recorded_space(
     db: &Read<'_>,
     records: &dyn crate::daemon::Records,
     owner: &std::path::Path,

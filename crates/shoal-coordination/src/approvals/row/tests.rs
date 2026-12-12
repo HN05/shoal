@@ -293,3 +293,19 @@ fn specifications() -> Vec<serde_json::Value> {
         }),
     ]
 }
+
+#[tokio::test]
+async fn a_record_that_no_longer_reads_is_shown_as_no_request() -> Result<()> {
+    let fixture = &Fixture::new().await;
+    fixture
+        .store()
+        .write(|tx| {
+            seeds::ready_workspace(tx, "repo", "owner", "worker")?;
+            let request = hold(&SpaceId::from("owner"));
+            insert(tx, &request)?;
+            corrupt_gate(tx, &request.key)?;
+            assert!(shown(&tx.read(), &request.key)?.is_none());
+            Ok(())
+        })
+        .await
+}

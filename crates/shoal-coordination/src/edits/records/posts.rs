@@ -11,6 +11,7 @@ use shoal_store::{Key, Read, State, Write, log::Sequence};
 
 use super::{Names, index, loading};
 use crate::threads::PostKind;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// A post's pointer at an edit, which goes with the post and keeps the
@@ -36,6 +37,10 @@ shoal_store::stored_record! {
                 &pointer.sequence.to_string(),
                 &pointer.number.to_string(),
             ])
+        }
+
+        fn affects(state: &State, pointer: &Pointer) -> Vec<Affected> {
+            crate::threads::affected_by_post(state, pointer.post_id)
         }
     }
     schema = crate::SCHEMA;
@@ -86,12 +91,16 @@ pub(super) fn points_at(state: &State, sequence: Sequence) -> bool {
 
 /// The edits each of the posts `posts` points at, by post, with their
 /// lines up to a snippet's length.
-pub fn of_posts(read: &Read<'_>, posts: &[i64]) -> Result<HashMap<i64, Vec<EditDiff>>> {
+pub(crate) fn of_posts(
+    read: &Read<'_>,
+    posts: &[i64],
+    bodies: &mut dyn super::Bodies,
+) -> Result<HashMap<i64, Vec<EditDiff>>> {
     let pointed = pointed(read.state(), posts);
     let mut sequences: Vec<Sequence> = pointed.iter().map(|(_, sequence, _)| *sequence).collect();
     sequences.sort_unstable();
     sequences.dedup();
-    let edits = loading::load(read, index::at(read.state(), &sequences))?;
+    let edits = loading::load_with(read, index::at(read.state(), &sequences), bodies)?;
     let mut names = Names::new(read);
     let mut by_post: HashMap<i64, Vec<EditDiff>> = HashMap::new();
     for (post, sequence, number) in pointed {
@@ -113,4 +122,20 @@ fn pointed(state: &State, posts: &[i64]) -> Vec<(i64, Sequence, u32)> {
         .collect();
     found.sort_by_key(|(_, sequence, number)| (*sequence, *number));
     found
+}
+
+/// What a change of the state of the edit `number` of the space `space`
+/// affects: the thread its entry recorded it for, and the threads whose
+/// posts point at it, which each show it.
+pub(super) fn affected_by_edit(state: &State, space: &SpaceId, number: u32) -> Vec<Affected> {
+    let Some(entry) = index::holding(state, space, number) else {
+        return Vec::new();
+    };
+    let pointers = state.find::<PointerKind>(&BY_ENTRY, &index::key(entry.sequence));
+    let pointing = pointers.filter(|pointer| pointer.number == number);
+    let mut affected: Vec<Affected> = (pointing.map(|pointer| pointer.post_id))
+        .flat_map(|post| crate::threads::affected_by_post(state, post))
+        .collect();
+    affected.extend(entry.thread.map(Affected::Thread));
+    affected
 }

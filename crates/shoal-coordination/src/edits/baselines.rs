@@ -9,6 +9,7 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// The snapshot a space's next edit is diffed against.
@@ -24,6 +25,10 @@ shoal_store::stored_record! {
 
         fn space(base: &StoredBase) -> Option<SpaceId> {
             Some(base.space_id.clone())
+        }
+
+        fn affects(_state: &State, _base: &StoredBase) -> Vec<Affected> {
+            Vec::new()
         }
     }
     schema = crate::SCHEMA;
@@ -56,6 +61,10 @@ shoal_store::stored_record! {
 
         fn space(command: &StoredCommand) -> Option<SpaceId> {
             Some(command.space_id.clone())
+        }
+
+        fn affects(_state: &State, _command: &StoredCommand) -> Vec<Affected> {
+            Vec::new()
         }
     }
     schema = crate::SCHEMA;
@@ -96,6 +105,10 @@ shoal_store::stored_record! {
 
         fn space(report: &StoredEditReport) -> Option<SpaceId> {
             Some(report.space_id.clone())
+        }
+
+        fn affects(_state: &State, _report: &StoredEditReport) -> Vec<Affected> {
+            Vec::new()
         }
     }
     schema = crate::SCHEMA;

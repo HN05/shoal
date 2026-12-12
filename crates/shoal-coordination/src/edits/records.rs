@@ -21,7 +21,9 @@ use crate::daemon::Records;
 use crate::time::UnixTime;
 use body::StoredEntry;
 use index::Indexed;
+pub use loading::EditBodies;
 use loading::Loaded;
+pub(crate) use loading::{Bodies, FromLog};
 pub(super) use loading::{Names, Recorded};
 
 mod body;
@@ -36,7 +38,8 @@ mod switches;
 pub(crate) use index::EntryKind;
 pub(crate) use numbering::NumberingKind;
 pub(crate) use posts::PointerKind;
-pub use posts::{of_posts, point};
+pub(crate) use posts::of_posts;
+pub use posts::point;
 pub use retention::{expire, forget_space};
 pub(crate) use states::StateKind;
 pub use switches::current_thread;
@@ -207,7 +210,7 @@ pub(super) fn of_thread<T>(
     since: Option<UnixTime>,
     map: fn(&Recorded, &mut Names<'_>) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let edits = of_threads(read, &[thread])?;
+    let edits = of_threads(read, &[thread], &mut FromLog)?;
     let made = edits.into_iter().filter(|edit| {
         edit.thread == Some(thread) && since.is_none_or(|since| edit.made_at >= since)
     });
@@ -215,8 +218,8 @@ pub(super) fn of_thread<T>(
 }
 
 /// The edits for one of the threads `threads`.
-fn of_threads(read: &Read<'_>, threads: &[i64]) -> Result<Vec<Recorded>> {
-    let edits = loading::load(read, index::of_threads(read.state(), threads))?;
+fn of_threads(read: &Read<'_>, threads: &[i64], bodies: &mut dyn Bodies) -> Result<Vec<Recorded>> {
+    let edits = loading::load_with(read, index::of_threads(read.state(), threads), bodies)?;
     let kept = edits
         .into_iter()
         .filter(|edit| edit.thread.is_some_and(|thread| threads.contains(&thread)));
@@ -246,14 +249,15 @@ pub(super) fn diff(edit: &Recorded, names: &mut Names<'_>) -> Result<EditDiff> {
 /// The edit entries of each of the threads `threads` that has edits,
 /// split where one of its posts, made at the times `posts` gives by
 /// thread, falls inside a turn.
-pub fn entries(
+pub(crate) fn entries(
     read: &Read<'_>,
     threads: &[i64],
     posts: &HashMap<i64, Vec<UnixTime>>,
+    bodies: &mut dyn Bodies,
 ) -> Result<HashMap<i64, Vec<EditEntry>>> {
     let mut names = Names::new(read);
     let mut by_thread: HashMap<i64, Vec<Counted>> = HashMap::new();
-    for edit in of_threads(read, threads)? {
+    for edit in of_threads(read, threads, bodies)? {
         let Some(thread) = edit.thread else {
             continue;
         };

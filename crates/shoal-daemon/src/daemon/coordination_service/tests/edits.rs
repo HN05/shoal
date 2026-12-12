@@ -407,3 +407,95 @@ async fn an_edit_s_lines_follow_its_code_and_its_version_stays_kept() {
         "the version it made and the one it was followed to"
     );
 }
+
+/// A thread that outlives the space that made its edits names that space
+/// by the name its removal event keeps, and by none once retention forgets the
+/// space's events, as `Manager::expire_events` does.
+#[tokio::test]
+async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    use shoal_protocol::subscriptions::records::Record;
+    let fixture = fixture().await;
+    let (manager, agent) = (&fixture.manager, &fixture.agent);
+    let asker = crate::daemon::test_support::chat(manager, "asker", "chat", None, None).await;
+    let asker = caller_in(&SpaceSelector::id(&asker.id));
+    let to = SpaceSelector::id(&fixture.workspace.id);
+    let opened = manager.coordination.open_thread(
+        &**manager,
+        &asker,
+        ThreadOpening::named("Fix the parser"),
+        Some(ThreadKind::Request),
+        Some(&to),
+    );
+    let thread = opened.await.unwrap();
+    fixture.switch(Some(&thread)).await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    let done = NewPost {
+        text: "Done".into(),
+        ..NewPost::default()
+    };
+    let number = ThreadNumber::Full(thread.number);
+    (manager.coordination)
+        .post_to_thread(
+            &**manager,
+            agent,
+            number,
+            done,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    (manager.spaces)
+        .remove_selected(
+            &**manager,
+            &to,
+            UnsavedWork::All,
+            InspectionPolicy::IncludeDirectoryProcesses,
+        )
+        .await
+        .unwrap();
+    let edits_named = || async {
+        let current = manager.view.current().await.unwrap();
+        let found = (current.records.members()).find_map(|member| match &member.record {
+            Record::Thread(held) if held.id == thread.id => Some(held.edits.clone()),
+            _ => None,
+        });
+        let entries = found.expect("the view holds the thread");
+        (entries.iter())
+            .map(|entry| entry.space.name.as_ref().map(ToString::to_string))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(edits_named().await, [Some("work".to_owned())]);
+    let id = fixture.workspace.id.clone();
+    (manager.store)
+        .write(move |db| {
+            shoal_store::test_support::seeds::expire_removal_record(
+                db,
+                &id,
+                crate::time::UnixTime::from_seconds(0),
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    manager.spaces.expire_checkpoints(&**manager).await.unwrap();
+
+    let gone = fixture.workspace.id.clone();
+    let forget = async {
+        let forgotten = gone.clone();
+        (manager.store)
+            .write(move |tx| {
+                while shoal_store::journal::forget_space(tx, &forgotten)? {}
+                Ok(())
+            })
+            .await?;
+        Ok(vec![gone])
+    };
+
+    manager.view.forget_removed(forget).await.unwrap();
+
+    assert_eq!(edits_named().await, [None]);
+}

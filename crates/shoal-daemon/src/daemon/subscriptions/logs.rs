@@ -144,7 +144,11 @@ impl Manager {
     /// and Shoal's own events older than the global retention, then drop
     /// each space's events past the journal's bound.
     pub(crate) async fn expire_events(&self) -> Result<()> {
-        retention::expire(&self.store, self).await?;
+        // Records name a removed space by its removal event, so the view
+        // derives them again before it applies a later batch.
+        (self.view)
+            .forget_removed(retention::expire(&self.store, self))
+            .await?;
         for reached in retention::bound(&self.store).await? {
             let space = reached.space.clone();
             self.alert_bound(reached).await?;

@@ -199,15 +199,25 @@ pub(super) fn query<'a>(
     read: &Read<'_>,
     selected: impl IntoIterator<Item = &'a StoredThread>,
 ) -> Result<Vec<Thread>> {
+    query_with(read, selected, &mut crate::edits::records::FromLog)
+}
+
+/// [`query`], with the bodies of the edits from `bodies`.
+fn query_with<'a>(
+    read: &Read<'_>,
+    selected: impl IntoIterator<Item = &'a StoredThread>,
+    bodies: &mut dyn crate::edits::records::Bodies,
+) -> Result<Vec<Thread>> {
     let mut threads = turns(read, selected)?;
     let ids: Vec<i64> = threads.iter().map(|thread| thread.id).collect();
-    let mut edits = crate::edits::records::entries(read, &ids, &speaking_times(&threads))?;
+    let times = speaking_times(&threads);
+    let mut edits = crate::edits::records::entries(read, &ids, &times, bodies)?;
     let post_ids: Vec<i64> = (threads.iter())
         .flat_map(|thread| thread.posts.iter().map(|post| post.id))
         .collect();
     let mut files = post_files::of_posts(read.state(), &post_ids);
     let mut code = crate::code::records::of_posts(read, &post_ids)?;
-    let mut pointed = crate::edits::records::of_posts(read, &post_ids)?;
+    let mut pointed = crate::edits::records::of_posts(read, &post_ids, bodies)?;
     for thread in &mut threads {
         for post in &mut thread.posts {
             post.files = files.remove(&post.id).unwrap_or_default();
@@ -362,6 +372,47 @@ pub(super) fn open_with_posts(read: &Read<'_>) -> Result<Vec<Thread>> {
         .filter(|stored| stored.is_open() && !stored::posts(state, stored.id).is_empty());
     let threads = query(read, selected)?;
     Ok(threads.into_iter().filter(is_numbered).collect())
+}
+
+/// The record IDs of the threads subscriptions and listings may show.
+pub fn shown_ids(state: &State) -> Vec<i64> {
+    stored::all(state).map(|stored| stored.id).collect()
+}
+
+/// The thread `id` as subscriptions and listings show it, with the bodies
+/// of its edits from `bodies`, and the spaces that take part in it: while
+/// it is numbered.
+pub fn shown(
+    read: &Read<'_>,
+    id: i64,
+    bodies: &mut crate::edits::records::EditBodies,
+) -> Result<Option<(Thread, Vec<SpaceId>)>> {
+    let state = read.state();
+    let Some(stored) = stored::get(state, id) else {
+        return Ok(None);
+    };
+    let Some(thread) = query_with(read, [stored], bodies)?
+        .pop()
+        .filter(is_numbered)
+    else {
+        return Ok(None);
+    };
+    Ok(Some((thread, parties(state, stored))))
+}
+
+/// The spaces that take part in the thread `stored`, as [`takes_part`]
+/// tells them, the space it is numbered in first.
+fn parties(state: &State, stored: &StoredThread) -> Vec<SpaceId> {
+    let mut parties = vec![stored.space_id.clone(), stored.holder_id.clone()];
+    parties.extend(stored::holders(state, stored.id));
+    let forwarders = (stored::posts(state, stored.id).into_iter())
+        .filter(|post| forwards_opener(post))
+        .filter_map(|post| post.sender_id.clone());
+    parties.extend(forwarders);
+    parties.extend(stored::linkers(state, stored.id));
+    let mut seen = std::collections::HashSet::new();
+    parties.retain(|party| seen.insert(party.clone()));
+    parties
 }
 
 /// The spaces that took part in the thread `id` before: every holder it

@@ -1,8 +1,10 @@
+use super::others::{Records, changes};
 use super::*;
 use crate::{
     daemon::{notifications::AlertKind, test_daemon::TestDaemon},
     protocol::{self, Request, SubscriptionMethod},
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::subscriptions::records::{Record, RecordKey, RecordKind, Topic};
 
 fn repository(id: &str, name: &str) -> (RecordKey, (Record, serde_json::Value)) {
@@ -92,15 +94,21 @@ async fn a_large_snapshot_arrives_in_pages() {
     assert_eq!(records, 200);
 }
 
+async fn seen_records(manager: &Arc<Manager>, caller: &Caller, topics: &[Topic]) -> Vec<Record> {
+    let topics = topics.iter().copied().collect();
+    let others = Others::new(None, open_items::OpenItemFollows::default(), None, None);
+    let (_, _, records) = seen(manager, caller, &topics, &others).await.unwrap();
+    records
+        .members()
+        .map(|member| member.record.clone())
+        .collect()
+}
+
 /// How many of the user's alerts a snapshot of alerts holds for `caller`.
-async fn users_alerts_seen(manager: &Manager, caller: &Caller) -> usize {
-    let topics = snapshot::Topics::new(&[Topic::Alerts], None);
-    let follows = open_items::OpenItemFollows::default();
-    let records = (snapshot::take(manager, caller, &topics, &follows))
-        .await
-        .unwrap();
-    (records.values())
-        .filter(|(record, _)| matches!(record, Record::Alert(alert) if alert.recipient.is_none()))
+async fn users_alerts_seen(manager: &Arc<Manager>, caller: &Caller) -> usize {
+    let records = seen_records(manager, caller, &[Topic::Alerts]).await;
+    (records.iter())
+        .filter(|record| matches!(record, Record::Alert(alert) if alert.recipient.is_none()))
         .count()
 }
 
@@ -131,17 +139,12 @@ async fn a_scoped_snapshot_holds_a_read_sibling_but_not_its_threads() {
     let own = test_support::chat(&manager, "own", "chat", None, None).await;
     let sibling = test_support::chat(&manager, "sibling", "chat", None, None).await;
     test_support::ask(&manager, &sibling.id, "Which database?").await;
-    let topics = snapshot::Topics::new(&[Topic::Spaces, Topic::Threads], None);
-    let follows = open_items::OpenItemFollows::default();
     let taken = async |caller: &Caller| {
-        let records = (snapshot::take(&manager, caller, &topics, &follows))
-            .await
-            .unwrap();
-        let spaces = (records.values()).any(
-            |(record, _)| matches!(record, Record::Space(space) if space.space.id == sibling.id),
-        );
-        let threads = (records.values()).any(
-            |(record, _)| matches!(record, Record::Thread(thread) if thread.space_id == sibling.id),
+        let records = seen_records(&manager, caller, &[Topic::Spaces, Topic::Threads]).await;
+        let spaces = (records.iter())
+            .any(|record| matches!(record, Record::Space(space) if space.space.id == sibling.id));
+        let threads = (records.iter()).any(
+            |record| matches!(record, Record::Thread(thread) if thread.space_id == sibling.id),
         );
         (spaces, threads)
     };
@@ -150,4 +153,111 @@ async fn a_scoped_snapshot_holds_a_read_sibling_but_not_its_threads() {
         (true, false)
     );
     assert_eq!(taken(Caller::root()).await, (true, true));
+}
+
+/// The bodies a subscription of `caller` to `topics` sends for the
+/// changes `apply` makes after its snapshot.
+async fn sent_after(
+    manager: &Arc<Manager>,
+    caller: Caller,
+    topics: &[Topic],
+    apply: impl AsyncFnOnce(),
+) -> Vec<Body> {
+    let topics: HashSet<Topic> = topics.iter().copied().collect();
+    let subscriber = Subscriber {
+        manager: manager.clone(),
+        caller,
+        scope: None,
+    };
+    let others = Others::new(None, open_items::OpenItemFollows::default(), None, None);
+    let mut changes = manager.view.changes();
+    let sent = subscriber.first(&topics, &others).await.unwrap();
+    apply().await;
+    manager.view.current().await.unwrap();
+    let mut pending = Pending::default();
+    pending.drain(&mut changes);
+    let (bodies, _) = (subscriber.sends(&topics, &others, &sent, &pending))
+        .await
+        .unwrap();
+    bodies
+}
+
+fn spaces_put(bodies: &[Body]) -> Vec<SpaceId> {
+    (bodies.iter())
+        .filter_map(|body| match body {
+            Body::RecordChanged(Record::Space(record)) => Some(record.space.id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn threads_put(bodies: &[Body]) -> Vec<SpaceId> {
+    (bodies.iter())
+        .filter_map(|body| match body {
+            Body::RecordChanged(Record::Thread(thread)) => Some(thread.space_id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_space_that_enters_a_scoped_callers_control_arrives_with_its_threads() {
+    use crate::daemon::test_support;
+
+    let (_temp, manager) = test_support::manager().await;
+    let own = test_support::chat(&manager, "own", "chat", None, None).await;
+    let caller = Caller::of_space(own.id.clone());
+    let (mut child, mut stranger) = (None, None);
+    let topics = [Topic::Spaces, Topic::Threads];
+    let bodies = sent_after(&manager, caller, &topics, async || {
+        let below = test_support::chat(&manager, "child", "chat", None, Some(&own.id)).await;
+        let beyond = test_support::chat(&manager, "stranger", "chat", None, None).await;
+        test_support::ask(&manager, &below.id, "Which database?").await;
+        test_support::ask(&manager, &beyond.id, "Which cache?").await;
+        (child, stranger) = (Some(below), Some(beyond));
+    })
+    .await;
+    let (child, stranger) = (child.unwrap().id, stranger.unwrap().id);
+    let spaces = spaces_put(&bodies);
+    assert!(spaces.contains(&child), "{spaces:?}");
+    let threads = threads_put(&bodies);
+    assert_eq!(
+        threads,
+        [child],
+        "the stranger {stranger}'s thread stays out"
+    );
+}
+
+/// A token revoked after the request's check, before the subscription
+/// watches the store, still ends the subscription once its snapshot is
+/// sent.
+#[tokio::test]
+async fn a_token_revoked_before_the_subscription_watches_ends_it() {
+    use crate::daemon::{scope::Caller, test_support};
+    use shoal_protocol::space_names::SpaceSelector;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "revoked", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let token = manager.spaces.issue_scope(&selector).await.unwrap();
+    (manager.spaces.revoke_scope(&selector, token.clone()))
+        .await
+        .unwrap();
+    let subscriber = Subscriber {
+        manager: manager.clone(),
+        caller: Caller::of_space(chat.id.clone()),
+        scope: Some(token),
+    };
+    let asked = Asked {
+        topics: vec![Topic::Spaces],
+        log: None,
+        open_items: Vec::new(),
+    };
+    let (_client, stream) = tokio::net::UnixStream::pair().unwrap();
+    let startup = Arc::new(tokio::sync::RwLock::new(())).read_owned().await;
+
+    let run = subscriber.run(stream, 1, asked, startup);
+
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(30), run).await;
+    ended.expect("the revoked subscription ends").unwrap();
 }

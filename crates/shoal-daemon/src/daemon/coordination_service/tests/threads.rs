@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::subscriptions::records::Record;
 use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
     threads::{
@@ -848,6 +849,51 @@ async fn a_submitted_review_reaches_its_holder_once_and_its_comments_then_post_a
         heard.iter().any(|alert| alert.contains("Renamed")),
         "{heard:?}"
     );
+}
+
+/// The reviewed workspace's count of unresolved findings follows a finding
+/// whose roles both went elsewhere, which no longer names the workspace.
+#[tokio::test]
+async fn a_finding_forwarded_away_from_its_workspace_still_counts_in_its_review() {
+    let tree = tree().await;
+    let (manager, parent) = (&tree.manager, caller(&tree.parent));
+    let writer = shoal_reviews::written::Writer::Space(tree.parent.id.clone());
+    start_review(manager, &tree.child, writer).await;
+    let thread = open_kind(manager, &parent, &tree.child, "Unclear name", None).await;
+    send(manager, &parent, &thread, "Call it retries").await;
+    let pending = Pending::new(&manager.reviews, &**manager, &parent, false);
+    pending.submit_only(false, None).await.unwrap();
+    let sibling = SpaceSelector::id(&tree.sibling.id);
+    let child = caller(&tree.child);
+    let mut forwarded = thread;
+    for (caller, to) in [(&child, Some(&sibling)), (&parent, None)] {
+        forwarded = (manager.coordination)
+            .forward_thread(&**manager, caller, full(&forwarded), to, None, false)
+            .await
+            .unwrap();
+    }
+    let unresolved = || async {
+        let current = manager.view.current().await.unwrap();
+        (current.records.members()).find_map(|member| match &member.record {
+            Record::Space(record) if record.space.id == tree.child.id => {
+                let worktree = record.space.worktree()?;
+                Some(worktree.latest_review.as_ref()?.unresolved)
+            }
+            _ => None,
+        })
+    };
+    assert_eq!(unresolved().await, Some(1));
+
+    let resolving = Resolving {
+        outcome: Some(OutcomeKind::Fixed),
+        ..Resolving::default()
+    };
+    (manager.coordination)
+        .resolve_thread(&**manager, Caller::root(), full(&forwarded), resolving)
+        .await
+        .unwrap();
+
+    assert_eq!(unresolved().await, Some(0));
 }
 
 #[tokio::test]

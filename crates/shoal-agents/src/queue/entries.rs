@@ -619,6 +619,18 @@ fn all_entries(state: &State) -> Result<Vec<QueueEntry>> {
     (record::entries(state).into_iter()).map(entry).collect()
 }
 
+/// What the agent of the space `id` waits for in the queue, as `state`
+/// records it, without the queue's ranking, which reads the config: the
+/// first launch or restore that starts there, else its first failed
+/// launch.
+pub fn first_of_space(state: &State, id: &SpaceId) -> Result<Option<QueueEntry>> {
+    if let Some(first) = record::of_space(state, id).into_iter().next() {
+        return entry(first).map(Some);
+    }
+    let failed = super::failures::entries(state)?;
+    Ok(failed.into_iter().find(|entry| entry.space() == Some(id)))
+}
+
 /// The entries of the `shoal run` commands and seed builds among
 /// `oneshots`, each named after its space: a command's the space it runs
 /// in, a seed build's its task space.

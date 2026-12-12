@@ -9,6 +9,7 @@ use shoal_store::{Key, State, Write};
 
 use crate::ids;
 use crate::threads::ThreadStateKind;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// The thread a space's agent works for, which goes with the space and
@@ -33,6 +34,10 @@ shoal_store::stored_record! {
 
         fn space(switch: &StoredSwitch) -> Option<SpaceId> {
             Some(switch.space_id.clone())
+        }
+
+        fn affects(_state: &State, switch: &StoredSwitch) -> Vec<Affected> {
+            vec![Affected::Space(switch.space_id.clone()), Affected::Thread(switch.thread_id)]
         }
     }
     schema = crate::SCHEMA;

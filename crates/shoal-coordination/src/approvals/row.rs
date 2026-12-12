@@ -9,6 +9,7 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_protocol::subscriptions::changes::Affected;
 use shoal_protocol::{approvals::GateState, config::repo::Lifetime, space_names::SpaceName};
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
@@ -57,6 +58,12 @@ shoal_store::stored_record! {
 
         fn space(request: &StoredRequest) -> Option<SpaceId> {
             request.space_id.clone().or_else(|| request.proposer_id.clone())
+        }
+
+        fn affects(_state: &State, request: &StoredRequest) -> Vec<Affected> {
+            let spaces = [&request.space_id, &request.proposer_id].into_iter().flatten();
+            let spaces = spaces.cloned().map(Affected::Space);
+            [Affected::Approval(request.key.clone())].into_iter().chain(spaces).collect()
         }
     }
     schema = crate::SCHEMA;
@@ -472,6 +479,27 @@ fn space_removed(read: &Read<'_>, stored: &StoredRequest) -> Result<bool> {
         read.state(),
         stored.number.space,
     ))
+}
+
+/// The keys of the requests that wait for a decision, which
+/// subscriptions and listings show.
+pub fn shown_keys(state: &State) -> Vec<String> {
+    let pending = state.all::<RequestKind>();
+    let pending = pending.filter(|stored| stored.status == DecisionStatus::Pending);
+    pending.map(|stored| stored.key.clone()).collect()
+}
+
+/// The request stored under `key` while it waits for a decision, as
+/// subscriptions and listings show it.
+pub fn shown(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
+    let Some(stored) = read.state().get::<RequestKind>(&Key::new(key)) else {
+        return Ok(None);
+    };
+    // A record that no longer reads is left out, as a listing leaves it.
+    let Ok(request) = stored.request(space_removed(read, stored)?) else {
+        return Ok(None);
+    };
+    Ok(Some(request).filter(|request| request.status == DecisionStatus::Pending))
 }
 
 /// The request stored under `key`.

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::subscriptions::changes::Affected;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::workspace_records::{StoredHead, WorkspaceKind};
 use shoal_store::{Key, State, Write};
@@ -35,6 +36,10 @@ shoal_store::stored_record! {
 
         fn space(access: &StoredAccess) -> Option<SpaceId> {
             Some(access.space_id.clone())
+        }
+
+        fn affects(_state: &State, access: &StoredAccess) -> Vec<Affected> {
+            vec![Affected::Space(access.space_id.clone()), Affected::Worktree(access.worktree_id.clone())]
         }
     }
     schema = crate::SCHEMA;

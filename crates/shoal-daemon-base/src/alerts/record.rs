@@ -13,6 +13,7 @@ use shoal_store::{Key, State, Write};
 use super::relayed::{self, StoredFile};
 use super::{About, NewAlert};
 use crate::time::UnixTime;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// An alert, by its number, which goes with the space it is for.
@@ -30,6 +31,11 @@ shoal_store::stored_record! {
 
         fn space(kept: &Kept) -> Option<SpaceId> {
             kept.recipient_id.clone().unless_root()
+        }
+
+        fn affects(_state: &State, kept: &Kept) -> Vec<Affected> {
+            let space = kept.recipient().cloned().map(Affected::Space);
+            [Affected::Alert(kept.id)].into_iter().chain(space).collect()
         }
     }
     schema = crate::SCHEMA;

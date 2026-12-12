@@ -92,42 +92,53 @@ impl Spaces {
     /// last reported, then those of its stopped agents and last sessions,
     /// each with the session a handoff made it continue from.
     pub async fn reported_sessions(&self, id: &SpaceId) -> Result<Vec<ReportedSession>> {
-        let mut sessions = self.execution_sessions(id).await?;
-        let saved = self.saved_entries(id).await?;
-        sessions.extend(saved_sessions(&saved));
-        let mut handed_over = crate::store::agent_handoffs::continued_from(&self.store.state(), id);
-        let mut seen = BTreeSet::new();
-        Ok(sessions
-            .into_iter()
-            .filter(|reported| seen.insert(reported.session.clone()))
-            .map(|reported| ReportedSession {
-                continued_from: handed_over.remove(&reported.session),
-                ..reported
-            })
-            .collect())
+        reported_sessions(&self.store.state(), &*self.records, id)
     }
+}
 
-    /// Those that run their agent first.
-    async fn execution_sessions(&self, id: &SpaceId) -> Result<Vec<ReportedSession>> {
-        let mut executions = self.workspace_executions(id).await?;
-        executions.sort_by_key(|execution| !runs_agent(execution));
-        let state = self.store.state();
-        let mut sessions = Vec::new();
-        for execution in executions {
-            let continued = self.records.saved().continued(&state, &execution.id);
-            let (Some(session), Some(agent)) = (continued.session, execution.agent.clone()) else {
-                continue;
-            };
-            sessions.push(ReportedSession {
-                session,
-                current: runs_agent(&execution),
-                agent,
-                execution: Some(execution.id),
-                continued_from: None,
-            });
-        }
-        Ok(sessions)
+/// [`Spaces::reported_sessions`] as `state` records them.
+pub fn reported_sessions(
+    state: &State,
+    records: &dyn Records,
+    id: &SpaceId,
+) -> Result<Vec<ReportedSession>> {
+    let mut sessions = execution_sessions(state, records, id)?;
+    sessions.extend(saved_sessions(&records.saved().of_space(state, id)));
+    let mut handed_over = crate::store::agent_handoffs::continued_from(state, id);
+    let mut seen = BTreeSet::new();
+    Ok(sessions
+        .into_iter()
+        .filter(|reported| seen.insert(reported.session.clone()))
+        .map(|reported| ReportedSession {
+            continued_from: handed_over.remove(&reported.session),
+            ..reported
+        })
+        .collect())
+}
+
+/// Those that run their agent first.
+fn execution_sessions(
+    state: &State,
+    records: &dyn Records,
+    id: &SpaceId,
+) -> Result<Vec<ReportedSession>> {
+    let mut executions = crate::store::executions(state, id)?;
+    executions.sort_by_key(|execution| !runs_agent(execution));
+    let mut sessions = Vec::new();
+    for execution in executions {
+        let continued = records.saved().continued(state, &execution.id);
+        let (Some(session), Some(agent)) = (continued.session, execution.agent.clone()) else {
+            continue;
+        };
+        sessions.push(ReportedSession {
+            session,
+            current: runs_agent(&execution),
+            agent,
+            execution: Some(execution.id),
+            continued_from: None,
+        });
     }
+    Ok(sessions)
 }
 
 /// The one its execution runs, the one it saved last and the one its queued

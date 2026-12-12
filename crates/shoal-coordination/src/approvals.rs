@@ -9,7 +9,7 @@ pub mod row;
 pub mod store;
 pub mod text;
 
-pub use row::active_in_repository;
+pub use row::{active_in_repository, shown, shown_keys};
 pub use shoal_daemon_base::approval_requests::{ApprovalRequestExt, ReasonRequired};
 pub use shoal_protocol::approvals::{
     ActionSpecification, ApprovalRequest, DecisionStatus, GateStep, HoldSpecification, MERGE,

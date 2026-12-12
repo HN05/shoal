@@ -339,3 +339,94 @@ async fn a_request_that_wakes_a_reviewer_without_an_agent_starts_it() {
     let started = woken.start.as_ref().map(|start| &start.space);
     assert_eq!(started, reviewer);
 }
+
+/// The unresolved findings the view shows of the latest review of the
+/// workspace `id`.
+async fn viewed_unresolved(manager: &Manager, id: &SpaceId) -> Option<usize> {
+    use shoal_protocol::subscriptions::records::Record;
+    let current = manager.view.current().await.unwrap();
+    (current.records.members()).find_map(|member| match &member.record {
+        Record::Space(record) if &record.space.id == id => {
+            let worktree = record.space.worktree()?;
+            Some(worktree.latest_review.as_ref()?.unresolved)
+        }
+        _ => None,
+    })
+}
+
+/// A later review counts the finding it reopened, whose roles then both
+/// leave the reviewed workspace, until the finding is resolved.
+#[tokio::test]
+async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
+    use shoal_protocol::threads::{NewPost, OutcomeKind, Resolving, ThreadNumber};
+    let fixture = fixture().await;
+    let (manager, workspace) = (&fixture.manager, &fixture.workspace);
+    commit(workspace, "one");
+    let first = request(manager, workspace).await.unwrap();
+    let reviewer = first.reviewer().unwrap().id.clone();
+    let reviewer = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    write_review(manager, &reviewer).await;
+    let finished = manager.reviews.review(manager.as_ref(), first.id).await;
+    let finding = ThreadNumber::Full(finished.unwrap().threads[0].number);
+    let in_space = |id: &SpaceId| crate::daemon::test_support::caller_in(&SpaceSelector::id(id));
+    let resolving = |outcome| Resolving {
+        outcome: Some(outcome),
+        ..Resolving::default()
+    };
+    (manager.coordination)
+        .resolve_thread(
+            &**manager,
+            &in_space(&workspace.id),
+            finding,
+            resolving(OutcomeKind::Fixed),
+        )
+        .await
+        .unwrap();
+    commit(workspace, "two");
+    let second = request(manager, workspace).await.unwrap();
+    let post = NewPost {
+        text: "Still unclear.".into(),
+        ..NewPost::default()
+    };
+    let reopened = (manager.reviews)
+        .reopen_finding(manager.as_ref(), second.id, finding, &post)
+        .await
+        .unwrap();
+    assert!(reopened.is_some());
+    (manager.reviews)
+        .submit_reviewing(manager.as_ref(), second.id, false, None)
+        .await
+        .unwrap();
+    let helper = (manager.spaces)
+        .create_child(
+            &**manager,
+            &SpaceSelector::id(&workspace.id),
+            "helper".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let helper = SpaceSelector::id(&helper.id);
+    let mut forwarded = finding;
+    for (caller, to) in [(&workspace.id, None), (&reviewer.id, Some(&helper))] {
+        let thread = (manager.coordination)
+            .forward_thread(&**manager, &in_space(caller), forwarded, to, None, false)
+            .await
+            .unwrap();
+        forwarded = ThreadNumber::Full(thread.number);
+    }
+    assert_eq!(viewed_unresolved(manager, &workspace.id).await, Some(1));
+
+    (manager.coordination)
+        .resolve_thread(
+            &**manager,
+            Caller::root(),
+            forwarded,
+            resolving(OutcomeKind::Fixed),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(viewed_unresolved(manager, &workspace.id).await, Some(0));
+}

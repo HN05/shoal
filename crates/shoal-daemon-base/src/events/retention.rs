@@ -24,12 +24,12 @@ struct Gone {
 
 /// Forget the events of each space gone for longer than its `retention`,
 /// and Shoal's own events older than the global retention, a batch in each
-/// write.
-pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
+/// write, and return the spaces whose events it forgot.
+pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<Vec<SpaceId>> {
     let gone = store.read(gone).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
-    for id in expired {
+    for id in &expired {
         loop {
             let space = id.clone();
             if !store
@@ -39,6 +39,7 @@ pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
                 break;
             }
         }
+        let id = id.clone();
         store
             .write(move |tx| {
                 super::started::forget(tx, &id);
@@ -50,7 +51,7 @@ pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
         .write(move |tx| journal::forget_shoal_before(tx, shoal_kept_from))
         .await?
     {}
-    Ok(())
+    Ok(expired)
 }
 
 /// Drop each space's events past the journal's bound, a batch in each

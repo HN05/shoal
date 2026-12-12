@@ -133,7 +133,7 @@ pub fn opened_open_prs(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
 }
 
 /// The item as the workspace's last poll saw it, if one has.
-pub(crate) fn observed_item(state: &State, id: &SpaceId, url: &str) -> Option<Snapshot> {
+pub fn observed_item(state: &State, id: &SpaceId, url: &str) -> Option<Snapshot> {
     let observed = state.get::<ObservedKind>(&key(id, url))?;
     Some(observed.snapshot.clone().with_state(observed.state))
 }

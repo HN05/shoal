@@ -9,6 +9,7 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write, kind_ids};
 
 use crate::state::BlockerKind;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// What blocks a queued entry.
@@ -19,6 +20,10 @@ shoal_store::stored_record! {
 
         fn key(blocker: &StoredBlocker) -> Key {
             blocker_key(&blocker.entry_id, blocker.number)
+        }
+
+        fn affects(state: &State, blocker: &StoredBlocker) -> Vec<Affected> {
+            crate::queue::store::affected_by_entry(state, &blocker.entry_id)
         }
     }
     schema = crate::SCHEMA;

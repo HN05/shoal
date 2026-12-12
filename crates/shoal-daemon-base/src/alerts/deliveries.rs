@@ -7,6 +7,7 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::record::{KeptKind, alert_key};
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// A delivery, by its ID, which goes with the alert that stands for it.
@@ -19,6 +20,10 @@ shoal_store::stored_record! {
 
         fn key(delivered: &Delivered) -> Key {
             Key::new(delivered.delivery.as_str())
+        }
+
+        fn affects(_state: &State, delivered: &Delivered) -> Vec<Affected> {
+            vec![Affected::Alert(delivered.alert_id)]
         }
     }
     schema = crate::SCHEMA;

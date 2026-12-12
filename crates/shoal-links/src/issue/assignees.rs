@@ -19,6 +19,7 @@ use shoal_store::{Key, State, Write};
 
 use super::{decide, details};
 use crate::Links;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// One of the user's logins that Shoal added to an issue's assignees.
@@ -27,6 +28,11 @@ shoal_store::stored_record! {
 
         fn key(assignment: &StoredAssignment) -> Key {
             assignment_key(&assignment.url, &assignment.login)
+        }
+
+        fn affects(state: &State, assignment: &StoredAssignment) -> Vec<Affected> {
+            let linking = super::details::of_issue(state, &assignment.url).into_iter();
+            linking.map(|linked| Affected::Space(linked.key)).collect()
         }
     }
     schema = crate::SCHEMA;

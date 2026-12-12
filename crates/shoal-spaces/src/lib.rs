@@ -52,6 +52,7 @@ pub mod launches;
 pub mod leftovers;
 pub mod lifecycle;
 mod listing;
+pub use listing::SpaceReader;
 mod machine_work;
 mod migrations;
 pub mod moves;

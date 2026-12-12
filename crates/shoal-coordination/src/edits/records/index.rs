@@ -5,6 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::subscriptions::changes::Affected;
 use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{Index, Reference};
 use shoal_store::{Key, State, Write, log::Sequence};
@@ -29,6 +30,10 @@ shoal_store::stored_record! {
 
         fn space(entry: &Indexed) -> Option<SpaceId> {
             Some(entry.space.clone())
+        }
+
+        fn affects(_state: &State, entry: &Indexed) -> Vec<Affected> {
+            entry.thread.map(Affected::Thread).into_iter().collect()
         }
     }
     schema = crate::SCHEMA;

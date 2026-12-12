@@ -10,6 +10,7 @@ use shoal_store::{Key, State, Write};
 
 use super::stored::PostKind;
 use crate::ids;
+use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
     /// A file a post sent, which goes with the post. The file's record may
@@ -24,6 +25,10 @@ shoal_store::stored_record! {
 
         fn key(file: &StoredPostFile) -> Key {
             key(file.post_id, file.position)
+        }
+
+        fn affects(state: &State, file: &StoredPostFile) -> Vec<Affected> {
+            crate::threads::affected_by_post(state, file.post_id)
         }
     }
     schema = crate::SCHEMA;
