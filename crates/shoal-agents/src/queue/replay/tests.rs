@@ -351,6 +351,24 @@ fn outside_growth_between_two_steps_still_stops_an_agent() {
 }
 
 #[test]
+fn a_job_held_beside_outside_memory_starts_and_finishes_once_it_falls() {
+    // Outside memory reads 6 GiB above its steady history at first, which
+    // leaves too little beside it for the job, and falls back an hour in.
+    let held_back = |falls: bool| {
+        let mut outside = outside(6, 0, |_| 0);
+        outside.growth = vec![(at(0), 6 * GIB)];
+        outside.growth.extend(falls.then(|| (at(3600), 0)));
+        replay(&job_beside(outside), minutes(120), Estimates::Recorded)
+    };
+
+    let stays = held_back(false);
+    assert_eq!(stays.finished, 0, "{}", stays.render());
+    let falls = held_back(true);
+    assert_eq!(falls.protection.stops(), 0, "{}", falls.render());
+    assert_eq!(falls.finished, 1, "{}", falls.render());
+}
+
+#[test]
 fn a_job_beside_steady_outside_memory_runs_whole() {
     let recording = job_beside(outside(6, 6, |_| 0));
 
