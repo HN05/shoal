@@ -10,7 +10,11 @@ use futures_util::future::{BoxFuture, FutureExt as _};
 use serde_json::json;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::PullRequest;
+use shoal_forge_types::activity::status::{CheckResult, PrStatus, ReviewState};
+use shoal_forge_types::ci::JobState;
+use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::ci::run_view::RunJob;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::link::{ItemKind as ForgeKind, LinkKind};
 use shoal_forge_types::items::list::StateFilter;
@@ -38,6 +42,8 @@ pub(crate) struct StandIn {
     pub spaces: Vec<SpaceFacts>,
     pub unreachable: Option<String>,
     pub threads: HashMap<SpaceId, Vec<Thread>>,
+    /// Threads older than their space's listing shows.
+    pub older_threads: Vec<Thread>,
     pub unread: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
@@ -84,6 +90,8 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         state: None,
         status,
         links: Vec::new(),
+        chat: false,
+        blockers: Vec::new(),
         reported: None,
     }
 }
@@ -94,6 +102,8 @@ fn machine(id: &str, number: u32, online: bool) -> FoundMachine {
         number: MemberNumber::new(number),
         name: id.into(),
         online,
+        memory_free: None,
+        paused: false,
     }
 }
 
@@ -149,6 +159,21 @@ fn alert(number: i64, space: &str, read: bool) -> Alert {
         "space_id": space,
         "message": "hello",
         "read": read,
+    }))
+    .unwrap()
+}
+
+fn removed_proposal() -> ApprovalRequest {
+    serde_json::from_value(json!({
+        "active": true, "created_at": 0, "item": 4, "key": "a1", "lifetime": "lease",
+        "name": "resource/repo/repo/devices", "reason": "Run the UI tests",
+        "space_id": "nine", "space_number": 9, "space_removed": true, "status": "pending",
+        "target": "resource/repo/repo/devices",
+        "specification": {
+            "definition": {"capacity": 1, "reason": null, "resources": {}},
+            "member": "iphone", "mode": "permit",
+            "repository": {"id": "repo", "path": "/src/shoal"},
+        },
     }))
     .unwrap()
 }
@@ -235,6 +260,7 @@ pub(crate) fn stand_in() -> StandIn {
         spaces: vec![three, five, six, seven],
         unreachable: None,
         threads,
+        older_threads: Vec::new(),
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
         repositories: vec![
@@ -490,8 +516,25 @@ impl NumberedItems for StandIn {
         ready(complete(self.threads.get(id).cloned().unwrap_or_default()))
     }
 
+    /// Each thread its holder's listing names, older ones included.
+    fn thread<'a>(&'a self, _: &'a Caller, number: ItemNumber) -> BoxFuture<'a, Result<Thread>> {
+        let mut threads = self.threads.values().flatten().chain(&self.older_threads);
+        let found = threads.find(|thread| thread.number == number).cloned();
+        std::future::ready(found.ok_or_else(|| anyhow::anyhow!("no thread {number:?}"))).boxed()
+    }
+
     fn approvals<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
         ready(Vec::new())
+    }
+
+    /// Approval request s9/ap4, whose space was removed.
+    fn approval(&self, number: ItemNumber) -> BoxFuture<'_, Result<ApprovalRequest>> {
+        let removed = ItemNumber {
+            space: SpaceNumber::new(9),
+            item: 4,
+        };
+        let found = (number == removed).then(removed_proposal);
+        std::future::ready(found.ok_or_else(|| anyhow::anyhow!("no approval {number:?}"))).boxed()
     }
 }
 
@@ -606,5 +649,56 @@ impl Forge for StandIn {
                 .ok_or_else(|| anyhow::anyhow!("no run {number}")),
         )
         .boxed()
+    }
+
+    /// Each run's job `test` ends as the run does, and its job `lint`
+    /// passes.
+    fn run_jobs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<RunJob>>> {
+        async move {
+            let run = self.run(caller, id, number).await?;
+            let job = |id: u64, name: &str, state| {
+                serde_json::from_value(json!({ "id": id, "name": name, "state": state })).unwrap()
+            };
+            Ok(vec![
+                job(1, "test", run.state),
+                job(2, "lint", JobState::Finished),
+            ])
+        }
+        .boxed()
+    }
+
+    /// A PR's checks are its runs, each named for its workflow, and PR 42
+    /// waits for changes its review requested.
+    fn pr_status<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatus>> {
+        let found = (self.items.iter()).find(|item| item.number == number && item.pr.is_some());
+        let status = found.map(|item| {
+            let ran = |run: &&Run| run.pull.map(|pull| pull.get()) == Some(number);
+            let checks = (self.runs.iter().filter(ran))
+                .map(|run| CheckResult {
+                    name: run.workflow.clone().unwrap_or_default(),
+                    result: match run.state {
+                        JobState::Failed => CheckState::Failure,
+                        JobState::Finished => CheckState::Success,
+                        _ => CheckState::InProgress,
+                    },
+                })
+                .collect();
+            PrStatus {
+                checks,
+                review: (number == 42).then_some(ReviewState::ChangesRequested),
+                ..PrStatus::new(item.url.clone(), Some(item.state))
+            }
+        });
+        std::future::ready(status.ok_or_else(|| anyhow::anyhow!("no PR {number}"))).boxed()
     }
 }

@@ -7,8 +7,10 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_forge_types::PullRequest;
+use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::ci::run_view::RunFilter;
+use shoal_forge_types::ci::run_view::RunJob;
 use shoal_forge_types::items::item::Item;
 use shoal_forge_types::items::link::ItemKind as ForgeKind;
 use shoal_forge_types::items::list::{Search, StateFilter};
@@ -26,7 +28,7 @@ use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::{Thread, ThreadState};
+use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines,
     NumberedItems, Reach, Reached, RegisteredRepository, Repositories, SpaceFacts, Spaces,
@@ -95,6 +97,8 @@ fn found_machine(member: Member) -> FoundMachine {
         number: member.number,
         name: member.name,
         online: member.connected,
+        memory_free: (member.capacity.as_ref()).and_then(|capacity| capacity.memory_free),
+        paused: (member.capacity.as_ref()).is_some_and(|capacity| capacity.paused.is_some()),
     }
 }
 
@@ -356,6 +360,15 @@ impl NumberedItems for Manager {
         })
     }
 
+    fn thread<'a>(
+        &'a self,
+        caller: &'a Caller,
+        number: ItemNumber,
+    ) -> BoxFuture<'a, Result<Thread>> {
+        let number = ThreadNumber::Full(number);
+        Box::pin(self.coordination.readable_thread(self, caller, number))
+    }
+
     fn approvals<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
         Box::pin(async move {
             let space = SpaceSelector::id(id);
@@ -363,6 +376,10 @@ impl NumberedItems for Manager {
                 .approval_requests(self, Some(&space))
                 .await
         })
+    }
+
+    fn approval(&self, number: ItemNumber) -> BoxFuture<'_, Result<ApprovalRequest>> {
+        Box::pin(self.coordination.show_approval(number))
     }
 }
 
@@ -474,6 +491,33 @@ impl Forge for Manager {
             (self.links)
                 .view_ci_run(self, &checkout(id), input, caller)
                 .await
+        })
+    }
+
+    fn run_jobs<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<RunJob>>> {
+        Box::pin(async move {
+            let input = ItemInput::Number(number);
+            (self.links)
+                .ci_run_jobs(self, &checkout(id), input, caller)
+                .await
+        })
+    }
+
+    fn pr_status<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a RepositoryId,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatus>> {
+        Box::pin(async move {
+            let context = ItemContext::Checkout(id.clone());
+            let item = ItemInput::Number(number);
+            (self.links).pr_status(self, &context, &item, caller).await
         })
     }
 }

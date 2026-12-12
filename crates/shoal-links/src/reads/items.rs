@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     RepoRequests,
+    activity::status::StatusRequests,
     capability::CapabilityRequests,
     items::{
         dependency::DependencyRequests,
@@ -16,6 +17,7 @@ use shoal_forge::{
 };
 use shoal_forge_types::{
     ForgeRepo, PullRequest,
+    activity::status::PrStatus,
     capability::Capability,
     items::{
         issue::IssueDetails,
@@ -182,6 +184,23 @@ impl Links {
     ) -> Result<PullRequest> {
         let read = self.context_pull_request(daemon, context, item, caller);
         Ok(read.await?.1)
+    }
+
+    /// The state, checks and review of the PR `item` names in the
+    /// repository of `context`, as `caller` reads them. A lookup that fails
+    /// stays on the status.
+    pub async fn pr_status(
+        &self,
+        daemon: &dyn Daemon,
+        context: &ItemContext,
+        item: &ItemInput,
+        caller: &Caller,
+    ) -> Result<PrStatus> {
+        let place = self.place(daemon, context, Access::Read).await?;
+        let forge = place.forge(&self.forges).await?;
+        let pull = ItemRef::in_repository(&forge, LinkKind::Pr, item)?;
+        let account = self.forges.account(caller.actor());
+        Ok(forge.pr_status(&account, &pull).await)
     }
 
     /// The PR `item` names in the repository of `context`, as `caller`
