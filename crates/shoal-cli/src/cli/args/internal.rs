@@ -757,6 +757,7 @@ impl LeafCommand for OperationArgs {
 
 impl LeafCommand for GatewayArgs {
     const PATH: &'static [&'static str] = internal!(workers::GATEWAY);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
