@@ -72,7 +72,11 @@ impl Agents {
 
     /// Start the waiting entry `id` now, regardless of the limits. Requires
     /// the queue gate.
-    async fn start_waiting_now(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<()> {
+    pub(super) async fn start_waiting_now(
+        &self,
+        daemon: &dyn Daemon,
+        id: &QueueEntryId,
+    ) -> Result<()> {
         let entry = self
             .waiting_entry(daemon, id.as_str(), Caller::root(), "")
             .await?;
@@ -189,7 +193,7 @@ fn released_at_once(db: &Read<'_>, workspace: &SpaceId) -> Result<Vec<QueueEntry
 }
 
 /// Whether this machine won the pooled start of `workspace` from the hub.
-fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
+pub(super) fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
     (records.pool().pool_claims(state).iter()).any(|claim| claim.space == *workspace && claim.won())
 }
 

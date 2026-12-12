@@ -2,7 +2,8 @@
 // it: the hub's row, its grant and the receipt of the caller's send, and on
 // each machine that may claim it the claim's step, the space, its launch,
 // what keeps the space there and the local work that shares its one heavy
-// slot. Each action names the code it models in
+// slot. The row may instead be a space's that left its machine (Hand-over),
+// which the winner imports from the hub's package rather than records. Each action names the code it models in
 // `crates/shoal-hub/src/pool`: the hub's records in `records.rs` and the
 // claimer's steps in `worker.rs`, deciding as `decide.rs` does. A space
 // that leaves its machine afterwards goes by a hand-over, which
@@ -51,6 +52,10 @@ module pool {
 
   type State = {
     row: Row,
+    // The row is a space's that left its machine, handed over or taken
+    // over: no caller sent it, its machine's record links its issues, and
+    // its winner imports the space, whose agent starts in the claim's slot.
+    handover: bool,
     // The machines the pool keeps a receipt of a send from.
     receipts: Set[str],
     // The machine the hub keeps the space's number for, once it confirmed
@@ -94,6 +99,9 @@ module pool {
     cancelled: bool,
     // A claimer refused the start, which left the pool (`give_up_grant`).
     refused: bool,
+    // The space handed over stayed on the machine it left, which came back
+    // or which the winner did not import it from, and its row went.
+    stayed: bool,
     // The user ended the start where it ran: cancelled its launch or
     // removed its space.
     ended: bool,
@@ -125,10 +133,16 @@ module pool {
 
   var st: State
 
-  action init = all {
+  action init = {
+    nondet handover = Bool.oneOf()
+    initWith(handover)
+  }
+
+  action initWith(handover: bool): bool = all {
     st' = {
       row: Waiting,
-      receipts: Set(CALLER),
+      handover: handover,
+      receipts: if (handover) Set() else Set(CALLER),
       keptFor: NONE,
       claimFor: NONE,
       claimedIn: 0,
@@ -143,11 +157,12 @@ module pool {
       launch: MACHINES.mapBy(_ => NoLaunch),
       paused: MACHINES.mapBy(_ => false),
       kept: MACHINES.mapBy(_ => false),
-      assigned: true,
-      owners: Set(HUB),
-      callerSending: true,
+      assigned: not(handover),
+      owners: if (handover) Set() else Set(HUB),
+      callerSending: not(handover),
       cancelled: false,
       refused: false,
+      stayed: false,
       ended: false,
       endedUnrecorded: false,
       moved: false,
@@ -258,6 +273,7 @@ module pool {
   // `queue cancel` or `shoal rm` takes an ungranted start out of the pool,
   // and the hub's machine takes its assignee off.
   action cancel = all {
+    not(st.handover),
     inPool(st),
     st' = { ...unassignedOn(st, HUB), row: NoRow, cancelled: true },
   }
@@ -265,6 +281,7 @@ module pool {
   // `shoal stop` keeps a waiting start in the pool, where no machine
   // claims it (`commands::Command::Stop`).
   action stop = all {
+    not(st.handover),
     st.row == Waiting,
     st' = { ...st, row: Stopped },
   }
@@ -278,13 +295,15 @@ module pool {
   // The hub grants the waiting start to `m`, as a won bid or as `shoal
   // queue start` asks (`records::claim`). The machine records the grant as
   // it reads its grants, so a lost answer changes nothing more.
-  def granted(s: State, m: str): State = { ...s,
-    row: Granted(m),
-    grantedEver: s.grantedEver.union(Set(m)),
-    claimFor: m,
-    claimedIn: s.revision + 1,
-    revision: s.revision + 1,
-  }
+  def granted(s: State, m: str): State =
+    if (s.handover) { ...s, row: Granted(m), grantedEver: s.grantedEver.union(Set(m)) }
+    else { ...s,
+      row: Granted(m),
+      grantedEver: s.grantedEver.union(Set(m)),
+      claimFor: m,
+      claimedIn: s.revision + 1,
+      revision: s.revision + 1,
+    }
 
   // `arbitrate_bids`: the hub grants the start to a machine that bids for
   // it, one whose bid found its slot free ahead of one that must displace
@@ -299,6 +318,7 @@ module pool {
   // `start_pooled_now`: `shoal queue start` grants the waiting start to
   // `m`, which starts it regardless of its limits.
   action startNow(m: str): bool = all {
+    not(st.handover),
     st.row == Waiting,
     st' = { ...granted(st, m), startedNow: true },
   }
@@ -444,6 +464,7 @@ module pool {
   // `Record::Run`: the start records the space and queues its launch; a
   // crash may cut it off between the two.
   action runStart(m: str, whole: bool): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     not(st.space.get(m)),
@@ -458,6 +479,7 @@ module pool {
   // `kept_here`), and from then on the claim's `Claimed` step refuses
   // `shoal done` (`claimed_space_unsettled`).
   action runAgain(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     st.space.get(m),
@@ -469,6 +491,7 @@ module pool {
   // A space a crash cut off that something keeps stays without its launch:
   // the grant settles, then the claim goes (`keep_cut_off`).
   action keepCutOff(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     st.space.get(m),
@@ -493,6 +516,7 @@ module pool {
   // The claim records that its launch was queued, also once a crash cut
   // off the run after it queued the launch.
   action recordRecorded(m: str): bool = all {
+    not(st.handover),
     st.step.get(m) == Claimed,
     st.space.get(m),
     st.launch.get(m) != NoLaunch,
@@ -511,6 +535,7 @@ module pool {
   // `give_up_grant`: the claimer's daemon refused the start, which it
   // recorded nothing of; the grant goes, keeping no number.
   action refuse(m: str): bool = all {
+    not(st.handover),
     grantedTo(m),
     st.step.get(m) == Claimed,
     not(st.space.get(m)),
@@ -610,6 +635,7 @@ module pool {
   // goes without confirming once the hub holds no grant of it; while one
   // stands, the claim stays, and the grant runs its start again.
   action forgetCutOff(m: str): bool = all {
+    not(st.handover),
     st.step.get(m) == Claimed,
     not(grantedTo(m)),
     not(st.space.get(m)) or st.launch.get(m) == NoLaunch,
@@ -620,13 +646,60 @@ module pool {
   // launch or space went, confirms its grant, then goes. A crash between
   // the two leaves the claim to settle again.
   action settleConfirm(m: str): bool = all {
+    not(st.handover),
     settles(m),
     not(st.space.get(m)) or tookOn(st, m),
     st' = confirmed(st, m, st.space.get(m)),
   }
 
   action settleForget(m: str): bool = all {
+    not(st.handover),
     settles(m),
+    not(grantedTo(m)),
+    st' = { ...st, step: st.step.set(m, NoClaim) },
+  }
+
+  // ---- A space handed over (`continue_won`, `start_won`,
+  // `settle_handover`)
+
+  // The hub has the winner import the space from its package, whose
+  // restore queues the space's agent to start in the slot the claim holds.
+  action importHandedOver(m: str): bool = all {
+    st.handover,
+    grantedTo(m),
+    st.step.get(m) == Claimed,
+    not(st.space.get(m)),
+    st' = { ...st, space: st.space.set(m, true), launch: st.launch.set(m, Queued) },
+  }
+
+  // The winner answers once its import ended, or its report lists the
+  // space: the hub records that it has the space, in the write that takes
+  // the row out of the pool.
+  action handedOverArrives(m: str): bool = all {
+    st.handover,
+    grantedTo(m),
+    st.space.get(m),
+    st' = { ...st, row: NoRow },
+  }
+
+  // The hand-over ends without the space going anywhere: its machine came
+  // back before a machine won it, or the winner did not import it. Its row
+  // goes in the write that ends it.
+  action handedOverStays = all {
+    st.handover,
+    match st.row {
+      | Waiting => true
+      | Granted(g) => not(st.space.get(g))
+      | _ => false
+    },
+    st' = { ...st, row: NoRow, stayed: true },
+  }
+
+  // The winner forgets its claim once the hub no longer grants it the
+  // space, which frees the slot it held.
+  action settleHandover(m: str): bool = all {
+    st.handover,
+    st.step.get(m) == Claimed,
     not(grantedTo(m)),
     st' = { ...st, step: st.step.set(m, NoClaim) },
   }
@@ -676,7 +749,11 @@ module pool {
       keepCutOff(m),
       startAgain(m),
       moveAway(m),
+      importHandedOver(m),
+      handedOverArrives(m),
+      settleHandover(m),
     },
+    handedOverStays,
   }
 
   // ---- Invariants
@@ -711,17 +788,22 @@ module pool {
 
   // The start is never lost: unless someone ended it, the pool, a claim or
   // a space keeps it.
-  val neverLost = (st.cancelled or st.refused or st.ended or st.moved) or or {
+  val neverLost = (st.cancelled or st.refused or st.stayed or st.ended or st.moved) or or {
     st.row != NoRow,
     MACHINES.exists(m => st.step.get(m) != NoClaim or st.space.get(m)),
   }
 
   // A start that waits in the pool, or waits or runs on a machine, keeps
   // its issue's assignee.
-  val assignedWhileOn = and {
+  val assignedWhileOn = not(st.handover) implies and {
     inPool(st) implies st.assigned,
     MACHINES.forall(m => (st.space.get(m) and st.launch.get(m) != NoLaunch) implies st.assigned),
   }
+
+  // A space handed over starts its agent in the slot its winner's claim
+  // holds: while the hub grants it, its waiting launch holds that slot.
+  val handedOverStartsInItsSlot = st.handover implies MACHINES.forall(m =>
+    (grantedTo(m) and st.launch.get(m) == Queued) implies startHolds(st, m))
 
   // A machine owns the assignee: the one whose records end it takes it off.
   val assigneeOwned = st.assigned implies st.owners.size() > 0
@@ -780,13 +862,14 @@ module pool {
     assigneeOwned,
     leftReleases,
     handedOver,
+    handedOverStartsInItsSlot,
   }
 
   // ---- Scenarios
 
   // A machine bids for the start, wins it, records it and runs its agent.
   run aClaimedStartRunsWhereItIsClaimedTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -799,7 +882,7 @@ module pool {
 
   // A stopped start goes to a machine once it is resumed.
   run aResumedStartIsClaimedTest =
-    init
+    initWith(false)
       .then(stop)
       .then(resumeStopped)
       .then(bid("m1"))
@@ -808,7 +891,7 @@ module pool {
 
   // A bid that a stop overtakes loses, and frees its claim.
   run aStopOvertakesABidTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(stop)
       .then(dropBid("m1"))
@@ -816,21 +899,21 @@ module pool {
 
   // Removing a stopped start takes its assignee off.
   run aRemovedStoppedStartTakesItsAssigneeOffTest =
-    init
+    initWith(false)
       .then(stop)
       .then(cancel)
       .expect(not(st.assigned) and st.row == NoRow)
 
   // A cancelled start's assignee goes with it.
   run aCancelledStartTakesItsAssigneeOffTest =
-    init
+    initWith(false)
       .then(cancel)
       .expect(not(st.assigned))
 
   // A claimer that refuses the start leaves the hub to take its assignee
   // off.
   run aRefusedStartTakesItsAssigneeOffTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -840,7 +923,7 @@ module pool {
   // A launch the user cancels before the grant is confirmed stays
   // cancelled: the grant only confirms.
   run aCancelledLaunchStaysCancelledTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -855,7 +938,7 @@ module pool {
   // A space whose recording a crash cut off, and that something kept since,
   // is not recorded again.
   run aKeptSpaceIsNotRecordedAgainTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -869,7 +952,7 @@ module pool {
   // number once its removal record goes: the second report on a link has
   // heard an answer later than the claim.
   run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -891,7 +974,7 @@ module pool {
   // A report written before the machine recorded the space, which the hub
   // takes after the confirmation, releases nothing.
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -911,7 +994,7 @@ module pool {
   // before the hub takes it, keeps its claim and number: the report's one
   // read of what it holds found the space.
   run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -936,7 +1019,7 @@ module pool {
   // A won start prepares in the slot its bid held: the machine's own work
   // finds no room until its agent starts.
   run aWonStartPreparesInTheSlotItsBidHeldTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(grant("m1"))
       .then(recordClaim("m1"))
@@ -951,7 +1034,7 @@ module pool {
   // A machine whose own work fills its slot bids without pausing it, loses
   // to a machine with a free slot, and keeps its work running.
   run aBidBesideRunningWorkLosesToAFreeSlotAndPausesNothingTest =
-    init
+    initWith(false)
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(bid("m2"))
@@ -963,7 +1046,7 @@ module pool {
   // A won start beside the machine's own work has that work make room,
   // then starts.
   run aWonStartMakesRoomThenStartsTest =
-    init
+    initWith(false)
       .then(localStart("m1"))
       .then(bid("m1"))
       .then(grant("m1"))
@@ -978,11 +1061,55 @@ module pool {
   // A bid another machine's grant beat drops its claim, which frees its
   // slot for the machine's own work.
   run aLostBidFreesItsSlotTest =
-    init
+    initWith(false)
       .then(bid("m1"))
       .then(bid("m2"))
       .then(grant("m2"))
       .then(dropBid("m1"))
       .then(localStart("m1"))
       .expect(used(st, "m1") == 1 and st.step.get("m1") == NoClaim)
+
+  // A space handed over goes to the machine that wins it, whose agent
+  // starts in the slot its claim held, and the row and claim go once the
+  // hub has it there.
+  run aHandedOverSpaceStartsInItsWinnersSlotTest =
+    initWith(true)
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(importHandedOver("m1"))
+      .then(admit("m1"))
+      .then(handedOverArrives("m1"))
+      .then(settleHandover("m1"))
+      .expect(st.launch.get("m1") == Admitted and st.row == NoRow
+        and st.step.get("m1") == NoClaim and invariants)
+
+  // A winner whose own work runs has it make room, then starts the space's
+  // agent in its slot.
+  run aHandedOverSpaceDisplacesTheWinnersOwnWorkTest =
+    initWith(true)
+      .then(localStart("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(importHandedOver("m1"))
+      .then(makeRoom("m1"))
+      .then(admit("m1"))
+      .expect(st.launch.get("m1") == Admitted and st.displaced.get("m1") and invariants)
+
+  // A space whose machine came back leaves the pool, and a bid for it
+  // loses.
+  run aHandedOverSpaceThatStaysLeavesThePoolTest =
+    initWith(true)
+      .then(bid("m1"))
+      .then(handedOverStays)
+      .then(dropBid("m1"))
+      .expect(st.row == NoRow and st.step.get("m1") == NoClaim and invariants)
+
+  // No one sent a space handed over, so no command takes it out of the
+  // pool.
+  run aHandedOverSpaceTakesNoCancelTest =
+    initWith(true)
+      .then(cancel)
+      .fail()
 }

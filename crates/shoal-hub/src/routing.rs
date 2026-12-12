@@ -14,6 +14,7 @@ use super::{queue::Held, session::Calls, streams::Answering};
 use crate::{
     Hub,
     daemon::Daemon,
+    log,
     refusal::{Reason, Refusal},
     time::UnixTime,
 };
@@ -241,6 +242,13 @@ impl Hub {
                     .packages()
                     .continue_handed_over(&space, &from, (departure, claimed))
                     .await?;
+                // Before the answer, which has the hub end the grant of a
+                // hand-over this machine won, and with it the claim's slot.
+                if let Err(error) = daemon.queue().start_won(&space).await {
+                    log!(
+                        "hub: the agents of space {space} did not start in its claim's slot: {error:#}"
+                    );
+                }
                 Ok(Reply::Delivered)
             }
             Call::RecordGrants { start_job } => {

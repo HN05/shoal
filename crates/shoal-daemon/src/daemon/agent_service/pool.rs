@@ -37,7 +37,9 @@ impl Manager {
                 None => None,
             };
             let job = task.job().cloned();
+            let rank = task.handover().map(|(_, rank)| *rank);
             pooled.push(PooledOffer {
+                rank,
                 space: task.space,
                 name: task.name.to_string(),
                 repository: repository.map(|repository| repository.id.clone()),

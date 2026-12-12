@@ -1164,6 +1164,11 @@ the launch then starts in the slot its claim held. Once the launch waits among
 the entries a pass may start, it takes its claim's place in the target set, so
 the pass claims the start's memory once.
 
+A space handed over that waits in the pool ranks with the priority, own tier
+and creation time it had on the machine it left, so work that was finishing
+there does not go behind new work here. Once it wins, its agents start in
+the slot its claim held as soon as the import queued them.
+
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the
 heavy work waiting there gates no bid.

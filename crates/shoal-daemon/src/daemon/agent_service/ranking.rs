@@ -112,9 +112,13 @@ fn snapshot(
     for (index, offer) in pooled.iter().enumerate() {
         entries.push(offer.ranked(arrived + index, &conflicting)?);
     }
+    let mut ranked = spaces::ranked(tx)?;
+    for (id, space) in pooled.iter().filter_map(PooledOffer::carried_space) {
+        ranked.entry(id).or_insert(space);
+    }
     Ok(Snapshot {
         entries,
-        spaces: spaces::ranked(tx)?,
+        spaces: ranked,
         edges: edges::waits(tx, leases)?,
         occupied: HashMap::new(),
         running: Default::default(),

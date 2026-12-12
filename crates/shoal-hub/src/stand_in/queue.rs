@@ -29,6 +29,10 @@ impl Queue for Idle {
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move { anyhow::bail!("the queue holds no entry {entry}") })
     }
+
+    fn start_won<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// The [`Idle`] queue, counting how often the machine reads its room, once
@@ -56,5 +60,9 @@ impl Queue for Measured {
 
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>> {
         Idle.start_now(entry)
+    }
+
+    fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Idle.start_won(space)
     }
 }

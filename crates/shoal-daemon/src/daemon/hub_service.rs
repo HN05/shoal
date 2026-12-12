@@ -584,6 +584,10 @@ impl shoal_hub::daemon::Queue for Manager {
             started.await.map(drop)
         })
     }
+
+    fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.start_won(self, space))
+    }
 }
 
 impl Registrations for Manager {

@@ -536,6 +536,11 @@ pub trait Queue: Send + Sync {
     /// Start the waiting `entry` now, regardless of the limits, as `shoal
     /// queue start` does. One admission started already stays as it is.
     fn start_now<'a>(&'a self, entry: &'a QueueEntryId) -> BoxFuture<'a, Result<()>>;
+
+    /// Start the waiting agents of `space`, whose hand-over this machine won
+    /// from the hub's pool, in the slot its claim holds, once admission made
+    /// room for it. One that cannot start waits as any other.
+    fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Where the pooled start of a space stands on this machine.

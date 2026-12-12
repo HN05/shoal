@@ -1200,7 +1200,9 @@ beside its own entries, with that rank, as it weighs a pooled start, and the
 machine it left is offered none. A machine whose admission picks the row
 claims an agent's slot for it and bids, as for any pooled task. The grant
 records, in the same write, that the hub continues the space on the winner,
-which then imports it as the steps below say. The row stays until the hand-over
+which then imports it as the steps below say. Once imported, its agents
+start in the slot the claim held, after admission made room for it, without
+waiting in that machine's queue again. The row stays until the hand-over
 ends, whether the winner has the space or not, and the winner's claim holds
 its slot until then.
 
@@ -1809,7 +1811,9 @@ cancel or a claim took the start out.
 caller's receipt, each claimer's bid and steps, the heavy slot its claim
 shares with the machine's own work, crashes and lost answers among them,
 and the claim and number the hub keeps for the space against reports the
-hub takes late, as [the spec](states.md#the-spec) describes for specs. In
+hub takes late, as [the spec](states.md#the-spec) describes for specs. It
+models a space handed over too, whose winner imports it and starts its agent
+in the slot its claim held. In
 the spec, only a won claim displaces the machine's own work.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's
