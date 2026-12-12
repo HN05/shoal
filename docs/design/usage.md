@@ -157,8 +157,10 @@ A reading judges only the records past where the last reading of each
 file ended, so a daemon that reads a session again from its start judges
 only what is new. A restart thus drops what no step judged yet, such as a
 later turn that waited. What comes before the first prompt a reading
-reads belongs to a turn whose start it left out, which judges nothing,
-since a tool does not repeat a response's usage on its later blocks. A changed format shows again in the turns that
+reads belongs to a turn whose start it left out, and what comes after a
+step judged every turn, before the next prompt, to a turn it judged.
+Neither judges anything, since a tool does not repeat a response's usage
+on its later blocks. A changed format shows again in the turns that
 follow, so the alert comes a turn later.
 
 ## Where records are kept

@@ -207,3 +207,17 @@ fn a_subagents_messages_wait_for_no_turn_of_its_caller() {
 fn what_came_before_the_first_prompt_read_judges_nothing() {
     assert_eq!(judge(gained(&[text(), prompt()]), false), Judged::Metered);
 }
+
+#[test]
+fn what_follows_a_judged_turn_before_the_next_prompt_judges_nothing() {
+    let mut pending = pending();
+    pending.read(&[at(9, prompt()), at(10, text()), at(11, usage())]);
+    let first = pending.take_until(UnixTime::from_seconds(15));
+    assert_eq!(judge(first, false), Judged::Metered);
+    pending.read(&[at(16, text())]);
+    let again = pending.take_until(UnixTime::from_seconds(15));
+    assert_eq!(judge(again, false), Judged::Metered);
+    pending.read(&[at(20, prompt()), at(21, text())]);
+    let next = pending.take_until(UnixTime::from_seconds(30));
+    assert_eq!(judge(next, false), Judged::Unmetered { alert: true });
+}

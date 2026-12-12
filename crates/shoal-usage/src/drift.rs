@@ -80,12 +80,23 @@ pub(crate) struct Pending {
 struct Turn {
     /// When its tool wrote its prompt.
     began: Option<UnixTime>,
-    /// Whether the reading took it up after its prompt, as what came
-    /// before the first prompt it read, which judges nothing: a reading
-    /// that a restart started where the last one ended may have left out
-    /// a response's usage, which its tool does not repeat.
-    taken_up: bool,
+    /// Whether it continues a turn whose start the reading left out or
+    /// judged already: what came before the first prompt it read, or after
+    /// a step that judged every turn. It judges nothing, since a tool does
+    /// not repeat a response's usage on its later blocks.
+    continued: bool,
     gained: Gained,
+}
+
+impl Turn {
+    /// What comes before the next prompt, in a turn the reading did not
+    /// read from its start or judged already.
+    fn continued() -> Self {
+        Self {
+            continued: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl Pending {
@@ -95,10 +106,7 @@ impl Pending {
         Self {
             main,
             earlier: Vec::new(),
-            latest: Turn {
-                taken_up: true,
-                ..Turn::default()
-            },
+            latest: Turn::continued(),
         }
     }
 
@@ -147,14 +155,14 @@ impl Pending {
     /// Every turn it holds, which it then forgets.
     fn take_turns(&mut self) -> Vec<Turn> {
         let mut turns = std::mem::take(&mut self.earlier);
-        turns.push(std::mem::take(&mut self.latest));
+        turns.push(std::mem::replace(&mut self.latest, Turn::continued()));
         turns
     }
 }
 
 impl Gained {
     fn of(turns: &[Turn]) -> Self {
-        let judged = || turns.iter().filter(|turn| !turn.taken_up);
+        let judged = || turns.iter().filter(|turn| !turn.continued);
         Self {
             assistant: judged().any(|turn| turn.gained.assistant),
             usage: judged().any(|turn| turn.gained.usage),
