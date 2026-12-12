@@ -30,8 +30,9 @@ pub(super) struct Read {
 }
 
 /// What the work uses: its working set, which its limit counts, and the
-/// RAM it holds in use as the machine's reading counts it, where its
-/// reading tells.
+/// RAM its slice holds in use as the machine's reading counts it, none
+/// without the slice. Work outside the slice counts as the machine's: its
+/// samples count a shared page once per process.
 struct Used {
     working_set: u64,
     in_use: Option<u64>,
@@ -73,15 +74,14 @@ impl WorkLimit {
             Some(slice) => (
                 Used {
                     working_set: slice.used.saturating_add(sampled.outside_slice),
-                    in_use: resident(sampled.outside_slice)
-                        .map(|outside| slice.uncached.saturating_add(outside)),
+                    in_use: Some(slice.uncached),
                 },
                 slice.stall,
             ),
             None => (
                 Used {
                     working_set: sampled.all,
-                    in_use: resident(sampled.all),
+                    in_use: None,
                 },
                 None,
             ),
@@ -94,12 +94,6 @@ impl WorkLimit {
             available: self.limit.saturating_sub(used),
         }
     }
-}
-
-/// What the usage samples count as `memory` of RAM, where they count RAM
-/// alone.
-fn resident(memory: u64) -> Option<u64> {
-    crate::process::usage::RESIDENT.then_some(memory)
 }
 
 /// What the work slice holds, and of that besides page cache, how long
