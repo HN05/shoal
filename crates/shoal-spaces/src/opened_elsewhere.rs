@@ -53,11 +53,9 @@ impl Spaces {
         join_all(told).await;
     }
 
-    /// Skips a space that [wrote nothing elsewhere](Self::wrote_nothing_elsewhere).
+    /// Its removal tells them only where it may have
+    /// [written elsewhere](Self::wrote_nothing_elsewhere).
     pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
-        if self.wrote_nothing_elsewhere(space).await {
-            return;
-        }
         let closed = Followed::Closed(CloseCause::Removal);
         let told = FollowUps::call(FollowUp::TellOtherMachines(space.id.clone(), closed));
         if let Err(error) = self.follow_up(daemon, told).await {
