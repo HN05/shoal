@@ -107,7 +107,9 @@ async fn answer(
             let challenge = codes.0.lock().unwrap().remove(&form["code"]);
             assert_eq!(
                 challenge,
-                Some(random::challenge_of(&form["code_verifier"]))
+                Some(shoal_protocol::gateway::pkce_challenge(
+                    &form["code_verifier"]
+                ))
             );
             json(&serde_json::json!({"access_token": "provider-access", "token_type": "Bearer"}))
         }

@@ -28,6 +28,15 @@ pub mod paths {
     pub const RELAY: &str = "/relay";
 }
 
+/// PKCE's `S256` challenge of `verifier`, which an app sends when it starts
+/// a sign-in and the gateway checks when the app exchanges its code.
+pub fn pkce_challenge(verifier: &str) -> String {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(verifier.as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+}
+
 /// The tokens the gateway's token endpoint answers with, as OAuth names
 /// them, with the device they belong to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

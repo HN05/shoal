@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_protocol::devices::{ClientId, DeviceName};
+use shoal_protocol::{
+    devices::{ClientId, DeviceName},
+    gateway::pkce_challenge,
+};
 use url::Url;
-
-use crate::random;
 
 /// What an app asks for when it starts a sign-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,7 +178,7 @@ pub(crate) fn exchanged(granted: Option<Granted>, exchange: &Exchange) -> Result
         "the code was given to another client or redirect_uri"
     );
     ensure!(
-        random::challenge_of(&exchange.verifier) == authorization.challenge,
+        pkce_challenge(&exchange.verifier) == authorization.challenge,
         "the code_verifier does not match the sign-in's code_challenge"
     );
     Ok(granted)

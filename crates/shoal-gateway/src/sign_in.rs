@@ -185,7 +185,7 @@ impl Gateway {
     /// Where the browser signs in with the provider for `authorization`.
     async fn send_to_provider(&self, authorization: Authorization) -> Result<String> {
         let verifier = random::token()?;
-        let challenge = random::challenge_of(&verifier);
+        let challenge = shoal_protocol::gateway::pkce_challenge(&verifier);
         let state = self.sign_ins.started.keep(Started {
             authorization,
             verifier,
