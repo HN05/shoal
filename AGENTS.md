@@ -1,319 +1,210 @@
 # Shoal
 
-This file holds the rules for writing, testing and delivering code in this
-repository. Read all of it before you start, in as many reads as it takes: the
-rules under Committing decide when work is done.
+This guide covers how to change, test and deliver Shoal. Read it in full.
+[Committing](#committing) defines when the work is done.
 
-`docs/design/` states Shoal's product decisions, one file per subsystem, and
-`docs/design/overview.md` its purpose, architecture and the work that remains.
-Read the files that cover your change. When behavior changes, update them, and
-tell decisions apart from proposals.
+Read the [overview](docs/design/overview.md) and the design files for the
+subsystems you touch. Update them with behavior changes. Distinguish
+decisions from proposals.
+
+**Protect the user's installation.** Never stop, restart or reinstall the
+user's daemon. Every running agent depends on it. Run development builds
+only with a temporary `--state-dir`.
+
+**Get approval before delegating.** See [Subagent approval](#subagent-approval).
 
 ## Implementation
 
 ### Code
 
-- Prefer the functional approach, but put robust, maintainable code first.
-  Take no shortcut that hurts the code in the long run, such as state that
-  changes behind an operation, like a global that code keeps mutating.
-- Keep every function at one abstraction level: orchestration calls named
-  domain operations, and helpers own the lower-level details. Before you add
-  behavior to a function that mixes levels, extract a named operation. This is
-  a correctness requirement and a review gate: reviewers flag a violation even
-  when tests pass. Judge the responsibility boundary, not the length or the
-  number of helpers.
-- Give each module one responsibility a reader can name. When a file comes to
-  cover several, or a match dispatches every command of a group, split it into
-  a directory of modules by responsibility before you add to it. Judge the
-  responsibility, not the line count.
-- When code you see needs refactoring, refactor it in your change if it lies
-  within your work. Otherwise file an issue for it instead of only mentioning
-  it.
-- Put tests in a sibling `tests.rs` (`#[cfg(test)] mod tests;`), never inline in
-  the implementation file.
-- Give each closed set of values, such as lifecycle states, resource scopes and
-  approval targets, a type that rejects unknown values.
-- Have an operation that stops, discards or deletes something first build a
-  plan in a check without side effects, and act only through a method that
-  takes that plan, such as `shoal move`'s `Planned`.
-- A process reads its environment once at startup into typed values and
-  passes them down. State that changes what an operation does is a value the
-  operation takes, never a static. A static holds only a cache whose answer
-  cannot change for its key, or a value set once at startup. A child's
-  environment is built on its `Command`. CI's
-  `scripts/check_process_globals.py` refuses any other static, environment
-  read or environment change, outside what `scripts/process_globals.toml`
-  lists with its reason.
-- Take a retry's delays from a named `backon` policy, and never compute one.
-  `shoal-retry` reads them for a retry without a limit, one that keeps its
-  own count of attempts and a wait that an event ends. Spread the delays of a
-  retry that many processes make against one daemon or hub at once.
-- Invoke external tools with argument arrays.
-- Make system calls through `rustix`. Use `libc` only for what `rustix` does
-  not offer, as `scripts/libc_uses.toml` lists with the reason. CI's
-  `scripts/check_libc.py` refuses any other `libc` use, tests included.
-- Run a tool whose failure you only report through `shoal_subprocess`
-  (`Run::checked`, `checked_output`), which bounds its diagnostics. Keep
-  `Command::new` for interactive and long-running children, and for those
-  whose exit status means something besides failure.
-- Keep integration logic for a particular caller, such as Superlogical or
-  Macraft, outside Shoal's core. Integrations such as agent tools, terminal
-  hosts and apps implement callbacks for what they do differently. State,
-  decisions and daemon calls stay in Shoal's generic code, which passes each
-  callback only what it reads.
-- The daemon owns shared state. Keep terminal I/O in the execution wrapper.
+- Keep each function at one level of abstraction. Orchestration calls named
+  domain operations. Helpers implement the details. Extract lower-level steps
+  before adding behavior. A misplaced responsibility blocks review even
+  when tests pass. Function length and helper count don't decide this.
+- Give each module one responsibility. Before extending a file with several
+  responsibilities or a match that dispatches a whole command group, split
+  it into modules by responsibility under one directory.
+- Refactor within the scope of your change. File issues for other refactors
+  you discover. Put tests in a sibling `tests.rs` via `#[cfg(test)] mod tests;`.
+- Prefer pure functions where practical. Pass state explicitly. Use types
+  that reject unknown values for closed sets such as lifecycle states.
+- Before stopping, discarding or deleting anything, build a plan without
+  side effects. Only a method that takes the plan may act on it. See
+  `shoal move`'s `Planned`.
+- Read the environment once at startup into typed values. Set child
+  environments on `Command`. Limit statics to startup values and caches
+  with stable answers per key. Justify exceptions in
+  `scripts/process_globals.toml`.
+- Use a named `backon` policy for retry delays. Use `shoal-retry` for
+  unlimited retries, custom attempt counts and waits interrupted by events.
+  Spread retries across clients of the same daemon or hub.
+- Use `rustix` for system calls, including in tests. Justify each missing
+  API that requires `libc` in `scripts/libc_uses.toml`.
+- Pass argument arrays to external tools. Use `shoal_subprocess`'s
+  `Run::checked` or `checked_output` for bounded failure reports. Reserve
+  `Command::new` for interactive or long-running processes and commands
+  whose exit status carries more information than success or failure.
+- Keep caller-specific behavior in integration callbacks. Pass only the
+  inputs each callback reads. Generic code owns decisions and daemon calls.
+  The daemon owns shared state. The execution wrapper handles terminal I/O.
 
 ### Compatibility
 
-Shoal makes no compatibility promise yet, to its earlier versions or to what
-they wrote. When a type, record, protocol message, output or file format
-should take another shape, change it now, while that is cheap.
+Change types, formats and protocols freely. Reject messages and packages
+from other versions. Migrate stored records to one current representation.
+Keep no aliases, fallback readers or alternate formats.
 
-- A change to a stored record's shape fails the migration test until a
-  migration rewrites what the store holds into the new shape:
-  [`docs/design/daemon.md`](docs/design/daemon.md#stored-json) says how. Code
-  reads one shape and keeps no alias, fallback or second reader for an old one.
-- Refuse what another version sends, such as a `shoal move` package, instead
-  of converting it.
-- A process an upgrade leaves running, such as an agent's wrapper, runs its
-  own version's code. Keep it usable where that is easy, and accept what it
-  then does oddly. A change that keeps code for such a process files an issue
-  to remove it, naming the release after which it can go.
-- The store migrates each schema from the version the release its floor names
-  recorded. Raising the floor deletes each schema's migrations at or below
-  that version, with their tests.
+Each schema starts migrations at the version recorded by its minimum
+supported release. When raising that floor, delete migrations through the
+new baseline and their tests.
+
+An older process may survive an upgrade. Keep it usable when easy and
+accept quirks in that process. If you retain compatibility code for it,
+file a removal issue naming the release after which the code can go.
 
 ### Daemon code
 
-- A store operation runs in `Store::write`, or in `Store::read` when it only
-  reads. One that commits or rolls back on its own, such as a claim that keeps
-  a grant but drops a busy outcome, runs in `Store::write_committing`.
-- A function that writes the store, or reads and then writes, takes
-  `&Write`. One that only reads tables takes `&Connection`, and one that
-  only reads records takes `&State`, from `Store::state` outside a write
-  or `Write::state` inside one. One that reads both takes `&Read`, from
-  `Store::read` or `Write::read`, so they show one commit. A test that
-  calls a writer on its own connection takes a `Write` from `shoal-store`'s
-  `test_support::write`, or from `test_support::write_with` for the records
-  of its schemas' kinds.
-- Make each decision a pure function over values: what its operation read
-  inside its transaction, and the request or event. It returns the record
-  changes to make and the follow-ups to run. It makes no I/O, no store call
-  and no call to another subsystem, and reads no clock and no process-global
-  state that it was not given. Test it through its inputs and outputs,
-  without a store or a daemon. `shoal done`'s decisions, in
-  `crates/shoal-spaces/src/spaces/done/decide.rs`, are an example.
-- Code that would decide nothing as a pure function may stay in the shell,
-  as [`docs/design/daemon.md`](docs/design/daemon.md#functional-core) says.
-- The transaction applies the record changes. The writer for a kind of
-  change, such as `record_completion`, returns that change's follow-ups, its
-  subsystem's `#[must_use]` `FollowUps`, with its result. The operation passes
-  them out of its `store.write` and runs them, and any other I/O, after the
-  commit, through the one method of its service that runs a `FollowUps`.
-- An operation that waits on I/O between steps, such as a removal, a move or
-  setup, records each step as a state before the effect that the step
-  starts. The effect's result arrives as the next event. Make each step safe
-  to repeat after a crash.
-  [`docs/design/daemon.md`](docs/design/daemon.md#functional-core) gives the
-  reasons.
-- Refuse a request only for a reason `docs/design/overview.md` accepts. Support
-  any other request instead, or file an issue for it when that lies outside the
-  change.
-- Declare each record kind once with `stored_record!`: its key, its space,
-  its references, its unique indexes, its lifecycle and the indexes its
-  queries read. Keep every other value in the record.
-  [`docs/design/daemon.md`](docs/design/daemon.md#live-state) describes
-  the records the store holds.
-- The rules on queries, typed columns, stored JSON, table owners and
-  lifecycle columns below apply to the tables that have not moved into
-  records.
-- A query reads columns and never a path inside stored JSON. CI's
-  `scripts/check_stored_json.py` refuses SQL that reads, writes or builds such
-  a path, and `docs/design/daemon.md` says why.
-- Keep a typed column only for what SQL enforces: a key, a foreign key, a
-  lifecycle or observation, or a value that a `UNIQUE`, `CHECK` or index
-  names. Keep every other value in the table's record, and filter its owner's
-  rows in Rust to query by it. The table's writer fills the columns from the
-  typed value. CI's `scripts/check_typed_columns.py` enforces the rule, which
-  [`docs/design/daemon.md`](docs/design/daemon.md#stored-json) explains.
-- Rename or drop a record's field with a migration's `Step::Fields`, never a
-  rewrite of the rows of its own.
-- Write a table only from the crate that owns it, as
-  [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
-- Change a table's shape with a migration of the schema that holds it: core's
-  in `shoal-store`, or the schema of the subsystem crate that declares one. A
-  migration writes only its own schema's tables and the change log, and a
-  table references only its own schema's and core's, as
-  [`docs/design/daemon.md`](docs/design/daemon.md#schemas) says.
-- Declare each record a JSON column holds once with `stored_record!`, and
-  write and read it through the declaration's `Json`. Never bind serialized
-  JSON into a column directly. `docs/design/daemon.md`, under Stored JSON,
-  says how its pins prove the migrations.
-- A scope token is a `ScopeToken`, whose `Debug` redacts it, never a bare
-  string. Code reads its text with `expose` only where it sends it.
-- The daemon decides what a caller may do, and which account it acts as, by
-  asking its `&Caller`, the root at space 0 for the user, a question that
-  `shoal-daemon-base`'s `Requester` names. It never rebuilds the answer from
-  whether the caller is the root, or from a `bool` that says whether
-  it is scoped. A question no method names yet gets a method that states its
-  rule.
-- The daemon checks the permission of each request it receives. The CLI asks
-  the daemon before what a command does itself, and never decides a
-  permission alone.
-- A change that adds or extends a feature that coordinates or communicates
-  implements it for chats too, through the same code path, or its PR says why
-  it cannot apply to them. `docs/design/chats.md` says which features chats
-  get.
+Follow the [functional core](docs/design/daemon.md#functional-core).
+
+1. Read a consistent snapshot in a transaction. Pass the snapshot, request
+   or event and any clock values into a pure decision function. Return
+   record changes and follow-ups. Keep I/O, globals, store access and
+   subsystem calls outside the decision. Leave simple plumbing in the shell.
+2. Apply changes in the transaction. Each writer returns its result and
+   the subsystem's `#[must_use]` `FollowUps`. Return these from the
+   transaction. Run them through one service method after commit, along
+   with any other external I/O.
+3. For operations that wait between steps, persist each step before its
+   effect. Treat the result as the next event. Make retries safe after a crash.
+
+Use `Store::read` for reads, `Store::write` for writes and
+`Store::write_committing` for explicit commit or rollback.
+
+| Function needs | Pass |
+| --- | --- |
+| Tables only | `&Connection` |
+| Records only | `&State` from `Store::state` or `Write::state` |
+| Both in one snapshot | `&Read` from `Store::read` or `Write::read` |
+| Any write, including read then write | `&Write` |
+
+Tests with their own connection use `shoal-store`'s `test_support::write`
+or `write_with` for schema-specific records.
+
+#### Storage
+
+- Declare each [record kind](docs/design/daemon.md#live-state) once with
+  `stored_record!`. Include its key, space, references, lifecycle, unique
+  indexes and query indexes. Keep other values in the record.
+- For tables still using [stored JSON](docs/design/daemon.md#stored-json),
+  use the declaration's `Json` for all reads and writes. Never bind raw
+  JSON or access JSON paths in SQL. Derive columns from typed values only
+  for keys, references, lifecycle, observations, `UNIQUE`, `CHECK` and indexes.
+  Filter the owner's rows in Rust for everything else.
+- Only the [owning crate](docs/design/daemon.md#table-owners) writes a
+  table. Change its shape through its [schema](docs/design/daemon.md#schemas).
+  Migrations write only their schema and the change log. References may
+  target the same schema or core. Use `Step::Fields` for field renames and
+  removals. Update [migrations](docs/design/daemon.md#migrations) and
+  verify that stored records migrate.
+
+#### Permissions and scope
+
+- The daemon checks every request. The CLI asks before acting locally.
+  Use `Requester` methods on `&Caller` for permissions and account choice.
+  Add a method for a new policy. Never infer access from root identity or
+  a scope flag. Use `ScopeToken` for redaction and `expose` only to send it.
+- Refuse requests only for [documented reasons](docs/design/overview.md#when-shoal-refuses-a-request).
+  Support other cases or file an issue if outside scope.
+- Extend coordination and communication features to [chats](docs/design/chats.md)
+  through the same code path. Explain any inapplicable case in the PR.
 
 ### Git
 
-- Keep production Git access in `shoal-git`: Git command arguments and the
-  reads it makes in process with `gix` alike. Callers use its named
-  operations and keep lifecycle and execution policy.
-- Create and remove worktrees with plain Git through that crate, keeping
-  Shoal's ownership records and cleanup policy.
-- `docs/design/git.md` says which reads use `gix` and which run Git.
+Keep production Git commands and `gix` reads in `shoal-git`. Follow the
+[Git design](docs/design/git.md) when choosing between them. Use plain Git
+through that crate for worktree creation and removal. Callers own execution,
+lifecycle, ownership records and cleanup policy.
 
 ### Crates
 
-`docs/design/overview.md` describes the architecture, and each crate's `//!`
-names its responsibility.
+Update `scripts/crate_dependencies.toml` for new crates and dependencies.
+Declare only dependencies the source uses. Explain macro-only and feature-only
+dependencies in `[package.metadata.shoal] unnamed-dependencies`. CI selects
+tests by directory. Compile files and read test inputs only from the package
+or its dependencies. The root package uses `src/` and `tests/`.
 
-- `scripts/crate_dependencies.toml` lists the Shoal crates each crate may
-  depend on, and CI's `scripts/check_crate_dependencies.py` refuses any other.
-  A new crate or dependency gets an entry that follows the rules below.
-- A crate declares only the dependencies its sources name, and CI's
-  `scripts/check_unused_dependencies.py` refuses any other. List a dependency
-  that only a macro's expansion names, or that enables a feature, in
-  `[package.metadata.shoal] unnamed-dependencies`, with a comment that says
-  what needs it.
-- A file a package compiles, or its tests read, lives in that package's
-  directory (`src/` or `tests/` for the root package) or in that of a package
-  it depends on. CI tests a PR's packages by the directories it changes, and
-  `scripts/check_package_sources.py` fails a build that reads any other.
-- The CLI (`shoal-cli`) and the daemon (`shoal-daemon`) never depend on each
-  other, so an edit in one rebuilds neither the other nor its tests. The
-  `shoal` package is only `main`: it runs the CLI and passes it the daemon for
-  `shoal daemon run`.
-- The daemon depends on no crate that calls the daemon, even as a
-  dev-dependency. A test that drives a daemon through such a crate lives in
-  that crate's tests and starts the daemon through its `test-support` feature.
-- Code the CLI and the daemon both use, directly or through code they call,
-  lives in `shoal-core`, in a top-level module named for what it does. Core
-  names neither the CLI nor the daemon and makes no daemon calls. Its items
-  are `pub` only where another Shoal crate uses them. Fixtures the other
-  crates' tests share sit behind its `test-support` feature.
-- `shoal-cli` serves only the CLI. Code that runs in the processes Shoal starts
-  and calls the daemon, such as the execution wrapper and the workers, lives in
-  `shoal-workers`, which neither core nor the daemon depends on. Where core
-  logic needs a value the daemon records, its caller reads the value and
-  passes it to core, never a callback that calls the daemon.
-- `shoal-protocol` holds the types the daemon or core build or read, with the
-  logic over them that needs no connection. `shoal-client` holds the
-  connection, one operation per request in the module of the same name, the
-  handles that read from a connection and what only callers print. It
-  re-exports nothing of `shoal-protocol`.
-- The CLI sends each daemon request through a named operation of the client
-  module for its subject and never builds one itself. What only the CLI needs,
-  such as parsing, prompting and printing, stays in `shoal-cli`. Parsing and
-  resolving config, which the protocol carries without reading, lives in
-  `shoal-core`.
-- The CLI decides nothing a daemon request can decide. It parses, prompts,
-  picks among the options the daemon sends, prints, and adds what only its
-  process or terminal holds, such as its directory, its environment, a forked
-  session, a copy's files and its terminal host. It never reads config, the
-  store or Git state to decide what a command does. CI's
-  `scripts/check_cli_decisions.py` refuses CLI code that names config
-  resolution, the store or `shoal-git`, outside the files
-  `scripts/cli_decisions.toml` lists with their reasons.
-- A subsystem of the daemon is a crate of its own. Its service, a field of
-  `Manager`, holds what the subsystem keeps in memory and offers its
-  operations. What it needs of other subsystems is an interface it declares,
-  which the daemon implements and passes each operation. What it needs inside
-  its own transaction is instead a synchronous method over that transaction,
-  on an interface the service keeps. `docs/design/daemon.md` says how code
-  reaches each interface.
-- A method of an interface is an operation the providing subsystem offers,
-  named in its terms, never a step of the caller's algorithm. Code that
-  combines a provider's operations lives in the caller's crate.
-- An interface covers one capability of one provider. Split one that mixes
-  several by role, so a test supplies only the role it uses.
-- A new need reuses an existing operation where one fits. Add a method only
-  when the provider lacks one.
-- A subsystem's tests build its service over a temporary store, with
-  stand-ins for the interfaces they reach and `Absent` for the rest. A test
-  across subsystems stays in `shoal-daemon`.
-- A subsystem crate depends on no other subsystem crate. The one exception:
-  `shoal-spaces` calls coordination's service directly, which its interface
-  gives with the daemon coordination takes.
-- `shoal-daemon-base` holds what more than one subsystem uses. What it needs of
-  a subsystem is an interface it declares: a trait whose methods return a
-  `Send` `BoxFuture`, which the daemon implements. Its code is no method of
-  `Manager`.
-- `shoal-store` holds the `Store`, the core schema and its migrations, and the
-  row mappers, reads and guards every subsystem shares. A subsystem's own
-  record functions stay with the subsystem.
-- A test outside `shoal-store` records the rows other subsystems read, such
-  as a workspace's or an execution's, through the seeds of `shoal-store`'s
-  `test-support`, never with SQL of its own.
-- A policy of the agent queue in `shoal-schedule` reads only the snapshot the
-  daemon builds from its state, never the state itself. Admission stays in the
-  daemon.
-- Forge requests live in `shoal-forge`. The forge data the protocol carries,
-  with the logic that reads it without a request or the daemon's state, lives
-  in `shoal-forge-types`. So do the logins requests sign in with and each
-  forge's sign-in scheme, which config builds and reads without a request.
-  Each type there keeps the module path it has in `shoal-forge`.
-  `shoal-forge` re-exports none of it and adds its requests as each module's
-  extension trait.
-- `shoal-forge` takes the account to act as. Scope, approvals, identity choice
-  and workspace records stay in the daemon.
-- What one forge does its own way belongs in its implementation of a trait,
-  never in a match on the forge kind: `Routes`, `SignIn` or `Supports` in
-  `shoal-forge-types` where reading a URL, signing in or a capability needs
-  it, or else the trait of the `shoal-forge` module that covers it, such as
-  `transport`'s `Backend`. Each forge implements those in its module under
-  `backends`, which no other module names. What a family of forges does alike belongs in blanket
-  impls over the family's trait, never in each member's impl. Reading an
-  issue, PR or run by its kind goes through `ForgeRepo`'s one operation for
-  it.
+#### Clients and shared code
+
+- The root binary wires the CLI to the daemon. Neither depends on the other.
+  Keep daemon clients out of daemon dependencies, including dev-dependencies.
+  Test a client against a daemon in the client crate using daemon test support.
+- `shoal-cli` parses arguments, prompts, renders output, selects options
+  the daemon offers and supplies local inputs. Let the daemon make every
+  decision it can. Never consult config, Git or the store to decide CLI
+  behavior. Document CI exceptions in `scripts/cli_decisions.toml`.
+- Send requests through named `shoal-client` operations, one per request
+  in the corresponding module. The client owns connections, handles and
+  caller-only output. Import wire types and connection-independent logic
+  directly from `shoal-protocol`. The client never re-exports them.
+- Put shared CLI and daemon logic, including config parsing and resolution,
+  in top-level `shoal-core` modules named by purpose. Core references neither
+  side. Pass recorded values directly into core. Never call back into the
+  daemon. Expose only items other crates use. Gate shared fixtures behind
+  `test-support`.
+- Put daemon clients that Shoal launches, including the wrapper, in
+  `shoal-workers`. Neither core nor daemon depends on workers.
+
+#### Daemon subsystems
+
+- Follow [daemon composition](docs/design/daemon.md#composition). Each
+  subsystem has a crate and a service on `Manager`. The service owns its
+  in-memory state. Keep subsystem crates independent. The sole
+  exception lets `shoal-spaces` call the coordination service directly.
+  Its interface supplies the service and the daemon it needs.
+- The consumer declares an [interface](docs/design/daemon.md#interfaces)
+  per provider capability. The daemon implements it and passes it to each
+  operation. For calls within a transaction, keep the interface on the
+  service and pass the transaction to synchronous methods.
+- Name methods after operations the provider offers. Reuse existing
+  operations and compose them in the consumer. Split unrelated capabilities.
+- Keep shared daemon logic in `shoal-daemon-base`, outside `Manager`.
+  Its subsystem interfaces return `Send` `BoxFuture`s. Keep the core schema,
+  migrations and shared store utilities in `shoal-store`. Subsystems own
+  their record functions.
+- Queue policies in `shoal-schedule` read only snapshots. The daemon builds
+  the snapshot and decides admission.
+
+#### Forges
+
+The daemon selects the account and owns scope, approvals and workspace
+records. `shoal-forge` makes requests through module extension traits.
+Import protocol data, logins, sign-in schemes and offline logic directly
+from matching modules in `shoal-forge-types`. Keep module paths aligned
+and never re-export those types from `shoal-forge`.
+
+Implement forge differences through traits. Use `Routes`, `SignIn` and
+`Supports` for URLs, authentication and capabilities. Use the relevant
+request trait elsewhere. Keep each implementation under `backends`. No other module
+names a specific backend. Share family behavior through blanket implementations. Never
+branch on forge kind. Read each item through its `ForgeRepo` operation.
 
 ### Command line
 
-- Interactive input lives in `cli::ui`. Commands prompt and pick through its
-  operations, never through fzf or the terminal directly. A new kind of prompt
-  or picker goes there, built on the existing ones, so every command looks and
-  behaves the same.
-- Give each command, flag and value one name: no clap aliases, and a rename
-  drops the old name. A flag people type often gets a short form, a letter
-  that stands for that long flag in every command that defines it and for no
-  other.
-- Name an entity by its selector, such as `s12` or `r12/ci2765`, as
-  [`docs/design/cli.md`](docs/design/cli.md#selectors) says. Leaving out the
-  prefix where a position takes one kind, as in `shoal attach 12`, is no
-  alias: the position gives the kind.
-- Call what applies to both kinds of space a space, in flags, arguments,
-  user-facing text and code, and say workspace only for what needs a worktree.
-  A command's flag becomes `--space` in the change that lets it act on a chat.
-- Keep command names short: `shoal start` starts every agent, in a workspace or
-  a chat. A command that maintains a space is top-level, such as `shoal status`
-  and `shoal rename`.
-- A verb that acts the same way on every kind a workspace links (issues, PRs
-  and CI runs) is a top-level command, `shoal <verb> [selector]`, which takes
-  one item's selector, a kind's prefix alone for every linked item of that
-  kind, or nothing for everything linked: `view`, `view ci2765`, `watch pr`,
-  `link pr12 assigned`. No command takes a kind word before an item. Leases,
-  which are no entities, name their kind: `acquire port`, `release sim`. A new
-  kind joins the cross-kind verbs that apply to it instead of growing its own
-  `view` or `watch`.
-- Every other action goes subject first under its kind's group, even when
-  another group has one of the same name: `pr close`, `issue comment`,
-  `ci rerun`. Listing is such an action, since each kind filters its own way:
-  `ci ls`. `merge` is top-level because it merges a space's work, through its
-  PR or locally.
-- A command that prints a list and exits is named `ls` rather than `list`,
-  which names a picker. A name that says what it lists, such as `leases`,
-  serves as well.
+- Route all prompts and pickers through `cli::ui`. Build new ones there
+  from existing components.
+- Use short, unique names. Drop old names on rename. No clap aliases.
+  Give frequent flags a consistent short form exclusive to that long flag.
+- Use [selectors](docs/design/cli.md#selectors) such as `s12`. Omit a
+  prefix only when the argument accepts one kind. Use “space” in code and
+  UI for chats and workspaces. Reserve “workspace” for worktree operations.
+  Rename the flag to `--space` when adding chat support.
+- Keep space operations such as `start`, `status` and `merge` at the top
+  level. Put shared verbs at the top level too. Extend them to each new
+  kind of linked item. Use a selector for one item, a prefix for all items
+  of that kind, or neither for all linked items. Use `view ci2765` or `watch pr`. Never insert a kind
+  word before an item. Leases name their kind as in `acquire port`.
+- Group other actions by subject, as in `pr close` and `ci ls`. Use `ls`
+  or a descriptive noun for printed lists. Reserve `list` for pickers.
 
 ## Documentation
 
