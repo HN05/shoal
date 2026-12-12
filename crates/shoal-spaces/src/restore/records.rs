@@ -132,6 +132,7 @@ impl Spaces {
             priority,
             root_dir: space.workdir.root_dir().map(Into::into),
             worktree,
+            disposable: space.disposable,
         })
     }
 

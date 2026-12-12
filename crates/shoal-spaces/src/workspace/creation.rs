@@ -227,8 +227,11 @@ impl Spaces {
             files,
         } = new;
         let existing = match &source {
-            WorkspaceSource::Existing { .. } => Some(branch.as_str()),
-            WorkspaceSource::New { .. } => None,
+            WorkspaceSource::Existing { restores: None, .. } => Some(branch.as_str()),
+            WorkspaceSource::Existing {
+                restores: Some(_), ..
+            }
+            | WorkspaceSource::New { .. } => None,
         };
         ensure_disposable_new(options.disposable, existing)?;
         if let Some(name) = git_profile {
@@ -753,7 +756,9 @@ enum Placement {
     TakingTask,
 }
 
-/// Its removal would delete a branch the user had before.
+/// Its removal would delete a branch the user had before. A restore's
+/// branch counts as new: a disposable restore reserves a name no branch
+/// has, which its worktree's creation makes.
 fn ensure_disposable_new(disposable: bool, existing: Option<&str>) -> Result<()> {
     match (disposable, existing) {
         (true, Some(branch)) => {

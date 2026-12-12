@@ -1760,6 +1760,7 @@
         },
         "removed": {
           "cause": "removed",
+          "disposable": true,
           "expires_at": 1795900060,
           "launch": {
             "blockers": [

@@ -987,8 +987,15 @@ reopens it without a branch, and branch-only commands refuse it.
 `disposable` is a property of the space, which its own row keeps, not of a
 worktree. A chat started with it is disposable, and a conversion keeps it.
 Removal, moves and status treat a disposable space alike, whatever its kind.
-A hub handover places it as disposable work, but the machine that continues
-it records it as lasting, since its package does not carry the flag.
+A hub handover places it as disposable work.
+
+A package carries the flag, so a space handed over, copied or imported stays
+disposable where it continues. Its restore records the flag with the space.
+A disposable workspace's removal deletes its branch, so its restore never
+takes a branch the machine has, even one at the packaged HEAD. Its record
+reserves a new branch, which the worktree's creation makes, as for a new
+disposable workspace, and a retry takes the branch an earlier try made. A
+copy's import leaves that branch to the restore too.
 
 ## Copies
 

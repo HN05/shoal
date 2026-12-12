@@ -120,6 +120,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree,
+        disposable,
     } = removed;
     let record = StoredRemoval {
         name,
@@ -136,6 +137,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         priority,
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
+        disposable,
     };
     let core = RemovedSpaceRow {
         space_id: space_id.clone(),
@@ -163,6 +165,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         priority,
         root_dir,
         worktree,
+        disposable,
     } = row.record.clone();
     RemovedSpace {
         space_id: core.space_id.clone(),
@@ -182,6 +185,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow) -> RemovedSpace {
         priority,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
+        disposable,
     }
 }
 
@@ -212,6 +216,10 @@ pub(super) struct StoredRemoval {
     root_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<Box<StoredWorktree>>,
+    /// Only the record of a package of a disposable space, which goes on
+    /// elsewhere, holds it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    disposable: bool,
 }
 
 /// What the record keeps of the space's worktree.

@@ -323,12 +323,17 @@ impl Spaces {
         let common_dir = CommonDir::of(&repo.path);
         self.discard_unfinished_add(workspace, &common_dir).await?;
         let workspace = self.recover_git_dir(workspace, &common_dir).await?;
-        let creation = self.creation(&workspace, source).await?;
+        let creation = self.creation(repo, &workspace, source).await?;
         Ok((workspace, creation))
     }
 
     /// Reads a restore's checkpoint again.
-    async fn creation(&self, workspace: &Workspace, source: PendingSource) -> Result<Creation> {
+    async fn creation(
+        &self,
+        repo: &Repository,
+        workspace: &Workspace,
+        source: PendingSource,
+    ) -> Result<Creation> {
         Ok(match source {
             PendingSource::New { base, files } => {
                 let base = read_base(base)?;
@@ -352,16 +357,18 @@ impl Spaces {
                 checkpoint,
             }),
             PendingSource::Restore { checkpoint, base } => {
-                self.restore_creation(workspace, checkpoint, base).await?
+                self.restore_creation(repo, workspace, checkpoint, base)
+                    .await?
             }
             PendingSource::Outside { path } => Creation::Outside(path),
         })
     }
 
-    /// On its own branch, which its restore readied, with its diff comparing
-    /// with `base`, or detached.
+    /// On its own branch, which its restore readied or reserved, with its
+    /// diff comparing with `base`, or detached.
     async fn restore_creation(
         &self,
+        repo: &Repository,
         workspace: &Workspace,
         number: CheckpointNumber,
         base: Option<String>,
@@ -379,6 +386,7 @@ impl Spaces {
         let files = RestoredFiles::of(&checkpoint);
         Ok(match &workspace.head {
             Head::Branch(name) => {
+                create_reserved_branch(repo, name, &checkpoint.head).await?;
                 let branch = crate::git::existing_branch::Branch {
                     name: name.clone(),
                     remote: None,
@@ -604,6 +612,20 @@ pub(in crate::workspace) fn restored_checkpoint(
         PendingSource::Restore { checkpoint, .. } => Some(checkpoint),
         _ => None,
     }))
+}
+
+/// Creates `branch` at `head` when it does not exist, as the record of a
+/// disposable restore reserves it. An earlier, cut-short try may have
+/// created it; the record reserved the name, which no branch had then.
+async fn create_reserved_branch(
+    repo: &Repository,
+    branch: &BranchName,
+    head: &CommitId,
+) -> Result<()> {
+    if !crate::git::ref_exists(&repo.path, &crate::git::local_ref(branch)).await? {
+        crate::git::branch::create(&repo.path, branch, head.as_str()).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

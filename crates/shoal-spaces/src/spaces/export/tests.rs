@@ -924,3 +924,53 @@ async fn a_cut_off_space_without_an_agent_is_discarded() {
     discarded.unwrap();
     assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
 }
+
+fn branches(repo: &Repository) -> Vec<String> {
+    let listed = git(&repo.path, &["branch", "--format=%(refname:short)"]);
+    let mut branches: Vec<String> = listed.lines().map(str::to_owned).collect();
+    branches.sort();
+    branches
+}
+
+#[tokio::test]
+async fn an_imported_copy_of_a_disposable_workspace_makes_one_branch_its_removal_deletes() {
+    let (manager, repo) = exporter().await;
+    let options = crate::protocol::CreationOptions {
+        disposable: true,
+        ..Default::default()
+    };
+    let new = crate::workspace::NewWorkspace {
+        options,
+        ..Default::default()
+    };
+    let scratch = manager
+        .spaces
+        .create_workspace_with(&*manager, &repo.id, "scratch".into(), None, new)
+        .await
+        .unwrap();
+    let file = manager.root.path().join("copy.shoal");
+    let selector = SpaceSelector::id(&scratch.id);
+    (manager
+        .spaces
+        .copy_space(&*manager, &selector, None, file.clone(), &Carrying::Subtree))
+    .await
+    .unwrap();
+    let before = branches(&repo);
+
+    let copy = import_here(&manager, &repo, &fs::read(file).unwrap()).await;
+
+    assert!(copy.space.disposable);
+    let mut made = before.clone();
+    made.push("scratch-2".into());
+    made.sort();
+    assert_eq!(branches(&repo), made);
+    (manager.spaces.remove_selected(
+        &*manager,
+        &SpaceSelector::id(&copy.space.id),
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(branches(&repo), before);
+}

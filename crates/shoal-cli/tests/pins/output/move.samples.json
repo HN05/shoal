@@ -2382,6 +2382,7 @@
                   }
                 ],
                 "cause": "manual",
+                "disposable": true,
                 "expires_at": 1795900000,
                 "last_sessions": [
                   {

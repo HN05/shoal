@@ -1816,6 +1816,9 @@
     "cause": {
       "$ref": "#/$defs/EventCause"
     },
+    "disposable": {
+      "type": "boolean"
+    },
     "last_sessions": {
       "items": {
         "$ref": "#/$defs/LastSession"

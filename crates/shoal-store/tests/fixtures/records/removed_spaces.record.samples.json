@@ -430,6 +430,7 @@
   },
   {
     "cause": "completion",
+    "disposable": true,
     "links": {
       "issues": [],
       "opened": [],

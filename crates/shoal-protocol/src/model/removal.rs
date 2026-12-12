@@ -90,6 +90,10 @@ pub struct RemovedSpace {
     pub root_dir: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Box<KeptWorktree>>,
+    /// Only a package of a space that goes on elsewhere holds it, since a
+    /// disposable space's own removal keeps no record.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disposable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

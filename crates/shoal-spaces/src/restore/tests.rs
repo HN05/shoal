@@ -1493,3 +1493,133 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
             .is_empty()
     );
 }
+
+fn branches(repo: &std::path::Path) -> Vec<String> {
+    let listed = git(repo, &["branch", "--format=%(refname:short)"]);
+    let mut branches: Vec<String> = listed.lines().map(str::to_owned).collect();
+    branches.sort();
+    branches
+}
+
+/// The checkout of a repository whose workspace `topic` was removed, kept
+/// as the package of a disposable workspace keeps it.
+async fn disposable_package(manager: &Fixture) -> (std::path::PathBuf, RemovedSpace) {
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    fs::write(workspace.path.join("unsaved"), "kept").unwrap();
+    remove(manager, &workspace.id).await;
+    let mut packaged = record(manager, workspace.id.as_str()).await.unwrap();
+    packaged.disposable = true;
+    let kept = packaged.clone();
+    (manager.store)
+        .write(move |db| {
+            super::records::record(db, &kept);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (checkout, packaged)
+}
+
+#[tokio::test]
+async fn a_disposable_workspace_restores_disposable_on_a_branch_of_its_own() {
+    let manager = Fixture::new().await;
+    let (checkout, packaged) = disposable_package(&manager).await;
+    // A branch of the record's name here, even at the packaged HEAD, may be
+    // the user's.
+    let head = packaged.kept_worktree().unwrap().checkpoint.head.as_str();
+    git(&checkout, &["branch", "topic", head]);
+
+    let selector = SpaceSelector::id(&packaged.space_id);
+    let restored = manager.restore_workspace(&selector).await.unwrap();
+
+    let reopened = manager.spaces.workspace(&selector).await.unwrap();
+    assert!(reopened.disposable);
+    assert_eq!(reopened.branch().map(BranchName::as_str), Some("topic-2"));
+    assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
+    let kept = fs::read_to_string(reopened.path.join("unsaved")).unwrap();
+    assert_eq!(kept, "kept");
+    // Its removal keeps nothing and deletes only the branch it made.
+    remove(&manager, &packaged.space_id).await;
+    assert!(removed_ids(&manager).await.is_empty());
+    assert_eq!(branches(&checkout), ["main", "topic"]);
+    assert_eq!(git(&checkout, &["rev-parse", "topic"]).trim(), head);
+}
+
+/// A restore whose worktree fails after it made the branch is retried by
+/// the workspace's preparation, which takes that branch.
+#[tokio::test]
+async fn a_retried_disposable_restore_takes_the_branch_its_first_try_made() {
+    let manager = Fixture::new().await;
+    let (checkout, packaged) = disposable_package(&manager).await;
+    let selector = SpaceSelector::id(&packaged.space_id);
+    let blocked = crate::stand_in::block_worktrees(&checkout);
+    let restored = manager.restore_workspace(&selector).await.unwrap();
+    drop(blocked);
+    assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
+    let made = branches(&checkout);
+    assert_eq!(made, ["main", "topic"]);
+
+    let created = manager
+        .spaces
+        .create_pending_worktree(&*manager, &selector)
+        .await
+        .unwrap();
+
+    assert_eq!(branches(&checkout), made);
+    let current = git(&created.path, &["branch", "--show-current"]);
+    assert_eq!(current.trim(), "topic");
+    assert!(created.disposable);
+}
+
+async fn packaged_disposable_chat(manager: &Fixture) -> SpaceId {
+    let repo = manager.repository("repo").await;
+    let chat = manager.disposable_chat("scratch", Some(&repo), None).await;
+    let packaged = (manager.spaces)
+        .present_removal_record(&**manager, &chat.id, None, EventCause::Manual)
+        .await
+        .unwrap();
+    remove(manager, &chat.id).await;
+    (manager.store)
+        .write(move |db| {
+            super::records::record(db, &packaged);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    chat.id
+}
+
+#[tokio::test]
+async fn a_disposable_chat_restored_from_its_package_stays_disposable() {
+    let manager = Fixture::new().await;
+    let chat = packaged_disposable_chat(&manager).await;
+
+    let restored = restore_chat(&manager, &chat).await;
+
+    assert!(restored.space.disposable);
+    remove(&manager, &chat).await;
+    assert!(removed_ids(&manager).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_disposable_chat_whose_restore_stopped_leaves_nothing_to_restore() {
+    let manager = Fixture::new().await;
+    let chat = packaged_disposable_chat(&manager).await;
+    with_unkeepable_launch(&manager, &chat).await;
+
+    let selector = SpaceSelector::id(&chat);
+    let restoring = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    restoring.await.unwrap_err();
+
+    assert!(manager.spaces.space_by_id(&chat).await.unwrap().disposable);
+    remove(&manager, &chat).await;
+    assert!(removed_ids(&manager).await.is_empty());
+}

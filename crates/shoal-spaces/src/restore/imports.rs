@@ -360,21 +360,26 @@ impl Spaces {
     }
 
     /// The copy has a checkpoint of its own, and a branch of its own named
-    /// after the original's, created at its HEAD. The PRs and CI runs stay
-    /// with the original's branch. The caller holds the repository's Git
-    /// gate, so a concurrent import takes another branch.
+    /// after the original's, created at its HEAD; a disposable copy's
+    /// restore creates that branch, as it does every disposable workspace's.
+    /// The PRs and CI runs stay with the original's branch. The caller holds
+    /// the repository's Git gate, so a concurrent import takes another
+    /// branch.
     async fn copied_workspace(
         &self,
         repo: &Repository,
         mut removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
-        let id = removed.space_id.clone();
+        let (id, disposable) = (removed.space_id.clone(), removed.disposable);
         let kept = removed.kept_worktree_mut()?;
         kept.checkpoint.workspace_id = id;
         let name = match kept.head.clone() {
             Head::Branch(branch) => {
                 let branch = self.copy_branch(repo, branch.as_str()).await?;
-                git::branch::create(&repo.path, &branch, kept.checkpoint.head.as_str()).await?;
+                if !disposable {
+                    let head = kept.checkpoint.head.as_str();
+                    git::branch::create(&repo.path, &branch, head).await?;
+                }
                 kept.checkpoint.branch = Some(branch.as_str().into());
                 kept.head = Head::Branch(branch.clone());
                 SpaceName::derive(branch.as_str(), "workspace")

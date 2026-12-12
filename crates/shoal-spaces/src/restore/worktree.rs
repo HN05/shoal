@@ -8,6 +8,7 @@ use shoal_refs::BranchName;
 use anyhow::{Result, bail, ensure};
 
 use super::super::workspace::commits::NewRecord;
+use super::super::workspace::creation::WorkspaceSource;
 use crate::{
     git,
     model::{Checkpoint, Head, OpenedWorkspace, RemovedSpace, Repository},
@@ -90,7 +91,8 @@ impl Spaces {
         })
     }
 
-    /// Warns when another branch has to take it.
+    /// Warns when another branch has to take it. A disposable workspace
+    /// opens on a branch of its own.
     async fn restore_branch_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -99,20 +101,13 @@ impl Spaces {
         new: NewRecord,
         warnings: &mut Vec<String>,
     ) -> Result<OpenedWorkspace> {
+        if removed.disposable {
+            return (self.restore_on_own_branch(daemon, removed, branch, new, warnings)).await;
+        }
         let branch = self
             .restore_branch(daemon, removed, branch, warnings)
             .await?;
         let base = self.restore_base(daemon, removed).await?;
-        let new = super::super::workspace::NewWorkspace {
-            options: crate::protocol::CreationOptions {
-                name: Some(removed.name.clone()),
-                skip_setup: removed.kept_worktree()?.setup_skipped,
-                ..Default::default()
-            },
-            id: new.id,
-            parent: new.parent,
-            ..Default::default()
-        };
         let checkpoint = removed.kept_worktree()?.checkpoint.number;
         let opened = self
             .open_branch_restoring(
@@ -120,7 +115,7 @@ impl Spaces {
                 removed.repository()?,
                 branch.as_str(),
                 base,
-                new,
+                restored_workspace(removed, new)?,
                 Some(checkpoint),
             )
             .await?;
@@ -132,6 +127,47 @@ impl Spaces {
             opened.workspace.name
         );
         Ok(opened)
+    }
+
+    /// On a new branch named after `branch`, which the workspace's record
+    /// reserves and its worktree's creation makes at the removed HEAD, as
+    /// for a new disposable workspace. Its removal deletes its branch, so it
+    /// takes none this machine has, even one at the removed HEAD. A retry
+    /// after an interruption takes the branch an earlier try made.
+    async fn restore_on_own_branch(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedSpace,
+        branch: BranchName,
+        new: NewRecord,
+        warnings: &mut Vec<String>,
+    ) -> Result<OpenedWorkspace> {
+        let (repo, git) = daemon
+            .repositories()
+            .lock_repository(crate::repository::Selector::from(removed.repository()?))
+            .await?;
+        let own = self.available_branch(&repo, branch.as_str()).await?;
+        if own != branch {
+            warnings.push(format!(
+                "branch {branch} is taken here, so the disposable workspace reopens on branch {own}"
+            ));
+        }
+        let source = WorkspaceSource::Existing {
+            branch: crate::git::existing_branch::Branch {
+                name: own.clone(),
+                remote: None,
+            },
+            base: self.restore_base(daemon, removed).await?,
+            restores: Some(removed.kept_worktree()?.checkpoint.number),
+        };
+        let new = restored_workspace(removed, new)?;
+        let workspace =
+            (self.create_branch_workspace(daemon, &repo, own.to_string(), own, source, new, git))
+                .await?;
+        Ok(OpenedWorkspace {
+            workspace,
+            reused: false,
+        })
     }
 
     /// The fork's PR the restored branch builds on, as its removal kept it.
@@ -249,4 +285,22 @@ impl Spaces {
         .is_ok();
         Ok((exists.then(|| commit.clone())).map(String::from))
     }
+}
+
+/// The workspace `removed` kept, recorded as `new` says.
+fn restored_workspace(
+    removed: &RemovedSpace,
+    new: NewRecord,
+) -> Result<super::super::workspace::NewWorkspace<'static>> {
+    Ok(super::super::workspace::NewWorkspace {
+        options: crate::protocol::CreationOptions {
+            name: Some(removed.name.clone()),
+            skip_setup: removed.kept_worktree()?.setup_skipped,
+            disposable: removed.disposable,
+            ..Default::default()
+        },
+        id: new.id,
+        parent: new.parent,
+        ..Default::default()
+    })
 }
