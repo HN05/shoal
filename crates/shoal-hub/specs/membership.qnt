@@ -76,8 +76,8 @@ module membership {
   // The hub's release a follow downloads, for the member the hub refused.
   type Followed = { release: int, member: int }
 
-  // Following the hub's release, which the link's loop awaits: the
-  // download, then the install under the membership's claim.
+  // Following the hub's release, in the background of the link's loop:
+  // the download, then the install under the membership's claim.
   type Follow = NoFollow | Downloading(Followed) | Installing(Followed)
 
   // The hub's admission of a link (`Hub::admit`): the member it took, then
@@ -96,7 +96,12 @@ module membership {
     join: Join,
     leave: Leave,
     link: Link,
+    // The follow that runs, the one that waits for it, as a later
+    // refusal's does, and the release the machine last took to follow
+    // (`Followed`), none once a link opened since.
     follow: Follow,
+    queued: Follow,
+    latest: int,
     // ---- The hub
     // The release it runs.
     hub: int,
@@ -136,6 +141,8 @@ module membership {
       leave: LeaveIdle,
       link: Down,
       follow: NoFollow,
+      queued: NoFollow,
+      latest: 0,
       hub: 1,
       recorded: 0,
       revoked: Set(),
@@ -297,10 +304,9 @@ module membership {
   // ---- The link (`member.rs`)
 
   // `link_attempt`: a machine whose membership stands opens a link as its
-  // member, once a follow under way ended.
+  // member, while a follow may run.
   action attempt = all {
     st.link == Down,
-    st.follow == NoFollow,
     st.admission == NoAdmission,
     joined(st),
     st' = { ...st,
@@ -312,17 +318,21 @@ module membership {
   // The hub refuses a link of another release with its own, signed
   // (`refuse_version`), and challenges a member it has not revoked to prove
   // its key, which the machine answers (`refusal_proof`). The machine
-  // follows the hub (`Hub::refused`, `follow_hub`): it downloads the hub's
-  // release where that reads its state.
+  // follows the hub in the background (`Hub::refused`,
+  // `follow_hub_meanwhile`): it takes the hub's release as the latest it
+  // follows, and downloads it where that reads its state, after any follow
+  // that runs.
   action refuseVersion = all {
     opening(st.link) != NO_MEMBER,
     not(takes(st.running, st.hub)),
     val m = opening(st.link)
+    val followed = Downloading({ release: st.hub, member: m })
+    val follows_ = follows(st.hub, st.written)
     st' = { ...st,
       link: if (st.revoked.contains(m)) Down else Answering(m),
-      follow:
-        if (follows(st.hub, st.written)) Downloading({ release: st.hub, member: opening(st.link) })
-        else NoFollow,
+      follow: if (follows_ and st.follow == NoFollow) followed else st.follow,
+      queued: if (follows_ and st.follow != NoFollow) followed else st.queued,
+      latest: if (follows_) st.hub else st.latest,
     },
   }
 
@@ -385,6 +395,7 @@ module membership {
         admission: NoAdmission,
         served: st.served.union(Set(m)),
         link: Served(m),
+        latest: 0,
       },
   }
 
@@ -445,24 +456,29 @@ module membership {
   }
 
   // It installs the release under the hold while the machine is still
-  // that member: a join or leave since the hub refused the link leaves it
-  // uninstalled.
+  // that member and the release is the latest it took to follow: a join
+  // or leave since the hub refused the link, a later refusal or a link
+  // that opened since leaves it uninstalled. The follow that waited runs
+  // next.
   action installFollowed = all {
     installing(st.follow),
     st' = match st.follow {
       | Installing(f) => { ...st,
-          installed: if (stillFollows(st.membership, f)) f.release else st.installed,
-          follow: NoFollow,
+          installed:
+            if (stillFollows(st.membership, f) and st.latest == f.release) f.release
+            else st.installed,
+          follow: st.queued,
+          queued: NoFollow,
           claim: Free,
         }
       | _ => st
     },
   }
 
-  // The follow's download fails.
+  // The follow's download fails, and the follow that waited runs next.
   action failFollow = all {
     downloading(st.follow),
-    st' = { ...st, follow: NoFollow },
+    st' = { ...st, follow: st.queued, queued: NoFollow },
   }
 
   // The hub's daemon restarts on release `r`: `shoal update` on the hub
@@ -492,6 +508,8 @@ module membership {
       leave: LeaveIdle,
       link: Down,
       follow: NoFollow,
+      queued: NoFollow,
+      latest: 0,
       served: Set(),
       admission: NoAdmission,
     },
@@ -581,8 +599,14 @@ module membership {
   val heardOnlyTheMachine =
     st.heard.keys().forall(m => st.ranAs.contains((m, st.heard.get(m))))
 
+  // A machine the hub serves has installed the hub's release: no follow
+  // that began before the link opened installs another over it.
+  val servedKeepsTheHubsRelease =
+    served(st.link) != NO_MEMBER implies st.installed == st.hub
+
   val invariants = and {
     heardOnlyTheMachine,
+    servedKeepsTheHubsRelease,
     joinedNeverPastItsHub,
     oneHolder,
     revokedByTheHub,
@@ -634,6 +658,38 @@ module membership {
       .then(holdFollow)
       .then(installFollowed)
       .expect(st.installed == 1 and invariants)
+
+  // #5169: a follow that began before the hub went back to the machine's
+  // release, and so welcomed its link, installs nothing over it.
+  run aFollowBeforeAWelcomeInstallsNothingTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(restartHub(1))
+      .then(connects)
+      .then(holdFollow)
+      .then(installFollowed)
+      .expect(st.installed == 1 and st.link == Served(1) and invariants)
+
+  // #5169: a follow that a later refusal superseded installs nothing, and
+  // the later one installs its release.
+  run aSupersededFollowInstallsNothingTest =
+    init
+      .then(joins)
+      .then(restartHub(3))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(holdFollow)
+      .then(installFollowed)
+      .expect(st.installed == 1 and invariants)
+      .then(holdFollow)
+      .then(installFollowed)
+      .expect(st.installed == 2 and invariants)
 
   // A leave reads the membership of a later join while the link the loop
   // opened as the earlier member is still open. It calls the hub only as

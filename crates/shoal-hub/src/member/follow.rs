@@ -66,10 +66,16 @@ impl Followed {
         due
     }
 
-    /// Whether `version` is the one this machine last acted on, which no
-    /// later refusal superseded.
+    /// Whether `version` is the one this machine last acted on, which
+    /// neither a later refusal nor a welcome superseded.
     fn latest(&self, version: &str) -> bool {
         (self.last.lock().unwrap().as_ref()).is_some_and(|last| last.version == version)
+    }
+
+    /// Forget the version this machine last acted on, as once the hub
+    /// welcomed its link, which no follow under way should leave.
+    pub(super) fn welcomed(&self) {
+        *self.last.lock().unwrap() = None;
     }
 
     fn installed(&self, version: &str) {
@@ -78,6 +84,23 @@ impl Followed {
         {
             last.installed = true;
         }
+    }
+}
+
+/// What has this machine install the hub's release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Installing {
+    /// The hub refused its link for running another release, which a
+    /// later refusal or a welcome of its link supersedes.
+    Refused,
+    /// The hub's rollout switches it to the release it had it keep.
+    Switched,
+}
+
+impl Installing {
+    /// Whether the hub no longer wants `version` here, as `followed` says.
+    fn superseded(self, followed: &Followed, version: &str) -> bool {
+        self == Self::Refused && !followed.latest(version)
     }
 }
 
@@ -221,7 +244,7 @@ impl Hub {
     ) -> Result<bool> {
         log!("hub: installing Shoal {version}, the hub's version");
         let staged = self.stage_hub_version(installation, version).await?;
-        self.install_staged(staged, member, version).await
+        (self.install_staged(staged, member, version, Installing::Refused)).await
     }
 
     /// Install the copy of the hub's `version` that the hub's rollout had
@@ -240,18 +263,20 @@ impl Hub {
             return Ok(false);
         };
         let staged = release.stage_kept(&kept, installation).await?;
-        self.install_staged(Some(staged), Some(member), version)
-            .await
+        let installing = Installing::Switched;
+        (self.install_staged(Some(staged), Some(member), version, installing)).await
     }
 
     /// Install `staged`, the hub's `version`, unless this machine runs it
-    /// already, while this machine is still `member`, returning whether it
+    /// already, while this machine is still `member` and nothing
+    /// superseded what has it install the release, returning whether it
     /// runs or installed it.
     async fn install_staged(
         &self,
         staged: Option<StagedRelease<'_>>,
         member: Option<&MemberId>,
         version: &str,
+        installing: Installing,
     ) -> Result<bool> {
         if let Some(staged) = staged {
             // The download takes a while, in which this machine may leave
@@ -267,9 +292,9 @@ impl Hub {
                 );
                 return Ok(false);
             }
-            if !self.member.followed.latest(version) {
+            if installing.superseded(&self.member.followed, version) {
                 log!(
-                    "hub: left Shoal {version} uninstalled, since the hub refused this machine for another release since"
+                    "hub: left Shoal {version} uninstalled, since the hub welcomed this machine or refused it for another release since"
                 );
                 return Ok(false);
             }

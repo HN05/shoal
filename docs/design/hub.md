@@ -281,6 +281,13 @@ and leaves off while it installs it. It installs the release only while it is
 still the member the hub refused. So a machine that left meanwhile, or joined
 again at another release, never takes it.
 
+A member follows in the background of its link, which goes on proving its key
+to the hub while a download runs, so the hub counts it neither silent nor
+[dark](#takeover-after-going-dark). Its follows run one at a time. A follow
+installs its release only while no later refusal named another and no link
+opened since. So a member that the hub went back to, or moved past, never
+installs a release the hub no longer runs.
+
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 

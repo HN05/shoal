@@ -1,6 +1,6 @@
 use shoal_ids::member_ids::MemberId;
 
-use super::{Followed, RETRY, homebrew_reaches, reads_state, still_follows};
+use super::{Followed, Installing, RETRY, homebrew_reaches, reads_state, still_follows};
 use crate::test_support::joined;
 
 #[tokio::test(start_paused = true)]
@@ -24,6 +24,15 @@ fn a_later_refusal_supersedes_the_version_followed_before() {
     assert!(followed.take("1.1.0"));
     assert!(!followed.latest("1.0.0"), "1.0.0 finished downloading last");
     assert!(followed.latest("1.1.0"));
+}
+
+#[test]
+fn a_welcome_supersedes_every_follow_under_way() {
+    let followed = Followed::default();
+    assert!(followed.take("1.1.0"));
+    followed.welcomed();
+    assert!(Installing::Refused.superseded(&followed, "1.1.0"));
+    assert!(!Installing::Switched.superseded(&followed, "1.1.0"));
 }
 
 #[test]

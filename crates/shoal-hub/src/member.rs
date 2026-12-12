@@ -232,6 +232,7 @@ impl Link {
 
     /// Keep the calls of the open link `link`, which opened as `member`.
     pub(super) fn serve(&self, calls: Arc<Calls>, link: LinkNumber, member: MemberId) {
+        self.followed.welcomed();
         let open = Open {
             calls,
             link,
