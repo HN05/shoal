@@ -198,39 +198,18 @@ fn attach_previous_returns_to_a_session_left_running_on_another_machine() {
 fn a_signal_ends_an_attach_to_another_machine_leaving_the_terminal_as_it_was() {
     let hub = machine(true, "app");
     let (laptop, space, mut agent) = laptop_agent(&hub);
-    // The laptop's zmx stays attached until its terminal hangs up.
-    let bin = laptop.root.path().join("bin");
-    fs::rename(bin.join("zmx"), bin.join("zmx-passthrough")).unwrap();
-    install_test_script(
-        bin.join("zmx"),
-        "#!/bin/sh\nif [ \"$1\" = attach ]; then echo attached; exec sleep 600; fi\n\
-         exec \"$(dirname \"$0\")/zmx-passthrough\" \"$@\"\n",
-    );
-    let (mut master, slave) = pty::open();
-    let mut viewer = (hub.command())
-        .args(["attach", &space])
-        .stdin(slave.try_clone().unwrap())
-        .stdout(slave.try_clone().unwrap())
-        .stderr(slave.try_clone().unwrap())
-        .spawn()
-        .unwrap();
-    let mut shown = Vec::new();
-    let mut read_shown = |shown: &mut Vec<u8>| {
-        let mut bytes = [0; 4096];
-        while let Ok(read @ 1..) = master.read(&mut bytes) {
-            shown.extend_from_slice(&bytes[..read]);
-        }
-    };
-    wait_for("the session shown", || {
-        read_shown(&mut shown);
-        String::from_utf8_lossy(&shown)
-            .contains("attached")
-            .then_some(())
-    });
+    let RemoteClient {
+        mut viewer,
+        mut master,
+        slave,
+        initial,
+    } = remote_client(&hub, &laptop, &space, "dumb", "exec sleep 600");
+    assert!(!initial.contains("\x1b[=0u"), "{initial:?}");
     rustix::process::kill_process(Pid::from_child(&viewer), Signal::TERM).unwrap();
     let status = wait_for("the attach to end", || viewer.try_wait().unwrap());
     assert!(!status.success(), "{status}");
-    read_shown(&mut shown);
+    let mut shown = Vec::new();
+    let _ = master.read_to_end(&mut shown);
     let shown = String::from_utf8_lossy(&shown);
     assert!(shown.contains("\x1b[?1000l"), "{shown:?}");
     let settings = rustix::termios::tcgetattr(&slave).unwrap();
@@ -349,4 +328,87 @@ fn a_space_s_process_is_refused_an_attach_on_another_machine() {
     ));
     let error = format!("{:#}", refused.err().expect("a refusal"));
     assert!(error.contains("outside scoped executions"), "{error}");
+}
+
+#[test]
+fn remote_attach_resets_keyboard_modes_before_forwarding_ctrl_x() {
+    use std::io::Write as _;
+
+    let hub = machine(true, "app");
+    let (laptop, space, mut agent) = laptop_agent(&hub);
+    let RemoteClient {
+        mut viewer,
+        mut master,
+        slave: _slave,
+        initial,
+    } = remote_client(
+        &hub,
+        &laptop,
+        &space,
+        "xterm-256color",
+        r"dd bs=1 count=2 2>/dev/null
+printf '\033]52;c;YQ==\007'",
+    );
+    let mut transcript = Vec::new();
+    let before = initial.split_once("ready for keys").unwrap().0;
+    assert!(before.contains("\x1b[=0u"), "{initial:?}");
+    assert!(before.contains("\x1b[>4;0m"), "{initial:?}");
+    master.write_all(b"\x18!").unwrap();
+    let status = wait_for("the remote client to exit", || viewer.try_wait().unwrap());
+    let _ = master.read_to_end(&mut transcript);
+    let shown = String::from_utf8_lossy(&transcript);
+    assert!(status.success(), "{status} {shown:?}");
+    assert!(shown.contains("\x18!"), "{shown:?}");
+    assert_eq!(shown.matches("\x1b]52;c;YQ==\x07").count(), 1, "{shown:?}");
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+}
+
+struct RemoteClient {
+    viewer: std::process::Child,
+    master: fs::File,
+    slave: fs::File,
+    initial: String,
+}
+
+fn remote_client(hub: &Base, laptop: &Base, space: &str, term: &str, script: &str) -> RemoteClient {
+    let bin = laptop.root.path().join("bin");
+    fs::rename(bin.join("zmx"), bin.join("zmx-passthrough")).unwrap();
+    install_test_script(
+        bin.join("zmx"),
+        format!(
+            r#"#!/bin/sh
+if [ "$1" = attach ]; then
+    stty raw -echo || exit 1
+    printf 'ready for keys'
+    {script}
+    exit
+fi
+exec "$(dirname "$0")/zmx-passthrough" "$@"
+"#
+        ),
+    );
+    let (mut master, slave) = pty::open();
+    let viewer = hub
+        .command()
+        .env("TERM", term)
+        .args(["attach", space])
+        .stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(slave.try_clone().unwrap())
+        .spawn()
+        .unwrap();
+    let mut transcript = Vec::new();
+    wait_for("the remote client to enter raw mode", || {
+        let _ = master.read_to_end(&mut transcript);
+        String::from_utf8_lossy(&transcript)
+            .contains("ready for keys")
+            .then_some(())
+    });
+    RemoteClient {
+        viewer,
+        master,
+        slave,
+        initial: String::from_utf8_lossy(&transcript).into_owned(),
+    }
 }
