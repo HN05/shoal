@@ -368,6 +368,10 @@ An import resumes the agents of every space it opens, a chat's as a
 workspace's, unless `--no-resume` leaves them stopped. It does so over SSH as
 from a file, so a move behaves the same whatever carries it.
 
+The built-in Codex resume commands pass `--cd .` so Codex uses the directory
+where Shoal starts it. The session may still name a directory on the source
+machine.
+
 ### Chats
 
 The import starts a chat through the chat launch, in its mode, with the

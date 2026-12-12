@@ -266,6 +266,8 @@ async fn built_in_restore_child() {
         "codex-fixture",
         "resume",
         "--last",
+        "--cd",
+        ".",
         "-c",
         "features.worktrees=false",
     ];
@@ -335,7 +337,7 @@ async fn built_in_restore_child() {
     }
     // A reported session is resumed by its ID.
     for (agent, restore) in [
-        ("codex", &["codex-fixture", "resume", "s1"][..]),
+        ("codex", &["codex-fixture", "resume", "s1", "--cd", "."][..]),
         ("claude", &["claude-fixture", "--resume", "s1"][..]),
     ] {
         let recovery = crate::execution::restore::resolve(
@@ -390,6 +392,8 @@ async fn built_in_restore_child() {
                 "codex-fixture",
                 "resume",
                 "s1",
+                "--cd",
+                ".",
                 "-m",
                 "m1",
                 "-c",

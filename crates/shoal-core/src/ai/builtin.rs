@@ -85,10 +85,17 @@ pub const PROVIDERS: &[Provider] = &[
         command: &["codex", "{args}"],
         skill_dir: AGENTS_SKILLS,
         instructions: Some(&["-c", "developer_instructions={instructions_toml}"]),
-        resume: Some(&["resume", "{session}"]),
+        resume: Some(&["resume", "{session}", "--cd", "."]),
         // Codex's worktrees feature widens `--last` to every linked worktree
         // of the repository; restore this workspace's session.
-        resume_latest: Some(&["resume", "--last", "-c", "features.worktrees=false"]),
+        resume_latest: Some(&[
+            "resume",
+            "--last",
+            "--cd",
+            ".",
+            "-c",
+            "features.worktrees=false",
+        ]),
         // A forked session keeps its directory, or asks for one, unless
         // told where to work.
         fork: Some(&["fork", "{session}", "--cd", "{directory}"]),

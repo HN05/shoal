@@ -42,6 +42,15 @@ fn runs_as_agent(tools: &Tools, name: &str) -> bool {
 }
 
 #[test]
+fn codex_resume_keeps_the_configured_directory() {
+    let agents = parse("[agents.codex]\nresume = ['resume', '--cd', 'src', '{session}']").unwrap();
+    assert_eq!(
+        arguments(&agents, "codex").resume_args(Some(&"s1".into())),
+        Some(["resume", "--cd", "src", "s1"].map(OsString::from).to_vec())
+    );
+}
+
+#[test]
 fn configured_providers_add_launchers_and_skill_directories() {
     let agents = parse(
         "[agents.droid]\ncommand = ['droid', '{args}']\n[agents.claude]\nskill_dir = '~/claude-skills'\n[agents.notes]\nskill_dir = '/skills'\n",
