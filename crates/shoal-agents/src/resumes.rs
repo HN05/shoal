@@ -7,7 +7,7 @@ mod turns;
 
 pub use turns::CONTINUE_MESSAGE;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -48,13 +48,10 @@ impl Agents {
     /// Refuse `space` when it is a workspace whose agent waits for its
     /// preparation, naming what moves that on; a chat has no setup.
     async fn refuse_held_preparation(&self, space: &Space) -> Result<()> {
-        let Some(worktree) = space.worktree() else {
+        let Some(_) = space.worktree() else {
             return Ok(());
         };
         let runs = !self.space_executions(&space.id).await?.is_empty();
-        if let Some(hold) = worktree.preparation_hold(runs) {
-            bail!(hold.refusal(&space.name, space.number));
-        }
-        Ok(())
+        shoal_protocol::target_checks::resume(space, runs).require()
     }
 }

@@ -9,7 +9,7 @@ use super::super::{
     Manager,
     answer::Answer,
     scope::{Caller, Scoped},
-    target_checks::{Checked, TargetCheck},
+    target_checks::{AgentEvent, Checked, TargetCheck},
 };
 use crate::{
     protocol::{AgentMethod, Body, WaitingUpdates, WokenTurn},
@@ -303,15 +303,16 @@ impl Checked for AgentMethod {
             | Self::AwaitAgentWake { .. }
             | Self::SpaceAgents { .. }
             | Self::CancelRestart { .. }
-            | Self::ResumeAgent { .. }
             | Self::AgentSession { .. }
             | Self::AgentUpdates { .. }
             | Self::WaitAgentUpdates { .. }
             | Self::UpdatesWaiting { .. }
             | Self::AcknowledgePrUpdates { .. } => Some(TargetCheck::Space),
-            Self::RestartAgent { .. }
-            | Self::CheckInterrupt { .. }
-            | Self::InterruptTurns { .. } => Some(TargetCheck::RunningSpace),
+            Self::RestartAgent { .. } => Some(TargetCheck::Agent(AgentEvent::Restart)),
+            Self::ResumeAgent { .. } => Some(TargetCheck::Agent(AgentEvent::Resume)),
+            Self::CheckInterrupt { .. } | Self::InterruptTurns { .. } => {
+                Some(TargetCheck::RunningSpace)
+            }
             Self::GitCredential { .. } | Self::ListAgents => None,
         }
     }

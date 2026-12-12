@@ -153,6 +153,7 @@ impl Agents {
         let (request, answers) = (recorded.clone(), self.restarts.answers.clone());
         let (taken, follow_ups) = (self.store)
             .write(move |tx| {
+                record::require_restartable(&tx.state(), &request)?;
                 let waiting = (&answers, waiter, adopted);
                 record::request(tx, &request, generation, claim, waiting)
             })

@@ -181,3 +181,16 @@ fn stopping_processes_takes_a_failed_workspace_or_a_chat_but_not_a_stopping_one(
     let stopping = workspace(WorkspaceState::Stopping);
     assert_eq!(refused(stop.judge(&stopping)), Some(Reason::NotReady));
 }
+
+#[test]
+fn an_idle_report_is_required_for_between_turn_stops() {
+    use crate::state::AgentState;
+    let mut space = chat();
+    for turn in [None, Some(AgentState::Working), Some(AgentState::Idle)] {
+        space.space_state = SpaceState::of(&crate::test_support::states::running(turn));
+        for event in [AgentEvent::IdleSleep, AgentEvent::ProtectBetweenTurns] {
+            let verdict = TargetCheck::Agent(event).judge(&space);
+            assert_eq!(matches!(verdict, Verdict::Accepted), turn == Some(AgentState::Idle), "{event:?} {turn:?}");
+        }
+    }
+}

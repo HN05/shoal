@@ -5,7 +5,6 @@ use crate::Agents;
 use crate::fsutil::off_runtime;
 use crate::log;
 use crate::model::Execution;
-use crate::model::PreparationWait;
 use crate::model::QueueEntry;
 use crate::model::Space;
 use crate::model::StoppedSpace;
@@ -47,26 +46,6 @@ fn running_workspaces(state: &shoal_store::State) -> HashSet<SpaceId> {
         .filter(|execution| execution.state.connected())
         .map(|execution| execution.space_id.clone())
         .collect()
-}
-
-/// Whether `space` has settled, so a bulk stop may act on it: a worktree
-/// that is ready or whose setup failed; a space without a worktree has no
-/// setup to wait for.
-fn settled(space: &Space) -> bool {
-    (space.worktree()).is_none_or(|worktree| {
-        matches!(
-            worktree.state,
-            WorkspaceState::Ready | WorkspaceState::Failed
-        )
-    })
-}
-
-/// Whether an agent waits unstopped for the preparation of `space`'s
-/// worktree.
-fn awaits_preparation(space: &Space) -> bool {
-    (space.worktree())
-        .and_then(|worktree| worktree.preparation_waits.as_ref())
-        .is_some_and(|waits| *waits != PreparationWait::Stopped)
 }
 
 /// A disconnected execution with nothing of it visible whose launch identity
@@ -167,8 +146,12 @@ impl Agents {
         let spaces = daemon.spaces().present_spaces().await?;
         Ok((spaces.into_iter())
             .filter(|space| {
-                let settled = settled(space) || converting.contains(&space.id);
-                settled && targets.contains(&space.id) || cancels && awaits_preparation(space)
+                shoal_protocol::target_checks::bulk_stop(
+                    space,
+                    converting.contains(&space.id),
+                    targets.contains(&space.id),
+                    cancels,
+                )
             })
             .collect())
     }

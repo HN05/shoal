@@ -323,7 +323,10 @@ impl Agents {
     async fn record_restart(&self, recorded: &Recorded) -> Result<OperationId> {
         let recorded = recorded.clone();
         let (generation, follow_ups) = (self.store)
-            .write(move |tx| record::keep(tx, &recorded))
+            .write(move |tx| {
+                record::require_restartable(&tx.state(), &recorded)?;
+                record::keep(tx, &recorded)
+            })
             .await?;
         self.follow_up(follow_ups);
         Ok(generation)

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::target_checks::AgentEvent;
 use shoal_store::kinds::Reference;
 use shoal_store::{Key, State, Write};
 use std::collections::HashMap;
@@ -144,8 +145,8 @@ pub struct Interacted(pub Option<UnixTime>);
 /// Whether the agent of execution `id` is still `between` turns: a turn
 /// that started since, a subagent that started, or the user's interaction
 /// with it where that keeps it, keeps it.
-fn still_between(state: &State, id: &ExecutionId, between: Between) -> bool {
-    idle_in_turn(state, id, between)
+fn still_between(state: &State, id: &ExecutionId, between: Between, event: AgentEvent) -> bool {
+    idle_in_turn(state, id, between, event)
         && !crate::subagents::runs_one(state, id, UnixTime::now())
         && match between.interacted {
             Some(interacted) => interacted_with(state, id) == interacted,
@@ -163,11 +164,11 @@ fn interacted_with(state: &State, id: &ExecutionId) -> Interacted {
 
 /// Whether the agent of execution `id` is still idle in the turn
 /// generation `between` names.
-fn idle_in_turn(state: &State, id: &ExecutionId, between: Between) -> bool {
+fn idle_in_turn(state: &State, id: &ExecutionId, between: Between, event: AgentEvent) -> bool {
     let Some((space, recorded)) = crate::turn_state::store::reported_by(state, id) else {
         return false;
     };
-    recorded.state == AgentState::Idle
+    event.accepts_turn(Some(recorded.state))
         && crate::turn_state::store::turn(state, &space) == between.turn
 }
 
@@ -181,8 +182,13 @@ pub fn insert(
     protection: &Protection,
     between: Option<Between>,
 ) -> Result<bool> {
+    let event = if protection.is_idle() {
+        AgentEvent::IdleSleep
+    } else {
+        AgentEvent::ProtectBetweenTurns
+    };
     if let Some(between) = between
-        && !still_between(&db.state(), id, between)
+        && !still_between(&db.state(), id, between, event)
     {
         return Ok(false);
     }

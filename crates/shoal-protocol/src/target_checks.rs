@@ -1,3 +1,5 @@
+mod agents;
+pub use agents::{AgentEvent, bulk_stop, restartable, resume};
 mod completion;
 use crate::space_names::SpaceName;
 pub use completion::CompletionEvent;
@@ -44,6 +46,7 @@ pub enum TargetCheck {
     /// in another.
     RunningSpace,
     Completion(CompletionEvent),
+    Agent(AgentEvent),
     HeldSpace,
     MarkedSpace,
     StackedWorkspace,
@@ -111,6 +114,7 @@ impl TargetCheck {
             | Self::LinkingSpace
             | Self::LinkingWorkspace
             | Self::CheckpointedWorkspace
+            | Self::Agent(_)
             | Self::Completion(_) => true,
         }
     }
@@ -138,6 +142,7 @@ impl TargetCheck {
             Self::LinkingWorkspace => workspace(space, |w| linking(w.state)),
             Self::CheckpointedWorkspace => workspace(space, |w| checkpointed(w.state)),
             Self::RunningSpace => present(space.space_state.live()),
+            Self::Agent(event) => event.judge(space),
             Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),

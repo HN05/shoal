@@ -15,7 +15,7 @@ use super::super::{
     restore::PackageInput,
     scope::{Caller, Need, Scoped, confine_target},
     spaces::MovePacking,
-    target_checks::{Checked, TargetCheck},
+    target_checks::{AgentEvent, Checked, TargetCheck},
 };
 use crate::{
     protocol::{self, Body, QueuedLaunches, RemovalMethod, Response},
@@ -449,7 +449,7 @@ impl Checked for RemovalMethod {
             | Self::ReadHeldPackage { .. }
             | Self::ReleaseHeldMove { .. }
             | Self::SettleMove { .. } => Some(TargetCheck::Space),
-            Self::StopSpace { .. } => Some(TargetCheck::RunningSpace),
+            Self::StopSpace { .. } => Some(TargetCheck::Agent(AgentEvent::Stop)),
             Self::StopProcesses { .. } => Some(TargetCheck::SettledSpace),
             Self::StopTargets
             | Self::Cleanup { .. }
