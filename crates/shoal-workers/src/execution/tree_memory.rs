@@ -15,6 +15,7 @@ use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
 use super::curve_reads::{CurveReads, Measured};
+use super::jobs::Jobs;
 
 /// Where a tree's reads report what it holds, and what of that they cannot
 /// show in RAM.
@@ -52,18 +53,26 @@ impl Watch {
     /// after each read, and `unproven` that none of it is shown in RAM: a
     /// tree's sum counts a shared page once per process, and on macOS
     /// pages out of RAM too.
-    pub(super) fn start(pid: u32, using: Usage) -> Self {
+    pub(super) fn start(pid: u32, using: Usage, jobs: Option<Jobs>) -> Self {
         let group = oom::group_of(pid).ok().flatten();
-        Self::start_in(pid, group, using)
+        Self::start_in(pid, group, using, jobs)
     }
 
     /// [`Self::start`] for the command `pid` in the control group `group`.
-    fn start_in(pid: u32, group: Option<PathBuf>, (using, unproven): Usage) -> Self {
+    fn start_in(
+        pid: u32,
+        group: Option<PathBuf>,
+        (using, unproven): Usage,
+        jobs: Option<Jobs>,
+    ) -> Self {
         let kills = group.and_then(|group| {
             let before = oom_kills(&group)?;
             Some((group, before))
         });
-        let read = Arc::new(Mutex::new(Read::default()));
+        let read = Arc::new(Mutex::new(Read {
+            peak: 0,
+            curve: CurveReads::following(jobs),
+        }));
         let reading = read.clone();
         let task = tokio::spawn(async move {
             let started = Instant::now();

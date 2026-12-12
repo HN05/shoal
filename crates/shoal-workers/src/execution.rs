@@ -9,6 +9,7 @@ mod containers;
 mod curve_reads;
 mod demo;
 mod input;
+mod jobs;
 mod launch;
 mod link;
 mod mode;

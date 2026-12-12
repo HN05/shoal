@@ -169,7 +169,8 @@ impl Link {
         &mut self,
         admission: OneShotAdmission<'_>,
     ) -> Result<Option<(RunReport, Admitted)>> {
-        protocol::write(&mut self.writer, &AdmissionFrame::Admitted).await?;
+        let admitted = AdmissionFrame::Admitted { jobserver: false };
+        protocol::write(&mut self.writer, &admitted).await?;
         loop {
             tokio::select! {
                 Some(reason) = self.stopped.recv() => {
@@ -194,6 +195,7 @@ impl Link {
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }
+                    Some(Ok(RunReport::Tokens(_))) => {}
                     Some(Ok(ran @ RunReport::Ran { .. })) => {
                         return Ok(Some((ran, admission.kept())));
                     }

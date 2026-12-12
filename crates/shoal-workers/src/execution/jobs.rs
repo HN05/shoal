@@ -1,0 +1,55 @@
+//! A `shoal run` command's jobserver, whose tokens the daemon grants.
+use std::{ffi::OsString, sync::Arc};
+
+use anyhow::{Context, Result};
+use shoal_core::jobserver::Jobserver;
+use shoal_protocol::runs::Tokens;
+use tokio::sync::watch;
+
+#[derive(Clone)]
+pub(super) struct Jobs {
+    jobserver: Arc<Jobserver>,
+    last_read: watch::Sender<Tokens>,
+}
+
+impl Jobs {
+    /// Fails rather than run the command uncontrolled, which the daemon
+    /// counts at one job.
+    pub(super) fn create() -> Result<Self> {
+        let jobserver =
+            Jobserver::create().context("the daemon runs the command under a jobserver")?;
+        Ok(Self {
+            jobserver: Arc::new(jobserver),
+            last_read: watch::channel(Tokens::default()).0,
+        })
+    }
+
+    pub(super) fn environment(&self) -> [(&'static str, OsString); 2] {
+        self.jobserver.environment()
+    }
+
+    pub(super) fn grant(&self, tokens: u32) {
+        self.keep(self.jobserver.grant(tokens));
+    }
+
+    pub(super) fn follow_jobs(&self) -> u32 {
+        self.keep(self.jobserver.follow()).jobs()
+    }
+
+    pub(super) fn tokens(&self) -> watch::Receiver<Tokens> {
+        self.last_read.subscribe()
+    }
+
+    /// An unreadable fifo keeps the last tokens read.
+    fn keep(&self, read: Result<Tokens>) -> Tokens {
+        let Ok(tokens) = read else {
+            return *self.last_read.borrow();
+        };
+        self.last_read.send_if_modified(|kept| {
+            let changed = *kept != tokens;
+            *kept = tokens;
+            changed
+        });
+        tokens
+    }
+}

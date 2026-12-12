@@ -1,9 +1,11 @@
-//! The curve of a command's memory, CPU and programs, which its watch builds
-//! from its reads each second.
+//! The curve of a command's memory, CPU, concurrency and programs, which its
+//! watch builds from its reads each second.
 use std::time::Duration;
 
 use shoal_curves::{CpuCounter, Curve, Programs, READ_STEP, Reading, Recording};
 use shoal_protocol::protocol::ScopeMemory;
+
+use super::jobs::Jobs;
 
 /// What the reads of a command's run recorded.
 #[derive(Debug, Default)]
@@ -14,23 +16,29 @@ pub(super) struct Measured {
     pub(super) curve: Curve,
 }
 
-/// The reads of a command's memory, CPU and programs, kept as its curve.
-#[derive(Debug)]
+/// The reads of a command's memory, CPU, concurrency and programs, kept as
+/// its curve.
 pub(super) struct CurveReads {
     recording: Recording,
     cpu: CpuCounter,
+    jobs: Option<Jobs>,
 }
 
 impl Default for CurveReads {
     fn default() -> Self {
-        Self {
-            recording: Recording::new(READ_STEP),
-            cpu: CpuCounter::default(),
-        }
+        Self::following(None)
     }
 }
 
 impl CurveReads {
+    pub(super) fn following(jobs: Option<Jobs>) -> Self {
+        Self {
+            recording: Recording::new(READ_STEP),
+            cpu: CpuCounter::default(),
+            jobs,
+        }
+    }
+
     /// Add a read `at` after the command started, which found it holding
     /// `memory`, running `programs` and, where its CPU time reads, having
     /// used `cpu_time` since it started.
@@ -46,7 +54,7 @@ impl CurveReads {
             at,
             memory,
             cpu,
-            concurrency: None,
+            concurrency: self.jobs.as_ref().map(|jobs| jobs.follow_jobs()),
             programs,
         };
         self.recording.record(reading);

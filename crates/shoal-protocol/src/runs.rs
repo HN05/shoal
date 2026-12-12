@@ -133,7 +133,15 @@ pub enum AdmissionFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         estimate: Option<Estimate>,
     },
-    Admitted,
+    /// Under `jobserver`, the wrapper runs the command with a jobserver
+    /// of its own, without tokens until a [`Self::Grant`].
+    Admitted {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        jobserver: bool,
+    },
+    Grant {
+        tokens: u32,
+    },
     /// Protection stopped the command for `reason`: the wrapper stops it,
     /// then asks again to run it once it fits.
     Stop {
@@ -173,6 +181,7 @@ pub enum RunReport {
         #[serde(default, skip_serializing_if = "is_zero")]
         cached: ByteCount,
     },
+    Tokens(Tokens),
     /// The paused command's memory went to swap, so its pause freed what
     /// it could: it holds `memory` in RAM and `swapped` in swap now.
     Reclaimed {
@@ -207,8 +216,7 @@ impl RunReport {
     }
 }
 
-/// A jobserver's tokens: those it put into circulation and has not taken
-/// back, and those in its fifo, which no client holds.
+/// `idle` tokens wait in the fifo; clients hold the rest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Tokens {
     pub circulating: u32,
@@ -216,18 +224,15 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    /// The jobs the build runs at once: one for each token a client holds,
-    /// and the one each client runs without a token.
+    /// A client runs one job without a token.
     pub fn jobs(self) -> u32 {
         1 + self.held()
     }
 
-    /// The tokens its clients hold.
     pub fn held(self) -> u32 {
         self.circulating.saturating_sub(self.idle)
     }
 
-    /// Whether every token is held, so the build would run more jobs.
     pub fn wants_more(self) -> bool {
         self.idle == 0
     }

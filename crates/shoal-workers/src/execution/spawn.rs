@@ -406,6 +406,9 @@ pub(super) fn spawn(
     if mode.counts_inner_runs() {
         process.env(env::ADMITTED_RUN, "1");
     }
+    if let Some(jobs) = mode.admission().and_then(|admission| admission.jobs()) {
+        process.envs(jobs.environment());
+    }
     // A demo is the user's, so the agent's output setting stays behind, and
     // its own port or device wins over a reservation exported as `PORT`.
     if let Mode::Demo { launch } = mode {

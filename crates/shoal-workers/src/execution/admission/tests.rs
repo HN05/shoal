@@ -27,7 +27,11 @@ async fn admit_and_read_end(
     let mut stream = BufReader::new(stream);
     let request: Request = protocol::read(&mut stream).await?;
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
-    protocol::write(stream.get_mut(), &AdmissionFrame::Admitted).await?;
+    protocol::write(
+        stream.get_mut(),
+        &AdmissionFrame::Admitted { jobserver: false },
+    )
+    .await?;
     let ran = protocol::read(&mut stream).await?;
     Ok((ran, stream.into_inner()))
 }
@@ -62,6 +66,46 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     assert_eq!(again, lost);
     protocol::write(&mut stream, &AdmissionFrame::Recorded).await?;
     bounded(wrapper).await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_them() -> Result<()>
+{
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let (admitted, mut taken) = tokio::sync::oneshot::channel();
+    let wrapper = tokio::spawn({
+        let paths = paths.clone();
+        async move {
+            let paths = CommandPaths::new(paths, None);
+            let space = SpaceSelector::id(&"w".into());
+            let admission = Admission::wait(&paths, &space, &test_run(), AdmitAs::New).await?;
+            let _ = admitted.send(admission);
+            anyhow::Ok(())
+        }
+    });
+    let (stream, _) = bounded(listener.accept()).await?;
+    let mut stream = BufReader::new(stream);
+    let request: Request = protocol::read(&mut stream).await?;
+    protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
+    let admitted = AdmissionFrame::Admitted { jobserver: true };
+    protocol::write(stream.get_mut(), &admitted).await?;
+    bounded(wrapper).await??;
+    let admission = taken.try_recv()?;
+    let jobs = admission.jobs().expect("a jobserver");
+    let environment = jobs.environment();
+    let flags = environment[0].1.to_string_lossy().into_owned();
+    assert!(flags.contains("--jobserver-auth=fifo:"), "{flags}");
+    protocol::write(stream.get_mut(), &AdmissionFrame::Grant { tokens: 2 }).await?;
+    let reported: RunReport = bounded(protocol::read(&mut stream)).await?;
+    let granted = Tokens {
+        circulating: 2,
+        idle: 2,
+    };
+    assert_eq!(reported, RunReport::Tokens(granted));
     Ok(())
 }
 
@@ -125,7 +169,7 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
     drop(stream);
     let (admit_as, mut stream) = bounded(accept_waiting(&listener)).await?;
     assert_eq!(admit_as, AdmitAs::AfterStop);
-    protocol::write(&mut stream, &AdmissionFrame::Admitted).await?;
+    protocol::write(&mut stream, &AdmissionFrame::Admitted { jobserver: false }).await?;
     bounded(wrapper).await??;
     Ok(())
 }

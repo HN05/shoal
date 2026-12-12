@@ -46,7 +46,7 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
         let request: Request = protocol::read(&mut stream).await?;
         let mut sent = Vec::new();
         protocol::write(&mut sent, &Response::new(request.id, Body::Ok)).await?;
-        protocol::write(&mut sent, &AdmissionFrame::Admitted).await?;
+        protocol::write(&mut sent, &AdmissionFrame::Admitted { jobserver: false }).await?;
         stream.write_all(&sent).await?;
         Ok::<_, anyhow::Error>(stream)
     });
@@ -62,6 +62,9 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
     ))
     .await?;
     let _stream = bounded(daemon).await??;
-    assert_eq!(bounded(admission.frame()).await?, AdmissionFrame::Admitted);
+    assert!(matches!(
+        bounded(admission.frame()).await?,
+        AdmissionFrame::Admitted { .. }
+    ));
     Ok(())
 }
