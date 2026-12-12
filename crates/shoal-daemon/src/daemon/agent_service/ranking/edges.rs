@@ -20,13 +20,14 @@ use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 /// Every edge, with the spaces queued for `leases`.
 pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
-    let blocking = Blocking::read(db.state());
-    let mut edges = queue_blockers(db, &blocking)?;
-    edges.extend(progress_blockers(db, &blocking)?);
-    edges.extend(children(db)?);
+    let state = db.state();
+    let blocking = Blocking::read(state);
+    let mut edges = queue_blockers(state, &blocking)?;
+    edges.extend(progress_blockers(state, &blocking)?);
+    edges.extend(children(state));
     edges.extend(threads(db)?);
-    edges.extend(bases(db)?);
-    edges.extend(lease_holders(db.state(), leases));
+    edges.extend(bases(state));
+    edges.extend(lease_holders(state, leases));
     Ok(edges)
 }
 
@@ -123,28 +124,28 @@ fn pr_spaces(state: &State, url: &str) -> Result<Vec<SpaceId>> {
 
 /// Queued launches on what blocks them, from their space once they opened
 /// one.
-fn queue_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
+fn queue_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
-    for blocker in agent_queue::blockers::waiting_on(db.state()) {
+    for blocker in agent_queue::blockers::waiting_on(state) {
         let waiting = blocker
             .space
             .map_or(Node::Entry(blocker.entry), Node::Space);
-        edges.extend(blocking.edges(db.state(), &waiting, blocker.kind, &blocker.target)?);
+        edges.extend(blocking.edges(state, &waiting, blocker.kind, &blocker.target)?);
     }
     Ok(edges)
 }
 
 /// Spaces on the blockers of their progress, those of steps not done among
 /// them.
-fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
+fn progress_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
-    for (id, progress) in progress::of_every_space(db.state()) {
+    for (id, progress) in progress::of_every_space(state) {
         let waiting = Node::Space(id);
         for (step, blocker) in progress.all_blockers() {
             if step.is_some_and(|step| step.done) {
                 continue;
             }
-            edges.extend(blocking.edges(db.state(), &waiting, blocker.kind, &blocker.target)?);
+            edges.extend(blocking.edges(state, &waiting, blocker.kind, &blocker.target)?);
         }
     }
     Ok(edges)
@@ -153,23 +154,23 @@ fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 /// Each space on its children, whose work its own waits on. A chat passes
 /// on only a priority of its own, so that its children compete with every
 /// other worker.
-fn children(db: &Read<'_>) -> Result<Vec<Edge>> {
+fn children(state: &State) -> Vec<Edge> {
     let mut edges = Vec::new();
-    for link in shoal_store::parent_records::links(db.state()) {
-        if link.parent_id.is_root() || !shoal_store::spaces::exists(db.state(), &link.parent_id) {
+    for link in shoal_store::parent_records::links(state) {
+        if link.parent_id.is_root() || !shoal_store::spaces::exists(state, &link.parent_id) {
             continue;
         }
         edges.push(Edge {
             waiting: Node::Space(link.parent_id.clone()),
             on: Node::Space(link.space_id.clone()),
             dependency: Dependency::Parent,
-            carries: match shoal_store::spaces::is_chat(db.state(), &link.parent_id) {
+            carries: match shoal_store::spaces::is_chat(state, &link.parent_id) {
                 true => Carries::SetPriority,
                 false => Carries::Rank,
             },
         });
     }
-    Ok(edges)
+    edges
 }
 
 /// Each space with a thread it opened that waits, on that thread's holder.
@@ -185,15 +186,15 @@ fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
 }
 
 /// Each stacked workspace on the workspace it builds on.
-fn bases(db: &Read<'_>) -> Result<Vec<Edge>> {
-    Ok((shoal_store::spaces::bases(db.state()).into_iter())
+fn bases(state: &State) -> Vec<Edge> {
+    (shoal_store::spaces::bases(state).into_iter())
         .map(|(stacked, base)| Edge {
             waiting: Node::Space(stacked),
             on: Node::Space(base),
             dependency: Dependency::Stacked,
             carries: Carries::Rank,
         })
-        .collect())
+        .collect()
 }
 
 /// Each space queued for a lease on the other spaces holding one of it.
