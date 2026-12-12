@@ -7,6 +7,9 @@ use shoal_protocol::subscriptions::records::Record;
 
 use crate::daemon::{Manager, scope::Caller};
 use crate::model::Space;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::Alert;
+use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadState};
 
@@ -73,6 +76,50 @@ impl Manager {
             .collect();
         threads.sort_by_key(|thread| thread.id);
         Ok(threads)
+    }
+}
+
+impl Manager {
+    /// The requests the space `selector` names made, proposed or decides,
+    /// or every request, in the order they were made, as the view holds
+    /// them after the latest commit.
+    pub(crate) async fn shown_approvals(
+        &self,
+        selector: Option<&SpaceSelector>,
+    ) -> Result<Vec<ApprovalRequest>> {
+        let space = match selector {
+            Some(selector) => Some(self.spaces.space(selector).await?.id),
+            None => None,
+        };
+        let current = self.view.current().await?;
+        let mut requests: Vec<ApprovalRequest> = (current.records.members())
+            .filter(|member| {
+                space
+                    .as_ref()
+                    .is_none_or(|space| member.spaces.contains(space))
+            })
+            .filter_map(|member| match &member.record {
+                Record::Approval(request) => Some(ApprovalRequest::clone(request)),
+                _ => None,
+            })
+            .collect();
+        requests.sort_by_key(|request| request.order);
+        Ok(requests)
+    }
+
+    /// This machine's alerts, in the order it recorded them, each with the
+    /// space it is for, none for the user's, as the view holds them after
+    /// the latest commit.
+    pub(crate) async fn shown_alerts(&self) -> Result<Vec<(Option<SpaceId>, Alert)>> {
+        let current = self.view.current().await?;
+        let mut alerts: Vec<(Option<SpaceId>, Alert)> = (current.records.members())
+            .filter_map(|member| match &member.record {
+                Record::Alert(alert) => Some((member.spaces.first().cloned(), alert.clone())),
+                _ => None,
+            })
+            .collect();
+        alerts.sort_by_key(|(_, alert)| alert.seq);
+        Ok(alerts)
     }
 }
 

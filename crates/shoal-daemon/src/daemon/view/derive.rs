@@ -171,26 +171,24 @@ impl Deriving<'_> {
         Ok(derived)
     }
 
-    /// A request that waits for a decision.
+    /// A request of any status, which belongs to the spaces that made,
+    /// proposed and decide it.
     fn approval(&self, key: &str) -> Result<Derived> {
         let mut derived = Derived::default();
-        if let Some(request) = shoal_coordination::approvals::shown(self.read, key)? {
-            let space = request.space_id.clone();
-            derived.add(Record::Approval(Box::new(request)), vec![space])?;
+        if let Some((request, spaces)) = shoal_coordination::approvals::shown(self.read, key)? {
+            derived.add(Record::Approval(Box::new(request)), spaces)?;
         }
         Ok(derived)
     }
 
-    /// An unread alert to a space's agent, or any alert to the user.
+    /// An alert, read or not, which belongs to the space it is for, none
+    /// for the user's.
     fn alert(&self, id: i64) -> Result<Derived> {
         let mut derived = Derived::default();
         let Some(kept) = shoal_daemon_base::alerts::get(self.read.state(), id) else {
             return Ok(derived);
         };
         let recipient = kept.recipient().cloned();
-        if recipient.is_some() && kept.read {
-            return Ok(derived);
-        }
         let Some(alert) = shoal_daemon_base::alerts::shown(self.read, [kept])?.pop() else {
             return Ok(derived);
         };

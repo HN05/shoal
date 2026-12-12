@@ -36,34 +36,56 @@ impl Coordination {
         unread_only: bool,
         limit: u32,
     ) -> Result<Vec<Alert>> {
-        let every = match to {
-            AlertsFor::User => return self.notifications.list(unread_only, limit).await,
+        let kept = self.store.read(kept_alerts).await?;
+        (self.listed_alerts(daemon, caller, (to, unread_only, limit), kept)).await
+    }
+
+    /// [`Self::alerts_for`], of `kept`, this machine's alerts in the order
+    /// it recorded them, each with the space it is for, none for the
+    /// user's.
+    pub async fn listed_alerts(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        (to, unread_only, limit): (AlertsFor, bool, u32),
+        kept: Vec<(Option<SpaceId>, Alert)>,
+    ) -> Result<Vec<Alert>> {
+        let shown = |alert: &Alert| !unread_only || !alert.read;
+        let kept = kept.into_iter().filter(|(_, alert)| shown(alert));
+        match to {
+            AlertsFor::User => {
+                let here = kept.filter(|(recipient, _)| recipient.is_none());
+                let here = chosen(here.map(|(_, alert)| alert).collect(), unread_only, limit);
+                let elsewhere = self.notifications.copies().into_iter().filter(shown);
+                return Ok(chosen(merged(here, elsewhere), unread_only, limit));
+            }
             AlertsFor::Space { space } => {
                 let id = daemon.spaces().space(&space).await?.id;
-                let listed = move |db: &Read<'_>| listed(db, Some(&id), unread_only);
-                return Ok(chosen(self.store.read(listed).await?, unread_only, limit));
+                let here = kept.filter(|(recipient, _)| recipient.as_ref() == Some(&id));
+                return Ok(chosen(
+                    here.map(|(_, alert)| alert).collect(),
+                    unread_only,
+                    limit,
+                ));
             }
-            AlertsFor::Every => (self.store).read(move |db| listed(db, None, unread_only)),
-        };
+            AlertsFor::Every => {}
+        }
         let user = self.reads_users_alerts(daemon, caller).await;
         let reached: Option<HashSet<SpaceId>> = (self
             .reached_spaces(daemon, caller, Question::Control)
             .await?)
             .map(|spaces| spaces.into_iter().collect());
-        let readable = |alert: &Alert| match &alert.recipient {
+        let readable = |recipient: Option<&SpaceId>| match recipient {
             None => user,
-            Some(recipient) => reached
-                .as_ref()
-                .is_none_or(|ids| ids.contains(&recipient.id)),
+            Some(recipient) => reached.as_ref().is_none_or(|ids| ids.contains(recipient)),
         };
-        let here = every.await?.into_iter().filter(&readable).collect();
+        let here = kept.filter(|(recipient, _)| readable(recipient.as_ref()));
+        let here = here.map(|(_, alert)| alert).collect();
         let copies = match user {
             true => self.notifications.copies(),
             false => Vec::new(),
         };
-        let elsewhere = copies
-            .into_iter()
-            .filter(|alert| !unread_only || !alert.read);
+        let elsewhere = copies.into_iter().filter(shown);
         Ok(chosen(merged(here, elsewhere), unread_only, limit))
     }
 
@@ -244,18 +266,14 @@ async fn mark_listed_elsewhere(
     )
 }
 
-/// The alerts for the space `recipient`, or for every recipient without
-/// one, only the unread ones when `unread_only`, oldest first.
-fn listed(db: &Read<'_>, recipient: Option<&SpaceId>, unread_only: bool) -> Result<Vec<Alert>> {
-    let state = db.state();
-    let kept = match recipient {
-        Some(recipient) => shoal_daemon_base::alerts::of_recipient(state, Some(recipient)),
-        None => shoal_daemon_base::alerts::every(state),
-    };
-    super::shown(
-        db,
-        kept.into_iter().filter(|kept| !unread_only || !kept.read),
-    )
+/// Every alert `db` keeps, in the order this machine recorded them, each
+/// with the space it is for, none for the user's.
+fn kept_alerts(db: &Read<'_>) -> Result<Vec<(Option<SpaceId>, Alert)>> {
+    let every = shoal_daemon_base::alerts::every(db.state());
+    let recipients = every.iter().map(|kept| kept.recipient().cloned());
+    let recipients: Vec<Option<SpaceId>> = recipients.collect();
+    let shown = super::shown(db, every)?;
+    Ok(recipients.into_iter().zip(shown).collect())
 }
 
 /// The space each of `alerts` is for, none for the user; an alert that is

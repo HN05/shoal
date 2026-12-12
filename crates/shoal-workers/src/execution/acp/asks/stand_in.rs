@@ -323,5 +323,6 @@ pub(in crate::execution::acp) fn approval(
         warnings: Vec::new(),
         operation: None,
         gate: None,
+        order: 0,
     }
 }

@@ -197,6 +197,7 @@ impl StoredRequest {
             warnings,
             operation,
             gate,
+            order: _,
         } = request.clone();
         let (owner, proposer) = match repository_id {
             Some(_) => (None, Some(space_id)),
@@ -270,6 +271,7 @@ impl StoredRequest {
             warnings: self.warnings.clone(),
             operation: self.operation.clone(),
             gate,
+            order: self.order,
         })
     }
 }
@@ -481,17 +483,17 @@ fn space_removed(read: &Read<'_>, stored: &StoredRequest) -> Result<bool> {
     ))
 }
 
-/// The keys of the requests that wait for a decision, which
-/// subscriptions and listings show.
+/// The keys of every request, which subscriptions and listings show.
 pub fn shown_keys(state: &State) -> Vec<String> {
-    let pending = state.all::<RequestKind>();
-    let pending = pending.filter(|stored| stored.status == DecisionStatus::Pending);
-    pending.map(|stored| stored.key.clone()).collect()
+    (state.all::<RequestKind>())
+        .map(|stored| stored.key.clone())
+        .collect()
 }
 
-/// The request stored under `key` while it waits for a decision, as
-/// subscriptions and listings show it.
-pub fn shown(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
+/// The request stored under `key` as subscriptions and listings show it,
+/// with the spaces a listing of a space's requests finds it by: the space
+/// that made it or proposed it, and the one it is routed to.
+pub fn shown(read: &Read<'_>, key: &str) -> Result<Option<(ApprovalRequest, Vec<SpaceId>)>> {
     let Some(stored) = read.state().get::<RequestKind>(&Key::new(key)) else {
         return Ok(None);
     };
@@ -499,7 +501,15 @@ pub fn shown(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
     let Ok(request) = stored.request(space_removed(read, stored)?) else {
         return Ok(None);
     };
-    Ok(Some(request).filter(|request| request.status == DecisionStatus::Pending))
+    let decider = Some(&stored.decider).filter(|decider| !decider.is_root());
+    let spaces = [
+        stored.space_id.as_ref(),
+        stored.proposer_id.as_ref(),
+        decider,
+    ];
+    let mut spaces: Vec<SpaceId> = spaces.into_iter().flatten().cloned().collect();
+    spaces.dedup();
+    Ok(Some((request, spaces)))
 }
 
 /// The request stored under `key`.

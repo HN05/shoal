@@ -406,6 +406,11 @@ pub struct ApprovalRequest {
     pub decided_at: Option<crate::time::UnixTime>,
     /// False for workspace grants retained after release.
     pub active: bool,
+    /// Its place in the order requests were made, which the daemon's
+    /// listing sorts its view's requests by. It never leaves the daemon.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub order: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub routed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

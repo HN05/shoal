@@ -156,3 +156,136 @@ async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot(
         assert_eq!(asleep.readings, expected);
     }
 }
+
+#[tokio::test]
+async fn an_alert_listing_from_the_view_keeps_an_alert_once_read() {
+    use crate::daemon::notifications::AlertKind;
+    use crate::daemon::scope::Caller;
+    use shoal_protocol::protocol::AlertsFor;
+
+    let (_temp, manager) = test_support::manager().await;
+    (manager.coordination)
+        .notify(&*manager, None, AlertKind::CleanupFailed, "failed")
+        .await;
+    let kept = manager.shown_alerts().await.unwrap();
+    let [(None, alert)] = kept.as_slice() else {
+        panic!("one alert to the user: {kept:?}");
+    };
+    let marked = test_support::marked(&manager, alert.id).await;
+    (manager.coordination)
+        .mark_alerts_read(
+            &*manager,
+            Caller::root(),
+            vec![marked],
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    let listed = async |unread_only| {
+        let kept = manager.shown_alerts().await.unwrap();
+        let asked = (AlertsFor::User, unread_only, 10);
+        let listed = manager
+            .coordination
+            .listed_alerts(&*manager, Caller::root(), asked, kept);
+        let listed = listed.await.unwrap();
+        listed.iter().map(|alert| alert.read).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(false).await, [true]);
+    assert_eq!(listed(true).await, Vec::<bool>::new());
+}
+
+#[tokio::test]
+async fn an_approval_listing_keeps_decided_requests_in_the_order_they_were_made() {
+    use shoal_daemon_base::approval_requests::ApprovalRequestExt;
+    use shoal_protocol::approvals::{
+        ApprovalRequest, DecisionStatus, HoldSpecification, Specification, Target,
+    };
+    use shoal_protocol::config::repo::Lifetime;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "asking", "chat", None, None).await;
+    let request = |hold: &str, status| {
+        let mut request = ApprovalRequest::new(
+            &chat.id,
+            Target::Hold(hold.into()),
+            hold,
+            Specification::Hold(HoldSpecification { hold: hold.into() }),
+            Lifetime::Workspace,
+            Some("keep it"),
+        );
+        request.key = hold.into();
+        request.status = status;
+        request
+    };
+    // Made in an order that their keys' order is not.
+    let (first, second) = (
+        request("zebra", DecisionStatus::Approved),
+        request("apple", DecisionStatus::Pending),
+    );
+    (manager.store)
+        .write(move |tx| {
+            shoal_coordination::test_support::save_request(tx, &first)?;
+            shoal_coordination::test_support::save_request(tx, &second)
+        })
+        .await
+        .unwrap();
+    let listed = manager.shown_approvals(None).await.unwrap();
+    let keys: Vec<&str> = listed.iter().map(|request| request.key.as_str()).collect();
+    assert_eq!(keys, ["zebra", "apple"]);
+    let of_space = (manager.shown_approvals(Some(&SpaceSelector::id(&chat.id))))
+        .await
+        .unwrap();
+    assert_eq!(of_space.len(), 2);
+}
+
+#[tokio::test]
+async fn an_alert_listing_keeps_a_space_agents_alert_once_read() {
+    use crate::daemon::scope::Caller;
+    use shoal_protocol::protocol::{AlertTarget, AlertsFor};
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "told", "chat", None, None).await;
+    let to = AlertTarget::Space {
+        space: SpaceSelector::id(&chat.id),
+    };
+    let sent = (manager.coordination)
+        .send_alert(
+            &*manager,
+            Caller::root(),
+            to,
+            "Rebase onto main".into(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    let marked = test_support::marked(&manager, sent.alerts[0]).await;
+    (manager.coordination)
+        .mark_alerts_read(
+            &*manager,
+            Caller::root(),
+            vec![marked],
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    let kept = manager.shown_alerts().await.unwrap();
+    let asked = (
+        AlertsFor::Space {
+            space: SpaceSelector::id(&chat.id),
+        },
+        false,
+        10,
+    );
+    let listed = manager
+        .coordination
+        .listed_alerts(&*manager, Caller::root(), asked, kept);
+    let read: Vec<bool> = listed
+        .await
+        .unwrap()
+        .iter()
+        .map(|alert| alert.read)
+        .collect();
+    assert_eq!(read, [true]);
+}

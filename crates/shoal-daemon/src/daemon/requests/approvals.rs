@@ -34,12 +34,9 @@ pub(super) async fn handle(
                     .await?,
             ))
         }
-        ApprovalMethod::ListApprovals { space } => Body::ApprovalRequests(
-            manager
-                .coordination
-                .approval_requests(&**manager, space.as_ref())
-                .await?,
-        ),
+        ApprovalMethod::ListApprovals { space } => {
+            Body::ApprovalRequests(manager.shown_approvals(space.as_ref()).await?)
+        }
         ApprovalMethod::ShowApproval { number } => {
             let number = approval_number(manager, caller, number).await?;
             Body::ApprovalRequest(Box::new(show_approval(manager, caller, number).await?))

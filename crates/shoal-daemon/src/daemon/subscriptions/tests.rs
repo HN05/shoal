@@ -261,3 +261,88 @@ async fn a_token_revoked_before_the_subscription_watches_ends_it() {
     let ended = tokio::time::timeout(std::time::Duration::from_secs(30), run).await;
     ended.expect("the revoked subscription ends").unwrap();
 }
+
+#[tokio::test]
+async fn a_subscription_carries_no_read_alert_the_view_keeps() {
+    use crate::daemon::test_support;
+    use shoal_protocol::protocol::AlertTarget;
+    use shoal_protocol::space_names::SpaceSelector;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "told", "chat", None, None).await;
+    let to = AlertTarget::Space {
+        space: SpaceSelector::id(&chat.id),
+    };
+    let sent = (manager.coordination)
+        .send_alert(
+            &*manager,
+            Caller::root(),
+            to,
+            "Rebase onto main".into(),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    let marked = test_support::marked(&manager, sent.alerts[0]).await;
+    (manager.coordination)
+        .mark_alerts_read(
+            &*manager,
+            Caller::root(),
+            vec![marked],
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    let held = manager.shown_alerts().await.unwrap();
+    assert_eq!(held.len(), 1, "the view keeps the read alert");
+    let carried = seen_records(&manager, Caller::root(), &[Topic::Alerts]).await;
+    assert!(carried.is_empty(), "{carried:?}");
+}
+
+#[tokio::test]
+async fn a_subscription_carries_no_request_once_decided() {
+    use crate::daemon::test_support;
+    use shoal_daemon_base::approval_requests::ApprovalRequestExt;
+    use shoal_protocol::approvals::{
+        ApprovalRequest, DecisionStatus, HoldSpecification, Specification, Target,
+    };
+    use shoal_protocol::config::repo::Lifetime;
+
+    let (_temp, manager) = test_support::manager().await;
+    let chat = test_support::chat(&manager, "asking", "chat", None, None).await;
+    let mut request = ApprovalRequest::new(
+        &chat.id,
+        Target::Hold("review".into()),
+        "review",
+        Specification::Hold(HoldSpecification {
+            hold: "review".into(),
+        }),
+        Lifetime::Workspace,
+        Some("keep it"),
+    );
+    request.key = "review".into();
+    let save = |request: ApprovalRequest| {
+        manager
+            .store
+            .write(move |tx| shoal_coordination::test_support::save_request(tx, &request))
+    };
+    save(request.clone()).await.unwrap();
+    let pending = seen_records(&manager, Caller::root(), &[Topic::Approvals]).await;
+    assert_eq!(pending.len(), 1, "{pending:?}");
+    request.status = DecisionStatus::Approved;
+    let bodies = sent_after(
+        &manager,
+        Caller::root().clone(),
+        &[Topic::Approvals],
+        async || {
+            save(request.clone()).await.unwrap();
+        },
+    )
+    .await;
+    assert!(
+        matches!(bodies.as_slice(), [Body::RecordRemoved(key)] if key.id == "review"),
+        "{bodies:?}"
+    );
+    assert_eq!(manager.shown_approvals(None).await.unwrap().len(), 1);
+}

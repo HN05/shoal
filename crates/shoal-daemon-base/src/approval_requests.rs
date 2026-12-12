@@ -53,6 +53,7 @@ impl ApprovalRequestExt for ApprovalRequest {
             warnings: Vec::new(),
             operation: None,
             gate: None,
+            order: 0,
         }
     }
 

@@ -91,8 +91,9 @@ builds for wasm32, so a client's cache can apply them too.
 The view lives in `shoal-daemon`, since its records compose several
 subsystems'. It holds every protocol record of this machine, unscoped, with
 the spaces each belongs to: a space's own records belong to it, a thread
-to each space that takes part in it, a request to the space that made it
-and an alert to its recipient. Repositories and the user's alerts belong
+to each space that takes part in it, a request to the spaces that made,
+proposed and decide it, and an alert to its recipient. It holds resolved
+threads, decided requests and read alerts too, which the listings show. Repositories and the user's alerts belong
 to no space.
 
 Each record kind's `affects` names what a change of one of its records
@@ -135,7 +136,9 @@ difference, naming the record. Every daemon test thus catches a kind whose
 A subscription's first snapshot comes from the view, filtered by what its
 caller sees: the topics it asked for, the spaces its scope reads and
 controls, and the user's alerts as its `notifications` permission allows.
-It then receives the view's changes. It waits `SETTLE` after the first, and
+It carries open threads with a post, requests that wait for a decision,
+and unread alerts to spaces' agents. It then receives the view's
+changes. It waits `SETTLE` after the first, and
 sends each changed record's latest value the caller sees, or its removal.
 When the caller's reach changes, or the subscription fell behind the
 broadcast, it compares what it sent with the view's records instead. A
@@ -155,7 +158,10 @@ subscription follows.
 
 #### Listings
 
-`shoal list` and the thread listings read the view. The store's thread
+`shoal list` and the listings of threads, approval requests and alerts read
+the view, each filtering by state, status or read state. A request records
+the order requests were made in, which its listing keeps. A listing of the user's
+alerts merges other machines' copies, as a subscription does. The store's thread
 publishes a batch before the write's caller hears its result, and the view
 applies every published batch before a read. A listing thus never misses a
 write that committed before it, and waits on no revision. Listings add the

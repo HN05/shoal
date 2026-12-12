@@ -7,6 +7,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::subscriptions::changes::Member;
 use shoal_protocol::subscriptions::records::{Record, Topic};
 use shoal_protocol::subscriptions::replica::Selection;
@@ -120,9 +121,14 @@ impl Selection for Sight {
                         (true, None) => self.every_space,
                     }
             }
-            Record::Approval(_) => self.every_space || self.controls_any(&member.spaces),
+            // A subscription carries the requests that wait for a decision
+            // and the unread alerts to spaces' agents.
+            Record::Approval(request) => {
+                request.status == DecisionStatus::Pending
+                    && (self.every_space || self.controls(&request.space_id))
+            }
             Record::Alert(_) if member.spaces.is_empty() => self.users_alerts,
-            Record::Alert(_) => self.controls_any(&member.spaces),
+            Record::Alert(alert) => !alert.read && self.controls_any(&member.spaces),
             Record::LogEntry(_) | Record::OpenItems(_) | Record::OpenItem(_) => false,
         }
     }

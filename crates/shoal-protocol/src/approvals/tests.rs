@@ -115,6 +115,7 @@ fn request(target: Target, specification: Specification) -> ApprovalRequest {
         warnings: Vec::new(),
         operation: None,
         gate: None,
+        order: 0,
     }
 }
 

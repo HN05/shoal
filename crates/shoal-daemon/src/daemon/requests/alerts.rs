@@ -37,11 +37,14 @@ pub(super) async fn handle(
         } => {
             // A listing of the most alerts a client asks for need not fit
             // one frame.
-            let listed = manager
-                .coordination
-                .alerts_for(&**manager, caller, to, unread_only, limit)
-                .await;
-            return Ok(Answer::pages(listed, Body::Alerts));
+            let listed = async {
+                let kept = manager.shown_alerts().await?;
+                let asked = (to, unread_only, limit);
+                (manager.coordination)
+                    .listed_alerts(&**manager, caller, asked, kept)
+                    .await
+            };
+            return Ok(Answer::pages(listed.await, Body::Alerts));
         }
         AlertMethod::SendAlert {
             to,
