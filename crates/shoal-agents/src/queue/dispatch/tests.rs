@@ -178,6 +178,7 @@ fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_noth
     };
     let measured = Work::Measured {
         expected: Some(9),
+        whole: Some(9),
         runs_for: None,
         after_stop: false,
     };

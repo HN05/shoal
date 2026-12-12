@@ -159,9 +159,11 @@ pub enum Work {
     /// A command or seed build expected to use `expected` bytes, none while
     /// its estimate is unknown, and to take `runs_for`, none while that is
     /// unknown; one protection stopped waits for healthy readings
-    /// `after_stop`.
+    /// `after_stop`. `whole` is all it uses once it runs, which a paused
+    /// command's `expected` leaves out what it holds of.
     Measured {
         expected: Option<u64>,
+        whole: Option<u64>,
         runs_for: Option<Duration>,
         after_stop: bool,
     },
@@ -192,11 +194,13 @@ impl Work {
         match self {
             Work::Measured {
                 expected: Some(expected),
+                whole,
                 runs_for,
                 after_stop,
             } => {
                 let work = Work::Measured {
                     expected: Some(cap.memory(expected)),
+                    whole: whole.map(|whole| cap.memory(whole)),
                     runs_for,
                     after_stop,
                 };
@@ -513,8 +517,11 @@ impl<'a> AdmissionPass<'a> {
         let (builds, target, rooms) = (&self.builds, &mut self.target, &self.rooms);
         match entry.work {
             Work::Measured {
-                expected, runs_for, ..
-            } => measured_fit(builds, target, rooms, entry, (expected, runs_for))
+                expected,
+                whole,
+                runs_for,
+                ..
+            } => measured_fit((builds, target, rooms), entry, (expected, whole, runs_for))
                 .map(|pass| (pass, false)),
             Work::Job { cost } | Work::PooledJob { cost } => {
                 let won = (self.admission.won.contains(&entry.id))
@@ -831,14 +838,14 @@ fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
 }
 
 /// What holds back the command or seed build `entry`, expected to use
-/// `expected` bytes and to take `runs_for`, or an agent's start while its
-/// estimate is unknown, or how it passes a booking.
+/// `expected` bytes more, `whole` in all, and to take `runs_for`, or an
+/// agent's start while its estimate is unknown, or how it passes a booking.
+/// Beside memory outside Shoal it needs room for all it uses, since what a
+/// paused command holds already counts as Shoal's work.
 fn measured_fit(
-    builds: &Builds,
-    target: &mut Target,
-    rooms: &Rooms,
+    (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     entry: &Waiting,
-    (expected, runs_for): (Option<u64>, Option<Duration>),
+    (expected, whole, runs_for): (Option<u64>, Option<u64>, Option<Duration>),
 ) -> Result<Option<Pass>, Box<Held>> {
     let build = Build {
         memory: expected,
@@ -846,7 +853,7 @@ fn measured_fit(
         job: false,
     };
     let pass = builds.fits(build)?;
-    rooms.fits_beside_outside(expected)?;
+    rooms.fits_beside_outside(whole.or(expected))?;
     claimed(target, entry, expected)?;
     (rooms.fits_command(expected)).map_err(|unfit| target.held_after_claim(unfit))?;
     Ok(pass)

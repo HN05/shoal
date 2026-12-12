@@ -31,6 +31,7 @@ fn command(id: &str, expected: u64) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: Some(expected),
+            whole: Some(expected),
             runs_for: None,
             after_stop: false,
         },
@@ -55,6 +56,7 @@ fn unestimated(id: &str) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: None,
+            whole: None,
             runs_for: None,
             after_stop: false,
         },
@@ -730,6 +732,31 @@ fn the_first_command_starts_whatever_its_estimate_and_takes_all_that_is_left() {
     assert_eq!(pass.admitted, ["huge"]);
 }
 
+#[test]
+fn a_paused_command_resumes_only_where_all_it_uses_fits_beside_outside_memory() {
+    // It holds 6 GiB of its 14 GiB in RAM, so its resume weighs 8 GiB.
+    let paused = |beside| {
+        let limits = Limits {
+            measured: capacity::Room::Idle {
+                beside: Some(beside),
+            },
+            ..one_gib_beside(Vec::new())
+        };
+        let resume = Waiting {
+            work: Work::Measured {
+                expected: Some(8 * GIB),
+                whole: Some(14 * GIB),
+                runs_for: None,
+                after_stop: false,
+            },
+            ..job("resume", 0)
+        };
+        super::admit(&[], &[resume], &limits, false).admitted
+    };
+    assert!(paused(10 * GIB).is_empty());
+    assert_eq!(paused(14 * GIB), ["resume"]);
+}
+
 /// A first build that fits only while memory outside Shoal stays flat
 /// waits, and takes no memory from the idle agent it would displace.
 #[test]
@@ -1081,6 +1108,7 @@ fn a_stopped_command_waits_for_healthy_readings() {
     let stopped = Waiting {
         work: Work::Measured {
             expected: Some(GIB),
+            whole: Some(GIB),
             runs_for: None,
             after_stop: true,
         },
@@ -1650,6 +1678,7 @@ fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
     Waiting {
         work: Work::Measured {
             expected: Some(expected),
+            whole: Some(expected),
             runs_for: Some(runs_for),
             after_stop: false,
         },

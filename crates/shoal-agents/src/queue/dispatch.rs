@@ -318,8 +318,9 @@ fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
     let after_stop = oneshot.after_stop;
     match oneshot.work {
         OneShotWork::Review => Work::OneShot { after_stop },
-        OneShotWork::Measured(_) => Work::Measured {
+        OneShotWork::Measured(ref measured) => Work::Measured {
             expected: oneshot.weight,
+            whole: measured.expected(),
             runs_for: oneshot.runs_for,
             after_stop,
         },
