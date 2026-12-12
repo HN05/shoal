@@ -46,7 +46,7 @@ def api(path, *args, data=None):
     return json.loads(output)
 
 
-def existing():
+def label_ids():
     ids, page = {}, 1
     while labels := api(f"repos/{{owner}}/{{repo}}/labels?limit=50&page={page}"):
         ids.update((label["name"], label["id"]) for label in labels)
@@ -65,7 +65,7 @@ def sync(name, colour, exclusive, description, ids):
 
 
 def main():
-    ids = existing()
+    ids = label_ids()
     for label in LABELS:
         print(f"{sync(*label, ids)} {label[0]}")
 
