@@ -19,6 +19,10 @@ pub(super) mod sockets;
 /// serving no API there. A sample waits eight seconds for every runtime.
 const PING_LIMIT: Duration = Duration::from_secs(2);
 
+/// How long the runtime's info may take before Shoal counts the runtime as
+/// rootful, so an API that stops answering holds no poll of the runner up.
+const INFO_LIMIT: Duration = Duration::from_secs(5);
+
 /// A runtime's API on the socket that answered.
 pub(super) struct Engine {
     socket: PathBuf,
@@ -62,7 +66,8 @@ impl Engine {
     }
 
     /// Whom the runtime's containers run as, by the security options its
-    /// info lists. One whose info cannot be read counts as rootful.
+    /// info lists. One whose info cannot be read within [`INFO_LIMIT`]
+    /// counts as rootful.
     pub(super) async fn mode(&self) -> RuntimeMode {
         #[derive(Deserialize)]
         #[serde(rename_all = "PascalCase")]
@@ -70,8 +75,8 @@ impl Engine {
             #[serde(default)]
             security_options: Option<Vec<String>>,
         }
-        match self.get::<Info>("/info").await {
-            Ok(Some(info)) => mode_of(&info.security_options.unwrap_or_default()),
+        match tokio::time::timeout(INFO_LIMIT, self.get::<Info>("/info")).await {
+            Ok(Ok(Some(info))) => mode_of(&info.security_options.unwrap_or_default()),
             _ => RuntimeMode::Rootful,
         }
     }
