@@ -78,7 +78,7 @@ impl Unretried {
     fn message(&self, agent: &crate::agent::Agent, failure: TurnFailure) -> String {
         match self {
             Self::Unfixable => format!(
-                "{agent}'s turn ended with an API error that a retry does not fix; check the agent"
+                "{agent} ended the turn after an API error. Shoal will not retry automatically. Check the agent for details"
             ),
             Self::RetryOff => format!(
                 "{agent}'s turn ended with an API error ({}) and was not retried because \

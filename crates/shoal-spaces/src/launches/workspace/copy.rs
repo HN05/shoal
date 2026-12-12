@@ -32,9 +32,11 @@ impl Spaces {
         let selector =
             match launch.copy.as_ref().and_then(SpaceChoice::named) {
                 Some(selector) => selector.clone(),
-                None => SpaceSelector::Id(caller.space_id.clone().unless_root().context(
-                    "the start was made in no workspace; name the one to copy with --copy",
-                )?),
+                None => {
+                    SpaceSelector::Id(caller.space_id.clone().unless_root().context(
+                        "no current workspace. Specify the source with --copy <workspace>",
+                    )?)
+                }
             };
         let live = (daemon
             .coordination()

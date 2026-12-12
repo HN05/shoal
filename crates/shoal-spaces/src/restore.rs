@@ -93,7 +93,7 @@ impl Spaces {
             .await;
         if removed.saved_no_agent() {
             warnings.push(format!(
-                "{} saved no session of its agent, whose restore starts a new one",
+                "{} has no saved agent session. Shoal will start a new session",
                 removed.name
             ));
         }
@@ -148,7 +148,9 @@ impl Spaces {
     pub async fn removed_space(&self, selector: &SpaceSelector) -> Result<RemovedSpace> {
         (self.removed_spaces().await?.into_iter())
             .find(|removed| selector.given_id() == Some(&removed.space_id))
-            .with_context(|| format!("no restorable space {selector}; shoal restore lists them"))
+            .with_context(|| {
+                format!("cannot restore {selector}. Run shoal restore to list available spaces")
+            })
     }
 
     pub async fn ensure_restorable_by(

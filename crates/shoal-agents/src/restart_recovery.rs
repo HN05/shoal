@@ -369,7 +369,7 @@ impl Agents {
         daemon.alerts().notify_space(&space.name, &space.id,
             AlertKind::RecoveryBlocked,
             format!(
-                "{} stopped{reason}, but its execution {} is not proven stopped: {issue}; Shoal reconciles it once those processes exit, or stop them with shoal stop {}; then run shoal resume {} --execution {}",
+                "{} stopped{reason}. Shoal cannot confirm that execution {} ended ({issue}). Wait for the remaining processes to exit or run shoal stop {}. Then run shoal resume {} --execution {}",
                 record.agent, execution.id, Selector::from(space.number), Selector::from(space.number), execution.id
             ),
         )

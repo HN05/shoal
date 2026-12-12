@@ -130,7 +130,7 @@ fn clear_stopped_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
     if records::conflicts(&tx.state(), &Wanted::sole(ClaimKind::PauseStop)) {
         return Err(Refusal::new(
             Reason::NotReady,
-            "this machine's pause still stops its work and hands its spaces over; shoal unpause works once the handed_over alert says where they went",
+            "Shoal is still stopping work and transferring spaces. Wait for the handed_over alert before running shoal unpause",
         )
         .into());
     }

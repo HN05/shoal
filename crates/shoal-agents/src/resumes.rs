@@ -33,7 +33,7 @@ impl Agents {
             if let Some(agent) = self.interrupted_agent(daemon, &space).await? {
                 ensure!(
                     resume.change.is_none(),
-                    "an interrupted turn continues in its running agent, which keeps its permissions; restart the agent with --permission instead"
+                    "resuming an interrupted turn keeps the agent's current permissions. Use shoal restart with --permission to change them"
                 );
                 return self.continue_turn(&space, agent).await;
             }

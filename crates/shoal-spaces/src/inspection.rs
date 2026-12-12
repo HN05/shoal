@@ -171,7 +171,7 @@ pub async fn read_left(workspace: &Workspace, repo: &Path) -> Result<LeftFiles> 
         Head::Branch(branch) => git::resolve_commit(repo, &git::local_ref(branch), git::run)
             .await
             .with_context(|| {
-                format!("Git no longer knows the worktree, and its branch {branch} is gone")
+                format!("Git no longer lists this worktree and branch {branch} no longer exists")
             })?,
         Head::Commit(at) => at.commit.clone(),
     };

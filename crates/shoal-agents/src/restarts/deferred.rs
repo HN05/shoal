@@ -166,7 +166,7 @@ impl Agents {
         let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
         let agent = match self.restartable_agent(&space).await? {
             Ok((agent, execution)) if !self.runs_as_recorded(&recorded, &execution).await? => {
-                let reason = "the agent it was for no longer runs".to_owned();
+                let reason = "the agent scheduled for restart is no longer running".to_owned();
                 let agent = Some(agent);
                 Err(RestartOutcome::Skipped { agent, reason })
             }

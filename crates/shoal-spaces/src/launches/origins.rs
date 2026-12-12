@@ -133,7 +133,7 @@ pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<O
     urls.dedup_by_key(|url| url_key(url));
     if let [_, _, ..] = urls.as_slice() {
         bail!(
-            "several repositories of other machines have that name: {}; name one by its origin's URL",
+            "multiple repositories on other machines share that name ({}). Specify the repository's origin URL",
             urls.join(", ")
         );
     }

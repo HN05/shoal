@@ -102,7 +102,9 @@ impl Spaces {
         (state, fetches, caller): (&LaunchState, bool, &Caller),
     ) -> Result<Target> {
         let Some(pull) = pull.named() else {
-            anyhow::bail!("--pr needs a number or URL; a terminal picks one without it");
+            anyhow::bail!(
+                "specify a PR number or URL after --pr, or run in a terminal to choose a PR"
+            );
         };
         ensure!(
             creation.branch.is_none() && launch.issue.is_none(),

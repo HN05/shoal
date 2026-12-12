@@ -150,7 +150,7 @@ impl Agents {
         for agent in &saved.agents {
             ensure!(
                 !executions.iter().any(|execution| execution.id == agent.id),
-                "stopped agent {} is active or unknown; stop or reconcile it first",
+                "Shoal cannot confirm that agent {} stopped. Stop the agent or check its processes before continuing",
                 agent.id
             );
         }
@@ -254,7 +254,7 @@ impl Agents {
         let failed = self.failed_launch_of(&space.id).await?;
         failed.with_context(|| {
             format!(
-                "no agent of {} waits for its setup or a restore of its failed start",
+                "no agent in {} is waiting for setup or a retry after a failed start",
                 space.name
             )
         })

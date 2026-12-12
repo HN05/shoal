@@ -65,7 +65,7 @@ pub fn pull_head_settled(
 pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead> {
     let reference = pull.head_ref.clone().with_context(|| {
         format!(
-            "{} comes from a fork, and its forge serves no ref for a fork's head, so Shoal cannot open it",
+            "cannot open {} because the forge provides no Git ref for the fork's head",
             pull.number.selector()
         )
     })?;

@@ -244,10 +244,10 @@ impl Spaces {
         if !options.repair && workspace.state != WorkspaceState::Ready && report.issues.is_empty() {
             report.issues.push(match &workspace.error {
                 Some(error) => format!(
-                    "{error}; to keep the workspace as it is without retrying, accept a failed setup with shoal setup --skip"
+                    "{error}. To keep the workspace without retrying the failed setup, run shoal setup --skip"
                 ),
                 None => format!(
-                    "Workspace is {}; shoal status shows why",
+                    "Workspace state: {}. Run shoal status for details",
                     workspace.state
                 ),
             });
@@ -257,7 +257,10 @@ impl Spaces {
             && report.issues.is_empty()
             && workspace.state == WorkspaceState::Failed
         {
-            report.changes.push("Restored verified worktree to ready; files, branches and resource leases preserved".into());
+            report.changes.push(
+                "The workspace is ready again. Shoal kept its files, branches and resource leases"
+                    .into(),
+            );
         }
         Ok(())
     }
@@ -288,11 +291,11 @@ impl Spaces {
                         ));
                     }
                     Err(refused) => report.issues.push(format!(
-                        "Worktree ownership cannot be verified: {error:#}; reclaim refused: {refused:#}"
+                        "Shoal could not verify worktree ownership ({error:#}) or reclaim the worktree ({refused:#})"
                     )),
                 },
                 Err(error) => report.issues.push(format!(
-                    "Worktree ownership cannot be verified: {error:#}; if {path} is still this workspace's worktree, reclaim it with shoal adopt {path}",
+                    "Shoal could not verify worktree ownership ({error:#}). If {path} still belongs to this workspace, run shoal adopt {path}",
                     path = workspace.path.display()
                 )),
             }
@@ -304,12 +307,12 @@ impl Spaces {
                 report.directory = DirectoryState::Moved;
                 report.moved_to = Some(path.clone());
                 report.issues.push(format!(
-                    "Worktree moved to {}; restore it to the recorded path before using Shoal",
+                    "Shoal found the worktree at {}. Move it back to the recorded path before using this workspace",
                     path.display()
                 ));
             }
             Ok(None) => report.issues.push(
-                "Workspace directory was deleted; the next cleanup sweep or shoal rm forgets the workspace and retains its branch".into(),
+                "The workspace directory is missing. Shoal will remove the workspace record during cleanup or when you run shoal rm. The branch will remain".into(),
             ),
             Err(error) => report
                 .issues
@@ -420,7 +423,7 @@ async fn stop_survivors(
 ) -> Result<Processes> {
     if processes.stop().await? {
         report.changes.push(format!(
-            "Stopped recorded survivors of execution {}",
+            "Stopped remaining processes for execution {}",
             execution.id
         ));
     }
@@ -446,28 +449,28 @@ fn clearable(connected: bool, processes: &Processes, options: ReconcileOptions) 
 fn execution_notes(connected: bool, processes: &Processes) -> Vec<String> {
     let mut notes = Vec::new();
     if connected {
-        notes.push("Execution is connected; not a stale record".into());
+        notes.push("The execution is still connected".into());
     }
     if !connected && processes.wrapper.is_some() {
-        notes.push("Recorded execution wrapper is still alive".into());
+        notes.push("The execution wrapper is still running".into());
     }
     if !processes.owned.is_empty() {
         notes.push(format!(
-            "{} owned process(es) remain",
+            "Processes still running for this execution: {}",
             processes.owned.len()
         ));
     }
     if !processes.launch_recorded {
-        notes.push("Execution has incomplete launch identity; shoal stop asks you to confirm it ended after you check its processes".into());
+        notes.push("Shoal lacks the launch details needed to verify that execution ended. Check for running processes before confirming shoal stop".into());
     }
     if !processes.unreadable.is_empty() {
         notes.push(format!(
-            "{} same-user process environments could not be inspected",
+            "Process environments Shoal could not inspect for this user: {}",
             processes.unreadable.len()
         ));
     }
     if !processes.unverified().is_empty() {
-        notes.push("Unverified process-group survivors require manual inspection; Shoal will not signal them".into());
+        notes.push("Check the remaining processes manually. Shoal cannot verify that they belong to this execution and will leave them running".into());
     }
     notes
 }

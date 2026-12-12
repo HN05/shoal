@@ -240,12 +240,14 @@ impl Spaces {
     /// restore runs.
     pub async fn claim_removed_space(&self, selector: &SpaceSelector) -> Result<RemovedSpace> {
         let id = (selector.given_id().cloned()).with_context(|| {
-            format!("no restorable space {selector}; a removed space has no number, so select it by its ID")
+            format!("cannot restore {selector} by number. Run shoal restore to find the removed space's ID")
         })?;
         self.store
             .write(move |tx| claim(tx, &id))
             .await?
-            .with_context(|| format!("no restorable space {selector}; shoal restore lists them"))
+            .with_context(|| {
+                format!("cannot restore {selector}. Run shoal restore to list available spaces")
+            })
     }
 }
 

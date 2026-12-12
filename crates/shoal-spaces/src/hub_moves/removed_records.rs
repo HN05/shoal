@@ -287,7 +287,7 @@ fn removed_id(selector: &SpaceSelector) -> Result<SpaceId> {
     match selector.given_id() {
         Some(id) => Ok(id.clone()),
         None => bail!(
-            "no restorable space {selector}; a removed space has no number, so select it by its ID"
+            "cannot restore {selector} by number. Run shoal restore to find the removed space's ID"
         ),
     }
 }
