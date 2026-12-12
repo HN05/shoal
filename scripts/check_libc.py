@@ -14,7 +14,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from check_assert_messages import code
+from rust_source import code
 
 ALLOWED = Path(__file__).with_name("libc_uses.toml")
 LISTING = f"scripts/{ALLOWED.name}"

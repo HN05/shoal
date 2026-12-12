@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_assert_messages import code
+from rust_source import code
 from check_table_owners import production_texts
 
 PACKAGE = "shoal-cli"

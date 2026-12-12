@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
+from rust_source import code
 
 SOURCE_DIRECTORIES = ("src/", "tests/")
 
@@ -22,14 +23,6 @@ CONTAINS = re.compile(r"\.\s*contains\s*\(")
 # A comma that ends the condition, where the message's format string follows.
 MESSAGE = re.compile(r",\s*\"")
 CLOSING = {"(": ")", "[": "]", "{": "}"}
-# A line comment, the start of a block comment, a string literal, or a
-# character literal. A lifetime such as `'a` has no closing quote.
-RUST_TOKEN = re.compile(
-    r"//[^\n]*|(?P<block>/\*)"
-    r"|(?<!\w)(?P<string>[bc]?r(?P<hashes>#*)\".*?\"(?P=hashes)"
-    r"|[bc]?\"(?:\\.|[^\"\\])*\")"
-    r"|'(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^'\\\n])'",
-    re.DOTALL)
 
 
 @dataclass(frozen=True, order=True)
@@ -39,37 +32,6 @@ class Problem:
 
     def __str__(self):
         return f"{self.path}:{self.line}: `assert!` over `.contains(` {REASON}"
-
-
-def blank(text):
-    """*text* with everything but its line breaks as spaces, so that offsets
-    and line numbers stay."""
-    return re.sub(r"[^\n]", " ", text)
-
-
-def code(source):
-    """Rust *source* with its comments blanked and each string literal left
-    as an empty `""` of the same length, keeping offsets and line numbers."""
-    parts, at = [], 0
-    while token := RUST_TOKEN.search(source, at):
-        parts.append(source[at:token.start()])
-        end = block_comment_end(source, token.end()) if token.group("block") else token.end()
-        text = source[token.start():end]
-        parts.append('"' + blank(text[1:-1]) + '"' if token.group("string") else blank(text))
-        at = end
-    parts.append(source[at:])
-    return "".join(parts)
-
-
-def block_comment_end(source, at):
-    """The offset past the end of the Rust block comment whose `/*` ends
-    at *at*; Rust nests block comments."""
-    depth = 1
-    for mark in re.finditer(r"/\*|\*/", source[at:]):
-        depth += 1 if mark.group(0) == "/*" else -1
-        if depth == 0:
-            return at + mark.end()
-    return len(source)
 
 
 def arguments(text, start):

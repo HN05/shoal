@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_stored_json import executable, is_schema, rust_literals, sources
+from check_stored_json import executable, is_schema, sources
+from rust_source import rust_literals
 
 COLUMNS = Path(__file__).with_name("state_columns.toml")
 # The names of the columns that hold where a row stands.

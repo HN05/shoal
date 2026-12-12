@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_assert_messages import blank, code
+from rust_source import blank, code
 from check_table_owners import TEST_ONLY, block_end, production_texts
 
 ALLOWED = Path(__file__).with_name("process_globals.toml")

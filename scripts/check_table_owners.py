@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_stored_json import executable, is_schema, rust_literals, sources
+from check_stored_json import executable, is_schema, sources
+from rust_source import blank, rust_literals
 from check_transitions import declarations
 
 OWNERS = Path(__file__).with_name("table_owners.toml")
@@ -77,11 +78,6 @@ class Write:
     table: str
     path: str
     line: int
-
-
-def blank(text):
-    """*text* with everything but its line breaks as spaces."""
-    return re.sub(r"[^\n]", " ", text)
 
 
 def writes(sql):

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
+from rust_source import blank, rust_literals
 
 # A path, relative to the workspace root, that holds a schema's migrations,
 # their tests or their fixtures.
@@ -61,18 +62,6 @@ SQL_QUOTED = re.compile(
     r"|\[(?:(?P<bracketed>\w+)\]|[^\]]*(?:\]|$))"
     r"|--[^\n]*|/\*.*?(?:\*/|$)",
     re.DOTALL)
-# A Rust line comment, the start of a block comment, or a literal with its
-# body as group `raw` or `text`.
-RUST_TOKEN = re.compile(
-    r"//[^\n]*|(?P<block>/\*)"
-    r"|(?<!\w)[bc]?r(?P<hashes>#*)\"(?P<raw>.*?)\"(?P=hashes)"
-    r"|(?<!\w)[bc]?\"(?P<text>(?:\\.|[^\"\\])*)\""
-    r"|'(?:\\.|[^'\\\n])'",
-    re.DOTALL)
-# A line continuation takes the whitespace that starts the next line with it.
-RUST_ESCAPE = re.compile(r"\\(\n\s*|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)", re.DOTALL)
-# What the escapes that stand for no character of their own stand for.
-RUST_ESCAPED = {"n": "\n", "r": "\r", "t": "\t", "0": "\0"}
 
 
 @dataclass(frozen=True, order=True)
@@ -86,19 +75,13 @@ class Problem:
         return f"{self.path}:{self.line}: `{self.function}` {self.reason}"
 
 
-def blank(match):
-    """*match*'s text with everything but its line breaks as spaces, so that
-    offsets and line numbers stay."""
-    return re.sub(r"[^\n]", " ", match.group(0))
-
-
 def executable(sql):
     """*sql* with its strings and comments blanked, and each quoted
     identifier that is a word left as that word, since SQLite calls
     `"json_extract"(...)` as it calls `json_extract(...)`."""
     def unquoted(match):
         name = match.group("name") or match.group("backticked") or match.group("bracketed")
-        return f" {name} " if name else blank(match)
+        return f" {name} " if name else blank(match.group(0))
     return SQL_QUOTED.sub(unquoted, sql)
 
 
@@ -150,58 +133,6 @@ def operators(code, sql, statement):
     keyword = statement or SQL_KEYWORD.search(code)
     return [match for match in OPERATOR.finditer(code)
             if keyword or match.group(1) == "->>" or SQL_OPERAND.match(sql, match.end())]
-
-
-def rust_literals(source):
-    """(text, offsets) of each string literal in Rust *source*, outside
-    comments: its text with each escape decoded, and the offset in *source*
-    of each character of that text."""
-    at = 0
-    while token := RUST_TOKEN.search(source, at):
-        at = token.end()
-        if token.group("block"):
-            at = block_comment_end(source, at)
-        elif token.group("raw") is not None:
-            start = token.start("raw")
-            yield token.group("raw"), range(start, token.end("raw"))
-        elif token.group("text") is not None:
-            yield decoded(token.group("text"), token.start("text"))
-
-
-def block_comment_end(source, at):
-    """The offset past the end of the Rust block comment whose `/*` ends
-    at *at*; Rust nests block comments."""
-    depth = 1
-    for mark in re.finditer(r"/\*|\*/", source[at:]):
-        depth += 1 if mark.group(0) == "/*" else -1
-        if depth == 0:
-            return at + mark.end()
-    return len(source)
-
-
-def decoded(body, start):
-    """(text, offsets) of the body of a Rust string literal at *start*."""
-    text, offsets, at = [], [], 0
-    for escape in RUST_ESCAPE.finditer(body):
-        text.append(body[at:escape.start()])
-        offsets.extend(range(start + at, start + escape.start()))
-        character = escaped(escape.group(1))
-        text.append(character)
-        offsets.extend([start + escape.start()] * len(character))
-        at = escape.end()
-    text.append(body[at:])
-    offsets.extend(range(start + at, start + len(body)))
-    return "".join(text), offsets
-
-
-def escaped(code):
-    """The text the Rust escape `\\{code}` stands for: one character, or
-    none for a line continuation."""
-    if code[0] == "\n":
-        return ""
-    if code[0] in "xu" and len(code) > 1:
-        return chr(int(code.strip("xu{}").replace("_", ""), 16))
-    return RUST_ESCAPED.get(code, code)
 
 
 def file_problems(path, text):
