@@ -12,7 +12,7 @@ use tokio::{
     time::Instant,
 };
 
-use super::decide::{self, Followed};
+use super::decide::{self, Followed, Standing};
 use super::records;
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 use waiting::{Waiting, waiting};
@@ -71,22 +71,14 @@ impl Hub {
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| {
-                let Some(entry) = records::entry_of(&tx.state(), &space) else {
-                    return Ok(Some(BidOutcome::Lost));
-                };
-                match entry.grant {
-                    None => Ok(None),
-                    Some(grant) if grant.machine == machine => {
-                        let task = records::claim_at(
-                            tx,
-                            &space,
-                            &machine,
-                            entry.task.blocker_revision(),
-                            now,
-                        )?;
+                let entry = records::entry_of(&tx.state(), &space);
+                match decide::standing(entry.as_ref(), &machine) {
+                    Standing::Open => Ok(None),
+                    Standing::Lost => Ok(Some(BidOutcome::Lost)),
+                    Standing::Granted { revision } => {
+                        let task = records::claim_at(tx, &space, &machine, revision, now)?;
                         Ok(Some(won_or_lost(task)))
                     }
-                    Some(_) => Ok(Some(BidOutcome::Lost)),
                 }
             })
             .await
@@ -146,7 +138,8 @@ impl Hub {
         if !windows.contains_key(space) {
             return Ok(None);
         }
-        let Some(entry) = self.pool_entry(space).await? else {
+        let entry = self.pool_entry(space).await?;
+        let Some(entry) = entry.filter(decide::takes_bids) else {
             answer(windows.remove(space), None, None);
             return Ok(None);
         };

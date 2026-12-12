@@ -12,9 +12,9 @@ use shoal_protocol::{
 };
 
 use super::{
-    Followed, RecordJob, Settle, SettleJob, admits, followed, following_machine,
+    Followed, RecordJob, Settle, SettleJob, Standing, admits, followed, following_machine,
     forgotten_without_hub, offers, record_job, replayed_by, runs_following, settle, settle_job,
-    started_now, starting_machine,
+    standing, started_now, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -646,4 +646,30 @@ fn only_the_machine_that_runs_a_copy_s_source_now_may_run_the_copy() {
     assert!(!runs_following(Some(&Followed::Pooled), &desk));
     assert!(runs_following(Some(&Followed::Gone), &server));
     assert!(runs_following(None, &server));
+}
+
+#[test]
+fn a_bid_stands_open_only_on_a_waiting_task_that_takes_bids() {
+    let desk = "desk".to_owned().into();
+    let laptop = "laptop".to_owned().into();
+    let waiting = entry("waiting", false);
+    assert_eq!(standing(Some(&waiting), &desk), Standing::Open);
+    let granted = entry("granted", true);
+    let revision = granted.task.blocker_revision();
+    assert_eq!(
+        standing(Some(&granted), &desk),
+        Standing::Granted { revision }
+    );
+    assert_eq!(standing(Some(&granted), &laptop), Standing::Lost);
+    assert_eq!(standing(None, &desk), Standing::Lost);
+}
+
+#[test]
+fn a_bid_on_a_stopped_task_loses() {
+    let stopped = PoolEntry {
+        stopped: true,
+        ..entry("stopped", false)
+    };
+    let desk = "desk".to_owned().into();
+    assert_eq!(standing(Some(&stopped), &desk), Standing::Lost);
 }
