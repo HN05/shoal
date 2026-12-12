@@ -15,7 +15,7 @@ use super::super::{
     restore::PackageInput,
     scope::{Caller, Need, Scoped, confine_target},
     spaces::MovePacking,
-    target_checks::{AgentEvent, Checked, TargetCheck},
+    target_checks::{AgentEvent, Checked, LifecycleEvent, TargetCheck},
 };
 use crate::{
     protocol::{self, Body, QueuedLaunches, RemovalMethod, Response},
@@ -435,13 +435,11 @@ async fn import_streamed(
 impl Checked for RemovalMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::CheckStop { .. }
-            | Self::CheckRemoval { .. }
-            | Self::RemoveSpace { .. }
-            | Self::StartRemoval { .. }
-            | Self::AbsorbSpace(..)
-            | Self::CopySpace { .. }
-            | Self::ExportMovingSpace { .. }
+            Self::CheckRemoval { .. }|Self::RemoveSpace { .. }|Self::StartRemoval { .. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Remove)),
+            Self::AbsorbSpace(request) => Some(TargetCheck::Lifecycle(LifecycleEvent::Absorb {force:request.force})),
+            Self::ExportMovingSpace { again,.. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Move {again:*again})),
+            Self::RestoreSpace { .. } => Some(TargetCheck::Lifecycle(LifecycleEvent::Restore)),
+            Self::CheckStop{..}|Self::CopySpace { .. }
             | Self::EndMovedSpace { .. }
             | Self::AbandonMove { .. }
             | Self::DeliverMove { .. }
@@ -456,7 +454,6 @@ impl Checked for RemovalMethod {
             | Self::RemovedSpaces
             | Self::RemovedSpace { .. }
             | Self::LocateRemovedSpace { .. }
-            | Self::RestoreSpace { .. }
             | Self::DropRestoredSessions { .. }
             | Self::ExportRemovedSpace { .. }
             | Self::TakenRecords { .. }

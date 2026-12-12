@@ -77,6 +77,7 @@ impl Spaces {
             .absorber(&target, request.into.as_ref(), caller)
             .await?;
         self.ensure_outside(&target, &into).await?;
+        shoal_protocol::target_checks::LifecycleEvent::Receive.judge(&into).require()?;
         let forced = self.ensure_done(&target, request.force).await?;
         self.ensure_settled(&target, &into).await?;
         let code = self.code_of(daemon, &target, &into, request.force).await?;
@@ -114,10 +115,26 @@ impl Spaces {
         parties: &Parties,
         work: impl Future<Output = Result<T>>,
     ) -> Result<T> {
+        let source = parties.target.clone();
+        let into = parties.into.id.clone();
+        let forced = parties.forced;
+        let check = move |db: &shoal_store::Read<'_>| {
+            let state=db.state();
+            let done = crate::spaces::done::recorded(state,&source.id).is_some();
+            shoal_protocol::target_checks::lifecycle::absorb_done(&source,done,forced)?;
+            for id in [&source.id,&into] {
+                ensure!(shoal_store::spaces::exists(state,id),"space {id} was removed meanwhile");
+                if let Some(row)=shoal_store::spaces::workspace_row(state,id) {
+                    ensure!(shoal_protocol::target_checks::lifecycle::reservable(row.state,false),"workspace {id} is {}",row.state);
+                }
+            }
+            Ok(())
+        };
         let Some(target) = parties.target.to_workspace() else {
+            self.store.read(check).await?;
             return work.await;
         };
-        let reserved = (self.reserve_lifecycle(&target.id, WorkspaceState::Updating)).await?;
+        let reserved = self.reserve_checked(&target.id,WorkspaceState::Updating,Default::default(),check).await?;
         let done = work.await;
         (self.release_lifecycle(reserved, target.error.clone())).await?;
         done
@@ -189,11 +206,7 @@ impl Spaces {
         if self.done_at_head(target).await? {
             return Ok(false);
         }
-        ensure!(
-            force,
-            "not done: {}; finish the work with shoal done first, or pass --force to stop its agent and absorb it as it is",
-            target.label()
-        );
+        shoal_protocol::target_checks::lifecycle::absorb_done(target,false,force)?;
         Ok(true)
     }
 

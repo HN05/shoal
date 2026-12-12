@@ -1,5 +1,6 @@
 //! Removal records: what `shoal restore` needs to reopen a space, kept
 //! until the record expires.
+use shoal_protocol::target_checks::lifecycle::{restore,RestoreStatus};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
@@ -260,7 +261,7 @@ impl Spaces {
 fn restorable(state: &State, now: UnixTime) -> Vec<RemovedSpace> {
     let present = present(state);
     let mut removed = row::newest_first(state);
-    removed.retain(|removed| removed.expires_at > now && !present.contains(&removed.space_id));
+    removed.retain(|removed| restore(removed, present.contains(&removed.space_id),now)==RestoreStatus::Available);
     removed
 }
 
@@ -269,7 +270,7 @@ pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
     let present = present(state);
     let now = UnixTime::now();
     (removed_spaces::all(state))
-        .filter(|removed| removed.expires_at > now && !present.contains(&removed.space_id))
+        .filter(|removed| restore(removed, present.contains(&removed.space_id),now)==RestoreStatus::Available)
         .map(|removed| removed.space_id.clone())
         .collect()
 }
@@ -397,10 +398,8 @@ pub fn stored(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
 /// The record of `id` a restore can open: one that has not expired, of a
 /// space this machine does not have.
 fn find(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
-    if shoal_store::spaces::exists(state, id) {
-        return None;
-    }
-    row::read(state, id).filter(|removed| removed.expires_at > UnixTime::now())
+    let live = shoal_store::spaces::exists(state,id);
+    row::read(state,id).filter(|record|restore(record,live,UnixTime::now())==RestoreStatus::Available)
 }
 
 #[cfg(test)]

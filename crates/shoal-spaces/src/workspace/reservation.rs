@@ -170,10 +170,21 @@ impl Spaces {
         state: WorkspaceState,
         rules: RemovalRules,
     ) -> Result<Reservation> {
+        self.reserve_checked(id, state, rules, |_| Ok(())).await
+    }
+
+    pub(crate) async fn reserve_checked(
+        &self,
+        id: &SpaceId,
+        state: WorkspaceState,
+        rules: RemovalRules,
+        check: impl FnOnce(&Read<'_>)->Result<()>+Send+'static,
+    ) -> Result<Reservation> {
         let (id, abandon) = (id.to_owned(), self.abandoned());
         let records = self.records.clone();
         self.store
             .write(move |tx| {
+                check(&tx.read())?;
                 if rules.unattended {
                     let current = crate::spaces::snapshot::state(&tx.read(), &*records, &id)?;
                     shoal_protocol::target_checks::cleanup::require_unclaimed(&current)?;
@@ -223,13 +234,8 @@ fn reservable_from(
         super::branch_change::ensure_unchanging(db.state(), id)?;
     }
     store::ensure_no_pending_move(db.state(), id)?;
-    let mut from = vec![WorkspaceState::Ready, WorkspaceState::Failed];
-    // Setup registers its execution as it reserves the workspace, so none
-    // recorded means none started.
-    if rules.awaiting_setup && crate::executions::execution_count(db.state(), id, None) == 0 {
-        from.push(WorkspaceState::Preparing);
-    }
-    Ok(from)
+    let awaiting_setup=rules.awaiting_setup && crate::executions::execution_count(db.state(),id,None)==0;
+    Ok(WorkspaceState::ALL.iter().copied().filter(|state| shoal_protocol::target_checks::lifecycle::reservable(*state,awaiting_setup)).collect())
 }
 
 fn held_by_another(current: WorkspaceState) -> anyhow::Error {

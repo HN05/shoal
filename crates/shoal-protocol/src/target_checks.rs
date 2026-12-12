@@ -1,4 +1,6 @@
 pub mod cleanup;
+pub mod lifecycle;
+pub use lifecycle::LifecycleEvent;
 mod agents;
 pub use agents::{AgentEvent, bulk_stop, restartable, resume};
 mod completion;
@@ -48,6 +50,7 @@ pub enum TargetCheck {
     RunningSpace,
     Completion(CompletionEvent),
     Agent(AgentEvent),
+    Lifecycle(LifecycleEvent),
     HeldSpace,
     MarkedSpace,
     StackedWorkspace,
@@ -115,7 +118,7 @@ impl TargetCheck {
             | Self::LinkingSpace
             | Self::LinkingWorkspace
             | Self::CheckpointedWorkspace
-            | Self::Agent(_)
+            | Self::Lifecycle(_) | Self::Agent(_)
             | Self::Completion(_) => true,
         }
     }
@@ -143,6 +146,7 @@ impl TargetCheck {
             Self::LinkingWorkspace => workspace(space, |w| linking(w.state)),
             Self::CheckpointedWorkspace => workspace(space, |w| checkpointed(w.state)),
             Self::RunningSpace => present(space.space_state.live()),
+            Self::Lifecycle(event) => event.judge(space),
             Self::Agent(event) => event.judge(space),
             Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),
