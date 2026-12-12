@@ -44,6 +44,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
             estimate: None,
         }),
         weight: None,
+        footprint: None,
         runs_for: None,
         requested_at: shoal_protocol::time::UnixTime::from_seconds(10),
         after_stop: false,

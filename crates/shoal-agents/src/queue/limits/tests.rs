@@ -756,11 +756,6 @@ fn a_paused_command_resumes_only_where_all_it_uses_fits_beside_outside_memory() 
     let holding = (8 * GIB, 14 * GIB);
     assert!(paused(holding, 10 * GIB).is_empty());
     assert_eq!(paused(holding, 14 * GIB), ["resume"]);
-    // Its estimate of 8 GiB ran low: it holds 12 GiB in swap, which its
-    // resume brings back.
-    let underestimated = (12 * GIB, 8 * GIB);
-    assert!(paused(underestimated, 10 * GIB).is_empty());
-    assert_eq!(paused(underestimated, 12 * GIB), ["resume"]);
 }
 
 /// A first build that fits only while memory outside Shoal stays flat

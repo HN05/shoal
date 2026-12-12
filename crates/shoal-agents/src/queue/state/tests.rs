@@ -55,6 +55,7 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     assert_eq!(waiting.id, id);
     assert!(matches!(waiting.work, OneShotWork::Measured(_)));
     assert_eq!(waiting.weight, Some(7 * GIB));
+    assert_eq!(waiting.footprint, Some(8 * GIB));
     let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
     assert!(admitted.paused);
     assert_eq!(queue.paused_swap(), 5 * GIB);
@@ -63,6 +64,8 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     admission.using(GIB, 9 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.weight, Some(9 * GIB));
+    // All it uses is what it holds, in RAM and swap, past its estimate.
+    assert_eq!(waiting.footprint, Some(10 * GIB));
 
     assert_eq!(queue.admit_oneshot(&id), Some(true));
     assert_eq!(

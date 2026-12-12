@@ -239,6 +239,24 @@ impl OneShot {
         let expected = measured.expected().unwrap_or(0);
         Some((expected.saturating_sub(self.using)).max(self.swapped))
     }
+
+    /// All a command or seed build uses once it runs: its estimate, none
+    /// while that is unknown, and a paused command at least what it holds
+    /// in RAM and in swap.
+    fn footprint(&self) -> Option<u64> {
+        let OneShotWork::Measured(measured) = &self.work else {
+            return None;
+        };
+        if !self.pause_state.paused() {
+            return measured.expected();
+        }
+        let holds = self.using.saturating_add(self.swapped);
+        Some(
+            measured
+                .expected()
+                .map_or(holds, |expected| expected.max(holds)),
+        )
+    }
 }
 
 /// The idle agents admission passes displaced, which the idle sweep puts
@@ -409,6 +427,9 @@ pub struct WaitingOneShot {
     /// The bytes admission weighs a command or seed build at, none while
     /// its estimate is unknown.
     pub weight: Option<u64>,
+    /// All a command or seed build uses once it runs, which a paused
+    /// command's `weight` leaves what it holds out of.
+    pub footprint: Option<u64>,
     /// How long a command or seed build is expected to take, or a paused
     /// one has left of that, none while that is unknown.
     pub runs_for: Option<Duration>,
@@ -784,6 +805,7 @@ impl AgentQueue {
                 serving: run.serving.clone(),
                 work: run.work.clone(),
                 weight: run.weight(),
+                footprint: run.footprint(),
                 runs_for: run.runs_for(),
                 requested_at: run.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
