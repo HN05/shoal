@@ -463,7 +463,8 @@ impl Runner {
             }
             Backend::Container { docker_host, reach } => {
                 let reaches = (*reach, reached);
-                let containers = self.job_containers(daemon, claim, docker_host.clone(), reaches);
+                let containers =
+                    self.job_containers(daemon, (claim, job), docker_host.clone(), reaches);
                 let containers = containers.await?;
                 let backend = JobBackend::Container(&containers);
                 self.forge_job_command(claim, job, &labels, backend).await
@@ -504,20 +505,23 @@ impl Runner {
         Ok(command)
     }
 
-    /// The containers of `claim`'s job on the runtime at `docker_host`,
+    /// The containers of `claim`'s `job` on the runtime at `docker_host`,
     /// labelled with the job's space as this daemon's, with what `reach`
     /// gives them of the job's workspace and of `jobserver`.
     async fn job_containers(
         &self,
         daemon: &dyn Daemon,
-        claim: &Claimed<'_>,
+        (claim, job): (&Claimed<'_>, &QueuedJob),
         docker_host: String,
         (reach, jobserver): (Reach, Option<&Path>),
     ) -> Result<JobContainers> {
         let owner = ContainerOwner::of_state(&self.paths.state);
         let (mounts, env) = match reach {
             Reach::Nothing => (Vec::new(), Vec::new()),
-            Reach::Workspace => workspace_reach(daemon, claim.workspace()?, jobserver).await?,
+            Reach::Workspace => {
+                let fork = self.runs_fork(claim.forge, job).await;
+                (self.workspace_reach(daemon, claim.workspace()?, (fork, jobserver))).await?
+            }
         };
         Ok(JobContainers {
             image: claim.runner.default_image.clone(),
@@ -619,34 +623,11 @@ async fn discard_claimed_space(daemon: &dyn Daemon, id: &SpaceId) {
     }
 }
 
-/// What a job's containers get of its `workspace`: the directories of the
-/// host it uses, and the variables a host job's steps get, which reach no
-/// container through the runner's own environment, `jobserver` among them.
-/// The `PATH` prefix goes, since it prefixes the host's `PATH`.
-async fn workspace_reach(
-    daemon: &dyn Daemon,
-    workspace: &Workspace,
-    jobserver: Option<&Path>,
-) -> Result<(Vec<PathBuf>, Vec<(String, String)>)> {
-    let mounts = daemon
-        .workspaces()
-        .workspace_directories(&workspace.id)
-        .await?;
-    let mut env = daemon
-        .workspaces()
-        .workspace_environment(&workspace.id)
-        .await?;
-    env.remove(env::PATH_PREFIX);
-    env.extend(job_env(workspace, jobserver));
-    env.extend(preset_job_environment(daemon, workspace).await?);
-    Ok((mounts, env.into_iter().collect()))
-}
-
 /// The variables the presets of the job workspace `workspace` give its job
 /// where `[env]` does not set them. They reach the steps through the
 /// runner's own environment, which a workflow's `env` replaces on both
 /// forges, unlike the variables [`job_env`] gives the runner.
-async fn preset_job_environment(
+pub(super) async fn preset_job_environment(
     daemon: &dyn Daemon,
     workspace: &Workspace,
 ) -> Result<BTreeMap<String, String>> {
@@ -714,7 +695,7 @@ async fn copy_installation(installation: &Installation) -> Result<()> {
 /// besides the runner's own environment. With them, a job's steps find
 /// their workspace, tell that they run on Shoal and reach the fifo of the
 /// `jobserver` they run under.
-fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(String, String)> {
+pub(super) fn job_env(workspace: &Workspace, jobserver: Option<&Path>) -> Vec<(String, String)> {
     let mut env = vec![
         (
             env::WORKSPACE_PATH.into(),

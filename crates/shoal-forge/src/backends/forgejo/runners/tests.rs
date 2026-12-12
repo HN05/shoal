@@ -3,6 +3,7 @@ use std::path::Path;
 use serde_json::json;
 
 use super::*;
+use crate::ci::runner::JobMount;
 use crate::ci::runs::JobShapes;
 use shoal_forge_types::{numbers::PullNumber, raw::HttpMethod};
 
@@ -69,6 +70,13 @@ fn a_run_names_the_pr_or_branch_whose_ref_serves_its_commit() {
         }
     );
     assert_eq!(read.reference.as_deref(), Some("refs/pull/12/head"));
+    assert!(!read.fork);
+    let fork = run(
+        "pull_request",
+        json!({"number": 12, "pull_request": {"number": 12, "head": {"sha": "def456",
+            "repo": {"full_name": "someone/repo"}}, "base": {"repo": {"full_name": "team/repo"}}}}),
+    );
+    assert!(job_run(&repo(), &fork).unwrap().fork);
 
     let mut target = run(
         "pull_request",
@@ -284,7 +292,14 @@ fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
         image: "rust:1".into(),
         docker_host: "unix:///run/user/1000/docker.sock".into(),
         labels: vec![("shoal.space".into(), "s1".into())],
-        mounts: vec!["/work/ci rust".into(), "/caches/[cargo]".into()],
+        mounts: vec![
+            JobMount::at_host_path("/work/ci rust".into()),
+            JobMount::at_host_path("/caches/[cargo]".into()),
+            JobMount {
+                source: "/work/jobs/1/cargo-home".into(),
+                target: "/caches/cargo-home".into(),
+            },
+        ],
         env: vec![("SHOAL_WORKSPACE_PATH".into(), "/work/ci rust".into())],
     };
     let launch = JobLaunch {
@@ -306,13 +321,15 @@ fn a_workspace_s_container_job_mounts_its_directories_and_gets_its_variables() {
     assert!(
         config.contains(
             "  options: \"--label 'shoal.space=s1' --volume '/work/ci rust:/work/ci rust' \
-             --volume '/caches/[cargo]:/caches/[cargo]'\"\n"
+             --volume '/caches/[cargo]:/caches/[cargo]' \
+             --volume /work/jobs/1/cargo-home:/caches/cargo-home\"\n"
         ),
         "{config}"
     );
     assert!(
         config.contains(
-            "  valid_volumes:\n    - \"/work/ci rust\"\n    - \"/caches/\\\\[cargo\\\\]\"\n"
+            "  valid_volumes:\n    - \"/work/ci rust\"\n    - \"/caches/\\\\[cargo\\\\]\"\n    \
+             - \"/work/jobs/1/cargo-home\"\n"
         ),
         "{config}"
     );

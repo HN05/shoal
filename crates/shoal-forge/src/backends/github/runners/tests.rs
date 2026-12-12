@@ -67,6 +67,10 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
     );
 }
 
+fn repo() -> ForgeRepo {
+    ForgeRepo::parse("https://github.com/team/repo").unwrap()
+}
+
 fn run(event: &str, pulls: Value, branch: Value) -> Value {
     json!({
         "id": 30, "event": event, "head_sha": "abc123", "head_branch": branch,
@@ -76,8 +80,12 @@ fn run(event: &str, pulls: Value, branch: Value) -> Value {
 }
 
 #[test]
-fn a_run_names_its_pr_or_branch_and_a_forks_pr_only_its_commit() {
-    let pull = job_run(&run("pull_request", json!([{"number": 12}]), json!("fix"))).unwrap();
+fn a_run_names_its_pr_or_branch_and_a_forks_pr_only_its_commit_and_that_it_is_a_fork() {
+    let pull = job_run(
+        &repo(),
+        &run("pull_request", json!([{"number": 12}]), json!("fix")),
+    )
+    .unwrap();
     assert_eq!(
         pull.url.url(),
         "https://github.com/team/repo/actions/runs/30"
@@ -97,20 +105,24 @@ fn a_run_names_its_pr_or_branch_and_a_forks_pr_only_its_commit() {
         json!([{"number": 12}]),
         json!("main"),
     );
-    let target = job_run(&target).unwrap();
+    let target = job_run(&repo(), &target).unwrap();
     assert_eq!(
         (target.trigger, target.reference),
         (Trigger::Other, None),
         "a run at the base branch's commit is no run of the PR's head"
     );
-    let fork = job_run(&run("pull_request", json!([]), json!("fix"))).unwrap();
+    let mut fork = run("pull_request", json!([]), json!("fix"));
+    fork["head_repository"] = json!({"full_name": "someone/repo"});
+    let fork = job_run(&repo(), &fork).unwrap();
     assert_eq!((fork.trigger, fork.reference), (Trigger::Other, None));
-    let push = job_run(&run("push", json!([]), json!("main"))).unwrap();
+    assert!(fork.fork);
+    assert!(!pull.fork);
+    let push = job_run(&repo(), &run("push", json!([]), json!("main"))).unwrap();
     assert_eq!(
         (push.trigger, push.reference),
         (Trigger::Branch("main".into()), None)
     );
-    let schedule = job_run(&run("schedule", json!([]), json!("main"))).unwrap();
+    let schedule = job_run(&repo(), &run("schedule", json!([]), json!("main"))).unwrap();
     assert_eq!(schedule.trigger, Trigger::Other);
 }
 

@@ -12,6 +12,7 @@ fn only_a_run_on_the_known_default_branch_is_on_it() {
         commit: "abc".into(),
         trigger,
         reference: None,
+        fork: false,
     };
     let main = run(Trigger::Branch("main".into()));
     assert!(on_branch(&main, Some("main")));

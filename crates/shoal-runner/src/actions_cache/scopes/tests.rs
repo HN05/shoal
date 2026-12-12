@@ -15,6 +15,7 @@ fn run(trigger: Trigger, reference: Option<&str>) -> JobRun {
         commit: "a".repeat(40).into(),
         trigger,
         reference: reference.map(str::to_owned),
+        fork: false,
     }
 }
 

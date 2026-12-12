@@ -616,6 +616,27 @@ workflow's `env` replaces that on both forges, so a workflow can still turn
 it off. Forgejo's `runner.envs` would replace that `env`, and GitHub's
 `GITHUB_ENV` would override it.
 
+### Cargo in containers
+
+Cargo's fingerprints of dependencies record their sources' absolute paths,
+which lie under `CARGO_HOME`. An image keeps its own `CARGO_HOME` inside each
+container, so every job would download the crates again. So the preset gives
+a seed build in an image and the `[shoal, docker]` jobs one `CARGO_HOME`, a
+shared cache mounted at its host path. Their dependencies' fingerprints then
+match, and Cargo's download lock keeps concurrent jobs apart. Workspaces on
+the host keep their own `CARGO_HOME`, whose sources their own builds already
+name.
+
+Cargo writes that directory whenever it downloads a crate. A job of a fork's
+PR runs code nobody reviewed, so it gets its own copy of the directory,
+mounted at the same path, rather than a read-only mount it could not
+download into. It gets the copy whatever its `CARGO_HOME`, which a fork's
+config could point elsewhere while the shared cache stays mounted. It never
+writes the sources the repository's own jobs read. Shoal asks the forge
+whether a job's run is a fork's when it claims the job, so a job queued
+before an update is judged as any other, and a failed read counts as a
+fork's.
+
 ### Caches independent of the path
 
 Go trims paths. ccache takes the workspace as its base directory. Zig shares

@@ -739,6 +739,7 @@ fn a_waiting_entry_takes_the_seed_wait_of_its_revision_and_place() {
             commit: "abc".into(),
             trigger: Trigger::Other,
             reference: None,
+            fork: false,
         },
         space_ids: Vec::new(),
         default_branch: false,

@@ -104,6 +104,15 @@ pub fn render_seed_environment(
     render_environment(values, fields, caches, None)
 }
 
+/// `values` with each `{cache.NAME}` placeholder replaced by that cache's
+/// directory in `caches`, as for work that names no workspace path.
+pub fn render_cache_placeholders(
+    values: &BTreeMap<String, String>,
+    caches: &BTreeMap<String, PathBuf>,
+) -> BTreeMap<String, OsString> {
+    render_environment(values, Vec::new(), caches, None)
+}
+
 fn workspace_fields<'a>(
     directory: &'a str,
     path: &'a Path,

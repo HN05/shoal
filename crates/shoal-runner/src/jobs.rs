@@ -38,6 +38,7 @@ pub(crate) mod passed_over;
 mod passes;
 mod pooled;
 mod queue;
+mod reach;
 pub(crate) mod registration;
 mod reports;
 pub(crate) mod reruns;
