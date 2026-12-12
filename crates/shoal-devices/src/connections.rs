@@ -72,7 +72,12 @@ impl OpenConnection {
         loop {
             let deadline = *self.deadline.borrow_and_update();
             tokio::select! {
-                () = tokio::time::sleep_until(deadline) => return,
+                () = tokio::time::sleep_until(deadline) => {
+                    // A renewal may have come as the old deadline passed.
+                    if !self.deadline.has_changed().unwrap_or(false) {
+                        return;
+                    }
+                }
                 changed = self.deadline.changed() => {
                     if changed.is_err() {
                         return std::future::pending().await;

@@ -79,3 +79,39 @@ fn a_closed_connection_is_no_longer_renewed() {
             .is_err()
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_renewal_as_the_old_deadline_passes_keeps_the_connection() {
+    // Each round makes the renewal and the old deadline ready at once, which
+    // the wait sees in either order.
+    for _ in 0..16 {
+        let connections = Connections::default();
+        let key = ConnectionKey::generate();
+        let mut open = connections
+            .open(key.clone(), &checked("phone", MINUTES_15))
+            .unwrap();
+        let mut waiting = std::pin::pin!(open.expired());
+        assert!(futures_poll(&mut waiting).await.is_pending());
+
+        connections
+            .renew(&key, &checked("phone", MINUTES_15 * 2))
+            .unwrap();
+        tokio::time::advance(MINUTES_15 + Duration::from_secs(1)).await;
+
+        let renewed = tokio::time::timeout(MINUTES_15 / 2, &mut waiting).await;
+        assert!(
+            renewed.is_err(),
+            "the renewed connection expired at its old deadline"
+        );
+    }
+}
+
+/// `future` polled once.
+async fn futures_poll<F: std::future::Future + Unpin>(
+    future: &mut F,
+) -> std::task::Poll<F::Output> {
+    std::future::poll_fn(|context| {
+        std::task::Poll::Ready(std::pin::Pin::new(&mut *future).poll(context))
+    })
+    .await
+}
