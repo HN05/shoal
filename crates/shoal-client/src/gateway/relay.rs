@@ -65,9 +65,13 @@ pub(crate) fn relay_url(gateway: &WebUrl) -> String {
 
 /// A connection through the gateway of `session`'s device.
 pub(crate) async fn open(session: Arc<Session>) -> Result<Relayed> {
-    let (gateway, access, expires_at) = session.access().await?;
-    let mut socket = session.web().socket(&relay_url(&gateway)).await?;
-    socket.send(Sent::Token(access)).await?;
+    let (gateway, access, expires_at) = session.access().await.map_err(unreachable)?;
+    let socket = session.web().socket(&relay_url(&gateway)).await;
+    let mut socket = socket.map_err(unreachable)?;
+    socket
+        .send(Sent::Token(access))
+        .await
+        .map_err(unreachable)?;
     let (app, ours) = tokio::io::duplex(MAX_FRAME);
     let (dropped, gone) = oneshot::channel();
     let next = move |expires_at| session.clone().after(expires_at);
@@ -76,6 +80,17 @@ pub(crate) async fn open(session: Arc<Session>) -> Result<Relayed> {
         app,
         _dropped: dropped,
     })
+}
+
+/// `error`, which kept the connection from opening, as the socket's
+/// callers tell a daemon they cannot reach, so that they try again as they
+/// do on the socket. A device that signed out is no such failure.
+fn unreachable(error: anyhow::Error) -> anyhow::Error {
+    if error.is::<super::SignedOut>() {
+        return error;
+    }
+    let refused = io::Error::new(io::ErrorKind::ConnectionRefused, format!("{error:#}"));
+    anyhow::Error::new(refused).context("could not reach Shoal through the gateway")
 }
 
 /// Carry the app's bytes from `ours` to `socket` and the gateway's back,

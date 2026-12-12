@@ -123,7 +123,9 @@ with the socket.
   that outlives its token gets each new access token sent on its WebSocket,
   so the daemon keeps it open. A renewal that fails without signing the
   device out is asked again after growing delays, and a token endpoint that
-  does not answer within 30 seconds fails it.
+  does not answer within 30 seconds fails it. A connection that cannot reach
+  the gateway fails as one that cannot reach the local daemon does, so a
+  follower waits for the gateway as it waits for a restarting daemon.
 - **Sign-out.** When the token endpoint refuses the renewal token, or the
   daemon refuses a request's token and a renewal then fails, the device is
   gone: the client forgets its tokens and tells the app, which signs in

@@ -306,3 +306,67 @@ async fn signing_one_device_out_keeps_the_device_another_instance_signed_in() {
 
     assert_eq!(keychain.kept(), Some(signed_in));
 }
+
+#[tokio::test]
+async fn renewing_one_device_keeps_the_device_another_instance_signed_in() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    let first = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    let first = first.await.unwrap();
+    let second = sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    );
+    second.await.unwrap();
+    let signed_in = keychain.kept().unwrap();
+
+    first.renew().await.unwrap();
+
+    assert_eq!(keychain.kept(), Some(signed_in));
+    assert_eq!(own_entries(&first).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_gateway_out_of_reach_fails_as_an_unreachable_daemon_does() {
+    let fixture = Fixture::start("HN05").await;
+    let browser = Session {
+        fixture: &fixture,
+        approvals: AtomicUsize::new(0),
+    };
+    let keychain = Arc::new(Keychain::default());
+    sign_in(
+        fixture.web(),
+        &browser,
+        keychain.clone(),
+        fixture.app_sign_in(),
+    )
+    .await
+    .unwrap();
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gone = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let kept = Kept {
+        gateway: gone.parse().unwrap(),
+        ..keychain.kept().unwrap()
+    };
+    let device = Device::new(fixture.web(), kept, keychain);
+
+    let error = own_entries(&device).await.unwrap_err();
+
+    assert!(
+        shoal_client::connection::is_unreachable(&error),
+        "{error:#}"
+    );
+    assert!(device.signed_out().borrow().is_none());
+}
