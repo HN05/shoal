@@ -26,6 +26,17 @@ impl JobContainers for Manager {
         })
     }
 
+    fn job_image<'a>(
+        &'a self,
+        docker_host: &'a str,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
+        Box::pin(async move {
+            let owner = self.container_owner();
+            (self.leases).job_image(docker_host, &owner, space).await
+        })
+    }
+
     fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
         Box::pin(async move {
             let owner = self.container_owner();

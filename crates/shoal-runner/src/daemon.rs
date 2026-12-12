@@ -384,6 +384,14 @@ pub trait JobContainers: Send + Sync {
         space: &'a SpaceId,
     ) -> BoxFuture<'a, Result<JobContainerRemoval>>;
 
+    /// The image the CI job in `space` on the API at `docker_host` runs its
+    /// steps in, as the job named it, once its container exists.
+    fn job_image<'a>(
+        &'a self,
+        docker_host: &'a str,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<String>>>;
+
     /// The spaces of the CI jobs whose containers a runtime lists, with the
     /// `DOCKER_HOST` of its API; a runtime that cannot list them is left
     /// out.

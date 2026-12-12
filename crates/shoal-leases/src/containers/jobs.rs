@@ -66,6 +66,25 @@ impl Leases {
         .await
     }
 
+    /// The image the CI job in `space` that `owner` runs on the API at
+    /// `docker_host` runs its steps in, as the job named it, once its
+    /// container exists.
+    pub async fn job_image(
+        &self,
+        docker_host: &str,
+        owner: &ContainerOwner,
+        space: &SpaceId,
+    ) -> Result<Option<String>> {
+        bounded(async {
+            let engine = Engine::at(docker_host).await?;
+            let listed = list(&engine).await?;
+            let jobs = job_containers(&listed, owner);
+            let job = (jobs.get(space)).and_then(|containers| job_container(containers));
+            Ok(job.map(|container| container.image.clone()))
+        })
+        .await
+    }
+
     /// The spaces of the CI jobs that `owner` ran whose containers a
     /// runtime that serves its API here lists, running or not, with the
     /// `DOCKER_HOST` of that API. A runtime that cannot list them is logged
@@ -146,6 +165,9 @@ pub(super) struct Listed {
     labels: Option<HashMap<String, String>>,
     #[serde(rename = "State", default)]
     state: String,
+    /// The image it was created from, as its creator named it.
+    #[serde(rename = "Image", default)]
+    image: String,
     #[serde(rename = "Mounts", default)]
     mounts: Vec<Mount>,
     #[serde(rename = "NetworkSettings", default)]
@@ -232,6 +254,22 @@ fn job_containers<'a>(
         }
     }
     jobs
+}
+
+/// The container of a job's `containers` its steps run in: the one no other
+/// is named after, as its services and its steps' containers are.
+fn job_container<'a>(containers: &[&'a Listed]) -> Option<&'a Listed> {
+    let named_after = |container: &Listed, other: &Listed| {
+        (container.names()).any(|name| {
+            (other.names()).any(|prefix| {
+                name.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('_'))
+            })
+        })
+    };
+    let own =
+        |container: &&&Listed| !(containers.iter()).any(|other| named_after(container, other));
+    containers.iter().find(own).copied()
 }
 
 /// What removing `containers` deletes, each once.

@@ -25,6 +25,14 @@ impl JobContainers for NoRuntime {
         Box::pin(async move { bail!("the container API at {docker_host} does not answer") })
     }
 
+    fn job_image<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
         Box::pin(async { Vec::new() })
     }
@@ -50,6 +58,8 @@ pub(crate) struct Runtime {
     pub(crate) removed: Arc<Mutex<Vec<JobContainerRemoval>>>,
     pub(crate) refusing: Arc<Mutex<bool>>,
     pub(crate) mode: Arc<Mutex<RuntimeMode>>,
+    /// The image each job's container runs.
+    pub(crate) images: Arc<Mutex<std::collections::HashMap<SpaceId, String>>>,
 }
 
 impl Default for Runtime {
@@ -59,6 +69,7 @@ impl Default for Runtime {
             removed: Arc::default(),
             refusing: Arc::default(),
             mode: Arc::new(Mutex::new(RuntimeMode::Rootless)),
+            images: Arc::default(),
         }
     }
 }
@@ -97,6 +108,15 @@ impl JobContainers for Runtime {
                 JobContainerRemoval::default()
             })
         })
+    }
+
+    fn job_image<'a>(
+        &'a self,
+        _: &'a str,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
+        let image = self.images.lock().unwrap().get(space).cloned();
+        Box::pin(async move { Ok(image) })
     }
 
     fn job_container_spaces(&self) -> BoxFuture<'_, Vec<(String, SpaceId)>> {
