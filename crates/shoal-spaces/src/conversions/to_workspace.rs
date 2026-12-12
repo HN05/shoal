@@ -53,7 +53,7 @@ impl Spaces {
             .settings()
             .repository_settings_with_templates(&repository)
             .await?;
-        crate::config::modes::ensure_startable_in(&settings.modes, &conversion.mode)?;
+        self.ensure_local_mode(&settings, &conversion.mode)?;
         ensure!(
             !conversion.options.disposable,
             "a conversion keeps whether the space is disposable; leave out --disposable"

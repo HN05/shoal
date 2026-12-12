@@ -108,3 +108,42 @@ async fn a_stopped_chat_is_resumed_before_it_converts() {
 
     assert!(refused.contains("is stopped"), "{refused}");
 }
+
+#[tokio::test]
+async fn a_light_chat_cannot_open_a_heavy_worktree_on_a_light_only_hub() {
+    let (root, manager) = manager().await;
+    crate::daemon::test_support::configure(
+        &manager,
+        "[machine]\nmax_heavy_agents = 0\n[machine.hub]\nenabled = true\n",
+    )
+    .await;
+    let repo = registered(root.path(), &manager).await;
+    let talk = chat(&manager, "talk", "chat", Some(&repo), None).await;
+    crate::daemon::test_support::report_session(&manager, &talk.id, "s1").await;
+    let before = manager.spaces.reported_sessions(&talk.id).await.unwrap();
+    let id = talk.id.clone();
+    manager
+        .store
+        .write(move |db| {
+            shoal_links::issue::details::link(db, &id, "http://127.0.0.1:1/team/repo/issues/1");
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&talk.id);
+    let caller = Caller::of_space(talk.id.clone());
+
+    let refused = refusal(&manager, selector.clone(), &caller).await;
+
+    assert!(refused.contains("max_heavy_agents"), "{refused}");
+    let kept = manager.spaces.space(&selector).await.unwrap();
+    assert_eq!(kept.id, talk.id);
+    assert_eq!(kept.mode, talk.mode);
+    assert_eq!(kept.links.issues.len(), 1);
+    let sessions = manager.spaces.reported_sessions(&talk.id).await.unwrap();
+    assert_eq!(sessions[0].session.as_str(), "s1");
+    assert_eq!(sessions, before);
+    assert!(kept.worktree().is_none());
+    assert!(!manager.spaces.converting(&talk.id).await.unwrap());
+    assert!(!repo.workspaces_dir.join("fix-login").exists());
+}

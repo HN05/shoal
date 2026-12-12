@@ -282,8 +282,7 @@ impl Spaces {
             .await
     }
 
-    /// Refuses, before anything uses the worktree, settings that do not
-    /// define the `mode` of a converted chat's agent.
+    /// Check the branch before setup or seeding can use the worktree.
     async fn with_mode(
         &self,
         daemon: &dyn Daemon,
@@ -310,7 +309,7 @@ impl Spaces {
             .settings()
             .workspace_settings_with_templates(workspace)
             .await?;
-        crate::config::modes::ensure_startable_in(&settings.modes, mode)
+        self.ensure_local_mode(&settings, mode)
     }
 
     /// Records the admin directory an earlier try left, once what a cut-short

@@ -1078,7 +1078,10 @@ places Shoal opened for it. The agent carries on in the place it ran in, where
 the user may be watching it.
 
 A chat becomes a workspace through the creation path that every workspace on a
-branch takes. The chat's record turns into the workspace's at insertion, and
+branch takes. The running agent can use the worktree before its turn ends,
+so the daemon checks the target mode against the machine's
+[heavy agent limit](queue.md#limits) before linking an issue or creating the
+worktree. The chat's record turns into the workspace's at insertion, and
 comes back if the worktree cannot be made. The worktree's directory comes from
 the branch.
 

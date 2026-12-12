@@ -7,12 +7,26 @@ use shoal_protocol::launches::Launch;
 
 use super::shape::Shape;
 use crate::{
-    config::{MachineLimit, modes::Weight},
+    config::{
+        Effective, MachineLimit,
+        modes::{self, ModeName, Weight},
+    },
     protocol::ConfigTarget,
     scope::Caller,
 };
 
 impl Spaces {
+    pub(crate) fn ensure_local_mode(&self, settings: &Effective, mode: &ModeName) -> Result<()> {
+        modes::ensure_startable(mode)?;
+        let weight = modes::get(&settings.modes, mode)?.weight;
+        ensure!(
+            admits(self.config.current().machine.max_heavy_agents, weight),
+            "this machine admits no heavy agent in mode {mode} because machine.max_heavy_agents is 0. \
+             Move the space to a machine that admits heavy agents first"
+        );
+        Ok(())
+    }
+
     /// Refuses `launch`, of `shape`, where [`ensure_admits`] does
     /// under this machine's limit and its mode's weight.
     pub(super) async fn ensure_machine_admits(
@@ -47,11 +61,15 @@ impl Spaces {
 fn ensure_admits(launch: &Launch, limit: MachineLimit, weight: Weight) -> Result<()> {
     let queued_here = !launch.now && launch.pooled.is_none();
     ensure!(
-        !queued_here || weight == Weight::Light || limit != MachineLimit::Fixed(0),
+        !queued_here || admits(limit, weight),
         "this machine admits no heavy agent, since its `machine.max_heavy_agents` is 0; \
          start it on a machine that does with `--machine`, or raise the limit here"
     );
     Ok(())
+}
+
+fn admits(limit: MachineLimit, weight: Weight) -> bool {
+    weight == Weight::Light || limit != MachineLimit::Fixed(0)
 }
 
 #[cfg(test)]

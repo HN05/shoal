@@ -248,7 +248,16 @@ async fn a_new_branch_whose_namespace_a_branch_blocks_is_allocated_as_any() {
 
 #[tokio::test]
 async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
-    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+    refused_branch("extra", "no mode extra").await;
+}
+
+#[tokio::test]
+async fn a_branch_that_makes_the_target_mode_heavy_gives_the_chat_back() {
+    refused_branch("worker", "max_heavy_agents").await;
+}
+
+async fn refused_branch(mode: &str, reason: &str) {
+    let manager = Fixture::supplying("[machine]\nmax_heavy_agents = 0\n", |daemon| {
         daemon.alone();
         daemon.execution_records = Box::new(crate::stand_in::execution_records::Commandless(
             daemon.recorded.clone(),
@@ -260,16 +269,16 @@ async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
     git(&checkout, &["branch", "bare"]);
     std::fs::write(
         checkout.join(".shoal.toml"),
-        "[modes.extra]\nworktree = true\n",
+        format!("[modes.{mode}]\nweight = 'light'\n"),
     )
     .unwrap();
     git(&checkout, &["add", ".shoal.toml"]);
-    git(&checkout, &["commit", "-qm", "Add a mode"]);
+    git(&checkout, &["commit", "-qm", "Set light mode"]);
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
     manager.run_agent(&talk.id).await;
     let converting = Converting {
         chat: talk.clone(),
-        mode: "extra".into(),
+        mode: mode.into(),
         carrying: Default::default(),
     };
 
@@ -285,10 +294,7 @@ async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
         .await
         .unwrap_err();
 
-    assert!(
-        format!("{refused:#}").contains("no mode extra"),
-        "{refused:#}"
-    );
+    assert!(format!("{refused:#}").contains(reason), "{refused:#}");
     assert!(
         manager
             .spaces

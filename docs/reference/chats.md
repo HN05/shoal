@@ -288,6 +288,9 @@ The workspace's mode is `--mode`, `worker` by default. Its permissions are
 that mode's. Each `--permission` given to the chat's agent still applies over
 them.
 
+If the target mode is heavy and this machine sets `max_heavy_agents = 0`,
+move the chat to a machine that runs heavy agents before converting it.
+
 These chats are refused:
 
 - a chat without a repository,

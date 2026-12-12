@@ -89,9 +89,14 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
 /// The conversion holds the hand-overs while it makes the worktree, which
 /// takes them no second time.
 #[tokio::test]
-async fn a_running_chat_converts_to_a_workspace() {
-    let manager = Fixture::new().await;
+async fn a_running_chat_converts_when_its_repository_makes_the_target_mode_light() {
+    let manager = Fixture::with_config("[machine]\nmax_heavy_agents = 0\n").await;
     let repo = registered(manager.root.path(), &manager).await;
+    let light = "[modes.worker]\nweight = 'light'\n";
+    manager
+        .write_local_config(&repo.id, Some(light.into()))
+        .await
+        .unwrap();
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
     manager.run_agent(&talk.id).await;
     let (daemon, selector) = (manager.daemon(), SpaceSelector::id(&talk.id));
