@@ -33,6 +33,7 @@ async fn offer_blocked(
             scarcity,
             job: None,
             blockers,
+            mode: None,
         });
 }
 
@@ -154,6 +155,7 @@ async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_wor
             scarcity: 1,
             job: Some(job),
             blockers: Vec::new(),
+            mode: None,
         });
     let local = add(&fixture, "local").await;
     assert!(admitted(&local), "the offer stops no admission pass");
@@ -285,4 +287,24 @@ async fn a_claimed_start_leaves_out_the_spaces_done_or_removed() {
         .await
         .unwrap();
     assert_eq!(left, [kept]);
+}
+
+/// A light agent's start, such as a light copy of a pooled workspace,
+/// takes no heavy slot, here or from the pool.
+#[tokio::test]
+async fn admission_bids_for_a_light_pooled_start_beside_full_limits() {
+    let fixture = Fixture::new().await;
+    fixture.configure(
+        "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
+         [modes.triage]\nweight = 'light'\n",
+    );
+    assert!(admitted(&add(&fixture, "busy").await));
+    offer(&fixture, "heavy", None, 2).await;
+    offer(&fixture, "light", None, 2).await;
+    {
+        let mut offers = fixture.recorded.pool_offers.lock().unwrap();
+        offers.last_mut().unwrap().mode = Some("triage".into());
+    }
+    dispatch(&fixture).await;
+    assert_eq!(bids(&fixture), ["light"]);
 }

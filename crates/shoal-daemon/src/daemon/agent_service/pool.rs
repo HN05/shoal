@@ -40,6 +40,10 @@ impl Manager {
             };
             let job = task.job().cloned();
             let blockers = offered_blockers(&task);
+            let mode = match &task.work {
+                PooledWork::Start { launch, .. } => launch.mode.clone(),
+                _ => None,
+            };
             pooled.push(PooledOffer {
                 space: task.space,
                 name: task.name.to_string(),
@@ -49,6 +53,7 @@ impl Manager {
                 scarcity: offer.scarcity,
                 job,
                 blockers,
+                mode,
             });
         }
         Ok(pooled)

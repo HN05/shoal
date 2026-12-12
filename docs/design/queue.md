@@ -1239,6 +1239,10 @@ The machine keeps the hub's offer of the pooled tasks it takes in memory. It
 reads it again every few seconds, and at once when the hub says its pool
 changed, which wakes admission.
 
+Admission weighs a pooled start by its mode, as it does a launch of its own.
+A light one, such as a light copy of a pooled workspace, waits for no heavy
+slot.
+
 When a pass admits a pooled start, it records a claim that holds the start's
 slot before it releases the gate, then the machine bids for the start at the
 hub. The claim holds the slot through the bid, the recording of the space and

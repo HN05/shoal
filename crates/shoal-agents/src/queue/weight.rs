@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 use shoal_store::State;
 
+use super::pooled::PooledOffer;
+use super::state::WaitingOneShot;
 use super::store::QueuedRow;
 use crate::Agents;
 use crate::config::modes::ModeName;
@@ -75,6 +77,25 @@ impl Agents {
     /// whether they run or, stopped, wait for their restore.
     pub async fn light(&self, daemon: &dyn Daemon) -> Result<Light> {
         self.light_including(daemon, HashSet::new()).await
+    }
+
+    /// Which agents are light for an admission pass over the `queued`
+    /// entries, the waiting `oneshots` and the `pooled` offers; none read
+    /// while nothing waits.
+    pub(super) async fn pass_light(
+        &self,
+        daemon: &dyn Daemon,
+        (queued, oneshots): (&[QueuedRow], &[WaitingOneShot]),
+        pooled: &[PooledOffer],
+    ) -> Result<Light> {
+        let starts: HashSet<Option<RepositoryId>> = (pooled.iter())
+            .filter(|offer| offer.job.is_none())
+            .map(|offer| offer.repository.clone())
+            .collect();
+        if queued.is_empty() && oneshots.is_empty() && starts.is_empty() {
+            return Ok(Light::default());
+        }
+        self.light_including(daemon, starts).await
     }
 
     /// Which agents are light now, as [`Self::light`] says, with the light

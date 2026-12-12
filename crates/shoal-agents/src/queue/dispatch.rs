@@ -706,10 +706,9 @@ impl Agents {
         let oneshots = self.agent_queue.waiting_oneshots();
         let pooled = daemon.pool().pooled_offers().await?;
         let takers = takers(&queued, &oneshots, &pooled, &claims);
-        let light = match queued.is_empty() && oneshots.is_empty() {
-            true => Light::default(),
-            false => self.light(daemon).await?,
-        };
+        let light = self
+            .pass_light(daemon, (&queued, &oneshots), &pooled)
+            .await?;
         let upstream_limited = self.upstream_limited(daemon, &queued).await?;
         let hub_waits = (self.agent_queue).hub_waits(daemon.elsewhere().reaches_other_machines());
         let carriers = self.carriers();
@@ -808,7 +807,7 @@ impl Agents {
         });
         waiting.extend(oneshots);
         for offer in &pooled {
-            waiting.extend(pooled_work(daemon, offer).await?);
+            waiting.extend(pooled_work(daemon, offer, &light).await?);
         }
         let ranks = self.in_rank_order(daemon, &mut waiting).await?;
         let spaced = waiting_in_spaces(entry_spaces, &waiting);
@@ -1026,11 +1025,15 @@ fn waiting_in_spaces(
         .collect()
 }
 
-/// The pooled task `offer` as admission weighs it: a start as a heavy
-/// launch in its repository, a CI job as a job. None for a job this machine
+/// The pooled task `offer` as admission weighs it: a start as a launch of
+/// its mode in its repository, which `light` weighs, a CI job as a job. None for a job this machine
 /// bids no more for: its repository's permits hold it back, or the machine
 /// no longer registers its repository.
-async fn pooled_work(daemon: &dyn Daemon, offer: &PooledOffer) -> Result<Option<Waiting>> {
+async fn pooled_work(
+    daemon: &dyn Daemon,
+    offer: &PooledOffer,
+    light: &Light,
+) -> Result<Option<Waiting>> {
     let work = match (&offer.job, &offer.repository) {
         (None, _) => Work::Pooled,
         (Some(_), None) => return Ok(None),
@@ -1039,11 +1042,12 @@ async fn pooled_work(daemon: &dyn Daemon, offer: &PooledOffer) -> Result<Option<
             Err(_) => return Ok(None),
         },
     };
+    let light = offer.job.is_none() && light.mode(offer.repository.as_ref(), offer.mode.as_ref());
     Ok(Some(Waiting {
         id: offer.entry_id(),
         repository: offer.repository.clone(),
         work,
-        light: false,
+        light,
         band: Band::Unranked,
     }))
 }
