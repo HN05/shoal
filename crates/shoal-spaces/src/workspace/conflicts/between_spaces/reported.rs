@@ -11,10 +11,10 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// What a pair's last check covered, which goes with the workspace it
+    /// What a pair's last check covered, which goes with the space it
     /// reports to.
     pub(crate) PairKind(StoredCheck) kind conflicts_between_spaces {
-        const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
+        const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |check| Some(Key::new(check.workspace_id.as_str())),
             OnRemove::Cascade,
         )];

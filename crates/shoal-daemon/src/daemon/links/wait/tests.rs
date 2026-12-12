@@ -1951,7 +1951,7 @@ async fn sensitive_files_changed_on_both_sides_are_reported_beside_a_linked_pr()
         .poll_item_activity(&*manager, &linked.id, &all, None)
         .await;
     assert_eq!(updates.unwrap(), queued, "the watch reports it once");
-    let recorded = manager.spaces.recorded_changed_on_both_sides(&linked.id);
+    let recorded = manager.spaces.recorded_changed_on_both_sides(linked);
     assert_eq!(recorded.unwrap().files, ["version"]);
 }
 

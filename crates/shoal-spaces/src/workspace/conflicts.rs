@@ -2,7 +2,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result};
-use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 
 use crate::{
@@ -48,9 +47,9 @@ impl Spaces {
 
     pub fn recorded_changed_on_both_sides(
         &self,
-        workspace_id: &SpaceId,
+        workspace: &Workspace,
     ) -> Option<ChangedOnBothSides> {
-        recorded::get(&self.store.state(), workspace_id)
+        recorded::get(&self.store.state(), &workspace.repository.worktree.id)
     }
 
     /// None unless the last check covered the committed HEAD.
@@ -58,7 +57,7 @@ impl Spaces {
         &self,
         workspace: &Workspace,
     ) -> Result<Option<ChangedOnBothSides>> {
-        let Some(recorded) = self.recorded_changed_on_both_sides(&workspace.id) else {
+        let Some(recorded) = self.recorded_changed_on_both_sides(workspace) else {
             return Ok(None);
         };
         let head = git::resolve_commit(&workspace.path, "HEAD", git::run_isolated).await?;

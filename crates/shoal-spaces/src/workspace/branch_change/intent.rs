@@ -1,9 +1,10 @@
 use crate::Spaces;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::BranchName;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::workspace_records::StoredHead;
@@ -28,20 +29,16 @@ shoal_states::states!(
 );
 
 shoal_store::stored_record! {
-    /// A workspace's unfinished branch change, which goes with the
-    /// workspace.
+    /// A worktree's unfinished branch change, which goes with the
+    /// worktree.
     pub(crate) IntentKind(StoredIntent) kind workspace_renames {
-        const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("workspace",
-            |intent| Some(Key::new(intent.workspace_id.as_str())),
+        const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("worktree",
+            |intent| Some(Key::new(intent.worktree_id.as_str())),
             OnRemove::Cascade,
         )];
 
         fn key(intent: &StoredIntent) -> Key {
-            Key::new(intent.workspace_id.as_str())
-        }
-
-        fn space(intent: &StoredIntent) -> Option<SpaceId> {
-            Some(intent.workspace_id.clone())
+            Key::new(intent.worktree_id.as_str())
         }
     }
     schema = crate::SCHEMA;
@@ -51,7 +48,7 @@ shoal_store::stored_record! {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredIntent {
-    workspace_id: SpaceId,
+    worktree_id: WorktreeId,
     kind: ChangeKind,
     /// The branch the workspace moves to.
     branch: BranchName,
@@ -68,8 +65,10 @@ impl BranchIntent {
     /// unfinished branch change already.
     pub(super) fn record(&self, tx: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
         ensure_unchanging(&tx.state(), workspace_id)?;
+        let worktree_id = shoal_store::spaces::worktree_of(&tx.state(), workspace_id)
+            .context("the workspace has no worktree")?;
         let intent = StoredIntent {
-            workspace_id: workspace_id.clone(),
+            worktree_id,
             kind: self.kind,
             branch: self.branch.clone(),
         };
@@ -80,7 +79,7 @@ impl BranchIntent {
 
 /// Whether the workspace `id` has an unfinished branch change.
 pub fn changing_branch(state: &State, id: &SpaceId) -> bool {
-    state.get::<IntentKind>(&Key::new(id.as_str())).is_some()
+    intent_key(state, id).is_some_and(|key| state.get::<IntentKind>(&key).is_some())
 }
 
 /// Fail while the workspace `id` has an unfinished branch change, which
@@ -99,7 +98,8 @@ impl Spaces {
         workspace_id: &SpaceId,
     ) -> Result<Option<BranchIntent>> {
         let state = self.store.state();
-        let stored = state.get::<IntentKind>(&Key::new(workspace_id.as_str()));
+        let key = intent_key(&state, workspace_id);
+        let stored = key.and_then(|key| state.get::<IntentKind>(&key));
         Ok(stored.map(|stored| BranchIntent {
             branch: stored.branch.clone(),
             kind: stored.kind,
@@ -192,7 +192,16 @@ impl Spaces {
 }
 
 fn release(tx: &Write<'_>, workspace_id: &SpaceId) {
-    tx.remove(&IntentWriter::new(), &Key::new(workspace_id.as_str()));
+    if let Some(key) = intent_key(&tx.state(), workspace_id) {
+        tx.remove(&IntentWriter::new(), &key);
+    }
+}
+
+/// The key of the intent of the worktree the workspace `id` works in,
+/// while it has one.
+fn intent_key(state: &State, id: &SpaceId) -> Option<Key> {
+    let worktree = shoal_store::spaces::worktree_of(state, id)?;
+    Some(Key::new(worktree.as_str()))
 }
 
 /// Have the workspaces of the repository `repository` whose base came

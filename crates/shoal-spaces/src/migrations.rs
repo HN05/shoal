@@ -236,20 +236,22 @@ const MIGRATIONS: &[Migration] = &[
     ),
     (
         40,
-        include_str!("migrations/0040_worktree_checkpoints.sql"),
-        Some(Step::Records(WORKTREE_CHECKPOINTS)),
+        include_str!("migrations/0040_worktree_keys.sql"),
+        Some(Step::Records(WORKTREE_KEYS)),
     ),
 ];
 
-/// The worktree each checkpoint and numbering belongs to, which they named
-/// as its workspace.
-const WORKTREE_CHECKPOINTS: &[RecordEdit] = &[
+/// The worktree each of these records belongs to, which they named as its
+/// workspace.
+const WORKTREE_KEYS: &[RecordEdit] = &[
     worktree_named("checkpoints", &["workspace_id"]),
     worktree_named("checkpoint_numbers", &["workspace_id"]),
     worktree_named(
         "removal_records",
         &["worktree", "checkpoint", "workspace_id"],
     ),
+    worktree_named("changed_on_both_sides", &["workspace_id"]),
+    worktree_named("workspace_renames", &["workspace_id"]),
 ];
 
 /// The field at `path` of `kind`'s records, renamed `worktree_id`.

@@ -1,8 +1,8 @@
 use super::*;
 
-fn check(workspace: &str, files: &[&str]) -> StoredCheck {
+fn check(worktree: &str, files: &[&str]) -> StoredCheck {
     StoredCheck {
-        workspace_id: SpaceId::from(workspace),
+        worktree_id: WorktreeId::from(worktree.to_owned()),
         target: "main".to_owned(),
         target_commit: CommitId::from("a".repeat(40)),
         head: CommitId::from("b".repeat(40)),

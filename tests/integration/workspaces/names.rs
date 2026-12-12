@@ -554,8 +554,8 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
 }
 
 fn interrupted_rename(db: &rusqlite::Connection, id: &str) {
-    let intent = serde_json::json!({"workspace_id": id, "kind": "rename", "branch": "new/topic"});
-    shoal_store::test_support::put_kept(db, "workspace_renames", id, Some(id), &intent).unwrap();
+    let intent = serde_json::json!({"worktree_id": id, "kind": "rename", "branch": "new/topic"});
+    shoal_store::test_support::put_kept(db, "workspace_renames", id, None, &intent).unwrap();
 }
 
 fn renames(db: &rusqlite::Connection) -> usize {

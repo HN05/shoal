@@ -3,9 +3,9 @@ use super::*;
 /// Branch intents as their records keep them, one of each kind.
 pub(super) fn intents() -> Vec<StoredIntent> {
     let intents = serde_json::json!([
-        {"workspace_id": "work-0", "kind": "rename", "branch": "fix-9"},
-        {"workspace_id": "work-1", "kind": "create", "branch": "fix-10"},
-        {"workspace_id": "work-2", "kind": "pull_head", "branch": "fix-11"},
+        {"worktree_id": "work-0", "kind": "rename", "branch": "fix-9"},
+        {"worktree_id": "work-1", "kind": "create", "branch": "fix-10"},
+        {"worktree_id": "work-2", "kind": "pull_head", "branch": "fix-11"},
     ]);
     serde_json::from_value(intents).unwrap()
 }
