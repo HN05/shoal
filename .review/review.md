@@ -23,9 +23,9 @@ rules that apply when extending existing code.
 
 ## Check the change
 
-1. **Abstraction.** Identify each function's responsibility. If orchestration
-   implements a lower-level step, name the step to extract. This blocks
-   even when tests pass. Length alone proves nothing.
+1. **Abstraction.** Check that each function operates at a single level of
+   abstraction. Judge responsibilities, not function length or the number
+   of helpers.
 2. **Behavior and ownership.** Compare implementation and design. Identify
    which needs correction. Trace errors, cancellation and restart. Block
    unsafe deletion, unverified process signals, missing simulator checks,
